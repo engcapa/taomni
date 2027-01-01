@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import {
-  validCapturePage, validCaptureQuery, type CapturePage, type CaptureStep,
+  capturePageDigest, validCapturePage, validCaptureQuery, type CapturePage, type CaptureStep,
 } from "../../lib/orchestration/ptyCapture";
 import type { PtyFrame, PtyTarget } from "../../lib/orchestration/ptyReview";
 import { Button } from "../ui/Button";
@@ -40,20 +40,25 @@ export function FleetPtyCapture({ target, frame, current, close }: Props) {
   const pending = useRef(false);
   const cursor = useRef<string | undefined>(undefined);
   const used = useRef(new Set<string>());
+  const visited = useRef(new Map<number, string>());
   const serial = useRef(0);
   const { generation, taskId, dispatchId } = target;
   const valid = validCaptureQuery(query);
   const busy = view.kind === "busy";
   const page = view.kind === "page" ? view.result : undefined;
 
+  function release(handle: string) {
+    if (!current() || document.hidden || frame.expiresAtMs <= Date.now()) return;
+    void invoke(command, { request: {
+      generation, taskId, dispatchId, capture: { kind: "close", cursor: handle },
+    } }).catch(() => {});
+  }
+
   function retire() {
     serial.current++;
     const handle = cursor.current;
     cursor.current = undefined;
-    if (!handle) return;
-    void invoke(command, { request: {
-      generation, taskId, dispatchId, capture: { kind: "close", cursor: handle },
-    } }).catch(() => {});
+    if (handle) release(handle);
   }
 
   function leave() {
@@ -102,12 +107,23 @@ export function FleetPtyCapture({ target, frame, current, close }: Props) {
     const capture = move ? { kind: move.direction, cursor: move.previous.cursor }
       : { kind: "open", query, review: frame.review };
     const attempt = ++serial.current;
+    const retired = () => attempt !== serial.current || !active.current;
     pending.current = true;
     setView({ kind: "busy" });
     try {
-      const result = await invoke<CapturePage>(command, { request: { generation, taskId, dispatchId, capture } });
-      if (attempt !== serial.current || !active.current || !current() || document.hidden) return;
+      const reply = await invoke<CapturePage>(command, { request: { generation, taskId, dispatchId, capture } });
+      if (!current() || document.hidden) return;
+      const result = { ...reply };
       if (!validCapturePage(result, target, frame, query, move) || used.current.has(result.cursor)) throw new Error();
+      const prior = visited.current.get(result.page);
+      // Closing the source cannot revoke a cursor Core has already rotated.
+      // A late response can only release its own verified handle.
+      if (retired() && !prior) return release(result.cursor);
+      const digest = await capturePageDigest(result);
+      if (!current() || document.hidden) return;
+      if (frame.expiresAtMs <= Date.now() || (prior && prior !== digest)) throw new Error();
+      if (retired()) return release(result.cursor);
+      visited.current.set(result.page, digest);
       used.current.add(result.cursor);
       cursor.current = result.cursor;
       setView({ kind: "page", result });

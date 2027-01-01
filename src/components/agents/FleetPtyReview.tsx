@@ -37,7 +37,10 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState(false);
-  const [browsing, setBrowsing] = useState(false);
+  const [browsing, setBrowsing] = useState<symbol>();
+  // A voluntarily closed capture may still have one rotating cursor in flight.
+  // Its cleanup authority ends at the next screen read or subscription change.
+  const capture = useRef<{ id: symbol; open: boolean } | null>(null);
   const restore = useRef(false);
   const [frame, setFrame] = useState<PtyFrame>();
   const [status, setStatus] = useState<keyof typeof labels>();
@@ -53,15 +56,26 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
   const current = () => active.current && owner();
   useLayoutEffect(() => {
     active.current = true;
+    const off = useOrchestrationStore.subscribe((state, previous) => {
+      if (!capture.current || state.subscriptionId === previous.subscriptionId) return;
+      const { open } = capture.current;
+      capture.current = null;
+      if (open) {
+        restore.current = true;
+        clear();
+      }
+    });
     return () => {
       active.current = false;
+      off();
       dialog.current?.abort();
     };
   }, []);
   useEffect(() => {
     if (expired) {
       dialog.current?.abort();
-      setBrowsing(false);
+      capture.current = null;
+      setBrowsing(undefined);
       setHistory(false);
       setFrame(undefined);
       setStatus("expired");
@@ -79,7 +93,7 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
   }, [browsing]);
 
   function clear() {
-    setBrowsing(false);
+    setBrowsing(undefined);
     setHistory(false);
     setStatus(undefined);
     setFrame(undefined);
@@ -89,6 +103,7 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
     if (!current() || browsing || pending.current) return;
     const proposal = prompt !== undefined && frame ? { previous: frame, prompt } : undefined;
     if (prompt !== undefined && (history || !proposal || !proposal.previous.canPropose || expired || !validPrompt(prompt))) return;
+    capture.current = null;
     pending.current = true;
     setBusy(true);
     clear();
@@ -98,7 +113,7 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
       if (!current()) return;
       if (!validFrame(view, target, proposal) || view.writtenCount < written.current) throw new Error();
       written.current = view.writtenCount;
-      setFrame(view);
+      setFrame(structuredClone(view));
       setStatus(view.status);
     } catch {
       if (current()) setStatus("invalid");
@@ -151,10 +166,13 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
   }
 
   if (browsing && frame && preset.captureBytes && !expired) {
-    return <FleetPtyCapture key={frame.review} target={target} frame={frame} current={current} close={() => {
-      restore.current = true;
-      clear();
-    }} />;
+    return <FleetPtyCapture key={frame.review} target={target} frame={frame}
+      current={() => current() && capture.current?.id === browsing} close={() => {
+        if (capture.current?.id !== browsing) return;
+        capture.current.open = false;
+        restore.current = true;
+        clear();
+      }} />;
   }
 
   return <fieldset data-testid="fleet-pty-review" disabled={busy}
@@ -180,7 +198,11 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
         if (current() && !pending.current) setHistory((show) => !show);
       }} />
       {preset.captureBytes && <Button data-testid="fleet-pty-capture-open" disabled={!frame.bytes || frame.status === "sending"}
-        onClick={() => { if (current() && !pending.current) setBrowsing(true); }}>{t("orchestration.ptyCaptureOpen")}</Button>}
+        onClick={() => {
+          if (!current() || pending.current) return;
+          capture.current = { id: Symbol(), open: true };
+          setBrowsing(capture.current.id);
+        }}>{t("orchestration.ptyCaptureOpen")}</Button>}
       {frame.maxInputs > 1 && <p data-testid="fleet-pty-count">{t("orchestration.ptyCount", {
         count: frame.writtenCount, max: frame.maxInputs,
       })} · {funding(frame)}</p>}

@@ -227,6 +227,64 @@ steps:
 - assert_not_visible: '[data-testid="fleet-pty-capture-open"]'
 - assert_enabled: '[data-testid="fleet-pty-history"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=pty-follow&viewport=1&capture=revisit
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-read"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-open"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-pty-capture-query"]'
+- fill:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    value: Public example
+- press:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    contains: Public example two
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: 8193–12288
+- press:
+    selector: '[data-testid="fleet-pty-capture-older"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    contains: Old heading
+- assert_focus_on: '[data-testid="fleet-pty-capture-text"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-newer"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-error"]'
+    contains: could not be verified
+- assert_focus_on: '[data-testid="fleet-pty-capture-close"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-text"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-range"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-info"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-newer"]'
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-screen"]'
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-screen"]'
+- assert_enabled: '[data-testid="fleet-pty-follow"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -603,6 +661,106 @@ verification:
     - 121
     - 122
     - 123
+  - id: R5
+    requirement: Reject a changed page outside the current terminal tail and require a new screen review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-SEL-01
+    - UI-CHK-01
+    actions:
+    - 124
+    - 126
+    - 128
+    - 130
+    - 132
+    - 134
+    - 135
+    - 138
+    - 141
+    - 149
+    - 153
+    checkpoints:
+    - step: 125
+      expectation: The isolated profile is available.
+    - step: 127
+      expectation: The managed terminal task is available.
+    - step: 129
+      expectation: Start a new screen review.
+    - step: 131
+      expectation: The approved preset allows read-only history.
+    - step: 133
+      expectation: Search begins in the local query field.
+    - step: 136
+      expectation: Read the newer of the two matches before the 16 KiB tail.
+    - step: 137
+      expectation: The first visit shows the original UTF-8 range.
+    - step: 139
+      expectation: The older match remains available after the cursor rotates.
+    - step: 140
+      expectation: Keyboard focus follows the matching page.
+    - step: 142
+      expectation: Reject a changed body with identical offsets, length and match count.
+    - step: 143
+      expectation: The only remaining action closes the failed review.
+    - step: 144
+      expectation: Withhold both the altered page and the previous page.
+    - step: 145
+      expectation: Remove the old byte range.
+    - step: 146
+      expectation: Do not show stale match counts.
+    - step: 147
+      expectation: No further move may use the old cursor.
+    - step: 148
+      expectation: No input can be staged from this capture.
+    - step: 150
+      expectation: Return focus to the live terminal read control.
+    - step: 151
+      expectation: The original review remains invalid.
+    - step: 152
+      expectation: A new screen review is required before entering a line.
+    - step: 154
+      expectation: Display the newly reviewed terminal.
+    - step: 155
+      expectation: The owner can now draft a new line.
+    - step: 156
+      expectation: No pending line or send approval was restored.
+    - step: 157
+      expectation: The changed page was rejected without a renderer error.
+    results:
+    - 125
+    - 127
+    - 129
+    - 131
+    - 133
+    - 136
+    - 137
+    - 139
+    - 140
+    - 142
+    - 143
+    - 144
+    - 145
+    - 146
+    - 147
+    - 148
+    - 150
+    - 151
+    - 152
+    - 154
+    - 155
+    - 156
+    - 157
   visual:
   - check: Inspect marked literal text, focus movement and all page controls
     method: manual
@@ -618,6 +776,10 @@ verification:
     reason: Feed split UTF-8, cross-page hits and output beyond the retained limit. Verify that capability changes, grant loss,
       stale versions, a replaced preset, task changes and Vault lock retire the original view. Record absence of queries and text
       in persistent events.
+  - check: Verify cancellation during cursor rotation on the original Linux terminal
+    method: external
+    reason: Delay the first page and a move. Confirm that only a verified late cursor from the same owner can be closed,
+      with no new input or query, and that a new screen review, subscription change or Vault transition prevents reuse.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

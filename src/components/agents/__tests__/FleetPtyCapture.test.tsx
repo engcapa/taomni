@@ -220,3 +220,193 @@ it("discloses the longer retention at creation and original approval and require
   expect(permission).not.toBeChecked();
   absent("capture-notice");
 });
+
+// Core has already rotated the cursor before this IPC response reaches the view.
+function deferredPage(controlId = "capture-read") {
+  let finish!: (result: CapturePage) => void;
+  let page!: CapturePage;
+  invoke.mockImplementationOnce((_, args) => {
+    page = ptyFixture(args, request.generation) as CapturePage;
+    return new Promise<CapturePage>((resolve) => { finish = resolve; });
+  });
+  click(controlId);
+  expect(control("capture-close")).toHaveFocus();
+  expect(page.status).toBe("capture");
+  return { page, release: (changes = {}) => act(async () => { finish({ ...page, ...changes }); }) };
+}
+
+const closes = () => actions().filter((action) => action.capture?.kind === "close");
+const releaseOf = (cursor: string) => ({ ...request, capture: { kind: "close", cursor } });
+
+it.each(["cancel", "timeout", "empty"])("closes the exact late cursor once on %s without restoring input", async (cause) => {
+  await open();
+  if (cause === "timeout") vi.useFakeTimers();
+  if (cause === "empty") fireEvent.change(control("capture-query"), { target: { value: "Not present" } });
+  const pending = deferredPage();
+  if (cause === "timeout") {
+    act(() => vi.advanceTimersByTime(15_001));
+    expect(control("capture-error")).toBeVisible();
+  } else click("capture-close");
+  expect(closes()).toEqual([]);
+  await pending.release();
+  expect(closes()).toEqual([releaseOf(pending.page.cursor)]);
+  if (cause === "timeout") click("capture-close");
+  expect(control("read")).toHaveFocus();
+  absent("capture-text");
+  absent("follow");
+  expect(actions()).toHaveLength(3);
+});
+
+it("retires the rotated cursor if a move resolves after Escape", async () => {
+  await open();
+  click("capture-read");
+  await find("capture-text");
+  const pending = deferredPage("capture-older");
+  fireEvent.keyDown(control("capture-close"), { key: "Escape" });
+  await pending.release();
+  expect(closes()).toEqual([releaseOf(pending.page.source), releaseOf(pending.page.cursor)]);
+  expect(control("read")).toHaveFocus();
+  absent("capture-text");
+  absent("follow");
+});
+
+function changeSubscription() {
+  const { subscriptionId } = fleet.getState();
+  fleet.setState({ subscriptionId: "replacement" });
+  fleet.setState({ subscriptionId });
+}
+
+it.each(["open", "pending"])("discards a capture (%s) through a transient subscription change", async (phase) => {
+  await open();
+  if (phase === "open") {
+    click("capture-read");
+    await find("capture-text");
+  }
+  const pending = phase === "pending" ? deferredPage() : undefined;
+  act(changeSubscription);
+  if (pending) await pending.release();
+  absent("capture");
+  absent("capture-text");
+  absent("follow");
+  expect(closes()).toEqual([]);
+  expect(control("read")).toHaveFocus();
+});
+
+it.each(["subscription", "vault", "window", "source", "text", "generation", "expired"])(
+  "never releases a late cursor on changed %s", async (cause) => {
+    await open();
+    const pending = deferredPage();
+    click("capture-close");
+    act(() => {
+      if (cause === "subscription") changeSubscription();
+      if (cause === "vault") {
+        vault.setState({ transitionPending: true });
+        vault.setState({ transitionPending: false });
+      }
+      if (cause === "window") {
+        fleet.setState({ windowLabel: "other" });
+        fleet.setState({ windowLabel: "main" });
+      }
+    });
+    if (cause === "expired") vi.spyOn(Date, "now").mockReturnValue(pending.page.expiresAtMs);
+    await pending.release(cause === "source" ? { source: "b".repeat(64) }
+      : cause === "text" ? { text: pending.page.text.replace("two", "old") }
+      : cause === "generation" ? { generation: "other" } : {});
+    expect(closes()).toEqual([]);
+    absent("capture");
+    absent("follow");
+  },
+);
+
+it("does not let a cancelled read close a newer capture even with an aliased cursor", async () => {
+  await open();
+  const delayed = deferredPage();
+  click("capture-close");
+  click("read");
+  await find("screen");
+  click("capture-open");
+  const next = deferredPage();
+  await next.release();
+  await find("capture-text");
+  await delayed.release({ cursor: next.page.cursor });
+  expect(closes()).toEqual([]);
+  click("capture-older");
+  expect(await find("capture-text")).toHaveTextContent("Only the middle page");
+});
+
+it("rejects same-size text that contradicts the original reviewed tail", async () => {
+  await open();
+  const delayed = deferredPage();
+  await delayed.release({ text: delayed.page.text.replace("two", "old") });
+  expect(screen.queryByText(/Public example old/)).toBeNull();
+  expect(control("capture-error")).toBeVisible();
+  expect(control("capture-close")).toHaveFocus();
+  absent("capture-text");
+  expect(closes()).toEqual([]);
+  click("capture-close");
+  expect(control("read")).toHaveFocus();
+});
+
+it("rejects a changed older page even with a new cursor and unchanged UTF-8 range and match totals", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=pty-follow&viewport=1&capture=revisit");
+  await open();
+  fireEvent.change(control("capture-query"), { target: { value: "Public example" } });
+  click("capture-read");
+  expect(await find("capture-text")).toHaveTextContent("Public example two");
+  expect(control("capture-range")).toHaveTextContent("8193–12288");
+  click("capture-older");
+  expect(await find("capture-text")).toHaveTextContent("Old heading");
+  click("capture-newer");
+  expect(await find("capture-error")).toHaveTextContent("could not be verified");
+  absent("capture-text");
+  absent("capture-range");
+  absent("capture-info");
+  expect(control("capture-close")).toHaveFocus();
+  click("capture-close");
+  expect(control("read")).toHaveFocus();
+  absent("follow");
+  click("read");
+  expect(await find("follow")).toHaveValue("");
+  expect(actions().every((action) => !action.answer && !action.propose)).toBe(true);
+});
+
+it("keeps the original terminal tail if the IPC object changes after review", async () => {
+  let raw!: PtyFrame;
+  invoke.mockImplementation(async (command, args) => {
+    const result = await invokeOrchestration(command, args);
+    if (command === "orchestration_pty_review" && !args.request.capture) raw = result as PtyFrame;
+    return result;
+  });
+  await open();
+  const delayed = deferredPage();
+  raw.text = raw.text.replace("two", "old");
+  await delayed.release({ text: delayed.page.text.replace("two", "old") });
+  expect(await find("capture-error")).toBeVisible();
+  absent("capture-text");
+  expect(closes()).toEqual([]);
+});
+
+it.each(["cancel", "subscription", "vault"])("rechecks the owner during page verification on %s", async (cause) => {
+  await open();
+  let finish!: (value: ArrayBuffer) => void;
+  const digest = vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(() =>
+    new Promise((resolve) => { finish = resolve; }));
+  const delayed = deferredPage();
+  await delayed.release();
+  expect(digest).toHaveBeenCalledTimes(1);
+  expect(control("capture-close")).toHaveFocus();
+  absent("capture-text");
+  if (cause === "cancel") click("capture-close");
+  if (cause === "subscription") act(changeSubscription);
+  if (cause === "vault") {
+    act(() => {
+      vault.setState({ transitionPending: true });
+      vault.setState({ transitionPending: false });
+    });
+  }
+  await act(async () => { finish(new ArrayBuffer(32)); });
+  expect(closes()).toEqual(cause === "cancel" ? [releaseOf(delayed.page.cursor)] : []);
+  absent("capture");
+  absent("follow");
+  expect(control("read")).toBeEnabled();
+});

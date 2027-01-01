@@ -18,11 +18,37 @@ export type CapturePage = Pick<PtyFrame, "taskId" | "dispatchId" | "generation" 
 
 export type CaptureStep = { direction: Direction; previous: CapturePage };
 
-const size = (s: string) => new TextEncoder().encode(s).length;
+const encoder = new TextEncoder();
+const size = (s: string) => encoder.encode(s).length;
 const number = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
 export function validCaptureQuery(query: string) {
   return displayText(query) && query === query.trim() && !/[\n\t\uD800-\uDFFF]/u.test(query) && size(query) <= 128;
+}
+
+// Both buffers receive the same filtered UTF-8 stream. Core trims the tail
+// at the first character boundary at or after the 16 KiB cut.
+function matchesTail(page: CapturePage, bytes: Uint8Array, frame: PtyFrame, query: string) {
+  if (/[\uD800-\uDFFF]/u.test(frame.text) || frame.truncated !== (page.retainedBytes > 16384)) return false;
+  const tail = encoder.encode(frame.text);
+  if (frame.truncated ? tail.length < 16381 || tail.length > 16384 : tail.length !== page.retainedBytes) return false;
+  const start = page.retainedBytes - tail.length;
+  const cut = Math.max(0, page.retainedBytes - 16384);
+  for (let i = Math.max(0, cut - page.startByte); i < bytes.length; i++) {
+    const offset = page.startByte + i - start;
+    if (offset < 0 ? (bytes[i] & 0xc0) !== 0x80 : bytes[i] !== tail[offset]) return false;
+  }
+  if (!query) return true;
+  if (!frame.truncated) return page.matches === frame.text.split(query).length - 1;
+  return !!page.matches || !frame.text.includes(query);
+}
+
+// Keep only a bounded comparison value for each visited page, never a second
+// history of terminal text. A rotated cursor isn't part of the page identity.
+export async function capturePageDigest(page: CapturePage) {
+  const wire = JSON.stringify([page.startByte, page.pageMatches, page.text]);
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(wire));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function validCapturePage(
@@ -39,9 +65,10 @@ export function validCapturePage(
     || page.pages > 17 || page.page > page.pages || page.pageMatches > page.matches
     || !displayText(page.text) || /[\uD800-\uDFFF]/u.test(page.text)) return false;
 
-  const length = size(page.text);
+  const bytes = encoder.encode(page.text);
+  const length = bytes.length;
   const end = page.startByte + length;
-  if (length > 4096 || end > page.retainedBytes || page.page !== (move
+  if (length > 4096 || end > page.retainedBytes || !matchesTail(page, bytes, frame, query) || page.page !== (move
     ? move.previous.page + (move.direction === "newer" ? 1 : -1)
     : page.pages)) return false;
   if (previous && (page.pages !== previous.pages || page.matches !== previous.matches
