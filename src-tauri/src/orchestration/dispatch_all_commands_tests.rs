@@ -9,6 +9,9 @@ use super::service::OrchestrationService;
 use super::store::now_ms;
 use serde_json::{Value, json};
 
+#[path = "mail_authority_tests.rs"]
+mod mail_authority_tests;
+
 fn human() -> AuthenticatedPrincipal {
     AuthenticatedPrincipal::desktop_human("main", now_ms())
 }

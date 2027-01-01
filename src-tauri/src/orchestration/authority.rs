@@ -250,34 +250,8 @@ pub(crate) fn verify_actor_controls_gate(
     Ok(())
 }
 
-/// Prevent sending mail into a mailbox owned by a different Run.
-pub(crate) fn verify_mail_recipients_in_run(
-    store: &OrchestrationStore,
-    run_id: &str,
-    mailbox_id: &str,
-    recipients: &[String],
-) -> Result<(), OrchestrationError> {
-    let targets: Vec<&str> = if recipients.is_empty() {
-        vec![mailbox_id]
-    } else {
-        recipients.iter().map(String::as_str).collect()
-    };
-    for mb in targets {
-        let existing_run: Option<String> = store
-            .conn
-            .query_row("SELECT run_id FROM mailboxes WHERE id = ?1", [mb], |r| {
-                r.get(0)
-            })
-            .optional()
-            .map_err(|e| store_err("verify mailbox run", e))?;
-        if let Some(owner_run) = existing_run {
-            if owner_run != run_id {
-                return Err(cross_run_denied());
-            }
-        }
-    }
-    Ok(())
-}
+#[path = "mail_authority.rs"]
+pub(super) mod mail;
 
 pub(super) fn delegation_grant(
     store: &OrchestrationStore,

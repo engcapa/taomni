@@ -121,11 +121,17 @@ pub(crate) fn authorize(
         {
             Ok(())
         }
-        "mail.send" if target("runId") == Some(run) => Ok(()),
+        "mail.send" if target("runId") == Some(run) => {
+            super::authority::mail::verify_agent_kind(target("messageType").ok_or_else(denied)?)
+        }
         "mail.check" | "mail.ack"
             if target("mailboxId").is_some_and(|id| id == dispatch || id == task) =>
         {
-            Ok(())
+            super::authority::mail::verify_inbox(
+                store,
+                run,
+                target("mailboxId").ok_or_else(denied)?,
+            )
         }
         "task.create"
             if actor.role == PrincipalRole::Coordinator && target("runId") == Some(run) =>
@@ -152,7 +158,11 @@ pub(crate) fn authorize(
         "handoff.ack"
             if target("recipientThread").is_some_and(|id| id == dispatch || id == task) =>
         {
-            Ok(())
+            super::authority::mail::verify_inbox(
+                store,
+                run,
+                target("recipientThread").ok_or_else(denied)?,
+            )
         }
         "domain.execute" => Ok(()),
         _ => Err(denied()),

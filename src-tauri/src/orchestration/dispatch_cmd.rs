@@ -113,6 +113,17 @@ pub(super) fn dispatch_command(
                 return Ok((seq, value, Some("idempotent_replay")));
             }
             IdempotencyCheck::Cached(val) => {
+                if req.command == "mail.send" {
+                    super::authority::mail::verify_message(store, &parse_params(&req.params)?)?;
+                }
+                if req.command == "mail.check" {
+                    super::authority::mail::verify_cached_inbox(
+                        store,
+                        principal.run_id.as_deref().unwrap_or_default(),
+                        &req_str(&req.params, "mailboxId")?,
+                        &val,
+                    )?;
+                }
                 if req.command == "settings.update" {
                     slot_settings::replay(store, principal, &req.params, host, &val)?;
                 }
@@ -433,12 +444,6 @@ pub(super) fn dispatch_command(
         }
         "mail.send" => {
             let p: SendMailParams = parse_params(&req.params)?;
-            super::authority::verify_mail_recipients_in_run(
-                store,
-                &p.run_id,
-                &p.mailbox_id,
-                &p.recipients,
-            )?;
             let (msg_id, delivery_ids, seq) = store.send_mail(&principal.subject, &p, now)?;
             (
                 seq,

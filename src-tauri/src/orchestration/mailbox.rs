@@ -382,6 +382,7 @@ impl OrchestrationStore {
         params: &SendMailParams,
         now: i64,
     ) -> Result<(String, Vec<String>, u64), OrchestrationError> {
+        super::authority::mail::verify_message(self, params)?;
         let msg_id = format!("msg-{}", Uuid::new_v4().simple());
         self.conn
             .execute(

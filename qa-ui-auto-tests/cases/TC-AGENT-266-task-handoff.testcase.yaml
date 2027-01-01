@@ -597,4 +597,11 @@ verification:
       a task while refreshing. Hide and restore the window, then switch or clear the Vault. Verify that the old decision
       cannot send. Interrupt after confirmation and check status against the original recipient without resending or
       acknowledging on the source. Keep every private read identifier out of the delivery.
+  - check: Verify the original Run before the first delivery and on every reply, lease and cached read.
+    method: external
+    reason: With active workers in two isolated Runs, address a task without a mailbox in the other Run, then mix
+      a local recipient and a foreign dispatch. Require a denial with no new mailbox, message, delivery or attempt.
+      Repeat with a foreign parent message. Compare the original local directive and its single delivery on replay.
+      Use isolated upgrade fixtures for misrouted mail and stale read receipts. Neither a new lease, an acknowledgment
+      nor the old request ID may disclose a foreign payload. Collect counters and scoped error categories only.
 ui_standard: *id001

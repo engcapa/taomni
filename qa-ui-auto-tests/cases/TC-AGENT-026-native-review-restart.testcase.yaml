@@ -186,6 +186,12 @@ verification:
   - check: Native runtime boundary
     method: automated
     reason: The original app process is closed. A second process reopens the same disposable database.
+  - check: Retain only plan messages written by the reviewed batch and ordinary worker mail in their own Run.
+    method: external
+    reason: Use active workers in two isolated Runs on the same signed build. Check that a real review and an ordinary
+      directive persist once across restart. A generic sender selecting plan.review or handoff.summary must receive
+      a denial without a message, delivery, sequence change or success receipt. Compare the sent review against the
+      original batch and task. A mailbox type label alone cannot establish approval.
 ui_standard:
 - UI-LST-06
 - UI-PAT-06
