@@ -173,7 +173,7 @@ async fn r746_review_rotation_and_consumption_are_bound_to_the_live_operation_an
     assert!(authentication::begin(&op, key.clone()).is_err());
     redacted(&first);
     assert!(!first.to_string().contains(ACCOUNT));
-    assert_eq!(first["moduleVersion"], "0.1.4");
+    assert_eq!(first["moduleVersion"], "0.1.6");
     let status = f
         .invoke(json!({"action":"session.get","operationId":op.id}))
         .result

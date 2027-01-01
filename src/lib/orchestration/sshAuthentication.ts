@@ -4,6 +4,9 @@ import { fields, operationApi, time, uuid, type OperationBinding } from "./worke
 
 const api = operationApi("orchestration_remote_session");
 
+// This pin applies to the scoped SSH factor only.
+export const reviewedMfaVersion = "0.1.6";
+
 export interface AuthenticationReview extends OperationBinding {
   subscriptionId: string;
   status: "authenticationReview";
@@ -15,7 +18,7 @@ export interface AuthenticationReview extends OperationBinding {
   view: string;
   expiresAtMs: number;
   method: "keyboard-interactive";
-  moduleVersion: "0.1.4";
+  moduleVersion: typeof reviewedMfaVersion;
 }
 
 function subscribed(binding: OperationBinding, subscriptionId: string) {
@@ -31,11 +34,18 @@ function verify(binding: OperationBinding, owner: string, ticket: Authentication
     || ticket.subscriptionId !== owner || ticket.taskId !== binding.taskId
     || ticket.generation !== binding.generation || ticket.dispatchId !== binding.dispatchId
     || ticket.status !== "authenticationReview" || ticket.method !== "keyboard-interactive"
-    || ticket.moduleVersion !== "0.1.4" || !enrolledTarget(ticket.target)
+    || ticket.moduleVersion !== reviewedMfaVersion || !enrolledTarget(ticket.target)
     || typeof ticket.agentId !== "string" || !ticket.agentId
     || !validDatabaseRoute(ticket.route) || !live(ticket.expiresAtMs)
     || ![ticket.view, ticket.operationId, ticket.roundId].every(uuid)
     || new Set([ticket.view, ticket.operationId, ticket.roundId]).size !== 3) throw new Error();
+}
+
+// Both sides have passed enrolledTarget. Compare every field, independent
+// of the order in which the catalog and the challenge serialize SSH keys.
+function sameEnrolledProject(a: Project, b: Project) {
+  return (Object.keys(a) as (keyof Project)[]).every((key) => key === "ssh" || a[key] === b[key])
+    && (Object.keys(a.ssh) as (keyof Project["ssh"])[]).every((key) => a.ssh[key] === b.ssh[key]);
 }
 
 export async function reviewAuthentication(
@@ -53,8 +63,7 @@ export async function reviewAuthentication(
   const { targets } = await readRemoteCatalog(binding, sshRevisionAction);
   const target = targets.find((t) => t.targetRef === result.target.targetRef);
   if (!target || !enrolledTarget(target) || !live(result.expiresAtMs)
-    || (Object.keys(target) as (keyof Project)[]).some((key) =>
-      JSON.stringify(target[key]) !== JSON.stringify(result.target[key]))) throw new Error();
+    || !sameEnrolledProject(target, result.target)) throw new Error();
   return result;
 }
 

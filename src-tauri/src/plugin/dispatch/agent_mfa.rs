@@ -16,7 +16,34 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 const SLUG: &str = "mfa";
-pub(crate) const VERSION: &str = "0.1.4";
+pub(crate) const VERSION: &str = "0.1.6";
+#[cfg(windows)]
+const HOST: &str = "taomni-plugin-mfa.exe";
+#[cfg(not(windows))]
+const HOST: &str = "taomni-plugin-mfa";
+
+// Pin the signed package surface. The broker can invoke only SSH_TOTP_METHOD.
+const PACKAGE_COMMANDS: &[&str] = &[
+    "mfa_list",
+    "mfa_codes",
+    SSH_TOTP_METHOD,
+    "mfa_inspect",
+    "mfa_add",
+    "mfa_update",
+    "mfa_delete",
+    "mfa_reorder",
+    "mfa_hotp_next",
+    "mfa_mark_used",
+    "mfa_set_prefs",
+    "mfa_export_uri",
+    "mfa_reset_store",
+    "mfa_initialize_empty",
+    "mfa_scan_screen_codes",
+    "sync/replicate",
+    "backup/prepare",
+    "backup/snapshot",
+    "backup/release",
+];
 
 fn unavailable() -> PluginError {
     PluginError::HostUnavailable(SLUG.into())
@@ -25,14 +52,18 @@ fn unavailable() -> PluginError {
 fn supported(m: &ModuleManifest) -> bool {
     crate::plugin::migration_commit::validate_manifest(m).is_ok()
         && m.version == VERSION
+        && m.min_core_version.is_none()
         && m.status == crate::plugin::PluginStatus::Stable
         && !m.removal_candidate
-        && m.entry.host.as_deref() == Some("taomni-plugin-mfa")
+        && m.entry.host.as_deref() == Some(HOST)
         && m.entry.protocol == 1
         && m.entry.frontend.as_deref() == Some("frontend/index.js")
         && m.permissions.len() == 2
         && m.permissions.contains("capture.screen")
-        && m.commands.contains(SSH_TOTP_METHOD)
+        && m.commands.len() == PACKAGE_COMMANDS.len()
+        && PACKAGE_COMMANDS
+            .iter()
+            .all(|method| m.commands.contains(*method))
         && m.platforms.contains(current_platform())
         && m.tabs.is_empty()
         && m.document.is_none()
@@ -184,10 +215,32 @@ mod tests {
     fn r746_only_the_declared_module_contract_is_supported_and_unscoped_calls_fail_early() {
         let mut m: ModuleManifest =
             serde_json::from_str(include_str!("../../../plugins/mfa/module.json")).unwrap();
-        assert!(supported(&m));
-        m.version = "0.1.3".into();
-        assert!(!supported(&m));
-        m.version = VERSION.into();
+        let source_host = m.entry.host.clone().unwrap();
+        if cfg!(windows) {
+            assert!(!supported(&m));
+            m.entry.host = Some(format!("{source_host}.exe"));
+        }
+        assert_eq!(supported(&m), m.platforms.contains(current_platform()));
+        for version in ["0.1.3", "0.1.4", "0.1.5", "0.1.7", "0.1.6+unreviewed"] {
+            let mut changed = m.clone();
+            changed.version = version.into();
+            assert!(!supported(&changed), "{version}");
+        }
+        let mut changed = m.clone();
+        changed.entry.host = Some(if cfg!(windows) {
+            source_host
+        } else {
+            format!("{source_host}.exe")
+        });
+        assert!(!supported(&changed));
+        let mut changed = m.clone();
+        changed.min_core_version = Some("9.0.0".into());
+        assert!(!supported(&changed));
+        let mut changed = m.clone();
+        changed.commands.insert("other/method".into());
+        assert!(!supported(&changed));
+        changed.commands.remove("sync/replicate");
+        assert!(!supported(&changed));
         m.permissions.insert("fs.dataDir".into());
         assert!(!supported(&m));
         m.permissions.remove("fs.dataDir");
@@ -195,9 +248,11 @@ mod tests {
         assert!(!supported(&m));
         let dir = tempfile::tempdir().unwrap();
         let registry = PluginRegistry::new(dir.path().join("plugins"));
-        assert!(matches!(
-            registry.invoke(SLUG, SSH_TOTP_METHOD, serde_json::Value::Null),
-            Err(PluginError::CommandDenied { .. })
-        ));
+        for method in [SSH_TOTP_METHOD, "sync/replicate"] {
+            assert!(matches!(
+                registry.invoke(SLUG, method, serde_json::Value::Null),
+                Err(PluginError::CommandDenied { .. })
+            ));
+        }
     }
 }

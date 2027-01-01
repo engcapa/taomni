@@ -1,3 +1,4 @@
+import moduleManifest from "../../../../src-tauri/plugins/mfa/module.json";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
@@ -64,7 +65,7 @@ async function inspect() {
   click("ssh-auth-review");
   const message = await screen.findByTestId("confirm-dialog-message");
   for (const expected of ["release_reader@release.invalid:22", target.ssh.hostKeySha256,
-    "/srv/taomni/example", "a".repeat(40), "0.1.4", agent, binding.taskId, binding.dispatchId, op, round]) {
+    "/srv/taomni/example", "a".repeat(40), moduleManifest.version, agent, binding.taskId, binding.dispatchId, op, round]) {
     expect(message).toHaveTextContent(expected);
   }
   expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
@@ -153,7 +154,7 @@ function session(): { record: DatabaseRecord; preview: AuthenticationReview } {
       startedAtMs: now - 1000, updatedAtMs: now - 900, expiresAtMs: now + 85000 },
     preview: { ...binding, subscriptionId: owner, status: "authenticationReview", operationId: op, agentId: agent,
       roundId: round, view: ticket, expiresAtMs: now + 20000, method: "keyboard-interactive",
-      moduleVersion: "0.1.4", target: { ...target, ssh: { root: "/srv/taomni/example",
+      moduleVersion: "0.1.6", target: { ...target, ssh: { root: "/srv/taomni/example",
         expectedRevision: "a".repeat(40), hostKeySha256: target.ssh.hostKeySha256, authenticator: "totp-v1" },
         environment: "test" }, route: { mode: "direct" } },
   };
@@ -184,11 +185,35 @@ it("rejects mixed authentication catalogs, unknown methods and extra credential 
   await expect(readRemoteCatalog(binding, sftpVerifyAction)).rejects.toThrow();
 });
 
+it("accepts a bound challenge from the reviewed module manifest", async () => {
+  const { preview, record } = session();
+  invoke.mockResolvedValueOnce({ ...preview, moduleVersion: moduleManifest.version })
+    .mockResolvedValueOnce({ ...binding, status: "catalog", targets: [target], route: preview.route });
+  await expect(reviewAuthentication(binding, owner, record, agent)).resolves.toEqual(preview);
+});
+
+it("rejects substituted SSH details even when the catalog reference is unchanged", async () => {
+  for (const patch of [
+    { root: "/srv/taomni/another" }, { expectedRevision: "b".repeat(40) },
+    { hostKeySha256: "SHA256:" + "B".repeat(42) + "E" },
+  ]) {
+    const { preview, record } = session();
+    const other = { ...preview.target, ssh: { ...preview.target.ssh, ...patch } };
+    invoke.mockResolvedValueOnce(preview)
+      .mockResolvedValueOnce({ ...binding, status: "catalog", targets: [other], route: preview.route });
+    await expect(reviewAuthentication(binding, owner, record, agent)).rejects.toThrow();
+  }
+  expect(calls("list")).toHaveLength(3);
+  expect(calls("authorizeAuthentication")).toHaveLength(0);
+});
+
 it("rejects an unbound, expired, enlarged or credential-bearing challenge before showing it", async () => {
   const { preview, record } = session();
   for (const patch of [
     { generation: "other" }, { dispatchId: "elsewhere" }, { subscriptionId: "wrong" }, { agentId: "different" },
     { roundId: ticket }, { roundId: "invalid" }, { method: "password" }, { moduleVersion: "0.1.3" },
+    { moduleVersion: "0.1.4" }, { moduleVersion: "0.1.5" }, { moduleVersion: "0.1.7" },
+    { moduleVersion: "0.1.6+unreviewed" },
     { expiresAtMs: Date.now() - 1 }, { expiresAtMs: Date.now() + 32000 }, { challengeText: "unexpected" },
     { target: { ...target, ssh: { ...target.ssh, accountId: "unknown" } } },
   ]) {

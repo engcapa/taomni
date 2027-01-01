@@ -98,7 +98,7 @@ steps:
     contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
-    contains: 0.1.4
+    contains: 0.1.6
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
     contains: Claude Code
@@ -162,7 +162,7 @@ steps:
     contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
-    contains: 0.1.4
+    contains: 0.1.6
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
     contains: Claude Code
@@ -612,7 +612,7 @@ verification:
     reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.
   - method: external
     check: Verify the scoped signed MFA operation on disposable Linux
-    reason: Require the signed MFA 0.1.4 package, same-source QA trust harness and ssh-mfa-receipt.json with denial before
+    reason: Require the signed MFA 0.1.6 package, same-source QA trust harness and ssh-mfa-receipt.json with denial before
       approval, cancellation, one accepted answer, one retrieval and matching runner and artifact hashes. Inspect the loopback
       service, Vault lease, original broker and operation audit. Verify no OTP, secret, raw prompt or URI in reports, errors,
       logs, history or worker output.
@@ -622,6 +622,12 @@ verification:
       principal, account, task, lease, deadline, proxy, original Git comparison and one result. Reject changed keys or hints,
       multiple prompts, revoked credentials, wrong routing, vault lock, stale subscriptions, expired or interrupted requests,
       host withdrawal and duplicate approval. Recheck terminal controls and verify no retry or autofill.
+  - check: Verify the reviewed MFA 0.1.6 package and the original SSH challenge remain bound
+    method: external
+    reason: Reject earlier versions, an unreviewed build, host renames and an added or substituted method. A package
+      upgrade during approval must invalidate the old challenge. Inspect the operation audit for exactly one authorized
+      SSH factor submission and no sync, export, generic invocation or automatic retry. Keep Windows host verification
+      and the hosted Linux SSH test separate.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

@@ -231,7 +231,7 @@ function authenticationExample(mode: string, binding: { generation: string; task
       ...binding, subscriptionId, status: "authenticationReview", operationId, roundId,
       target: mode === "changed" ? { ...target, principal: "other_account" } : target,
       agentId: "Claude Code", route: { mode: "direct" }, view: crypto.randomUUID(),
-      method: "keyboard-interactive", moduleVersion: "0.1.4",
+      method: "keyboard-interactive", moduleVersion: "0.1.6",
       expiresAtMs: Math.min(authenticationDeadline, Date.now() + 27000),
     };
   }
