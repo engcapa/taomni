@@ -12,6 +12,7 @@ import { Button } from "../ui/Button";
 import { eligibleForRebuild } from "../../lib/orchestration/restrictedRenewal";
 import { retiringMember, retirementSummary } from "./retiringMembers";
 import { FleetRestrictedRenewal } from "./FleetRestrictedRenewal";
+import type { SubmitRestricted } from "./useRestrictedSubmission";
 import { FleetIndependentLimit } from "./FleetIndependentLimit";
 import { useDeadline } from "./FleetApproval";
 import { completeBudgetPeriod, usd, type Budget } from "./budgetPeriod";
@@ -28,7 +29,7 @@ type Props = {
   owner: IndependentOwner;
   onOpen: (next: IndependentDestination) => void;
   budget: Budget;
-  onRenewed: (result?: { budget: Budget; id: string }) => void;
+  submitRestricted: SubmitRestricted;
 };
 
 type Choice = IndependentChoice & { asOfMs: number; validUntilMs: number };
@@ -386,7 +387,7 @@ export function FleetIndependentPeriods(props: Props) {
           && (!details.evidence.endedPayers || fleet.getState().capabilities.includes("billing.restrictedEndedPayers"))
           && (!details.evidence.expiredRoster || permitsExpiredRoster(fleet.getState().capabilities))
           && (!details.evidence.lapsedAccounts || fleet.getState().capabilities.includes("billing.restrictedLapsed"))}
-        close={() => { release(); restore.current = true; setState(undefined); }} onRenewed={props.onRenewed} />
+        close={() => { release(); restore.current = true; setState(undefined); }} submitRestricted={props.submitRestricted} />
     </div>;
   }
   if (details && personal) {

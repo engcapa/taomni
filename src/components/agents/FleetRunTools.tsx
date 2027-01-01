@@ -17,6 +17,7 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FleetIndependentPeriods, type IndependentDestination } from "./FleetIndependentPeriods";
 import { useIndependentOwner } from "./useIndependentOwner";
+import { useRestrictedSubmission } from "./useRestrictedSubmission";
 import { useCompositeOwner } from "./useCompositeOwner";
 import { FleetCompositeBudget } from "./FleetCompositeBudget";
 import { FleetDocxRead } from "./FleetDocxRead";
@@ -270,6 +271,12 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   };
   const currentBudget = () => currentBudgetKey.current === budgetKey && useVaultStore.getState().securityEpoch === epoch
     && (!composite || policy.current()) && (!bound || (routeActive && !!funding?.current()));
+  const submitRestricted = useRestrictedSubmission({
+    generation, owner: funding, prior: observedBudget, pending, current: currentBudget, setBusy, readLimit, setError,
+    clear: () => { invalidateBudget(); setBudgetReset(""); setAmount(""); setTurn(""); },
+    setBudget: (budget) => setBudgetSnapshot({ key: budgetKey, budget }),
+    setMessage: (value) => { setMessageScope(budgetKey); setMessage(value); },
+  });
   const readBudget = () => {
     if (!scopeKey || pending.current || !currentBudget()) return;
     invalidateBudget();
@@ -325,9 +332,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     mode, prKey, runId, taskId: task.id, repoId, prNumber: Number(number), headOid: preview?.headOid, baseRef,
   }, (r) => receipt(r.prKey));
   return <Modal title={t("orchestration.runTools")} testId="fleet-tools-modal"
-    initialFocus='[data-testid="fleet-limit"]' onCancel={() => { if (!busy) onClose(); }}
+    initialFocus='[data-testid="fleet-limit"]' onCancel={() => { if (!busy && !pending.current) onClose(); }}
     closeLabel={t("orchestration.settingsClose")}
-    footer={<Button data-testid="fleet-tools-close" disabled={busy} onClick={onClose}>{t("orchestration.settingsClose")}</Button>}>
+    footer={<Button data-testid="fleet-tools-close" disabled={busy} onClick={() => { if (!pending.current) onClose(); }}>{t("orchestration.settingsClose")}</Button>}>
     <div className="space-y-3 break-words text-xs text-[var(--taomni-text)]">
       <p>{objective}</p>
       <p>{t("orchestration.projectRoot")} · {repoRoot} · {baseRef}</p>
@@ -410,18 +417,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
               key={JSON.stringify([budgetKey, funding.key, observedBudget.renewalReview, amount, turn, turnMode, budgetReset, renewConfirmed])}
               target={{ runId, scopeKey, renewalReview: observedBudget.renewalReview, resetAtMs: oldReset }}
               budget={observedBudget}
-              onRenewed={(reply) => {
-                if (!currentBudget() || pending.current || !funding.current()) return;
-                invalidateBudget();
-                setBudgetReset("");
-                setAmount("");
-                setTurn("");
-                setMessageScope(budgetKey);
-                setError(reply ? "" : t("orchestration.limitedUncertain"));
-                setMessage(reply ? t("orchestration.limitedApplied", { id: reply.id }) : "");
-                if (reply) setBudgetSnapshot({ key: budgetKey, budget: reply.budget });
-                readLimit.current?.focus({ preventScroll: true });
-              }}
+              submitRestricted={submitRestricted}
               onOpen={(next) => {
                 if (pending.current || !currentBudget() || !funding.current() || next.ownerKey !== funding.key) return;
                 setMessage("");

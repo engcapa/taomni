@@ -1,7 +1,8 @@
 id: TC-AGENT-345
 title: Review eight approvals for repeated returns and the last member of a joint departure
-description: Check the original departures and returns, narrow one group and review one final member separately. Cancel each review. Independent payment
-  and approval evidence requires a matching native build.
+description: Check the original departures and returns, narrow one group and review one final member separately.
+  Cancel each review, then start a fresh review and verify recovery from a missing receipt in the browser fixture.
+  Independent payment and approval evidence requires a matching native build.
 modes:
 - browser
 covers:
@@ -325,6 +326,44 @@ steps:
     key: 'Enter'
 - assert_focus_on: '[data-testid="fleet-limited-recheck"]'
 - assert_not_visible: '[data-testid="fleet-return-series"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-limited-recheck"]'
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- click: '[data-testid="fleet-limited-open"]'
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.000000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: '2098-01-01T12:00'
+- click: '[data-testid="fleet-return-remaining"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '8'
+- click: '[data-testid="fleet-limited-review"]'
+- wait_for: '[data-testid="fleet-return-series"]'
+- click: '[data-testid="fleet-limited-member-1"]'
+- click: '[data-testid="fleet-limited-member-2"]'
+- click: '[data-testid="fleet-limited-member-3"]'
+- click: '[data-testid="fleet-limited-agree"]'
+- click: '[data-testid="fleet-limited-apply"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-tools-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: 'could not be verified'
+- assert_not_visible: '[data-testid="fleet-budget-history"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- assert_not_visible: '[data-testid="fleet-limited-recheck"]'
+- assert_not_visible: '[data-testid="fleet-return-series"]'
+- assert_enabled: '[data-testid="fleet-budget-read"]'
+- assert_focus_on: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-history"]'
+- assert_not_visible: '[data-testid="fleet-tools-error"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -655,6 +694,44 @@ verification:
       expectation: No prior history is shown after closing.
     - step: 160
       expectation: Review and cancellation raise no runtime errors.
+  - id: R3
+    requirement: Discard the previous budget and approvals if the browser fixture cannot verify a submitted renewal.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-INP-01, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-A11Y-01, UI-PAT-06]
+    actions: [161, 163, 165, 166, 167, 168, 169, 171, 172, 173, 174, 175, 177, 186]
+    results: [162, 164, 170, 176, 178, 179, 180, 181, 182, 183, 184, 185, 187, 188, 189, 190]
+    checkpoints:
+    - step: 162
+      expectation: Inspect the original group's accounts again after cancellation.
+    - step: 164
+      expectation: Reopen an independent review.
+    - step: 170
+      expectation: Review the eight approvals again.
+    - step: 176
+      expectation: Show the new consent before submission.
+    - step: 178
+      expectation: Show the submission outcome in the run tools window.
+    - step: 179
+      expectation: Report an unverifiable receipt without assuming approval or refusal.
+    - step: 180
+      expectation: Clear the previous budget history.
+    - step: 181
+      expectation: Do not claim that the group was renewed.
+    - step: 182
+      expectation: Require a new budget read before comparing accounts again.
+    - step: 183
+      expectation: Discard the submitted history and approval.
+    - step: 184
+      expectation: Allow a fresh read once the response is known to be unverifiable.
+    - step: 185
+      expectation: Focus the budget read control.
+    - step: 187
+      expectation: Show the history from the fresh read.
+    - step: 188
+      expectation: Clear the previous warning on a successful read.
+    - step: 189
+      expectation: The fixture has no committed renewal.
+    - step: 190
+      expectation: Handling an unconfirmed submission raises no runtime errors.
   visual:
   - check: Check membership counts, dates, independent balances, keyboard and IME completion, both languages and both
       themes.
@@ -662,6 +739,12 @@ verification:
     reason: The exact order and focus after dismissal must be clear at both supported font-size endpoints in the owning
       window.
   native:
+  - check: Receive a renewal after the original comparison expires.
+    method: external
+    reason: In an isolated authorized build, start a separate group review later than its initial comparison.
+      Submit once before both expire, delay the reply past the first deadline and reconcile each debit and approval.
+      Check explicit refusal, conflicting receipts and a timeout separately. Verify that losing the original session
+      suppresses the pending result and that no submission is repeated.
   - check: Reconcile the last original member after a partial return.
     method: external
     reason: Use independently approved disposable accounts with original dispatch and signed period evidence. Verify a

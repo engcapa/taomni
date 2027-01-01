@@ -228,9 +228,16 @@ function permitted(source: Rebuild, value: RestrictedReview) {
   return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
 }
 
+export class RestrictedRenewalDeclined extends Error {}
+
 async function request<T>(generation: string, operation: Record<string, unknown>) {
   const reply = await invoke<{ generation: string; result: T }>("orchestration_subscription_balance", {
     request: { generation, action: { type: "restrictedRenewal", operation } },
+  }).catch((error: unknown) => {
+    // Only the exact native refusal distinguishes a rejected confirmation
+    // from a missing reply, a transport failure or an invalid receipt.
+    if (operation.type === "confirm" && error === "orch.error.subscriptionChanged") throw new RestrictedRenewalDeclined();
+    throw error;
   });
   if (!fields(reply, 2) || !generation || reply.generation !== generation) throw new Error();
   return reply.result;
@@ -355,7 +362,7 @@ export async function narrowRestricted(generation: string, source: Rebuild, offe
 }
 
 export async function confirmRestricted<T>(generation: string, source: Rebuild, offer: RestrictedReview) {
-  if (!generation || !validSource(source) || !approvedReview(source, offer)) throw new Error();
+  if (!generation || !validSource(source) || !approvedReview(source, offer)) throw new RestrictedRenewalDeclined();
   const { ticket, terms, review, consents } = offer;
   const { scopeKey, renewalReview } = source;
   const previousFunding = source.evidence.previousFunding;

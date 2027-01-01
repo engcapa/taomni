@@ -9,12 +9,13 @@ import { FleetReturnChoice, noReturn } from "./FleetReturnChoice";
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import type { PeriodProgress } from "../../lib/orchestration/periodScan";
 import {
-  canReviewReadmission, cancelRestricted, confirmRestricted, inspectRestricted, narrowRestricted, returningAliases,
+  canReviewReadmission, cancelRestricted, inspectRestricted, narrowRestricted, returningAliases,
   type Rebuild, type RestrictedReview,
 } from "../../lib/orchestration/restrictedRenewal";
 import { FleetReturningAccounts } from "./FleetReturningAccounts";
 import { Button } from "../ui/Button";
-import { localReset, matchingRenewal, usd, type Budget } from "./budgetPeriod";
+import { localReset, usd, type Budget } from "./budgetPeriod";
+import type { SubmitRestricted } from "./useRestrictedSubmission";
 import { useDeadline } from "./FleetApproval";
 
 type Props = {
@@ -29,16 +30,16 @@ type Props = {
   checkComparison: (since?: number) => boolean;
   live: () => boolean;
   close: () => void;
-  onRenewed: (result?: { id: string; budget: Budget }) => void;
+  submitRestricted: SubmitRestricted;
 };
 
-type Stage = { step: "input" | "failed" | "sending" | "expired" }
+type Stage = { step: "input" | "failed" | "expired" }
   | { step: "scanning" | "paused"; progress?: PeriodProgress }
   | { step: "review"; selected: Rebuild; offer: RestrictedReview };
 
 const time = (n: number) => new Date(n).toISOString();
 
-export function FleetRestrictedRenewal({ subset, voluntary, replacement, generation, source, prior, evidence, turns, checkComparison, live, close, onRenewed }: Props) {
+export function FleetRestrictedRenewal({ subset, voluntary, replacement, generation, source, prior, evidence, turns, checkComparison, live, close, submitRestricted }: Props) {
   const t = useT();
   const [choice, changeChoice] = useState(noReturn);
   const { readmit, interval, depth } = choice;
@@ -67,7 +68,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
   const review = stage.step === "review" ? stage : undefined;
   const offer = review?.offer;
   const progress = "progress" in stage ? stage.progress : undefined;
-  const pending = stage.step === "scanning" || stage.step === "sending";
+  const pending = stage.step === "scanning";
   const until = Math.min(...liveSpentEnds(evidence), ...evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs),
     ...(departures(evidence) ?? []).filter((a) => !a.lapsed).map((a) => a.resetAtMs));
   const exitingAccounts = evidence.accounts.map((row) => row.accountAlias).filter((alias) => leaving.includes(alias));
@@ -98,7 +99,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
   const approved = ready && agree && offer && offer.consents.every((row) => checked.includes(row.reference));
 
   function current(id: number) {
-    return active.current && sequence.current === id && live() && (writing.current || checkComparison(offer?.asOfMs));
+    return active.current && sequence.current === id && live() && checkComparison(offer?.asOfMs);
   }
 
   function revoke() {
@@ -142,11 +143,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
     const id = sequence.current;
     const timeout = window.setTimeout(() => {
       if (!current(id)) return;
-      const submitted = writing.current;
       revoke();
-      writing.current = false;
-      if (submitted) onRenewed();
-      else setStage({ step: "failed" });
+      setStage({ step: "failed" });
     }, 60_000);
     return () => window.clearTimeout(timeout);
   }, [pending]);
@@ -316,26 +314,17 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
         signal: control.signal, message: [summary, earlier, closed, exhausted, optionalSummary, series, omittedSummary, ...decision(offer), t("orchestration.limitedWarning")].filter(Boolean).join("\n\n"),
       });
       if (!current(id) || document.hidden || control.signal.aborted || !yes || Date.now() >= deadline) return;
+      if (!submitRestricted(review.selected, offer)) throw new Error();
+      // The run tools now own the submitted ticket. Closing this editor must
+      // no longer cancel it, even if the original comparison expires.
       writing.current = true;
-      setStage({ step: "sending" });
-      const result = await confirmRestricted<Budget>(generation, review.selected, offer);
-      const restricted = result.budget?.restrictedFunding;
-      if (!restricted || restricted.review !== offer.review || restricted.accounts !== offer.consents.filter((c) => c.type !== "exclude" && c.type !== "leave" && c.type !== "unused" && c.type !== "inactive" && c.type !== "lapsed").length
-        || !matchingRenewal(result.budget, source.scopeKey, prior, resetAtMs, limitNano)) throw new Error();
-      if (current(id)) onRenewed(result);
+      ticket.current = undefined;
     } catch {
       if (!current(id)) return;
-      if (writing.current) onRenewed();
-      else {
-        revoke();
-        setStage({ step: "failed" });
-      }
+      revoke();
+      setStage({ step: "failed" });
     } finally {
       if (dialog.current === control) dialog.current = null;
-      if (current(id) && writing.current) {
-        ticket.current = undefined;
-        writing.current = false;
-      }
     }
   }
 
