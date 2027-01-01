@@ -65,7 +65,12 @@ struct Root {
     previous: Vec<String>,
 }
 
-fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
+enum Projection {
+    Offer(Box<Root>),
+    History(Value),
+}
+
+fn projection(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Projection> {
     if !cfg!(target_os = "linux") {
         return Err(denied());
     }
@@ -107,15 +112,28 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
     let turn = amount(&original.budget.turn_nano)?;
     let committed = amount(&policy.total_committed_nano)?;
     if policy.unknown_nano != "0"
-        || policy.blocked
+        || policy.previous_period_unresolved
         || committed < turn
-        || committed + 2 * turn > limit
+        || committed > limit
     {
         return Err(denied());
     }
     let siblings = siblings::read(s, parent, &run, &agent, &original.budget.turn_nano, now)?;
-    siblings.require_capacity(limit, committed, turn)?;
-    let signature = digest(json!([
+    let mut view = json!({
+        "review":null,"parentTaskId":parent,"dispatchId":dispatch,"revision":revision,
+        "agentId":agent,"runId":run,"expiresAtMs":expires,"turnNano":original.budget.turn_nano,
+        "limitNano":original.budget.limit_nano,"committedNano":policy.total_committed_nano
+    });
+    if let Some(reason) = siblings.history_reason(limit, committed, turn)? {
+        view.as_object_mut().ok_or_else(denied)?.remove("review");
+        return siblings
+            .history(s, view, reason, now)
+            .map(Projection::History);
+    }
+    if policy.blocked || committed + 2 * turn > limit {
+        return Err(denied());
+    }
+    view["review"] = json!(digest(json!([
         POLICY,
         s.generation(),
         parent,
@@ -128,17 +146,12 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         lineage,
         policy.total_committed_nano,
         expires
-    ]));
-    let mut view = json!({
-        "review":signature,"parentTaskId":parent,"dispatchId":dispatch,"revision":revision,
-        "agentId":agent,"runId":run,"expiresAtMs":expires,"turnNano":original.budget.turn_nano,
-        "limitNano":original.budget.limit_nano,"committedNano":policy.total_committed_nano
-    });
+    ])));
     let has_closed = siblings.has_closed();
     let has_unused = siblings.has_unused();
     let settlement = siblings.settlement();
     let previous = siblings.disclose(&mut view);
-    Ok(Root {
+    Ok(Projection::Offer(Box::new(Root {
         run,
         agent,
         dispatch,
@@ -150,7 +163,7 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         has_closed,
         has_unused,
         previous,
-    })
+    })))
 }
 
 pub(super) fn preview(
@@ -158,7 +171,10 @@ pub(super) fn preview(
     parent: &str,
     now: i64,
 ) -> Result<(&'static str, Value, Option<Value>)> {
-    let root = available(s, parent, now)?;
+    let root = match projection(s, parent, now)? {
+        Projection::History(history) => return Ok(("coordinatorHistory", history, None)),
+        Projection::Offer(root) => *root,
+    };
     let key = if root.previous.is_empty() {
         "subCoordinator"
     } else {
@@ -251,7 +267,12 @@ pub(in crate::orchestration) fn create(
         return Err(denied());
     }
     let parent = p.parent_task_id.as_deref().ok_or_else(denied)?;
-    let root = available(s, parent, now)?;
+    // A history snapshot has no approval digest. Even a copied former
+    // review cannot convert it into the authority for another branch.
+    let Projection::Offer(root) = projection(s, parent, now)? else {
+        return Err(denied());
+    };
+    let root = *root;
     let mut approved =
         json!({"delegateUnder":{"review":root.view,"confirmed":true,"oneReadOnlyChild":true}});
     if !root.previous.is_empty() {

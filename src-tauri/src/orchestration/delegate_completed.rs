@@ -126,12 +126,42 @@ pub(super) fn verify(
     status::verify_completed_child(s, &caller, id, agent, now, closed.map(|v| v.at))?;
     super::super::alternate::admission(s, id, agent, true, false, now)?;
     let child = proof(s, run, agent, id, amount, now)?;
-    if closed.is_some_and(|p| child.end.at > p.at || child.end.sequence >= p.sequence) {
-        return Err(denied());
-    }
+    // Sequence breaks ties within a millisecond. A contradictory clock
+    // or missing start witness cannot establish the opposite order.
+    let coordinator_first = match closed {
+        None => false,
+        Some(p) if child.end.at <= p.at && child.end.sequence < p.sequence => false,
+        Some(p) if child.end.at >= p.at && child.end.sequence > p.sequence => {
+            let active: bool = s
+                .conn
+                .query_row(
+                    "SELECT count(*)=1 AND count(CASE WHEN e.run_id=?3 AND e.revision=1
+                   AND e.seq<?4 AND e.created_at BETWEEN d.created_at AND ?5
+                   AND e.projection_json=?6 THEN 1 END)=1
+                 FROM events e JOIN dispatches d ON e.entity_id=d.id
+                 WHERE e.generation=?1 AND d.id=?2 AND e.event_type='dispatch.active'",
+                    params![
+                        s.generation(),
+                        child.dispatch,
+                        run,
+                        p.sequence,
+                        p.at,
+                        json!({"dispatchId":child.dispatch,"taskId":id}).to_string()
+                    ],
+                    |row| row.get(0),
+                )
+                .map_err(|_| denied())?;
+            if !active {
+                return Err(denied());
+            }
+            true
+        }
+        _ => return Err(denied()),
+    };
     Ok(Leaf {
         view: json!({"taskId":id,"state":"completed","settledNano":child.end.debit.to_string()}),
         stamp: child.stamp,
         settled: Some(child.end.debit),
+        coordinator_first,
     })
 }

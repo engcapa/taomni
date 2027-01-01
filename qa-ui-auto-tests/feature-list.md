@@ -21601,6 +21601,18 @@ controls:
   selector: '[data-testid="fleet-sub"]'
   kind: display
   optional: true
+- id: fleet-sub-history-toggle
+  selector: '[data-testid="fleet-sub-history-toggle"]'
+  kind: interactive
+  optional: true
+- id: fleet-sub-history
+  selector: '[data-testid="fleet-sub-history"]'
+  kind: display
+  optional: true
+- id: fleet-sub-history-branches
+  selector: '[data-testid="fleet-sub-history-branches"]'
+  kind: display
+  optional: true
 - id: fleet-sub-source
   selector: '[data-testid="fleet-sub-source"]'
   kind: display
@@ -27596,6 +27608,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2456–R2460 的 TC-AGENT-239 增加原主窗口主动查看协调员历史，核对晚结算子任务、差一纳美元及第八名协调员。无追加授权，Escape 收起并保留焦点。
 
 R2451–R2455 的 TC-AGENT-270 新增 Linux 隔离回执。核对测试工作树写入、隐藏文件、只读源的覆盖和新建限制以及清理。条件不足时只能检查程序文件。
 

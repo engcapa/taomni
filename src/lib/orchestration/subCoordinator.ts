@@ -39,8 +39,18 @@ export interface SubCoordinator {
   expiresAtMs: number;
 }
 
-const fields = ["review", "parentTaskId", "runId", "agentId", "dispatchId", "revision",
+type HistoryBranch = CoordinatorBranch & { settlementOrder?: "childFirst" | "coordinatorFirst" };
+
+export type CoordinatorHistory = Omit<SubCoordinator, "review" | "siblings"> & {
+  branches: HistoryBranch[];
+  branchCount: number;
+  reason: "coordinatorFirst" | "budget" | "branchLimit";
+};
+
+const commonFields = ["parentTaskId", "runId", "agentId", "dispatchId", "revision",
   "turnNano", "committedNano", "limitNano", "expiresAtMs"];
+const fields = ["review", ...commonFields];
+const historyFields = ["branches", "branchCount", "reason", ...commonFields];
 const id = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 const positive = (value: unknown): value is string => typeof value === "string" && /^[1-9][0-9]{0,17}$/.test(value);
 
@@ -50,7 +60,7 @@ function alternateAgent(source: string) {
 
 export function alternateOffer(task: OrchestrationTask, view: SubCoordinator, capabilities: string[]) {
   const next = task.alternateCoordinator;
-  if (!capabilities.includes("delegate.alternateCoordinator") || !next || typeof next !== "object"
+  if (Object.hasOwn(task, "coordinatorHistory") || !capabilities.includes("delegate.alternateCoordinator") || !next || typeof next !== "object"
     || Array.isArray(next) || Object.keys(next).length !== 3
     || !["review", "targetAgentId", "signedLogin"].every((key) => Object.hasOwn(next, key))
     || task.agentId !== view.agentId || view !== (task.subCoordinator ?? task.additionalCoordinator)
@@ -60,10 +70,10 @@ export function alternateOffer(task: OrchestrationTask, view: SubCoordinator, ca
   return next;
 }
 
-function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string, capabilities: string[]) {
+function reviewedBranches(root: string, rows: HistoryBranch[], agent: string, capabilities: string[], history = false) {
   const canChange = capabilities.includes("delegate.alternateCoordinator");
   const canSettle = capabilities.includes("delegate.settledLeaf");
-  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 7) return null;
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > (history ? 8 : 7)) return null;
   const seen = new Set([root]);
   let awaitingChild = 0;
   let completed = 0;
@@ -83,6 +93,10 @@ function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string
     const keys = ["taskId", "state", "leaf", ...(different ? ["agentId"] : [])];
     if (branch?.state === "completed") {
       const unused = Object.hasOwn(branch, "unusedAssignment");
+      if (history && !unused) {
+        if (branch.settlementOrder !== "coordinatorFirst" && branch.settlementOrder !== "childFirst") return null;
+        keys.push("settlementOrder");
+      }
       if (!canSettle || !capabilities.includes("delegate.closedBranch")
         || (unused ? branch.unusedAssignment !== true || branch.leaf !== null
           || !capabilities.includes("delegate.unusedAssignment") : branch.leaf?.state !== "completed")
@@ -107,23 +121,52 @@ function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string
   return { held: BigInt(seen.size - completed), charged, needed: BigInt(2 + awaitingChild) };
 }
 
-export function subCoordinatorOffer(task: OrchestrationTask | undefined, capabilities: string[], now = Date.now()) {
-  const additional = task?.additionalCoordinator !== undefined;
-  const view = additional ? task?.additionalCoordinator : task?.subCoordinator;
-  if (additional && (task?.subCoordinator !== undefined || !capabilities.includes("delegate.additionalCoordinator"))) return null;
-  if (!task || !view || typeof view !== "object" || Array.isArray(view)
-    || Object.hasOwn(view, "siblings") !== additional || Object.keys(view).length !== fields.length + Number(additional)
-    || !fields.every((key) => Object.hasOwn(view, key))
-    || !canDelegate(task.agentId, capabilities) || !capabilities.includes("delegate.status")
+function validParent(task: OrchestrationTask, view: CoordinatorHistory | SubCoordinator, capabilities: string[], now: number) {
+  if (!canDelegate(task.agentId, capabilities) || !capabilities.includes("delegate.status")
     || !capabilities.includes("delegate.subCoordinator") || task.parentTaskId != null
     || task.planOnly !== false || task.slotHeld !== true || task.state !== "running" || task.attemptCount !== 1
     || task.dispatchState !== "active" || task.acpBackground || !id(view.parentTaskId) || !id(view.dispatchId)
     || !id(view.runId) || !positive(view.revision) || task.id !== view.parentTaskId || task.runId !== view.runId
     || task.revision !== view.revision || task.agentId !== view.agentId || task.activeDispatchId !== view.dispatchId
-    || typeof view.review !== "string" || !/^[a-f0-9]{64}$/.test(view.review) || !Number.isSafeInteger(view.expiresAtMs)
-    || view.expiresAtMs <= now || view.expiresAtMs > now + 86_400_000 || !positive(view.committedNano)) return null;
+    || !Number.isSafeInteger(view.expiresAtMs) || view.expiresAtMs <= now
+    || view.expiresAtMs > now + 86_400_000 || !positive(view.committedNano)) return false;
   const budget = { limitNano: view.limitNano, turnNano: view.turnNano, childStatus: true as const };
-  if (!validDelegateBudget(budget) || !delegateScope(task.requestedScope, budget)) return null;
+  return validDelegateBudget(budget) && delegateScope(task.requestedScope, budget);
+}
+
+export function coordinatorHistory(task: OrchestrationTask | undefined, capabilities: string[], now = Date.now()) {
+  const view = task?.coordinatorHistory;
+  if (!task || !view || typeof view !== "object" || Array.isArray(view)
+    || Object.keys(view).length !== historyFields.length || !historyFields.every((key) => Object.hasOwn(view, key))
+    || ["subCoordinator", "additionalCoordinator", "alternateCoordinator"].some((key) => Object.hasOwn(task, key))
+    || !capabilities.includes("delegate.coordinatorHistory") || !capabilities.includes("delegate.additionalCoordinator")
+    || !validParent(task, view, capabilities, now) || !Array.isArray(view.branches)
+    || view.branches.length !== view.branchCount) return null;
+  const capacity = reviewedBranches(task.id, view.branches, view.agentId, capabilities, true);
+  const turn = BigInt(view.turnNano);
+  const committed = BigInt(view.committedNano);
+  const limit = BigInt(view.limitNano);
+  if (!capacity || committed !== capacity.held * turn + capacity.charged || committed > limit) return null;
+  const reason = view.branches.some((row) => row.settlementOrder === "coordinatorFirst") ? "coordinatorFirst"
+    : view.branchCount === 8 ? "branchLimit" : committed + capacity.needed * turn > limit ? "budget" : null;
+  return reason && reason === view.reason ? view : null;
+}
+
+function writable(view: SubCoordinator, additional: boolean) {
+  return !!view && typeof view === "object" && !Array.isArray(view)
+    && Object.hasOwn(view, "siblings") === additional && Object.keys(view).length === fields.length + Number(additional)
+    && fields.every((key) => Object.hasOwn(view, key))
+    && typeof view.review === "string" && /^[a-f0-9]{64}$/.test(view.review)
+    && (!additional || (Array.isArray(view.siblings)
+      && view.siblings.every((row) => row && !Object.hasOwn(row, "settlementOrder"))));
+}
+
+export function subCoordinatorOffer(task: OrchestrationTask | undefined, capabilities: string[], now = Date.now()) {
+  const additional = task?.additionalCoordinator !== undefined;
+  const view = additional ? task?.additionalCoordinator : task?.subCoordinator;
+  if (additional && (task?.subCoordinator !== undefined || !capabilities.includes("delegate.additionalCoordinator"))) return null;
+  if (!task || Object.hasOwn(task, "coordinatorHistory") || !view || !writable(view, additional)
+    || !validParent(task, view, capabilities, now)) return null;
   const turn = BigInt(view.turnNano);
   const committed = BigInt(view.committedNano);
   const capacity = additional ? reviewedBranches(task.id, view.siblings!, view.agentId, capabilities)
@@ -140,6 +183,7 @@ export function validCoordinatorTitle(text: string) {
 }
 
 export function coordinatorParameters(view: SubCoordinator, title: string, alternate?: AlternateCoordinator) {
+  if (!writable(view, !!view.siblings)) throw new TypeError("Invalid assignment review");
   return {
     runId: view.runId, parentTaskId: view.parentTaskId, agentId: alternate?.targetAgentId ?? view.agentId, title,
     requestedScope: ["worktree:read", "delegate.task"],

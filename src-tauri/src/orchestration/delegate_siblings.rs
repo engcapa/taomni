@@ -37,6 +37,8 @@ struct Assignment {
     pending: usize,
     closed: bool,
     unused: bool,
+    coordinator_first: bool,
+    has_receipt: bool,
     settled: Option<u128>,
 }
 
@@ -59,7 +61,15 @@ impl Roster {
         })
     }
 
-    pub(super) fn require_capacity(&self, limit: u128, committed: u128, turn: u128) -> Result<()> {
+    // Only an exact roster may be disclosed where a new appointment is
+    // unavailable. A broken receipt or incomplete accounting is never a
+    // reason to fall back to a less restrictive preview.
+    pub(super) fn history_reason(
+        &self,
+        limit: u128,
+        committed: u128,
+        turn: u128,
+    ) -> Result<Option<&'static str>> {
         // Count every existing first-turn hold just once. Include room
         // for leaves not yet requested, without claiming a reservation.
         let held = self.0.iter().map(|item| item.pending).sum::<usize>() + 1;
@@ -72,14 +82,80 @@ impl Roster {
             .try_fold(active, u128::checked_add)
             .ok_or_else(denied)?;
         let remaining = turn.checked_mul(proposed as u128).ok_or_else(denied)?;
-        if committed < minimum
-            || committed
-                .checked_add(remaining)
-                .is_none_or(|value| value > limit)
-        {
+        if committed < minimum || committed > limit {
             return Err(denied());
         }
-        Ok(())
+        let reason = if self.0.iter().any(|row| row.coordinator_first) {
+            "coordinatorFirst"
+        } else if self.0.len() == MAX_BRANCHES {
+            "branchLimit"
+        } else if committed.checked_add(remaining).ok_or_else(denied)? > limit {
+            "budget"
+        } else {
+            return Ok(None);
+        };
+        if self.0.is_empty() || committed != minimum || self.0.iter().any(|row| !row.has_receipt) {
+            return Err(denied());
+        }
+        Ok(Some(reason))
+    }
+
+    pub(super) fn history(
+        self,
+        s: &OrchestrationStore,
+        mut view: Value,
+        reason: &str,
+        now: i64,
+    ) -> Result<Value> {
+        let run = view["runId"].as_str().ok_or_else(denied)?;
+        let dispatch = view["dispatchId"].as_str().ok_or_else(denied)?;
+        let expected = self
+            .0
+            .iter()
+            .map(|row| 1 + usize::from(!row.summary["leaf"].is_null()))
+            .sum::<usize>();
+        // All subordinate grants, including the ceiling of a queued
+        // assignment, must still cover the snapshot. Bound its lifetime
+        // to the earliest expiration, not only the root's deadline.
+        let (total, ceilings, expires, status): (usize, usize, i64, bool) = s
+            .conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM tasks WHERE run_id=?1),
+                    (SELECT count(*) FROM tasks t JOIN delegation_ceiling c ON c.task_id=t.id
+                      WHERE t.run_id=?1 AND t.parent_task_id IS NOT NULL AND c.expires_at>?3),
+                    min(g.expires_at),
+                    max(CASE WHEN d.id=?2 AND EXISTS(
+                       SELECT 1 FROM json_each(g.actions_json) WHERE value='delegate.status'
+                    ) THEN 1 ELSE 0 END)
+             FROM grants g JOIN dispatches d ON d.grant_set_id=g.id AND g.dispatch_id=d.id
+             WHERE g.run_id=?1",
+                params![run, dispatch, now],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .map_err(|_| denied())?;
+        if !status || total != expected + 1 || ceilings != expected || expires <= now {
+            return Err(denied());
+        }
+        view["expiresAtMs"] = json!(expires);
+        view["reason"] = json!(reason);
+        view["branchCount"] = json!(self.0.len());
+        view["branches"] = Value::Array(
+            self.0
+                .into_iter()
+                .map(|row| {
+                    let mut entry = row.summary;
+                    if row.closed && !row.unused {
+                        entry["settlementOrder"] = json!(if row.coordinator_first {
+                            "coordinatorFirst"
+                        } else {
+                            "childFirst"
+                        });
+                    }
+                    entry
+                })
+                .collect(),
+        );
+        Ok(view)
     }
 
     pub(super) fn disclose(self, view: &mut Value) -> Vec<String> {
@@ -176,6 +252,7 @@ struct Leaf {
     view: Value,
     stamp: String,
     settled: Option<u128>,
+    coordinator_first: bool,
 }
 
 fn leaf(
@@ -236,6 +313,7 @@ fn leaf(
         view: json!({"taskId":id,"state":current.state}),
         stamp: current.stamp,
         settled: None,
+        coordinator_first: false,
     }))
 }
 
@@ -246,18 +324,6 @@ pub(super) fn read(
     agent: &str,
     amount: &str,
     now: i64,
-) -> Result<Roster> {
-    collect(s, parent, run, agent, amount, now, MAX_BRANCHES - 1)
-}
-
-fn collect(
-    s: &OrchestrationStore,
-    parent: &str,
-    run: &str,
-    agent: &str,
-    amount: &str,
-    now: i64,
-    maximum: usize,
 ) -> Result<Roster> {
     let mut previous = Vec::new();
     let mut records = Vec::new();
@@ -270,7 +336,7 @@ fn collect(
             |row| row.get(0),
         )
         .map_err(|_| denied())?;
-    let ids = children(s, parent, maximum)?;
+    let ids = children(s, parent, MAX_BRANCHES)?;
     if usize::try_from(count).ok() != Some(ids.len()) {
         return Err(denied());
     }
@@ -341,6 +407,7 @@ fn collect(
             active.stamp,
             child.as_ref().map(|c| &c.stamp)
         ]));
+        let has_receipt = slot.is_some();
         if let Some(slot) = slot {
             proof = digest(json!([proof, slot]));
         }
@@ -354,6 +421,8 @@ fn collect(
             closed: finished,
             unused,
             settled,
+            coordinator_first: child.as_ref().is_some_and(|c| c.coordinator_first),
+            has_receipt,
         });
     }
     Ok(Roster(result))
@@ -372,13 +441,14 @@ pub(super) fn confirm(
     let run = view["runId"].as_str().ok_or_else(denied)?;
     let agent = view["agentId"].as_str().ok_or_else(denied)?;
     let amount = view["turnNano"].as_str().ok_or_else(denied)?;
-    let mut roster = collect(s, parent, run, agent, amount, now, MAX_BRANCHES)?;
+    let mut roster = read(s, parent, run, agent, amount, now)?;
     let last = roster.0.pop().ok_or_else(denied)?;
     let budget = s.query_budget_status(&format!("run:{run}"))?;
     let committed = super::amount(view["committedNano"].as_str().ok_or_else(denied)?)?;
     if last.id != created
         || last.summary["state"] != "ready"
         || !last.needs_leaf
+        || roster.0.iter().any(|row| row.coordinator_first)
         || roster.settlement().as_deref() != Some(expected)
         || budget.unknown_nano != "0"
         || budget.blocked

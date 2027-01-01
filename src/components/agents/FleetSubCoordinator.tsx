@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest, type OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
-  alternateOffer, type AlternateCoordinator, coordinatorParameters, coordinatorReceipt, subCoordinatorOffer, validCoordinatorTitle, type SubCoordinator,
+  alternateOffer, coordinatorHistory, coordinatorParameters, coordinatorReceipt, subCoordinatorOffer, validCoordinatorTitle,
+  type AlternateCoordinator, type CoordinatorBranch, type CoordinatorHistory, type SubCoordinator,
 } from "../../lib/orchestration/subCoordinator";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -29,7 +30,7 @@ function unlocked(vault: Vault, epoch: number) {
   return !vault.requiresUnlock && vault.state !== "locked" && !vault.transitionPending && vault.securityEpoch === epoch;
 }
 
-function offer(fleet: Fleet, generation: string, parent: string) {
+function activeParent(fleet: Fleet, generation: string, parent: string) {
   if (!generation || fleet.generation !== generation || !fleet.connected || fleet.windowLabel !== "main"
     || !fleet.subscriptionId || fleet.page !== "feed" || fleet.selectedTaskId !== parent) return null;
   const parents = fleet.tasks.filter((task) => task.id === parent);
@@ -41,18 +42,120 @@ function offer(fleet: Fleet, generation: string, parent: string) {
     || (task.agentId === "acp-v2" && (!fleet.acpV2Peer || fleet.acpV2Peer.isolation))) return null;
   const runs = fleet.runs.filter((row) => row.id === task.runId);
   if (runs.length !== 1 || runs[0].state !== "active") return null;
-  return subCoordinatorOffer(task, fleet.capabilities);
+  return task;
+}
+
+function offer(fleet: Fleet, generation: string, parent: string) {
+  return subCoordinatorOffer(activeParent(fleet, generation, parent) ?? undefined, fleet.capabilities);
+}
+
+function historyFor(fleet: Fleet, generation: string, parent: string) {
+  return fleet.loading || fleet.error ? null
+    : coordinatorHistory(activeParent(fleet, generation, parent) ?? undefined, fleet.capabilities);
 }
 
 export function FleetSubCoordinator({ generation, task, epoch }: Props) {
   const available = useVaultStore((s) => unlocked(s, epoch));
   const view = useOrchestrationStore((s) => offer(s, generation, task.id));
+  const history = useOrchestrationStore((s) => historyFor(s, generation, task.id));
+  const subscription = useOrchestrationStore((s) => s.subscriptionId);
   const capabilities = useOrchestrationStore((s) => s.capabilities);
   const peer = useOrchestrationStore((s) => task.agentId === "acp-v2" ? s.acpV2Peer?.peerRef : undefined);
+  if (available && history && subscription && task.coordinatorHistory === history) {
+    return <History key={JSON.stringify([generation, epoch, subscription, peer, history.parentTaskId, history.dispatchId])}
+      view={history} generation={generation} epoch={epoch} peer={peer} subscription={subscription} />;
+  }
   if (!available || !view || view !== (task.subCoordinator ?? task.additionalCoordinator)) return null;
   const alternate = alternateOffer(task, view, capabilities);
   return <Assignment alternate={alternate} key={JSON.stringify([generation, epoch, view, peer])}
     view={view} generation={generation} epoch={epoch} peer={peer} />;
+}
+
+function describeBranches(t: ReturnType<typeof useT>, siblings: CoordinatorBranch[], agent: string) {
+  const state = (s: "ready" | "running") => t(s === "ready" ? "orchestration.branchReady" : "orchestration.branchLive");
+  const mixed = siblings.some((item) => !!item.agentId);
+  return siblings.map((row, index) => {
+    const summary = t("orchestration.branchSummary", {
+      index: index + 1, id: row.taskId,
+      state: row.state === "completed"
+        ? t("orchestration.branchClosed", { amount: usd(row.settledNano) }) : state(row.state),
+      leaf: row.unusedAssignment ? t("orchestration.branchUnused")
+        : !row.leaf ? t("orchestration.branchUnassigned")
+        : row.leaf.state === "completed"
+          ? t("orchestration.branchCompleted", { id: row.leaf.taskId, amount: usd(row.leaf.settledNano) })
+          : t("orchestration.branchChild", { id: row.leaf.taskId, state: state(row.leaf.state) }),
+    });
+    return mixed ? [summary, t("orchestration.branchIdentity", { agent: row.agentId ?? agent })].join(" ") : summary;
+  });
+}
+
+const historyReason = {
+  budget: "orchestration.branchHistoryBudget",
+  branchLimit: "orchestration.branchHistoryFull",
+  coordinatorFirst: "orchestration.branchHistoryLate",
+} as const;
+
+function History({ generation, epoch, view, peer, subscription }: Omit<Props, "task"> & {
+  view: CoordinatorHistory; peer?: string; subscription: string;
+}) {
+  const t = useT();
+  const id = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState<CoordinatorHistory | null>(null);
+  const open = expanded === view;
+  const expired = useDeadline(view.expiresAtMs);
+
+  function current() {
+    const fleet = useOrchestrationStore.getState();
+    return !document.hidden && unlocked(useVaultStore.getState(), epoch) && fleet.subscriptionId === subscription
+      && (view.agentId !== "acp-v2" || fleet.acpV2Peer?.peerRef === peer)
+      && historyFor(fleet, generation, view.parentTaskId) === view;
+  }
+
+  useLayoutEffect(() => {
+    const observe = () => { if (!current()) setExpanded(null); };
+    const off = useOrchestrationStore.subscribe(observe);
+    const unwatch = useVaultStore.subscribe(observe);
+    document.addEventListener("visibilitychange", observe);
+    return () => {
+      off();
+      unwatch();
+      document.removeEventListener("visibilitychange", observe);
+    };
+  }, [generation, epoch, view, peer, subscription]);
+
+  if (expired) return null;
+  return <section className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-sm text-[var(--taomni-text)] [overflow-wrap:anywhere]"
+    onKeyDown={(e) => {
+      if (open && e.key === "Escape") {
+        e.stopPropagation();
+        setExpanded(null);
+        toggle.current?.focus({ preventScroll: true });
+      }
+    }}>
+    <Button ref={toggle} variant="ghost" aria-expanded={open} aria-controls={open ? id : undefined}
+      data-testid="fleet-sub-history-toggle" onClick={() => setExpanded(!open && current() ? view : null)}>
+      {t(open ? "orchestration.branchHistoryHide" : "orchestration.branchHistoryShow", { count: view.branchCount })}
+    </Button>
+    {open && <div id={id} data-testid="fleet-sub-history" className="space-y-2">
+      <p>{t("orchestration.branchHistoryScope")} {t(historyReason[view.reason])}</p>
+      <p>{t("orchestration.branchHistoryOwner", {
+        agent: view.agentId, task: view.parentTaskId, time: new Date(view.expiresAtMs).toLocaleString(),
+      })} · {t("orchestration.subDispatch", { run: view.runId, dispatch: view.dispatchId, revision: view.revision })}</p>
+      <p>{t("orchestration.subBudget", {
+        turn: usd(view.turnNano), limit: usd(view.limitNano), committed: usd(view.committedNano),
+      })}</p>
+      <ol data-testid="fleet-sub-history-branches" className="space-y-2">
+        {describeBranches(t, view.branches, view.agentId).map((line, index) => {
+          const branch = view.branches[index];
+          return <li key={branch.taskId}>{line}
+            {branch.settlementOrder && <> {t(branch.settlementOrder === "coordinatorFirst"
+              ? "orchestration.branchHistoryCoordinatorFirst" : "orchestration.branchHistoryChildFirst")}</>}
+          </li>;
+        })}
+      </ol>
+    </div>}
+  </section>;
 }
 
 type AssignmentProps = Omit<Props, "task"> & { view: SubCoordinator; alternate: AlternateCoordinator | null; peer?: string };
@@ -108,21 +211,7 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const target = choice?.targetAgentId ?? view.agentId;
   const routeInfo = choice && t("orchestration.branchRoute", { source: view.agentId, target });
   const loginInfo = choice && t(choice.signedLogin ? "orchestration.branchSigned" : "orchestration.branchUnsigned", { agent: target });
-  const state = (s: "ready" | "running") => t(s === "ready" ? "orchestration.branchReady" : "orchestration.branchLive");
-  const mixed = siblings?.some((item) => !!item.agentId);
-  const branches = siblings?.map((row, index) => {
-    const summary = t("orchestration.branchSummary", {
-      index: index + 1, id: row.taskId,
-      state: row.state === "completed"
-        ? t("orchestration.branchClosed", { amount: usd(row.settledNano) }) : state(row.state),
-      leaf: row.unusedAssignment ? t("orchestration.branchUnused")
-        : !row.leaf ? t("orchestration.branchUnassigned")
-        : row.leaf.state === "completed"
-          ? t("orchestration.branchCompleted", { id: row.leaf.taskId, amount: usd(row.leaf.settledNano) })
-          : t("orchestration.branchChild", { id: row.leaf.taskId, state: state(row.leaf.state) }),
-    });
-    return mixed ? [summary, t("orchestration.branchIdentity", { agent: row.agentId ?? view.agentId })].join(" ") : summary;
-  });
+  const branches = siblings && describeBranches(t, siblings, view.agentId);
   const capacity = siblings && t("orchestration.branchRoom", {
     count: siblings.length,
     amount: usd((BigInt(view.turnNano) * BigInt(2 + siblings.filter((row) => !row.leaf && !row.unusedAssignment).length)).toString()),

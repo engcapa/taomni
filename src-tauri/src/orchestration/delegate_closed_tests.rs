@@ -2,6 +2,9 @@
 //! must still match when the owner adds a different coordinator.
 use super::*;
 
+#[path = "delegate_history_tests.rs"]
+mod history;
+
 fn closed(limit: &str, cost: u128) -> (Fixture, ClaimedDispatch, ClaimedDispatch) {
     let (f, branch, leaf) = successful(limit, 25);
     charge(&f, &branch, cost);

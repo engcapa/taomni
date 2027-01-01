@@ -1,4 +1,13 @@
 export const subCoordinatorEN = {
+  branchHistoryShow: "View coordinator history ({count})",
+  branchHistoryHide: "Hide coordinator history ({count})",
+  branchHistoryOwner: "{agent} · Parent task {task} · Read access expires {time}",
+  branchHistoryScope: "Read-only record of the current dispatch. Viewing it cannot assign a coordinator or reopen a task.",
+  branchHistoryBudget: "The remaining budget cannot cover another coordinator and all unassigned read-only tasks.",
+  branchHistoryFull: "This parent has reached its coordinator limit.",
+  branchHistoryLate: "A read-only task settled after its coordinator. Further assignments are unavailable for this parent.",
+  branchHistoryChildFirst: "The read-only task settled first.",
+  branchHistoryCoordinatorFirst: "The coordinator settled first.",
   branchUnused: "No read-only task was assigned before exit",
   branchUnusedReview: "I checked the coordinator charge where no task was assigned. The unused assignment expired and cannot be reused.",
   branchCompleted: "Read-only task {id} completed · Settled USD {amount}",
@@ -43,6 +52,15 @@ export const subCoordinatorEN = {
 };
 
 export const subCoordinatorZHCN: typeof subCoordinatorEN = {
+  branchHistoryShow: "查看协调员历史（{count}）",
+  branchHistoryHide: "收起协调员历史（{count}）",
+  branchHistoryOwner: "{agent} · 父任务 {task} · 查看权限到期时间 {time}",
+  branchHistoryScope: "当前派发的只读记录。查看记录不会分配协调员或重新开启任务。",
+  branchHistoryBudget: "剩余预算不足以覆盖新增协调员及全部尚未分配的只读任务。",
+  branchHistoryFull: "该父任务已达到协调员数量上限。",
+  branchHistoryLate: "有只读任务在协调员之后结算，当前父任务无法继续追加协调员。",
+  branchHistoryChildFirst: "只读任务先结算。",
+  branchHistoryCoordinatorFirst: "协调员先结算。",
   branchUnused: "退出前未分配只读任务",
   branchUnusedReview: "我已核对未分配任务的协调员费用。原分配权限已失效，无法再次使用。",
   branchCompleted: "只读任务 {id} 已完成 · 已结算 USD {amount}",

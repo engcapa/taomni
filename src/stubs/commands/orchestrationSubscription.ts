@@ -46,12 +46,32 @@ interface SubscriptionState {
   questions: OrchestrationQuestion[];
 }
 
+const historyModes = ["history", "historyBudget", "historyFull", "historyInvalid"];
+
 function coordinatorPreview(task: OrchestrationTask, mode: string | null) {
-  const base = {
-    review: "d".repeat(64), parentTaskId: task.id, dispatchId: task.activeDispatchId!,
+  const source = {
+    parentTaskId: task.id, dispatchId: task.activeDispatchId!,
     revision: task.revision, runId: task.runId, agentId: "Codex", turnNano: "125000000",
     committedNano: "125000000", limitNano: "500000000", expiresAtMs: Date.now() + 600_000,
   };
+  if (historyModes.includes(mode ?? "")) {
+    const ready = (digit: string) => ({ taskId: "task-" + digit.repeat(32), state: "ready" as const, leaf: null });
+    const full = mode === "historyFull";
+    const short = mode === "historyBudget";
+    const coordinatorHistory: NonNullable<OrchestrationTask["coordinatorHistory"]> = {
+      ...source, branchCount: full ? 8 : mode === "historyInvalid" ? 3 : 2,
+      reason: full ? "branchLimit" : short ? "budget" : "coordinatorFirst",
+      committedNano: full ? "1125000000" : "285000004", limitNano: full ? "2500000000" : short ? "660000003" : "875000000",
+      branches: full ? Array.from({ length: 8 }, (_, index) => ready(String(index))) : [
+        { taskId: "task-" + "a".repeat(32), state: "completed", settledNano: "20000003",
+          settlementOrder: short ? "childFirst" : "coordinatorFirst",
+          leaf: { taskId: "task-" + "b".repeat(32), state: "completed", settledNano: "15000001" } },
+        ready("c"),
+      ],
+    };
+    return { coordinatorHistory };
+  }
+  const base = { ...source, review: "d".repeat(64) };
   const route = new URLSearchParams(location.search).get("alternate");
   const other = route ? { alternateCoordinator: {
     review: (route === "stale" ? base.review : "1".repeat(64)),
@@ -262,6 +282,8 @@ export function subscriptionFixture(
         ...(["settled", "unclear", "closed", "unused"].includes(coordinators ?? "") ? ["delegate.settledLeaf"] : []),
         ...(coordinators === "closed" || coordinators === "unused" ? ["delegate.closedBranch"] : []),
         ...(coordinators === "unused" ? ["delegate.unusedAssignment"] : []),
+        ...(historyModes.includes(coordinators ?? "")
+          ? ["delegate.coordinatorHistory", "delegate.closedBranch", "delegate.settledLeaf"] : []),
         ...(coordinators && coordinators !== "old" ? ["delegate.additionalCoordinator"] : [])] } : {}),
     ...(fixture === "worktree-input" ? { windowLabel: "main", capabilities: ["worktree.input", "run.plan",
       ...(new URLSearchParams(location.search).has("generator") ? ["worktree.setup"] : [])] } : {}),

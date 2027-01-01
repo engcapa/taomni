@@ -55,6 +55,7 @@ export interface OrchestrationTask {
   activeDispatchId?: string | null;
   delegatePlan?: import("./delegatePlan").DelegatePlan;
   subCoordinator?: import("./subCoordinator").SubCoordinator;
+  coordinatorHistory?: import("./subCoordinator").CoordinatorHistory;
   additionalCoordinator?: import("./subCoordinator").SubCoordinator;
   alternateCoordinator?: import("./subCoordinator").AlternateCoordinator;
   acpTextPeerRef?: string | null;

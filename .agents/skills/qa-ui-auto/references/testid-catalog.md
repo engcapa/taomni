@@ -5186,6 +5186,9 @@
 - `[data-testid="fleet-acp-file-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-file-confirm
 - `[data-testid="fleet-output"]` — display [optional] — F-WS-6.fleet-output
 - `[data-testid="fleet-sub"]` — display [optional] — F-WS-6.fleet-sub
+- `[data-testid="fleet-sub-history-toggle"]` — interactive [optional] — F-WS-6.fleet-sub-history-toggle
+- `[data-testid="fleet-sub-history"]` — display [optional] — F-WS-6.fleet-sub-history
+- `[data-testid="fleet-sub-history-branches"]` — display [optional] — F-WS-6.fleet-sub-history-branches
 - `[data-testid="fleet-sub-source"]` — display [optional] — F-WS-6.fleet-sub-source
 - `[data-testid="fleet-sub-scope"]` — display [optional] — F-WS-6.fleet-sub-scope
 - `[data-testid="fleet-sub-budget"]` — display [optional] — F-WS-6.fleet-sub-budget
