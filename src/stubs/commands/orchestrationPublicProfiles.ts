@@ -4,6 +4,7 @@ import { groupConsentDigest, type ProfileGroup } from "../../lib/orchestration/p
 import type { ProfileCandidate, ProfileReceipt } from "../../lib/orchestration/publicProfileWire";
 
 interface Example {
+  staleRead?: boolean;
   started: number;
   offer?: ProfileGroup;
   receipt?: ProfileReceipt;
@@ -50,11 +51,17 @@ export async function publicProfilesFixture(args: Record<string, unknown>, state
     receipt.state = "expired";
     receipt.updatedAtMs = now;
   }
-  if (command.type === "history") return { ...base, status: "history", items: receipt ? [{ ...receipt }] : [] };
+  if (command.type === "history") {
+    const items = receipt ? [{ ...receipt }] : [];
+    if (item.staleRead && items.length) items[0].state = "ready";
+    item.staleRead = false;
+    return { ...base, status: "history", items };
+  }
   if (command.type === "cancel") {
     if (!receipt || receipt.state !== "ready" || receipt.operationId !== command.operationId) throw new Error();
     receipt.state = "revoked";
     receipt.updatedAtMs = now;
+    item.staleRead = query.has("profileReceiptDrift");
     return { ...base, status: "revoked", operationId: receipt.operationId };
   }
   if (command.type === "dismiss") {
@@ -99,5 +106,6 @@ export async function publicProfilesFixture(args: Record<string, unknown>, state
   const expiresAtMs = previous.expiresAtMs;
   item.receipt = { operationId, dispatchId, startedAtMs: now, updatedAtMs: now, expiresAtMs, state: "ready" };
   if (query.has("namesLost")) throw new Error();
-  return { ...base, status: "started", review: previous.review, operationId, expiresAtMs };
+  return { ...base, status: "started", review: previous.review, operationId,
+    expiresAtMs: expiresAtMs - (query.has("profileReceiptDrift") ? 1 : 0) };
 }

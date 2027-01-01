@@ -88,5 +88,5 @@ export async function authorizeGroup(
     || data.operationId === group.review || data.operationId === b.context
     || approved.some((row) => row.profileOperationId === data.operationId)
     || !current(data.expiresAtMs) || data.expiresAtMs > group.expiresAtMs) return reject();
-  return data.operationId;
+  return { operationId: data.operationId, expiresAtMs: data.expiresAtMs };
 }

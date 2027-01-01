@@ -4,6 +4,7 @@ import {
 } from "../../lib/orchestration/publicProfile";
 
 interface Example {
+  staleRead?: boolean;
   review?: PublicNameOffer;
   pending?: ProfileReceipt;
 }
@@ -42,12 +43,16 @@ export async function publicProfileFixture(args: Record<string, unknown>, state:
     receipt.updatedAtMs = now;
   }
   if (command.type === "history") {
-    return { ...base, status: "history", items: receipt ? [{ ...receipt }] : [] };
+    const items = receipt ? [{ ...receipt }] : [];
+    if (example.staleRead && items.length) items[0].state = "ready";
+    example.staleRead = false;
+    return { ...base, status: "history", items };
   }
   if (command.type === "cancel") {
     if (!receipt || receipt.state !== "ready" || receipt.operationId !== command.operationId) throw new Error();
     receipt.state = "revoked";
     receipt.updatedAtMs = now;
+    example.staleRead = query.has("profileReceiptDrift");
     return { ...base, status: "revoked", operationId: receipt.operationId };
   }
   if (command.type === "dismiss") {
@@ -87,5 +92,6 @@ export async function publicProfileFixture(args: Record<string, unknown>, state:
   const expiresAtMs = prior.expiresAtMs;
   example.pending = { operationId, dispatchId, startedAtMs: now, updatedAtMs: now, expiresAtMs, state: "ready" };
   if (query.has("profileLost")) throw new Error();
-  return { ...base, status: "started", review: prior.review, operationId, expiresAtMs };
+  return { ...base, status: "started", review: prior.review, operationId,
+    expiresAtMs: expiresAtMs - (query.has("profileReceiptDrift") ? 1 : 0) };
 }

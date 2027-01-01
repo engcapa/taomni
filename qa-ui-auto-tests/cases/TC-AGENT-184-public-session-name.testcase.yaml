@@ -261,6 +261,44 @@ steps:
 - wait_for: '[data-testid="fleet-profile-open"]:enabled'
 - assert_not_visible: '[data-testid="fleet-profile-projection"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-profile&profileReceiptDrift=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- click: '[data-testid="fleet-profile-open"]'
+- wait_for: '[data-testid="fleet-profile-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-profile-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001000
+- click: '[data-testid="fleet-profile-preview"]'
+- wait_for: '[data-testid="fleet-profile-projection"]'
+- assert_disabled: '[data-testid="fleet-profile-allow"]'
+- press:
+    selector: '[data-testid="fleet-profile-public"]'
+    key: Space
+- click: '[data-testid="fleet-profile-allow"]'
+- wait_for: '[data-testid="fleet-profile-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-notice"]'
+    contains: Never repeat the approval
+- assert_disabled: '[data-testid="fleet-profile-open"]'
+- assert_focus_on: '[data-testid="fleet-profile-refresh"]'
+- click: '[data-testid="fleet-profile-refresh"]'
+- wait_for: '[data-testid="fleet-profile-withdraw"]'
+- click: '[data-testid="fleet-profile-withdraw"]'
+- wait_for: '[data-testid="fleet-profile-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-notice"]'
+    contains: The result is uncertain
+- assert_not_visible: '[data-testid="fleet-profile-withdraw"]'
+- assert_not_visible: '[data-testid="fleet-profile-history"]'
+- assert_disabled: '[data-testid="fleet-profile-open"]'
+- click: '[data-testid="fleet-profile-refresh"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-profile-history"]'
+    contains: Access withdrawn
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -745,6 +783,89 @@ verification:
     - 158
     - 159
     - 160
+  - id: R7
+    requirement: Reject a mismatched approval expiry and a withdrawal whose first history response still shows ready.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 161
+    - 162
+    - 163
+    - 165
+    - 167
+    - 168
+    - 171
+    - 172
+    - 177
+    - 179
+    - 185
+    checkpoints:
+    - step: 164
+      expectation: History is available and no active delivery exists.
+    - step: 166
+      expectation: Return to the current catalog.
+    - step: 169
+      expectation: The exact profile and recipient are shown again.
+    - step: 170
+      expectation: Prior decisions are never carried forward.
+    - step: 173
+      expectation: A one-millisecond difference between the approval expiry and the history entry prevents confirmation.
+    - step: 174
+      expectation: No blind replay.
+    - step: 175
+      expectation: Require history readback before continuing.
+    - step: 176
+      expectation: Focus the safe readback action.
+    - step: 178
+      expectation: Read back the original pending operation.
+    - step: 180
+      expectation: A withdrawal contradicts the immediate history response.
+    - step: 181
+      expectation: Ask the owner to reconcile instead of reporting success.
+    - step: 182
+      expectation: No stale withdrawal button remains.
+    - step: 183
+      expectation: Hide the contradictory record.
+    - step: 184
+      expectation: A second operation stays unavailable.
+    - step: 186
+      expectation: The operation has been withdrawn.
+    - step: 187
+      expectation: Preserve the terminal state.
+    - step: 188
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 164
+    - 166
+    - 169
+    - 170
+    - 173
+    - 174
+    - 175
+    - 176
+    - 178
+    - 180
+    - 181
+    - 182
+    - 183
+    - 184
+    - 186
+    - 187
+    - 188
   visual:
   - check: Inspect the main window, disclosure text and keyboard at both theme and font-size endpoints
     method: manual
@@ -752,6 +873,12 @@ verification:
       long IDs wrap and the original decision and audience remain visible. Confirm Tab, Space, IME, Escape, focus return,
       busy, stale and disabled controls. Verify native delivery of OS keys separately.
   native:
+  - check: Prove transient owner loss invalidates the review and all previous delivery controls
+    method: external
+    reason: Interrupt visibility, main-window subscription, exact permission, Vault state, task and dispatch during
+      selection, final check, approval, initial history and withdrawal. Test immediate restoration. Use sanitized
+      native receipts to verify stale clicks cannot dispatch, a submitted command is never replayed, and explicit
+      refresh on the same panel reads the original start, expiry and operation. Record real Linux Worker results.
   - check: Prove the approved Worker can claim only the public name through a matching Linux companion and a real original
       editor
     method: external

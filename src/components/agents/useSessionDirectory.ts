@@ -5,19 +5,18 @@ import {
   matchesSelection, reviewDirectory, revokeDirectory,
   type DirectoryOffer, type DirectoryReceipt, type DirectoryTarget, type Purpose,
 } from "../../lib/orchestration/sessionDirectory";
-import { liveName, maxProfiles, type Catalog, type ProfileAudience } from "../../lib/orchestration/publicProfileWire";
-import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
-import { useVaultStore as vault } from "../../stores/vaultStore";
+import {
+  liveName, maxProfiles, verifyProfileChange, type Catalog, type ProfileAudience, type ProfileGrant, type Withdrawal,
+} from "../../lib/orchestration/publicProfileWire";
 import { useDeadline } from "./FleetApproval";
-import { active, owned, security, type DisclosureTask } from "./useDisclosureOwner";
+import { useProfileAccess, type ProfileSessionProps } from "./useProfileAccess";
 
-type Session = DisclosureTask & { subscriptionId: string; live: boolean };
 type Action = "list" | "older" | "preview" | "start" | "refresh" | "withdraw";
 type Notice = "owner" | "changed" | "failed" | "dismissed" | "unknown" | "lost";
 type Focus = "open" | "source" | "preview" | "dismiss" | "refresh";
 
-export function useSessionDirectory(props: Session) {
-  const { generation, epoch, subscriptionId, task } = props;
+export function useSessionDirectory(props: ProfileSessionProps) {
+  const { generation, subscriptionId, task } = props;
   const audience = (): ProfileAudience => ({
     generation, subscriptionId, taskId: task.id, agentId: task.agentId, runId: task.runId,
     dispatchId: task.activeDispatchId ?? null, context: crypto.randomUUID(),
@@ -39,10 +38,6 @@ export function useSessionDirectory(props: Session) {
   const binding = useRef<ProfileAudience | undefined>(undefined);
   const inspecting = useRef<Promise<DirectoryOffer> | undefined>(undefined);
   const sent = useRef<number | undefined>(undefined);
-  // Event handlers retain the render that exposed the operation. A store
-  // change and immediate restoration may be batched into a single render.
-  const owner = useRef(0);
-  const [ownerVersion, setOwnerVersion] = useState(0);
   const expired = useDeadline(offer?.expiresAtMs);
   const open = history?.find((r) => r.dispatchId === task.activeDispatchId && liveName(r));
   const row = page?.items.find((r) => r.operationId === source);
@@ -53,16 +48,8 @@ export function useSessionDirectory(props: Session) {
   const complete = !!offer && !expired && one && consent.size === selected.length
     && selected.every((t) => consent.get(t.source.operationId) === t.purpose);
 
-  function authorized() {
-    const store = fleet.getState();
-    return !document.hidden && owned(store, props, publicDirectory)
-      && store.subscriptionId === subscriptionId && security(vault.getState(), epoch)
-      && active(store, props) === props.live;
-  }
-
   function current(id: number, approving = false) {
-    return mounted.current && serial.current === id && owner.current === ownerVersion
-      && authorized() && (!approving || props.live);
+    return mounted.current && serial.current === id && access(approving);
   }
 
   function closeSelection() {
@@ -91,37 +78,22 @@ export function useSessionDirectory(props: Session) {
     sent.current = undefined;
   }
 
+  const access = useProfileAccess(props, publicDirectory, () => {
+    serial.current++;
+    closeSelection();
+    setHistory(undefined);
+    // A second mutation cannot start while the first may still commit.
+    if (!sent.current) {
+      pending.current = undefined;
+      setBusy(undefined);
+    }
+    setNotice(sent.current ? "unknown" : "owner");
+    setFocus("refresh");
+  });
+
   useLayoutEffect(() => {
     mounted.current = true;
-    let unavailable = false;
-    const clearStale = () => {
-      if (authorized()) {
-        unavailable = false;
-        return;
-      }
-      if (unavailable || !mounted.current) return;
-      unavailable = true;
-      setOwnerVersion(++owner.current);
-      serial.current++;
-      closeSelection();
-      setHistory(undefined);
-      // Do not expose a second start/withdrawal while an IPC may still
-      // complete. Its response cannot restore receipts or drive a poll.
-      if (!sent.current) {
-        pending.current = undefined;
-        setBusy(undefined);
-      }
-      setNotice(sent.current ? "unknown" : "owner");
-      setFocus("refresh");
-    };
-    const stopFleet = fleet.subscribe(clearStale);
-    const stopVault = vault.subscribe(clearStale);
-    document.addEventListener("visibilitychange", clearStale);
-    clearStale();
     return () => {
-      stopFleet();
-      stopVault();
-      document.removeEventListener("visibilitychange", clearStale);
       mounted.current = false;
       serial.current++;
       const target = binding.current;
@@ -226,8 +198,8 @@ export function useSessionDirectory(props: Session) {
         setFocus("dismiss");
         return;
       }
-      let started: { operationId: string; expiresAtMs: number } | undefined;
-      let withdrawal: "revoked" | "cancelling" | undefined;
+      let started: ProfileGrant | undefined;
+      let withdrawal: Withdrawal | undefined;
       const control = audience();
       if (kind === "start" && offer && target) {
         await reviewDirectory(target, selected, offer);
@@ -241,18 +213,8 @@ export function useSessionDirectory(props: Session) {
       if (!current(id)) return;
       const rows = await directoryHistory(control);
       if (!current(id)) return;
-      if (started) {
-        const record = rows.find((r) => r.operationId === started.operationId);
-        if (!record || record.dispatchId !== control.dispatchId || record.expiresAtMs !== started.expiresAtMs
-          || history?.some((r) => r.operationId === started.operationId)) throw new Error();
-      }
-      if (withdrawal && open) {
-        const result = rows.find((r) => r.operationId === open.operationId);
-        if (!result || result.dispatchId !== control.dispatchId || result.startedAtMs !== open.startedAtMs
-          || result.expiresAtMs !== open.expiresAtMs || result.updatedAtMs < open.updatedAtMs
-          || (withdrawal === "revoked" ? result.state !== "revoked"
-            : !["cancelling", "cancelled", "revoked"].includes(result.state))) throw new Error();
-      }
+      if (started) verifyProfileChange(control, history, rows, { grant: started });
+      if (withdrawal && open) verifyProfileChange(control, history, rows, { withdrawal, original: open });
       closeSelection();
       setHistory(rows);
       setFocus("refresh");

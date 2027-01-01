@@ -59,19 +59,20 @@ export async function nameConsentDigest(view: PublicNameOffer) {
 }
 
 export async function startPublicProfile(
-  b: ProfileAudience, row: Available, view: PublicNameOffer, consent: boolean, active: () => boolean,
+  b: ProfileAudience, row: Available, view: PublicNameOffer, consent: boolean, active: () => boolean, submitting: () => void = () => {},
 ) {
   if (!consent || !active()) return reject();
   verifyName(b, row, view);
   const previewDigest = await nameConsentDigest(view);
   if (!active()) return reject();
   verifyName(b, row, view);
+  submitting();
   const data = await request(b, {
     type: "start", review: view.review, profileOperationId: row.operationId,
     confirmed: true, publicNameOnly: true, previewDigest,
   }, ["review", "expiresAtMs", "operationId"]);
   if (data.status !== "started" || data.review !== view.review || !key(data.operationId)
-    || data.operationId === row.operationId || data.operationId === view.review
+    || data.operationId === row.operationId || data.operationId === view.review || data.operationId === b.context
     || !current(data.expiresAtMs) || data.expiresAtMs > view.expiresAtMs) return reject();
-  return data.operationId;
+  return { operationId: data.operationId, expiresAtMs: data.expiresAtMs };
 }

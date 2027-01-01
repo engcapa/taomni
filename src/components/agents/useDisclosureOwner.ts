@@ -1,11 +1,11 @@
 // Owner and live-slot checks are identical for local read-only disclosures.
 // Each caller must name its own action. Neither route can inherit the other.
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { canApproveLocal, type includeGraph, type selectedDirectory, type publicArchive, type publicDirectory, type publicWordTable } from "../../lib/orchestration/localPlan";
+import { canApproveLocal, type includeGraph, type selectedDirectory, type publicArchive, type publicDirectory, type publicProfile, type publicProfiles, type publicWordTable } from "../../lib/orchestration/localPlan";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 
-type Action = typeof includeGraph | typeof selectedDirectory | typeof publicArchive | typeof publicDirectory | typeof publicWordTable;
+type Action = typeof publicProfile | typeof publicProfiles | typeof includeGraph | typeof selectedDirectory | typeof publicArchive | typeof publicDirectory | typeof publicWordTable;
 export interface DisclosureTask {
   generation: string;
   epoch: number;

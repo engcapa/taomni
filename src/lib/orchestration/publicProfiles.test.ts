@@ -114,7 +114,7 @@ it("matches the exact owner preview digest and commits the complete sequence of 
   expect(await groupConsentDigest({ ...view, taskId: "other" })).not.toBe(expected);
   invoke.mockResolvedValueOnce(receipt);
   const submitting = vi.fn();
-  expect(await authorizeGroup(b, rows, view, checked, () => true, submitting)).toBe(receipt.operationId);
+  expect(await authorizeGroup(b, rows, view, checked, () => true, submitting)).toEqual({ operationId: receipt.operationId, expiresAtMs: receipt.expiresAtMs });
   expect(submitting).toHaveBeenCalledOnce();
   expect(invoke.mock.calls[0][1].request.profile.request.command).toEqual({
     type: "startNames", confirmed: true, review: view.review, previewDigest: expected,

@@ -73,6 +73,30 @@ export function receipt(row: unknown): row is ProfileReceipt {
     && row.expiresAtMs - row.startedAtMs <= 90000;
 }
 
+export type ProfileGrant = Pick<ProfileReceipt, "operationId" | "expiresAtMs">;
+export type Withdrawal = "revoked" | "cancelling";
+
+// An acknowledged mutation must agree with the exact durable record.
+// Withdrawal may finish between the reply and the owner's history read.
+export function verifyProfileChange(
+  binding: ProfileAudience, history: ProfileReceipt[] | undefined, rows: ProfileReceipt[],
+  change: { grant: ProfileGrant } | { withdrawal: Withdrawal; original: ProfileReceipt },
+) {
+  if ("grant" in change) {
+    const { operationId, expiresAtMs } = change.grant;
+    const row = rows.find((item) => item.operationId === operationId);
+    if (!row || row.dispatchId !== binding.dispatchId || row.expiresAtMs !== expiresAtMs
+      || !history || history.some((item) => item.operationId === operationId)) reject();
+    return;
+  }
+  const { original, withdrawal } = change;
+  const row = rows.find((item) => item.operationId === original.operationId);
+  if (!row || row.dispatchId !== binding.dispatchId || row.dispatchId !== original.dispatchId
+    || row.startedAtMs !== original.startedAtMs || row.expiresAtMs !== original.expiresAtMs
+    || row.updatedAtMs < original.updatedAtMs || (withdrawal === "revoked" ? row.state !== "revoked"
+      : !["cancelling", "cancelled", "revoked"].includes(row.state))) reject();
+}
+
 export function profileGateway(route: "share" | "shareNames" | "shareDirectory") {
   async function request(b: ProfileAudience, command: Record<string, unknown>, expected: string[]) {
     const { generation, subscriptionId, taskId, dispatchId, context } = b;
@@ -105,7 +129,7 @@ export function profileGateway(route: "share" | "shareNames" | "shareDirectory")
     if (data.status !== "dismissed" || data.review !== (review ?? null)) reject();
   }
 
-  async function revoke(b: ProfileAudience, id: string): Promise<"cancelling" | "revoked"> {
+  async function revoke(b: ProfileAudience, id: string): Promise<Withdrawal> {
     if (!key(id) || !b.dispatchId) return reject();
     const data = await request(b, { type: "cancel", operationId: id }, ["operationId"]);
     if (data.operationId !== id || (data.status !== "revoked" && data.status !== "cancelling")) return reject();

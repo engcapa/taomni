@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { verifyProfileChange, type ProfileReceipt } from "./publicProfileWire";
 import {
   listPublicProfiles, nameConsentDigest, profileHistory, reviewPublicProfile, startPublicProfile,
   type Available, type ProfileAudience, type PublicNameOffer,
@@ -79,13 +80,13 @@ it("rechecks after hashing and never accepts a mismatched one-use approval recei
   expect(invoke).not.toHaveBeenCalled();
   const ack = { ...target, status: "started", review: view.review, operationId: crypto.randomUUID(),
     expiresAtMs: view.expiresAtMs };
-  for (const change of [{ operationId: row.operationId }, { operationId: view.review }, { address: "host" },
+  for (const change of [{ operationId: row.operationId }, { operationId: view.review }, { operationId: b.context }, { address: "host" },
     { review: "stale" }, { expiresAtMs: view.expiresAtMs + 1 }, { dispatchId: "other" }]) {
     invoke.mockResolvedValueOnce({ ...ack, ...change });
     await expect(startPublicProfile(b, row, view, true, () => true)).rejects.toThrow();
   }
   invoke.mockResolvedValueOnce(ack);
-  expect(await startPublicProfile(b, row, view, true, () => true)).toEqual(ack.operationId);
+  expect(await startPublicProfile(b, row, view, true, () => true)).toEqual({ operationId: ack.operationId, expiresAtMs: ack.expiresAtMs });
 });
 
 it("keeps history bounded and rejects ambiguous delivery state or copied session metadata", async () => {
@@ -103,4 +104,28 @@ it("keeps history bounded and rejects ambiguous delivery state or copied session
   }
   invoke.mockResolvedValueOnce({ ...target, status: "history", items: [item] });
   expect(await profileHistory(b)).toEqual([item]);
+});
+
+it("requires fresh grant identities and a non-regressing terminal withdrawal for the original decision", () => {
+  const { b, target } = setup();
+  const now = Date.now();
+  const grant = { operationId: crypto.randomUUID(), expiresAtMs: now + 12000 };
+  const original: ProfileReceipt = { ...grant, dispatchId: target.dispatchId, startedAtMs: now - 200, updatedAtMs: now, state: "ready" };
+  const revoked: ProfileReceipt = { ...original, state: "revoked" };
+  const withdrawal = (row: ProfileReceipt, state: "cancelling" | "revoked") =>
+    verifyProfileChange(b, [original], [row], { original, withdrawal: state });
+  expect(() => verifyProfileChange(b, [], [original], { grant })).not.toThrow();
+  expect(() => verifyProfileChange(b, [revoked], [original], { grant })).toThrow();
+  expect(() => verifyProfileChange(b, [], [{ ...original, dispatchId: "other" }], { grant })).toThrow();
+  expect(() => withdrawal(revoked, "revoked")).not.toThrow();
+  for (const status of ["revoked", "cancelled", "cancelling"] as const) {
+    expect(() => withdrawal({ ...original, state: status }, "cancelling")).not.toThrow();
+  }
+  for (const change of [{ updatedAtMs: now - 1 }, { startedAtMs: now - 1 },
+    { expiresAtMs: now + 2000 }, { dispatchId: "other" }, { operationId: crypto.randomUUID() }]) {
+    expect(() => withdrawal({ ...revoked, ...change }, "revoked")).toThrow();
+  }
+  for (const status of ["consumed", "failed", "ready", "expired", "unconfirmed"] as const) {
+    expect(() => withdrawal({ ...original, state: status }, "cancelling")).toThrow();
+  }
 });

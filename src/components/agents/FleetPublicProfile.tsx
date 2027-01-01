@@ -1,108 +1,67 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { canApproveLocal, localAction, publicProfile } from "../../lib/orchestration/localPlan";
+import { publicProfile } from "../../lib/orchestration/localPlan";
 import {
-  dismissPublicProfile, listPublicProfiles, liveName, profileHistory, profileStates, reviewPublicProfile,
-  revokePublicProfile, startPublicProfile, type Catalog, type ProfileAudience, type ProfileReceipt, type PublicNameOffer,
+  dismissPublicProfile, listPublicProfiles, profileHistory, profileStates, reviewPublicProfile,
+  revokePublicProfile, startPublicProfile, type Catalog, type PublicNameOffer,
 } from "../../lib/orchestration/publicProfile";
-import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
-import { useVaultStore as vault } from "../../stores/vaultStore";
+import { useDisclosureOwner, type DisclosureTask } from "./useDisclosureOwner";
+import { profileSessionKey, type ProfileSessionProps } from "./useProfileAccess";
+import { usePublicNameHistory, type NameAction, type NameNotice } from "./usePublicNameHistory";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
 
-interface Props {
-  generation: string;
-  epoch: number;
-  task: OrchestrationTask;
-  readOnly: boolean;
-}
+const route = { capability: publicProfile, history: profileHistory, dismiss: dismissPublicProfile, withdraw: revokePublicProfile } as const;
 const notices = {
+  owner: "orchestration.sessionDirectoryOwner",
   failed: "orchestration.publicProfileDenied",
   changed: "orchestration.publicProfileChanged",
   discarded: "orchestration.publicProfileDiscarded",
   unknown: "orchestration.publicProfileUnknown",
 } as const;
-type Notice = keyof typeof notices;
-type Action = "list" | "next" | "preview" | "discard" | "start" | "history" | "withdraw";
-type Focus = "list" | "choice" | "discard" | "history";
+type Focus = "list" | "choice" | "discard" | "refresh";
 
-export function FleetPublicProfile(props: Props) {
-  const subscriptionId = fleet((s) => s.subscriptionId);
-  const allowed = fleet((s) => s.windowLabel === "main" && s.connected && !s.loading && s.generation === props.generation
-    && canApproveLocal(props.task, s.capabilities, publicProfile));
-  const unlocked = vault((s) => s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending && s.securityEpoch === props.epoch);
-  if (!subscriptionId || !unlocked || !allowed || props.readOnly || props.task.planOnly) return null;
-  const task = props.task;
-  const owner = JSON.stringify([props.epoch, props.generation, subscriptionId, task.runId, task.agentId, task.id,
-    task.activeDispatchId, task.revision, task.state, task.dispatchState]);
-  return <ProfileSession key={owner} {...props} subscriptionId={subscriptionId} />;
+export function FleetPublicProfile(props: DisclosureTask) {
+  const { live, subscriptionId } = useDisclosureOwner(props, publicProfile);
+  if (props.readOnly || !subscriptionId) return null;
+  const session = { ...props, live, subscriptionId };
+  return <ProfileSession key={profileSessionKey(session)} {...session} />;
 }
 
-function ProfileSession({ generation, epoch, task, subscriptionId }: Props & { subscriptionId: string }) {
+function ProfileSession(props: ProfileSessionProps) {
+  const { task, live: available } = props;
   const t = useT();
   const intro = useId();
-  const [binding] = useState<ProfileAudience>(() => ({
-    generation, subscriptionId, taskId: task.id, dispatchId: task.activeDispatchId ?? null,
-    context: crypto.randomUUID(), runId: task.runId, agentId: task.agentId,
-  }));
   const [page, setPage] = useState<Catalog>();
   const [selection, setSelection] = useState("");
   const [offer, setOffer] = useState<PublicNameOffer>();
   const [approved, setApproved] = useState(false);
-  const [busy, setBusy] = useState<Action>();
-  const [notice, setNotice] = useState<Notice>();
-  const [history, setHistory] = useState<ProfileReceipt[]>();
-  const sequence = useRef(0);
-  const mounted = useRef(false);
-  const pending = useRef<Action | undefined>(undefined);
-  const held = useRef<string | undefined>(undefined);
   const focus = useRef<Focus | undefined>(undefined);
   const open = useRef<HTMLButtonElement>(null);
   const choose = useRef<HTMLSelectElement>(null);
   const discard = useRef<HTMLButtonElement>(null);
   const refresh = useRef<HTMLButtonElement>(null);
+  const { binding, busy, notice, setNotice, history, active, held, sent, access, current, begin, readback, fail, finish } =
+    usePublicNameHistory(props, route, () => {
+      clearSelection();
+      focus.current = "refresh";
+    });
   const expired = useDeadline(offer?.expiresAtMs);
-  const available = !!binding.dispatchId && task.state === "running" && task.dispatchState === "active";
   const selected = page?.items.find((item) => item.operationId === selection);
   const row = selected?.status === "matches" ? selected : undefined;
-  const active = history?.find((item) => item.dispatchId === binding.dispatchId && liveName(item));
 
-  function current(ticket: number, disclosure = false) {
-    const state = fleet.getState();
-    const secret = vault.getState();
-    const actual = state.tasks.find((item) => item.id === binding.taskId);
-    return mounted.current && ticket === sequence.current && state.windowLabel === "main" && state.connected && !state.loading
-      && state.subscriptionId === subscriptionId && state.generation === generation
-      && secret.state === "unlocked" && secret.securityEpoch === epoch && !secret.requiresUnlock && !secret.transitionPending
-      && !!actual && !actual.planOnly && actual.runId === binding.runId && actual.agentId === binding.agentId
-      && (actual.activeDispatchId ?? null) === binding.dispatchId && actual.revision === task.revision
-      && localAction(actual.requestedScope) === publicProfile && canApproveLocal(actual, state.capabilities, publicProfile)
-      && (!disclosure || (available && actual.state === "running" && actual.dispatchState === "active"
-        && state.runs.some((r) => r.id === binding.runId && r.state === "active")));
-  }
-
-  function clear(message?: Notice) {
+  function clearSelection() {
     setPage(undefined);
     setSelection("");
     setOffer(undefined);
     held.current = undefined;
     setApproved(false);
-    setNotice(message);
   }
 
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      sequence.current++;
-      if (held.current && pending.current !== "start") {
-        void dismissPublicProfile(binding, held.current).catch(() => undefined);
-      }
-      held.current = undefined;
-      pending.current = undefined;
-    };
-  }, [binding]);
+  function clear(message?: NameNotice) {
+    clearSelection();
+    setNotice(message);
+  }
 
   useLayoutEffect(() => {
     if (busy || !focus.current) return;
@@ -110,35 +69,19 @@ function ProfileSession({ generation, epoch, task, subscriptionId }: Props & { s
     focus.current = undefined;
     const element = target === "choice" ? choose.current : target === "list" ? open.current
       : target === "discard" ? discard.current : refresh.current;
-    (element ?? discard.current ?? refresh.current)?.focus();
+    if (!document.hidden) (element ?? discard.current ?? refresh.current)?.focus();
   }, [busy, page, offer, notice]);
 
   useEffect(() => {
-    const ticket = ++sequence.current;
-    void profileHistory(binding).then((rows) => {
-      if (current(ticket)) setHistory(rows);
-    }, () => {
-      if (current(ticket)) setNotice("failed");
-    });
-  }, [binding]);
-
-  useEffect(() => {
-    if (!expired || !offer || pending.current) return;
+    if (!expired || !offer || busy || !access()) return;
     focus.current = "list";
     clear("changed");
     void dismissPublicProfile(binding, offer.review).catch(() => undefined);
   }, [binding, expired, offer, busy]);
 
-  async function perform(action: Action) {
-    if (pending.current) return;
-    const sharing = action === "list" || action === "next" || action === "preview" || action === "start";
-    if (sharing && (!history || active)) return;
-    const ticket = ++sequence.current;
-    if (!current(ticket, sharing)) return;
-    pending.current = action;
-    setBusy(action);
-    setNotice(undefined);
-    let submitted = false;
+  async function perform(action: NameAction) {
+    const ticket = begin(action);
+    if (ticket === undefined) return;
     try {
       if (action === "list" || action === "next") {
         const after = action === "next" ? page?.items.at(-1)?.operationId : null;
@@ -169,43 +112,26 @@ function ProfileSession({ generation, epoch, task, subscriptionId }: Props & { s
         focus.current = "list";
         return;
       }
-      let operation: string | undefined;
+      let grant;
       if (action === "start") {
         if (!approved || !offer || expired || !row || offer.review !== held.current) throw new Error();
         await reviewPublicProfile(binding, row, offer);
         if (!current(ticket, true)) return;
-        submitted = true;
-        operation = await startPublicProfile(binding, row, offer, approved, () => current(ticket, true));
-      } else if (action === "withdraw") {
-        if (!active || active.state === "cancelling") return;
-        submitted = true;
-        operation = active.operationId;
-        await revokePublicProfile(binding, operation);
-      } else if (action !== "history") {
+        grant = await startPublicProfile(binding, row, offer, approved,
+          () => current(ticket, true), () => { sent.current = ticket; });
+      } else if (action !== "refresh" && action !== "withdraw") {
         throw new Error();
       }
-      if (!current(ticket)) return;
-      const records = await profileHistory(binding);
-      if (!current(ticket)) return;
-      if (operation && !records.some((r) => r.operationId === operation && r.dispatchId === binding.dispatchId
-        && (action !== "withdraw" || !liveName(r) || r.state === "cancelling"))) throw new Error();
+      if (!await readback(ticket, grant) || !current(ticket)) return;
       clear();
-      setHistory(records);
-      focus.current = "history";
+      focus.current = "refresh";
     } catch {
-      if (!current(ticket)) return;
-      if (action === "preview" || (offer && !submitted)) {
-        void dismissPublicProfile(binding, offer?.review).catch(() => undefined);
-      }
-      const refreshRequired = submitted || action === "history";
-      if (refreshRequired) setHistory(undefined);
-      clear(submitted ? "unknown" : action === "start" || action === "preview" ? "changed" : "failed");
-      focus.current = refreshRequired ? "history" : "list";
+      const refreshRequired = fail(ticket);
+      if (refreshRequired === undefined) return;
+      clearSelection();
+      focus.current = refreshRequired ? "refresh" : "list";
     } finally {
-      if (mounted.current && sequence.current === ticket) {
-        pending.current = undefined;
-        setBusy(undefined);
-      }
+      finish(ticket);
     }
   }
 
@@ -223,7 +149,7 @@ function ProfileSession({ generation, epoch, task, subscriptionId }: Props & { s
         <Button ref={open} data-testid="fleet-profile-open" disabled={!available || !history || !!active || !!busy}
           onClick={() => void perform("list")}>{t("orchestration.publicProfileList")}</Button>
         <Button ref={refresh} data-testid="fleet-profile-refresh" disabled={!!busy}
-          onClick={() => void perform("history")}>{t("orchestration.publicProfileRefresh")}</Button>
+          onClick={() => void perform("refresh")}>{t("orchestration.publicProfileRefresh")}</Button>
         {active && active.state !== "cancelling" && <Button data-testid="fleet-profile-withdraw" disabled={!!busy}
           onClick={() => void perform("withdraw")}>{t("orchestration.publicProfileRevoke")}</Button>}
       </div>}
@@ -232,7 +158,7 @@ function ProfileSession({ generation, epoch, task, subscriptionId }: Props & { s
         {!!page.items.length && <label className="block">{t("orchestration.publicProfileChoose")} *
           <select ref={choose} className="taomni-input w-full" aria-required="true" aria-describedby={intro}
             value={selection} disabled={!!busy} data-testid="fleet-profile-choice"
-            onChange={(event) => setSelection(event.target.value)}>
+            onChange={(event) => { if (access(true)) setSelection(event.target.value); }}>
             <option value="">{t("orchestration.publicProfileSelect")}</option>
             {page.items.map((item) => <option key={item.operationId} value={item.operationId} disabled={item.status !== "matches"}>
               {item.status === "matches" ? item.name : t(item.status === "missing"
@@ -264,7 +190,7 @@ function ProfileSession({ generation, epoch, task, subscriptionId }: Props & { s
         <p>{t("orchestration.publicProfileDeadline", { time: new Date(offer.expiresAtMs).toLocaleTimeString() })}</p>
         <label className="flex min-h-6 items-start gap-2">
           <input type="checkbox" className="taomni-checkbox" checked={approved} disabled={!!busy}
-            data-testid="fleet-profile-public" onChange={(e) => setApproved(e.target.checked)} />
+            data-testid="fleet-profile-public" onChange={(e) => { if (access(true)) setApproved(e.target.checked); }} />
           {t("orchestration.publicProfileConsent")}
         </label>
       </>}

@@ -5,6 +5,7 @@ import { profileStates } from "../../lib/orchestration/publicProfileWire";
 import { purposes, type DirectoryReceipt } from "../../lib/orchestration/sessionDirectory";
 import { Button } from "../ui/Button";
 import { useDisclosureOwner, type DisclosureTask } from "./useDisclosureOwner";
+import { profileSessionKey, type ProfileSessionProps } from "./useProfileAccess";
 import { useSessionDirectory } from "./useSessionDirectory";
 
 const notices = {
@@ -45,13 +46,11 @@ function History({ records }: { records: DirectoryReceipt[] }) {
 export function FleetSessionDirectory(props: DisclosureTask) {
   const { live, subscriptionId } = useDisclosureOwner(props, publicDirectory);
   if (props.readOnly || !subscriptionId) return null;
-  const { generation, epoch, task } = props;
-  const key = JSON.stringify([generation, epoch, subscriptionId, live, task.id, task.agentId, task.runId, task.revision,
-    task.activeDispatchId, task.slotHeld, task.operationId, task.state, task.dispatchState]);
-  return <Directory key={key} {...props} live={live} subscriptionId={subscriptionId} />;
+  const session = { ...props, live, subscriptionId };
+  return <Directory key={profileSessionKey(session)} {...session} />;
 }
 
-function Directory(props: DisclosureTask & { subscriptionId: string; live: boolean }) {
+function Directory(props: ProfileSessionProps) {
   const t = useT();
   const help = useId();
   const audience = useId();

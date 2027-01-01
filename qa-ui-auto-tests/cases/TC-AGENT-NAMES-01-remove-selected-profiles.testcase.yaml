@@ -541,6 +541,12 @@ verification:
       choices. Verify wrapped IDs, Tab, Space, IME, Escape, focus return, disabled, busy and alert states. Check native keyboard
       delivery independently.
   native:
+  - check: Prove transient owner loss invalidates the review and all previous delivery controls
+    method: external
+    reason: Interrupt visibility, main-window subscription, exact permission, Vault state, task and dispatch during
+      selection, final check, approval, initial history and withdrawal. Test immediate restoration. Use sanitized
+      native receipts to verify stale clicks cannot dispatch, a submitted command is never replayed, and explicit
+      refresh on the same panel reads the original start, expiry and operation. Record real Linux Worker results.
   - check: Use an isolated Linux profile, a matching CLI and a real WAL editor
     method: external
     reason: Run orchestration_native_public_session_names_cli_rechecks_every_editor_row_and_collects_once on the matching hosted
