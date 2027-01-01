@@ -185,8 +185,21 @@ function verifyDisk(samples, workers) {
 function verifyIdentity(context, source) {
   exact(context, [
     "version", "source", "run", "attempt", "job", "platform", "architecture", "cliSha256", "workerSha256", "suiteSha256",
+    ...(context.version === 4 ? ["pairing"] : []),
   ]);
-  assert.equal(context.version, 3);
+  if (context.version === 4) {
+    const pair = context.pairing;
+    exact(pair, ["id", "bootTag", "tree", "protocolSha256", "startUs", "endUs"]);
+    assert.match(pair.id, /^(?!0{32}$)[0-9a-f]{32}$/);
+    assert.match(pair.bootTag, /^[0-9a-f]{64}$/);
+    assert.match(pair.protocolSha256, /^[0-9a-f]{64}$/);
+    assert.match(pair.tree, /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
+    integer(pair.startUs, "sample start");
+    integer(pair.endUs, "sample end");
+    assert.ok(pair.endUs > pair.startUs, "nonpositive observation interval");
+  } else {
+    assert.equal(context.version, 3);
+  }
   assert.match(source, /^[0-9a-f]{40}$/);
   assert.equal(context.source, source);
   assert.equal(context.platform, "Linux");
@@ -233,10 +246,19 @@ export function extractMeasurements(log, source) {
     verifyQuestionCohort(row.questionCohort, row.workers);
     verifyDisk(row.disk, row.workers);
   }
+  if (context.version === 4) {
+    // These phases run sequentially. Include a rounding allowance for totalWallMs.
+    const elapsedMs = (context.pairing.endUs - context.pairing.startUs) / 1000;
+    const floor = metrics.reduce((sum, row) => sum + row.totalWallMs - 0.05
+      + row.cancelToCleanupMs + row.shutdownMs + row.questionCohort.wallMs, 0);
+    assert.ok(elapsedMs >= floor, "measurements exceed the paired interval");
+  }
   return { source, context, metrics };
 }
 
 export function verifyRunner(context, env, worker) {
+  verifyIdentity(context, env.GITHUB_SHA);
+  assert.equal(context.pairing?.id, env.TAOMNI_PERF_PAIR_ID, "pairing mode differs from the runner");
   for (const [key, variable] of [
     ["source", "GITHUB_SHA"], ["run", "GITHUB_RUN_ID"], ["attempt", "GITHUB_RUN_ATTEMPT"],
     ["job", "GITHUB_JOB"], ["platform", "RUNNER_OS"], ["architecture", "RUNNER_ARCH"],

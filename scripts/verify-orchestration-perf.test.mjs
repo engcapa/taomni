@@ -254,3 +254,113 @@ test("the serial database and snapshot observations fit into each measured super
   cohort[0].startupToApprovalP95Ms = 350;
   assert.throws(() => extractMeasurements(log(cohort), sha));
 });
+
+const pairId = "babe".repeat(8);
+const pairedIdentity = {
+  ...context, version: 4,
+  pairing: {
+    id: pairId, bootTag: "4".repeat(64), tree: "5".repeat(40), protocolSha256: "6".repeat(64),
+    startUs: 812345678, endUs: 912345678,
+  },
+};
+const nextIdentity = {
+  ...pairedIdentity, source: "e".repeat(40), run: "55101", suiteSha256: "7".repeat(64),
+  pairing: { ...pairedIdentity.pairing, startUs: 912345679, endUs: 1023456789 },
+};
+const pairedRun = (identity, data = fixture()) => ({ source: identity.source, log: log(data, identity) });
+
+test("paired sampling preserves the runner checks and refuses a missing challenge or downgraded log", () => {
+  const result = extractMeasurements(log(fixture(), pairedIdentity), sha);
+  assert.equal(result.context.pairing.tree, pairedIdentity.pairing.tree);
+  const set = { ...env, TAOMNI_PERF_PAIR_ID: pairId };
+  verifyRunner(pairedIdentity, set, worker);
+  assert.throws(() => verifyRunner(pairedIdentity, env, worker));
+  assert.throws(() => verifyRunner(pairedIdentity, { ...set, TAOMNI_PERF_PAIR_ID: "d".repeat(32) }, worker));
+  assert.throws(() => verifyRunner(context, set, worker));
+  for (const bad of [
+    { version: 3 }, { pairing: null }, { pairing: { ...pairedIdentity.pairing, rawBootId: "never" } },
+    ...[{ id: "" }, { id: "0".repeat(32) }, { bootTag: "fake" }, { tree: "wrong" },
+      { protocolSha256: "bad" }, { startUs: 0 }, { startUs: 1.2 }, { endUs: 1 }, { endUs: 2 ** 53 },
+    ].map((change) => ({ pairing: { ...pairedIdentity.pairing, ...change } })),
+  ]) assert.throws(() => extractMeasurements(log(fixture(), { ...pairedIdentity, ...bad }), sha));
+});
+
+test("compute signed candidate minus baseline on each matching cohort from independent original logs", async () => {
+  const { compareMeasurements } = await import("./compare-orchestration-perf.mjs");
+  const before = pairedRun(pairedIdentity);
+  const samples = fixture();
+  samples[1].shutdownMs = 1;
+  samples[2].questionCohort.reopenSnapshot = { samplesMs: [8, 18, 40], p50Ms: 18, p95Ms: 40 };
+  samples[2].disk[3].profile.logicalBytes -= 10;
+  samples[2].disk[3].logicalDeltaBytes -= 10;
+  const after = pairedRun(nextIdentity, samples);
+  const report = compareMeasurements(pairId, before, after);
+  assert.equal(report.baseline.logSha256, createHash("sha256").update(before.log).digest("hex"));
+  assert.equal(report.candidate.context.source, nextIdentity.source);
+  assert.deepEqual(report.cohorts.map((row) => row.workers), [1, 3, 5]);
+  const [one, three, five] = report.cohorts;
+  assert.deepEqual(three.supervisor.shutdownMs, { baseline: 2, candidate: 1, delta: -1 });
+  assert.equal(one.supervisor.shutdownMs.delta, 0);
+  assert.equal(five.questions.reopenSnapshot.p50Ms.delta, 6);
+  assert.equal(five.questions.reopenSnapshot.p95Ms.delta, 10);
+  assert.equal(five.disk.reopened.logicalDeltaBytes.delta, -10);
+  assert.ok(!("pass" in report));
+  assert.ok(!JSON.stringify(report).includes("ORCH_PERF_CONTEXT="));
+});
+
+test("a label, runner OS or identical timestamps cannot bind two unrelated performance runs", async () => {
+  const { compareMeasurements } = await import("./compare-orchestration-perf.mjs");
+  const before = pairedRun(pairedIdentity);
+  for (const fields of [
+    { source: sha }, { run: context.run }, { architecture: "ARM64" }, { workerSha256: "8".repeat(64) },
+    ...[{ id: "9".repeat(32) }, { bootTag: "9".repeat(64) }, { tree: "a".repeat(40) },
+      { protocolSha256: "a".repeat(64) }, { startUs: pairedIdentity.pairing.endUs },
+    ].map((change) => ({ pairing: { ...nextIdentity.pairing, ...change } })),
+  ]) assert.throws(() => compareMeasurements(pairId, before, pairedRun({ ...nextIdentity, ...fields })));
+  const after = pairedRun(nextIdentity);
+  assert.throws(() => compareMeasurements(pairId, after, before));
+  assert.throws(() => compareMeasurements("0".repeat(32), before, after));
+  assert.throws(() => compareMeasurements(pairId, pairedRun(context), after));
+  assert.throws(() => compareMeasurements(pairId, before, { ...after, source: sha }));
+  assert.throws(() => compareMeasurements(pairId, before, { ...after, log: after.log.replace("0 failed", "1 failed") }));
+});
+
+test("paired intervals must cover all serial probes and report a stable measurement protocol", async () => {
+  const { compareMeasurements } = await import("./compare-orchestration-perf.mjs");
+  const intervals = { ...pairedIdentity.pairing, endUs: pairedIdentity.pairing.startUs + 500_000 };
+  assert.throws(() => extractMeasurements(log(fixture(), { ...pairedIdentity, pairing: intervals }), sha),
+    /exceed the paired interval/);
+  const before = pairedRun(pairedIdentity);
+  const after = pairedRun(nextIdentity);
+  const crlf = { ...before, log: before.log.replaceAll("\n", "\r\n") };
+  const result = compareMeasurements(pairId, crlf, after);
+  assert.notEqual(result.baseline.logSha256, digestOf(before.log));
+  assert.equal(result.baseline.logSha256, digestOf(crlf.log));
+  const repeated = before.log.replace('"startUs":', '"startUs":14,"startUs":');
+  assert.throws(() => compareMeasurements(pairId, { ...before, log: repeated }, after));
+  function digestOf(text) { return createHash("sha256").update(text).digest("hex"); }
+});
+
+test("the comparison command writes a fresh artifact and refuses a partial or unrelated pair", async (t) => {
+  const { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { fileURLToPath } = await import("node:url");
+  const { spawnSync } = await import("node:child_process");
+  const root = mkdtempSync(join(tmpdir(), "perf-compare-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL("./compare-orchestration-perf.mjs", import.meta.url));
+  const [a, b, out] = ["before.log", "after.log", "report.json"].map((file) => join(root, file));
+  const run = () => spawnSync(process.execPath, [script, pairId, sha, a, nextIdentity.source, b, out]);
+  writeFileSync(a, log(fixture(), pairedIdentity));
+  writeFileSync(b, log(fixture(), nextIdentity).split("test result:")[0]);
+  assert.notEqual(run().status, 0);
+  assert.equal(existsSync(out), false);
+  writeFileSync(b, log(fixture(), nextIdentity));
+  assert.equal(run().status, 0);
+  const report = JSON.parse(readFileSync(out, "utf8"));
+  assert.equal(report.cohorts.length, 3);
+  writeFileSync(out, "protected");
+  assert.notEqual(run().status, 0);
+  assert.equal(readFileSync(out, "utf8"), "protected");
+});

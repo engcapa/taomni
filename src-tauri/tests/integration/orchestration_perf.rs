@@ -14,6 +14,8 @@ use taomni_lib::orchestration::supervisor::SupervisorConfig;
 mod disk;
 #[path = "orchestration_latency.rs"]
 mod latency;
+#[path = "orchestration_pair.rs"]
+mod pairing;
 
 fn write_bench_worker_script(dir: &Path) -> PathBuf {
     let p = dir.join("prod_bench_worker.py");
@@ -138,6 +140,8 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
     let suite_hash = binary_digest(&suite);
     let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
 
+    let pairing = pairing::begin(&repo);
+    let start_us = latency::now() / 1000;
     let mut summary = Vec::new();
     for workers in [1usize, 3, 5] {
         let data_dir = dir.path().join(format!("data-{workers}"));
@@ -380,16 +384,21 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
             "leftoverWorktrees": leftover
         }));
     }
+    let end_us = latency::now() / 1000;
     assert_eq!(cli_hash, binary_digest(&cli_bin));
     assert_eq!(worker_hash, binary_digest(&worker_bin));
     assert_eq!(suite_hash, binary_digest(&suite));
     let field = |name| std::env::var(name).unwrap_or_default();
-    let context = json!({
+    let mut context = json!({
         "version": 3, "source": field("GITHUB_SHA"), "run": field("GITHUB_RUN_ID"),
         "attempt": field("GITHUB_RUN_ATTEMPT"), "job": field("GITHUB_JOB"),
         "platform": field("RUNNER_OS"), "architecture": field("RUNNER_ARCH"),
         "cliSha256":cli_hash, "workerSha256":worker_hash, "suiteSha256":suite_hash,
     });
+    if let Some(pair) = pairing {
+        context["version"] = json!(4);
+        context["pairing"] = pair.finish(&repo, start_us, end_us);
+    }
     println!("ORCH_PERF_CONTEXT={context}");
     println!(
         "ORCH_PERF_METRICS={}",

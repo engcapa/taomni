@@ -164,7 +164,14 @@ verification:
       question delivery, approval to execution and reopen. Check CPU, RSS, disk, WAL, cancellation and cleanup.
       Reject truncated, mixed or contradictory results. The isolated fixture cannot prove real provider latency.
   - method: external
-    check: Reconcile the four version 3 Linux disk observations for every cohort with its disposable profile.
+    check: Compare two independently retained version 4 Linux runs on the same host and fixture.
+    reason: Assign a fresh TAOMNI_PERF_PAIR_ID before either run. Retain both original integration logs and every failed
+      attempt. Run scripts/compare-orchestration-perf.mjs with the assigned ID, both expected source revisions and raw
+      logs. Check the scoped clock tag, non-overlapping intervals, fixture tree, Worker and probe sources before comparing
+      the three cohorts. Keep machine provisioning, runner identity, signed builds and real provider timings separate.
+      Require two distinct workflow runs. Do not derive an acceptance threshold from the differences.
+  - method: external
+    check: Reconcile the four version 3 or 4 Linux disk observations for every cohort with its disposable profile.
     reason: Retain the baseline, simultaneous approval barrier, settled and reopened samples. Count each file identity
       once across repository, profile and worktrees. Compare logical bytes, allocated blocks, signed deltas and time
       spent sampling. Require one checkout per blocked Worker and none after reopen. Reject disclosure of paths and

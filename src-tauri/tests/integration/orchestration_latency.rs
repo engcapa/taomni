@@ -18,7 +18,7 @@ fn clock_ns(clock: libc::clockid_t) -> u64 {
     u64::try_from(ts.tv_sec).unwrap() * 1_000_000_000 + ts.tv_nsec as u64
 }
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     // The worker records Python time.monotonic_ns() in the same Linux clock domain.
     clock_ns(libc::CLOCK_MONOTONIC)
 }
