@@ -13,6 +13,8 @@ fn category(scope: Scope, reason: &str) -> Option<&'static str> {
         (Scope::PostgresColumns, "route") => Some("postgresRoute"),
         (Scope::MysqlColumns, "permissions") => Some("mysqlPermissions"),
         (Scope::MysqlColumns, "route") => Some("mysqlRoute"),
+        (Scope::MariaColumns, "permissions") => Some("mariadbPermissions"),
+        (Scope::MariaColumns, "route") => Some("mariadbRoute"),
         _ => None,
     }
 }
@@ -24,6 +26,7 @@ pub(super) struct Recent {
 
 #[derive(Clone)]
 struct Witness {
+    subscriber: Option<String>,
     access: Access,
     operation: String,
     digest: String,
@@ -37,6 +40,8 @@ struct Witness {
 /// receives one fixed code. This object never crosses the IPC boundary.
 #[derive(Clone)]
 pub(in crate::orchestration) struct Evidence {
+    // Only for the live dispatch guard. Do not add to the preview or proof.
+    pub(in crate::orchestration) subscriber: Option<String>,
     pub(in crate::orchestration) task: String,
     pub(in crate::orchestration) run: String,
     pub(in crate::orchestration) revision: i64,
@@ -92,7 +97,23 @@ impl Operation {
                             |row| row.get::<_, i64>(0),
                         )
                         .ok()?;
+                    // The MariaDB picker binds an individually confirmed
+                    // selection to one main subscription. A later handoff
+                    // cannot borrow it from a replacement subscription.
+                    let subscriber = if access.scope == Scope::MariaColumns {
+                        let grant = self.approval.remote().ok()?.selection_grant.as_ref()?;
+                        if !grant.belongs_to(access.scope, &self.id) {
+                            return None;
+                        }
+                        owner
+                            .with_owner_subscription(grant.subscriber(), || Ok(()))
+                            .ok()?;
+                        Some(grant.subscriber().to_owned())
+                    } else {
+                        None
+                    };
                     Some(Witness {
+                        subscriber,
                         access: access.clone(),
                         operation: self.id.clone(),
                         digest: self.approval.resource.digest(),
@@ -200,6 +221,7 @@ impl Witness {
             return None;
         }
         Some(Evidence {
+            subscriber: self.subscriber.clone(),
             task: access.task.clone(),
             run: access.run.clone(),
             revision: access.revision,
@@ -227,17 +249,16 @@ pub(in crate::orchestration) fn lookup(
         return None;
     }
     let source = if request.command == "handoff.prepare" {
-        if !request.params["fields"]
-            .as_array()?
-            .iter()
-            .any(|field| field == "readIssue" || field == "mysqlReadIssue")
-        {
+        if !request.params["fields"].as_array()?.iter().any(|field| {
+            field == "readIssue" || field == "mysqlReadIssue" || field == "mariadbReadIssue"
+        }) {
             return None;
         }
         request.params["sourceTaskId"].as_str()?.to_owned()
     } else {
         store.conn.query_row(
-            "SELECT source_task_id FROM handoffs WHERE id=?1 AND delivery_state='awaiting_confirmation'",
+            "SELECT source_task_id FROM handoffs WHERE id=?1 AND delivery_state='awaiting_confirmation'
+             AND json_type(allowed_item_ids_json,'$.review.sourceRead')='object'",
             [request.params["handoffId"].as_str()?], |row|row.get::<_,String>(0),
         ).ok()?
     };

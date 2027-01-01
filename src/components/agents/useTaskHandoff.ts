@@ -31,6 +31,10 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   const flight = useRef<string | null>(null);
   const alive = useRef(false);
   const binding = useRef("");
+  // The MariaDB column picker grants this particular subscription a
+  // review. Carry its ID only on the two commands, never in the preview.
+  const sourceOwner = useRef<string | null>(null);
+  const sourceBinding = () => sourceOwner.current ? { sourceSubscriptionId: sourceOwner.current } : {};
   const previous = useRef<string | null>(null);
   const active = useRef<HandoffPreview | null>(null);
   const submitted = useRef<ExpectedDelivery | null>(null);
@@ -48,6 +52,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   function valid(review: HandoffPreview | null) {
     const state = fleet.getState();
     const from = state.tasks.find((row) => row.id === source.id);
+    if (sourceOwner.current && state.subscriptionId !== sourceOwner.current) return false;
     if (!owned() || !from || from.handoff?.deliveryState === "pending" ||
       !matchingRecipient(state, from, targetId, binding.current)) return false;
     if (!review) return true;
@@ -64,6 +69,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     active.current = null;
     previous.current = null;
     binding.current = "";
+    sourceOwner.current = null;
     pick("");
     choose("");
     show(null);
@@ -211,10 +217,11 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (!valid(null)) return abandon("changed");
     const id = crypto.randomUUID();
     flight.current = id;
+    if (selection.fields.includes("mariadbReadIssue")) sourceOwner.current = fleet.getState().subscriptionId;
     previous.current = precedingSummary(fleet.getState(), source.handoff);
     work("prepare");
     report(null);
-    const response = await orchestrationRequest<unknown>("handoff.prepare", selection, id);
+    const response = await orchestrationRequest<unknown>("handoff.prepare", { ...selection, ...sourceBinding() }, id);
     if (flight.current !== id) return;
     const result = readHandoffPreview(response, id, selection, target.agentId, Date.now(), source);
     if (!result) return abandon("unavailable");
@@ -266,7 +273,9 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     const mask = fieldMask(preview.selection.fields);
     submitted.current = { handoffId: preview.handoffId, recipient: preview.targetThread, mask };
     work(mode);
-    const response = await orchestrationRequest<unknown>("handoff.confirm", handoffDecision(preview, mode), id);
+    const response = await orchestrationRequest<unknown>("handoff.confirm", {
+      ...handoffDecision(preview, mode), ...sourceBinding(),
+    }, id);
     if (flight.current !== id) return;
     const sent = submitted.current;
     submitted.current = null;

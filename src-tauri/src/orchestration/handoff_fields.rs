@@ -14,11 +14,15 @@ pub(super) enum Field {
     TaskState,
     ReadIssue,
     MysqlReadIssue,
+    MariadbReadIssue,
 }
 
 impl Field {
     pub(super) fn diagnostic(&self) -> bool {
-        matches!(self, Self::ReadIssue | Self::MysqlReadIssue)
+        matches!(
+            self,
+            Self::ReadIssue | Self::MysqlReadIssue | Self::MariadbReadIssue
+        )
     }
 }
 
@@ -47,7 +51,7 @@ impl Facts {
                 },
             ),
             Field::TaskState => ("taskState", self.state.as_str()),
-            Field::ReadIssue | Field::MysqlReadIssue => {
+            Field::ReadIssue | Field::MysqlReadIssue | Field::MariadbReadIssue => {
                 let code = diagnostic.ok_or_else(changed)?.code;
                 let (name, action) = match (field, code) {
                     (Field::ReadIssue, "postgresRoute" | "postgresPermissions") => {
@@ -55,6 +59,9 @@ impl Facts {
                     }
                     (Field::MysqlReadIssue, "mysqlRoute" | "mysqlPermissions") => {
                         ("mysqlReadIssue", "db.mysql.describe")
+                    }
+                    (Field::MariadbReadIssue, "mariadbRoute" | "mariadbPermissions") => {
+                        ("mariadbReadIssue", "db.mariadb.describe")
                     }
                     _ => return Err(changed()),
                 };

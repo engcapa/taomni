@@ -210,13 +210,14 @@ export function subscriptionFixture(
   }
   if (fixture === "approval-queue") addDocumentReview(state.approvals);
   if (fixture === "history-index") prepareComparisonFixture(state);
-  subscribeReadHandoff(state, fixture);
+  const subscriptionId = `sub-browser-${Date.now()}`;
+  subscribeReadHandoff(state, fixture, subscriptionId);
   const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
     && !(output && t.id === "T-141")
     && !(residentHistory && ["T-142", "T-143"].includes(t.id))
     && (t.state === "running" || ((approvalDelivery || navigateHeaders || discoverHeaders || publicScores) && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
-    subscriptionId: `sub-browser-${Date.now()}`,
+    subscriptionId,
     ...(!fixture || fixture === "slot-review" ? { windowLabel: "main" } : {}),
     ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "private-voice" || fixture === "owner-workbook" || fixture === "owner-word-table"
       || fixture === "owner-csv" || fixture === "owner-file-pair"

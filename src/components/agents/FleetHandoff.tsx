@@ -168,6 +168,9 @@ function Transfer({ source, targets, generation, epoch }: Props) {
               {available.includes("mysqlReadIssue") && <p className="text-[var(--taomni-text-muted)]">
                 {t("orchestration.transferMysqlReadHelp")}
               </p>}
+              {available.includes("mariadbReadIssue") && <p className="text-[var(--taomni-text-muted)]">
+                {t("orchestration.transferMariadbReadHelp")}
+              </p>}
               {available.map((field) => <label className="flex min-h-6 items-center gap-2" key={field}>
                 <input type="checkbox" className="taomni-checkbox" data-testid={`fleet-handoff-field-${field}`}
                   checked={view.fields.includes(field)} onChange={() => view.toggle(field)} />

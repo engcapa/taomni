@@ -585,6 +585,7 @@ fn r1896_diagnostic_read_must_fit_the_source_task_and_original_review_window() {
     let mut input = f.query();
     input["fields"] = json!(["readIssue"]);
     let mut receipt = Evidence {
+        subscriber: None,
         task: f.source.clone(),
         run: f.run.clone(),
         revision: input["sourceRevision"].as_str().unwrap().parse().unwrap(),
@@ -621,6 +622,7 @@ fn r1897_diagnostic_confirmation_rechecks_creation_even_if_the_read_still_fits()
     for (action, field, code) in [
         ("db.postgres.describe", "readIssue", "postgresPermissions"),
         ("db.mysql.describe", "mysqlReadIssue", "mysqlRoute"),
+        ("db.mariadb.describe", "mariadbReadIssue", "mariadbRoute"),
     ] {
         let f = Fixture::setup();
         let scope = json!(["worktree:read", action]).to_string();
@@ -629,6 +631,7 @@ fn r1897_diagnostic_confirmation_rechecks_creation_even_if_the_read_still_fits()
         let mut input = f.query();
         input["fields"] = json!([field]);
         let receipt = Evidence {
+            subscriber: None,
             task: f.source.clone(),
             run: f.run.clone(),
             revision: input["sourceRevision"].as_str().unwrap().parse().unwrap(),

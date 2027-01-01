@@ -1,6 +1,7 @@
 // Handoff previews belong to one source and one receiving task. A list
 // refresh may replace its subscription after prepare, but only the actual
-// review for this pair can continue on that new subscription.
+// review for this pair can continue on that new subscription. The
+// MariaDB picker also requires the original subscription in useTaskHandoff.
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
   handoffFields, handoffRecipientIdentity, handoffSourceAllowed, handoffSourceFields, handoffTarget, type HandoffPreview,
@@ -68,7 +69,7 @@ export function observedReview(summary: Summary, preview: HandoffPreview) {
 
 // Keep only a bounded identity for the approved field IDs. Never retain
 // field values, issue details, source operation or review text on lock.
-const identifiers: readonly string[] = [...handoffFields, "readIssue", "mysqlReadIssue"];
+const identifiers: readonly string[] = [...handoffFields, "readIssue", "mysqlReadIssue", "mariadbReadIssue"];
 
 export function fieldMask(fields: readonly string[]) {
   if (!Array.isArray(fields) || !fields.length || fields.length > handoffFields.length + 1) return 0;
@@ -76,7 +77,8 @@ export function fieldMask(fields: readonly string[]) {
   let last = -1;
   for (const field of fields) {
     const index = identifiers.indexOf(field);
-    if (index <= last || (index > handoffFields.length && last === handoffFields.length)) return 0;
+    // All three diagnostic fields occupy one mutually exclusive slot.
+    if (index <= last || last >= handoffFields.length) return 0;
     mask |= 1 << index;
     last = index;
   }

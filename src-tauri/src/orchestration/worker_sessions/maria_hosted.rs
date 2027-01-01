@@ -41,7 +41,7 @@ fn instance(case: &str) -> (Fixture, zeroize::Zeroizing<String>) {
     (Fixture::setup(target, &password), password)
 }
 
-async fn grant(f: &Fixture) -> String {
+async fn grant(f: &Fixture) -> (String, String) {
     let owner = f.owner.subscribe("main").unwrap().subscription_id;
     let send = |cmd| execute(f.owner.clone(), "main", f.request(cmd));
     let listing = send(json!({"type":"list"})).await.unwrap();
@@ -60,7 +60,7 @@ async fn grant(f: &Fixture) -> String {
     let opening = send(start.clone()).await.unwrap();
     assert_eq!(opening["mariadbTarget"], row["targetRef"]);
     assert!(send(start).await.is_err());
-    opening["operationId"].as_str().unwrap().to_owned()
+    (opening["operationId"].as_str().unwrap().to_owned(), owner)
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -68,11 +68,21 @@ async fn grant(f: &Fixture) -> String {
 async fn orchestration_native_mariadb_separate_column_authority_identity_and_query_id_cancel() {
     let case = std::env::var("TAOMNI_QA_MARIA_CASE").unwrap();
     let (f, password) = instance(&case);
-    let id = grant(&f).await;
+    let (id, owner) = grant(&f).await;
     let claim = json!({"action":MARIADB,"operationId":id});
     if !matches!(case.as_str(), "columns" | "new") {
         wait(&f, &id, "permissions").await;
         assert!(!f.invoke(claim).ok);
+        if case == "column" {
+            // The disposable reader has an unapproved third column.
+            // No projection can be claimed, even by the original worker.
+            super::super::diagnosis_tests::maria_columns::consume_rejection(
+                &f,
+                &id,
+                &owner,
+                "mariadbPermissions",
+            );
+        }
         return;
     }
     wait(&f, &id, "ready").await;
@@ -86,7 +96,7 @@ async fn orchestration_native_mariadb_separate_column_authority_identity_and_que
         let pending = f.operation();
         mysql::check_maria_cancel(&pending.approval).await;
         pending.finish("cancelled");
-        let again = grant(&f).await;
+        let (again, _) = grant(&f).await;
         wait(&f, &again, "ready").await;
         f.owner.on_vault_locked(now_ms()).unwrap();
         assert!(!f.invoke(json!({"action":MARIADB,"operationId":again})).ok);

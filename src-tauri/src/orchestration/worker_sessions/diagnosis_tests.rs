@@ -5,6 +5,8 @@ use crate::orchestration::{
     handoff_rt::review,
 };
 
+#[path = "maria_diagnosis_tests.rs"]
+pub(super) mod maria_columns;
 #[path = "mysql_diagnosis_tests.rs"]
 pub(super) mod mysql_columns;
 

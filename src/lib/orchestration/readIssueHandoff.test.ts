@@ -1,24 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { createSeedState } from "../../stubs/commands/orchestrationSeed";
-import { handoffFixture } from "../../stubs/commands/orchestrationHandoff";
+import { handoffFixture, subscribeReadHandoff } from "../../stubs/commands/orchestrationHandoff";
 import { handoffSelection, matchesHandoffRead, readHandoffPreview, type HandoffPreview } from "./taskHandoff";
 import type { OrchestrationTask } from "./ipc";
 import type { DatabaseRecord } from "./databaseSession";
 
-function setup(mysql = false) {
+function setup(mysql = false, maria = false) {
   const state = createSeedState();
-  state.fixtureApplied = mysql ? "mysql-read-handoff" : "read-handoff";
+  if (maria) subscribeReadHandoff(state, "mariadb-read-handoff", "owner-a");
+  else state.fixtureApplied = mysql ? "mysql-read-handoff" : "read-handoff";
   const source = state.tasks.find((row) => row.id === "T-145")!;
   Object.assign(source, {
     state: "running", slotHeld: true, dispatchState: "active",
-    requestedScope: ["worktree:read", mysql ? "db.mysql.describe" : "db.postgres.describe"],
+    requestedScope: ["worktree:read", maria ? "db.mariadb.describe" : mysql ? "db.mysql.describe" : "db.postgres.describe"],
   });
   const target = state.tasks.find((row) => row.id === "T-147")!;
-  const selected = handoffSelection(source, target, "diagnose", [mysql ? "mysqlReadIssue" : "readIssue"])!;
-  const response = handoffFixture(state, "handoff.prepare", selected, "request");
+  const selected = handoffSelection(source, target, "diagnose", [maria ? "mariadbReadIssue" : mysql ? "mysqlReadIssue" : "readIssue"])!;
+  const response = handoffFixture(state, "handoff.prepare",
+    maria ? { ...selected, sourceSubscriptionId: "owner-a" } : selected, "request");
   const preview = response.result as HandoffPreview;
   const read = () => readHandoffPreview(response, "request", selected, target.agentId, Date.now(), source);
-  return { source, target, selected, response, preview, read };
+  return { state, source, target, selected, response, preview, read };
 }
 
 describe("receipt-backed database issue", () => {
@@ -130,13 +132,26 @@ describe("independent MySQL column diagnosis", () => {
 });
 
 describe("independent verification of a diagnostic preview against the original receipt", () => {
-  function sample(mysql: boolean) {
-    const { preview } = setup(mysql);
+  function sample(mysql: boolean, maria = false) {
+    const { preview } = setup(mysql, maria);
     const { operationId, dispatchId, startedAtMs, finishedAtMs } = preview.sourceRead!;
     const row: DatabaseRecord = { operationId, dispatchId, startedAtMs, updatedAtMs: finishedAtMs,
       state: mysql ? "permissions" : "route", expiresAtMs: preview.expiresAtMs };
     return { preview, row };
   }
+
+  it("matches a MariaDB route or permission issue against the latest original read", () => {
+    const { row, preview } = sample(false, true);
+    const match = (...rows: DatabaseRecord[]) => matchesHandoffRead(preview, rows, Date.now());
+    expect(match(row)).toBe(true);
+    expect(match({ ...row, state: "permissions" })).toBe(false);
+    expect(match(row, { ...row, operationId: crypto.randomUUID(), startedAtMs: row.startedAtMs + 1 })).toBe(false);
+    preview.selectedItems[0].content = "mariadbPermissions";
+    expect(match(row)).toBe(false);
+    expect(match({ ...row, state: "permissions" })).toBe(true);
+    preview.selectedItems[0].content = "mysqlPermissions";
+    expect(match({ ...row, state: "permissions" })).toBe(false);
+  });
 
   it.each([false, true])("matches the exact read at preparation and before sending (mysql=%s)", (mysql) => {
     const { row, preview } = sample(mysql);
@@ -170,5 +185,36 @@ describe("independent verification of a diagnostic preview against the original 
       startedAtMs: row.startedAtMs + 1, updatedAtMs: row.updatedAtMs - 1 }])).toBe(false);
     expect(matchesHandoffRead(preview, [row], row.expiresAtMs - 1)).toBe(true);
     expect(matchesHandoffRead(preview, [row], row.expiresAtMs)).toBe(false);
+  });
+});
+
+describe("independent MariaDB selection", () => {
+  it("binds preparation to the original owner without copying that handle into the preview", () => {
+    const { state, selected, preview, read } = setup(false, true);
+    expect(selected.fields).toEqual(["mariadbReadIssue"]);
+    expect(read()).toEqual(preview);
+    expect(preview.selectedItems).toEqual([{
+      itemId: "mariadbReadIssue", kind: "read_receipt", label: "internal", content: "mariadbRoute", priority: 1,
+    }]);
+    expect(JSON.stringify(preview)).not.toContain("owner-a");
+    for (const request of [selected, { ...selected, sourceSubscriptionId: "owner-b" }]) {
+      expect(handoffFixture(state, "handoff.prepare", request, "bad").ok).toBe(false);
+    }
+    Object.assign(preview.selection, { sourceSubscriptionId: "owner-a" });
+    expect(read()).toBeNull();
+  });
+
+  it("does not accept another engine, expanded scope or an unrelated purpose", () => {
+    const { source, target, preview, read } = setup(false, true);
+    for (const requestedScope of [["db.mariadb.describe"], ["worktree:read", "db.mysql.describe"],
+      ["worktree:read", "db.postgres.describe"], ["worktree:read", "db.mariadb.describe", "model.request"]]) {
+      expect(handoffSelection({ ...source, requestedScope }, target, "diagnose", ["mariadbReadIssue"])).toBeNull();
+    }
+    expect(handoffSelection(source, target, "review", ["mariadbReadIssue"])).toBeNull();
+    expect(handoffSelection(source, target, "diagnose", ["mysqlReadIssue", "mariadbReadIssue"])).toBeNull();
+    expect(handoffSelection(source, target, "diagnose", ["readIssue"])).toBeNull();
+    preview.selectedItems[0].content = "mysqlRoute";
+    preview.totalBytes = "mysqlRoute".length;
+    expect(read()).toBeNull();
   });
 });

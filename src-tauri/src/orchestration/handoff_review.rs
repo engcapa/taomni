@@ -354,9 +354,21 @@ pub(in crate::orchestration) fn dispatch(
     now: i64,
 ) -> Result<(u64, Value, Option<&'static str>, String)> {
     let owner = Owner::current(actor, host)?;
+    // The original column picker remains live during dispatch. Two main
+    // subscriptions may coexist, so presence alone cannot identify the
+    // requester. Keep this handle out of the durable selection and proof.
+    let mut params = req.params.clone();
+    if let Some(subscriber) = owner.diagnostic_read.and_then(|r| r.subscriber.as_deref()) {
+        let supplied = params
+            .as_object_mut()
+            .and_then(|o| o.remove("sourceSubscriptionId"));
+        if supplied.as_ref().and_then(Value::as_str) != Some(subscriber) {
+            return Err(changed());
+        }
+    }
     match req.command.as_str() {
         "handoff.prepare" => {
-            let preview = prepare(store, owner, &actor.subject, &req.params, now)?;
+            let preview = prepare(store, owner, &actor.subject, &params, now)?;
             let id = preview["handoffId"]
                 .as_str()
                 .ok_or_else(changed)?
@@ -369,8 +381,7 @@ pub(in crate::orchestration) fn dispatch(
             ))
         }
         "handoff.confirm" => {
-            let input: Decision =
-                serde_json::from_value(req.params.clone()).map_err(|_| invalid())?;
+            let input: Decision = serde_json::from_value(params).map_err(|_| invalid())?;
             if !matches!(input.delivery_mode.as_str(), "native" | "revoke") {
                 return Err(denied());
             }

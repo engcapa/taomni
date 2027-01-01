@@ -4,10 +4,11 @@ import type { DatabaseRecord } from "./databaseSession";
 export const handoffFields = ["operation", "durationBucket", "errorCategory", "taskState"] as const;
 const postgresFields = [...handoffFields, "readIssue"] as const;
 const mysqlFields = [...handoffFields, "mysqlReadIssue"] as const;
-export type HandoffField = typeof postgresFields[number] | typeof mysqlFields[number];
+const mariadbFields = [...handoffFields, "mariadbReadIssue"] as const;
+export type HandoffField = typeof postgresFields[number] | typeof mysqlFields[number] | typeof mariadbFields[number];
 
 export function isReadIssue(field: HandoffField) {
-  return field === "readIssue" || field === "mysqlReadIssue";
+  return field === "readIssue" || field === "mysqlReadIssue" || field === "mariadbReadIssue";
 }
 
 // A completed delivery can outlive the dispatch. Its field names must still
@@ -18,6 +19,7 @@ export function handoffSourceFields(source: OrchestrationTask): readonly Handoff
     scope.length !== 2 || !scope.includes("worktree:read")) return handoffFields;
   if (scope.includes("db.postgres.describe")) return postgresFields;
   if (scope.includes("db.mysql.describe")) return mysqlFields;
+  if (scope.includes("db.mariadb.describe")) return mariadbFields;
   return handoffFields;
 }
 
@@ -43,6 +45,7 @@ export type HandoffSelection = {
 const codes = {
   readIssue: ["postgresRoute", "postgresPermissions"],
   mysqlReadIssue: ["mysqlRoute", "mysqlPermissions"],
+  mariadbReadIssue: ["mariadbRoute", "mariadbPermissions"],
   operation: ["workspaceRead", "workspaceChange", "modelRequest", "database", "files", "revisionControl", "connection", "other"],
   durationBucket: ["underMinute", "oneToTenMinutes", "tenToSixtyMinutes", "hourOrLonger"],
   errorCategory: ["noneRecorded", "uncertain", "timeout", "denied", "limit", "unclassified"],
@@ -152,7 +155,7 @@ function matchesTaskFact(source: OrchestrationTask, item: HandoffItem) {
     }
     // Verify these against history in matchesHandoffRead. A task snapshot
     // alone cannot establish the outcome of a Worker read.
-    case "readIssue": case "mysqlReadIssue": return true;
+    case "readIssue": case "mysqlReadIssue": case "mariadbReadIssue": return true;
   }
 }
 
@@ -270,9 +273,9 @@ export function matchesHandoffRead(preview: HandoffPreview, rows: DatabaseRecord
   if (rows.some((other, i) => i !== index && (other.operationId === row.operationId ||
     other.startedAtMs > row.startedAtMs || (other.startedAtMs === row.startedAtMs && i < index &&
       (other.dispatchId === row.dispatchId || other.updatedAtMs === row.updatedAtMs))))) return false;
-  return item.content === (item.itemId === "readIssue"
-    ? row.state === "permissions" ? "postgresPermissions" : "postgresRoute"
-    : row.state === "permissions" ? "mysqlPermissions" : "mysqlRoute");
+  // The same database wire protocol does not imply the same engine.
+  // Each diagnostic field has its own ordered route/permission pair.
+  return isReadIssue(item.itemId) && item.content === codes[item.itemId][row.state === "route" ? 0 : 1];
 }
 
 export function readHandoffReceipt(response: OrchestrationResponse<unknown>, id: string, handoff: string,

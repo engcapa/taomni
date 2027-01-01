@@ -383,6 +383,18 @@ impl OrchestrationService {
                     dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)
                 })
             };
+            // Diagnostic evidence can require the original subscriber
+            // through both preparation and the final mailbox decision.
+            if let Some(sub) = host_ctx
+                .diagnostic_read
+                .as_ref()
+                .and_then(|e| e.subscriber.as_deref())
+            {
+                return self.with_owner_subscription(sub, || {
+                    verify_live_mutation(self, authority, request_epoch)?;
+                    dispatch(store)
+                });
+            }
             if request.command == "domain.execute" && request.params.get("taskReference").is_some()
             {
                 let deny = || {

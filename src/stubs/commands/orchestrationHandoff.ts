@@ -13,7 +13,7 @@ const issuedReads = new WeakMap<object, { original: DatabaseRecord; seen: boolea
 export function handoffHistory(args: Record<string, unknown>, state: { generation: string }) {
   const query = new URLSearchParams(window.location.search);
   const fixture = query.get("fleetFixture");
-  if (fixture !== "read-handoff" && fixture !== "mysql-read-handoff") return;
+  if (fixture !== "read-handoff" && fixture !== "mysql-read-handoff" && fixture !== "mariadb-read-handoff") return;
   const { generation, taskId, dispatchId, command } = args.request as {
     generation: string; taskId: string; dispatchId: string; command: { type: string };
   };
@@ -35,20 +35,25 @@ export function handoffHistory(args: Record<string, unknown>, state: { generatio
   return { generation, taskId, dispatchId, status: "history", items };
 }
 
-export function subscribeReadHandoff(state: Pick<StubState, "tasks" | "fixtureApplied">, fixture: string | null) {
+const mariaOwners = new WeakMap<object, string>();
+
+export function subscribeReadHandoff(state: Pick<StubState, "tasks" | "fixtureApplied">, fixture: string | null, subscriptionId: string) {
   const mismatched = fixture === "read-handoff-mismatch";
-  if ((!mismatched && fixture !== "read-handoff" && fixture !== "mysql-read-handoff") || state.fixtureApplied === fixture) return;
+  if ((!mismatched && fixture !== "read-handoff" && fixture !== "mysql-read-handoff" && fixture !== "mariadb-read-handoff") || state.fixtureApplied === fixture) return;
   const mysql = fixture === "mysql-read-handoff";
+  const maria = fixture === "mariadb-read-handoff";
+  if (maria) mariaOwners.set(state, subscriptionId);
   state.fixtureApplied = fixture;
   state.tasks = state.tasks.map((task) => task.id === "T-145" ? {
     ...task, state: "running", dispatchState: "active", slotHeld: true,
-    requestedScope: ["worktree:read", mysql ? "db.mysql.describe" : "db.postgres.describe"],
+    requestedScope: ["worktree:read", maria ? "db.mariadb.describe" : mysql ? "db.mysql.describe" : "db.postgres.describe"],
     // A contradictory subscription after reopening, with no receiver.
     ...(mismatched && { handoff: {
       sourceTaskId: task.id, recipient: "T-147", fields: ["mysqlReadIssue"],
       deliveryState: "pending", handoffId: "ho-" + "b".repeat(32), deliveryId: "del-" + "d".repeat(32),
     } }),
-    summary: mysql ? "Example MySQL column check for an independent worker."
+    summary: maria ? "Example MariaDB column check for an independent worker."
+      : mysql ? "Example MySQL column check for an independent worker."
       : "Example PostgreSQL column check for an independent worker.",
   } : task);
 }
@@ -74,14 +79,18 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
     const source = s.tasks.find((task) => task.id === params.sourceTaskId);
     if (!source || !Array.isArray(params.fields)) return fail;
     const selection = handoffSelection(source, target, params.purpose as HandoffPurpose, params.fields as HandoffField[]);
-    if (!selection || !matches(params, selection)) return fail;
+    if (!selection) return fail;
+    const owner = selection.fields.includes("mariadbReadIssue") ? mariaOwners.get(s) : undefined;
+    if (!matches(params, owner ? { ...selection, sourceSubscriptionId: owner } : selection)) return fail;
     const now = Date.now();
     const diagnostic = selection.fields.find(isReadIssue);
     if (diagnostic === "readIssue" && s.fixtureApplied !== "read-handoff") return fail;
     if (diagnostic === "mysqlReadIssue" && s.fixtureApplied !== "mysql-read-handoff") return fail;
+    if (diagnostic === "mariadbReadIssue" && (!owner || s.fixtureApplied !== "mariadb-read-handoff")) return fail;
     const examples: Record<HandoffField, HandoffCode> = {
       readIssue: "postgresRoute",
       mysqlReadIssue: "mysqlPermissions",
+      mariadbReadIssue: "mariadbRoute",
       operation: source.id === "T-145" ? "database" : "other",
       errorCategory: source.failureReason ? "uncertain" : "noneRecorded",
       durationBucket: "oneToTenMinutes",
@@ -122,9 +131,11 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
   const entry = s.handoffs.find((item) => item.preview.handoffId === params.handoffId);
   if (!entry || entry.deliveryState !== "awaiting_confirmation") return fail;
   const { preview } = entry;
+  const decision = handoffDecision(preview, params.deliveryMode);
+  const owner = preview.selection.fields.includes("mariadbReadIssue") ? mariaOwners.get(s) : undefined;
   const source = s.tasks.find((task) => task.id === preview.sourceTaskId);
   if (!source?.handoff || source.handoff.handoffId !== preview.handoffId || preview.expiresAtMs <= Date.now() ||
-    !matches(params, handoffDecision(preview, params.deliveryMode)) || target.agentId !== preview.targetAgent) return fail;
+    !matches(params, owner ? { ...decision, sourceSubscriptionId: owner } : decision) || target.agentId !== preview.targetAgent) return fail;
   const selection = handoffSelection(source, target, preview.selection.purpose, preview.selection.fields);
   if (!selection || !matches(selection, preview.selection) ||
     (preview.sourceRead && (preview.sourceRead.dispatchId !== source.activeDispatchId || issuedReads.get(s)?.newer))) return fail;
