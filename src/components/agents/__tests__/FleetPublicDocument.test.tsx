@@ -145,6 +145,10 @@ it("discards only the original task's review on dispatch switch and withdraws th
   await open();
   await review();
   click("task-item-T-142");
+  await waitFor(() => expect(id("web-history")).toHaveTextContent("No public pages"));
+  expect(screen.queryByTestId("fleet-web-page")).toBeNull();
+  act(() => fleet.setState((s) => ({ tasks: s.tasks.map((task) =>
+    task.id === "T-142" ? { ...task, slotHeld: true } : task) })));
   await waitFor(() => expect(id("web-page")).toHaveValue(""));
   expect(calls("dismiss")).toHaveLength(1);
   expect(calls("dismiss")[0].taskId).toBe("T-141");

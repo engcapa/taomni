@@ -1,7 +1,9 @@
 import catalog from "../../../src-tauri/src/orchestration/worker_sessions/web/pages.json";
-import { readDatabaseHistory, type DatabaseRecord } from "./databaseSession";
+import { checkedCatalogHistory, createCatalogReceipts } from "./catalogReceipts";
+import { liveRecord, readDatabaseHistory, type DatabaseRecord } from "./databaseSession";
 import { documentOutline, followChapter } from "./localPlan";
 import { validModelRoute, type ModelRoute } from "./modelReview";
+import { checkedRemoteStart } from "./remoteSession";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 
 const api = operationApi("orchestration_browser_session");
@@ -52,10 +54,13 @@ export async function availablePages(binding: OperationBinding) {
   return { pages: reply.pages, route: reply.route };
 }
 
-export async function documentHistory(binding: OperationBinding) {
-  const items = await readDatabaseHistory(binding, api.request);
+function documents(items: DatabaseRecord[]) {
   if (!items.every((row): row is DocumentRecord => Object.hasOwn(documentStates, row.state))) throw new Error();
   return items;
+}
+
+export async function documentHistory(binding: OperationBinding) {
+  return documents(await readDatabaseHistory(binding, api.request));
 }
 
 export function chapterDirection(start: PublicPage, end: PublicPage) {
@@ -87,9 +92,56 @@ export async function reviewPage(binding: OperationBinding, page: PublicPage, ro
   return { target, route: reply.route, review: reply.review, expiresAtMs: reply.expiresAtMs };
 }
 
+async function start(binding: OperationBinding, offer: PublicReview, previous: DatabaseRecord[]) {
+  const { review, target } = offer;
+  const notBefore = Date.now();
+  if (!uuid(review) || !binding.dispatchId || offer.expiresAtMs <= notBefore
+    || (target.action !== documentOutline && target.action !== followChapter)) throw new Error();
+  const result = await api.request<{ status: string; review: string; operationId: string; expiresAtMs: number }>(
+    binding, { type: "start", review, confirmed: true, ...(target.action === followChapter
+      ? { acknowledgePublicLink: true } : { acknowledgePublicDocument: true }) }, 4);
+  return checkedRemoteStart(binding, review, previous, notBefore, result);
+}
+
 export function decideDocument(binding: OperationBinding, offer: PublicReview, allow: boolean) {
   if (!binding.dispatchId || (allow && offer.expiresAtMs <= Date.now())) throw new Error();
-  return api.decide(binding, offer.review, allow, false, allow ? offer.target.action === followChapter ? "link" : "document" : undefined);
+  if (!allow) return api.decide(binding, offer.review, false);
+  return start(binding, offer, []).then((row) => row.operationId);
 }
 
 export const withdrawDocument = api.cancel;
+
+// History covers both browser actions and earlier dispatches. A row alone
+// does not attest to the page, route or subscriber that approved it.
+export function createDocumentReceipts() {
+  // A short or empty history is allowed. It cannot undo an observed
+  // withdrawal or collection if the same operation reappears later.
+  let completed: DatabaseRecord[] = [];
+  const receipts = createCatalogReceipts(async (binding) => {
+    const rows = await documentHistory(binding);
+    if (completed.length) checkedCatalogHistory(binding, rows, completed);
+    return rows;
+  }, api.request);
+  let approved: string | undefined;
+  return {
+    async history(binding: OperationBinding) {
+      const rows = documents(await receipts.history(binding));
+      const known = new Map(completed.map((row) => [row.operationId, row]));
+      for (const row of rows) {
+        if (row.dispatchId !== binding.dispatchId || liveRecord(row)) continue;
+        known.set(row.operationId, { ...row });
+        if (row.operationId === approved) approved = undefined;
+      }
+      completed = [...known.values()].sort((a, b) => b.updatedAtMs - a.updatedAtMs).slice(0, 20);
+      return rows;
+    },
+    async decide(binding: OperationBinding, offer: PublicReview, allow: boolean) {
+      if (!allow) return decideDocument(binding, offer, false);
+      approved = undefined;
+      approved = await receipts.start((previous) => start(binding, offer, [...previous, ...completed]));
+      return approved;
+    },
+    verified: (operationId: string) => approved === operationId,
+    stop: receipts.cancel,
+  };
+}

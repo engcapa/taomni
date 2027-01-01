@@ -4,7 +4,15 @@ import { chapterDirection } from "../../lib/orchestration/documentSession";
 import type { ModelRoute } from "../../lib/orchestration/modelReview";
 
 type Ticket = { review: string; deadline: number; route: ModelRoute };
-type Example = { review?: Ticket; started?: number; operation?: string; withdrawn?: boolean; route?: ModelRoute };
+type Example = {
+  review?: Ticket;
+  started?: number;
+  operation?: string;
+  withdrawn?: number;
+  route?: ModelRoute;
+  changedDeadline?: boolean;
+  changedRevocation?: boolean;
+};
 const examples = new WeakMap<object, Map<string, Example>>();
 
 export function documentExample(state: { generation: string }, args: Record<string, unknown>) {
@@ -26,10 +34,22 @@ export function documentExample(state: { generation: string }, args: Record<stri
   if (command.type === "list") return { ...base, status: "documents", pages, route: sample.route ?? { mode: "settings" } };
   if (command.type === "history") {
     const start = sample.started;
-    return { ...base, status: "history", items: start ? [{
-      dispatchId, operationId: sample.operation, startedAtMs: start, updatedAtMs: now, expiresAtMs: start + 90_000,
-      state: sample.withdrawn ? "revoked" : now > start + 90_000 ? "expired" : "ready",
-    }] : [] };
+    if (!start) return { ...base, status: "history", items: [] };
+    const expires = start + 90_000;
+    const changedDeadline = query.has("webChangedDeadline") && !sample.changedDeadline;
+    const changedRevocation = sample.withdrawn && query.has("webChangedRevocation") && !sample.changedRevocation;
+    if (changedDeadline) sample.changedDeadline = true;
+    if (changedRevocation) sample.changedRevocation = true;
+    const items = [{
+      dispatchId, operationId: sample.operation, startedAtMs: start, expiresAtMs: changedDeadline ? expires - 1 : expires,
+      updatedAtMs: sample.withdrawn ?? (now >= expires ? expires : start),
+      state: changedRevocation ? "consumed" : sample.withdrawn ? "revoked" : now >= expires ? "expired" : "ready",
+    }];
+    if (query.has("webPriorDispatch")) {
+      items.push({ dispatchId: "prior", startedAtMs: start - 1000, updatedAtMs: start - 1000, expiresAtMs: expires - 1000,
+        operationId: "52198f2a-7e58-44b7-a13a-e26d508e3606", state: "ready" });
+    }
+    return { ...base, status: "history", items };
   }
   if (command.type === (linked ? "followDocument" : "openDocument")) {
     const page = pages.find((item) => item.id === command.pageId);
@@ -45,7 +65,7 @@ export function documentExample(state: { generation: string }, args: Record<stri
         action: linked ? "browser.click" : "browser.snapshot", version: __APP_VERSION__, cliSha256: "b".repeat(64), maxHeadings: 24, maxBytes: 524288 } };
   }
   if (command.type === "cancel" && sample.operation && command.operationId === sample.operation && !sample.withdrawn) {
-    sample.withdrawn = true;
+    sample.withdrawn = now;
     return { ...base, status: "revoked", operationId: sample.operation };
   }
   const review = sample.review;
@@ -56,7 +76,7 @@ export function documentExample(state: { generation: string }, args: Record<stri
     ? !command.acknowledgePublicLink || command.acknowledgePublicDocument
     : !command.acknowledgePublicDocument || command.acknowledgePublicLink)) throw new Error();
   sample.started = now;
-  sample.withdrawn = false;
+  sample.withdrawn = undefined;
   sample.route = review.route;
   sample.operation = crypto.randomUUID();
   return { ...base, status: "started", operationId: sample.operation, review: review.review, expiresAtMs: now + 90_000 };
