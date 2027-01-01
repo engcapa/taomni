@@ -33,18 +33,6 @@ fn denied() -> OrchestrationError {
     )
 }
 
-pub(super) fn envelope(id: &str, source: &str, payload: &Value) -> Value {
-    json!({
-        "handoffId": id,
-        "sourceTaskId": source,
-        "deliveryMode": "native",
-        "deliveryState": "pending",
-        "purpose":payload["review"]["selection"]["purpose"],
-        "untrustedData":true,
-        "items":payload["selectedItems"]
-    })
-}
-
 struct Delivery {
     id: String,
     view: MailDeliveryView,
@@ -138,7 +126,7 @@ impl Delivery {
              JOIN events e ON e.entity_id=h.id AND e.run_id=h.run_id AND e.generation=?3
                   AND e.event_type='handoff.pending' AND e.revision=2 AND e.created_at=m.created_at
              WHERE h.delivery_id=?1 AND h.target_thread=?2 AND h.source_task_id!=?2
-               AND h.delivery_state IN ('pending','injected') AND h.omitted_ranges_json='[]' AND h.budget_bytes=256
+               AND h.delivery_state IN ('pending','injected')
                AND h.created_at<=m.created_at AND d.created_at=m.created_at AND m.reply_to IS NULL
                AND NOT EXISTS(SELECT 1 FROM deliveries other WHERE other.message_id=m.id AND other.id!=d.id)
                AND json_extract(e.projection_json,'$.handoffId')=h.id
@@ -181,12 +169,15 @@ impl Delivery {
             || proof
                 .get("sender")
                 .is_some_and(|v| v != &row.view.sender_principal)
-            || !(1..=5).contains(&items.len())
-            || selected["fields"] != json!(items.iter().map(|i| &i.item_id).collect::<Vec<_>>())
-            || items.iter().any(|i| {
-                i.label != SensitivityLabel::Internal
-                    || !matches!(i.kind.as_str(), "task_fact" | "read_receipt")
-            })
+            || !super::portable_handoff::matches_storage(store, &row.id, &source, proof, &items)
+            || (proof.get("portable").is_none()
+                && (!(1..=5).contains(&items.len())
+                    || selected["fields"]
+                        != json!(items.iter().map(|i| &i.item_id).collect::<Vec<_>>())
+                    || items.iter().any(|i| {
+                        i.label != SensitivityLabel::Internal
+                            || !matches!(i.kind.as_str(), "task_fact" | "read_receipt")
+                    })))
             || payload["selectedItems"] != json!(items)
             || payload["previewHash"]
                 != compute_handoff_hash(
@@ -197,7 +188,8 @@ impl Delivery {
                     &items,
                     Some(proof),
                 )
-            || row.view.payload != envelope(&row.id, &source, &payload).to_string()
+            || row.view.payload
+                != super::portable_handoff::envelope(&row.id, &source, &payload).to_string()
         {
             return Err(denied());
         }

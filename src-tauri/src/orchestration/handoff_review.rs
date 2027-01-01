@@ -4,6 +4,7 @@ use super::*;
 use crate::orchestration::{
     contract::{AuthenticatedPrincipal, OrchestrationRequest},
     dispatch_cmd::DispatchHostContext,
+    portable_handoff, portable_source,
     worker_sessions::diagnosis::Evidence,
 };
 
@@ -106,6 +107,20 @@ struct Selection {
     target_dispatch: String,
     purpose: String,
     fields: Vec<Field>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "explicit_options"
+    )]
+    portable: Option<portable_handoff::Options>,
+}
+
+// Absence preserves the original compact wire shape. Explicit null or
+// partial consent must never silently change which projection is reviewed.
+fn explicit_options<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<Option<portable_handoff::Options>, D::Error> {
+    portable_handoff::Options::deserialize(input).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -145,8 +160,18 @@ impl Selection {
             || created <= 0
             || self.source_task_id == self.target_thread
             || !matches!(self.purpose.as_str(), "diagnose" | "review")
-            || !(1..=5).contains(&self.fields.len())
-            || self.fields.windows(2).any(|w| w[0] >= w[1])
+            || match &self.portable {
+                Some(options) => {
+                    !options.valid()
+                        || self.purpose != "review"
+                        || !self.fields.is_empty()
+                        || self.target_dispatch == "new"
+                }
+                None => {
+                    !(1..=5).contains(&self.fields.len())
+                        || self.fields.windows(2).any(|w| w[0] >= w[1])
+                }
+            }
         {
             return Err(changed());
         }
@@ -233,11 +258,6 @@ impl Selection {
         } else {
             None
         };
-        let items = self
-            .fields
-            .iter()
-            .map(|field| facts.item(*field, diagnostic))
-            .collect::<Result<Vec<_>>>()?;
         let mut proof = json!({"owner":owner.reference(store,subject),"selection":self,"targetAgent":agent,
             "sourceState":facts.state,"sourceUpdatedAt":end,
             "targetEpoch":epoch.to_string(),"consumer":consumer.to_string(),"createdAtMs":created,"expiresAtMs":expires});
@@ -250,6 +270,27 @@ impl Selection {
             now,
         )
         .map_err(|_| changed())?;
+        let items = if let Some(options) = &self.portable {
+            if facts.state != "completed" || agent != "Codex" {
+                return Err(changed());
+            }
+            let projection = portable_source::collect(
+                store,
+                &self.run_id,
+                &self.source_task_id,
+                &self.target_thread,
+                now,
+            )?;
+            let (items, report) = portable_handoff::pack(&self.source_task_id, options, projection)
+                .ok_or_else(changed)?;
+            proof["portable"] = json!(report);
+            items
+        } else {
+            self.fields
+                .iter()
+                .map(|field| facts.item(*field, diagnostic))
+                .collect::<Result<Vec<_>>>()?
+        };
         if let Some(read) = diagnostic {
             // A changed creation timestamp may still precede this read.
             // Bind the original value without copying it to the recipient.
@@ -300,17 +341,25 @@ pub(super) fn prepare(
         &selection.target_thread,
         &data.items,
         SensitivityLabel::Internal,
-        LIMIT,
+        selection
+            .portable
+            .as_ref()
+            .map_or(LIMIT, |options| options.budget_tokens),
         &EphemeralSecretFilter::new(1, vec![]),
         now,
         Some(&data.proof),
     )?;
-    if preview.selected_items != data.items || !preview.omitted_ranges.is_empty() {
+    if preview.selected_items != data.items
+        || (selection.portable.is_none() && !preview.omitted_ranges.is_empty())
+    {
         return Err(changed());
     }
     let mut view = serde_json::to_value(&preview).map_err(|_| changed())?;
     if let Some(source) = data.proof.get("sourceRead") {
         view["sourceRead"] = source.clone();
+    }
+    if selection.portable.is_some() {
+        view["earlier"] = data.proof["portable"]["earlier"].clone();
     }
     view["selection"] = json!(selection);
     view["targetAgent"] = data.proof["targetAgent"].clone();
@@ -349,7 +398,11 @@ pub(super) fn recheck(
         Some(&live.proof),
     );
     let expected = json!({"selectedItems":live.items,"review":live.proof,"previewHash":signed});
-    if revision <= 0 || live.source_revision != revision as u64 || &expected != payload {
+    if revision <= 0
+        || live.source_revision != revision as u64
+        || &expected != payload
+        || !portable_handoff::matches_storage(store, id, source, &live.proof, &live.items)
+    {
         return Err(changed());
     }
     Ok(())

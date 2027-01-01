@@ -613,4 +613,15 @@ verification:
       cannot read the new body or acknowledge for the successor. Mix an old unverified summary with ordinary mail
       and verify only the ordinary item proceeds. Check restart and rollback without duplicate delivery, exposing
       only the original receipt identifiers and terminal states. No recipient consumption proves model execution.
+  - check: Check the new portable review against a genuine approved implementation and its active Codex successor.
+    method: external
+    reason: On the same isolated Core and CLI build, complete analysis and implementation under an owner-approved
+      Claude Code or Gemini plan and start verification. Cross-check the original approval, direct dependency, settled
+      attempt, complete published artifact and each explicitly sent review batch. Never include a draft, free text,
+      tool output, original file or private reference. With 35 eligible batches, verify the 32 most recent are either
+      included or explicitly omitted in order and three earlier batches are counted separately. Compare the complete
+      serialized UTF-8 body against both the 1000 and 64000 limits. Alter a grant, snapshot, delivery or budget, lock
+      the Vault or withdraw before confirming. Require no unauthorized disclosure or new delivery. Interrupt after
+      enqueue and verify one durable pending item, then the original authorized consumer and no automatic fallback.
+      Preserve counts and categories only. Real model processing and token accounting need separate evidence.
 ui_standard: *id001

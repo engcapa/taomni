@@ -142,6 +142,8 @@ pub(crate) mod plugin_activation;
 pub mod plugin_bridge;
 mod plugin_rates;
 pub mod policy;
+mod portable_handoff;
+mod portable_source;
 mod pr_delivery;
 mod pr_poll;
 mod pr_revision;

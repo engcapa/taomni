@@ -6,6 +6,9 @@ use crate::orchestration::{
     store::now_ms,
 };
 
+#[path = "portable_review_tests.rs"]
+mod portable_tests;
+
 struct Fixture {
     svc: OrchestrationService,
     human: AuthenticatedPrincipal,

@@ -119,6 +119,25 @@ impl OrchestrationStore {
             budget_bytes,
         );
         prepared.omitted_ranges.extend(extra_omitted);
+        if let Some(proof) = review.filter(|p| p.get("portable").is_some()) {
+            // Packing already applied the stricter full-body cap. Sanitization
+            // or this second stage dropping any selected item invalidates it.
+            let stale = || {
+                OrchestrationError::new(ErrorCode::PreviewStale, false, "orch.error.previewStale")
+            };
+            if !prepared.omitted_ranges.is_empty() {
+                return Err(stale());
+            }
+            let report = super::portable_handoff::checked_report(
+                &handoff_id,
+                source_task_id,
+                proof,
+                &prepared.selected_items,
+            )
+            .ok_or_else(stale)?;
+            prepared.omitted_ranges = report.omitted_ranges;
+            prepared.total_bytes = report.total_bytes;
+        }
 
         let preview_hash = compute_handoff_hash(
             &handoff_id,
@@ -369,7 +388,7 @@ impl OrchestrationStore {
             ));
         }
 
-        let envelope = super::handoff_release::envelope(handoff_id, &source_task_id, &payload);
+        let envelope = super::portable_handoff::envelope(handoff_id, &source_task_id, &payload);
         let (msg_id, delivery_ids, _) = self.send_mail(
             subject,
             &SendMailParams {
