@@ -21549,6 +21549,18 @@ controls:
   selector: '[data-testid="fleet-turn-source-consent"]'
   kind: interactive
   optional: true
+- id: fleet-turn-quoted-table-hint
+  selector: '[data-testid="fleet-turn-quoted-table-hint"]'
+  kind: display
+  optional: true
+- id: fleet-turn-quoted-table-pick
+  selector: '[data-testid="fleet-turn-quoted-table-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-quoted-table-consent
+  selector: '[data-testid="fleet-turn-quoted-table-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-turn-table-hint
   selector: '[data-testid="fleet-turn-table-hint"]'
   kind: display
@@ -27375,6 +27387,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2271–R2275 的 TC-AGENT-294、TC-AGENT-CSV-01 检查离线 ACP 原工作区全字段带双引号的公开 CSV 测量值、原始字节和换行、与普通 CSV 分轮独立批准及撤权。原生选择与进程交付另验。
 
 R2266–R2270 的 TC-AGENT-352 覆盖连续 2 至 12 次审批期间仅有一个原成员退出后的替换。明确选择历史类型、跨度和退出人，不继承另一账户余额。
 

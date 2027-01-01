@@ -5,9 +5,9 @@ import type { Selection } from "../../lib/orchestration/acpTurnFile";
 import { FleetAcpTurnFile, useTurnSelection } from "./FleetAcpTurnFile";
 import { Button } from "../ui/Button";
 
-export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean; reviewedTables?: boolean; reviewedRecords?: boolean; reviewedTsv?: boolean; reviewedJsonl?: boolean; reviewedNdjson?: boolean };
+export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean; reviewedTables?: boolean; reviewedQuotedTables?: boolean; reviewedRecords?: boolean; reviewedTsv?: boolean; reviewedJsonl?: boolean; reviewedNdjson?: boolean };
 
-export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, tables = false, records = false, tsv = false, jsonl = false, ndjson = false, cancel }: {
+export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, tables = false, quotedTables = false, records = false, tsv = false, jsonl = false, ndjson = false, cancel }: {
   decide: (draft: FollowDraft) => Promise<void>;
   answer: OfflineAnswer;
   allowFile: boolean;
@@ -15,6 +15,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   workspace: boolean;
   sources?: boolean;
   tables?: boolean;
+  quotedTables?: boolean;
   records?: boolean;
   jsonl?: boolean;
   ndjson?: boolean;
@@ -37,6 +38,8 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const recordConsent = useRef<HTMLInputElement>(null);
   const [tableOk, setTableOk] = useState(false);
   const tableConsent = useRef<HTMLInputElement>(null);
+  const [quotedTableOk, setQuotedTableOk] = useState(false);
+  const quotedTableConsent = useRef<HTMLInputElement>(null);
   const [sourceOk, setSourceOk] = useState(false);
   const sourceConsent = useRef<HTMLInputElement>(null);
   const errorId = useId();
@@ -47,7 +50,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const valid = validFollowUp(text);
 
   const file = useTurnSelection(answer, {
-    enabled: allowFile, series, workspace, sources, tables, records, tsv, jsonl, ndjson,
+    enabled: allowFile, series, workspace, sources, tables, quotedTables, records, tsv, jsonl, ndjson,
   }, () => {
     serial.current++;
     setJsonlOk(false);
@@ -56,17 +59,20 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     setRecordOk(false);
     setSourceOk(false);
     setTableOk(false);
+    setQuotedTableOk(false);
     cancel();
     setAgreed(false);
     setReuse(false);
   });
   const code = !!file.preview?.added.sources || knownFiles(answer).some((item) => item.sources);
   const measurements = !!file.preview?.added.tables || knownFiles(answer).some((item) => item.tables);
+  const quoted = !!file.preview?.added.quotedTables || knownFiles(answer).some((item) => item.quotedTables);
   const data = !!file.preview?.added.records || knownFiles(answer).some((item) => item.records);
   const usesJsonl = !!file.preview?.added.jsonl || knownFiles(answer).some((item) => item.jsonl);
   const usesNdjson = !!file.preview?.added.ndjson || knownFiles(answer).some((item) => item.ndjson);
   const usesTsv = !!file.preview?.added.tsv || knownFiles(answer).some((item) => item.tsv);
   const blocked = (usesNdjson && (!ndjson || !ndjsonOk)) || (usesJsonl && (!jsonl || !jsonlOk)) || (usesTsv && (!tsv || !tsvOk))
+    || (quoted && (!quotedTables || !quotedTableOk))
     || (data && (!records || !recordOk)) || (measurements && (!tables || !tableOk))
     || (code && (!sources || !sourceOk)) || !file.complete || file.busy || file.expired || !valid
     || !agreed || (!!original && !reuse) || (!!(file.preview || file.prior) && !file.approved)
@@ -80,6 +86,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     setTsvOk(false);
     setRecordOk(false);
     setTableOk(false);
+    setQuotedTableOk(false);
     setSourceOk(false);
     setAgreed(false);
     setReuse(false);
@@ -95,6 +102,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
       && (!usesTsv || (tsv && tsvConsent.current?.checked === true))
       && (!data || (records && recordConsent.current?.checked === true))
       && (!measurements || (tables && tableConsent.current?.checked === true))
+      && (!quoted || (quotedTables && quotedTableConsent.current?.checked === true))
       && (!code || (sources && sourceConsent.current?.checked === true))
       && (!original || reuseConsent.current?.checked === true) && file.current();
     await decide({ text, current, submit: file.submit, file: file.preview,
@@ -102,6 +110,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
       ...(usesNdjson ? { reviewedNdjson: true } : {}),
       ...(usesTsv ? { reviewedTsv: true } : {}),
       ...(data ? { reviewedRecords: true } : {}),
+      ...(quoted ? { reviewedQuotedTables: true } : {}),
       ...(code ? { reviewedSources: true } : {}), ...(measurements ? { reviewedTables: true } : {}) });
     if (current() && !document.hidden && document.activeElement === document.body) submit.current?.focus({ preventScroll: true });
   }
@@ -150,6 +159,13 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
           || (file.needsRetention && !file.retained)}
         onChange={(e) => { serial.current++; setTableOk(e.target.checked); }} />
       {t("orchestration.turnTablesConsent")}
+    </label>}
+    {quoted && <label className="flex min-h-6 items-center gap-2">
+      <input ref={quotedTableConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-quoted-table-consent"
+        checked={quotedTableOk} disabled={!quotedTables || !valid || file.busy || !file.complete || !file.approved
+          || (file.needsRetention && !file.retained)}
+        onChange={(e) => { serial.current++; setQuotedTableOk(e.target.checked); }} />
+      {t("orchestration.turnQuotedTablesConsent")}
     </label>}
     {code && <label className="flex min-h-6 items-center gap-2">
       <input ref={sourceConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-source-consent"

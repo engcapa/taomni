@@ -447,6 +447,19 @@ impl Source<'_> {
             )
             | (
                 Some(initial),
+                Action::FollowTurnQuotedTables {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original: true,
+                    reviewed_quoted_tables: true,
+                    original,
+                    approval,
+                    ..
+                },
+            )
+            | (
+                Some(initial),
                 Action::FollowTurnNdjson {
                     review,
                     text,
@@ -513,8 +526,26 @@ impl Source<'_> {
             disclosed(turn::Known::has_tsv),
             disclosed(turn::Known::has_jsonl),
             disclosed(turn::Known::has_ndjson),
+            disclosed(turn::Known::has_quoted_tables),
         ];
         let reviewed = match &request.action {
+            Action::FollowTurnQuotedTables {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                reviewed_tsv,
+                reviewed_jsonl,
+                reviewed_ndjson,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                *reviewed_tsv,
+                *reviewed_jsonl,
+                *reviewed_ndjson,
+                true,
+            ],
             Action::FollowTurnNdjson {
                 reviewed_sources,
                 reviewed_tables,
@@ -529,6 +560,7 @@ impl Source<'_> {
                 *reviewed_tsv,
                 *reviewed_jsonl,
                 true,
+                false,
             ],
             Action::FollowTurnJsonl {
                 reviewed_sources,
@@ -543,6 +575,7 @@ impl Source<'_> {
                 *reviewed_tsv,
                 true,
                 false,
+                false,
             ],
             Action::FollowTurnTsv {
                 reviewed_sources,
@@ -554,6 +587,7 @@ impl Source<'_> {
                 *reviewed_tables,
                 *reviewed_records,
                 true,
+                false,
                 false,
                 false,
             ],
@@ -568,12 +602,13 @@ impl Source<'_> {
                 false,
                 false,
                 false,
+                false,
             ],
             Action::FollowTurnTables {
                 reviewed_sources, ..
-            } => [*reviewed_sources, true, false, false, false, false],
-            Action::FollowTurnSources { .. } => [true, false, false, false, false, false],
-            _ => [false; 6],
+            } => [*reviewed_sources, true, false, false, false, false, false],
+            Action::FollowTurnSources { .. } => [true, false, false, false, false, false, false],
+            _ => [false; 7],
         };
         if history != reviewed
             || s.conn.is_autocommit()

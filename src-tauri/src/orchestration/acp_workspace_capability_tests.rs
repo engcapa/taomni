@@ -7,6 +7,7 @@ const WORKSPACE: &[&str] = &[
     "acp.turnWorkspace",
     "acp.turnSources",
     "acp.turnTables",
+    "acp.turnQuotedTables",
     "acp.turnRecords",
     "acp.turnJsonl",
     "acp.turnNdjson",

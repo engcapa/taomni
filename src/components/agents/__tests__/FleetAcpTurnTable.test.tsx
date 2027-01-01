@@ -99,6 +99,16 @@ const families = [
     marker: { tables: true }, decisions: { reviewedTables: true }, total: 42,
   },
   {
+    label: "Fully quoted CSV tables", picker: "fleet-turn-quoted-table-pick", consent: "fleet-turn-quoted-table-consent",
+    hint: "fleet-turn-quoted-table-hint", query: "turnQuotedTables", pick: "pickTurnQuotedTables", follow: "followTurnQuotedTables",
+    summary: "2 fully quoted public CSV tables (66 bytes)", priorText: "2 fully quoted public CSV tables", refused: "Fully quoted CSV review failed",
+    contents: ["data/one.csv", "two.csv", '"-0.4000"', '"0.50"', "2 lines including header · CRLF · Final newline included"],
+    review: ["data/one.csv", '"-0.4000"', '"0.50"', "all fully quoted CSV values are public", "2 lines including header · LF · No final newline"],
+    hidden: /one\.csv|two\.csv|-0\.4000|0\.50/, invalid: "formula", sizes: [40, 26],
+    marker: { quotedTables: true }, total: 66,
+    decisions: { reviewedQuotedTables: true, reviewedNdjson: false, reviewedJsonl: false, reviewedTsv: false, reviewedRecords: false, reviewedTables: false },
+  },
+  {
     label: "JSON records", picker: "fleet-turn-record-pick", consent: "fleet-turn-record-consent",
     hint: "fleet-turn-record-hint", query: "turnRecords", pick: "pickTurnRecords", follow: "followTurnRecords",
     summary: "2 public JSON files (60 bytes)", priorText: "2 public JSON files", refused: "Record review failed",
@@ -403,7 +413,7 @@ describe.each(families)("$label", (family) => {
       });
     });
   }
-  if (family.query === "turnTsv" || family.query === "turnJsonl" || family.query === "turnNdjson") {
+  if (family.query === "turnTsv" || family.query === "turnJsonl" || family.query === "turnNdjson" || family.query === "turnQuotedTables") {
     it.each(["retained", "withdrawn"])("tracks an in-flight delivery when control is %s", async (mode) => {
       await open("pick");
       await review();

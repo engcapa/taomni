@@ -39,6 +39,7 @@ pub(crate) fn execute(
             | Action::PickTurnNdjson { .. }
             | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
+            | Action::PickTurnQuotedTables { .. }
             | Action::PickTurnRecords { .. }
     ) {
         let types = match request.action {
@@ -46,7 +47,9 @@ pub(crate) fn execute(
             Action::PickTurnJsonl { .. } => turn::JSONL_TYPES,
             Action::PickTurnNdjson { .. } => turn::NDJSON_TYPES,
             Action::PickTurnTsv { .. } => turn::TSV_TYPES,
-            Action::PickTurnTables { .. } => turn::TABLE_TYPES,
+            Action::PickTurnTables { .. } | Action::PickTurnQuotedTables { .. } => {
+                turn::TABLE_TYPES
+            }
             Action::PickTurnRecords { .. } => turn::RECORD_TYPES,
             _ => turn::PROSE_TYPES,
         };
@@ -123,6 +126,7 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
         Action::PickTurnNdjson { .. } => turn::Permit::capture_ndjson,
         Action::PickTurnTsv { .. } => turn::Permit::capture_tsv,
         Action::PickTurnTables { .. } => turn::Permit::capture_tables,
+        Action::PickTurnQuotedTables { .. } => turn::Permit::capture_quoted_tables,
         Action::PickTurnRecords { .. } => turn::Permit::capture_records,
         _ => return Err(denied()),
     };
@@ -293,6 +297,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::PickTurnNdjson { .. }
             | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
+            | Action::PickTurnQuotedTables { .. }
             | Action::PickTurnRecords { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
                 let store = owner.store_guard()?;
@@ -312,6 +317,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::FollowTurnNdjson { .. }
             | Action::FollowTurnTsv { .. }
             | Action::FollowTurnTables { .. }
+            | Action::FollowTurnQuotedTables { .. }
             | Action::FollowTurnRecords { .. } => {
                 let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
                     check()?;

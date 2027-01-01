@@ -6,13 +6,13 @@ import {
   knownFiles, outputReceipt, outputTarget, queuedFollowUp, sameOutput, validFollowUp, validOutput, type OfflineAnswer, type OutputTarget,
 } from "../../lib/orchestration/acpOutput";
 import { workspaceAvailable } from "../../lib/orchestration/acpPeer";
-import { canAttach, canExtend, canSelectJsonl, canSelectNdjson, canSelectTsv, canSelectRecords, canSelectSources, canSelectTables, canSelectWorkspace, turnAction, type Selection } from "../../lib/orchestration/acpTurnFile";
+import { canAttach, canExtend, canSelectJsonl, canSelectNdjson, canSelectTsv, canSelectRecords, canSelectSources, canSelectTables, canSelectQuotedTables, canSelectWorkspace, turnAction, type Selection } from "../../lib/orchestration/acpTurnFile";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { FleetAcpFollowUp, type FollowDraft } from "./FleetAcpFollowUp";
-import { recordLayout } from "./FleetAcpTurnFile";
+import { batchSummary, recordLayout } from "./FleetAcpTurnFile";
 import { useDeadline } from "./FleetApproval";
 
 const command = "orchestration_acp_background";
@@ -50,14 +50,7 @@ function describe(t: TranslateFn, file?: Selection) {
     const lines = file.entries.map((row) => [t("orchestration.turnBatchConfirm", {
       ordinal: row.ordinal, file: row.relative, bytes: row.bytes, digest: row.digest,
     }), recordLayout(t, file.added, row.text), row.text].filter((line) => line !== undefined).join("\n"));
-    return "\n\n" + [t(file.added.ndjson ? "orchestration.turnNdjsonSummary"
-      : file.added.jsonl ? "orchestration.turnJsonlSummary"
-      : file.added.tsv ? "orchestration.turnTsvSummary"
-      : file.added.records ? "orchestration.turnRecordsSummary"
-      : file.added.tables ? "orchestration.turnTablesSummary"
-      : file.added.sources ? "orchestration.turnSourcesSummary" : "orchestration.turnBatchSummary", {
-      count: file.entries.length, bytes: file.added.bytes,
-    }), ...lines].join("\n\n");
+    return "\n\n" + [batchSummary(t, file), ...lines].join("\n\n");
   }
   return "\n\n" + t("orchestration.turnFileConfirm", {
     file: file.relative, bytes: file.added.bytes, digest: file.digest,
@@ -79,6 +72,7 @@ export function FleetAcpOutput({ generation, task, epoch }: Owner) {
   const tsv = useOrchestrationStore((s) => canSelectTsv(s.capabilities));
   const records = useOrchestrationStore((s) => canSelectRecords(s.capabilities));
   const tables = useOrchestrationStore((s) => canSelectTables(s.capabilities));
+  const quotedTables = useOrchestrationStore((s) => canSelectQuotedTables(s.capabilities));
   const sources = useOrchestrationStore((s) => canSelectSources(s.capabilities));
   const series = useOrchestrationStore((s) => canExtend(s.capabilities));
   const follow = useOrchestrationStore((s) => followMode(s.capabilities, s.acpV2Peer?.isolation));
@@ -91,15 +85,16 @@ export function FleetAcpOutput({ generation, task, epoch }: Owner) {
     && !s.requiresUnlock && s.state === "unlocked" && !s.transitionPending);
   const target = outputTarget(generation, task, peer);
   return allowed && unlocked && subscription && target && peer
-    ? <OutputReview key={JSON.stringify([target, epoch, peer, subscription, follow, allowFile, series, workspace, sources, tables, records, tsv, jsonl, ndjson])}
-      subscription={subscription} isolation={peer.isolation} ndjson={ndjson} jsonl={jsonl} tsv={tsv} records={records} tables={tables} sources={sources} workspace={workspace} follow={follow} allowFile={allowFile} series={series} target={target} epoch={epoch}
+    ? <OutputReview key={JSON.stringify([target, epoch, peer, subscription, follow, allowFile, series, workspace, sources, tables, quotedTables, records, tsv, jsonl, ndjson])}
+      subscription={subscription} isolation={peer.isolation} quotedTables={quotedTables}
+        ndjson={ndjson} jsonl={jsonl} tsv={tsv} records={records} tables={tables} sources={sources} workspace={workspace} follow={follow} allowFile={allowFile} series={series} target={target} epoch={epoch}
         name={peer.name} version={peer.version} />
     : null;
 }
 
-type ReviewProps = { subscription: string; isolation?: string; tsv: boolean; jsonl: boolean; ndjson: boolean; records: boolean; tables: boolean; sources: boolean; workspace: boolean; allowFile: boolean; series: boolean; follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
+type ReviewProps = { subscription: string; isolation?: string; tsv: boolean; jsonl: boolean; ndjson: boolean; records: boolean; tables: boolean; quotedTables: boolean; sources: boolean; workspace: boolean; allowFile: boolean; series: boolean; follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
 
-function OutputReview({ subscription, isolation, target, epoch, name, version, follow, allowFile, series, workspace, sources, tables, records, tsv, jsonl, ndjson }: ReviewProps) {
+function OutputReview({ subscription, isolation, target, epoch, name, version, follow, allowFile, series, workspace, sources, tables, quotedTables, records, tsv, jsonl, ndjson }: ReviewProps) {
   const t = useT();
   const [answer, setAnswer] = useState<OfflineAnswer>();
   const original = answer?.conversation?.original;
@@ -107,9 +102,10 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
     ? t(allowFile ? "orchestration.turnFileSnapshot" : "orchestration.followSnapshot", { count: original.files })
     : original ? t(allowFile ? "orchestration.turnFileOriginal" : "orchestration.followDocument") : "";
   const prior = knownFiles(answer);
-  const priorNotice = prior.map(({ turn, bytes, files, sources: code, tables: measurements, records: data, tsv: delimited, jsonl: lines, ndjson }) => files
+  const priorNotice = prior.map(({ turn, bytes, files, sources: code, tables: measurements, quotedTables: quoted, records: data, tsv: delimited, jsonl: lines, ndjson }) => files
     ? t(ndjson ? "orchestration.turnNdjsonPrior" : lines ? "orchestration.turnJsonlPrior" : delimited ? "orchestration.turnTsvPrior"
       : data ? "orchestration.turnRecordsPrior"
+      : quoted ? "orchestration.turnQuotedTablesPrior"
       : measurements ? "orchestration.turnTablesPrior" : code ? "orchestration.turnSourcesPrior" : "orchestration.turnBatchPrior", { turn, bytes, files })
     : t(series ? "orchestration.turnSeriesPrior" : "orchestration.turnFilePrior", { turn, bytes })).join("\n");
   const sendingFile = useRef(false);
@@ -151,6 +147,7 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
       && tsv === canSelectTsv(fleet.capabilities)
       && records === canSelectRecords(fleet.capabilities)
       && tables === canSelectTables(fleet.capabilities)
+      && quotedTables === canSelectQuotedTables(fleet.capabilities)
       && sources === canSelectSources(fleet.capabilities)
       && allowFile === canAttach(fleet.capabilities) && series === canExtend(fleet.capabilities)
       && follow === followMode(fleet.capabilities, fleet.acpV2Peer?.isolation)
@@ -274,6 +271,7 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
         && (tsv || !knownFiles(reply).some((item) => item.tsv))
         && (records || !knownFiles(reply).some((item) => item.records))
         && (tables || !knownFiles(reply).some((item) => item.tables))
+        && (quotedTables || !knownFiles(reply).some((item) => item.quotedTables))
         && (sources || !knownFiles(reply).some((item) => item.sources))
         && (!reply.conversation || matchesMode(follow, reply))) setAnswer(structuredClone(reply));
       else setStatus("unavailable");
@@ -311,6 +309,7 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
           + (draft.reviewedNdjson ? "\n\n" + t("orchestration.turnNdjsonConsent") : "")
           + (draft.reviewedTsv ? "\n\n" + t("orchestration.turnTsvConsent") : "")
           + (draft.reviewedRecords ? "\n\n" + t("orchestration.turnRecordsConsent") : "")
+          + (draft.reviewedQuotedTables ? "\n\n" + t("orchestration.turnQuotedTablesConsent") : "")
           + (draft.reviewedTables ? "\n\n" + t("orchestration.turnTablesConsent") : "")
           + (draft.reviewedSources ? "\n\n" + t("orchestration.turnSourcesConsent") : "") : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
       });
@@ -330,7 +329,7 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
         }
       }
       const action = draft ? turnAction(answer, draft.text, draft.file, series, workspace,
-        draft.reviewedSources, draft.reviewedTables, draft.reviewedRecords, draft.reviewedTsv, draft.reviewedJsonl, draft.reviewedNdjson)
+        draft.reviewedSources, draft.reviewedTables, draft.reviewedRecords, draft.reviewedTsv, draft.reviewedJsonl, draft.reviewedNdjson, draft.reviewedQuotedTables)
         : { type: "reportText", review: answer.review, confirmed: true, accepted };
       if (draft && !draft.submit()) { discard("reviewLost"); return; }
       sendingFile.current = !!draft?.file;
@@ -397,6 +396,7 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
       {follow && answer.conversation && (answer.conversation.canFollow
         ? <FleetAcpFollowUp key={answer.review} decide={decide} answer={answer} allowFile={allowFile} series={series}
           ndjson={ndjson && follow === "snapshot"} jsonl={jsonl && follow === "snapshot"} tsv={tsv && follow === "snapshot"} records={records && follow === "snapshot"}
+          quotedTables={quotedTables && follow === "snapshot"}
           tables={tables && follow === "snapshot"} sources={sources && follow === "snapshot"} workspace={workspace && follow === "snapshot"}
             cancel={() => dialog.current?.abort()} />
         : <p data-testid="fleet-follow-limit">{t("orchestration.followLimit")}</p>)}

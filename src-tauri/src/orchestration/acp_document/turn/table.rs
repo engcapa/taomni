@@ -1,4 +1,4 @@
-//! Small public measurement tables only. No quoting, formulas, missing
+//! Small public measurement tables only. No formulas, escapes, missing
 //! fields, free text, identifiers in the header or implicit coercion.
 //! Validate without rewriting bytes covered by the review digest.
 
@@ -40,15 +40,28 @@ pub(super) fn decimal(cell: &str) -> bool {
 }
 
 pub(super) fn valid(text: &str) -> bool {
-    measurements(text, ',')
+    measurements(text, ',', false)
 }
 
 pub(super) fn valid_tsv(text: &str) -> bool {
-    measurements(text, '\t')
+    measurements(text, '\t', false)
 }
 
-// Each command fixes its own separator. Never infer or rewrite a format.
-fn measurements(text: &str, separator: char) -> bool {
+// A separate picker for exports that wrap every header and value in
+// double quotes. Only the inner, unescaped measurement tokens are parsed.
+pub(super) fn valid_quoted(text: &str) -> bool {
+    text.len() <= super::LIMIT && measurements(text, ',', true)
+}
+
+// Each command fixes its separator and quoting. Never infer or rewrite a format.
+fn measurements(text: &str, separator: char, quoted: bool) -> bool {
+    fn token(cell: &str, quoted: bool) -> Option<&str> {
+        if quoted {
+            cell.strip_prefix('"')?.strip_suffix('"')
+        } else {
+            Some(cell)
+        }
+    }
     let crlf = text.contains('\r');
     if (crlf
         && !text
@@ -63,7 +76,10 @@ fn measurements(text: &str, separator: char) -> bool {
         return false;
     };
     let mut fields = Vec::new();
-    for name in names.split(separator) {
+    for raw in names.split(separator) {
+        let Some(name) = token(raw, quoted) else {
+            return false;
+        };
         if fields.len() == 16 || !header(name) || fields.contains(&name) {
             return false;
         }
@@ -81,7 +97,7 @@ fn measurements(text: &str, separator: char) -> bool {
         }
         let mut cells = line.split(separator);
         for flag in &mut booleans[..fields.len()] {
-            let Some(cell) = cells.next() else {
+            let Some(cell) = cells.next().and_then(|cell| token(cell, quoted)) else {
                 return false;
             };
             let boolean = matches!(cell, "true" | "false");
@@ -100,7 +116,100 @@ fn measurements(text: &str, separator: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{valid, valid_tsv};
+    use super::{valid, valid_quoted, valid_tsv};
+
+    #[test]
+    fn r2271_quoted_exports_keep_their_own_picker_and_exact_measurement_grammar() {
+        for newline in ["\n", "\r\n"] {
+            let body = [
+                "\"sample\",\"value\",\"ok\"",
+                "\"1\",\"-0.000001\",\"true\"",
+                "\"2\",\"999999999.650000\",\"false\"",
+            ]
+            .join(newline);
+            for text in [body.clone(), format!("{body}{newline}")] {
+                assert!(valid_quoted(&text));
+                assert!(!valid(&text));
+                assert!(!valid_tsv(&text));
+                assert!(!valid_quoted(&text.replace('"', "")));
+                assert!(!valid_quoted(&text.replace(',', "\t")));
+            }
+        }
+    }
+
+    #[test]
+    fn r2271_quoted_exports_reject_text_formulas_mixed_quoting_and_type_changes() {
+        let valid_row = "\"x\",\"ok\"\n\"1\",\"true\"";
+        for bad in [
+            "x,\"ok\"\n\"1\",\"true\"",
+            "\"x\",\"x\"\n\"1\",\"2\"",
+            "\"name\",\"ok\"\n\"1\",\"true\"",
+            "\"x\",\"ok\"\r\n\"1\",\"true\"\n",
+            "\"x\",\"ok\"\n\"1\",\"true\"\r",
+            "\"x\",\"ok\"\n\"1\",true",
+            "\"x\",\"ok\"\n1,\"true\"",
+            "\"x\",\"ok\"\n\"1\",\"false",
+            "\"x\",\"ok\"\n\"1\",\n\"true\"",
+            "\"x\",\"ok\"\n\"1\",\"true\"\n\n",
+            "\"x\"\n\"1\"",
+            "\u{feff}\"x\",\"ok\"\n\"1\",\"true\"",
+        ] {
+            assert!(!valid_quoted(bad), "{bad:?}");
+        }
+        for cell in [
+            "",
+            "x",
+            "+1",
+            "1+1",
+            "01",
+            "1e10",
+            "NaN",
+            "1.1234567",
+            "1234567890",
+            "=1",
+            "@SUM",
+            "0,1",
+            "1\"\"2",
+            "1\\\"2",
+            "1\n2",
+            "1 ",
+            "１",
+            "true",
+        ] {
+            assert!(
+                !valid_quoted(&format!("{valid_row}\n\"{cell}\",\"false\"")),
+                "{cell:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn r2271_quoted_exports_enforce_field_row_and_wire_limits() {
+        let header = (1..=16)
+            .map(|i| format!("\"c{i}\""))
+            .collect::<Vec<_>>()
+            .join(",");
+        let row = ["\"0\""; 16].join(",");
+        assert!(valid_quoted(&format!("{header}\n{row}")));
+        assert!(!valid_quoted(&format!("{header},\"x\"\n{row},\"0\"")));
+        let pair = "\"x\",\"y\"";
+        assert!(valid_quoted(&format!(
+            "{pair}{}",
+            "\n\"1\",\"2\"".repeat(128)
+        )));
+        assert!(!valid_quoted(&format!(
+            "{pair}{}",
+            "\n\"1\",\"2\"".repeat(129)
+        )));
+        let body = format!(
+            "{pair}{}",
+            "\n\"123456789.123456\",\"123456789.123456\"".repeat(107)
+        );
+        let exact = format!("{body}\n\"123456789\",\"12345678\"");
+        assert_eq!(exact.len(), 4096);
+        assert!(valid_quoted(&exact));
+        assert!(!valid_quoted(&(exact + "\n")));
+    }
 
     #[test]
     fn r1741_tsv_admits_only_exact_tabs_and_consistent_public_column_types() {

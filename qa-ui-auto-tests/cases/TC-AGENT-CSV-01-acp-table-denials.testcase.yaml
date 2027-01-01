@@ -146,6 +146,97 @@ steps:
 - assert_not_visible: '[data-testid="fleet-turn-table-pick"]'
 - assert_enabled: '[data-testid="fleet-turn-batch-pick"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=pick
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: "Two public entries matched."
+- assert_enabled: '[data-testid="fleet-turn-table-pick"]'
+- assert_not_visible: '[data-testid="fleet-turn-quoted-table-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=pick&turnQuotedTables=mixed
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: "Two public entries matched."
+- press:
+    selector: '[data-testid="fleet-turn-quoted-table-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: "Fully quoted CSV review failed"
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-quoted-table-consent"]'
+- assert_not_visible: '[data-testid="fleet-turn-table-consent"]'
+- assert_enabled: '[data-testid="fleet-turn-table-pick"]'
+- assert_focus_on: '[data-testid="fleet-turn-quoted-table-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=pick&turnQuotedTables=formula
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: "Two public entries matched."
+- press:
+    selector: '[data-testid="fleet-turn-quoted-table-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: "Fully quoted CSV review failed"
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-quoted-table-consent"]'
+- assert_not_visible: '[data-testid="fleet-turn-table-consent"]'
+- assert_enabled: '[data-testid="fleet-turn-table-pick"]'
+- assert_focus_on: '[data-testid="fleet-turn-quoted-table-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=pick&turnQuotedTables=cancel
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: "Two public entries matched."
+- press:
+    selector: '[data-testid="fleet-turn-quoted-table-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: "Selection cancelled"
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-quoted-table-consent"]'
+- assert_not_visible: '[data-testid="fleet-turn-table-consent"]'
+- assert_enabled: '[data-testid="fleet-turn-table-pick"]'
+- assert_focus_on: '[data-testid="fleet-turn-quoted-table-pick"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -366,6 +457,48 @@ verification:
     - 75
     - 76
     - 77
+  - id: R3
+    requirement: Keep fully quoted CSV files out of legacy pickers and reject mixed exports or formulas before review.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-CHK-01, UI-DLG-06, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [78, 79, 81, 83, 88, 89, 91, 93, 95, 103, 104, 106, 108, 110, 118, 119, 121, 123, 125]
+    results: [80, 82, 84, 85, 86, 87, 90, 92, 94, 96, 97, 98, 99, 100, 101, 102, 105, 107, 109, 111, 112, 113, 114, 115, 116, 117, 120, 122, 124, 126, 127, 128, 129, 130, 131, 132]
+    checkpoints:
+    - {step: 80, expectation: "The legacy CSV example is available."}
+    - {step: 82, expectation: "The original workspace answer can be opened."}
+    - {step: 84, expectation: "The legacy CSV example has an active answer."}
+    - {step: 85, expectation: "The original unquoted picker remains available."}
+    - {step: 86, expectation: "The older host grants no authority for fully quoted files."}
+    - {step: 87, expectation: "The legacy workspace remains usable."}
+    - {step: 90, expectation: "The partially quoted export example is available."}
+    - {step: 92, expectation: "The original workspace answer can be opened."}
+    - {step: 94, expectation: "The partially quoted export example has an active answer."}
+    - {step: 96, expectation: "A matching digest cannot authorize a partially quoted export."}
+    - {step: 97, expectation: "The rejected or cancelled group has no partial preview."}
+    - {step: 98, expectation: "There is no approval for the partially quoted export."}
+    - {step: 99, expectation: "The ordinary CSV picker cannot adopt the selection."}
+    - {step: 100, expectation: "A separate ordinary CSV choice remains possible."}
+    - {step: 101, expectation: "Focus returns to the fully quoted picker."}
+    - {step: 102, expectation: "The partially quoted export leaves the workspace usable."}
+    - {step: 105, expectation: "The quoted formula example is available."}
+    - {step: 107, expectation: "The original workspace answer can be opened."}
+    - {step: 109, expectation: "The quoted formula example has an active answer."}
+    - {step: 111, expectation: "A matching digest cannot authorize a quoted formula."}
+    - {step: 112, expectation: "The rejected or cancelled group has no partial preview."}
+    - {step: 113, expectation: "There is no approval for the quoted formula."}
+    - {step: 114, expectation: "The ordinary CSV picker cannot adopt the selection."}
+    - {step: 115, expectation: "A separate ordinary CSV choice remains possible."}
+    - {step: 116, expectation: "Focus returns to the fully quoted picker."}
+    - {step: 117, expectation: "The quoted formula leaves the workspace usable."}
+    - {step: 120, expectation: "The cancelled selection example is available."}
+    - {step: 122, expectation: "The original workspace answer can be opened."}
+    - {step: 124, expectation: "The cancelled selection example has an active answer."}
+    - {step: 126, expectation: "Cancelling the fully quoted picker dismisses the choice."}
+    - {step: 127, expectation: "The rejected or cancelled group has no partial preview."}
+    - {step: 128, expectation: "There is no approval for the cancelled selection."}
+    - {step: 129, expectation: "The ordinary CSV picker cannot adopt the selection."}
+    - {step: 130, expectation: "A separate ordinary CSV choice remains possible."}
+    - {step: 131, expectation: "Focus returns to the fully quoted picker."}
+    - {step: 132, expectation: "The cancelled selection leaves the workspace usable."}
   visual:
   - check: Check each table, original name, full digest and the original program in both languages.
     method: manual
@@ -386,6 +519,9 @@ verification:
     reason: Briefly switch the subscription, revoke the format capability, change tasks or lock the Vault during
       review. Restoring the previous state must not restore the decision. Verify a fresh read is required and
       the original program did not receive a new prompt. A previously submitted prompt must never be retried.
+  - check: Reject partial quoting in the native picker
+    method: external
+    reason: In the main window of a supported offline workspace try a formula in quotes, embedded newlines, a text cell and a pair of mixed CSV dialects. Verify no partial disclosure. Revoke the quoted capability during final approval and restore it. Reject the old decision and require a fresh selection. Confirm that the legacy CSV picker still rejects quoted input.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

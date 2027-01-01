@@ -205,3 +205,97 @@ it("checks a replacement note against the previous JSON Lines files and discards
   expect(await screen.findByTestId(status)).toHaveTextContent("File delivery could not be verified");
   absent("fleet-follow-review");
 });
+
+const quotedPick = "fleet-turn-quoted-table-pick";
+const quotedConsent = "fleet-turn-quoted-table-consent";
+const plainConsent = "fleet-turn-table-consent";
+
+it.each([true, false])("confirms both CSV decisions independently, with the quoted group first = %s", async (quotedFirst) => {
+  setLocale("zh-CN");
+  await open(quotedFirst ? "&turnQuotedTables=prior&turnTables=pick" : "&turnTables=prior&turnQuotedTables=pick");
+  const previous = quotedFirst ? "每个字段都带双引号" : "不带引号";
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 份" + previous + "的公开 CSV 表格");
+  expect(screen.getByTestId("fleet-turn-quoted-table-hint")).toHaveTextContent("每个列名和每个值都要用一对英文双引号括起");
+  expect(screen.getByTestId("fleet-turn-quoted-table-hint")).toHaveTextContent("整组编码后最多 24 KiB");
+  expect(screen.getByTestId("fleet-turn-table-pick")).toHaveTextContent("选择不带引号的公开 CSV 表格");
+  click(quotedFirst ? "fleet-turn-table-pick" : quotedPick);
+  const contents = await screen.findByTestId(files, {}, { timeout: 6000 });
+  if (!quotedFirst) {
+    expect(contents).toHaveTextContent("含表头共 2 行 · CRLF · 末行已换行");
+    expect(contents).toHaveTextContent("含表头共 2 行 · LF · 末行未换行");
+  }
+  fireEvent.change(screen.getByTestId("fleet-follow-text"), { target: { value: "Compare both measurements" } });
+  for (const id of ["fleet-turn-batch-approve-1", "fleet-turn-batch-approve-2", "fleet-turn-file-agree",
+    "fleet-follow-reuse", "fleet-follow-consent"]) click(id);
+  expect(screen.getByTestId(quotedConsent)).toBeDisabled();
+  expect(screen.getByTestId(plainConsent)).toBeDisabled();
+  click("fleet-turn-file-retain");
+  for (const id of ["fleet-follow-reuse", "fleet-follow-consent"]) {
+    expect(screen.getByTestId(id)).not.toBeChecked();
+    click(id);
+  }
+  click(quotedFirst ? plainConsent : quotedConsent);
+  expect(screen.getByTestId("fleet-follow-review")).toBeDisabled();
+  click(quotedFirst ? quotedConsent : plainConsent);
+  expect(screen.getByTestId("fleet-follow-review")).toBeEnabled();
+  click("fleet-follow-review");
+  const message = await screen.findByTestId("confirm-dialog-message");
+  expect(message).toHaveTextContent("我已核实不带引号的 CSV 表格中所有值均可公开");
+  expect(message).toHaveTextContent("我已核实带双引号的 CSV 表格中所有值均可公开");
+  if (!quotedFirst) expect(message).toHaveTextContent("含表头共 2 行 · LF · 末行未换行");
+  invoke.mockClear();
+  await act(async () => { click(submit); });
+  expect(actions().map(({ type }) => type)).toEqual(["readText", "followTurnQuotedTables"]);
+  expect(writes()[0]).toMatchObject({ reviewedQuotedTables: true, reviewedTables: true, reviewedSources: false,
+    reviewedRecords: false, reviewedTsv: false, reviewedJsonl: false, reviewedNdjson: false,
+    approval: { kind: "workspace", known: [{ [quotedFirst ? "quotedTables" : "tables"]: true, turn: 2 }],
+      added: { [quotedFirst ? "tables" : "quotedTables"]: true, turn: 3 } } });
+  expect(JSON.stringify(writes())).not.toMatch(/\.csv|-0\.4000|0\.50|sample,value/);
+});
+
+it("never offers fully quoted CSV under a legacy permit or accepts an ungranted quoted history", async () => {
+  await open("&turnTables=prior");
+  expect(await screen.findByTestId(prior)).toHaveTextContent("public CSV tables without quotes");
+  absent(quotedPick);
+  absent(quotedConsent);
+  const caps = fleet.getState().capabilities;
+  act(() => fleet.setState({ capabilities: [...caps, "acp.turnQuotedTables"] }));
+  act(() => fleet.setState({ capabilities: caps }));
+  await waitFor(() => absent(prior));
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration<OfflineAnswer>(cmd, args);
+    reply.conversation!.added = { turn: 2, files: 2, bytes: 51, release: "f".repeat(64), quotedTables: true };
+    return reply;
+  });
+  click(read);
+  expect(await screen.findByTestId(status)).toHaveTextContent("No verified answer is available");
+  absent("fleet-output-text");
+  absent(quotedConsent);
+  absent(plainConsent);
+  absent("fleet-follow-review");
+  expect(writes()).toHaveLength(0);
+});
+
+it("discards a quoted CSV decision if the last check replaces it with an ordinary CSV marker", async () => {
+  await open("&turnQuotedTables=prior&turnTables=pick");
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 fully quoted public CSV tables");
+  fireEvent.change(screen.getByTestId("fleet-follow-text"), { target: { value: "Check the exported measurements" } });
+  for (const id of ["fleet-turn-file-agree", quotedConsent, "fleet-follow-reuse", "fleet-follow-consent",
+    "fleet-follow-review"]) click(id);
+  await screen.findByTestId(submit);
+  invoke.mockClear();
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration<OfflineAnswer>(cmd, args);
+    reply.conversation!.added = { turn: 2, files: 2, bytes: 51, release: "f".repeat(64), tables: true };
+    return reply;
+  });
+  await act(async () => { click(submit); });
+  expect(await screen.findByTestId(status)).toHaveTextContent("Nothing was sent");
+  expect(actions()).toEqual([{ type: "readText" }]);
+  absent(prior);
+  absent(quotedConsent);
+  click(read);
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 fully quoted public CSV tables");
+  expect(screen.getByTestId(quotedConsent)).not.toBeChecked();
+  expect(writes()).toHaveLength(0);
+});

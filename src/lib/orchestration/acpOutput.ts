@@ -11,7 +11,7 @@ export type OutputTarget = {
   peerRef: string;
 };
 
-export type AddedInput = { turn: number; release: string; bytes: number; files?: number; sources?: true; tables?: true; records?: true; tsv?: true; jsonl?: true; ndjson?: true };
+export type AddedInput = { turn: number; release: string; bytes: number; files?: number; sources?: true; tables?: true; quotedTables?: true; records?: true; tsv?: true; jsonl?: true; ndjson?: true };
 
 export type OriginalInput = { kind: "snapshot" | "document"; files: number; release: string };
 
@@ -58,7 +58,7 @@ function sameOriginal(item: unknown, initial?: OriginalInput) {
     && initial.kind === item.kind && initial.files === item.files;
 }
 
-const disclosureMarkers = ["tables", "sources", "records", "tsv", "jsonl", "ndjson"] as const;
+const disclosureMarkers = ["tables", "quotedTables", "sources", "records", "tsv", "jsonl", "ndjson"] as const;
 
 export function disclosureMarker(added: AddedInput) {
   return disclosureMarkers.find((key) => Object.hasOwn(added, key));

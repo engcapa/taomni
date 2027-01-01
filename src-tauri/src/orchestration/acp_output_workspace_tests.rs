@@ -326,5 +326,8 @@ mod tsv;
 #[path = "acp_output_record_tests.rs"]
 mod records;
 
+#[path = "acp_output_quoted_table_tests.rs"]
+mod quoted_tables;
+
 #[path = "acp_output_table_tests.rs"]
 mod tables;

@@ -81,6 +81,12 @@ pub(in crate::orchestration) struct Known {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "source_marker"
     )]
+    quoted_tables: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "source_marker"
+    )]
     records: Option<bool>,
     #[serde(
         default,
@@ -100,32 +106,6 @@ pub(in crate::orchestration) struct Known {
         deserialize_with = "source_marker"
     )]
     ndjson: Option<bool>,
-}
-
-impl Known {
-    pub(in crate::orchestration) fn has_sources(&self) -> bool {
-        self.sources == Some(true)
-    }
-
-    pub(in crate::orchestration) fn has_tables(&self) -> bool {
-        self.tables == Some(true)
-    }
-
-    pub(in crate::orchestration) fn has_records(&self) -> bool {
-        self.records == Some(true)
-    }
-
-    pub(in crate::orchestration) fn has_jsonl(&self) -> bool {
-        self.jsonl == Some(true)
-    }
-
-    pub(in crate::orchestration) fn has_ndjson(&self) -> bool {
-        self.ndjson == Some(true)
-    }
-
-    pub(in crate::orchestration) fn has_tsv(&self) -> bool {
-        self.tsv == Some(true)
-    }
 }
 
 #[derive(Deserialize)]
@@ -375,6 +355,7 @@ impl Permit {
             files: (parts.len() > 1).then_some(parts.len()),
             sources: (kind == Kind::Sources).then_some(true),
             tables: (kind == Kind::Tables).then_some(true),
+            quoted_tables: (kind == Kind::QuotedTables).then_some(true),
             records: (kind == Kind::Records).then_some(true),
             jsonl: (kind == Kind::Jsonl).then_some(true),
             ndjson: (kind == Kind::Ndjson).then_some(true),

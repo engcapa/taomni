@@ -130,6 +130,14 @@ impl Permit {
         self.capture_group(owner, paths, Kind::Tables)
     }
 
+    pub(in crate::orchestration) fn capture_quoted_tables(
+        &self,
+        owner: &OrchestrationService,
+        paths: &[PathBuf],
+    ) -> Result<Preview> {
+        self.capture_group(owner, paths, Kind::QuotedTables)
+    }
+
     pub(in crate::orchestration) fn capture_records(
         &self,
         owner: &OrchestrationService,
@@ -262,6 +270,8 @@ impl Record {
                 "turnTsvReady"
             } else if self.known.has_records() {
                 "turnRecordsReady"
+            } else if self.known.has_quoted_tables() {
+                "turnQuotedTablesReady"
             } else if self.known.has_tables() {
                 "turnTablesReady"
             } else if self.known.has_sources() {

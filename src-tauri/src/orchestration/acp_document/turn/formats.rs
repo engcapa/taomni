@@ -12,6 +12,7 @@ pub(super) enum Kind {
     Jsonl,
     Ndjson,
     Tables,
+    QuotedTables,
     Records,
 }
 
@@ -23,6 +24,7 @@ impl Kind {
             Self::Jsonl => records::valid_lines(text),
             Self::Ndjson => records::valid_ndjson(text),
             Self::Tables => table::valid(text),
+            Self::QuotedTables => table::valid_quoted(text),
             Self::Sources | Self::Prose => true,
         }
     }
@@ -34,17 +36,46 @@ impl Kind {
             Self::Tsv => TSV_TYPES,
             Self::Jsonl => JSONL_TYPES,
             Self::Ndjson => NDJSON_TYPES,
-            Self::Tables => TABLE_TYPES,
+            Self::Tables | Self::QuotedTables => TABLE_TYPES,
             Self::Records => RECORD_TYPES,
         }
     }
 }
 
 impl Known {
+    pub(in crate::orchestration) fn has_sources(&self) -> bool {
+        self.sources == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_tables(&self) -> bool {
+        self.tables == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_records(&self) -> bool {
+        self.records == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_jsonl(&self) -> bool {
+        self.jsonl == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_ndjson(&self) -> bool {
+        self.ndjson == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_tsv(&self) -> bool {
+        self.tsv == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_quoted_tables(&self) -> bool {
+        self.quoted_tables == Some(true)
+    }
+
     pub(super) fn kind(&self) -> Result<Kind> {
         let mut marked = [
             (self.has_sources(), Kind::Sources),
             (self.has_tables(), Kind::Tables),
+            (self.has_quoted_tables(), Kind::QuotedTables),
             (self.has_records(), Kind::Records),
             (self.has_tsv(), Kind::Tsv),
             (self.has_jsonl(), Kind::Jsonl),

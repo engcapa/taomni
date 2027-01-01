@@ -298,6 +298,114 @@ steps:
     key: Escape
 - assert_focus_on: '[data-testid="fleet-follow-review"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=known&turnWorkspace=choose&turnTables=prior&turnQuotedTables=pick
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: "Two public entries matched."
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: "2 public CSV tables without quotes"
+- assert_text:
+    selector: '[data-testid="fleet-turn-quoted-table-hint"]'
+    contains: "Wrap every heading and value in double quotes"
+- assert_text:
+    selector: '[data-testid="fleet-turn-quoted-table-hint"]'
+    contains: "1–128 data rows, up to 4 KiB per file and 16 KiB total. Quotes and line breaks take more space in transit. Keep the encoded group within 24 KiB."
+- assert_enabled: '[data-testid="fleet-turn-quoted-table-pick"]'
+- press:
+    selector: '[data-testid="fleet-turn-quoted-table-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-batch-contents"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-summary"]'
+    contains: "2 fully quoted public CSV tables (66 bytes)"
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: "\"-0.4000\""
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: "47f8473eee6f13476adf6e457cc74db45536a089b698d653b72796d213a38bca"
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: "2 lines including header · CRLF · Final newline included"
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: "2 lines including header · LF · No final newline"
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare the previous measurements with these exports
+- press:
+    selector: '[data-testid="fleet-turn-batch-approve-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-turn-file-agree"]'
+- press:
+    selector: '[data-testid="fleet-turn-batch-approve-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-turn-quoted-table-consent"]'
+- press:
+    selector: '[data-testid="fleet-turn-file-retain"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-quoted-table-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: "all fully quoted CSV values are public"
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: "For CSV files without quotes"
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: "\"-0.4000\""
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: "2 lines including header · LF · No final newline"
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-batch-remove"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-turn-quoted-table-consent"]'
+- assert_enabled: '[data-testid="fleet-turn-quoted-table-pick"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -636,6 +744,41 @@ verification:
     - 123
     - 125
     - 126
+  - id: R4
+    requirement: Select fully quoted measurements and review ordinary and quoted CSV permissions independently.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-CHK-01, UI-DLG-06, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [127, 128, 130, 132, 138, 146, 147, 149, 150, 152, 153, 154, 155, 157, 159, 161, 162, 168, 170]
+    results: [129, 131, 133, 134, 135, 136, 137, 139, 140, 141, 142, 143, 144, 145, 148, 151, 156, 158, 160, 163, 164, 165, 166, 167, 169, 171, 172, 173, 174]
+    checkpoints:
+    - {step: 129, expectation: "The fully quoted CSV example is available."}
+    - {step: 131, expectation: "The original workspace answer can be opened."}
+    - {step: 133, expectation: "The fully quoted CSV example has an active answer."}
+    - {step: 134, expectation: "The original CSV group is labelled separately."}
+    - {step: 135, expectation: "The quoting rule is explicit."}
+    - {step: 136, expectation: "The raw file limits and the encoded group limit are both explained."}
+    - {step: 137, expectation: "A separate grant enables a new group of fully quoted exports."}
+    - {step: 139, expectation: "Both original file contents are ready."}
+    - {step: 140, expectation: "The review starts in the file contents."}
+    - {step: 141, expectation: "The count includes the original quotes and line breaks."}
+    - {step: 142, expectation: "The original decimal spelling and double quotes are visible."}
+    - {step: 143, expectation: "The first file digest covers the untouched bytes."}
+    - {step: 144, expectation: "The first file ends in CRLF."}
+    - {step: 145, expectation: "The second file has no trailing line break."}
+    - {step: 148, expectation: "Both files require individual checks."}
+    - {step: 151, expectation: "The original files still require a retention decision."}
+    - {step: 156, expectation: "The ordinary CSV decision cannot release the fully quoted exports."}
+    - {step: 158, expectation: "Both format approvals allow review."}
+    - {step: 160, expectation: "The new approval cannot replace the earlier CSV decision."}
+    - {step: 163, expectation: "The final question requires a personal decision."}
+    - {step: 164, expectation: "The new CSV approval is repeated."}
+    - {step: 165, expectation: "The earlier CSV approval is repeated independently."}
+    - {step: 166, expectation: "The modal retains the decimal spelling."}
+    - {step: 167, expectation: "The modal preserves the second file's ending."}
+    - {step: 169, expectation: "Escape returns focus without sending the question."}
+    - {step: 171, expectation: "Removing the new group removes its dedicated approval."}
+    - {step: 172, expectation: "A fresh choice is possible."}
+    - {step: 173, expectation: "The retained format needs new consent after removal."}
+    - {step: 174, expectation: "Keyboard review and cancellation complete without renderer errors."}
   visual:
   - check: Check each table, original name, full digest and the original program in both languages.
     method: manual
@@ -656,6 +799,9 @@ verification:
     reason: Briefly switch the subscription, revoke the format capability, change tasks or lock the Vault during
       review. Restoring the previous state must not restore the decision. Verify a fresh read is required and
       the original program did not receive a new prompt. A previously submitted prompt must never be retried.
+  - check: Approve two CSV dialects on the same offline workspace
+    method: external
+    reason: On Windows LPAC, macOS WASI and Linux offline workspace peers verify the native picker with public fully quoted exports using LF and CRLF. Compare numbered bytes against the reviewed originals without file names or paths. In a later turn add ordinary CSV and repeat in reverse. Require both decisions and never send earlier bytes again. Check cancellation, keyboard focus and both languages.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

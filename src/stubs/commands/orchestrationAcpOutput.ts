@@ -31,6 +31,7 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const documents = series && fixture === "many" ? [first, { turn: 4, release: "1".repeat(64), bytes: 207 }] : undefined;
   const sources = group ? query.get("turnSources") : null;
   const tables = group ? query.get("turnTables") : null;
+  const quotedTables = group ? query.get("turnQuotedTables") : null;
   const records = group ? query.get("turnRecords") : null;
   const jsonl = group ? query.get("turnJsonl") : null;
   const ndjson = group ? query.get("turnNdjson") : null;
@@ -41,6 +42,7 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
     : tsv === "prior" ? { ...first, files: 2, tsv: true }
     : records === "prior" ? { ...first, files: 2, records: true }
     : tables === "prior" ? { ...first, files: 2, tables: true }
+    : quotedTables === "prior" ? { ...first, files: 2, quotedTables: true }
     : sources === "prior" ? { ...first, files: 2, sources: true } : group === "prior" ? { ...first, files: 2 } : first;
   const earlier = documents ?? (prior ? [priorFile] : []);
   const added = earlier.length ? { turn: documents ? 6 : 3, release: "2".repeat(64), bytes: 51 } : first;
@@ -117,6 +119,25 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
       return { ...target, status: "turnRecordsReady", review: action.review, entries,
         added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
           ...(records === "missing" ? {} : { records: true }) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
+    if (quotedTables && action.type === "pickTurnQuotedTables" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (quotedTables === "cancel") return Promise.resolve(null);
+      const entries = [
+        { ordinal: 1, text: '"x","value","ok"\r\n"1","-0.4000","true"\r\n', relative: "data/one.csv", bytes: 40,
+          digest: "47f8473eee6f13476adf6e457cc74db45536a089b698d653b72796d213a38bca" },
+        { ordinal: 2, text: '"count","ratio"\n"2","0.50"', relative: "two.csv", bytes: 26,
+          digest: "fc27eaceaf2879a3f1951609ef148576925742e015ee4fcc8f8697f21c95e2ed" },
+      ];
+      if (quotedTables === "bad") entries[1].digest = "0".repeat(64);
+      if (quotedTables === "mixed") entries[1] = { ...entries[1], text: '"count","ratio"\n2,"0.50"', bytes: 24,
+        digest: "c0c59224ff61d5a738bc908623d8b775224fdef7874b723076ce4556bf71dc76" };
+      if (quotedTables === "formula") entries[1] = { ...entries[1], text: '"count","ratio"\n"2","=1+2"',
+        digest: "77e6eb798cef600e285739c05dccec22841251a5781afbd4ab667af489d2379a" };
+      return { ...target, status: "turnQuotedTablesReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
+          ...(quotedTables === "missing" ? {} : { quotedTables: true }) },
         expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
     }
     if (tables && action.type === "pickTurnTables" && Object.keys(action).length === 3

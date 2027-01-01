@@ -1,19 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import { type TranslateFn, useT } from "../../lib/i18n";
 import { knownFiles, type AddedInput, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
-import { dismissTurnFile, pickTurnFile, pickTurnGroup, type Selection } from "../../lib/orchestration/acpTurnFile";
+import { dismissTurnFile, pickTurnFile, pickTurnGroup, type Selection, type TurnWorkspace } from "../../lib/orchestration/acpTurnFile";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+
+export function batchSummary(t: TranslateFn, file: TurnWorkspace) {
+  return t(file.added.quotedTables ? "orchestration.turnQuotedTablesSummary"
+    : file.added.ndjson ? "orchestration.turnNdjsonSummary"
+    : file.added.jsonl ? "orchestration.turnJsonlSummary"
+    : file.added.tsv ? "orchestration.turnTsvSummary"
+    : file.added.records ? "orchestration.turnRecordsSummary"
+    : file.added.tables ? "orchestration.turnTablesSummary"
+    : file.added.sources ? "orchestration.turnSourcesSummary" : "orchestration.turnBatchSummary", {
+    count: file.entries.length, bytes: file.added.bytes,
+  });
+}
 
 // HTML normalizes CRLF and a final newline may be visually indistinguishable
 // from padding. Use the same verified text here and in the approval dialog.
 export function recordLayout(t: TranslateFn, added: AddedInput, text: string): string | undefined {
-  if (!added.ndjson && !added.jsonl) return;
+  if (!added.ndjson && !added.jsonl && !added.quotedTables) return;
   const breaks = text.split("\n").length - 1;
   if (breaks === 0) return t("orchestration.turnSingleRecord");
   const final = text.endsWith("\n");
   const count = final ? breaks : breaks + 1;
   const ending = text.includes("\r") ? "CRLF" : "LF";
+  if (added.quotedTables) {
+    return t(final ? "orchestration.turnQuotedTablesClosed" : "orchestration.turnQuotedTablesOpen", { count, ending });
+  }
   const key = !final ? "orchestration.turnOpenRecord"
     : count === 1 ? "orchestration.turnClosedRecord" : "orchestration.turnClosedRecords";
   return t(key, { count, ending });
@@ -40,6 +55,7 @@ type PickerAccess = {
   workspace: boolean;
   sources: boolean;
   tables: boolean;
+  quotedTables: boolean;
   records: boolean;
   tsv: boolean;
   jsonl: boolean;
@@ -47,7 +63,7 @@ type PickerAccess = {
 };
 
 export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, revoke: () => void) {
-  const { enabled, series, workspace, sources, tables, records, tsv, jsonl, ndjson } = access;
+  const { enabled, series, workspace, sources, tables, quotedTables, records, tsv, jsonl, ndjson } = access;
   const [preview, setPreview] = useState<Selection>();
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState(false);
@@ -56,11 +72,12 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
   const workspacePicker = useRef<HTMLButtonElement>(null);
   const sourcesPicker = useRef<HTMLButtonElement>(null);
   const tablesPicker = useRef<HTMLButtonElement>(null);
+  const quotedTablesPicker = useRef<HTMLButtonElement>(null);
   const jsonlPicker = useRef<HTMLButtonElement>(null);
   const ndjsonPicker = useRef<HTMLButtonElement>(null);
   const tsvPicker = useRef<HTMLButtonElement>(null);
   const recordsPicker = useRef<HTMLButtonElement>(null);
-  type Kind = "single" | "workspace" | "source" | "table" | "record" | "tsv" | "jsonl" | "ndjson";
+  type Kind = "single" | "workspace" | "source" | "table" | "quotedTable" | "record" | "tsv" | "jsonl" | "ndjson";
   const lastPicker = useRef<Kind>("single");
   const checks = useRef<(HTMLInputElement | null)[]>([]);
   const [approvedRows, setApprovedRows] = useState<boolean[]>([]);
@@ -91,13 +108,14 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
   useEffect(() => {
     if (!busy && !document.hidden && (!document.activeElement || document.activeElement === document.body
       || document.activeElement === button.current || document.activeElement === workspacePicker.current
+      || document.activeElement === quotedTablesPicker.current
       || document.activeElement === sourcesPicker.current || document.activeElement === tablesPicker.current
       || document.activeElement === recordsPicker.current || document.activeElement === tsvPicker.current
       || document.activeElement === jsonlPicker.current || document.activeElement === ndjsonPicker.current)) {
       if (preview && !expired) contents.current?.focus({ preventScroll: true });
       else if (status) {
         const picker = { single: button, workspace: workspacePicker, source: sourcesPicker,
-          table: tablesPicker, record: recordsPicker, tsv: tsvPicker, jsonl: jsonlPicker, ndjson: ndjsonPicker }[lastPicker.current];
+          table: tablesPicker, quotedTable: quotedTablesPicker, record: recordsPicker, tsv: tsvPicker, jsonl: jsonlPicker, ndjson: ndjsonPicker }[lastPicker.current];
         picker.current?.focus({ preventScroll: true });
       }
     }
@@ -130,6 +148,7 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
     const multiple = kind !== "single";
     if (multiple && (!series || !workspace)) return;
     if ((kind === "source" && !sources) || (kind === "table" && !tables) || (kind === "record" && !records)
+      || (kind === "quotedTable" && !quotedTables)
       || (kind === "tsv" && !tsv) || (kind === "jsonl" && !jsonl) || (kind === "ndjson" && !ndjson)) return;
     if (!enabled || document.hidden || picking.current || slot.current || (prior && !series)) return;
     const id = ++sequence.current;
@@ -195,11 +214,12 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
   }
 
   return { workspace, workspacePicker, sources, sourcesPicker, tables, tablesPicker, records, recordsPicker, tsv, tsvPicker, jsonl, jsonlPicker,
-    ndjson, ndjsonPicker, agreeRow, approvedRows, checks, complete,
+    quotedTables, quotedTablesPicker, ndjson, ndjsonPicker, agreeRow, approvedRows, checks, complete,
     feedback: status === "refused" && lastPicker.current === "ndjson" ? "orchestration.turnNdjsonRefused" as const
       : status === "refused" && lastPicker.current === "jsonl" ? "orchestration.turnJsonlRefused" as const
       : status === "refused" && lastPicker.current === "tsv" ? "orchestration.turnTsvRefused" as const
       : status === "refused" && lastPicker.current === "record" ? "orchestration.turnRecordsRefused" as const
+      : status === "refused" && lastPicker.current === "quotedTable" ? "orchestration.turnQuotedTablesRefused" as const
       : status === "refused" && lastPicker.current === "table" ? "orchestration.turnTablesRefused" as const
       : status === "refused" && lastPicker.current === "source" ? "orchestration.turnSourcesRefused" as const
       : status ? (lastPicker.current !== "single" ? workspaceMessages : messages)[status] : undefined,
@@ -250,6 +270,11 @@ export function FleetAcpTurnFile({ selection, valid }: {
           <Button ref={selection.tablesPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-table-pick"
             onClick={() => void selection.choose("table")}>{t("orchestration.turnTablesPick")}</Button>
         </>}
+        {selection.quotedTables && <>
+          <p data-testid="fleet-turn-quoted-table-hint">{t("orchestration.turnQuotedTablesHint")}</p>
+          <Button ref={selection.quotedTablesPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-quoted-table-pick"
+            onClick={() => void selection.choose("quotedTable")}>{t("orchestration.turnQuotedTablesPick")}</Button>
+        </>}
         {selection.sources && <>
           <p data-testid="fleet-turn-source-hint">{t("orchestration.turnSourcesHint")}</p>
           <Button ref={selection.sourcesPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-source-pick"
@@ -260,14 +285,7 @@ export function FleetAcpTurnFile({ selection, valid }: {
     {status && <p role={status === "refused" || status === "unknown" || status === "expired" ? "alert" : "status"}
       data-testid="fleet-turn-file-status">{t(selection.feedback!)}</p>}
     {preview && "entries" in preview && <>
-      <p data-testid="fleet-turn-batch-summary">{t(preview.added.ndjson ? "orchestration.turnNdjsonSummary"
-        : preview.added.jsonl ? "orchestration.turnJsonlSummary"
-        : preview.added.tsv ? "orchestration.turnTsvSummary"
-        : preview.added.records ? "orchestration.turnRecordsSummary"
-        : preview.added.tables ? "orchestration.turnTablesSummary"
-        : preview.added.sources ? "orchestration.turnSourcesSummary" : "orchestration.turnBatchSummary", {
-        count: preview.entries.length, bytes: preview.added.bytes,
-      })}</p>
+      <p data-testid="fleet-turn-batch-summary">{batchSummary(t, preview)}</p>
       <div ref={selection.contents} tabIndex={0} aria-label={t("orchestration.turnBatchContents")} role="region"
         data-testid="fleet-turn-batch-contents" className="max-h-80 space-y-3 overflow-auto rounded bg-[var(--taomni-bg)] p-2">
         {preview.entries.map((entry, i) => <div key={entry.ordinal} className="space-y-1">
@@ -276,7 +294,7 @@ export function FleetAcpTurnFile({ selection, valid }: {
             time: new Date(preview.expiresAtMs).toLocaleTimeString(),
           })}</p>
           <code className="block break-all">SHA-256 {entry.digest}</code>
-          {(preview.added.ndjson || preview.added.jsonl) && <p>{recordLayout(t, preview.added, entry.text)}</p>}
+          {(preview.added.ndjson || preview.added.jsonl || preview.added.quotedTables) && <p>{recordLayout(t, preview.added, entry.text)}</p>}
           <pre dir="auto" className="whitespace-pre-wrap break-all">{entry.text}</pre>
           <label className="flex min-h-6 items-start gap-2">
             <input ref={(input) => { selection.checks.current[i] = input; }}
