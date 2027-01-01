@@ -10,7 +10,8 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{
-        ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+        ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE,
+        WAIT_OBJECT_0,
     },
     System::{
         Diagnostics::ToolHelp::{
@@ -72,6 +73,25 @@ pub(super) fn require_absent(path: &Path) -> io::Result<()> {
         .file_name()
         .and_then(|v| v.to_str())
         .ok_or_else(failed)?;
+    confirm_exit(|| scan(expected, &image))
+}
+
+// A terminated job can report zero members while ToolHelp still lists an
+// exiting process that denies queries. Keep the verified image pinned, drop
+// the old snapshot and require a complete new census before any cleanup.
+fn confirm_exit(mut census: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    for delay in [10, 20, 40, 80, 160, 320] {
+        match census() {
+            Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+            }
+            result => return result,
+        }
+    }
+    census()
+}
+
+fn scan(expected: &str, image: &File) -> io::Result<()> {
     // SAFETY: a system process snapshot. No memory or command lines are read.
     let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if raw == INVALID_HANDLE_VALUE {
@@ -94,7 +114,7 @@ pub(super) fn require_absent(path: &Path) -> io::Result<()> {
             .position(|&x| x == 0)
             .ok_or_else(failed)?;
         if String::from_utf16_lossy(&entry.szExeFile[..len]).eq_ignore_ascii_case(expected) {
-            check(entry.th32ProcessID, &image)?;
+            check(entry.th32ProcessID, image)?;
         }
         // SAFETY: snapshot and initialized entry remain live for the iteration.
         if unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) } == 0 {
@@ -105,4 +125,17 @@ pub(super) fn require_absent(path: &Path) -> io::Result<()> {
             return Err(error);
         }
     }
+}
+
+#[test]
+fn retiring_process_requires_a_complete_census_after_access_denied() {
+    let denied = || io::Error::from_raw_os_error(ERROR_ACCESS_DENIED as i32);
+    let mut observations = [Err(denied()), Err(denied()), Ok(())].into_iter();
+    confirm_exit(|| observations.next().unwrap()).unwrap();
+    assert_eq!(observations.len(), 0);
+    let mut blocked = [Err(denied()), Err(failed())].into_iter();
+    assert!(confirm_exit(|| blocked.next().unwrap()).is_err());
+    assert_eq!(blocked.len(), 0);
+    let err = confirm_exit(|| Err(denied())).unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(ERROR_ACCESS_DENIED as i32));
 }

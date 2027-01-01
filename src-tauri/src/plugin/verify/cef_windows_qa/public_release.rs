@@ -132,7 +132,13 @@ fn public_session(interrupt: bool) {
         package.checksums[windows_release::HOST],
         std::env::var("TAOMNI_BROWSER_RELEASE_HOST_SHA256").unwrap()
     );
-    let temp = tempfile::tempdir_in(rehearsal_root()).unwrap();
+    // Preserve the complete proof for diagnosis if a forced interruption
+    // fails. Cleanup at the end includes an explicit absence assertion.
+    let temp = tempfile::Builder::new()
+        .prefix("installed-recovery-")
+        .disable_cleanup(interrupt)
+        .tempdir_in(rehearsal_root())
+        .unwrap();
     let profile = ProfileRoot::prepare(&temp.path().join("com.taomni.app.qa")).unwrap();
     let generation = crate::runtime::generation::current(profile.path()).unwrap();
     let installer = ModuleInstaller::new(profile.path().join("plugins"));
