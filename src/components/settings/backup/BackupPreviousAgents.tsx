@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import {
   inspectPreviousAgents, inspectRestoreParents, previousPageSize, type PreviousAgentCopy,
@@ -90,7 +90,7 @@ function History({ report }: { report: PreviousAgentHistory }) {
   );
 }
 
-function Panel({ epoch }: { epoch: number }) {
+function Panel({ live }: { live: () => boolean }) {
   const t = useT();
   const action = useRef<HTMLButtonElement>(null);
   const parentAction = useRef<HTMLButtonElement>(null);
@@ -114,11 +114,6 @@ function Panel({ epoch }: { epoch: number }) {
     }
   }, [active, parents]);
 
-  const live = () => {
-    const v = useVaultStore.getState();
-    return currentWindowLabel() === "main" && v.securityEpoch === epoch
-      && v.state !== "locked" && !v.transitionPending && !v.requiresUnlock;
-  };
   const clear = () => {
     request.current?.abort();
     request.current = null;
@@ -178,9 +173,38 @@ function Panel({ epoch }: { epoch: number }) {
   );
 }
 
+function restoreOwner() {
+  const user = useVaultStore.getState();
+  if (user.state === "locked" || user.transitionPending || user.requiresUnlock
+    || typeof document === "undefined" || document.hidden || currentWindowLabel() !== "main"
+    || (isTauriRuntime() && getAppPlatform() !== "windows")) return null;
+  return JSON.stringify([user.state, user.securityEpoch]);
+}
+
 export function BackupPreviousAgents() {
-  const epoch = useVaultStore((state) => state.securityEpoch);
-  const locked = useVaultStore((state) => state.state === "locked" || state.transitionPending || state.requiresUnlock);
-  if (locked || currentWindowLabel() !== "main" || (isTauriRuntime() && getAppPlatform() !== "windows")) return null;
-  return <Panel key={epoch} epoch={epoch} />;
+  const serial = useRef(0);
+  const [, redraw] = useReducer((revision: number) => revision + 1, 0);
+  const owner = restoreOwner();
+  const revision = serial.current;
+  useLayoutEffect(() => {
+    // Observe transitions before React batches them. Even a brief interruption
+    // must retire both the visible templates and the original read controller.
+    let prior = owner;
+    const changed = () => {
+      const next = restoreOwner();
+      if (next === prior) return;
+      prior = next;
+      serial.current++;
+      redraw();
+    };
+    const stop = useVaultStore.subscribe(changed);
+    document.addEventListener("visibilitychange", changed);
+    changed();
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", changed);
+    };
+  }, [owner]);
+  if (!owner) return null;
+  return <Panel key={revision} live={() => serial.current === revision && restoreOwner() === owner} />;
 }

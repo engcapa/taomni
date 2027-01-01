@@ -50,21 +50,26 @@ export function BackupJournalGuide() {
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" onKeyDown={(event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing
+        || event.nativeEvent.keyCode === 229) return;
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        event.stopPropagation();
+        return;
+      }
+      if (open) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+    }}>
       <Button ref={action} data-testid="backup-journal-toggle"
         aria-expanded={open} aria-controls={open ? id : undefined}
         onClick={() => open ? close() : setOpen(true)}>
         {t(open ? "orchestration.journalClose" : "orchestration.journalGuide")}
       </Button>
       {open && (
-        <div id={id} className="space-y-2 break-words" data-testid="backup-journal-guide"
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing
-              || event.nativeEvent.keyCode === 229) return;
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-          }}>
+        <div id={id} className="space-y-2 break-words" data-testid="backup-journal-guide">
           <p data-testid="backup-restart-scope">{t("orchestration.restartScope")}</p>
           <label className="block">{t("orchestration.restartProblem")}
             <select className="taomni-input w-full" data-testid="backup-restart-problem"

@@ -451,6 +451,10 @@ verification:
       search, pending cancellation and status announcements. Check that a Vault lock, profile change or opening a restore
       removes the selection. The browser fixture does not grant Windows support to other native platforms.
   native:
+  - check: Interrupt an in-flight previous-copy inspection with a brief Vault transition and repeat with a hidden main window.
+    method: external
+    reason: Verify exactly one cancellation for the original request. Ensure a late report or failure cannot replace a fresh inspection.
+      A restored window must not redisplay any previously selected names, paths or CLI guidance.
   - check: Use an isolated Windows logon, disposable NTFS profile and matching companion binaries
     method: external
     reason: Run native_previous_agent_pins_one_complete_read_shared_generation and windows_cli_protects_one_canonical_previous_agent_generation

@@ -632,6 +632,10 @@ verification:
       navigation, screen-reader announcements, busy cancellation, keyboard focus and clearing on Vault transitions, archive
       selection and profile changes.
   native:
+  - check: Interrupt an in-flight restore-parent inspection with a brief Vault transition and repeat with a hidden main window.
+    method: external
+    reason: Verify exactly one cancellation for the original request. Ensure a late report or failure cannot replace a fresh inspection.
+      A restored window must not redisplay any previously selected names, paths or CLI guidance.
   - check: Check one ACL with an isolated Windows logon, disposable NTFS profiles and matching binaries
     method: external
     reason: Run native_restore_parent_limits_changes_to_one_reviewed_directory and windows_cli_checks_the_selected_restore_parent_after_interruption.

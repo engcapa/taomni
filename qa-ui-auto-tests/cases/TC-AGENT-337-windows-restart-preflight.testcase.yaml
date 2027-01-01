@@ -96,6 +96,29 @@ steps:
 - assert_not_visible: '[data-testid="backup-restart-stop"]'
 - assert_not_visible: '[data-testid="backup-journal-next"]'
 - *id001
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: eligible
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: --confirm-review
+- press:
+    selector: '[data-testid="backup-journal-result"]'
+    key: Shift+Escape
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: --confirm-review
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Escape
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- *id001
 verification:
   review: reviewed
   requirements:
@@ -208,11 +231,46 @@ verification:
       expectation: Previous approval advice cannot reappear.
     - step: 39
       expectation: The renderer reports no runtime errors.
+  - id: R3
+    requirement: Only plain Escape dismisses the open journal guide. Keep Settings open and forget any prior guidance when returning.
+    ui_standard: *id002
+    actions:
+    - 40
+    - 42
+    - 44
+    - 47
+    results:
+    - 41
+    - 43
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+    checkpoints:
+    - step: 41
+      expectation: The reviewed outcome is visible before testing keyboard dismissal.
+    - step: 43
+      expectation: Modified Escape cannot dismiss the journal or its parent window.
+    - step: 45
+      expectation: Focus stays on the local opener after Escape on that button.
+    - step: 46
+      expectation: Only the guide is closed.
+    - step: 48
+      expectation: Opening again restores keyboard focus to the first decision.
+    - step: 49
+      expectation: A previous outcome cannot restore its permission advice.
+    - step: 50
+      expectation: The renderer reports no runtime errors.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Briefly hide and restore the main window, then repeat with a Vault lock and unlock while the guide shows a permission template.
+    method: external
+    reason: Verify no prior template or decision reappears, even during a transition shorter than a repaint.
+      Hold Escape and test IME composition separately. Never run a template or change any permission in this UI check.
   - check: Verify interrupted Windows rollback on NTFS against the actual generation and original files.
     method: external
     reason: Check damaged controls, substituted files, final-member digest mismatch, ordinal holes, concurrent replacement,

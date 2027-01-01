@@ -235,3 +235,49 @@ it.each(["changed", "cleanup"])("clears the %s assessment across empty, locked o
   }
   expect(controls.invoke).not.toHaveBeenCalled();
 });
+
+it.each(["hidden", "transition", "empty", "epoch"])("withdraws a restore template even when %s is restored in one render", (cause) => {
+  render(<BackupPreviousAgents />);
+  open();
+  choose("eligible");
+  expect(next()).toHaveTextContent("--confirm-review");
+  act(() => {
+    const previous = vault.getState();
+    if (cause === "hidden") {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      hidden.mockRestore();
+    }
+    if (cause === "transition") vault.setState({ transitionPending: true });
+    if (cause === "empty") vault.setState({ state: "empty" });
+    if (cause === "epoch") vault.setState({ securityEpoch: previous.securityEpoch + 1 });
+    vault.setState(previous, true);
+  });
+  expect(next()).toBeNull();
+  expect(toggle()).toHaveAttribute("aria-expanded", "false");
+  open();
+  expect(select()).toHaveValue("");
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("reserves unmodified Escape for one guide dismissal and keeps held or modified keys inside", () => {
+  const outer = vi.fn();
+  render(<div onKeyDown={outer}><BackupPreviousAgents /></div>);
+  open();
+  choose("eligible");
+  for (const modifiers of [{ repeat: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+    fireEvent.keyDown(select(), { key: "Escape", ...modifiers });
+    expect(next()).toBeVisible();
+  }
+  toggle().focus();
+  fireEvent.keyDown(toggle(), { key: "Escape" });
+  expect(next()).toBeNull();
+  expect(toggle()).toHaveFocus();
+  fireEvent.keyDown(toggle(), { key: "Escape", repeat: true });
+  expect(outer).not.toHaveBeenCalled();
+  fireEvent.keyDown(toggle(), { key: "Escape" });
+  expect(outer).toHaveBeenCalledOnce();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});

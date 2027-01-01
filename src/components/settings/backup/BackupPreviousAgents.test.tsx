@@ -170,3 +170,59 @@ it("refuses mixed restore requests and keeps the ordinary history and pending ar
   expect(() => backupRestoreStub("backup_inspect", history)).toThrow();
   expect(localStorage.getItem("taomni.stub.backup.staged.v1")).toBeNull();
 });
+
+it.each(["previous", "parents"])("cancels only the interrupted %s lookup even after immediate unlock", async (mode) => {
+  let finish!: (reply: unknown) => void;
+  controls.invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  render(<BackupPreviousAgents />);
+  fireEvent.click(mode === "parents" ? screen.getByTestId("backup-parent-inspect") : inspect());
+  const old = controls.invoke.mock.calls[0][1];
+  act(() => {
+    vault.setState({ requiresUnlock: true });
+    vault.setState({ requiresUnlock: false });
+  });
+  expect(controls.invoke).toHaveBeenNthCalledWith(2, "backup_inspect", {
+    path: "", agentPrevious: { ...old.agentPrevious, cancel: true },
+  });
+  expect(inspect()).toBeEnabled();
+  await open();
+  const id = choose(1);
+  await act(async () => { finish(mode === "parents" ? {} : backupRestoreStub("backup_inspect", old)); });
+  expect(command()).toHaveTextContent(id);
+  expect(screen.queryByTestId("backup-parent-failed")).toBeNull();
+  expect(controls.invoke).toHaveBeenCalledTimes(3);
+});
+
+it("clears private copy names on hide and never restores the old selection automatically", async () => {
+  render(<BackupPreviousAgents />);
+  await open();
+  const id = choose(1);
+  const hidden = vi.spyOn(document, "hidden", "get");
+  try {
+    act(() => {
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(screen.queryByTestId("backup-previous-panel")).toBeNull();
+    act(() => {
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(inspect()).toBeEnabled();
+    expect(document.body.textContent).not.toContain(id);
+    expect(controls.invoke).toHaveBeenCalledOnce();
+    await open();
+    expect(selection()).toHaveValue("");
+  } finally {
+    hidden.mockRestore();
+  }
+});
+
+it("keeps the current inspection across unrelated Vault updates", async () => {
+  render(<BackupPreviousAgents />);
+  await open();
+  const id = choose(1);
+  act(() => vault.setState({ entries: [] }));
+  expect(command()).toHaveTextContent(id);
+  expect(controls.invoke).toHaveBeenCalledOnce();
+});
