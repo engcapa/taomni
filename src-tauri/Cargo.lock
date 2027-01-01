@@ -11361,6 +11361,7 @@ dependencies = [
  "taomni-sockscap-xray",
  "taomni-sqlite-snapshot",
  "taomni-storage",
+ "taomni-sync",
  "taomni-vnc-api",
  "taomni-vnc-engine",
  "taomni-vnc-key-protocol",
@@ -12286,6 +12287,22 @@ dependencies = [
  "tokio",
  "tokio-util 0.7.20",
  "unicode-normalization",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "taomni-sync"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "base64 0.22.1",
+ "hkdf",
+ "hmac 0.13.0",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
  "uuid",
  "zeroize",
 ]

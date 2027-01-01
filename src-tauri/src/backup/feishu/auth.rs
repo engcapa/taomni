@@ -248,14 +248,13 @@ fn requires_refresh(stored: &ConnectionSecrets, rejected: Option<&str>) -> Resul
 mod shared_grant {
     use super::*;
     fn valid() -> ConnectionSecrets {
-        ConnectionSecrets {
-            access_token: "current".into(),
-            refresh_token: "rotation".into(),
-            expires_at: now_ms() + 500_000,
-            refresh_expires_at: now_ms() + 900_000,
-            granted_scopes: required_scopes().into(),
-            ..Default::default()
-        }
+        let mut s = ConnectionSecrets::default();
+        s.access_token = "current".into();
+        s.refresh_token = "rotation".into();
+        s.expires_at = now_ms() + 500_000;
+        s.refresh_expires_at = now_ms() + 900_000;
+        s.granted_scopes = required_scopes().into();
+        s
     }
 
     #[test]
