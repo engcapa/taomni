@@ -48,7 +48,8 @@ def installation(archive: Archive, data: dict):
     native = desktop["qaDesktop"]
     require(desktop["stagedSupport"] is True and desktop["inventory"] == REVIEWED and desktop["harness"] == build_owner.harness()
             and desktop["sources"] == build_owner.sources(build_owner.ROOT)
-            and desktop["rustc"].startswith("rustc 1.94.") and sha(desktop["owner"])
+            and build_owner.compiler_supported(desktop["rustc"], desktop.get("compilerEvidence"))
+            and sha(desktop["owner"])
             and native["identifier"] == PROFILE and sha(native["source_sha256"])
             and sha(native["binary_sha256"]) and desktop["owner"] != native["binary_sha256"]
             and desktop["archives"].keys() == {"libc", "taomni_lib", "sha2"}

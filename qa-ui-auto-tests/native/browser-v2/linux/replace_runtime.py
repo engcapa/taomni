@@ -15,6 +15,7 @@ from distribution import canonical, digest, index_hash, regular, require, verify
 import installer_binary
 import installer_inputs
 from probe import now, source_digests
+from receipt_replay import NEXT_SHA
 from runtime_image import EXECUTABLES, check_root, inspect_runtime
 from runtime_tree import check_files, publish_active, runtime_parent, stage_payload
 from signed_package import (
@@ -23,8 +24,8 @@ from signed_package import (
 )
 
 
-OLD_ARCHIVE = "2177f8be601708ebf65ccd66662a485c5bd944f9622a6024f8fd34cef2363df5"
-NEW_ARCHIVE = "6f242d140ec46fcc32b7dcdf9c5e67c72dc3615877b211c302e2488e4e63362a"
+OLD_ARCHIVE = "b7d0722c04c1980e667d3c0e327334deaf196a4ae453a161cd4661c2e4b7d34a"
+NEW_ARCHIVE = NEXT_SHA
 STAGES = ("initial", "replacement", "rollback")
 SCHEMA = "linux-cef-qa-replacement-v1"
 

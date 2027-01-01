@@ -35,10 +35,14 @@ fn isolates_cache_paths_and_requires_confirmed_release() {
     assert!(root.context(&stale, false).is_err());
     drop((first, private, second, root));
     let reopened = contexts::Root::claim(data, &owner).unwrap();
+    let ticket = reopened.ticket();
+    assert!(ticket.available());
     let context = reopened.context(&owner, true).unwrap();
     context.quarantine();
+    assert!(!ticket.available());
     assert!(reopened.context(&owner, false).is_err());
     drop((context, reopened));
+    assert!(!ticket.available());
     assert!(data.join(".cef-owner").is_file());
     assert!(contexts::Root::claim(data, &owner).is_err());
 }
@@ -55,10 +59,12 @@ fn rejects_substituted_profile_owner_and_preserves_foreign_marker() {
     let data = session.store.data_path();
     let root = contexts::Root::claim(data, &owner).unwrap();
     let marker = data.join(".cef-owner");
+    let ticket = root.ticket();
     std::fs::rename(&marker, data.join("old")).unwrap();
     std::fs::write(&marker, Uuid::new_v4().to_string()).unwrap();
     assert!(root.context(&owner, false).is_err());
     drop(root);
+    assert!(!ticket.available());
     assert!(marker.exists());
 }
 

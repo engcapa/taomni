@@ -17,6 +17,9 @@ CLIENT = RUNTIME + "/taomni_cef_qa"
 HOST = RUNTIME + "/taomni_cef_host_qa"
 PROC = Path("/proc")
 REQUIRED = {"renderer", "gpu-process", "network"}
+# Source-reviewed layers for this exact SDK and Linux launcher. Never
+# take the issuer list from a child, receipt, environment or switch.
+ZYGOTE_FILTERS = ("qa-entry",)
 SERVICES = {
     "network.mojom.NetworkService": "network",
     "storage.mojom.StorageService": "storage",
@@ -309,13 +312,21 @@ def blockers(records: list[dict], baseline: dict, topology: str, *, retired=Fals
             reasons.add("network:unverified-policy")
         if not (row["privatePid"] and row["privateUser"] and row["privateNet"]):
             reasons.add(role + ":namespace")
-        # The signed zygote entry adds its own restrictive layer. It and
-        # its descendants need independent evidence beyond that floor.
-        inherited = int(role in ("zygote", "renderer", "storage"))
-        # Only the fixed blank experiment sends the irreversible retirement
-        # request. Its second outer filter cannot attest Chromium's policy.
-        if retired and role == "zygote":
-            inherited += 1
+        # Seccomp_filters is a count, with no installing component or
+        # policy identity. In Chromium 5ff9b21a ZygoteMain enters layer
+        # one and starts ProcessRequests without a zygote BPF policy.
+        # Neither a QA layer nor an unexplained extra filter can prove
+        # otherwise. A future SDK needs independent attestation here.
+        if role == "zygote":
+            expected = baseline["filters"] + len(ZYGOTE_FILTERS) + int(retired)
+            if row["seccomp"] != 2 or row["filters"] != expected:
+                reasons.add("zygote:unexpected-filter-stack")
+            if ("chromium" not in ZYGOTE_FILTERS or row["seccomp"] != 2
+                    or row["filters"] != expected):
+                reasons.add("zygote:seccomp")
+            continue
+        # Children inherit the entry filter, never the retirement layer.
+        inherited = int(role in ("renderer", "storage"))
         if row["seccomp"] != 2 or row["filters"] <= baseline["filters"] + inherited:
             reasons.add(role + ":seccomp")
     return sorted(reasons)

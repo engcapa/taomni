@@ -1,0 +1,168 @@
+"""An exact Windows QA installation, the normal workspace, and local test HTML."""
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import platform
+import re
+import shutil
+import threading
+import time
+
+from native_build import ROOT, QA_APP_ID, verify_identity
+from tauri_webdriver import native_binary
+from .backup_policy import isolated_data_root
+from ..provenance import digest_file
+from ..steps import StepError
+
+CASE = "TC-BV2-WIN-005"
+PHASES = ("first", "second", "restored", "navigation", "input", "closed", "reopened", "finished")
+COLORS = {"1": "123456", "2": "234567", "3": "345678"}
+PIXELS = {"first": "123456", "second": "234567", "restored": "123456", "navigation": "345678",
+          "reopened": "123456"}
+PAGE = """<!doctype html><meta charset="utf-8">
+<style>html,body,input{box-sizing:border-box;width:100%;height:100%;border:0;margin:0}
+input{background:transparent;text-align:center;font-size:28px;color:white}</style>
+<input spellcheck="false" autocomplete="off"><script>
+const field=document.querySelector("input"), root=document.documentElement;
+for(const name of ["RTCPeerConnection","webkitRTCPeerConnection","RTCIceTransport","WebTransport"])
+  if(typeof globalThis[name]!=="undefined")throw new Error("Unexpected transport");
+root.style.background="#INITIAL";
+field.oninput=()=>root.style.background=({"":"#153953","x":"#d89645","x你好":"#6de4ab"})[field.value]||"#662244";
+</script>"""
+
+
+class Document(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        key = self.path[1:]
+        if (self.headers.get("Host") != self.server.expected or key not in COLORS
+                or self.headers.get("Proxy-Authorization") or self.headers.get("Authorization")):
+            self.server.unexpected = True
+            self.send_error(403)
+            return
+        self.server.seen.append(key)
+        body = PAGE.replace("INITIAL", COLORS[key]).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+        self.end_headers()
+        time.sleep(0.15)
+        self.wfile.write(body)
+
+
+def snapshot():
+    parent = ROOT / "qa-ui-auto-report/_local"
+    raw = os.getenv("TAOMNI_CEF_WORKBENCH_SNAPSHOT", "")
+    if not re.fullmatch("bv2-package-[a-f0-9]{16}", raw):
+        raise StepError("A fresh pinned Windows workbench snapshot is required")
+    root = parent / raw
+    if root.resolve(strict=True) != root:
+        raise StepError("Unexpected snapshot directory")
+    return root
+
+
+def setup(owner):
+    if (owner.case_id != CASE or tuple(owner.fixtures) != ("reset_db", "browser_windows_workbench")
+            or owner.cfg["app"]["mode"] != "native" or platform.system() != "Windows"
+            or platform.machine() != "AMD64"):
+        raise StepError("Expected the Windows x64 desktop workbench case")
+    if os.getenv("TAOMNI_QA_CEF_WINDOWS_OS_INPUT") != "1":
+        raise StepError("This case requires prior foreground keyboard and IME approval")
+    root = snapshot()
+    package = json.loads((root / "receipt.json").read_bytes())
+    data = isolated_data_root(owner)
+    identity = verify_identity(native_binary(owner.cfg))
+    pin = ":".join([package["workbench"]["sha256"], package["workbench"]["public"], str(package["site"])])
+    if (identity["profile"] != "release" or identity["identifier"] != QA_APP_ID or
+            identity["build_inputs"]["environment"].get("TAOMNI_CEF_WORKBENCH_PIN") != pin):
+        raise StepError("The desktop build is not pinned to this workbench archive")
+    source = root / "installed" / QA_APP_ID / "plugins/tao-browser"
+    destination = data / "plugins/tao-browser"
+    if (os.path.lexists(destination) or source.resolve(strict=True) != source
+            or destination.resolve() != destination):
+        raise StepError("Only a new isolated installation is supported")
+    for path in source.rglob("*"):
+        if path.resolve() != path or not (path.is_dir() or path.is_file() and path.stat().st_nlink == 1):
+            raise StepError("Indirect installed archive entry")
+    proof = source / "versions/0.1.0/.taomni-trust/package.taomni-plugin"
+    previous = source / "versions/0.1.1-qa.1/.taomni-trust/package.taomni-plugin"
+    pointer = json.loads((source / "active.json").read_bytes())
+    if (digest_file(proof) != package["workbench"]["sha256"]
+            or digest_file(previous) != package["upgrade"]["sha256"]
+            or pointer["activeVersion"] != "0.1.0" or pointer["previousVersion"] != "0.1.1-qa.1"
+            or os.path.lexists(source / "data")):
+        raise StepError("Unexpected installed version or retained archive")
+    shutil.copytree(source, destination)
+    # The application verifies the full proof again during discovery.
+    server = ThreadingHTTPServer(("127.0.0.1", int(package["site"])), Document)
+    server.expected = "document.taomni.test:" + str(server.server_port)
+    server.seen, server.unexpected = [], False
+    owner.values["workbench_site"] = "http://" + server.expected
+    owner.workbench = server
+    owner.workbench_marker = destination / "data/.cef-owner"
+    owner.workbench_phase = 0
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def teardown(owner):
+    server = getattr(owner, "workbench", None)
+    if server:
+        server.shutdown()
+        server.server_close()
+
+
+OBSERVE = """
+const area=document.querySelector('[data-testid=bv2-workbench]');
+if(!area)return null;
+const canvases=[...area.querySelectorAll("canvas")], canvas=canvases.find(n=>n.getClientRects().length);
+let pixel=null;
+if(canvas && canvas.width>=64 && canvas.height>=96)
+ pixel=[...canvas.getContext("2d").getImageData(50,90,1,1).data].slice(0,3)
+   .map(n=>n.toString(16).padStart(2,"0")).join("");
+return {pixel, surfaces:canvases.length, tabs:area.querySelectorAll('[role=tab]').length,
+  errors:area.querySelectorAll('[role=alert]').length};
+"""
+
+
+def run(ctx, phase):
+    owner = ctx.fixture_context
+    if (owner.case_id != CASE or owner.workbench_phase >= len(PHASES)
+            or PHASES[owner.workbench_phase] != phase
+            or ctx.session.execute("return location.origin") != "http://tauri.localhost"):
+        raise StepError("Wrong workbench owner, origin or step")
+    server = owner.workbench
+    expected = {"first": ["1"], "second": ["1", "2"], "restored": ["1", "2"]}.get(
+        phase, ["1", "2", "3"])
+    if phase in ("reopened", "finished"):
+        expected.append("1")
+    previous = time.monotonic()
+    while True:
+        result = ctx.session.execute(OBSERVE)
+        if server.unexpected or (result and result["errors"]):
+            raise StepError(f"Rejected workbench operation at {phase}, observed {server.seen}, {result}")
+        count = 2 if phase == "second" else 0 if phase in ("closed", "finished") else 1
+        if result:
+            result["engineLease"] = os.path.lexists(owner.workbench_marker)
+        if (server.seen == expected and result and result["surfaces"] == count
+                and result["engineLease"] == bool(count)
+                and result["tabs"] == max(count, 1)
+                and result["pixel"] == PIXELS.get(phase, "345678" if phase == "input" else None)):
+            break
+        if time.monotonic() - previous > 25:
+            raise StepError(f"Unexpected workbench state at {phase}, observed {server.seen}, {result}")
+        time.sleep(0.1)
+    if phase == "input":
+        if os.getenv("TAOMNI_QA_CEF_WINDOWS_OS_INPUT") != "1":
+            raise StepError("Real keyboard and IME verification requires foreground opt-in")
+        from ..browser_cef_windows_input import run as send_input
+        send_input(ctx, workbench=True)
+    owner.workbench_phase += 1
+    with (Path(ctx.case_dir) / f"workbench-{phase}.json").open("x", encoding="utf8") as stream:
+        json.dump(dict(phase=phase, requests=server.seen, **result), stream)
+    return f"Verified workbench state {phase}"

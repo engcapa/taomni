@@ -58,7 +58,7 @@ class WindowsNetworkPolicy {
   static bool DisableBackgroundTraffic(std::string_view enabled, std::string& disabled) {
     auto result = disabled;
     for (const std::string_view name : {"PreconnectToSearch", "AimEnabled",
-                                        "NetworkTimeServiceQuerying"}) {
+                                        "NetworkTimeServiceQuerying", "AutofillServerCommunication"}) {
       if (enabled.find(name) != std::string_view::npos) return false;
       if (result.find(name) != std::string::npos) {
         if (("," + result + ",").find("," + std::string(name) + ",") == std::string::npos)

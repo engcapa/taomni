@@ -36,6 +36,7 @@ struct EngineLease {
   // For isolated loopback qualification only. Real routes must supply
   // their own DNS policy and cannot obtain a lease through this flag.
   bool loopback_only = false;
+  bool local_workbench = false;
   // Keep compact canonical directories. Longer paths require a sufficiently
   // short existing alias that names the same file on the same volume.
   bool compact_gpu_directory = false;

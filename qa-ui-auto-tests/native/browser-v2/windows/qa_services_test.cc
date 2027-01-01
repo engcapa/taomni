@@ -41,12 +41,13 @@ int main() {
   using tao_browser::WindowsNetworkPolicy;
   using tao_browser::WindowsNetworkSandbox;
   std::string disabled = "Other";
-  constexpr auto blocked = "PreconnectToSearch,AimEnabled,NetworkTimeServiceQuerying";
+  constexpr auto blocked = "PreconnectToSearch,AimEnabled,NetworkTimeServiceQuerying,AutofillServerCommunication";
   if (!WindowsNetworkPolicy::DisableBackgroundTraffic("", disabled) ||
       !WindowsNetworkPolicy::DisableBackgroundTraffic("", disabled) ||
       disabled != std::string("Other,") + blocked) return 23;
   for (const auto* flag : {"PreconnectToSearch", "PreconnectToSearch:mode/1", "AimEnabled",
-                           "AimEnabled<Trial", "NetworkTimeServiceQuerying"}) {
+                           "AimEnabled<Trial", "NetworkTimeServiceQuerying",
+                           "AutofillServerCommunication", "AutofillServerCommunication<Trial"}) {
     disabled = "Other";
     if (WindowsNetworkPolicy::DisableBackgroundTraffic(flag, disabled) || disabled != "Other")
       return 24;

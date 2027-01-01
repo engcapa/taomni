@@ -599,6 +599,8 @@ controls:
     - '[data-testid="module-action-enable-taoffice-ppt"]'
     - '[data-testid="module-action-enable-taoffice-visio"]'
     - '[data-testid="module-action-enable-taoffice-image"]'
+    - '[data-testid="module-action-enable-tao-browser"]'
+    - '[data-testid="module-action-enable-tao-browser"]:enabled'
   - id: module-status-mfa
     selector: '[data-testid="module-status-mfa"]'
     kind: display
@@ -23779,7 +23781,8 @@ TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with
 TC-BV2-WIN-002 (F-BROWSER-1, F-Modules-1) separately checks signed CEF 158 OSR in a standard Windows AppContainer after a Core restart. Require matching group access, the installation capability, a unique service SID and clean D3D11, offline frame and input receipts. This comparison cannot satisfy TC-BV2-WIN-001.
 
 TC-BV2-WIN-003 (F-BROWSER-1, F-Modules-1) checks separate signed Windows production engine sessions on controlled HTTP and HTTPS origins, direct and proxy routing, DNS failure, certificate rejection, refusal without direct fallback, frame buffers, child process isolation and cleanup. Require compact canonical GPU paths, a 407 challenge, authenticated proxy traffic, WebSocket round trips with proxy-side hostname handling and disabled RTC constructors. Check 20 live pages, memory at 1, 5 and 20 tabs, 200 alternating CEF input updates and complete retirement. It does not authorize public destinations.
-TC-BV2-WIN-004 (F-BROWSER-1, F-Modules-1) tests the candidate Windows host with inert processes. It checks pipe owners, local drive paths, scoped proxy tickets, authenticated HTTP and SOCKS5 upstreams with domain forwarding, two-tab disconnection, explicit recovery, final replies and Core isolation without a CEF installation, certificate prompt or external origin. Unconfirmed shutdown must block new page tickets and retain the profile marker.
+TC-BV2-WIN-005 (F-BROWSER-1, F-Modules-1) requires an isolated desktop pinned to a signed Windows module, the real Settings and workspace entry, two CEF tabs, navigation, exact Chinese OS input and application restart. The project images remain unsigned. A separate foreground opt-in is required.
+TC-BV2-WIN-004 (F-BROWSER-1, F-Modules-1) checks role uniqueness, real endpoint sampling and denied TCP and UDP destinations. It tests the candidate Windows host with inert processes. It checks pipe owners, local drive paths, scoped proxy tickets, authenticated HTTP and SOCKS5 upstreams with domain forwarding, two-tab disconnection, explicit recovery, final replies and Core isolation without a CEF installation, certificate prompt or external origin. Unconfirmed shutdown must block new page tickets and retain the profile marker.
 The same case checks offline Authenticode validation of an inbox system image, refusal of a mismatched file handle and rejection of an unsigned executable before the host creates a work tree or starts a child.
 
 TC-BV2-008 searches both languages for web links, local HTML, the application proxy and module downloads. It checks confirmation and scoped reset, saves a controlled local page, cancels an external handoff and retains a second unsaved edit across application proxy changes. Native checks the loopback server log. Browser checks request attempts and the matching server log before and after each quiet interval. Positive controls cover both observations. An unrelated Settings search must leave the module catalog idle.

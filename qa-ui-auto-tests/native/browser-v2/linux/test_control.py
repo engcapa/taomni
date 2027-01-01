@@ -168,6 +168,20 @@ class Sandbox(unittest.TestCase):
             child["threads"]["filters"] = [[2, 2, 1]]
             self.assertIn(role + ":seccomp", observer.blockers(self.rows + [child], self.baseline, "host"))
 
+    def test_filter_count_does_not_attest_zygote_filter_origin(self):
+        # The fixed CEF 158 ZygoteMain never starts a seccomp policy of
+        # its own. A supplemental layer, even an unexplained third one,
+        # cannot confer that property on the same binary.
+        for retired in (False, True):
+            for count in (3, 4, 7):
+                child = sample("zygote", 90, 42)
+                child["filters"] = count
+                child["threads"]["filters"] = [[2, count, 1]]
+                child["chromiumFilter"] = True
+                reasons = observer.blockers(self.rows + [child], self.baseline, "host", retired=retired)
+                self.assertIn("zygote:seccomp", reasons)
+                self.assertEqual("zygote:unexpected-filter-stack" in reasons, count != 2 + int(retired))
+
     def test_duplicate_process_options_and_arbitrary_labels_do_not_become_roles(self):
         args = ["--type=utility", "--utility-sub-type=network.mojom.NetworkService",
                 "--service-sandbox-type=network"]

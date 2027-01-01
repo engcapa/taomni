@@ -189,7 +189,18 @@ impl Job {
     pub fn launch(&mut self, verified: &File, work: &Path) -> io::Result<Channels> {
         let image = pin(verified)?;
         trust::verify(&image.path, &image.held)?;
-        self.start(image, work)
+        self.start(image, work, false)
+    }
+
+    // Only a complete runtime tied to the installed host may take this path.
+    // A caller-supplied File still needs independent Authenticode trust.
+    pub(in crate::pages::windows) fn launch_installed(
+        &mut self,
+        runtime: &crate::pages::windows::installed::Runtime,
+    ) -> io::Result<Channels> {
+        let verified = runtime.recheck()?;
+        let image = pin(verified)?;
+        self.start(image, runtime.work(), false)
     }
 
     // Unit tests can start only their own executable. The production launch
@@ -200,10 +211,10 @@ impl Job {
         work: &Path,
     ) -> io::Result<Channels> {
         let peer = File::open(std::env::current_exe()?)?;
-        self.start(pin(&peer)?, work)
+        self.start(pin(&peer)?, work, true)
     }
 
-    fn start(&mut self, image: Pinned, work: &Path) -> io::Result<Channels> {
+    fn start(&mut self, image: Pinned, work: &Path, _test_peer: bool) -> io::Result<Channels> {
         if self.browser.is_some() {
             return Err(failed());
         }
@@ -223,7 +234,9 @@ impl Job {
         line.push(&path);
         line.push("\"");
         #[cfg(test)]
-        line.push(" --exact pages::windows::integration::child --test-threads=1");
+        if _test_peer {
+            line.push(" --exact pages::windows::integration::child --test-threads=1");
+        }
         let mut command = wide(&line)?;
         let cwd = wide(local_name(work)?.as_os_str())?;
         let startup = STARTUPINFOW {

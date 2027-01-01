@@ -213,7 +213,10 @@ class Client final : public Page,
   }
   void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode code,
                    const CefString&, const CefString&) override {
-    if (frame->IsMain() && code != ERR_ABORTED && Current()) services_->failure("navigation");
+    if (frame->IsMain() && code != ERR_ABORTED && Current()) {
+      if (services_->load_error) services_->load_error(static_cast<int>(code));
+      services_->failure("navigation");
+    }
   }
   bool GetAuthCredentials(CefRefPtr<CefBrowser>, const CefString&, bool proxy, const CefString& host,
       int port, const CefString& realm, const CefString& scheme, CefRefPtr<CefAuthCallback> cb) override {

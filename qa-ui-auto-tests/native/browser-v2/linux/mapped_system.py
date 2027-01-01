@@ -1,6 +1,6 @@
 """File-backed Linux executable mappings within one isolated QA role sample.
 
-The observer examines the trusted read-only Debian tree and the kernel's
+The observer examines the trusted read-only system tree and the kernel's
 mapping metadata. No application memory, argument or arbitrary path is copied.
 """
 
@@ -24,8 +24,8 @@ MAX_SIZE = 512 * 1024 * 1024
 # Same two receiver objects as the reviewed candidate. The isolated observer
 # runs without access to the SDK, candidate inventory or a compiler.
 GRAPHICS = {
-    "libEGL.so.1.1.0": (88_544, "f4b60a4618fbf760f395f64dfd53320446ba1011151a80e411742b3232b194e6"),
-    "libGL.so.1.7.0": (542_880, "b01915dfedf03be4710d3184bc62a3364880fc950043742fd5e07659b409ef1e"),
+    "libEGL.so.1.1.0": (72_312, "875ecbb2a07d60e32216c9f102965abc1e9cc1da7789558e2e9b8b9c107e231d"),
+    "libGL.so.1.7.0": (547_136, "67f471213576d225d38347a0b6d2a08a231980685301ff6461bd74d3994e5027"),
 }
 
 

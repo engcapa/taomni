@@ -191,6 +191,36 @@ class DesktopOwnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             start_time(data)
 
+    def test_only_the_verified_linux_cargo_profile_can_select_new_archives(self):
+        supported = build_owner.compiler_supported
+        rustc = build_owner.RUSTC_198
+        proof = {"cargo": build_owner.CARGO_198, "rustcFingerprint": build_owner.FINGERPRINT_198}
+        self.assertTrue(supported(rustc, proof))
+        self.assertTrue(supported("rustc 1.94.0", None))
+        self.assertFalse(supported("rustc 1.94.0", proof))
+        self.assertFalse(supported(rustc, proof, sdk=True))
+        self.assertFalse(supported(rustc + "-nightly", proof))
+        for bad in (None, {}, proof | {"cargo": "cargo 1.98.1"}, proof | {"rustcFingerprint": 1},
+                    proof | {"rustcFingerprint": float(build_owner.FINGERPRINT_198)}, proof | {"extra": 1}):
+            self.assertFalse(supported(rustc, bad))
+
+    def test_release_compiler_must_match_selected_archive(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            selector = "a" * 16
+            deps = {"taomni_lib": root / "deps" / ("libtaomni_lib-" + selector + ".rlib")}
+            marker = root / ".fingerprint" / ("taomni-" + selector) / "lib-taomni_lib.json"
+            marker.parent.mkdir(parents=True)
+            product = {"rustc": build_owner.FINGERPRINT_198}
+            args = (build_owner.RUSTC_198, product, deps)
+            with patch("build_owner.subprocess.check_output", return_value=build_owner.CARGO_198):
+                marker.write_text('{"rustc": 1}')
+                with self.assertRaisesRegex(ValueError, "mixed release compiler"):
+                    build_owner.compiler_evidence(*args, sdk=False)
+                marker.write_text('{"rustc": ' + str(product["rustc"]) + '}')
+                proof = build_owner.compiler_evidence(*args, sdk=False)
+                self.assertTrue(build_owner.compiler_supported(args[0], proof))
+
     def test_fixed_input_paths(self):
         item = dict(bytes=123, sha256="a" * 64)
         self.assertIn('"locales/en-US.pak"', build_owner.launch_table({"locales/en-US.pak": item}))

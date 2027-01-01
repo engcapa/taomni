@@ -13,10 +13,11 @@ from control_review import review
 from control_scenarios import accepted, actions
 import offline_profile as profile
 from test_control_admission import pending
-from test_control_review import complete
+from test_control_review import complete, model_zygote
 from test_control_scenarios import result
 
 
+@model_zygote
 class PrivateDesktop(unittest.TestCase):
     def test_no_extra_aliases_or_synthetic_network_names(self):
         files = profile.configuration("test-node.local")

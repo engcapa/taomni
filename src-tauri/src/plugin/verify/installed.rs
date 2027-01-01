@@ -9,7 +9,6 @@ use crate::plugin::ModuleManifest;
 use super::archive::{TreeDigests, validate_path};
 use super::catalog::reject_symlink;
 use super::package::inspect_installed_with;
-use super::signature::SignatureVerifier;
 use super::{TrustError, sha256_hex};
 
 const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
@@ -27,7 +26,11 @@ pub struct InstalledTrust {
 
 impl InstalledTrust {
     pub fn verify(directory: &Path, platform: &str) -> Result<Self, TrustError> {
-        let package = inspect_installed_with(directory, platform, &SignatureVerifier::embedded()?)?;
+        let package = inspect_installed_with(
+            directory,
+            platform,
+            &super::workbench::installed_key(directory)?,
+        )?;
         Ok(Self {
             directory: directory.to_owned(),
             manifest: package.manifest,

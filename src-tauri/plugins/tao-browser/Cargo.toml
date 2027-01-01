@@ -7,6 +7,7 @@ publish = false
 
 [features]
 windows-cef-candidate = []
+windows-cef-local-qualification = ["windows-cef-candidate"]
 
 [dependencies]
 taomni-plugin-api = { path = "../../crates/taomni-plugin-api" }
@@ -25,10 +26,15 @@ tungstenite = "0.29"
 base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
+sha1 = "0.10"
 zeroize = "1"
 windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_Security",
     "Win32_Security_Cryptography", "Win32_Security_WinTrust",
+    "Win32_Security_Authorization", "Win32_Security_Isolation",
+    "Win32_System_ProcessStatus", "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Wdk_System_Threading", "Win32_UI_Shell",
     "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Pipes",
     "Win32_System_SystemInformation",
 ] }

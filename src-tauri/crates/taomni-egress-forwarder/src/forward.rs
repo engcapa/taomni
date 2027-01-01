@@ -227,6 +227,7 @@ pub(super) async fn handle_client(
     mut client: TcpStream,
     upstream: Arc<UpstreamProxy>,
     token: Arc<ProxyToken>,
+    restriction: Option<Arc<super::origin::HttpOrigin>>,
     shutdown: watch::Receiver<bool>,
 ) -> std::io::Result<()> {
     let Some((head, client_leftover)) = read_head(&mut client, MAX_HEAD_BYTES).await? else {
@@ -237,6 +238,12 @@ pub(super) async fn handle_client(
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
+    if let Some(scope) = restriction
+        && !scope.admits(&parsed.method, &parsed.target)
+    {
+        respond(&mut client, "403 Forbidden", &[]).await;
+        return Ok(());
+    }
     // Every request must carry this forwarder's random token; otherwise answer
     // the standard 407 challenge so WebKit can supply it via `authenticate`.
     let authorized = parsed

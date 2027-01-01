@@ -19,12 +19,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from build_candidate import Candidate, validate
 from distribution import canonical, digest, index_hash, regular, require, verify_tree
 from installer_binary import Installer
+from mapped_system import GRAPHICS as OBSERVED_GRAPHICS
 from runtime_image import EXECUTABLES, HOST, check_root, inspect_runtime
 
 
 ROOT = Path(__file__).resolve().parents[4]
-REVIEWED = "f4c9ef9e644800090ba63de84ed2ad17933ec8eefabe219fa98883c46727394c"
-PREVIOUS = "02668788558230ee4fc6e26e36d4857917b87236b78db3e3261cdc0e3815ad8b"
+REVIEWED = "3b22cefb84258db9fa2432440874a0b74ea1288c0638d2ee138f8588ef1e7334"
+PREVIOUS = "9fa8e5e97375553df83adfd17d22faf9aeaa9831bc941cfc682ef828c74138ac"
 PROFILE = "com.taomni.app.qa"
 MODULE = "taomni-plugin-tao-browser"
 PLATFORM = "linux-x86_64"
@@ -80,6 +81,16 @@ class Signer:
                 f"trusted comment: {comment.decode()}\n{encode(outer)}\n").encode("ascii")
 
 
+def check_observer_graphics(graphics: dict):
+    # Bind the observer to a complete ABI pair, never a mix of two
+    # distributions, a SONAME-only check or an ambient library search.
+    require(set(graphics) == {"libEGL.so.1", "libGL.so.1"}
+            and all(row["target"].startswith(name + ".") for name, row in graphics.items())
+            and {row["target"]: (row["bytes"], row["sha256"])
+                 for row in graphics.values()} == OBSERVED_GRAPHICS,
+            "graphics observer differs from signed candidate")
+
+
 def reviewed_candidate(cache: Path) -> Candidate:
     root = cache.absolute() / ("candidate-" + REVIEWED[:20])
     inventory = root / "qa-inventory.json"
@@ -88,6 +99,7 @@ def reviewed_candidate(cache: Path) -> Candidate:
     result = Candidate(root, json.loads(inventory.read_bytes()))
     require(index_hash(result.record) == REVIEWED, "non-canonical inventory")
     validate(result)
+    check_observer_graphics(result.record["graphics"])
     return result
 
 

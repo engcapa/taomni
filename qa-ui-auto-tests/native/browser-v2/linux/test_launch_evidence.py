@@ -7,9 +7,10 @@ from control_clock import Clock
 from control_review import review
 from launch_evidence import parse
 from test_control_admission import pending
-from test_control_review import complete
+from test_control_review import complete, model_zygote
 
 
+@model_zygote
 class CountedHeartbeats(unittest.TestCase):
     def test_exact_wire_format_and_saturation(self):
         values = parse("pong/0102030405060708ffg")

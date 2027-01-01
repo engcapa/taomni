@@ -6,7 +6,7 @@ import unittest
 from control import admit
 from control_review import review
 from test_control_admission import pending
-from test_control_review import complete
+from test_control_review import complete, model_zygote
 
 
 def group(filters_per_task=2, **changes):
@@ -14,6 +14,7 @@ def group(filters_per_task=2, **changes):
                 differentNamespaces=0, privileged=0, filters=[[2, filters_per_task, 4]]) | changes
 
 
+@model_zygote
 class ThreadPolicy(unittest.TestCase):
     def decision(self, host, role, evidence, valid):
         for make in (pending, complete):

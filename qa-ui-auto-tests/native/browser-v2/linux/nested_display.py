@@ -40,6 +40,13 @@ def server_command(work: Path, mode: str, *, iris_weston: Path | None = None) ->
     # Same optional, extracted Debian packages as the WebKit display controls.
     # The CEF process uses the original system library tree in a separate namespace.
     override = os.environ.get("BV2_QA_USR")
+    # A host without overlay support can mount the standalone Weston 13
+    # runtime into the server alone. A configured nested display never
+    # enables the separate Iris-only X11 path.
+    extracted = os.environ.get("BV2_QA_WESTON_USR")
+    if iris_weston is None and extracted is not None:
+        require(not override, "ambiguous display runtime")
+        iris_weston = Path(extracted)
     if iris_weston is not None:
         require(iris_weston.is_absolute() and iris_weston.resolve() == iris_weston
                 and (iris_weston / "bin/weston").is_file(), "missing isolated Weston")

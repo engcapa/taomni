@@ -10,6 +10,7 @@ from .steps import StepError
 
 
 IMAGE_NAMES = frozenset({
+    "taomni_browser.exe", "taomni_browser.dll",
     "libcef.dll", "chrome_elf.dll", "taomni_cef_qa.dll", "taomni_cef_qa.exe",
     "taomni_cef_host_qa.exe", "taomni-plugin-tao-browser.exe", "cefclient.exe",
     "cefsimple.exe", "cef_sandbox.dll", "cef_subprocess.exe",

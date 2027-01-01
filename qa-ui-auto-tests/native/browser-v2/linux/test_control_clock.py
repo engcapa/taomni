@@ -10,12 +10,13 @@ from unittest.mock import Mock, patch
 from control import admit, startup, stop
 from control_clock import Clock, CONTROL_MS, HEARTBEAT_MS
 from control_history import History
-from test_control_review import complete
+from test_control_review import complete, model_zygote
 from mapped_system import Inventory
 from sandbox_observer import CLIENT, RUNTIME, describe_arguments, mapped_images
 from x11_surface import FRAME, GREEN, WIDTH, WHITE, marker, png
 
 
+@model_zygote
 class Deadlines(unittest.TestCase):
     def setUp(self):
         self.ns = 0

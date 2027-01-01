@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from build_candidate import CXX
+from build_candidate import CXX_ID as CXX
 from distribution import (
     API, API_HASH, CHROMIUM, COMMIT, INDEX_SHA256, LIBRARIES, PIN, VERSION,
     canonical, index_hash, layout, pinned_sdk, require,
