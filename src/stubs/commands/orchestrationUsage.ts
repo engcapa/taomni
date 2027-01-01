@@ -46,11 +46,13 @@ const mismatchSeen = new WeakSet<object>();
 const invalidRateSeen = new WeakSet<object>();
 const extraStatementSeen = new WeakSet<object>();
 const changedWindow = new WeakSet<object>();
+const reachedNinthPage = new WeakSet<object>();
 const pausedHistory = new WeakMap<object, (() => void) | null>();
 
 function windowFixture(args: Record<string, unknown>, generation: string, owner: object) {
   const extended = new URLSearchParams(location.search).get("billingWindow") === "extended";
-  const length = extended ? 49 : 13;
+  const long = extended && new URLSearchParams(location.search).get("billingRecheck") === "long";
+  const length = long ? 97 : extended ? 49 : 13;
   const end = { watermark: String(length), offset: length - 1 };
   const cursor = args.cursor as typeof end | null;
   if (cursor !== null && (cursor?.watermark !== end.watermark || !Number.isInteger(cursor.offset)
@@ -64,7 +66,7 @@ function windowFixture(args: Record<string, unknown>, generation: string, owner:
       budgetNano: amount, held: i === end.offset, ceiling: null, settlement: null,
     };
   });
-  if (extended && args.review === "settlementExtendedV1" && cursor?.offset === end.offset) {
+  if (!long && extended && args.review === "settlementExtendedV1" && cursor?.offset === end.offset) {
     return { generation, review: args.review, end, items };
   }
   if (!extended && args.review === "settlementWindowV1" && cursor) {
@@ -79,6 +81,11 @@ function windowFixture(args: Record<string, unknown>, generation: string, owner:
   }
   if (args.review !== "settlementV1") throw new Error("Unexpected statement window review");
   const start = cursor?.offset ?? 0;
+  if (long) {
+    if (start === 0) reachedNinthPage.delete(owner);
+    if (start === 96) reachedNinthPage.add(owner);
+    if (start === 84 && reachedNinthPage.has(owner)) items[start].accountAlias = "fedcba0987654321";
+  }
   return { generation, review: args.review, items: items.slice(start, start + 12),
     next: start === end.offset ? null : { ...end, offset: start + 12 }, unavailable: 0 };
 }

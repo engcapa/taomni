@@ -1,6 +1,7 @@
 id: TC-AGENT-BILLING-01
 title: Verify all current statements on the same final cursor
-description: The first combined result carries a changed watermark. Start again and reconcile holds separately.
+description: The first combined result carries a changed watermark. Start again and reconcile holds separately. Recheck the
+  preceding page after passing the eight-page grant and recover from a replaced account.
 modes:
 - browser
 covers:
@@ -11,7 +12,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 210
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&settlement=valid&billingWindow=changed&pauseHistory=1
 - vault_first_run: qa-agent-billing-01
@@ -110,10 +111,14 @@ steps:
 - assert_not_visible: '[data-testid="usage-billing-subtotals"]'
 - assert_no_runtime_errors: null
 - open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&settlement=valid&billingWindow=extended
-- click: '[data-testid="home-open-agents"]'
-- wait_for: '[data-testid="agents-platform-view"]'
-- click: '[data-testid="fleet-tab-usage"]'
-- wait_for: '[data-testid="fleet-usage-view"]'
+- &id001
+  click: '[data-testid="home-open-agents"]'
+- &id002
+  wait_for: '[data-testid="agents-platform-view"]'
+- &id003
+  click: '[data-testid="fleet-tab-usage"]'
+- &id004
+  wait_for: '[data-testid="fleet-usage-view"]'
 - click: '[data-testid="usage-billing-history"]'
 - assert_text:
     selector: '[data-testid="usage-billing-history-status"]'
@@ -153,6 +158,75 @@ steps:
     selector: '[data-testid="usage-billing-hide"]'
     key: Escape
 - assert_not_visible: '[data-testid="usage-billing-subtotals"]'
+- assert_focus_on: '[data-testid="usage-billing-history"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&settlement=valid&billingWindow=extended&billingRecheck=long
+- *id001
+- *id002
+- *id003
+- *id004
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 1
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 2
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 3
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 4
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 5
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 6
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 7
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 8
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-next"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 9
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: '96'
+- click: '[data-testid="usage-billing-previous"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: History unavailable
+- assert_not_visible: '[data-testid="usage-billing-subtotals"]'
+- assert_not_visible: '[data-testid="usage-billing-previous"]'
+- assert_not_visible: '[data-testid="usage-billing-next"]'
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_not_visible: '[data-testid="usage-billing-window"]'
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 1
+- click: '[data-testid="usage-billing-hide"]'
 - assert_focus_on: '[data-testid="usage-billing-history"]'
 - assert_no_runtime_errors: null
 verification:
@@ -361,7 +435,7 @@ verification:
   - id: R5
     requirement: Review exactly 49 latest statements from the fifth page under the extended grant. Exclude the held charge
       from posted dollars and retire all detail on dismissal.
-    ui_standard:
+    ui_standard: &id005
     - UI-A11Y-02
     - UI-BTN-01
     - UI-BTN-04
@@ -435,6 +509,118 @@ verification:
     - 92
     - 93
     - 94
+  - id: R6
+    requirement: Check recent statement identities on longer histories without truncating them or presenting an unauthorized
+      total.
+    ui_standard: *id005
+    actions:
+    - 95
+    - 96
+    - 98
+    - 100
+    - 103
+    - 106
+    - 109
+    - 112
+    - 115
+    - 118
+    - 121
+    - 124
+    - 128
+    - 135
+    - 137
+    results:
+    - 97
+    - 99
+    - 101
+    - 102
+    - 104
+    - 105
+    - 107
+    - 108
+    - 110
+    - 111
+    - 113
+    - 114
+    - 116
+    - 117
+    - 119
+    - 120
+    - 122
+    - 123
+    - 125
+    - 126
+    - 127
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+    - 136
+    - 138
+    - 139
+    checkpoints:
+    - step: 97
+      expectation: The Agent view is ready.
+    - step: 99
+      expectation: The usage tab is visible.
+    - step: 101
+      expectation: The original long history is on page 1.
+    - step: 102
+      expectation: Page 1 cannot authorize a truncated total.
+    - step: 104
+      expectation: The original long history is on page 2.
+    - step: 105
+      expectation: Page 2 cannot authorize a truncated total.
+    - step: 107
+      expectation: The original long history is on page 3.
+    - step: 108
+      expectation: Page 3 cannot authorize a truncated total.
+    - step: 110
+      expectation: The original long history is on page 4.
+    - step: 111
+      expectation: Page 4 cannot authorize a truncated total.
+    - step: 113
+      expectation: The original long history is on page 5.
+    - step: 114
+      expectation: Page 5 cannot authorize a truncated total.
+    - step: 116
+      expectation: The original long history is on page 6.
+    - step: 117
+      expectation: Page 6 cannot authorize a truncated total.
+    - step: 119
+      expectation: The original long history is on page 7.
+    - step: 120
+      expectation: Page 7 cannot authorize a truncated total.
+    - step: 122
+      expectation: The original long history is on page 8.
+    - step: 123
+      expectation: Page 8 cannot authorize a truncated total.
+    - step: 125
+      expectation: The original long history is on page 9.
+    - step: 126
+      expectation: Page 9 cannot authorize a truncated total.
+    - step: 127
+      expectation: The limit is reported separately from page navigation.
+    - step: 129
+      expectation: A substituted account at the same position invalidates the old review.
+    - step: 130
+      expectation: The rejected history clears the old subtotals control or content.
+    - step: 131
+      expectation: The rejected history clears the old previous control or content.
+    - step: 132
+      expectation: The rejected history clears the old next control or content.
+    - step: 133
+      expectation: The rejected history clears the old page control or content.
+    - step: 134
+      expectation: The rejected history clears the old window control or content.
+    - step: 136
+      expectation: Starting a fresh pass recovers the page reader.
+    - step: 138
+      expectation: Closing the fresh pass restores focus to the history action.
+    - step: 139
+      expectation: No runtime exception is reported.
   visual:
   - check: Check large charges, long account labels, both languages and focus order
     method: manual
@@ -457,6 +643,11 @@ verification:
       the writer. Confirm an original valid hold is reported from the final snapshot and that any changed revision or lost
       authority withdraws the entire result. Check redacted evidence for both platforms and issuer services in scope. Do not
       retain invoices, account references or keys in artifacts.
+  - check: Revisit a long statement history near and beyond the complete review grant.
+    method: external
+    reason: Use authorized, separately signed revisions with 97 or more current statements. Compare the original page count
+      and receipt order against the issuer, let a hold settle and re-read. Correct an earlier statement during navigation
+      and verify that the old watermark is refused. Verify that no whole review occurs above the grant.
 ui_standard:
 - UI-A11Y-02
 - UI-BTN-01

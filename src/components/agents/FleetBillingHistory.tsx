@@ -105,23 +105,49 @@ function containsInOrder(all: readonly string[], visible: readonly string[]) {
   return matched === visible.length;
 }
 
-async function rememberPage(known: PageChecks | undefined, offset: number, page: Page, limit: number): Promise<PageChecks | undefined> {
+// The grant limits a combined read, never the integrity of navigation.
+// Retain the observed end of this traversal even when its early pages
+// have fallen out of the bounded cache. Never keep prior receipt bodies.
+type Traversal = {
+  minimum: number;
+  total?: number;
+  recent: PageChecks;
+  reviewable: boolean;
+};
+
+async function rememberPage(prior: Traversal | undefined, offset: number, page: Page, limit: number) {
   const slots = page.items.length + page.unavailable;
-  if (!known || !slots || offset + slots > limit || (!offset && !page.next)) return;
+  const end = offset + slots;
+  const minimum = Math.max(prior?.minimum ?? 0, end + Number(!!page.next));
+  const total = page.next ? prior?.total : end;
+  if ((total !== undefined && minimum > total)
+    || (prior?.total !== undefined && prior.total !== total)) throw new Error("Changed statement range");
+
+  const recent = new Map(prior?.recent);
+  const previous = recent.get(offset);
   const rows = await fingerprints(page.items).catch(() => undefined);
-  if (!rows) return;
-  const previous = known.get(offset);
-  if (previous) {
-    if (previous.slots !== slots) throw new Error("Changed statement page size");
-    if (containsInOrder(previous.rows, rows)) return known;
-    if (!containsInOrder(rows, previous.rows)) {
-      // Two incomplete pages may omit different statements. Keep individual
-      // pages readable, but require a fresh pass before offering a sum.
-      if (previous.rows.length < slots && rows.length < slots) return;
-      throw new Error("Changed statement page");
+  let reviewable = !!rows && minimum <= limit && (prior?.reviewable ?? true);
+  if (previous && (!rows || previous.slots !== slots)) throw new Error("Changed statement page");
+  if (rows) {
+    let remembered: { slots: number; rows: readonly string[] } = { slots, rows };
+    if (previous) {
+      if (containsInOrder(previous.rows, rows)) remembered = previous;
+      else if (!containsInOrder(rows, previous.rows)) {
+        // Two incomplete views may omit different statements. Individual
+        // pages remain readable, but a sum requires a fresh pass.
+        if (previous.rows.length === slots || rows.length === slots) throw new Error("Changed statement page");
+        reviewable = false;
+      }
+    }
+    recent.delete(offset);
+    recent.set(offset, remembered);
+    if (recent.size > EXTENDED_ROWS / PAGE_SIZE) {
+      const oldest = recent.keys().next();
+      if (!oldest.done) recent.delete(oldest.value);
+      reviewable = false;
     }
   }
-  return new Map(known).set(offset, { slots, rows });
+  return { minimum, total, recent, reviewable };
 }
 
 function emptyAmounts() {
@@ -279,9 +305,10 @@ async function verifyWindow(value: WindowResult, generation: string, cursor: Cur
 export function FleetBillingHistory({ generation, settlement, complete, extended, owned }: HistoryProps) {
   const limit = extended && complete ? EXTENDED_ROWS : MAX_REVIEW_ROWS;
   const t = useT();
-  const [loaded, setLoaded] = useState<{ page: Page; cursor: Cursor | null; checks?: PageChecks }>();
+  const [loaded, setLoaded] = useState<{ page: Page; cursor: Cursor | null; trail: Traversal }>();
   const [totals, setTotals] = useState<Totals>();
   const page = loaded?.page;
+  const checks = loaded?.trail.reviewable ? loaded.trail.recent : undefined;
   const position = loaded?.cursor;
   const count = complete && settlement && position && page && !page.next
     ? position.offset + page.items.length + page.unavailable : 0;
@@ -346,14 +373,14 @@ export function FleetBillingHistory({ generation, settlement, complete, extended
     const { cursor } = request;
     try {
       if (request.kind === "all") {
-        if (!complete || !settlement || request.count > limit) throw new Error("Invalid statement range");
+        if (!complete || !settlement || request.count > limit || !checks) throw new Error("Invalid statement range");
         const result = await invoke<WindowResult>("orchestration_billing_history", {
           generation, cursor: request.cursor, review: reviewVersion(request.count),
         });
         if (!current()) return;
         // Keep only per-account summaries. Neither the full set of rows nor
         // any figures from previously visited pages survive this read.
-        const totals = await verifyWindow(result, generation, request.cursor, request.count, limit, loaded?.checks);
+        const totals = await verifyWindow(result, generation, request.cursor, request.count, limit, checks);
         if (!current()) return;
         setTotals(totals);
       } else {
@@ -367,10 +394,10 @@ export function FleetBillingHistory({ generation, settlement, complete, extended
           setState("failed");
           return;
         }
-        const known: PageChecks | undefined = request.kind === "first" ? new Map() : loaded?.checks;
-        const checks = complete && settlement ? await rememberPage(known, cursor?.offset ?? 0, result, limit) : undefined;
+        const prior = request.kind === "first" ? undefined : loaded?.trail;
+        const trail = await rememberPage(prior, cursor?.offset ?? 0, result, limit);
         if (!current()) return;
-        setLoaded({ page: result, cursor, checks });
+        setLoaded({ page: result, cursor, trail });
       }
       setOpened(true);
       setState("loaded");
@@ -402,7 +429,7 @@ export function FleetBillingHistory({ generation, settlement, complete, extended
         onClick={() => page?.next && void load({ kind: "next", cursor: page.next })}>
         {t("orchestration.billNext")}
       </Button>}
-      {((count > 0 && count <= limit && loaded?.checks) || (busy && paging === "all")) &&
+      {((count > 0 && count <= limit && checks) || (busy && paging === "all")) &&
         <Button busy={busy} data-testid="usage-billing-window"
           onClick={() => position && void load({ kind: "all", cursor: position, count })}>
           {busy ? t("orchestration.billLoading") : t("orchestration.billVerifyAll", { count })}
@@ -415,7 +442,7 @@ export function FleetBillingHistory({ generation, settlement, complete, extended
           page: 1 + (position?.offset ?? 0) / PAGE_SIZE,
         })} · </>}
         {count > limit ? t("orchestration.billWindowLimit", { count: limit })
-          : count > 0 && !loaded?.checks ? t("orchestration.billWindowRefresh")
+          : count > 0 && !checks ? t("orchestration.billWindowRefresh")
           : t(state === "failed" ? "orchestration.billError" : state === "busy" ? "orchestration.billLoading"
           : page && !page.items.length && !page.unavailable ? "orchestration.billEmpty" : "orchestration.billHistoryHint")}
       </span>
