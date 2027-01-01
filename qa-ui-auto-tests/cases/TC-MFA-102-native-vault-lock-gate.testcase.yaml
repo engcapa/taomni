@@ -1,8 +1,7 @@
 id: TC-MFA-102
 title: Locking the native vault hides MFA codes until the master password is entered
-description: V-20 (AC-02, AC-14). Isolated native profile. After an HOTP account is added, the vault is locked from Settings → Security. Returning to the
-  MFA tab shows the unlock dialog with the MFA reason and no account rows; a wrong master password is refused; the right one restores the code read through
-  the vault-held data key.
+description: V-20 (AC-02, AC-14). After adding an HOTP account in Tools, lock the vault from Settings → Security. Returning to Tools restores the
+  MFA tab with the unlock dialog, the MFA reason and no account rows. Only the correct master password restores the code through the vault-held data key.
 covers:
 - F-MFA-1
 tags:
@@ -64,8 +63,8 @@ steps:
     equal: 0
 - assert_no_runtime_errors: null
 - click: '[data-testid="nav-mode-home"]'
-- click: '[data-testid="side-tab-sessions"]'
-- click: '[data-testid="tab-item"][data-tab-type="mfa"]'
+- click: '[data-testid="side-tab-tools"]'
+- assert_visible: '[data-testid="mfa-tab"]'
 - wait_for: '[data-testid="vault-unlock-dialog"]'
 - assert_text:
     selector: '[data-testid="vault-unlock-reason"]'
@@ -122,7 +121,6 @@ verification:
     - 24
     - 28
     - 29
-    - 30
     checkpoints:
     - step: 21
       expectation: '{"wait_for": "[data-testid=\"settings-panel\"]"}'
@@ -134,6 +132,8 @@ verification:
       expectation: No account code, floating code, QR image or exported secret remains after native Vault lock.
     - step: 27
       expectation: Locking both mounted consumers produces no unhandled runtime error.
+    - step: 30
+      expectation: Returning to Tools restores the retained MFA tab.
     - step: 31
       expectation: '{"wait_for": "[data-testid=\"vault-unlock-dialog\"]"}'
     - step: 32
@@ -143,6 +143,7 @@ verification:
     results:
     - 26
     - 27
+    - 30
     - 31
     - 32
     - 33

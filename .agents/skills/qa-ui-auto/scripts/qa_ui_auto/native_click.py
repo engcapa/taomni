@@ -1,5 +1,6 @@
 """Native WebDriver clicks, including positions inside an embedded editor canvas."""
 import json
+import platform
 
 from native_pointer import click_viewport_point
 from .steps import StepError
@@ -10,6 +11,14 @@ def native_click(ctx, args):
     selector, options = _resolve_click(args)
     if "force" in options:
         raise StepError("Forced clicks are browser-only")
+    if isinstance(args, dict) and "activate_windows" in args:
+        if not isinstance(args["activate_windows"], bool):
+            raise StepError("click: activate_windows must be a boolean")
+        if args["activate_windows"] and platform.system() == "Windows":
+            # WebDriver can click an inactive WebView. Activate the owned shell
+            # before opening a focus-bound prompt, never after entering a secret.
+            from .browser_windows_input import activate_qa_window
+            activate_qa_window(ctx.session)
     if not options:
         from . import settings_x11_click
         if settings_x11_click.handles(ctx.session, selector):
