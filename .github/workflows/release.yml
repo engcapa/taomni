@@ -15,7 +15,7 @@ on:
         required: true
         default: all
         type: choice
-        options: [all, macos, windows]
+        options: [all, macos, windows, arm64]
       macos_arch:
         description: "Artifact-only macOS architecture selection. Tagged releases require both."
         required: true
@@ -188,22 +188,22 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
 
       - name: Free disk space (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
           df -h
 
       - name: Install Linux bundle dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         timeout-minutes: 20
         run: bash scripts/install-linux-release-deps.sh
 
       - name: Build the pinned XZ-capable AppImage runtime before providing signing credentials
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: bash scripts/appimage-runtime/build.sh
 
       - name: Configure the Linux core size profile
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: |
           echo 'CARGO_PROFILE_RELEASE_LTO=thin' >> "$GITHUB_ENV"
           echo 'CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1' >> "$GITHUB_ENV"
@@ -215,14 +215,14 @@ jobs:
       # Build PipeWire 1.0.x from source (against jammy's glibc 2.35) and install
       # to /usr/local so the release binary stays runnable on 22.04+.
       - name: Install PipeWire 1.x for libspa (Ubuntu 22.04)
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: bash scripts/install-release-pipewire.sh
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Verify Linux SocksCap transparent-capture backend
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: |
           cargo test --manifest-path src-tauri/Cargo.toml --lib sockscap::capture::linux
           bash scripts/stage-sockscap-linux.sh --check
@@ -237,10 +237,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: node scripts/configure-release-signing.mjs
 
-      # Build only. Release assets are published by the finalizer after every
-      # platform and signature gate passes.
+      - name: Verify runner and native compiler before packaging
+        shell: bash
+        run: node scripts/check-release-host.mjs "${{ matrix.platform }}"
       - name: Remove previous voice build outputs from the core package input
-        if: matrix.platform == 'windows-2022'
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $runtime = @("sherpa-onnx-c-api.dll", "sherpa-onnx-cxx-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")
@@ -258,19 +259,19 @@ jobs:
           args: --config '${{ env.TAURI_RELEASE_CONFIG }}'
 
       - name: Compact and re-sign the Linux AppImage
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: |
           TAOMNI_APPIMAGE_BASE_FIXTURE="$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)" \
-          TAOMNI_APPIMAGE_RUNTIME_FIXTURE="$PWD/linux-appimage-runtime/runtime-x86_64" \
+          TAOMNI_APPIMAGE_RUNTIME_FIXTURE="$PWD/linux-appimage-runtime/runtime-$(uname -m)" \
             python3 -m unittest discover -s scripts -p test_linux_appimage.py
           bash scripts/compact-linux-release.sh
 
       - name: Verify Linux core installer contents
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         run: bash scripts/verify-linux-release-bundle.sh
 
       - name: Verify Windows installer runtimes
-        if: matrix.platform == 'windows-2022'
+        if: runner.os == 'Windows'
         shell: pwsh
         env:
           TAOMNI_REQUIRE_NSIS_TESTS: '1'
@@ -280,7 +281,7 @@ jobs:
           node --test scripts/windows-runtime-bundle.test.mjs
           pwsh -File scripts/verify-windows-release-bundle.ps1
       - name: Exercise the updated GUI in the Windows desktop environment
-        if: matrix.platform == 'windows-2022'
+        if: runner.os == 'Windows'
         shell: bash
         run: |
           set -eo pipefail
@@ -308,27 +309,26 @@ jobs:
           if-no-files-found: error
 
       - name: Retain the Linux AppImage size and payload receipt
-        if: always() && matrix.platform == 'ubuntu-22.04'
+        if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: linux-appimage-size-${{ github.run_id }}
+          name: linux-appimage-size-${{ runner.arch }}-${{ github.run_id }}
           path: |
             linux-appimage-repack.json
             linux-appimage-runtime/
           if-no-files-found: warn
 
       - name: Preserve Linux bundle diagnostics after a failed gate
-        if: failure() && matrix.platform == 'ubuntu-22.04'
+        if: failure() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: linux-bundle-diagnostics-${{ github.run_id }}
+          name: linux-bundle-diagnostics-${{ runner.arch }}-${{ github.run_id }}
           path: src-tauri/target/release/bundle/appimage/*.AppImage*
           if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
   # macOS – both targets build in one ARM64-runner job (x86_64 cross-compiles),
-  # halving macOS runner allocations. Artifact names and verification are
-  # unchanged, so candidate promotion sees the same four core artifacts.
+  # halving macOS runner allocations. Each architecture keeps a separate artifact.
   # tauri.conf.json sets minimumSystemVersion to 10.15 for Whisper's C++17
   # std::filesystem. Tauri forwards it as MACOSX_DEPLOYMENT_TARGET to both builds.
   # ---------------------------------------------------------------------------
@@ -648,7 +648,7 @@ jobs:
       APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
 
   verify-candidate-updater:
-    name: Verify four-target candidate updater
+    name: Verify six-target candidate updater
     needs: [plan, build, build-macos]
     if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.tag == '' && inputs.platforms == 'all' && inputs.macos_arch == 'both' && needs.plan.outputs.module_rehearsal_baseline_run == '' && needs.plan.outputs.candidate_run == ''
     runs-on: ubuntu-22.04

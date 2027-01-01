@@ -8,7 +8,7 @@ const manual = { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF_TYPE: "branc
 
 test("the default manual build collects all platforms without publishing", () => {
   assert.deepEqual(releaseBuildPlan(manual, version), {
-    version, tag: "", test_version: "", build_desktop: "true", desktop_platforms: '["ubuntu-22.04","windows-2022"]',
+    version, tag: "", test_version: "", build_desktop: "true", desktop_platforms: '["ubuntu-22.04","windows-2022","ubuntu-22.04-arm","windows-11-arm"]',
     macos_architectures: '["aarch64","x86_64"]', macos_runner: "macos-15", modules: "[]", release_mode: "core", candidate_run: "",
     module_rehearsal_baseline_run: "",
   });

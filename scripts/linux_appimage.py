@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import re
 from pathlib import Path
 import shutil
@@ -109,8 +110,8 @@ def repack(image: Path, *, limit: int = LIMIT_BYTES, runtime: Path | None = None
             raise ValueError("Expected an ordinary verified AppImage runtime")
         runtime_bytes = runtime.read_bytes()
         if (not runtime_bytes.startswith(b"\x7fELF") or runtime_bytes[8:11] != b"AI\x02"
-                or runtime_bytes[18:20] != b"\x3e\x00"):
-            raise ValueError("Expected an x86_64 type-2 AppImage runtime")
+                or runtime_bytes[18:20] != {"x86_64": b"\x3e\x00", "aarch64": b"\xb7\x00"}[platform.machine()]):
+            raise ValueError("Expected a native type-2 AppImage runtime")
     with tempfile.TemporaryDirectory(prefix="taomni-appimage-", dir=image.parent) as directory:
         work = Path(directory)
         original = work / "original"

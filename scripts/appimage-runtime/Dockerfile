@@ -10,6 +10,6 @@ COPY build-inner.sh /build-inner.sh
 RUN bash /build-inner.sh
 
 FROM scratch
-COPY --from=builder /work/out/runtime-x86_64 /runtime-x86_64
+COPY --from=builder /work/out/runtime-* /
 COPY --from=builder /work/out/build-identity.txt /build-identity.txt
 COPY --from=builder /work/LICENSE /LICENSE

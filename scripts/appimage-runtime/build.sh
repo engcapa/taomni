@@ -14,6 +14,6 @@ tar -xzf "$work/source.tar.gz" --strip-components=1 -C "$work/source"
 cp scripts/appimage-runtime/build-inner.sh "$work/build-inner.sh"
 DOCKER_BUILDKIT=1 docker build --file scripts/appimage-runtime/Dockerfile \
   --output "type=local,dest=$output" "$work"
-test -s "$output/runtime-x86_64"
+test -s "$output/runtime-$(uname -m)"
 printf '%s\n' "$source_sha" > "$output/source-sha.txt"
 printf '%s\n' "$source_digest" > "$output/source-archive-sha256.txt"

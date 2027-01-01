@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-const CORE_TARGETS = ["ubuntu-22.04", "windows-2022", "macos-aarch64", "macos-x86_64"];
+const CORE_TARGETS = ["ubuntu-22.04", "windows-2022", "macos-aarch64", "macos-x86_64", "ubuntu-22.04-arm", "windows-11-arm"];
 // Artifacts produced before the windows-2022 pin used the windows-latest label.
 const LEGACY_WINDOWS_TARGET = "windows-latest";
 const MODULE_TARGETS = ["linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"];

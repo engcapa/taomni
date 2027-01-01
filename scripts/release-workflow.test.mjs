@@ -94,7 +94,7 @@ test("joint builds download core bundles and signed module packages from their r
   const corePattern = coreAction.match(/pattern: (.+)/)[1].replace("${{ inputs.version }}", version);
   const finalizer = workflow.split("  finalize-updater-manifest:\n")[1];
   const modulePattern = finalizer.match(/pattern: (.+)/)[1].replace("${{ github.run_id }}", runId);
-  const core = ["windows-2022", "ubuntu-22.04", "macos-aarch64", "macos-x86_64"].map((target) => `taomni-${version}-${target}`);
+  const core = ["windows-2022", "ubuntu-22.04", "macos-aarch64", "macos-x86_64", "ubuntu-22.04-arm", "windows-11-arm"].map((target) => `taomni-${version}-${target}`);
   const signed = ["module-signed-mail-darwin-x86_64-42", "module-signed-rdp-server-linux-x86_64-42"];
   const artifacts = [...core, ...signed, "module-unsigned-mail-darwin-x86_64-42", "module-linux-abi-mail-42",
     "taomni-0.5.12-ubuntu-22.04", "macos-bundle-diagnostics-42", "modular-candidate-updater-42"];
@@ -193,6 +193,8 @@ function fixture(t, tag = "v0.4.30") {
   add("ubuntu-22.04", `Taomni_${version}.rpm`);
   add("windows-latest", `Taomni_${version}-setup.exe`);
   add("windows-latest", `Taomni_${version}.msi`);
+  add("ubuntu-22.04-arm", `Taomni_${version}_aarch64.AppImage`);
+  add("windows-11-arm", `Taomni_${version}_arm64-setup.exe`);
   const gh = join(root, "bin/gh");
   put(gh, `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -314,7 +316,7 @@ test("builders only store workflow artifacts; finalizer uploads installers/updat
   const calls = f.calls();
   assert(!calls.some((args) => args[1] === "create"));
   const uploads = calls.filter((args) => args[1] === "upload");
-  assert.equal(uploads.length, 17);
+  assert.equal(uploads.length, 21);
   assert.equal(uploads.at(-1)[3], "updater-assets/latest.json");
   assert.equal(uploads.filter((args) => args[3].endsWith(".dmg")).length, 2);
   assert.equal(uploads.filter((args) => args[3].endsWith(".app.tar.gz")).length, 2);
