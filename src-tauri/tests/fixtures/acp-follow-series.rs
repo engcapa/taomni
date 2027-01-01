@@ -40,6 +40,9 @@ pub(super) fn complete(
             "first-stream-qa",
             "next-stream-qa",
             "Received approved JSON Lines files",
+            "first-series-qa",
+            "next-series-qa",
+            "Received approved NDJSON files",
             "first-grid-qa",
             "next-grid-qa",
             "Received approved TSV files",
@@ -93,7 +96,14 @@ pub(super) fn complete(
         let records = input.contains("-17.0050") || input.contains("12.625");
         let tsv = input.contains("-73.0010") || input.contains("0.742");
         let jsonl = input.contains("-63.0010") || input.contains("0.642");
-        let reply = if jsonl {
+        let ndjson = input.contains("-53.0010") || input.contains("0.542");
+        let reply = if ndjson {
+            assert_eq!(id, 7);
+            assert!(!jsonl && !tsv && !records && !tables);
+            assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
+            assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"{\\\"x\\\":-53.0010,\\\"ok\\\":true}\\r\\n{\\\"x\\\":2,\\\"ok\\\":false}\\r\\n\"},{\"ordinal\":2,\"text\":\"{\\\"ratio\\\":0.542,\\\"count\\\":5}\\n\"}]}"#));
+            "Received approved NDJSON files"
+        } else if jsonl {
             assert_eq!(id, 7);
             assert!(!tsv && !records && !tables);
             assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
@@ -121,7 +131,7 @@ pub(super) fn complete(
             reply
         };
 
-        if id == 7 && !tables && !records && !tsv && !jsonl {
+        if id == 7 && !tables && !records && !tsv && !jsonl && !ndjson {
             assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
             assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"Revised excerpt 第五轮\"},{\"ordinal\":2,\"text\":\"New pair of headings\"}]}"#));
         } else {

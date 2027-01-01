@@ -1,4 +1,4 @@
-//! Hosted only. Exercise real managed actor and NTFS or macOS project files.
+//! Hosted only. Exercise real managed actor and project files on each supported OS.
 //! These callbacks test selection processing. The native OS picker and host
 //! window interaction still require their own matching QA evidence.
 use super::*;
@@ -26,6 +26,7 @@ async fn orchestration_native_offline_turn_file_keeps_the_original_snapshot_unch
         Some(Batch::Records),
         Some(Batch::Tsv),
         Some(Batch::Jsonl),
+        Some(Batch::Ndjson),
     ] {
         trial(&pin.name, true, false, Some(true), true, true, batch).await;
     }
@@ -102,6 +103,18 @@ pub(super) fn assert_private(owner: &OrchestrationService, view: &Value, preview
         TABLE_TWO,
         RECORD_ONE,
         RECORD_TWO,
+        "first-stream-qa",
+        "next-stream-qa",
+        "first-series-qa",
+        "next-series-qa",
+        "first-grid-qa",
+        "next-grid-qa",
+        "-53.0010",
+        "0.542",
+        "-63.0010",
+        "0.642",
+        "-73.0010",
+        "0.742",
         "-17.0050",
         "12.625",
         "sample,value,ok",
@@ -114,8 +127,14 @@ pub(super) fn assert_private(owner: &OrchestrationService, view: &Value, preview
         .map(Vec::as_slice)
         .unwrap_or(std::slice::from_ref(preview))
     {
-        let digest = entry["digest"].as_str().unwrap();
-        assert!(!data.contains(digest) && !answer.contains(digest));
+        let quoted = entry["text"].to_string();
+        for term in [
+            entry["digest"].as_str().unwrap(),
+            entry["relative"].as_str().unwrap(),
+            quoted.as_str(),
+        ] {
+            assert!(!data.contains(term) && !answer.contains(term));
+        }
     }
     assert!(!data.contains(preview["added"]["release"].as_str().unwrap()));
 }
@@ -235,6 +254,33 @@ pub(super) fn submit<E: std::fmt::Debug>(
             assert!(review("main", mismatch).is_err());
         }
     }
+    if materials.iter().any(|entry| entry.get("ndjson").is_some()) {
+        assert!(review("main", action.clone()).is_err());
+        action["type"] = json!("followTurnNdjson");
+        action["reviewedSources"] = json!(epoch >= 7);
+        action["reviewedTables"] = json!(false);
+        action["reviewedRecords"] = json!(false);
+        action["reviewedTsv"] = json!(false);
+        action["reviewedJsonl"] = json!(false);
+        action["reviewedNdjson"] = json!(true);
+        let mut legacy = action.clone();
+        legacy["type"] = json!("followTurnJsonl");
+        legacy["reviewedJsonl"] = json!(true);
+        legacy.as_object_mut().unwrap().remove("reviewedNdjson");
+        assert!(review("main", legacy).is_err());
+        for field in [
+            "reviewedSources",
+            "reviewedTables",
+            "reviewedRecords",
+            "reviewedJsonl",
+            "reviewedNdjson",
+            "reviewedTsv",
+        ] {
+            let mut mismatch = action.clone();
+            mismatch[field] = json!(!action[field].as_bool().unwrap());
+            assert!(review("main", mismatch).is_err());
+        }
+    }
     if materials.iter().any(|entry| entry.get("records").is_some()) {
         assert!(review("main", action.clone()).is_err());
         action["type"] = json!("followTurnRecords");
@@ -289,13 +335,22 @@ const RECORD_TWO: &str = "next-record-qa.json";
 pub(super) enum Batch {
     Tsv,
     Jsonl,
+    Ndjson,
     Tables,
     Records,
 }
 
 fn samples(sources: bool, batch: Option<Batch>) -> [(&'static str, &'static str); 2] {
     assert!(!sources || batch.is_none());
-    if batch == Some(Batch::Jsonl) {
+    if batch == Some(Batch::Ndjson) {
+        [
+            (
+                "first-series-qa.ndjson",
+                "{\"x\":-53.0010,\"ok\":true}\r\n{\"x\":2,\"ok\":false}\r\n",
+            ),
+            ("next-series-qa.ndjson", "{\"ratio\":0.542,\"count\":5}\n"),
+        ]
+    } else if batch == Some(Batch::Jsonl) {
         [
             (
                 "first-stream-qa.jsonl",
@@ -341,7 +396,9 @@ pub(super) fn workspace(
     let second = project.join(name2);
     std::fs::write(&first, body1).unwrap();
     std::fs::write(&second, body2).unwrap();
-    let action = if batch == Some(Batch::Jsonl) {
+    let action = if batch == Some(Batch::Ndjson) {
+        "pickTurnNdjson"
+    } else if batch == Some(Batch::Jsonl) {
         "pickTurnJsonl"
     } else if batch == Some(Batch::Tsv) {
         "pickTurnTsv"
@@ -371,6 +428,11 @@ pub(super) fn workspace(
     };
     assert!(choose("detached", false).is_err());
     assert!(choose("main", true).unwrap().is_null());
+    if batch == Some(Batch::Ndjson) {
+        std::fs::write(&second, body2.strip_suffix('\n').unwrap()).unwrap();
+        assert!(choose("main", false).is_err());
+        std::fs::write(&second, body2).unwrap();
+    }
     let preview = choose("main", false).unwrap();
     assert_eq!(preview["added"]["turn"], if sources { 7 } else { 5 });
     assert_eq!(
@@ -388,6 +450,10 @@ pub(super) fn workspace(
     assert_eq!(
         preview["added"].get("jsonl").is_some(),
         batch == Some(Batch::Jsonl)
+    );
+    assert_eq!(
+        preview["added"].get("ndjson").is_some(),
+        batch == Some(Batch::Ndjson)
     );
     assert_eq!(preview["added"].get("sources").is_some(), sources);
     assert_eq!(preview["added"]["files"], 2);
@@ -421,11 +487,21 @@ pub(super) fn check_history(materials: &[Value], batch: Option<Batch>) {
         materials[2].get("jsonl").is_some(),
         batch == Some(Batch::Jsonl)
     );
+    assert_eq!(
+        materials[2].get("ndjson").is_some(),
+        batch == Some(Batch::Ndjson)
+    );
     match batch {
         Some(Batch::Jsonl) => {
             assert_eq!(materials[2]["jsonl"], true);
             println!(
                 "The original workspace actor received both JSON Lines files once and required independent JSON Lines and source consent."
+            );
+        }
+        Some(Batch::Ndjson) => {
+            assert_eq!(materials[2]["ndjson"], true);
+            println!(
+                "The original workspace actor received both NDJSON files once and required independent NDJSON and source consent."
             );
         }
         Some(Batch::Tsv) => {

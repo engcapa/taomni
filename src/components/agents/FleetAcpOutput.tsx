@@ -12,6 +12,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { FleetAcpFollowUp, type FollowDraft } from "./FleetAcpFollowUp";
+import { recordLayout } from "./FleetAcpTurnFile";
 import { useDeadline } from "./FleetApproval";
 
 const command = "orchestration_acp_background";
@@ -44,9 +45,9 @@ function followMode(capabilities: string[], isolation?: string) {
 function describe(t: TranslateFn, file?: Selection) {
   if (!file) return "";
   if ("entries" in file) {
-    const lines = file.entries.map((row) => t("orchestration.turnBatchConfirm", {
+    const lines = file.entries.map((row) => [t("orchestration.turnBatchConfirm", {
       ordinal: row.ordinal, file: row.relative, bytes: row.bytes, digest: row.digest,
-    }) + "\n" + row.text);
+    }), recordLayout(t, file.added, row.text), row.text].filter((line) => line !== undefined).join("\n"));
     return "\n\n" + [t(file.added.ndjson ? "orchestration.turnNdjsonSummary"
       : file.added.jsonl ? "orchestration.turnJsonlSummary"
       : file.added.tsv ? "orchestration.turnTsvSummary"

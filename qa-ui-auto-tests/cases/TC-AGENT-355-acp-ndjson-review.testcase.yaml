@@ -68,6 +68,12 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-turn-batch-contents"]'
     contains: 63787c3a9a769112e381988d5691d55dc79e21185276a293d582c09bcc854f26
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: 2 records · CRLF · Final newline included
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: 1 record · LF · Final newline included
 - fill:
     selector: '[data-testid="fleet-follow-text"]'
     value: Compare both measurements
@@ -144,6 +150,12 @@ steps:
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
     contains: Compare both public measurements
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 2 records · CRLF · Final newline included
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 1 record · LF · Final newline included
 - press:
     selector: '[data-testid="confirm-dialog-confirm"]'
     key: Escape
@@ -322,25 +334,25 @@ verification:
     - 6
     - 8
     - 15
-    - 25
     - 27
     - 29
-    - 30
     - 31
     - 32
+    - 33
     - 34
     - 36
     - 38
     - 40
     - 42
-    - 43
     - 44
     - 45
+    - 46
     - 47
     - 49
-    - 57
-    - 60
-    - 62
+    - 51
+    - 61
+    - 64
+    - 66
     checkpoints:
     - step: 3
       expectation: The isolated owner profile has loaded.
@@ -378,30 +390,30 @@ verification:
       expectation: Check the original fields, values, name and digest.
     - step: 24
       expectation: Check the original fields, values, name and digest.
+    - step: 25
+      expectation: Identify both records and the final CRLF in the first file.
     - step: 26
-      expectation: Require complete individual review.
+      expectation: Distinguish the single record and its exact ending in the second file.
     - step: 28
-      expectation: No partial approval.
-    - step: 33
-      expectation: The original and question cannot replace NDJSON review.
-    - step: 35
-      expectation: All versions have independent approval.
-    - step: 37
-      expectation: Change of question clears the original decisions.
-    - step: 39
       expectation: Require complete individual review.
-    - step: 41
+    - step: 30
       expectation: No partial approval.
-    - step: 46
+    - step: 35
       expectation: The original and question cannot replace NDJSON review.
-    - step: 48
+    - step: 37
       expectation: All versions have independent approval.
+    - step: 39
+      expectation: Change of question clears the original decisions.
+    - step: 41
+      expectation: Require complete individual review.
+    - step: 43
+      expectation: No partial approval.
+    - step: 48
+      expectation: The original and question cannot replace NDJSON review.
     - step: 50
-      expectation: The current window owns the review.
-    - step: 51
-      expectation: Check names, body, consent and exact question.
+      expectation: All versions have independent approval.
     - step: 52
-      expectation: Check names, body, consent and exact question.
+      expectation: The current window owns the review.
     - step: 53
       expectation: Check names, body, consent and exact question.
     - step: 54
@@ -410,19 +422,27 @@ verification:
       expectation: Check names, body, consent and exact question.
     - step: 56
       expectation: Check names, body, consent and exact question.
+    - step: 57
+      expectation: Check names, body, consent and exact question.
     - step: 58
-      expectation: Return to the same question.
+      expectation: Check names, body, consent and exact question.
     - step: 59
-      expectation: Cancellation did not start a transfer.
-    - step: 61
-      expectation: A second decision is necessary.
+      expectation: Identify both records and the final CRLF in the first file.
+    - step: 60
+      expectation: Distinguish the single record and its exact ending in the second file.
+    - step: 62
+      expectation: Return to the same question.
     - step: 63
-      expectation: Reject a missing native receipt.
-    - step: 64
-      expectation: Discard NDJSON text after an uncertain transfer.
+      expectation: Cancellation did not start a transfer.
     - step: 65
+      expectation: A second decision is necessary.
+    - step: 67
+      expectation: Reject a missing native receipt.
+    - step: 68
+      expectation: Discard NDJSON text after an uncertain transfer.
+    - step: 69
       expectation: Never retry automatically.
-    - step: 66
+    - step: 70
       expectation: There are no renderer errors.
     results:
     - 3
@@ -443,29 +463,33 @@ verification:
     - 22
     - 23
     - 24
+    - 25
     - 26
     - 28
-    - 33
+    - 30
     - 35
     - 37
     - 39
     - 41
-    - 46
+    - 43
     - 48
     - 50
-    - 51
     - 52
     - 53
     - 54
     - 55
     - 56
+    - 57
     - 58
     - 59
-    - 61
+    - 60
+    - 62
     - 63
-    - 64
     - 65
-    - 66
+    - 67
+    - 68
+    - 69
+    - 70
   - id: R2
     requirement: Review a previously shared NDJSON group without picking it again.
     ui_standard:
@@ -487,63 +511,63 @@ verification:
     - UI-KEY-01
     - UI-PAT-06
     actions:
-    - 67
-    - 68
-    - 70
+    - 71
     - 72
-    - 75
+    - 74
     - 76
-    - 77
-    - 78
+    - 79
     - 80
     - 81
+    - 82
     - 84
     - 85
     - 88
+    - 89
+    - 92
     checkpoints:
-    - step: 69
-      expectation: Inspect the original dispatcher.
-    - step: 71
-      expectation: This workspace has a private local answer.
     - step: 73
+      expectation: Inspect the original dispatcher.
+    - step: 75
+      expectation: This workspace has a private local answer.
+    - step: 77
       expectation: Read the approved answer before the next question.
-    - step: 74
+    - step: 78
       expectation: Earlier NDJSON files remain in scope.
-    - step: 79
-      expectation: A prior NDJSON group requires a fresh decision.
-    - step: 82
-      expectation: Read the retained scope.
     - step: 83
-      expectation: The original transfer cannot be undone.
+      expectation: A prior NDJSON group requires a fresh decision.
     - step: 86
-      expectation: A new review cannot inherit older decisions.
+      expectation: Read the retained scope.
     - step: 87
-      expectation: Review every entry again.
-    - step: 89
-      expectation: Dismiss the unsent group.
+      expectation: The original transfer cannot be undone.
     - step: 90
-      expectation: Return to the exact picker.
+      expectation: A new review cannot inherit older decisions.
     - step: 91
-      expectation: Release the unsubmitted bytes.
-    - step: 92
-      expectation: Discarding a preview does not erase previous disclosures.
+      expectation: Review every entry again.
     - step: 93
+      expectation: Dismiss the unsent group.
+    - step: 94
+      expectation: Return to the exact picker.
+    - step: 95
+      expectation: Release the unsubmitted bytes.
+    - step: 96
+      expectation: Discarding a preview does not erase previous disclosures.
+    - step: 97
       expectation: There are no renderer errors.
     results:
-    - 69
-    - 71
     - 73
-    - 74
-    - 79
-    - 82
+    - 75
+    - 77
+    - 78
     - 83
     - 86
     - 87
-    - 89
     - 90
     - 91
-    - 92
     - 93
+    - 94
+    - 95
+    - 96
+    - 97
   - id: R3
     requirement: Require independent approval for previous JSON Lines data and new NDJSON measurements.
     ui_standard:
@@ -565,65 +589,65 @@ verification:
     - UI-KEY-01
     - UI-PAT-06
     actions:
-    - 94
-    - 95
-    - 97
+    - 98
     - 99
-    - 102
-    - 104
-    - 105
+    - 101
+    - 103
     - 106
-    - 107
     - 108
     - 109
     - 110
     - 111
+    - 112
     - 113
+    - 114
     - 115
     - 117
-    - 118
+    - 119
+    - 121
     - 122
+    - 126
     checkpoints:
-    - step: 96
-      expectation: Inspect the original dispatcher.
-    - step: 98
-      expectation: This workspace has a private local answer.
     - step: 100
+      expectation: Inspect the original dispatcher.
+    - step: 102
+      expectation: This workspace has a private local answer.
+    - step: 104
       expectation: Read the approved answer before the next question.
-    - step: 101
+    - step: 105
       expectation: Previous JSON Lines input remains visible in the scope.
-    - step: 103
+    - step: 107
       expectation: The new NDJSON group has its own approval.
-    - step: 112
-      expectation: Checking the NDJSON files cannot authorize JSON Lines data.
-    - step: 114
-      expectation: Both disclosures have separate approval.
     - step: 116
-      expectation: Withdrawing one decision prevents submission.
-    - step: 119
-      expectation: Inspect both scopes.
+      expectation: Checking the NDJSON files cannot authorize JSON Lines data.
+    - step: 118
+      expectation: Both disclosures have separate approval.
     - step: 120
-      expectation: Keep the earlier JSON Lines decision explicit.
-    - step: 121
-      expectation: Keep the NDJSON decision explicit.
+      expectation: Withdrawing one decision prevents submission.
     - step: 123
-      expectation: Cancel without submitting.
+      expectation: Inspect both scopes.
     - step: 124
+      expectation: Keep the earlier JSON Lines decision explicit.
+    - step: 125
+      expectation: Keep the NDJSON decision explicit.
+    - step: 127
+      expectation: Cancel without submitting.
+    - step: 128
       expectation: There are no renderer errors.
     results:
-    - 96
-    - 98
     - 100
-    - 101
-    - 103
-    - 112
-    - 114
+    - 102
+    - 104
+    - 105
+    - 107
     - 116
-    - 119
+    - 118
     - 120
-    - 121
     - 123
     - 124
+    - 125
+    - 127
+    - 128
   visual:
   - check: Check each NDJSON file, original name, full digest and the original program in both languages.
     method: manual
@@ -636,6 +660,12 @@ verification:
       Verify that JSON Lines approval alone cannot send these records. Remove the final newline of one valid
       file and confirm that the entire group is rejected. Refuse blank lines, field changes, duplicate or
       escaped keys, a different file at an approved path, and a revoked workspace before releasing any bytes.
+  - check: Observe six eight-turn trials in the Windows LPAC, macOS WASI and Linux offline workspace suites.
+    method: external
+    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. In the NDJSON
+      trial reject a missing terminal newline first. After correction verify the exact two numbered files on
+      turn five, the independent NDJSON and source decisions on turns seven and eight, and no retransmission.
+      Check the file-only trial separately. Keep actual OS picker interaction as a separate manual check.
   - check: Review both file types across successive turns in an offline workspace.
     method: external
     reason: Choose two .jsonl files and later two .ndjson files in the same session. Repeat in reverse order.

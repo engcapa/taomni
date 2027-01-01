@@ -617,6 +617,9 @@ async fn trial(
                     5 if batch == Some(turn_file::Batch::Jsonl) => {
                         "Received approved JSON Lines files"
                     }
+                    5 if batch == Some(turn_file::Batch::Ndjson) => {
+                        "Received approved NDJSON files"
+                    }
                     5 if batch == Some(turn_file::Batch::Tsv) => "Received approved TSV files",
                     5 if batch == Some(turn_file::Batch::Tables) => "Received both approved tables",
                     5 if batch == Some(turn_file::Batch::Records) => {

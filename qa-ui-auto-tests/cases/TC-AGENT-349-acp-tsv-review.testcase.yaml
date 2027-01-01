@@ -631,8 +631,8 @@ verification:
   native:
   - check: Verify the original approved TSV measurements on Windows LPAC, macOS WASI and Linux offline workspace actors
     method: external
-    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe five eight-turn trials.
-      Turn five delivers plain text, two CSVs, two JSON arrays, two TSVs or two JSON Lines files. Delete each pair locally. Verify the later source decision also
+    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe six eight-turn trials.
+      Turn five delivers plain text, two CSVs, two JSON arrays, two TSVs, two JSON Lines files or two NDJSON files. Delete each pair locally. Verify the later source decision also
       requires the exact previous approval and no previous bytes return.
   - check: Use the real main window and native picker
     method: external

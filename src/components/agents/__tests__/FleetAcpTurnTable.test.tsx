@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
-import { getLocale, setLocale } from "../../../lib/i18n";
+import { getLocale, setLocale, t } from "../../../lib/i18n";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { recordLayout } from "../FleetAcpTurnFile";
 import { AgentsPlatformView } from "../AgentsPlatformView";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -42,6 +43,22 @@ afterEach(() => {
   fleet.setState(fleet.getInitialState(), true);
   setLocale(original.locale);
   window.history.replaceState({}, "", original.url);
+});
+
+it("reports an unterminated last JSON Lines record without labeling other formats", () => {
+  const added = { turn: 2, release: "b".repeat(64), bytes: 54, files: 2 };
+  const row = '{"x":1,"valid":true}';
+  for (const newline of ["\r\n", "\n"]) {
+    const body = row + newline + row;
+    const ending = newline.length === 2 ? "CRLF" : "LF";
+    expect(recordLayout(t, { ...added, jsonl: true }, body)).toBe("2 records · " + ending + " · No final newline");
+    expect(recordLayout(t, { ...added, ndjson: true }, body + newline)).toBe("2 records · " + ending + " · Final newline included");
+    expect(recordLayout(t, added, body)).toBeUndefined();
+    expect(recordLayout(t, { ...added, records: true }, body)).toBeUndefined();
+  }
+  setLocale("zh-CN");
+  expect(recordLayout(t, { ...added, jsonl: true }, row)).toBe("1 条记录 · 无换行");
+  expect(recordLayout(t, { ...added, jsonl: true }, row + "\n" + row)).toBe("2 条记录 · LF · 末行未换行");
 });
 
 const families = [
@@ -107,12 +124,19 @@ describe.each(families)("$label", (family) => {
     await screen.findByTestId("fleet-output-text");
   }
 
+  async function selectGroup() {
+    expect(el(picker)).toBeEnabled();
+    click(picker);
+    // Both file digests finish asynchronously. Wait for the actual preview
+    // before exercising focus, approval, withdrawal or a second format.
+    return screen.findByTestId(files, {}, { timeout: 6000 });
+  }
+
   async function review() {
     expect(el(family.hint)).toHaveTextContent("128");
     if (family.query === "turnNdjson") expect(el(family.hint)).toHaveTextContent("including the last");
     el(picker).focus();
-    click(picker);
-    const preview = await screen.findByTestId(files);
+    const preview = await selectGroup();
     await waitFor(() => expect(preview).toHaveFocus());
     expect(el("fleet-turn-batch-summary")).toHaveTextContent(family.summary);
     for (const privateText of family.contents) {
@@ -168,7 +192,7 @@ describe.each(families)("$label", (family) => {
     await open(mode);
     el(picker).focus();
     click(picker);
-    const result = await screen.findByTestId("fleet-turn-file-status");
+    const result = await screen.findByTestId("fleet-turn-file-status", {}, { timeout: 6000 });
     if (mode !== "cancel") expect(result).toHaveTextContent(family.refused);
     absent(files);
     absent(consent);
@@ -258,6 +282,25 @@ describe.each(families)("$label", (family) => {
     expect(el("fleet-output-read")).toBeEnabled();
   });
 
+  if (family.query === "turnNdjson" || family.query === "turnJsonl") {
+    it("distinguishes physical line endings and record counts before approval and again in the dialog", async () => {
+      await open("pick");
+      await review();
+      const second = family.query === "turnJsonl" ? "1 record · No line break" : "1 record · LF · Final newline included";
+      function verify(container: HTMLElement) {
+        expect(container).toHaveTextContent("2 records · CRLF · Final newline included");
+        expect(container).toHaveTextContent(second);
+      }
+      verify(el(files));
+      permissions.forEach(click);
+      click(consent);
+      click(submit);
+      verify(await screen.findByTestId("confirm-dialog-message"));
+      click("confirm-dialog-cancel");
+      expect(actions(follow)).toHaveLength(0);
+    });
+  }
+
   if (family.query === "turnNdjson") {
     it("explains termination, retention and separate decisions in Chinese", async () => {
       setLocale("zh-CN");
@@ -265,9 +308,10 @@ describe.each(families)("$label", (family) => {
       expect(el(picker)).toHaveTextContent("选择公开 NDJSON 文件");
       expect(el(family.hint)).toHaveTextContent("每行（含末行）均须以 LF 或 CRLF 结束");
       expect(el("fleet-turn-file-prior")).toHaveTextContent("2 份公开 JSON Lines 文件");
-      click(picker);
-      await screen.findByTestId(files);
+      await selectGroup();
       expect(el("fleet-turn-batch-summary")).toHaveTextContent("2 份公开 NDJSON 文件，共 97 字节");
+      expect(el(files)).toHaveTextContent("2 条记录 · CRLF · 末行已换行");
+      expect(el(files)).toHaveTextContent("1 条记录 · LF · 末行已换行");
       edit("Compare the last two groups");
       check.forEach(click);
       click("fleet-turn-file-retain");
@@ -277,6 +321,8 @@ describe.each(families)("$label", (family) => {
       click("fleet-turn-jsonl-consent");
       click(submit);
       const message = await screen.findByTestId("confirm-dialog-message");
+      expect(message).toHaveTextContent("2 条记录 · CRLF · 末行已换行");
+      expect(message).toHaveTextContent("1 条记录 · LF · 末行已换行");
       expect(message).toHaveTextContent("全部 JSON Lines 数据均可公开");
       expect(message).toHaveTextContent("全部 NDJSON 数据均可公开");
       click("confirm-dialog-cancel");

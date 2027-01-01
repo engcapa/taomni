@@ -542,6 +542,12 @@ verification:
       Windows x64 LPAC and macOS WASI peer. Check for zero workspace grants without a configured peer.
       Confirm the text-only session and detached window cannot inherit it. Granting JSON Lines, table or record review
       alone must never allow an NDJSON file to reach the original program.
+  - check: Observe six eight-turn trials in the Windows LPAC, macOS WASI and Linux offline workspace suites.
+    method: external
+    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. In the NDJSON
+      trial reject a missing terminal newline first. After correction verify the exact two numbered files on
+      turn five, the independent NDJSON and source decisions on turns seven and eight, and no retransmission.
+      Check the file-only trial separately. Keep actual OS picker interaction as a separate manual check.
   - check: Review both file types across successive turns in an offline workspace.
     method: external
     reason: Choose two .jsonl files and later two .ndjson files in the same session. Repeat in reverse order.

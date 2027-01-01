@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { useT } from "../../lib/i18n";
-import { knownFiles, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
+import { type TranslateFn, useT } from "../../lib/i18n";
+import { knownFiles, type AddedInput, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
 import { dismissTurnFile, pickTurnFile, pickTurnGroup, type Selection } from "../../lib/orchestration/acpTurnFile";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+
+// HTML normalizes CRLF and a final newline may be visually indistinguishable
+// from padding. Use the same verified text here and in the approval dialog.
+export function recordLayout(t: TranslateFn, added: AddedInput, text: string): string | undefined {
+  if (!added.ndjson && !added.jsonl) return;
+  const breaks = text.split("\n").length - 1;
+  if (breaks === 0) return t("orchestration.turnSingleRecord");
+  const final = text.endsWith("\n");
+  const count = final ? breaks : breaks + 1;
+  const ending = text.includes("\r") ? "CRLF" : "LF";
+  const key = !final ? "orchestration.turnOpenRecord"
+    : count === 1 ? "orchestration.turnClosedRecord" : "orchestration.turnClosedRecords";
+  return t(key, { count, ending });
+}
 
 const messages = {
   cancelled: "orchestration.turnFileCancelled",
@@ -262,6 +276,7 @@ export function FleetAcpTurnFile({ selection, valid }: {
             time: new Date(preview.expiresAtMs).toLocaleTimeString(),
           })}</p>
           <code className="block break-all">SHA-256 {entry.digest}</code>
+          {(preview.added.ndjson || preview.added.jsonl) && <p>{recordLayout(t, preview.added, entry.text)}</p>}
           <pre dir="auto" className="whitespace-pre-wrap break-all">{entry.text}</pre>
           <label className="flex min-h-6 items-start gap-2">
             <input ref={(input) => { selection.checks.current[i] = input; }}
