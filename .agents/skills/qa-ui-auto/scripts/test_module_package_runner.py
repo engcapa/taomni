@@ -47,7 +47,13 @@ class OfficialPackageRunnerTests(unittest.TestCase):
                 else:
                     verifier = next(i for i, step in enumerate(steps) if "project_source" in step.get("run", ""))
                 self.assertLess(setup, verifier)
-                self.assertEqual(steps[setup]["if"], selector + " == 'taoffice-project'")
+                expected = selector + " == 'taoffice-project'"
+                if workflow is release:
+                    expected += " || " + selector + " == 'tao-browser'"
+                    browser = next(i for i, step in enumerate(steps)
+                                   if "tao-browser-runtime" in (step.get("uses", "") + step.get("run", "")))
+                    self.assertLess(setup, browser)
+                self.assertEqual(steps[setup]["if"], expected)
                 self.assertEqual(steps[setup]["with"]["python-version"], "3.12")
 
     def test_available_hosted_images_emit_one_validated_output(self):
