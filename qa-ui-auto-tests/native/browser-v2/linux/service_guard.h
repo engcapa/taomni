@@ -6,9 +6,7 @@
 
 #include "direct_service.h"
 #include "service_filter.h"
-#ifdef TAO_LINUX_IRIS
 #include "service_proc.h"
-#endif
 
 #include <climits>
 #include <sys/wait.h>
@@ -62,11 +60,7 @@ inline bool inner(int owner, int barrier, uid_t uid, gid_t gid) {
       read(barrier, &token, 1) != 1 || token != kReady || close(barrier) != 0 ||
       !alive(owner)) return false;
   // Separate the service network and user mapping even from the guard.
-#ifdef TAO_LINUX_IRIS
   if (!local_proc(uid, gid) || !guarded(owner)) return false;
-#else
-  if (!roles::enter_private_scope(uid, gid, false) || !guarded(owner)) return false;
-#endif
   return close(owner) == 0 && getpid() == 1 && getppid() == 0 && roles::single_thread();
 }
 
@@ -79,22 +73,13 @@ inline bool service() {
   // from there. Check that same live pidfd on both sides of the fork.
   if (!roles::same_parent(original)) return false;
   const int parent_fd = syscall(SYS_pidfd_open, original, 0);
-#ifdef TAO_LINUX_IRIS
-  constexpr bool reserve_pid = false;
-#else
-  constexpr bool reserve_pid = true;
-#endif
-  if (parent_fd < 0 || !roles::isolate_service(reserve_pid) || !guarded(parent_fd) ||
+  if (parent_fd < 0 || !roles::isolate_service() || !guarded(parent_fd) ||
       original != getppid()) return false;
   const int owner = syscall(SYS_pidfd_open, getpid(), 0);
   int start[2];
   if (owner < 0 || pipe2(start, O_CLOEXEC) != 0) return false;
   // No parent or child enters CEF with an unproved parent or privileges.
-#ifdef TAO_LINUX_IRIS
   const pid_t child = clone_service();
-#else
-  const pid_t child = fork();
-#endif
   if (child < 0) return false;
   if (child > 0) supervise(child, start[1], original, parent_fd);
   return alive(parent_fd) && close(parent_fd) == 0 && close(start[1]) == 0 &&

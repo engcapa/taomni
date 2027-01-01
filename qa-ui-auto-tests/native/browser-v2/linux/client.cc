@@ -391,9 +391,9 @@ int main(int argc, char** argv) {
     }
     if (role != Entry::Browser) qa::check(getenv(qa::kControl) == nullptr);
     if (role == Entry::Gpu || role == Entry::Network || role == Entry::DisplayProbe) {
-      // Only the mutually authenticated software blank experiment uses
-      // an extra guardian. Unmodified launches keep their direct path.
-      if (!(display_probe ? qa::scope::service() : qa::roles::isolate_service())) {
+      // Both signed profiles need a local procfs. Inheriting the outer
+      // PID view breaks Chromium's /proc/self/task/<tid> checks.
+      if (!qa::scope::service()) {
         std::fputs("CEF QA direct service isolation failed\n", stderr);
         _exit(119);
       }
