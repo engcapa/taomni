@@ -1,0 +1,101 @@
+"""Closed activation, input and receipt contracts for native browser comparisons."""
+from __future__ import annotations
+
+import importlib
+import os
+from pathlib import Path
+from types import SimpleNamespace
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import yaml
+
+from native_build import ROOT
+from qa_ui_auto.fixtures import REGISTRY
+from qa_ui_auto.fixtures import browser_compat as fixtures
+from qa_ui_auto.fixtures.browser_compat.release import exchange
+from qa_ui_auto.steps import StepError
+
+
+def inputs(number):
+    return SimpleNamespace(case_id=f"TC-BV2-COMPAT-{number:03}", cfg={"app": {"mode": "native"}},
+                           fixtures=fixtures.required(number))
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_every_case_has_its_ordered_observations_and_exact_role(self):
+        files = sorted((ROOT / "qa-ui-auto-tests/cases").glob("TC-BV2-COMPAT-0*-*.testcase.yaml"))
+        self.assertTrue(files)
+        for path in files:
+            doc = yaml.safe_load(path.read_bytes())
+            num = fixtures.CASES[doc["id"]]
+            with self.subTest(case=num):
+                self.assertEqual(doc["modes"], ["native"])
+                self.assertEqual(set(doc["native_platforms"]), {"macOS", "Windows", "Linux"})
+                self.assertEqual(tuple(doc["fixtures"]), fixtures.required(num))
+                for name in doc["fixtures"]:
+                    self.assertIn(name, REGISTRY)
+                module = importlib.import_module(fixtures.__name__ + "." + fixtures.SCENARIOS[num][0])
+                actions = tuple(("!" if k == "browser_compat_action" else "") + v
+                                for step in doc["steps"] for k, v in step.items()
+                                if k in ("assert_browser_compat", "browser_compat_action"))
+                self.assertGreater(len(actions), 2)
+                self.assertEqual(actions, tuple(module.plan(num)))
+
+    def test_distinct_public_and_diagnostic_opt_ins_are_not_interchangeable(self):
+        for n in fixtures.SCENARIOS:
+            for auth in ([], ["PUBLIC"], ["DIAGNOSTIC"], ["PUBLIC", "DIAGNOSTIC"]):
+                expected = ["PUBLIC"] if n == 12 else ["DIAGNOSTIC"] if n in (6, 7) else []
+                with self.subTest(n=n, auth=auth), patch.dict(os.environ, {
+                    "TAOMNI_QA_BROWSER_" + key: "1" for key in ["COMPAT", *auth]
+                }, clear=True):
+                    if auth == expected:
+                        self.assertEqual(fixtures.authorized(inputs(n)), n)
+                    else:
+                        with self.assertRaises(StepError):
+                            fixtures.authorized(inputs(n))
+        with patch.dict(os.environ, {"TAOMNI_QA_BROWSER_PUBLIC": "1"}, clear=True), \
+                self.assertRaises(StepError):
+            fixtures.authorized(inputs(12))
+
+    def test_actions_cannot_be_replayed_as_an_observation_or_before_a_receipt(self):
+        with tempfile.TemporaryDirectory() as raw, patch.dict(os.environ, {
+            "TAOMNI_QA_BROWSER_COMPAT": "1", "TAOMNI_QA_BROWSER_PUBLIC": "1"
+        }, clear=True):
+            instance = fixtures.Comparison.__new__(fixtures.Comparison)
+            owner = instance.owner = inputs(12)
+            instance.number = 12
+            instance.ready = owner.fixtures[1:]
+            instance.case_dir = Path(raw).resolve()
+            instance.plan = ("observed", "!interrupt")
+            instance.events = []
+            instance.module = Mock()
+            ctx = SimpleNamespace(fixture_context=owner, case_dir=raw, session=Mock())
+            with patch("platform.system", return_value="Linux"):
+                ctx.session.execute.return_value = "tauri://localhost"
+                with self.assertRaises(StepError):
+                    instance.perform(ctx, "interrupt", True)
+                instance.events.append("observed")
+                with self.assertRaises(StepError):
+                    instance.perform(ctx, "interrupt", False)
+                with self.assertRaises(StepError):
+                    instance.perform(ctx, "observed", False)
+            instance.module.run.assert_not_called()
+
+    def test_a_replacement_path_is_not_a_repair_target(self):
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw).resolve() / "file"
+            path.write_bytes(b"abc")
+            info = path.stat()
+            key = info.st_dev, info.st_ino
+            exchange(path, b"abc", b"!bc", key)
+            path.rename(path.with_suffix(".saved"))
+            path.write_bytes(b"!bc")
+            with self.assertRaises(StepError):
+                exchange(path, b"!bc", b"abc", key)
+            self.assertEqual(path.read_bytes(), b"!bc")
+
+
+if __name__ == "__main__":
+    unittest.main()

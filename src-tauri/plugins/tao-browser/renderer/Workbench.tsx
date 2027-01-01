@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { BookmarkDialog, BrowserHome } from "./BrowserHome";
 import { DeviceBar, activeTrack } from "./Devices";
@@ -21,7 +22,8 @@ function failureStage(error: unknown): Tab["error"] {
   }
 }
 
-export function Workbench({ api, active, t, identity, state, save, choose, busy, destination, consumed, openSettings }: Panel & {
+export function Workbench({ api, active, t, identity, state, save, choose, busy, destination, consumed, openSettings, reconnect }: Panel & {
+  reconnect?: () => void;
   openSettings: (group: string) => void;
   api: Api; active: boolean; destination?: Destination; consumed: (failed: boolean) => void;
 }) {
@@ -403,6 +405,9 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
             : current.error === "startup"
               ? t("The browser engine did not start. Close this tab and try again.", "浏览器引擎未能启动，请关闭标签页后重试。")
               : t("Check the address or reload your settings.", "请检查地址或重新读取设置。")}
+        {reconnect && <Button data-testid="bv2-reconnect" onClick={reconnect} busy={busy}>
+          {t("Reconnect to browser", "重新连接浏览器")}
+        </Button>}
       </p>}
       {!current.port && !source && <BrowserHome panel={panel} current={current} recent={recent} clear={() => setRecent([])}
         focus={() => { input.current?.focus(); input.current?.select(); }} open={(url) => void resolve(url)} />}

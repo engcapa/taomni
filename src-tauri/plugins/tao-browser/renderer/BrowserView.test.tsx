@@ -159,3 +159,24 @@ it("keeps a canceled proxy draft, surfaces save failure and confirms private dir
   view.rerender(<BrowserView active={false} api={api} />);
   expect(screen.queryByTestId("bv2-proxy-editor")).toBeNull();
 });
+
+it("reports a stable local session until the signed host changes, without exposing its UUID", async () => {
+  const original = { ...state(), engine: "ready", reason: undefined, hostInstance: crypto.randomUUID() };
+  const next = { ...original, hostInstance: crypto.randomUUID(), version: "0.2.1" };
+  const invoke = vi.fn().mockResolvedValue(original);
+  render(<BrowserView active api={{ invoke, openPage: vi.fn() }} settingsSection="browser-about" />);
+  const version = await screen.findByTestId("bv2-host-version");
+  expect(version.textContent).toContain(original.version);
+  const root = screen.getByTestId("bv2-control");
+  const session = root.dataset.browserSession;
+  expect(session).toBeTruthy();
+  expect(root.outerHTML).not.toContain(original.hostInstance);
+  fireEvent.click(screen.getByTestId("bv2-settings-reload"));
+  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  expect(root.dataset.browserSession).toBe(session);
+  invoke.mockResolvedValue(next);
+  fireEvent.click(screen.getByTestId("bv2-settings-reload"));
+  await waitFor(() => expect(root.dataset.version).toBe("0.2.1"));
+  expect(root.dataset.browserSession).not.toBe(session);
+  expect(root.outerHTML).not.toContain(next.hostInstance);
+});

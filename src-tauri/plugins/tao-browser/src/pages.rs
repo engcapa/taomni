@@ -265,6 +265,7 @@ pub(super) struct Pages {
     workers: Vec<Worker>,
     owners: owners::Owners,
     diagnostics: diagnostics::Windows,
+    retirements: Arc<channel::Retirements>,
     pub(crate) downloads: crate::downloads::live::Registry,
 }
 
@@ -276,6 +277,7 @@ impl Pages {
             workers: Vec::new(),
             owners: Default::default(),
             diagnostics: Default::default(),
+            retirements: Default::default(),
             downloads: Default::default(),
         }
     }
@@ -292,6 +294,10 @@ impl Pages {
         self.platform
             .as_ref()
             .filter(|p| p.current(self.generation) && self.owners.available())
+    }
+
+    pub(super) fn retirements(&self) -> Value {
+        self.retirements.snapshot()
     }
 
     pub(super) fn ready(&self) -> bool {
@@ -423,6 +429,7 @@ impl Pages {
         let stop = revoked.clone();
         let verified = Arc::new(AtomicBool::new(false));
         let receipt = verified.clone();
+        let retirements = this.retirements.clone();
         let downloads = (!page.ephemeral && platform.reviewed_launch()).then(|| {
             this.downloads
                 .attach(session.store.data_path(), &page.owner)
@@ -439,6 +446,7 @@ impl Pages {
                     platform,
                     &stop,
                     &receipt,
+                    &retirements,
                 )
             })
             .map_err(|_| denied())?;

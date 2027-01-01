@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
@@ -19,6 +19,9 @@ export default function BrowserView({ api, active, settingsSection }: {
   const [group, setGroup] = useState(settingsSection && Object.hasOwn(sections, settingsSection)
     ? settingsSection : settingsSection ? "browser-search" : "pages");
   const { state, identity, busy, error, reload, refresh, save, choose } = useControl(api, active);
+  // Opaque comparison for the current view. Never expose a launch ID or
+  // the host instance itself to the DOM.
+  const session = useMemo(() => state?.hostInstance ? crypto.randomUUID() : undefined, [state?.hostInstance]);
   const returnButton = useRef<HTMLButtonElement>(null);
   const enteringSettings = useRef(false);
   const pages = !settingsSection && group === "pages";
@@ -68,7 +71,10 @@ export default function BrowserView({ api, active, settingsSection }: {
       "临时资料仍被占用或无法核验，请关闭诊断后重试。") :
     error === "browser-write-failed" ? t("Could not save. Check available storage.", "无法保存，请检查存储空间。") :
       t("Check the settings or reload and try again.", "请检查设置，或重新读取后重试。");
-  return <div className={pages ? "tb-control tb-workspace" : "tb-control tb-settings"} data-testid="bv2-control">
+  return <div className={pages ? "tb-control tb-workspace" : "tb-control tb-settings"} data-testid="bv2-control"
+    data-browser-session={session} data-engine={state?.engine} data-version={state?.version}
+    data-closed-pages={state?.networkStatus?.retirements?.closed}
+    data-retired-engines={state?.networkStatus?.retirements?.shutdown}>
     <style>{selectStyles + styles + chrome}</style>
     {pages && !panel && !error && <div className="tb-notice" role="status" aria-busy="true">
       {t("Opening browser…", "正在打开浏览器…")}
@@ -111,7 +117,7 @@ export default function BrowserView({ api, active, settingsSection }: {
       </SectionTabs>}
       {!settingsSection && panel.state.settings.profile.identities
         .filter((i) => i.id === panel.identity.id || i.enabled).map((item) =>
-          <Workbench key={item.id} {...panel} identity={item} api={api} openSettings={openSettings}
+          <Workbench key={item.id} {...panel} identity={item} api={api} openSettings={openSettings} reconnect={reload}
             active={active && item.id === panel.identity.id && pages}
             destination={destination?.identityId === item.id ? destination : undefined}
             consumed={(failed) => { setExpired(failed); setInbox((queue) => queue.slice(1)); }} />)}

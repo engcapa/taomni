@@ -220,7 +220,8 @@ def capabilities(cases, mode: str) -> list[str]:
                 result.add("mstsc")
             # Performance budgets are only meaningful on optimised code; the
             # whole entry then uses the release QA build.
-            if "release_build_required" in fixtures:
+            if {"release_build_required", "browser_compat_installed", "browser_compat_release",
+                "browser_public"} & set(fixtures):
                 result.add("release")
     return sorted(result)
 

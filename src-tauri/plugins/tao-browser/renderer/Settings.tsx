@@ -143,7 +143,7 @@ export function Settings({ group, ...panel }: Panel & { group: string }) {
         <p>{t("Web downloads are disabled.", "网页下载尚未开放。")}</p>}
     </>;
     default: return <>
-      <p>Tao Browser {state.version} · {state.reason}</p>
+      <p data-testid="bv2-host-version">Tao Browser {state.version}{state.reason && " · " + state.reason}</p>
       <Sandbox {...panel} />
     </>;
   }

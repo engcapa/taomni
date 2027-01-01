@@ -559,6 +559,12 @@ controls:
   - id: module-status-hello-plugin
     selector: '[data-testid="module-status-hello-plugin"]'
     kind: display
+  - id: module-permissions-tao-browser
+    selector: '[data-testid="module-permissions-tao-browser"]'
+    kind: display
+  - id: module-store-error
+    selector: '[data-testid="module-store-error"]'
+    kind: display
   - id: module-action-rollback-hello-plugin
     selector: '[data-testid="module-action-rollback-hello-plugin"]'
     kind: interactive
@@ -577,6 +583,9 @@ controls:
     - '[data-testid="module-action-rollback-screenshot"]'
     - '[data-testid="module-action-rollback-ai-voice-local"]'
     - '[data-testid="module-action-rollback-mail"]'
+    - '[data-testid="module-action-rollback-tao-browser"]'
+    - '[data-testid="module-action-rollback-tao-browser"]:enabled'
+    - '[data-testid="module-action-rollback-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-action-enable-hello-plugin
     selector: '[data-testid="module-action-enable-hello-plugin"]'
     kind: interactive
@@ -601,6 +610,7 @@ controls:
     - '[data-testid="module-action-enable-taoffice-image"]'
     - '[data-testid="module-action-enable-tao-browser"]'
     - '[data-testid="module-action-enable-tao-browser"]:enabled'
+    - '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-status-mfa
     selector: '[data-testid="module-status-mfa"]'
     kind: display
@@ -626,6 +636,7 @@ controls:
     - '[data-testid="module-action-disable-taoffice-ppt"]'
     - '[data-testid="module-action-disable-taoffice-visio"]'
     - '[data-testid="module-action-disable-taoffice-image"]'
+    - '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-action-uninstall-hello-plugin
     selector: '[data-testid="module-action-uninstall-hello-plugin"]'
     kind: interactive
@@ -641,6 +652,7 @@ controls:
     - '[data-testid="module-action-uninstall-screenshot"]'
     - '[data-testid="module-action-uninstall-ai-voice-local"]'
     - '[data-testid="module-action-uninstall-${fixture.module_roster_remove}"]'
+    - '[data-testid="module-action-uninstall-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-action-install-hello-plugin
     selector: '[data-testid="module-action-install-hello-plugin"]'
     kind: interactive
@@ -659,6 +671,8 @@ controls:
   - id: module-delete-data-hello-plugin
     selector: '[data-testid="module-delete-data-hello-plugin"]'
     kind: interactive
+    aliases:
+    - '[data-testid="module-delete-data-tao-browser"]:checked'
   - id: module-data-retained-hello-plugin
     selector: '[data-testid="module-data-retained-hello-plugin"]'
     kind: display
@@ -671,6 +685,7 @@ controls:
     - '[data-testid="module-data-retained-servers"]'
     - '[data-testid="module-data-retained-sockscap"]'
     - '[data-testid="module-data-retained-mail"]'
+    - '[data-testid="module-data-retained-tao-browser"]'
   - id: module-action-open-hello-plugin
     selector: '[data-testid="module-action-open-hello-plugin-hello-plugin"]'
     kind: interactive
@@ -22286,6 +22301,12 @@ controls:
   - id: bv2-sandbox-scope
     selector: '[data-testid="bv2-sandbox-scope"]'
     kind: display
+  - id: bv2-host-version
+    selector: '[data-testid="bv2-host-version"]'
+    kind: display
+  - id: bv2-reconnect
+    selector: '[data-testid="bv2-reconnect"]'
+    kind: interactive
   - id: bv2-settings-error
     selector: '[data-testid="bv2-settings-error"]'
     kind: display
@@ -24364,6 +24385,10 @@ The separately authorized Windows run sets `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1` to
 
 TC-BV2-018 (F-BROWSER-1, F-Modules-1) opens the module from Settings and checks the compact tab strip, persistent navigation, keyboard selection, pinning, bookmark and private isolation, menu focus, identity-owned drafts, settings return and disable recovery. The preview never launches CEF. TC-BV2-WIN-005 checks the installed workspace, real page, tab lifecycle and exact input. TC-BV2-WIN-006/007 and TC-BV2-PUBLIC-001/002/003 close the selected tab using its own control.
 TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
+
+TC-BV2-COMPAT-012 (F-BROWSER-1, F-Modules-1) installs a pinned signed browser package and interrupts the verified host after an approved public page paints. Reopen explicitly. Require new ownership and a bounded orderly close before stopping the replacement host.
+
+TC-BV2-COMPAT-013 (F-BROWSER-1, F-Modules-1) drives the offline A to B install, two real restarts, downgrade rejection, damaged rollback refusal, explicit recovery and uninstall. Match the active pointer, signed host and exact retained preference bytes at each transition.
 
 TC-BV2-COMPAT-UI-001 and TC-BV2-COMPAT-UI-002 (F-BROWSER-1, F-Modules-1) exercise the route review, stale identity and application revisions, device-wide sandbox preference, pending desktop decisions and recovery from conflicting writes.
 TC-BV2-COMPAT-UI-003 and TC-BV2-COMPAT-UI-004 (F-BROWSER-1, F-Modules-1) separate device permissions from transport capabilities and check the isolated diagnostic warning, termination and cleanup retry.

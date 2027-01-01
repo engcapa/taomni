@@ -1,0 +1,117 @@
+id: TC-BV2-COMPAT-012
+title: An interrupted release host cannot replay an approved public navigation
+description: >-
+  V-C13. Use an empty QA profile, a pinned release-configured archive and the public network opt-in.
+  Interrupt only the byte-checked browser host after a stable Bing page. Require explicit
+  reconnection, distinct execution and lease identities, unchanged preferences and separate clean
+  shutdown evidence.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_release, browser_compat_interruption]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-public]
+timeout_sec: 540
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-12-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.compat_current}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.compat_current_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 110}
+- assert_text: {selector: '[data-testid="module-permissions-tao-browser"]', contains: fs.dataDir}
+- assert_text: {selector: '[data-testid="module-permissions-tao-browser"]', contains: network.egress}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="settings-browser-open"]'
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-control"][data-version="0.2.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.0}
+- assert_browser_compat: installed-a
+- click: '[data-testid="bv2-browser-network"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://127.0.0.1:9443/'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_compat: forbidden
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_public}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- assert_browser_compat: painted
+- screenshot: release-before-loss.png
+- browser_compat_action: interrupt
+- wait_for: '[data-testid="bv2-reconnect"]'
+- assert_browser_compat: lost
+- click: '[data-testid="bv2-reconnect"]'
+- assert_browser_compat: reconnected
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_public}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_compat: repainted
+- screenshot: release-after-reopen.png
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-enable-tao-browser"]'
+- assert_browser_compat: stopped
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C13-install
+    requirement: The isolated desktop verifies the exact package through the offline form before any page request.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [1, 2, 4, 5, 6, 7, 8, 12, 13, 15, 19, 21, 23, 24]
+    checkpoints:
+    - {step: 9, expectation: The desktop installer accepted and verified this exact package.}
+    - {step: 10, expectation: The store discloses data directory access.}
+    - {step: 11, expectation: The store discloses browser egress permission.}
+    - {step: 17, expectation: The running module reports 0.2.0 in its About panel.}
+    - {step: 18, expectation: 'The active pointer, host path, archive, detached signature and installed inventory all identify A.'}
+    - {step: 20, expectation: This release comparison is using the intended public transport policy.}
+    - {step: 25, expectation: 'Blocked loopback produces an error without a process, request context or active lease.'}
+    results: [9, 10, 11, 17, 18, 20, 25]
+  - id: V-C13-interrupt
+    requirement: No page or navigation is recreated after host loss. A new user action must initiate recovery.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04]
+    actions: [26, 27, 31, 35, 38]
+    checkpoints:
+    - {step: 28, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 29, expectation: The dialog discloses the independent real-time route.}
+    - {step: 30, expectation: The dialog rules out direct web fallback.}
+    - {step: 32, expectation: Confirmation is consumed before page admission.}
+    - {step: 33, expectation: A complete public HTTPS document has real pixels and a signed sandboxed tree.}
+    - {step: 37, expectation: The owning page reports loss. The tree and lease retire without replaying the document.}
+    - {step: 39, expectation: Explicit reconnect gives a new host session with no page and unchanged identity preferences.}
+    results: [28, 29, 30, 32, 33, 37, 39]
+  - id: V-C13-reopen
+    requirement: Open a second request in the original identity and authenticate all normal closure stages before disable.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04]
+    actions: [40, 41, 45, 47, 48, 49, 50, 52, 53, 54]
+    checkpoints:
+    - {step: 42, expectation: 'Content repaints in a different mount, process, host and lock. Preferences match byte for byte.'}
+    - {step: 44, expectation: The last page is live at the start of the bounded close interval.}
+    - {step: 46, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
+    - {step: 51, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
+    - {step: 56, expectation: Only after final release does disabling stop the signed host and leave the desktop alive.}
+    - {step: 57, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [42, 44, 46, 51, 56, 57]
+  native:
+  - {check: Desktop ownership and process evidence, method: automated, reason: 'Check the signed desktop, installer, protected host and actual browser descendants. Compare native close receipts with live processes and profile markers.'}
+  visual:
+  - {check: Platform appearance and usability, method: manual, reason: 'Review retained screenshots, including platform decorations and input focus.'}

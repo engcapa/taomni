@@ -190,7 +190,7 @@ def continuity(first, row):
     return bool(not first or (row.get("mount") == first and not row.get("error")))
 
 
-def visit(ctx, key):
+def visit(ctx, key, *, repeat=False):
     start = time.monotonic()
     ready = None
     first = None
@@ -216,7 +216,7 @@ def visit(ctx, key):
     preview = row.pop("preview", "")
     recorded = 0 < len(preview) <= 400000
     if recorded:
-        with (Path(ctx.case_dir) / ("public-" + key + ".png")).open("xb") as stream:
+        with (Path(ctx.case_dir) / ("public-" + key + ("-repeat" if repeat else "") + ".png")).open("xb") as stream:
             stream.write(base64.b64decode(preview, validate=True))
     return dict(key=key, url=ALL_SITES[key], seconds=round(time.monotonic() - start, 2),
                 passed=bool(ready is not None and now - ready >= 0.8

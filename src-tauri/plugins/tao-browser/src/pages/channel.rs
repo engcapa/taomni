@@ -5,7 +5,7 @@ use std::{
     net::{TcpListener, TcpStream},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -138,6 +138,24 @@ fn attest(data: &mut [u8], expected: &str, verified: bool) -> io::Result<()> {
     Ok(())
 }
 
+/// Monotonic for one host. Neither counter advances on timeout or revocation.
+/// No address, private-tab identity or lease material leaves the native owner.
+#[derive(Default)]
+pub(super) struct Retirements {
+    closed: AtomicU64,
+    shutdown: AtomicU64,
+}
+
+impl Retirements {
+    pub fn snapshot(&self) -> serde_json::Value {
+        let shutdown = self.shutdown.load(Ordering::Acquire);
+        serde_json::json!({
+            "closed": self.closed.load(Ordering::Acquire),
+            "shutdown": shutdown,
+        })
+    }
+}
+
 pub(super) fn serve(
     listener: TcpListener,
     secrets: (Uuid, Uuid),
@@ -147,6 +165,7 @@ pub(super) fn serve(
     platform: Arc<dyn Platform>,
     stop: &AtomicBool,
     verified: &AtomicBool,
+    retirements: &Retirements,
 ) -> io::Result<()> {
     let owner = &page.owner;
     let live = || !stop.load(Ordering::Acquire) && platform.current(owner.generation);
@@ -221,6 +240,9 @@ pub(super) fn serve(
                         if let Some(transfers) = &downloads {
                             transfers.deactivate()?;
                         }
+                        if !page.ephemeral {
+                            retirements.closed.fetch_add(1, Ordering::Release);
+                        }
                         waiting_for_end = Some(now + TIMEOUT);
                     }
                     if let Err(e) = socket.send(Message::Binary(data.into())) {
@@ -239,6 +261,9 @@ pub(super) fn serve(
                     }
                     while live() {
                         if engine.shutdown_received()? {
+                            if !page.ephemeral {
+                                retirements.shutdown.fetch_add(1, Ordering::Release);
+                            }
                             return Ok(());
                         }
                         wait(live(), now + TIMEOUT)?;

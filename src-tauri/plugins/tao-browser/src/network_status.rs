@@ -176,6 +176,7 @@ impl Session {
             "repairRequired":self.local.repair_required,
             "sandboxPreference":self.local.prompt(),
             "diagnostics":self.pages.diagnostics(self.store.data_path()),
+            "retirements": self.pages.retirements(),
             "diagnosticAvailable":capabilities["sandboxDiagnostic"]["state"] == "available",
             "applicationRevision":self.routes.app_revision(),
             "applicationRoute":self.routes.app.as_ref().and_then(|a| Risk::for_network(&a.network)),

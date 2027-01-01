@@ -269,6 +269,8 @@
 - `[data-testid="bv2-sandbox-actual"]` — display — F-BROWSER-1.bv2-sandbox-actual
 - `[data-testid="bv2-sandbox-prompt"]` — interactive — F-BROWSER-1.bv2-sandbox-prompt
 - `[data-testid="bv2-sandbox-scope"]` — display — F-BROWSER-1.bv2-sandbox-scope
+- `[data-testid="bv2-host-version"]` — display — F-BROWSER-1.bv2-host-version
+- `[data-testid="bv2-reconnect"]` — interactive — F-BROWSER-1.bv2-reconnect
 - `[data-testid="bv2-settings-error"]` — display — F-BROWSER-1.bv2-settings-error
 - `[data-testid="bv2-settings-reload"]` — interactive — F-BROWSER-1.bv2-settings-reload
 - `[data-testid="bv2-site-clear"]` — interactive — F-BROWSER-1.bv2-site-clear
@@ -4649,6 +4651,8 @@
 - `[data-testid="module-offline-refresh-error"]` — display — F-Modules-1.module-offline-refresh-error
 - `[data-testid="module-version-hello-plugin"]` — display — F-Modules-1.module-version-hello-plugin
 - `[data-testid="module-status-hello-plugin"]` — display — F-Modules-1.module-status-hello-plugin
+- `[data-testid="module-permissions-tao-browser"]` — display — F-Modules-1.module-permissions-tao-browser
+- `[data-testid="module-store-error"]` — display — F-Modules-1.module-store-error
 - `[data-testid="module-action-rollback-hello-plugin"]` — interactive — F-Modules-1.module-action-rollback-hello-plugin
   ↳ `[data-testid="module-action-rollback-rdp-client"]` — alias
   ↳ `[data-testid="module-action-rollback-rdp-client"]:enabled` — alias
@@ -4664,6 +4668,9 @@
   ↳ `[data-testid="module-action-rollback-screenshot"]` — alias
   ↳ `[data-testid="module-action-rollback-ai-voice-local"]` — alias
   ↳ `[data-testid="module-action-rollback-mail"]` — alias
+  ↳ `[data-testid="module-action-rollback-tao-browser"]` — alias
+  ↳ `[data-testid="module-action-rollback-tao-browser"]:enabled` — alias
+  ↳ `[data-testid="module-action-rollback-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-action-enable-hello-plugin"]` — interactive — F-Modules-1.module-action-enable-hello-plugin
   ↳ `[data-testid="module-action-enable-mfa"]` — alias
   ↳ `[data-testid="module-action-enable-vnc-client"]` — alias
@@ -4685,6 +4692,7 @@
   ↳ `[data-testid="module-action-enable-taoffice-image"]` — alias
   ↳ `[data-testid="module-action-enable-tao-browser"]` — alias
   ↳ `[data-testid="module-action-enable-tao-browser"]:enabled` — alias
+  ↳ `[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-status-mfa"]` — display — F-Modules-1.module-status-mfa
 - `[data-testid="module-action-disable-hello-plugin"]` — interactive — F-Modules-1.module-action-disable-hello-plugin
   ↳ `[data-testid="module-action-disable-mfa"]` — alias
@@ -4705,6 +4713,7 @@
   ↳ `[data-testid="module-action-disable-taoffice-ppt"]` — alias
   ↳ `[data-testid="module-action-disable-taoffice-visio"]` — alias
   ↳ `[data-testid="module-action-disable-taoffice-image"]` — alias
+  ↳ `[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-action-uninstall-hello-plugin"]` — interactive — F-Modules-1.module-action-uninstall-hello-plugin
   ↳ `[data-testid="module-action-uninstall-rdp-client"]:enabled` — alias
   ↳ `[data-testid="module-action-uninstall-rdp-server"]:enabled` — alias
@@ -4717,6 +4726,7 @@
   ↳ `[data-testid="module-action-uninstall-screenshot"]` — alias
   ↳ `[data-testid="module-action-uninstall-ai-voice-local"]` — alias
   ↳ `[data-testid="module-action-uninstall-${fixture.module_roster_remove}"]` — alias
+  ↳ `[data-testid="module-action-uninstall-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-action-install-hello-plugin"]` — interactive — F-Modules-1.module-action-install-hello-plugin
   ↳ `[data-testid="module-action-install-rdp-client"]` — alias
   ↳ `[data-testid="module-action-install-rdp-server"]` — alias
@@ -4730,6 +4740,7 @@
   ↳ `[data-testid="module-action-install-ai-voice-local"]` — alias
   ↳ `[data-testid="module-action-install-${fixture.module_roster_remove}"]` — alias
 - `[data-testid="module-delete-data-hello-plugin"]` — interactive — F-Modules-1.module-delete-data-hello-plugin
+  ↳ `[data-testid="module-delete-data-tao-browser"]:checked` — alias
 - `[data-testid="module-data-retained-hello-plugin"]` — display — F-Modules-1.module-data-retained-hello-plugin
   ↳ `[data-testid="module-data-retained-rdp-client"]` — alias
   ↳ `[data-testid="module-data-retained-rdp-server"]` — alias
@@ -4739,6 +4750,7 @@
   ↳ `[data-testid="module-data-retained-servers"]` — alias
   ↳ `[data-testid="module-data-retained-sockscap"]` — alias
   ↳ `[data-testid="module-data-retained-mail"]` — alias
+  ↳ `[data-testid="module-data-retained-tao-browser"]` — alias
 - `[data-testid="module-action-open-hello-plugin-hello-plugin"]` — interactive — F-Modules-1.module-action-open-hello-plugin
 - `[data-testid="plugin-tab-panel"]` — display — F-Modules-1.plugin-tab-panel
 - `[data-testid="plugin-tab-unavailable"]` — display — F-Modules-1.plugin-tab-unavailable

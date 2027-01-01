@@ -186,6 +186,18 @@
         "browser_cef_windows_engine",
         "browser_windows_host",
         "browser_windows_workbench",
+        "browser_compat_desktop",
+        "browser_compat_devices",
+        "browser_compat_diagnostic",
+        "browser_compat_h3",
+        "browser_compat_installed",
+        "browser_compat_interruption",
+        "browser_compat_release",
+        "browser_compat_routes",
+        "browser_compat_rtc",
+        "browser_compat_tools",
+        "browser_compat_upgrade",
+        "browser_compat_version_pair",
         "browser_public",
         "browser_windows_network",
         "browser_cef_surface",
@@ -3538,6 +3550,21 @@
         "assert_windows_workbench": {
           "enum": ["first", "second", "restored", "navigation", "input", "closed", "reopened", "finished"],
           "description": "TC-BV2-WIN-005 only. Match installed, pinned CEF pixels and the active desktop workspace."
+        },
+        "assert_browser_compat": {
+          "enum": [
+            "before-close", "closed", "forbidden", "installed-a", "lost",
+            "painted", "receipts", "reconnected", "refused-downgrade", "refused-rollback",
+            "repainted", "restarted-a", "restarted-b", "retained-a", "retained-uninstall",
+            "rolled-back", "stopped", "upgraded-b"
+          ],
+          "description": "Match an ordered observation to the authenticated signed desktop and this disposable case."
+        },
+        "browser_compat_action": {
+          "enum": [
+            "damage-previous", "interrupt", "restore-previous"
+          ],
+          "description": "Perform an ordered, case-specific native interaction in the owned QA environment."
         },
         "assert_browser_public": {
           "enum": [

@@ -34,6 +34,7 @@ export type NetworkStatus = {
     windows: { id: string; status: "verifying" | "unsandboxed" | "failed" }[];
     pendingCleanup: number;
   };
+  retirements?: { closed: number; shutdown: number };
   sandboxPreference: SandboxPrompt; policyRevision: number; diagnosticAvailable: boolean;
   applicationRevision: string; applicationRoute?: Effective; repairRequired: boolean;
   transportPolicy: "chromeDefault" | "restrictedFixture" | "unavailable";
