@@ -87,6 +87,52 @@ export type AccountPage = {
   next: Cursor | null;
 };
 
+type Origin = {
+  accountAlias: string;
+  instanceAlias: string;
+  credentialGeneration: string;
+  invoiced: boolean;
+};
+
+// One mounted inventory. Only call accept on a validated page while its
+// request is still live. A successor login can read the same account, but
+// the original dispatch pin behind the opaque turn reference cannot change.
+export function createAccountOrigins({ generation, provider, review }: Catalog) {
+  const turns = new Map<string, Origin>();
+  const counts = new Map<string, number>();
+  return {
+    clear() {
+      turns.clear();
+      counts.clear();
+    },
+    accept(page: AccountPage) {
+      if (page.generation !== generation || page.provider !== provider || page.review !== review) return false;
+      const { accountAlias } = page;
+      const pending = new Map<string, Origin>();
+      let seen = counts.get(accountAlias) ?? 0;
+      for (const { turnRef, instanceAlias, credentialGeneration, invoice, gatewayUsage } of page.items) {
+        const prior = turns.get(turnRef);
+        if (!prior) seen++;
+        else if (prior.accountAlias !== accountAlias || prior.instanceAlias !== instanceAlias
+          || prior.credentialGeneration !== credentialGeneration
+          || (prior.invoiced && gatewayUsage?.responsesEstimate)) return false;
+        // Signed statements are retained even on correction to zero.
+        // Local logs, holds, settlement status and amounts can all change.
+        const invoiced = !!prior?.invoiced || invoice !== null;
+        if (!prior || invoiced !== prior.invoiced) {
+          pending.set(turnRef, { accountAlias, instanceAlias, credentialGeneration, invoiced });
+        }
+      }
+      // Bound by the account's ledger, without allocating for unseen pages
+      // or evicting older turns on a new read. Reject the whole page first.
+      if (seen > page.total) return false;
+      for (const [turn, origin] of pending) turns.set(turn, origin);
+      counts.set(accountAlias, seen);
+      return true;
+    },
+  };
+}
+
 const size = 8;
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff;
 const digest = (s: string) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);

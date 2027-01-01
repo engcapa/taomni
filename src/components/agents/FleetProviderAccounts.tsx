@@ -406,8 +406,8 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
       {series && upcoming && !selected && !future && <FleetProviderSeries
         key={report.review} report={report} expired={passed} describe={windowText}
         decide={(rows, cancel) => void scheduleNext(rows, cancel)} />}
-      {evidence && !!subscription && !busy && !disabled && (current || candidate) && <FleetAccountEvidence
-        key={JSON.stringify([report.review, candidate?.slotRef])} catalog={report} current={current} candidate={candidate} />}
+      {evidence && !!subscription && !busy && !disabled && <FleetAccountEvidence
+        key={JSON.stringify([report.generation, report.provider, report.review])} catalog={report} current={current} candidate={candidate} />}
     </>}
     {busy === "select" && <p role="status">{t("orchestration.loginSaving")}</p>}
     {status && <p data-testid="fleet-login-result" role={status === "failed" || status === "unknown" ? "alert" : "status"}>

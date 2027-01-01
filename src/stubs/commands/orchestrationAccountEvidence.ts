@@ -38,15 +38,19 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
     || Object.keys(request).length !== 3 || Object.keys(evidence).length !== 3) throw new Error();
   const pages = query.get("evidencePages");
   const long = request.provider === "codex" && (pages === "complete" || pages === "repeat" || pages === "cursor");
-  const total = selected.accountAlias === "a".repeat(16) ? (long ? 25 : 9) : 0;
+  // A valid candidate envelope with a turn already inspected on the active account.
+  const replay = request.provider === "codex" && query.get("evidenceOrigin") === "otherAccount"
+    && selected.accountAlias === "b".repeat(16)
+    ? sample.items.find((item) => item.accountAlias === "a".repeat(16)) : undefined;
+  const total = selected.accountAlias === "a".repeat(16) ? (long ? 25 : 9) : replay ? 1 : 0;
   const checkpoint = (start: number) => (start === 8 ? "e" : start === 16 ? "f" : "d").repeat(64);
   const offset = evidence.cursor?.offset ?? 0;
   if (evidence.cursor !== null && (mode === "stale" || offset >= total || ![8, 16, 24].includes(offset)
     || evidence.cursor?.checkpoint !== checkpoint(offset))) throw new Error();
-  const items = Array.from({ length: Math.min(8, total - offset) }, (_, i) => row(selected, offset + i + 1));
+  const items = Array.from({ length: Math.min(8, total - offset) }, (_, i) => row(replay ?? selected, offset + i + 1));
   if (offset === 16 && pages === "repeat") items[7].turnRef = row(selected, 1).turnRef;
   const usage = query.get("responseUsage");
-  if (!offset && items.length === 8 && (usage === "1" || usage === "invalid")) {
+  if (!offset && items.length > 0 && (usage === "1" || usage === "invalid")) {
     const claude = request.provider === "claude-code";
     items[0].gatewayUsage = {
       requests: 2, measured: 2, inputTokens: 83, outputTokens: 11, cacheRead: usage === "invalid" ? 84 : 60,
@@ -135,7 +139,7 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
         ? { tokens: 23, ttl30mTokens: null, ttl12hTokens: null }
         : { tokens: 23, ttl30mTokens: 18, ttl12hTokens: writes === "invalid" ? 6 : 5 };
     }
-    items[2].gatewayUsage = {
+    if (items[2]) items[2].gatewayUsage = {
       requests: 3, measured: 2, inputTokens: null, outputTokens: null, cacheRead: null, cacheWrite: null, reasoning: null,
     };
   }

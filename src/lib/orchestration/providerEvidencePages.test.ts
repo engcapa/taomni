@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { readAccountEvidence, type AccountPage, type AccountTurn } from "./providerAccountEvidence";
+import { createAccountOrigins, readAccountEvidence, type AccountPage, type AccountTurn } from "./providerAccountEvidence";
 import type { Catalog, Identity } from "./providerAccounts";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -118,4 +118,56 @@ it.each(["review", "generation", "slotRef", "accountAlias"] as const)("rejects a
   first[field] = "unexpected";
   await expect(readAccountEvidence(catalog, login, first)).rejects.toThrow();
   expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it("bounds retained origins by the account's reported turns without evicting older references", () => {
+  const origins = createAccountOrigins(catalog);
+  expect(origins.accept(page(0, 8))).toBe(true);
+  const other = page(0, 8);
+  other.items[0] = turn(9);
+  expect(origins.accept(other)).toBe(false);
+  const swapped = page(0, 8);
+  swapped.items[0].credentialGeneration = "2";
+  swapped.items[0].sameCredential = false;
+  expect(origins.accept(swapped)).toBe(false);
+  const larger = page(0, 9);
+  larger.items[0] = turn(9);
+  expect(origins.accept(larger)).toBe(true);
+  expect(origins.accept(page(0, 9))).toBe(true);
+  origins.clear();
+  expect(origins.accept(swapped)).toBe(true);
+});
+
+it("does not retain any new origin or invoice from an otherwise valid page rejected on its last row", () => {
+  const origins = createAccountOrigins(catalog);
+  expect(origins.accept(page(0, 9))).toBe(true);
+  const altered = page(0, 9);
+  altered.items[0] = { ...turn(9), credentialGeneration: "3", sameCredential: false };
+  altered.items[1].invoice = { revision: "1", meteredAtMs: 1, currency: "USD", totalNano: "1", budgetNano: "1" };
+  altered.items[7].instanceAlias = "a".repeat(16);
+  altered.items[7].sameCredential = false;
+  expect(origins.accept(altered)).toBe(false);
+  expect(origins.accept(page(8, 9))).toBe(true);
+  const normal = page(0, 9);
+  normal.items[1].gatewayUsage = {
+    requests: 1, measured: 1, cacheRead: 0, cacheWrite: null, reasoning: 0, inputTokens: 2, outputTokens: 1,
+    responsesCache: { tokens: 0, ttl30mTokens: null, ttl12hTokens: null },
+    responsesService: { default: 1, flex: 0, scale: 0, priority: 0, fast: 0, ultrafast: 0, auto: 0 },
+    responsesEstimate: { referenceNanoUsd: "1" },
+  };
+  expect(origins.accept(normal)).toBe(true);
+});
+
+it("keeps the full opaque turn, the signed inventory and each panel independent", () => {
+  const first = createAccountOrigins(catalog);
+  const one = page(0, 2);
+  expect(one.items[0].turnRef.slice(0, 16)).toBe(one.items[1].turnRef.slice(0, 16));
+  one.items[0].credentialGeneration = "9";
+  one.items[0].sameCredential = false;
+  expect(first.accept(one)).toBe(true);
+  expect(first.accept({ ...one, review: ref(8) })).toBe(false);
+  expect(first.accept({ ...one, provider: "claude-code" })).toBe(false);
+  expect(first.accept({ ...one, generation: "g2" })).toBe(false);
+  expect(createAccountOrigins(catalog).accept(page(0, 2))).toBe(true);
+  expect(first.accept(page(0, 2))).toBe(false);
 });

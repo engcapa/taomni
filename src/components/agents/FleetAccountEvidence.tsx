@@ -3,7 +3,7 @@ import { useT } from "../../lib/i18n";
 import { pageDebits, type TurnFilter } from "../../lib/orchestration/accountPageDebits";
 import type { Catalog, Identity } from "../../lib/orchestration/providerAccounts";
 import {
-  readAccountEvidence, type AccountPage, type AccountTurn, type ResponseEstimate,
+  createAccountOrigins, readAccountEvidence, type AccountPage, type AccountTurn, type ResponseEstimate,
 } from "../../lib/orchestration/providerAccountEvidence";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -233,7 +233,17 @@ function PageLedger({ page }: { page: AccountPage }) {
 type Props = { catalog: Catalog; current?: Identity; candidate?: Identity };
 type View = { target: Identity; state: "loading" | "error" } | { target: Identity; state: "ready"; page: AccountPage; ticket: number };
 
-export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
+export function FleetAccountEvidence(props: Props) {
+  const [origins] = useState(() => createAccountOrigins(props.catalog));
+  useLayoutEffect(() => () => origins.clear(), [origins]);
+  // Choosing a candidate retires the view and its pending read, while
+  // comparisons across slots stay local to this authorized inventory.
+  return <EvidenceView key={props.candidate?.slotRef} {...props} origins={origins} />;
+}
+
+function EvidenceView({ catalog, current, candidate, origins }: Props & {
+  origins: ReturnType<typeof createAccountOrigins>;
+}) {
   const t = useT();
   const epoch = useVaultStore((s) => s.securityEpoch);
   const subscription = useOrchestrationStore((s) => s.subscriptionId);
@@ -267,6 +277,7 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
     const check = () => {
       const next = available();
       if (granted && !next) {
+        origins.clear();
         serial.current++;
         pending.current = false;
         restore.current = null;
@@ -286,7 +297,7 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
       stopVault();
       document.removeEventListener("visibilitychange", check);
     };
-  }, [catalog.generation, epoch, subscription, unlocked]);
+  }, [catalog.generation, epoch, subscription, unlocked, origins]);
   useLayoutEffect(() => {
     const next = view ? close.current : restore.current;
     if (next?.isConnected && next.ownerDocument.activeElement === next.ownerDocument.body) {
@@ -309,8 +320,10 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
     setView({ target, state: "loading" });
     try {
       const result = await readAccountEvidence(catalog, target, previous);
+      if (!live()) return;
       if (!unlocked && result.items.some((item) => item.gatewayUsage?.responsesEstimate)) throw new Error();
-      if (live()) setView({ target, state: "ready", page: result, ticket });
+      if (!origins.accept(result)) throw new Error();
+      setView({ target, state: "ready", page: result, ticket });
     } catch {
       if (live()) setView({ target, state: "error" });
     } finally {
@@ -318,6 +331,7 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
     }
   }
 
+  if (!current && !candidate) return null;
   return <section className="space-y-2" data-testid="fleet-login-evidence" onKeyDown={(event) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing
       || event.keyCode === 229 || !event.currentTarget.contains(document.activeElement)) return;

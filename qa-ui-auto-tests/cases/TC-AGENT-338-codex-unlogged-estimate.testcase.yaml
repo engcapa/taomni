@@ -203,7 +203,7 @@ steps:
     selector: '[data-testid="fleet-login-response-estimate"]'
     contains: The budget hold stays in place
 - *id001
-- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=windows
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=windows&evidenceOrigin=otherAccount
 - vault_setup_from_settings: qa-agent-338
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
@@ -271,6 +271,33 @@ steps:
 - assert_not_visible: '[data-testid="fleet-login-page-filter"]'
 - click: '[data-testid="fleet-login-evidence-close"]'
 - assert_not_visible: '[data-testid="fleet-login-page-debits"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-login-choice"]'
+    value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- wait_for: '[data-testid="fleet-login-evidence-target"]'
+- click: '[data-testid="fleet-login-evidence-target"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-account"]'
+    contains: codex · Account bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-error"]'
+    contains: Refresh signed accounts
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- assert_not_visible: '[data-testid="fleet-login-page-debits"]'
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- assert_not_visible: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: aaaaaaaaaaaaaaaa
+- click: '[data-testid="fleet-login-evidence-active"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-response-estimate"]'
+    contains: USD 0.000001562
+- assert_not_visible: '[data-testid="fleet-login-evidence-error"]'
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -676,6 +703,38 @@ verification:
     - 152
     - 154
     - 155
+  - id: R7
+    requirement: Reject the original turn replayed under a different account after paging and closing the evidence.
+    ui_standard: *id002
+    actions: [156, 158, 167, 170]
+    results: [157, 159, 160, 161, 162, 163, 164, 165, 166, 168, 169, 171, 172]
+    checkpoints:
+    - step: 157
+      expectation: The selected candidate has a read-only evidence action.
+    - step: 159
+      expectation: The request names the candidate account.
+    - step: 160
+      expectation: The previously reviewed turn cannot move to the candidate account.
+    - step: 161
+      expectation: Reject the entire page.
+    - step: 162
+      expectation: No debit subtotal is exposed.
+    - step: 163
+      expectation: No estimate follows the candidate.
+    - step: 164
+      expectation: Hide both original price windows.
+    - step: 165
+      expectation: Discard the rejected page cursor.
+    - step: 166
+      expectation: Inspecting evidence does not activate the candidate.
+    - step: 168
+      expectation: A fresh read on the active account can display the verified estimate again.
+    - step: 169
+      expectation: The new read clears the previous error.
+    - step: 171
+      expectation: Closing the evidence clears the provisional amount.
+    - step: 172
+      expectation: No runtime errors occur.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
