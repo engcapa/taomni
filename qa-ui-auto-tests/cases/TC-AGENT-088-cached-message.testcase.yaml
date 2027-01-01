@@ -371,6 +371,11 @@ verification:
     reason: Check both locales and themes at minimum and maximum font sizes, long unbroken text, duplicate subjects, more than
       12 options, keyboard selection and cancellation, and Vault lock while deciding.
   native:
+  - check: Verify the signed Mail executable for the current OS
+    method: external
+    reason: Check taomni-plugin-mail.exe on Windows and taomni-plugin-mail on macOS and Linux. Reject a foreign
+      platform, renamed host, changed Core requirement or replaced renderer.
+      Reject stale message previews without disclosing a body or silently opening another account.
   - check: Read only after consent and compare IMAP identity again before release
     method: external
     reason: Use the hosted signed Mail gate and disposable cache. Verify the initial search never reads a body, a changed UIDVALIDITY,

@@ -211,6 +211,11 @@ impl Reader {
     }
 }
 
+#[cfg(windows)]
+const HOST: &str = "taomni-plugin-mail.exe";
+#[cfg(not(windows))]
+const HOST: &str = "taomni-plugin-mail";
+
 // The signed manifest must explicitly support the existing local-only data
 // APIs. Review changes in the command surface before widening this version.
 pub(crate) fn supports(manifest: &ModuleManifest) -> bool {
@@ -224,7 +229,14 @@ pub(crate) fn supports(manifest: &ModuleManifest) -> bool {
                 | taomni_mail_api::local_calendar::VERSION
         )
         && manifest.core_api_version == "1"
-        && manifest.entry.host.as_deref() == Some("taomni-plugin-mail")
+        && manifest.min_core_version.is_none()
+        && manifest.status == crate::plugin::PluginStatus::Stable
+        && !manifest.removal_candidate
+        && manifest
+            .platforms
+            .contains(crate::plugin::current_platform())
+        && manifest.entry.host.as_deref() == Some(HOST)
+        && manifest.entry.frontend.as_deref() == Some("frontend/index.js")
         && manifest.entry.protocol == 1
         && manifest.permissions.len() == 1
         && manifest.permissions.contains("fs.dataDir")

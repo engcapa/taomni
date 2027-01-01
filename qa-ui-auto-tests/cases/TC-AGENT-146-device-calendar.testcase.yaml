@@ -658,6 +658,11 @@ verification:
       nested confirmation focus and return focus. Single-line Enter offers one review. The default dangerous decision cancels.
       No menu accelerator or terminal signal should fire. Check native OS delivery and WebView behavior separately.
   native:
+  - check: Verify the signed Mail executable for the current OS
+    method: external
+    reason: Check taomni-plugin-mail.exe on Windows and taomni-plugin-mail on macOS and Linux. Reject a foreign
+      platform, renamed host, changed Core requirement or replaced renderer.
+      Recheck the original device calendar and account before mutation. Preserve the 0.1.62 compatibility path.
   - check: Check the exact installed signed Mail host, account and one-use stream with a disposable private profile
     method: external
     reason: Require the same source and signed Mail 0.1.63 package for signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data.

@@ -9,11 +9,22 @@ use crate::{
 use rusqlite::Connection;
 use std::sync::Weak;
 
-fn records() -> PluginRecord {
-    serde_json::from_value(json!({
+pub(super) fn records() -> PluginRecord {
+    let mut record: PluginRecord = serde_json::from_value(json!({
         "manifest":serde_json::from_str::<Value>(include_str!("../../../plugins/mail/module.json")).unwrap(),
         "state":"enabled","reason":null,"dataRetained":true
-    })).unwrap()
+    })).unwrap();
+    if cfg!(windows) {
+        assert!(!agent_mail::supports(&record.manifest));
+        record
+            .manifest
+            .entry
+            .host
+            .as_mut()
+            .unwrap()
+            .push_str(".exe");
+    }
+    record
 }
 
 #[test]
@@ -33,7 +44,7 @@ fn r280_plugin_reader_requires_the_live_local_mail_contract_and_enabled_state() 
     let mut disabled = record.clone();
     disabled.state = LifecycleState::Disabled;
     assert!(authority::validate(&disabled, Action::Contacts).is_err());
-    for change in 0..8 {
+    for change in 0..14 {
         let mut m = record.manifest.clone();
         match change {
             0 => m.entry.host = None,
@@ -49,7 +60,19 @@ fn r280_plugin_reader_requires_the_live_local_mail_contract_and_enabled_state() 
             6 => {
                 m.commands.remove(taomni_mail_api::IMAP_MAILBOX_OWNER);
             }
-            _ => m.entry.protocol = 2,
+            7 => m.entry.protocol = 2,
+            8 => {
+                m.entry.host = Some(if cfg!(windows) {
+                    "taomni-plugin-mail".into()
+                } else {
+                    "taomni-plugin-mail.exe".into()
+                })
+            }
+            9 => m.platforms.clear(),
+            10 => m.entry.frontend = Some("frontend/other.js".into()),
+            11 => m.removal_candidate = true,
+            12 => m.min_core_version = Some("9.0.0".into()),
+            _ => m.entry.host = Some("taomni-plugin-other".into()),
         }
         assert!(!agent_mail::supports(&m));
     }

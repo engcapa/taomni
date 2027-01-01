@@ -716,6 +716,11 @@ verification:
       UTC timestamps, all 64 possible rows, error text, contrast and visible focus. Verify Tab, Shift+Tab, Space, Escape twice,
       Enter and IME composition without duplicate requests or shortcuts.
   native:
+  - check: Verify the signed Mail executable for the current OS
+    method: external
+    reason: Check taomni-plugin-mail.exe on Windows and taomni-plugin-mail on macOS and Linux. Reject a foreign
+      platform, renamed host, changed Core requirement or replaced renderer.
+      Verify a replaced host cannot return attachment metadata or expose file contents.
   - check: Retain real Mail signature and cache evidence from the trusted migration gate
     method: external
     reason: Use signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data with a matching signed package and

@@ -34,10 +34,7 @@ fn input() -> Input {
 }
 
 fn record() -> PluginRecord {
-    serde_json::from_value(json!({
-        "manifest":serde_json::from_str::<Value>(include_str!("../../../../plugins/mail/module.json")).unwrap(),
-        "state":"enabled","reason":null,"dataRetained":true
-    })).unwrap()
+    super::super::tests::records()
 }
 
 #[test]

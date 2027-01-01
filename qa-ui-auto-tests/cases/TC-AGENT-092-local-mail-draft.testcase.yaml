@@ -438,6 +438,11 @@ verification:
       text area Ctrl+Enter on Windows/Linux or Command+Enter on macOS opens one local decision. No menu accelerator, terminal signal
       or send action may fire.
   native:
+  - check: Verify the signed Mail executable for the current OS
+    method: external
+    reason: Check taomni-plugin-mail.exe on Windows and taomni-plugin-mail on macOS and Linux. Reject a foreign
+      platform, renamed host, changed Core requirement or replaced renderer.
+      Reject a replaced host before writing a draft. Check ambiguous writes separately without sending.
   - check: Signed Mail, cancellation and missing receipts
     method: external
     reason: Use the disposable signed Mail upgrade gate. Require local-only readback, no adoption, message send, Outbox changes,

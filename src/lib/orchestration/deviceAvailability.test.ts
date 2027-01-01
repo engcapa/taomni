@@ -1,3 +1,4 @@
+import mail from "../../../src-tauri/plugins/mail/module.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   confirmAvailability, localDate, newAvailability, parseAvailability, rangeLabels, reviewAvailability, sameWindow,
@@ -45,6 +46,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 it("relates both inclusive dates to the chosen offset without browser timezone normalization", () => {
   expect(version).toBe("0.1.63");
+  expect(mail.version).toBe(version);
   expect(parseAvailability(valid)).toEqual({ window });
   expect(parseAvailability(newAvailability())).toHaveProperty("window");
   expect(rangeLabels(window)).toEqual({

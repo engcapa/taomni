@@ -46,10 +46,7 @@ fn pending() -> Pending {
 
 #[test]
 fn r1396_availability_is_a_separate_local_read_only_for_the_reviewed_signed_mail_version() {
-    let mut record:PluginRecord=serde_json::from_value(json!({
-        "manifest":serde_json::from_str::<Value>(include_str!("../../../../plugins/mail/module.json")).unwrap(),
-        "state":"enabled","reason":null,"dataRetained":true
-    })).unwrap();
+    let mut record: PluginRecord = super::super::super::tests::records();
     assert_eq!(record.manifest.version, VERSION);
     assert_eq!(VERSION, "0.1.63");
     assert_eq!(INITIAL_VERSION, "0.1.62");

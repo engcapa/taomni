@@ -751,6 +751,11 @@ verification:
     reason: Inspect English and Chinese, narrow and wide windows, both themes and font-size endpoints. Check labels, wrapping,
       visible focus, constrained height, contrast, input errors, busy and disabled states and expiry.
   native:
+  - check: Verify the signed Mail executable for the current OS
+    method: external
+    reason: Check taomni-plugin-mail.exe on Windows and taomni-plugin-mail on macOS and Linux. Reject a foreign
+      platform, renamed host, changed Core requirement or replaced renderer.
+      Require Mail 0.1.63 for availability. Keep the older device calendar separate from this grant.
   - check: Verify a signed Mail host, private device store, locks and original main-window authorization
     method: external
     reason: Use isolated Linux, macOS and Windows profiles. Verify Mail 0.1.62 compatibility and pending writes across

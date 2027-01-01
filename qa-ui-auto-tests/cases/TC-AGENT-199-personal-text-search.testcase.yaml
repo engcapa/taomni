@@ -761,6 +761,11 @@ verification:
     reason: Verify both themes, Chinese and English, long subjects, font-size endpoints, focus return, IME and disabled states.
       Confirm the original desktop dialog owns both operations.
   native:
+  - check: Verify the signed Mail executable for the current OS
+    method: external
+    reason: Check taomni-plugin-mail.exe on Windows and taomni-plugin-mail on macOS and Linux. Reject a foreign
+      platform, renamed host, changed Core requirement or replaced renderer.
+      Verify local search grants no remote lookup and that a replaced host returns no cached text.
   - check: Verify owner-only cached text search on an isolated signed Mail host
     method: external
     reason: Exercise the signed Mail migration scenario on the matching source and a disposable cache. Record the original version,

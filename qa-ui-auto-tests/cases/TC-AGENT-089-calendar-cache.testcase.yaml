@@ -258,6 +258,11 @@ verification:
     reason: Compare start and end times across DST in English and Chinese, both themes and font endpoints, keyboard navigation
       and focus restoration. Check accessibility of a long event title and status.
   native:
+  - check: Verify the signed Mail executable for the current OS
+    method: external
+    reason: Check taomni-plugin-mail.exe on Windows and taomni-plugin-mail on macOS and Linux. Reject a foreign
+      platform, renamed host, changed Core requirement or replaced renderer.
+      Reject calendar reads from a replaced host without starting a remote calendar refresh.
   - check: Calendar cache ownership, cancellation and sync consistency
     method: external
     reason: Use the signed Mail upgrade gate and a disposable profile. Require no imports, sync, invites or external calls. Verify

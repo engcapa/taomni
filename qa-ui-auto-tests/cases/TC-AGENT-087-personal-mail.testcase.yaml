@@ -404,6 +404,11 @@ verification:
     reason: Check English and Chinese, long aliases, both themes and font endpoints, selection with more than 12 options, IME composition,
       VoiceOver and focus return. Verify the window owning the nested confirmation.
   native:
+  - check: Verify the signed Mail executable for the current OS
+    method: external
+    reason: Check taomni-plugin-mail.exe on Windows and taomni-plugin-mail on macOS and Linux. Reject a foreign
+      platform, renamed host, changed Core requirement or replaced renderer.
+      Verify the selected address book and folder stay bound to the reviewed Mail process.
   - check: Signed retained Mail host and personal lookup
     method: external
     reason: Run the signed Mail upgrade test on disposable mailboxes. Verify the scoped owner check and query, stale host and cancellation
