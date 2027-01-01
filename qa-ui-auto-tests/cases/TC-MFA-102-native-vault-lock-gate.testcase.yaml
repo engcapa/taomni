@@ -72,11 +72,18 @@ steps:
 - assert_count:
     selector: '[data-testid="mfa-account-row"]'
     equal: 0
+- screenshot: mfa-102-locked.png
 - fill:
     selector: '[data-testid="vault-unlock-pw"]'
     value: wrong-master-password
 - click: '[data-testid="vault-unlock-confirm"]'
 - assert_visible: '[data-testid="vault-unlock-error"]'
+- assert_text_equals:
+    selector: '[data-testid="vault-unlock-error"]'
+    equals: Incorrect master password.
+- assert_count:
+    selector: '[data-testid="mfa-account-row"], [data-testid="mfa-account-code"], [data-testid="mfa-floating-code"], [data-testid="mfa-qr-secret"], [data-testid="mfa-qr-image"]'
+    equal: 0
 - fill:
     selector: '[data-testid="vault-unlock-pw"]'
     value: qa-mfa-native-102
@@ -150,25 +157,32 @@ verification:
   - id: R3
     requirement: A wrong master password is refused and the right one restores the codes (AC-14).
     actions:
-    - 34
     - 35
-    - 37
-    - 38
+    - 36
+    - 40
+    - 41
     checkpoints:
-    - step: 36
+    - step: 37
       expectation: '{"assert_visible": "[data-testid=\"vault-unlock-error\"]"}'
+    - step: 38
+      expectation: The error explicitly identifies an incorrect master password.
     - step: 39
+      expectation: No account row, code, QR secret or QR image appears after a rejected password.
+    - step: 42
       expectation: '{"assert_text_equals": {"selector": "[data-testid=\"mfa-account-code\"]:is([data-issuer=\"QA Lock\"] *)", "equals": "755 224", "timeout_sec":
         30}}'
-    - step: 40
+    - step: 43
       expectation: Native lock, wrong-password refusal and verified recovery finish without unhandled errors.
     results:
+    - 37
+    - 38
     - 39
-    - 40
+    - 42
+    - 43
   visual:
   - check: Unlock dialog over the MFA tab is legible.
     method: manual
-    reason: Screenshot needs human review per platform.
+    reason: Review mfa-102-locked.png before password entry and compare it with mfa-102-unlocked.png on each platform.
   native:
   - check: Real vault lock/unlock IPC and the vault-held MFA data key are exercised in the packaged app.
     method: automated
