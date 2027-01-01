@@ -179,6 +179,38 @@ steps:
 - assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
 - assert_not_visible: '[data-testid="fleet-handoff-injected"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?handoffWithdrawal=rejected
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-145"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- wait_for: '[data-testid="fleet-handoff-card"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-target"]'
+    value: T-147
+- select_option:
+    selector: '[data-testid="fleet-handoff-purpose"]'
+    value: review
+- click: '[data-testid="fleet-handoff-field-taskState"]'
+- click: '[data-testid="fleet-handoff-review"]'
+- wait_for: '[data-testid="fleet-handoff-preview"]'
+- click: '[data-testid="fleet-handoff-revoke"]'
+- wait_for: '[data-testid="fleet-handoff-recheck"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: Outcome unknown
+- press:
+    selector: '[data-testid="fleet-handoff-recheck"]'
+    key: Enter
+- assert_enabled: '[data-testid="fleet-handoff-recheck"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: Outcome unknown
+- assert_not_visible: '[data-testid="fleet-handoff-review"]'
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -471,6 +503,72 @@ verification:
     - 103
     - 104
     - 105
+  - id: R5
+    requirement: Keep a lost withdrawal unresolved if the refreshed task claims both rejection and a delivery ID.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 106
+    - 108
+    - 110
+    - 112
+    - 113
+    - 114
+    - 115
+    - 117
+    - 120
+    checkpoints:
+    - step: 107
+      expectation: The application is ready with a new task list.
+    - step: 109
+      expectation: The source task is listed.
+    - step: 111
+      expectation: The owner can choose a new handoff.
+    - step: 116
+      expectation: The selected task fact is ready for review.
+    - step: 118
+      expectation: A missing withdrawal receipt permits a status check.
+    - step: 119
+      expectation: The withdrawal is unresolved.
+    - step: 121
+      expectation: The owner can check again after the contradictory list response.
+    - step: 122
+      expectation: A rejected row that still carries a delivery ID cannot settle the withdrawal.
+    - step: 123
+      expectation: No second transfer can start.
+    - step: 124
+      expectation: No stale preview may be approved.
+    - step: 125
+      expectation: A contradictory ID does not prove queueing.
+    - step: 126
+      expectation: No consumption is inferred.
+    - step: 127
+      expectation: The status check finishes without a runtime error.
+    results:
+    - 107
+    - 109
+    - 111
+    - 116
+    - 118
+    - 119
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
   visual:
   - check: Originating task, recipient, purpose and all selected field values
     method: manual
@@ -483,6 +581,11 @@ verification:
       with the original task revision. Check database issue provenance independently. Change only the selected fields,
       omission count or recipient while confirmation is pending. No wrong delivery may appear successful. Retain the
       original mailbox and consumer results without raw failure strings, database contents or credentials.
+  - check: Distinguish each receipt through interrupted status refreshes.
+    method: external
+    reason: Use two independent recipient confirmations on the same source. Interrupt the list, then replay an earlier
+      receipt or reuse just one identifier. Verify that only the latest consistent result can restore the status. Compare
+      a lost withdrawal with a rejected row carrying a delivery ID. Keep the original queue and consumption evidence.
   - check: Actual owner and recipient in an isolated QA installation
     method: external
     reason: Require the exact Core binary and a disposable local profile. Verify Vault lock, host restart, different dispatch,

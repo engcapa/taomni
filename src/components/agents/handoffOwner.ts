@@ -90,13 +90,22 @@ export interface ExpectedDelivery {
   deliveryId?: string;
 }
 
-// The list projects only the latest handoff. A new transfer may replace a
-// completed one, but neither identifier of an acknowledgment can be reused.
+// The list projects only one row. Retain a bounded set of identities for
+// this mounted source, even across gaps. Only its latest receipt can recur.
+export function rememberAcknowledgment(recent: ExpectedDelivery[], summary: NonNullable<Summary>) {
+  if (!summary.handoffId || !summary.deliveryId || summary.handoffId === recent[0]?.handoffId) return;
+  recent.unshift({ handoffId: summary.handoffId, deliveryId: summary.deliveryId,
+    recipient: summary.recipient, mask: fieldMask(summary.fields) });
+  if (recent.length > 20) recent.pop();
+}
+
 export function conflictsWithAcknowledgment(source: OrchestrationTask, summary: Summary,
-  acknowledged: ExpectedDelivery | null, tasks: OrchestrationTask[]) {
-  return !!summary && !!acknowledged &&
-    (summary.handoffId === acknowledged.handoffId || summary.deliveryId === acknowledged.deliveryId) &&
-    (summary.deliveryState !== "injected" || !matchingDelivery(source, summary, acknowledged, tasks));
+  recent: readonly ExpectedDelivery[], tasks: OrchestrationTask[]) {
+  if (!summary) return false;
+  const prior = recent.find((entry) =>
+    summary.handoffId === entry.handoffId || summary.deliveryId === entry.deliveryId);
+  return !!prior && (prior !== recent[0] || summary.deliveryState !== "injected" ||
+    !matchingDelivery(source, summary, prior, tasks));
 }
 
 // A subscription event can beat the command reply. Check both identifiers

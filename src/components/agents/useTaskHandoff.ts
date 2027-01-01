@@ -10,7 +10,7 @@ import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
 import {
   conflictsWithAcknowledgment, fieldMask, handoffOwner, matchingDelivery, matchingRecipient, observedReview, precedingSummary,
-  taskBinding, type ExpectedDelivery,
+  rememberAcknowledgment, taskBinding, type ExpectedDelivery,
 } from "./handoffOwner";
 import { security } from "./useDisclosureOwner";
 
@@ -35,7 +35,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   const active = useRef<HandoffPreview | null>(null);
   const submitted = useRef<ExpectedDelivery | null>(null);
   const uncertain = useRef<ExpectedDelivery | null>(null);
-  const acknowledged = useRef<ExpectedDelivery | null>(null);
+  const acknowledged = useRef<ExpectedDelivery[]>([]);
   const expected = () => submitted.current ?? uncertain.current ?? receipt;
   const target = targets.find((row) => row.id === targetId);
   const selection = target && purpose && handoffSelection(source, target, purpose, fields);
@@ -109,9 +109,8 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
       const waiting = expected();
       const conflict = conflictsWithAcknowledgment(source, observed, acknowledged.current, state.tasks);
       const matches = matchingDelivery(source, observed, waiting, state.tasks);
-      if (!conflict && matches && observed?.deliveryState === "injected" && observed.handoffId && observed.deliveryId) {
-        acknowledged.current = { handoffId: observed.handoffId, deliveryId: observed.deliveryId,
-          recipient: observed.recipient, mask: fieldMask(observed.fields) };
+      if (!conflict && matches && observed?.deliveryState === "injected") {
+        rememberAcknowledgment(acknowledged.current, observed);
       }
       // A previous acknowledgment may still be visible before the first
       // event for a newly prepared delivery on this subscription.
@@ -119,7 +118,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
         previous.current === precedingSummary(state, observed);
       if (conflict || observed?.deliveryState === "pending" || (waiting && !earlier && observed?.deliveryState === "injected")) {
         if (conflict || !matches || !observed) {
-          if (waiting || conflict) uncertain.current = waiting ?? acknowledged.current;
+          if (waiting || conflict) uncertain.current = waiting ?? acknowledged.current[0];
           if (receipt) record(null);
           if (targetId || active.current || receipt) abandon("receiptUnknown");
           else report("receiptUnknown");
@@ -244,7 +243,8 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (sought && ready() && latest.subscriptionId !== before && observed?.handoffId === sought.handoffId &&
       observed.sourceTaskId === source.id && observed.recipient === sought.recipient &&
       fieldMask(observed.fields) === sought.mask && (observed.omittedCount === undefined || observed.omittedCount === 0) &&
-      ["rejected", "awaiting_confirmation"].includes(observed.deliveryState ?? "") && !sought.deliveryId) {
+      observed.deliveryId == null && !sought.deliveryId &&
+      ["rejected", "awaiting_confirmation"].includes(observed.deliveryState ?? "")) {
       uncertain.current = null;
       if (observed.deliveryState === "rejected") report("rejected");
       else abandon("changed");

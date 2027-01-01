@@ -131,6 +131,12 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
   const deliveryState = params.deliveryMode === "native" ? "pending" : "rejected";
   const deliveryId = deliveryState === "pending" ? "del-" + token : "";
   entry.deliveryState = deliveryState;
-  source.handoff = { ...source.handoff, deliveryId, deliveryState };
+  const conflict = new URLSearchParams(location.search).get("handoffWithdrawal");
+  if (deliveryState === "rejected" && (conflict === "rejected" || conflict === "awaiting_confirmation")) {
+    // No mail is sent. The simulated list contradicts a lost withdrawal reply.
+    source.handoff = { ...source.handoff, deliveryId: "del-" + token, deliveryState: conflict };
+    return fail;
+  }
+  source.handoff = { ...source.handoff, deliveryId: deliveryId || null, deliveryState };
   return success({ handoffId: preview.handoffId, deliveryId, deliveryState });
 }

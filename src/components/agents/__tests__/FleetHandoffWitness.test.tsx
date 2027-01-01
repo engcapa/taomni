@@ -216,3 +216,53 @@ it("separates receipt from execution and accepts a different legitimate handoff 
   expect(requests("confirm")).toHaveLength(0);
   expect(requests("ack")).toHaveLength(0);
 });
+
+it.each(["same", "pending", "handoff", "delivery"])(
+  "keeps an earlier receipt retired after a second delivery and an empty projection (%s)", async (variant) => {
+    await open();
+    update(original);
+    const latest = { ...original, handoffId: "ho-" + "b".repeat(32), deliveryId: "del-" + "c".repeat(32) };
+    update(latest);
+    expect(item("injected")).toHaveTextContent(latest.deliveryId);
+    act(() => fleet.setState((s) => ({
+      tasks: s.tasks.map((task) => task.id === "T-145" ? { ...task, handoff: null } : task),
+    })));
+    expect(query("injected")).toBeNull();
+    update({
+      ...original,
+      ...(variant === "pending" && { deliveryState: "pending" }),
+      ...(variant === "handoff" && { deliveryId: "del-" + "f".repeat(32) }),
+      ...(variant === "delivery" && { handoffId: "ho-" + "e".repeat(32) }),
+    });
+    expect(query("injected")).toBeNull();
+    expect(query("confirmed")).toBeNull();
+    expect(query("review")).toBeNull();
+    expect(item("notice")).toHaveTextContent("Outcome unknown");
+    update(latest);
+    expect(item("injected")).toHaveTextContent(latest.deliveryId);
+    expect(query("notice")).toBeNull();
+    expect(requests("confirm")).toEqual([]);
+    expect(requests("ack")).toEqual([]);
+  },
+);
+
+it.each(["rejected", "awaiting_confirmation"])(
+  "keeps a lost withdrawal unresolved when %s still has a delivery ID", async (state) => {
+    await open("&handoffWithdrawal=" + state);
+    pick("target", "T-147");
+    pick("purpose", "review");
+    fireEvent.click(item("field-taskState"));
+    await press("review");
+    await press("revoke");
+    expect(item("notice")).toHaveTextContent("Outcome unknown");
+    await press("recheck");
+    expect(item("notice")).toHaveTextContent("Outcome unknown");
+    expect(item("recheck")).toBeEnabled();
+    expect(item("card")).not.toHaveTextContent("del-");
+    expect(query("injected")).toBeNull();
+    expect(query("confirmed")).toBeNull();
+    expect(query("review")).toBeNull();
+    expect(requests("confirm").map((p) => p.deliveryMode)).toEqual(["revoke"]);
+    expect(requests("ack")).toEqual([]);
+  },
+);
