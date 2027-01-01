@@ -187,6 +187,8 @@ jobs:
           elif not entry.get('frontend'):
               raise SystemExit('module must declare a host or frontend entry')
           targets = [
+              {'os': 'ubuntu-22.04-arm', 'target': 'aarch64-unknown-linux-gnu', 'platform': 'linux-aarch64'},
+              {'os': 'windows-11-arm', 'target': 'aarch64-pc-windows-msvc', 'platform': 'windows-aarch64'},
               {'os': 'ubuntu-22.04', 'target': 'x86_64-unknown-linux-gnu', 'platform': 'linux-x86_64'},
               {'os': 'windows-2022', 'target': 'x86_64-pc-windows-msvc', 'platform': 'windows-x86_64'},
               {'os': macos_runner, 'target': 'aarch64-apple-darwin', 'platform': 'darwin-aarch64'},
@@ -226,8 +228,6 @@ jobs:
     needs: source
     strategy:
       fail-fast: false
-      # Smooth hosted-runner demand: stagger matrix admission instead of
-      # registering every platform job at once (macOS capacity failures).
       max-parallel: 8
       matrix: ${{ fromJSON(needs.source.outputs.matrix) }}
     runs-on: ${{ needs.source.outputs.package == '' && 'ubuntu-24.04' || matrix.os }}
@@ -333,7 +333,7 @@ jobs:
               shutil.copyfile(binaries / host, payload / host)
           stage_runtime(slug, os.environ['MODULE_PLATFORM'], binaries, payload)
           redirector.stage(slug, os.environ['MODULE_PLATFORM'], source, payload)
-          if slug == 'vnc-client' and os.environ['MODULE_PLATFORM'] == 'windows-x86_64':
+          if slug == 'vnc-client' and os.environ['MODULE_PLATFORM'].startswith('windows-'):
               helper = 'taomni-vnc-key-helper.exe'
               shutil.copyfile(binaries / helper, payload / helper)
           frontend = manifest.get('entry', {}).get('frontend')
@@ -481,7 +481,7 @@ jobs:
                   raise SystemExit('candidate contains unexpected Media runtime files')
               verify_media(platform, payload)
           verify_runtime(os.environ['MODULE_SLUG'], os.environ['MODULE_PLATFORM'], root / 'unsigned-module')
-          if os.environ['MODULE_SLUG'] == 'vnc-client' and os.environ['MODULE_PLATFORM'] == 'windows-x86_64':
+          if os.environ['MODULE_SLUG'] == 'vnc-client' and os.environ['MODULE_PLATFORM'].startswith('windows-'):
               helper = root / 'unsigned-module/taomni-vnc-key-helper.exe'
               if not helper.is_file() or helper.stat().st_size == 0:
                   raise SystemExit('candidate Windows VNC key helper is missing')
@@ -520,17 +520,17 @@ jobs:
         if: needs.source.outputs.slug == 'sockscap' && matrix.platform == 'windows-x86_64'
         run: python scripts/sockscap_windows_resource.py src-tauri/plugins/sockscap candidate/unsigned-module
       - name: Verify the module-owned Linux trace launcher
-        if: needs.source.outputs.slug == 'sockscap' && matrix.platform == 'linux-x86_64'
+        if: needs.source.outputs.slug == 'sockscap' && startsWith(matrix.platform, 'linux-')
         run: python scripts/sockscap_linux_resource.py verify sockscap linux-x86_64 candidate/unsigned-module
       - name: Check Linux module ABI against the core baseline
-        if: matrix.platform == 'linux-x86_64'
+        if: startsWith(matrix.platform, 'linux-')
         env:
           MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
-        run: python scripts/check_linux_module_abi.py --source "$MODULE_SOURCE_SHA" --output linux-abi.json candidate/unsigned-module/module.json
+        run: python scripts/check_linux_module_abi.py --platform "${{ matrix.platform }}" --source "$MODULE_SOURCE_SHA" --output linux-abi.json candidate/unsigned-module/module.json
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.platform == 'linux-x86_64' && hashFiles('linux-abi.json') != ''
+        if: always() && startsWith(matrix.platform, 'linux-') && hashFiles('linux-abi.json') != ''
         with:
-          name: module-linux-abi-${{ needs.source.outputs.slug }}-${{ github.run_id }}
+          name: module-linux-abi-${{ needs.source.outputs.slug }}-${{ matrix.platform }}-${{ github.run_id }}
           path: linux-abi.json
       - uses: actions/setup-node@v4
         if: startsWith(matrix.platform, 'darwin-') && steps.candidate.outputs.host != ''

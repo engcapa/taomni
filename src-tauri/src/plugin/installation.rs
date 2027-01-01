@@ -295,6 +295,8 @@ pub(crate) fn check_update(
 /// The platform is owned by the native core; a renderer cannot override it.
 pub fn current_platform() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "aarch64") => "linux-aarch64",
+        ("windows", "aarch64") => "windows-aarch64",
         ("linux", "x86_64") => "linux-x86_64",
         ("windows", "x86_64") => "windows-x86_64",
         ("macos", "aarch64") => "darwin-aarch64",

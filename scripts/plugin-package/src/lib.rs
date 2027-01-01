@@ -21,7 +21,9 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use signing::ReleaseSigner;
 
-const PLATFORMS: [&str; 4] = [
+const PLATFORMS: [&str; 6] = [
+    "linux-aarch64",
+    "windows-aarch64",
     "linux-x86_64",
     "windows-x86_64",
     "darwin-aarch64",

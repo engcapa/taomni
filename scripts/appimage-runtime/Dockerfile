@@ -1,6 +1,6 @@
 # The upstream static musl runtime currently omits liblzma. Build the same
 # reviewed source with XZ enabled so the compressed core stays below 100 MB.
-FROM alpine:3.21.6@sha256:22e0ec13c0db6b3e1ba3280e831fc50ba7bffe58e81f31670a64b1afede247bc AS builder
+FROM alpine:3.21.6@sha256:c3f8e73fdb79deaebaa2037150150191b9dcbfba68b4a46d70103204c53f4709 AS builder
 RUN apk add --no-cache bash alpine-sdk util-linux strace file autoconf automake \
     libtool xz xz-dev xz-static eudev-dev gettext-dev linux-headers meson \
     zstd-dev zstd-static zlib-dev zlib-static clang musl-dev mimalloc-dev

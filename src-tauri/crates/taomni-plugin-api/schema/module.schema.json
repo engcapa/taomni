@@ -48,7 +48,7 @@
     "removalCandidate": { "type": "boolean" },
     "platforms": {
       "type": "array",
-      "items": { "enum": ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"] },
+      "items": { "enum": ["windows-x86_64", "windows-aarch64", "linux-aarch64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"] },
       "uniqueItems": true,
       "minItems": 1
     },
