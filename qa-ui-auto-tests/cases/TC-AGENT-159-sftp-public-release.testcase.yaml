@@ -14,7 +14,7 @@ tags:
 - regression
 timeout_sec: 180
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicRelease=1
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicRelease=1&sftpStart=stale
 - vault_setup_from_settings: qa-agent-159
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
@@ -144,7 +144,7 @@ steps:
 - click: '[data-testid="confirm-dialog-confirm"]'
 - assert_text:
     selector: '[data-testid="fleet-db-notice"]'
-    contains: Could not verify
+    contains: Refresh history to check the record without reconnecting
 - assert_not_visible: '[data-testid="fleet-sftp-release-times"]'
 - assert_not_visible: '[data-testid="fleet-sftp-release-consent"]'
 - assert_disabled: '[data-testid="fleet-db-list"]'
@@ -412,7 +412,7 @@ verification:
     - step: 63
       expectation: Specify the maximum retrieval interval.
     - step: 65
-      expectation: The renderer cannot supply a real SFTP response.
+      expectation: The start reused an old operation. Require an explicit history refresh without reconnecting.
     - step: 66
       expectation: Hide the stale root and file selection.
     - step: 67
@@ -683,6 +683,12 @@ verification:
       Tab order, Space on the checkbox, Escape on each dialog and visible return focus. Exercise IME while editing proxy fields.
       Verify actual AppKit focus and shortcut delivery separately.
   native:
+  - check: Match the approved start with the original SFTP operation
+    method: external
+    reason: Use an isolated authorized target. Verify the original dispatch, operation, start, deadline and later updates
+      across immediate completion, delayed reads, expiry, a changed owner and cancellation. A conflicting response must
+      stop polling, remove old results and block a new read until a deliberate history refresh. Record connection and
+      delivery counts with no public body, credential or private path in evidence.
   - check: Use the hosted read-only SFTP account to complete a release read. Try a file-comparison or storage action before the original worker asks for its release summary.
     method: external
     reason: A denied cross-action attempt cannot consume the release. The original claim returns only its own operation ID, action, version, channel and status once. Replays, stale approvals and changed host keys fail.

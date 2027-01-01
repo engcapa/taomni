@@ -153,7 +153,7 @@ export async function reviewRemote(binding: OperationBinding, selected: RemoteTa
   return { review, expiresAtMs, hostChanged };
 }
 
-export interface TreeStart {
+export interface RemoteStart {
   operationId: string;
   dispatchId: string;
   notBeforeMs: number;
@@ -161,9 +161,26 @@ export interface TreeStart {
   observed?: DatabaseRecord;
 }
 
+interface StartReply {
+  status: string;
+  operationId: string;
+  expiresAtMs: number;
+  review: string;
+}
+
+export function checkedRemoteStart(binding: OperationBinding, review: string, previous: DatabaseRecord[],
+  notBeforeMs: number, receipt: StartReply): RemoteStart {
+  const { operationId, expiresAtMs } = receipt;
+  const now = Date.now();
+  if (!binding.dispatchId || receipt.status !== "started" || receipt.review !== review
+    || !uuid(operationId) || operationId === review || previous.some((row) => row.operationId === operationId)
+    || !time(expiresAtMs) || expiresAtMs > now + 90000 || expiresAtMs <= now) throw new Error();
+  return { operationId, dispatchId: binding.dispatchId, expiresAtMs, notBeforeMs };
+}
+
 // Core writes the operation deadline to the receipt at creation. A later
 // read may advance its state, but cannot move the original time window.
-export function checkedTreeHistory(start: TreeStart, rows: DatabaseRecord[]): TreeStart {
+export function checkedRemoteHistory(start: RemoteStart, rows: DatabaseRecord[]): RemoteStart {
   const item = rows.find((row) => row.operationId === start.operationId);
   const previous = start.observed;
   if (!item || item.dispatchId !== start.dispatchId || item.expiresAtMs !== start.expiresAtMs
@@ -175,38 +192,31 @@ export function checkedTreeHistory(start: TreeStart, rows: DatabaseRecord[]): Tr
 }
 
 export async function startTree(binding: OperationBinding, review: string, target: RemoteTarget,
-  treeOwner: string, changed: boolean, previous: DatabaseRecord[]): Promise<TreeStart> {
+  treeOwner: string, changed: boolean, previous: DatabaseRecord[]): Promise<RemoteStart> {
   if (!binding.dispatchId || !uuid(review) || !validTarget(target, sshTreeAction) || !validTreeOwner(treeOwner)
     || !("expectedTree" in target.ssh) || typeof changed !== "boolean") throw new Error();
   const { root, hostKeySha256, expectedTree } = target.ssh;
   const notBeforeMs = Date.now();
-  const reply = await api.request<{
-    status: string; review: string; operationId: string; expiresAtMs: number; treeTarget: string;
-  }>(binding, {
+  const reply = await api.request<StartReply & { treeTarget: string }>(binding, {
     type: "start", review, confirmed: true, ...(changed ? { acknowledgeHostChange: true } : {}),
     acknowledgeTree: { confirmed: true, treeOwner, targetRef: target.targetRef, root, hostKeySha256, expectedTree },
   }, 5);
-  if (reply.status !== "started" || reply.review !== review || !uuid(reply.operationId)
-    || reply.operationId === review || previous.some((row) => row.operationId === reply.operationId)
-    || reply.treeTarget !== target.targetRef || !time(reply.expiresAtMs)
-    || reply.expiresAtMs > Date.now() + 90000 || reply.expiresAtMs <= Date.now()) throw new Error();
-  return { operationId: reply.operationId, dispatchId: binding.dispatchId, expiresAtMs: reply.expiresAtMs, notBeforeMs };
+  if (reply.treeTarget !== target.targetRef) throw new Error();
+  return checkedRemoteStart(binding, review, previous, notBeforeMs, reply);
 }
 
 // Only a reviewed public release uses this extra disclosure. Never attach
 // the target or turn a legacy equality review into permission to read.
-export async function startRelease(binding: OperationBinding, review: string, target: RemoteTarget, changed: boolean) {
-  if (!uuid(review) || !validTarget(target, sftpReleaseAction) || typeof changed !== "boolean") throw new Error();
-  const reply = await api.request<{
-    status: string; review: string; operationId: string; expiresAtMs: number; publicReleaseTarget: string;
-  }>(binding, {
+export async function startRelease(binding: OperationBinding, review: string, target: RemoteTarget,
+  changed: boolean, previous: DatabaseRecord[]) {
+  if (!binding.dispatchId || !uuid(review) || !validTarget(target, sftpReleaseAction) || typeof changed !== "boolean") throw new Error();
+  const notBeforeMs = Date.now();
+  const reply = await api.request<StartReply & { publicReleaseTarget: string }>(binding, {
     type: "start", review, confirmed: true, ...(changed ? { acknowledgeHostChange: true } : {}),
     acknowledgePublicRelease: { confirmed: true, targetRef: target.targetRef },
   }, 5);
-  if (reply.status !== "started" || reply.review !== review || !uuid(reply.operationId)
-    || reply.publicReleaseTarget !== target.targetRef
-    || !time(reply.expiresAtMs) || reply.expiresAtMs > Date.now() + 90000 || reply.expiresAtMs <= Date.now()) throw new Error();
-  return reply.operationId;
+  if (reply.publicReleaseTarget !== target.targetRef) throw new Error();
+  return checkedRemoteStart(binding, review, previous, notBeforeMs, reply);
 }
 
 const statuses = {

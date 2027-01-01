@@ -1,21 +1,22 @@
 import { sftpTextAction, validDatabaseRoute, type DatabaseRecord, type DatabaseRoute } from "./databaseSession";
-import { readRemoteCatalog, validPublicText, type PublicTextTarget } from "./remoteSession";
+import { checkedRemoteStart, readRemoteCatalog, validPublicText, type PublicTextTarget } from "./remoteSession";
 import { operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 
 const api = operationApi("orchestration_remote_session");
 const validDeadline = (at: number) => time(at) && at > Date.now() && at <= Date.now() + 90000;
 
-export async function startPublicText(binding: OperationBinding, review: string, target: PublicTextTarget, changed: boolean) {
+export async function startPublicText(binding: OperationBinding, review: string, target: PublicTextTarget,
+  changed: boolean, previous: DatabaseRecord[]) {
   if (!binding.dispatchId || !uuid(review) || !validPublicText(target) || typeof changed !== "boolean") throw new Error();
+  const notBeforeMs = Date.now();
   const result = await api.request<{
     status: string; operationId: string; review: string; expiresAtMs: number; publicTextTarget: string;
   }>(binding, {
     type: "start", review, confirmed: true, ...(changed ? { acknowledgeHostChange: true } : {}),
     acknowledgePublicText: { confirmed: true, targetRef: target.targetRef },
   }, 5);
-  if (result.status !== "started" || !uuid(result.operationId) || result.review !== review
-    || result.publicTextTarget !== target.targetRef || !validDeadline(result.expiresAtMs)) throw new Error();
-  return result.operationId;
+  if (result.publicTextTarget !== target.targetRef) throw new Error();
+  return checkedRemoteStart(binding, review, previous, notBeforeMs, result);
 }
 
 export interface TextReview extends OperationBinding {

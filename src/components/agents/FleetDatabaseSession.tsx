@@ -19,7 +19,7 @@ import {
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, isPublicRelease, readRemoteCatalog, readRemoteHistory, readRevisionHistory, remoteStatus, reviewRemote,
-  checkedTreeHistory, type TreeStart, startTree, startRelease, isPublicText, readPublicTextHistory,
+  checkedRemoteHistory, type RemoteStart, startTree, startRelease, isPublicText, readPublicTextHistory,
 } from "../../lib/orchestration/remoteSession";
 import {
   cancelStorage, decideStorage, readStorageCatalog, readStorageHistory, reviewStorage, storageStatus, type ObjectField,
@@ -81,7 +81,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
   const mounted = useRef(false);
   const operation = useRef(0);
   const pending = useRef(false);
-  const treeStart = useRef<TreeStart | undefined>(undefined);
+  const remoteStart = useRef<RemoteStart | undefined>(undefined);
   const dialog = useRef<AbortController | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
@@ -97,6 +97,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
   const hashing = action === redisHashAction;
   const membership = action === redisSetAction;
   const relationship = action === pgForeignKeyAction;
+  const pinnedRemote = tree || release || text;
   const publication = release || text || hashing || membership || relationship;
   const storage = objectAction(action);
   const listing = action === objectListAction;
@@ -156,13 +157,13 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
   }, []);
 
   function acceptHistory(rows: DatabaseRecord[]) {
-    if (tree && treeStart.current) treeStart.current = checkedTreeHistory(treeStart.current, rows);
+    if (remoteStart.current) remoteStart.current = checkedRemoteHistory(remoteStart.current, rows);
     setHistory(rows);
   }
 
   // A poll never replaces an explicit action or a newer task snapshot.
   useEffect(() => {
-    if (tree && notice === "invalid") return;
+    if (pinnedRemote && notice === "invalid") return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ticket = operation.current;
@@ -307,19 +308,19 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
         }
         if (!live(true)) return;
         if (Date.now() >= ticket.expiresAtMs) throw new Error();
-        if (tree && ok) {
-          if (!releaseOwner || !("ssh" in target) || !history) throw new Error();
-          treeStart.current = undefined;
-          const receipt = await startTree(binding, ticket.review, target, releaseOwner, ticket.hostChanged, history);
+        if (pinnedRemote && ok) {
+          if (!releaseOwner || !("ssh" in target) || !history || (!tree && !bulletin && !published)) throw new Error();
+          remoteStart.current = undefined;
+          const receipt = bulletin ? await startPublicText(binding, ticket.review, bulletin, ticket.hostChanged, history)
+            : published ? await startRelease(binding, ticket.review, published, ticket.hostChanged, history)
+            : await startTree(binding, ticket.review, target, releaseOwner, ticket.hostChanged, history);
           if (!live(true)) return;
-          treeStart.current = receipt;
+          remoteStart.current = receipt;
           started = receipt.operationId;
         } else started = storage ? await decideStorage(binding, ticket.review, ok)
           : key && releaseOwner ? await decideForeignKey(binding, key, route, releaseOwner, ticket.review, ok)
           : set && releaseOwner ? await decideSet(binding, set, route, releaseOwner, ticket.review, ok)
           : ok && hash && releaseOwner ? await startHashRead(binding, ticket.review, releaseOwner, hash)
-          : ok && bulletin ? await startPublicText(binding, ticket.review, bulletin, ticket.hostChanged)
-          : ok && published ? await startRelease(binding, ticket.review, published, ticket.hostChanged)
           : remote ? await decideRemote(binding, ticket.review, ok, ok && ticket.hostChanged)
           : await decideDatabase(binding, ticket.review, ok);
         if (!live(true)) return;
@@ -395,6 +396,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
         : hashing && notice === "invalid" ? "orchestration.redisHashUnknown"
         : publication && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
         : text && notice === "invalid" ? "orchestration.sftpTextUnknown"
+        : release && notice === "invalid" ? "orchestration.sftpReleaseUnknown"
         : tree && notice === "invalid" ? "orchestration.sshTreeUnconfirmed"
         : notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
     </p>}

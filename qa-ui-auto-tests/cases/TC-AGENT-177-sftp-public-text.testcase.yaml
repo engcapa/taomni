@@ -15,7 +15,7 @@ tags:
 - regression
 timeout_sec: 210
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicText=host
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicText=host&sftpStart=stale
 - vault_setup_from_settings: qa-agent-177
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
@@ -113,7 +113,7 @@ steps:
 - click: '[data-testid="confirm-dialog-confirm"]'
 - assert_text:
     selector: '[data-testid="fleet-db-notice"]'
-    contains: Could not confirm
+    contains: Refresh the history and check the operation before acting again
 - assert_not_visible: '[data-testid="fleet-sftp-text-review"]'
 - click: '[data-testid="fleet-db-refresh"]'
 - assert_enabled: '[data-testid="fleet-db-list"]'
@@ -378,7 +378,7 @@ verification:
     - step: 51
       expectation: A host choice cannot disclose text.
     - step: 53
-      expectation: The browser cannot provide an actual transfer.
+      expectation: A start with a previous operation number requires a manual history read.
     - step: 54
       expectation: Do not invent a preview after an unconfirmed connection.
     - step: 56
@@ -717,6 +717,12 @@ verification:
       both themes and locales, font-size endpoints, keyboard traversal, Space, Escape, return focus and IME during proxy edits.
       Check AppKit and native shortcut delivery separately.
   native:
+  - check: Match the approved start with the original SFTP operation
+    method: external
+    reason: Use an isolated authorized target. Verify the original dispatch, operation, start, deadline and later updates
+      across immediate completion, delayed reads, expiry, a changed owner and cancellation. A conflicting response must
+      stop polling, remove old results and block a new read until a deliberate history refresh. Record connection and
+      delivery counts with no public body, credential or private path in evidence.
   - check: Use the original worker after a fresh preview, independent owner decision and matching second SFTP read. Attempt a comparison and a release claim before collecting the public text.
     method: external
     reason: Only the approved public-text action may receive the original operation ID, byte count, digest and untrusted public text once. Withdrawn or replaced data and subsequent claims disclose no body.

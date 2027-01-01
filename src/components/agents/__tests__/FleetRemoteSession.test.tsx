@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import { databaseCapabilities, sshTreeAction, sshRevisionAction, sftpVerifyAction, readDatabaseCatalog } from "../../../lib/orchestration/databaseSession";
-import { checkedTreeHistory, readRemoteCatalog, reviewRemote, startTree } from "../../../lib/orchestration/remoteSession";
+import { checkedRemoteHistory, readRemoteCatalog, reviewRemote, startTree } from "../../../lib/orchestration/remoteSession";
 import { planScope } from "../../../lib/orchestration/runPlan";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -258,18 +258,18 @@ it("keeps live tree reads on the same timeline and never reopens a terminal reco
   const request = { operationId: fresh, dispatchId: binding.dispatchId, expiresAtMs: now + 41000, notBeforeMs: now - 1000 };
   const row = { operationId: fresh, dispatchId: binding.dispatchId, expiresAtMs: request.expiresAtMs,
     startedAtMs: now - 500, updatedAtMs: now - 400, state: "reading" as const };
-  const active = checkedTreeHistory(request, [row]);
+  const active = checkedRemoteHistory(request, [row]);
   const ready = { ...row, state: "ready" as const, updatedAtMs: now - 300 };
-  const read = checkedTreeHistory(active, [ready]);
+  const read = checkedRemoteHistory(active, [ready]);
   const used = { ...row, state: "consumed" as const, updatedAtMs: now - 200 };
-  const completed = checkedTreeHistory(read, [used]);
-  expect(checkedTreeHistory(completed, [used])).toEqual(completed);
-  expect(() => checkedTreeHistory(read, [row])).toThrow();
-  expect(() => checkedTreeHistory(read, [{ ...used, startedAtMs: now - 600 }])).toThrow();
-  expect(() => checkedTreeHistory(read, [{ ...used, dispatchId: "other" }])).toThrow();
-  expect(() => checkedTreeHistory(completed, [{ ...ready, updatedAtMs: now }])).toThrow();
-  expect(() => checkedTreeHistory(active, [])).toThrow();
-  expect(() => checkedTreeHistory(active, [{ ...used, updatedAtMs: now + 10000 }])).toThrow();
+  const completed = checkedRemoteHistory(read, [used]);
+  expect(checkedRemoteHistory(completed, [used])).toEqual(completed);
+  expect(() => checkedRemoteHistory(read, [row])).toThrow();
+  expect(() => checkedRemoteHistory(read, [{ ...used, startedAtMs: now - 600 }])).toThrow();
+  expect(() => checkedRemoteHistory(read, [{ ...used, dispatchId: "other" }])).toThrow();
+  expect(() => checkedRemoteHistory(completed, [{ ...ready, updatedAtMs: now }])).toThrow();
+  expect(() => checkedRemoteHistory(active, [])).toThrow();
+  expect(() => checkedRemoteHistory(active, [{ ...used, updatedAtMs: now + 10000 }])).toThrow();
 });
 
 it("accepts a matching tree receipt across an automatic poll and a manual refresh", async () => {

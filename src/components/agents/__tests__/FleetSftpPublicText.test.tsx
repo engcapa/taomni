@@ -349,10 +349,10 @@ it("binds both receipts and refuses ambiguous success or replay without echoing 
   for (const changed of [{ generation: "other" }, { operationId: "bad" }, { review: op }, { publicTextTarget: "a".repeat(64) },
     { expiresAtMs: 1 }, { expiresAtMs: Date.now() + 120000 }, { publicReleaseTarget: target.targetRef }]) {
     invoke.mockResolvedValueOnce({ ...start, ...changed });
-    await expect(startPublicText(binding, ticket, target, false)).rejects.toThrow();
+    await expect(startPublicText(binding, ticket, target, false, [])).rejects.toThrow();
   }
   invoke.mockResolvedValueOnce(start);
-  await expect(startPublicText(binding, ticket, target, false)).resolves.toBe(op);
+  await expect(startPublicText(binding, ticket, target, false, [])).resolves.toMatchObject({ operationId: op, expiresAtMs: value.expiresAtMs, dispatchId: binding.dispatchId });
   await expect(authorizeText({ ...binding, taskId: "other" }, value)).rejects.toThrow();
   expect(commands("authorizePublicText")).toHaveLength(0);
   const approved = { ...binding, status: "checkingText", operationId: op, view: value.view,
@@ -426,5 +426,65 @@ it("withdraws the original text without displaying its body when permission to p
   await ready("db-cancel");
   await act(async () => { click("db-cancel"); });
   expect(commands("cancel")).toEqual([{ type: "cancel", operationId: op }]);
+  expect(commands("authorizePublicText")).toHaveLength(0);
+});
+
+it("hides public text when the original start deadline changes and rechecks it on explicit refresh", async () => {
+  await open("review");
+  click("db-list");
+  await ready("db-target");
+  change("db-target", target.targetRef);
+  click("sftp-text-consent");
+  click("db-review");
+  await screen.findByTestId("confirm-dialog-message");
+  let startedAtMs = 0;
+  let reads = 0;
+  invoke.mockImplementation(async (cmd, args) => {
+    const command = args?.request?.command;
+    if (cmd !== "orchestration_remote_session") return invokeOrchestration(cmd, args);
+    if (command.type === "start") {
+      startedAtMs = Date.now();
+      return { ...binding, status: "started", operationId: op, review: ticket, publicTextTarget: target.targetRef,
+        expiresAtMs: startedAtMs + 45000 };
+    }
+    if (command.type === "history" && startedAtMs) {
+      reads++;
+      return { ...binding, status: "history", items: [{ operationId: op, dispatchId: binding.dispatchId,
+        state: "awaitingText", startedAtMs, updatedAtMs: startedAtMs, expiresAtMs: startedAtMs + (reads <= 2 ? 44000 : 45000) }] };
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  await act(async () => { accept(); });
+  expect(id("db-notice")).toHaveTextContent("Could not confirm");
+  expect(absent("sftp-text-open")).toBeNull();
+  expect(reads).toBe(1);
+  await act(async () => { click("db-refresh"); });
+  expect(absent("sftp-text-open")).toBeNull();
+  expect(reads).toBe(2);
+  await act(async () => { click("db-refresh"); });
+  expect(id("sftp-text-open")).toBeEnabled();
+  expect(commands("start")).toHaveLength(1);
+  expect(commands("authorizePublicText")).toHaveLength(0);
+  expect(absent("sftp-text-body")).toBeNull();
+});
+
+it("clears the public text selection on a reused operation without releasing or reopening it", async () => {
+  await open("review");
+  window.history.replaceState({}, "", "/?fleetFixture=ssh-session&publicText=review&sftpStart=stale");
+  click("db-list");
+  await ready("db-target");
+  change("db-target", target.targetRef);
+  click("sftp-text-consent");
+  click("db-review");
+  await screen.findByTestId("confirm-dialog-message");
+  const reads = commands("history").length;
+  await act(async () => { accept(); });
+  expect(id("db-notice")).toHaveTextContent("Refresh the history");
+  expect(id("db-history")).toBeEmptyDOMElement();
+  expect(commands("history")).toHaveLength(reads);
+  expect(absent("sftp-text-open")).toBeNull();
+  await act(async () => { click("db-refresh"); });
+  expect(id("db-list")).toBeEnabled();
+  expect(commands("start")).toHaveLength(1);
   expect(commands("authorizePublicText")).toHaveLength(0);
 });

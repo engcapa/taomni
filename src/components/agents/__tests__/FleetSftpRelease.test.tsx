@@ -129,7 +129,11 @@ it("clears previous disclosure on route, target and cancellation and sends only 
   }]);
   expect(id("db-notice")).toHaveTextContent("Could not verify");
   expect(absent("db-selection")).toBeNull();
+  expect(id("db-history")).toBeEmptyDOMElement();
+  expect(id("db-list")).toBeDisabled();
+  await act(async () => { click("db-refresh"); });
   expect(id("db-history")).toHaveTextContent("remote outcome is unknown");
+  expect(commands("start")).toHaveLength(1);
   expect(JSON.stringify(fleet.getState())).not.toContain("release.txt");
 });
 
@@ -247,12 +251,12 @@ it("accepts only the exact correlated start receipt and never retries an unknown
   const base = { ...binding, status: "started", review, publicReleaseTarget: target.targetRef,
     operationId: op, expiresAtMs: Date.now() + 60000 };
   invoke.mockResolvedValueOnce(base);
-  expect(await startRelease(binding, review, selected, false)).toBe(op);
+  expect(await startRelease(binding, review, selected, false, [])).toMatchObject({ operationId: op, expiresAtMs: base.expiresAtMs, dispatchId: binding.dispatchId });
   for (const changed of [{ generation: "other" }, { review: op }, { taskId: "other" }, { operationId: "unknown" },
     { expiresAtMs: 1 }, { expiresAtMs: Date.now() + 120000 }, { publicReleaseTarget: "c".repeat(64) }, { version: "2.14.7" }]) {
     invoke.mockResolvedValueOnce({ ...base, ...changed });
     const attempts = commands("start").length;
-    await expect(startRelease(binding, review, selected, false)).rejects.toThrow();
+    await expect(startRelease(binding, review, selected, false, [])).rejects.toThrow();
     expect(commands("start")).toHaveLength(attempts + 1);
   }
 });
@@ -271,4 +275,57 @@ it("discards prior consent when the original subscription is restored within one
   fireEvent.click(stale);
   expect(absent("sftp-release-consent")).toBeNull();
   expect(commands("start")).toHaveLength(0);
+});
+
+it.each(["reused", "substituted expiry", "changed poll", "matching"])(
+  "checks the SFTP release history after a %s start receipt", async (scenario) => {
+    await open();
+    await load();
+    await disclose();
+    const operationId = scenario === "reused" ? "56c313b9-99ba-4266-80ad-421c341c8cee" : op;
+    let startedAtMs = 0;
+    let reads = 0;
+    invoke.mockImplementation(async (cmd, args) => {
+      const command = args?.request?.command;
+      if (cmd !== "orchestration_remote_session") return invokeOrchestration(cmd, args);
+      if (command.type === "start") {
+        startedAtMs = Date.now();
+        return { ...binding, status: "started", operationId, review, publicReleaseTarget: target.targetRef,
+          expiresAtMs: startedAtMs + 45000 };
+      }
+      if (command.type === "history" && startedAtMs) {
+        reads++;
+        const altered = scenario === "substituted expiry" || (scenario === "changed poll" && reads > 1);
+        return { ...binding, status: "history", items: [{ operationId, dispatchId: binding.dispatchId,
+          state: "unconfirmed", startedAtMs, updatedAtMs: startedAtMs, expiresAtMs: startedAtMs + (altered ? 44000 : 45000) }] };
+      }
+      return invokeOrchestration(cmd, args);
+    });
+    await act(async () => { accept(); });
+    expect(commands("start")).toHaveLength(1);
+    expect(absent("db-selection")).toBeNull();
+    if (scenario === "matching") {
+      expect(id("db-history")).toHaveTextContent(op);
+      expect(absent("db-notice")).toBeNull();
+      return;
+    }
+    expect(id("db-notice")).toHaveTextContent("without reconnecting");
+    expect(id("db-list")).toBeDisabled();
+    expect(id("db-history")).toBeEmptyDOMElement();
+    expect(reads).toBe(scenario === "reused" ? 0 : scenario === "changed poll" ? 2 : 1);
+  },
+);
+
+it("waits for a manual refresh when the release approval receives an existing operation number", async () => {
+  await open("1&sftpStart=stale");
+  await load();
+  await disclose();
+  const reads = commands("history").length;
+  await act(async () => { accept(); });
+  expect(id("db-notice")).toHaveTextContent("without reconnecting");
+  expect(id("db-history")).toBeEmptyDOMElement();
+  expect(commands("history")).toHaveLength(reads);
+  await act(async () => { click("db-refresh"); });
+  expect(id("db-history")).toHaveTextContent("remote outcome is unknown");
+  expect(commands("start")).toHaveLength(1);
 });

@@ -269,6 +269,12 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
     ...binding, status: "review", target, review, route: command.route, hostChanged: !sftp || selection === "host" || text === "host", expiresAtMs: Date.now() + 60000,
   };
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
+  if (sftp && command.type === "start" && command.review === review && (selection || text)
+    && new URLSearchParams(location.search).get("sftpStart") === "stale") {
+    return { ...binding, status: "started", review,
+      ...(text ? { publicTextTarget: target.targetRef } : { publicReleaseTarget: target.targetRef }),
+      operationId: "56c313b9-99ba-4266-80ad-421c341c8cee", expiresAtMs: Date.now() + 45_000 };
+  }
   if (tree && command.type === "start" && command.review === review
     && new URLSearchParams(location.search).get("sshTree") === "stale") {
     // The operation is already in the visible history. No connection is opened.
