@@ -6,6 +6,14 @@ const MAX_DOCUMENTS: i64 = 8192;
 const MAX_TERMS: i64 = 65536;
 const MAX_PER_ROW: usize = 192;
 
+// Only the original run may resolve legacy session aliases. Cross-run
+// approvals always require generated references linked to their dispatch.
+#[derive(Clone, Copy)]
+enum Audience {
+    OriginalRun,
+    Comparison,
+}
+
 impl Source {
     // Batch and release must use the same projection. Only the comparison
     // changes. No caller text participates in building these SQL literals.
@@ -205,13 +213,15 @@ impl Index {
         Ok(clauses.join(" AND "))
     }
 
-    pub(super) fn query(
+    pub(super) fn query_for_owner(
         &self,
         s: &OrchestrationStore,
+        run: &str,
         query: &str,
         filter: &EphemeralSecretFilter,
     ) -> Result<Value> {
         let rows = self.references(s, query, filter)?;
+        self.check_origin(s, run, &rows, filter, Audience::OriginalRun)?;
         Ok(self.project(rows))
     }
 
@@ -243,9 +253,8 @@ impl Index {
         Ok(hits)
     }
 
-    // Cross-run results require a second proof of membership, including
-    // the hidden row which justifies "more". A reference from a different
-    // run or a posting substituted after indexing invalidates the group.
+    // Cross-run results have stricter public identifier requirements
+    // than the same owner's local view of an older session.
     pub(super) fn verified_query(
         &self,
         s: &OrchestrationStore,
@@ -278,6 +287,20 @@ impl Index {
         hits: &[String],
         filter: &EphemeralSecretFilter,
     ) -> Result<()> {
+        self.check_origin(s, run, hits, filter, Audience::Comparison)
+    }
+
+    // Re-read every match from the selected run in the same transaction.
+    // A changed 21st row also invalidates the complete response because it
+    // is the only witness for the "more" flag.
+    fn check_origin(
+        &self,
+        s: &OrchestrationStore,
+        run: &str,
+        hits: &[String],
+        filter: &EphemeralSecretFilter,
+        audience: Audience,
+    ) -> Result<()> {
         if hits.len() > 21 || hits.len() as i64 > self.indexed {
             return Err(changed());
         }
@@ -300,6 +323,9 @@ impl Index {
                 Source::Events => entity
                     .parse::<i64>()
                     .is_ok_and(|n| n > 0 && n.to_string() == *entity),
+                // The exact origin statement below joins session, dispatch
+                // and task in this run, including for pre-generated labels.
+                Source::Sessions if matches!(audience, Audience::OriginalRun) => true,
                 Source::Sessions => {
                     let clause = "SELECT EXISTS(SELECT 1 FROM sessions
                                   WHERE id=?1 AND id='sess-'||dispatch_id)";

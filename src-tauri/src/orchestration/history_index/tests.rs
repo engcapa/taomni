@@ -1,6 +1,8 @@
 use super::*;
 #[path = "group_tests.rs"]
 mod groups;
+#[path = "owner_release_tests.rs"]
+mod owner_release;
 use crate::orchestration::contract::{CreateRunParams, CreateTaskParams};
 
 fn run(s: &mut OrchestrationStore, owner: &str, objective: &str) -> String {

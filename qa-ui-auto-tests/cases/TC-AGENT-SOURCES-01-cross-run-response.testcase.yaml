@@ -608,6 +608,12 @@ verification:
     reason: At 10 and 18 px in English and Chinese, check long run and index IDs, multiline consent, focus, disabled controls,
       limited coverage, zero matches, overflow and the last source in a narrow window.
   native:
+  - check: Verify original-run result provenance and the independent comparison policy.
+    method: external
+    reason: On an isolated hosted copy select two source revisions. Replace a visible reference in the second
+      index with one owned by a different run. Repeat with a changed posting at offset twenty. Neither source
+      may release results or a continuation flag. Recover with a reviewed rebuild and explicit reselection.
+      A valid legacy session label may appear only in its original run. Recheck the stricter comparison path.
   - check: Interrupt owner access during confirmation, a claimed page and visible results.
     method: external
     reason: On the same native build change the subscription, hide the window or revoke run tools and restore access

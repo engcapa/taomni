@@ -266,7 +266,7 @@ impl Request {
                 let mut result = Vec::new();
                 for selected in indexes {
                     let row = Index::current(s, run, selected)?;
-                    result.push(row.query(s, query, &filter)?);
+                    result.push(row.query_for_owner(s, run, query, &filter)?);
                 }
                 hits = Some(result);
             }
