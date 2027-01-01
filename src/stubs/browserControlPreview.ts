@@ -13,7 +13,8 @@ function identity(name: string): Item {
 function fresh() {
   const first = identity("Default");
   return {
-    revision: 0, hostInstance: crypto.randomUUID(), engine: "blocked", reason: "G-CEF-01", version: "0.1.0",
+    revision: 0, hostInstance: crypto.randomUUID(), engine: "blocked", reason: "G-CEF-01", version: "0.2.0",
+    policyRevision: 0, sandboxPreference: "always", routeRevisions: {} as Record<string, number>,
     settings: {
       profile: { defaultId: first.id, identities: [first], startup: "ask",
         rules: [] as { id: string; selector: unknown; identityId: string }[] },
@@ -25,9 +26,25 @@ const initial = fresh();
 export function browserControlPreview(command: string, payload: unknown, values: string[]) {
   const state: ReturnType<typeof fresh> = values[0] ? JSON.parse(values[0]) : structuredClone(initial);
   const profile = state.settings.profile;
-  if (command === "browser/state") return state;
+  state.policyRevision ??= 0;
+  state.sandboxPreference ??= "always";
+  state.routeRevisions ??= {};
+  function project() {
+    const caps = ["nativeDirect", "proxy", "webRtc", "webTransport", "devices", "sandboxDiagnostic", "display", "observation"];
+    return { ...state, networkStatus: {
+      policyRevision: state.policyRevision, sandboxPreference: state.sandboxPreference, diagnosticAvailable: false,
+      applicationRevision: "0", applicationRoute: "direct", repairRequired: false, transportPolicy: "unavailable",
+      capabilities: Object.fromEntries(caps.map((key) => [key, { state: "unknown", reason: "G-CEF-01" }])),
+      identities: Object.fromEntries(profile.identities.map((i) => [i.id, {
+        effectiveRoute: "blocked", reviewRequired: true, routeRevision: state.routeRevisions[i.id] ?? 0,
+        tabs: 0, downloads: 0, actualSandbox: "notRunning", reason: "G-CEF-01",
+      }])),
+    } };
+  }
+  if (command === "browser/state") return project();
   const data = payload as { ephemeral?: boolean; identityId: string; hostInstance: string; revision: number; input: string;
-    edit: { action: string; name: string; enabled: boolean; mode: string; url: string; title: string;
+    review?: { policyRevision: number; routeRevision: number; applicationRevision: string };
+    edit: { action: string; policyRevision: number; value: string; name: string; enabled: boolean; mode: string; url: string; title: string;
       host: string; port: number; kind: string; template: string; selector: unknown; ruleId: string } };
   const item = command === "browser/resolve" && data.ephemeral
     ? { ...identity("Private"), id: "private" }
@@ -42,7 +59,21 @@ export function browserControlPreview(command: string, payload: unknown, values:
   }
   if (command !== "browser/edit") throw Error("denied");
   const edit = data.edit;
+  if (data.review && (data.review.policyRevision !== state.policyRevision ||
+      data.review.applicationRevision !== "0" || data.review.routeRevision !== (state.routeRevisions[item.id] ?? 0))) {
+    throw Error("browser-stale");
+  }
+  if (["network", "saveProxy", "resetNetwork"].includes(edit.action)) {
+    state.routeRevisions[item.id] = (state.routeRevisions[item.id] ?? 0) + 1;
+  }
   switch (edit.action) {
+    case "setSandboxPrompt":
+      if (!["always", "askEachLaunch"].includes(edit.value) || edit.policyRevision !== state.policyRevision) {
+        throw Error("browser-stale");
+      }
+      state.policyRevision++;
+      state.sandboxPreference = edit.value;
+      break;
     case "create": profile.identities.push(identity(edit.name)); break;
     case "rename": item.name = edit.name; break;
     case "setDefault": profile.defaultId = item.id; break;
@@ -73,7 +104,7 @@ export function browserControlPreview(command: string, payload: unknown, values:
     case "unbookmark": item.bookmarks = item.bookmarks.filter((b) => b.url !== edit.url); break;
     default: throw Error("denied");
   }
-  state.revision++;
+  if (edit.action !== "setSandboxPrompt") state.revision++;
   values[0] = JSON.stringify(state);
-  return state;
+  return project();
 }

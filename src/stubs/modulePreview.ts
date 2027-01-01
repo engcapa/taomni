@@ -125,7 +125,10 @@ export function invokeModulePreview(command: string, args?: Record<string, unkno
     return invokeProjectPreview(String(args.command), args.payload);
   } else if (command === "plugin_invoke" && manifest.slug === browserManifest.slug && state.lifecycle === "enabled") {
     const result = browserControlPreview(String(args.command), args.payload, state.values);
-    if (args.command === "browser/edit") localStorage.setItem(key, JSON.stringify(state));
+    if (args.command === "browser/edit") {
+      localStorage.setItem(key, JSON.stringify(state));
+      window.dispatchEvent(new Event("browser-policy-changed"));
+    }
     return result;
   } else if (command === "plugin_invoke" && manifest.slug === calculatorManifest.slug && state.lifecycle === "enabled") {
     return invokeCalculatorPreview(String(args.command), args.payload);

@@ -129,6 +129,7 @@ pub(super) fn serve(
     root: Arc<super::contexts::Root>,
     platform: Arc<dyn Platform>,
     stop: &AtomicBool,
+    verified: &AtomicBool,
 ) -> io::Result<()> {
     let owner = &page.owner;
     let live = || !stop.load(Ordering::Acquire) && platform.current(owner.generation);
@@ -163,6 +164,7 @@ pub(super) fn serve(
             match event {
                 Event::Opened(id) if &id == owner && !ready => {
                     socket.send(Message::text("ready")).map_err(|_| closed())?;
+                    verified.store(engine.sandbox_verified(), Ordering::Release);
                     ready = true;
                 }
                 Event::Page(id, data) if &id == owner && ready => {

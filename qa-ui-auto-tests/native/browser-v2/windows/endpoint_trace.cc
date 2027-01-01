@@ -70,7 +70,7 @@ bool CandidatePath(const std::wstring& file, const std::wstring& image, std::wst
            name.starts_with(prefix) && name.size() == prefix.size() + 32 &&
            name.find_first_not_of(L"0123456789abcdef", prefix.size()) == name.npos;
   }
-  for (auto segment : {L"0.1.0", L"versions", L"tao-browser", L"plugins",
+  for (auto segment : {L"0.2.0", L"versions", L"tao-browser", L"plugins",
                        L"com.taomni.app.qa", L"native-appdata"}) {
     if (base.filename() != segment) return false;
     base = base.parent_path();

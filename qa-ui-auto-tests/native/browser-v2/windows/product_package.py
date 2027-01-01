@@ -23,7 +23,7 @@ from product_stage import NAMES, STAGE, unsigned
 PLUGIN = ROOT / "src-tauri/plugins/tao-browser"
 HOST = MODULE + ".exe"
 ARTIFACTS = STAGE.parent
-VERSIONS = {"workbench": "0.1.0", "upgrade": "0.1.1-qa.1"}
+VERSIONS = {"workbench": "0.2.0", "upgrade": "0.2.1-qa.1"}
 
 
 def payload(host: Path) -> tuple[dict[str, Path], dict]:

@@ -50,6 +50,9 @@ pub(super) struct Request {
     ephemeral: bool,
     #[serde(default)]
     application_route: Option<Network>,
+    settings_revision: Option<u64>,
+    app_snapshot: Option<crate::network_status::Application>,
+    review_id: Option<Uuid>,
 }
 
 struct Admission {
@@ -73,7 +76,15 @@ fn id(value: &str) -> Result<Uuid, RpcError> {
 impl Request {
     fn resolve(&self, session: &super::Session) -> Result<Admission, RpcError> {
         let owner = &self.owner;
-        session.current(&owner.host_instance, owner.route_revision)?;
+        session.current(
+            &owner.host_instance,
+            self.settings_revision.unwrap_or(owner.route_revision),
+        )?;
+        if self.settings_revision.is_some()
+            && owner.route_revision != session.routes.revision(&owner.identity_id)
+        {
+            return Err(rejected());
+        }
         let generation = id(&owner.generation)?;
         if generation != session.pages.generation
             || self.tab_id.is_empty()
@@ -104,8 +115,10 @@ impl Request {
                 .iter()
                 .find(|v| v.enabled && v.id == owner.identity_id && v.id == chosen)
                 .ok_or_else(rejected)?;
-            let network =
-                effective_network(&entry.preferences.network, self.application_route.as_ref());
+            let network = effective_network(
+                session.routes.route(&entry.preferences.network),
+                self.application_route.as_ref(),
+            );
             (id(&chosen)?, network.clone(), url)
         };
         if destination.as_str() != self.address {
@@ -143,12 +156,24 @@ pub(super) fn effective_network<'a>(
 // interrupts both pipe endpoints before the I/O workers are joined.
 pub(super) trait EngineLease: Send {
     fn current(&self) -> bool;
+    fn sandbox_verified(&self) -> bool {
+        false
+    }
     fn reserve(&mut self, id: u32, owner: &Owner, destination: &url::Url) -> io::Result<()>;
     fn terminate_and_wait(&mut self) -> io::Result<()>;
 }
 
 pub(super) trait Platform: Send + Sync {
     fn current(&self, generation: Uuid) -> bool;
+    fn reviewed_launch(&self) -> bool {
+        false
+    }
+    fn transport(&self) -> &'static str {
+        "restrictedFixture"
+    }
+    fn capabilities(&self) -> Value {
+        capabilities("not-qualified")
+    }
     fn route(&self, network: &Network) -> Result<&'static str, RpcError>;
     fn start(
         &self,
@@ -163,6 +188,8 @@ struct Worker {
     surface: Uuid,
     window: Uuid,
     tab: String,
+    identity: String,
+    verified: Arc<AtomicBool>,
     revoked: Arc<AtomicBool>,
     handle: JoinHandle<io::Result<()>>,
 }
@@ -172,6 +199,7 @@ pub(super) struct Pages {
     platform: Option<Arc<dyn Platform>>,
     workers: Vec<Worker>,
     root: Option<contexts::Ticket>,
+    downloads: std::collections::HashMap<String, crate::downloads::Manager>,
 }
 
 impl Pages {
@@ -181,6 +209,7 @@ impl Pages {
             platform: None,
             workers: Vec::new(),
             root: None,
+            downloads: Default::default(),
         }
     }
 
@@ -211,12 +240,13 @@ impl Pages {
 
     pub(super) fn open(
         session: &mut super::Session,
-        request: Request,
+        mut request: Request,
         check: impl FnOnce() -> Result<(), RpcError>,
     ) -> Result<Value, RpcError> {
+        session.observe_application(request.app_snapshot.take())?;
         let page = request.resolve(session)?;
-        let this = &mut session.pages;
-        let platform = this
+        let platform = session
+            .pages
             .qualified()
             .cloned()
             .ok_or_else(|| RpcError::new(ErrorCode::InvalidState, "G-CEF-01"))?;
@@ -231,6 +261,7 @@ impl Pages {
         if !matches!(route, "direct" | "proxy") || expected != "application" && expected != route {
             return Err(denied());
         }
+        let this = &mut session.pages;
         this.workers.retain(|w| !w.handle.is_finished());
         let surface = page.owner.surface;
         let window = page.owner.window;
@@ -243,6 +274,33 @@ impl Pages {
             return Err(denied());
         }
         check()?;
+        if platform.reviewed_launch() {
+            let selected = if page.ephemeral {
+                Network::Direct
+            } else {
+                session
+                    .settings
+                    .profile
+                    .identities
+                    .iter()
+                    .find(|i| i.id == request.owner.identity_id)
+                    .ok_or_else(rejected)?
+                    .preferences
+                    .network
+                    .clone()
+            };
+            if request.settings_revision.is_none() || request.application_route.is_some() {
+                return Err(rejected());
+            }
+            session.consume_review(
+                &request.owner.identity_id,
+                &request.address,
+                window,
+                request.review_id,
+                &selected,
+            )?;
+        }
+        let this = &mut session.pages;
         let root = match this.root.as_ref().and_then(contexts::Ticket::active) {
             Some(root) => root,
             None => {
@@ -266,19 +324,99 @@ impl Pages {
         let token = Uuid::new_v4();
         let revoked = Arc::new(AtomicBool::new(false));
         let stop = revoked.clone();
+        let verified = Arc::new(AtomicBool::new(false));
+        let receipt = verified.clone();
         let handle = thread::Builder::new()
             .name("browser-page".into())
-            .spawn(move || channel::serve(listener, (proof, token), page, root, platform, &stop))
+            .spawn(move || {
+                channel::serve(
+                    listener,
+                    (proof, token),
+                    page,
+                    root,
+                    platform,
+                    &stop,
+                    &receipt,
+                )
+            })
             .map_err(|_| denied())?;
         this.workers.push(Worker {
             surface,
             window,
             tab: request.tab_id,
+            identity: request.owner.identity_id,
+            verified,
             revoked,
             handle,
         });
         Ok(json!({"surfaceId":surface.to_string(), "port":port,
             "serverProof":proof.to_string(),"token":token.to_string()}))
+    }
+
+    pub(super) fn owns_private(&self, window: Uuid, surface: Uuid) -> bool {
+        self.workers.iter().any(|w| {
+            w.window == window
+                && w.surface == surface
+                && w.identity == "private"
+                && !w.handle.is_finished()
+                && !w.revoked.load(Ordering::Acquire)
+        })
+    }
+
+    pub(super) fn count(&self, id: &str) -> usize {
+        self.workers
+            .iter()
+            .filter(|w| w.identity == id && !w.handle.is_finished())
+            .count()
+    }
+
+    pub(super) fn active_downloads(&self, id: &str) -> usize {
+        self.downloads
+            .get(id)
+            .map_or(0, |manager| manager.active_count())
+    }
+
+    pub(super) fn sandbox(&self, id: &str) -> &'static str {
+        if self.count(id) == 0 {
+            return "notRunning";
+        }
+        if self
+            .workers
+            .iter()
+            .filter(|w| w.identity == id && !w.handle.is_finished())
+            .all(|w| w.verified.load(Ordering::Acquire))
+        {
+            "enabled"
+        } else {
+            "unknown"
+        }
+    }
+
+    pub(super) fn last_failure(&self, id: &str) -> Option<&'static str> {
+        self.workers
+            .iter()
+            .rev()
+            .find(|w| w.identity == id)
+            .filter(|w| w.handle.is_finished() && !w.verified.load(Ordering::Acquire))
+            .map(|_| "engine-startup-failed")
+    }
+
+    pub(super) fn transport(&self) -> &'static str {
+        self.qualified().map_or("unavailable", |p| p.transport())
+    }
+
+    pub(super) fn capabilities(&self) -> Value {
+        self.qualified()
+            .map_or_else(|| capabilities("G-CEF-01"), |p| p.capabilities())
+    }
+
+    pub(super) fn revoke_identity(&mut self, id: &str) {
+        for worker in self.workers.iter().filter(|w| w.identity == id) {
+            worker.revoked.store(true, Ordering::Release);
+        }
+        for worker in self.workers.extract_if(.., |w| w.identity == id) {
+            let _ = worker.handle.join();
+        }
     }
 
     pub(super) fn revoke(&mut self) {
@@ -289,6 +427,23 @@ impl Pages {
             let _ = worker.handle.join();
         }
     }
+}
+
+fn capabilities(reason: &str) -> Value {
+    let mut value = json!({});
+    for id in [
+        "nativeDirect",
+        "proxy",
+        "webRtc",
+        "webTransport",
+        "devices",
+        "sandboxDiagnostic",
+        "display",
+        "observation",
+    ] {
+        value[id] = json!({"state":"unknown","reason":reason});
+    }
+    value
 }
 
 impl Drop for Pages {

@@ -51,7 +51,7 @@ export default function BrowserView({ api, active, settingsSection }: {
       setGroup("pages");
     }
   }, [destination, active, choose]);
-  const panel = state && identity && { state, identity, t, save, choose, busy,
+  const panel = state && identity && { state, identity, t, save, choose, busy, reload,
     downloads: state.engine === "ready" ? api.downloads : undefined };
   const message = error === "browser-stale" ? t("Settings changed in another window. Reload to review them.",
     "其他窗口已修改设置。请重新读取后再操作。") :
@@ -76,6 +76,13 @@ export default function BrowserView({ api, active, settingsSection }: {
       {pages ? t("Preview only. Web browsing is unavailable on this device.",
         "当前仅可预览网址，此设备尚未开放网页浏览。")
         : t("Browsing requires sandbox and graphics verification.", "沙箱与图形验收尚未完成，已阻止网页加载。") + " G-CEF-01"}
+    </div>}
+    {panel?.state.networkStatus?.repairRequired && <div className="tb-notice" role="alert">
+      {t("Local policy is unreadable. The sandbox is required. Repair before connecting.",
+        "本机策略无法读取。已强制启用沙箱，请修复后再连接。")}
+      <Button disabled={busy} data-testid="bv2-policy-repair" onClick={() => void save({
+        action: "setSandboxPrompt", value: "always", policyRevision: panel.state.networkStatus!.policyRevision,
+      })}>{t("Repair local policy", "修复本机策略")}</Button>
     </div>}
     {error && <div className="tb-notice" role="alert">{message}
       {pages && panel && <Button onClick={reload} busy={busy}>{t("Reload settings", "重新读取设置")}</Button>}

@@ -61,7 +61,7 @@ def public_manifest(rehearsal: bool) -> dict:
             "unexpected browser host declaration")
     if rehearsal and data["status"] == "provisional":
         require(data["permissions"] == ["fs.dataDir"], "unexpected provisional rights")
-        data.update(status="stable", platforms=[PLATFORM], minCoreVersion="0.6.15",
+        data.update(status="stable", platforms=[PLATFORM], minCoreVersion="0.6.16",
                     description="Browse public websites with isolated identities, bookmarks and proxy settings.")
         data["permissions"].append("network.egress")
     require(data["status"] == "stable" and data["platforms"] == [PLATFORM]

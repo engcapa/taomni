@@ -4,6 +4,8 @@ pub mod browsing;
 pub mod downloads;
 pub mod egress;
 mod links;
+mod local_policy;
+mod network_status;
 mod pages;
 #[cfg(all(
     windows,
@@ -47,6 +49,8 @@ struct Change {
     revision: u64,
     identity_id: String,
     edit: Edit,
+    review: Option<network_status::Review>,
+    app_snapshot: Option<network_status::Application>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -57,6 +61,9 @@ struct Resolve {
     #[serde(default)]
     ephemeral: bool,
     input: String,
+    app_snapshot: Option<network_status::Application>,
+    window_instance: Option<Uuid>,
+    active_surface: Option<Uuid>,
     #[serde(default)]
     application_route: Option<taomni_browser_routing::portable::Network>,
 }
@@ -66,6 +73,8 @@ struct Session {
     revision: u64,
     settings: Settings,
     store: Store,
+    local: local_policy::Local,
+    routes: network_status::Routes,
     inbox: links::Inbox,
     pages: pages::Pages,
 }
@@ -77,6 +86,8 @@ impl Session {
     fn leased(root: &std::path::Path, generation: Uuid) -> io::Result<Self> {
         let (store, settings) = Store::open(root)?;
         Ok(Self {
+            local: local_policy::Local::read(&store, &settings),
+            routes: network_status::Routes::default(),
             store,
             inbox: links::Inbox::default(),
             pages: pages::Pages::blocked(generation),
@@ -94,6 +105,7 @@ impl Session {
     fn state(&self) -> Value {
         let ready = self.pages.ready();
         json!({"hostInstance": self.host_instance, "revision":self.revision,
+            "networkStatus": self.network_status(),
             "version":env!("CARGO_PKG_VERSION"),"settings":self.settings,
             "engine":if ready {"ready"} else {"blocked"},
             "reason":if ready {None} else {Some("G-CEF-01")},"agent":false})
@@ -107,7 +119,14 @@ impl Session {
         let invalid = |_| RpcError::from_code(ErrorCode::InvalidParams);
         let reject = |reason| RpcError::new(ErrorCode::InvalidParams, reason);
         match method {
-            "browser/state" if params.is_null() || params == json!({}) => Ok(self.state()),
+            "browser/state" => {
+                if !params.is_null() {
+                    let query: network_status::Query =
+                        serde_json::from_value(params).map_err(invalid)?;
+                    self.observe_application(query.app_snapshot)?;
+                }
+                Ok(self.state())
+            }
             "browser/openPage" => pages::Pages::open(
                 self,
                 serde_json::from_value(params).map_err(invalid)?,
@@ -125,19 +144,12 @@ impl Session {
             }
             "browser/edit" => {
                 let change: Change = serde_json::from_value(params).map_err(invalid)?;
-                self.current(&change.host_instance, change.revision)?;
-                let mut next = self.settings.clone();
-                next.edit(&change.identity_id, change.edit)
-                    .map_err(reject)?;
-                self.store.save(&next, check)?;
-                self.pages.revoke();
-                self.settings = next;
-                self.revision += 1;
-                Ok(self.state())
+                self.edit(change, check)
             }
             "browser/resolve" => {
                 let r: Resolve = serde_json::from_value(params).map_err(invalid)?;
                 self.current(&r.host_instance, r.revision)?;
+                self.observe_application(r.app_snapshot)?;
                 let (id, url) = if r.ephemeral {
                     if r.identity_id.is_some() {
                         return Err(reject("invalid-private-context"));
@@ -164,13 +176,25 @@ impl Session {
                         .preferences
                         .network
                 };
+                let network = network.clone();
+                let effective = self.routes.route(&network);
                 let route = self.pages.route(pages::effective_network(
-                    network,
+                    effective,
                     r.application_route.as_ref(),
                 ))?;
                 check()?;
+                let private_active = r.ephemeral
+                    && r.window_instance
+                        .zip(r.active_surface)
+                        .is_some_and(|(window, surface)| self.pages.owns_private(window, surface));
+                let review = if route == "blocked" || private_active {
+                    None
+                } else {
+                    self.preview_review(&id, url.as_str(), r.window_instance, &network)?
+                };
                 Ok(
                     json!({"identityId":id,"address":url.as_str(),"origin":url.origin().ascii_serialization(),
+                    "routeRevision":self.routes.revision(&id),"review":review,
                     "effective":route,"reason":(route == "blocked").then_some("G-CEF-01")}),
                 )
             }

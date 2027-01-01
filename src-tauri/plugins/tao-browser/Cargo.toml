@@ -1,6 +1,6 @@
 [package]
 name = "taomni-plugin-tao-browser"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.94"
 publish = false
@@ -18,7 +18,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 taomni-egress-forwarder = { path = "../../crates/taomni-egress-forwarder" }
 url = "2"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 tempfile = "3"
 sha2 = "0.10"
 tungstenite = "0.29"

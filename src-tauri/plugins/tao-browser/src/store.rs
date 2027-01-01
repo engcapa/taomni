@@ -66,10 +66,25 @@ impl Store {
             }
         }
         let store = Self(path);
-        let path = store.0.join(NAME);
+        let settings = match store.read(NAME)? {
+            None => Settings::default(),
+            Some(bytes) => {
+                let settings: Settings = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+                settings.validate().map_err(|_| invalid())?;
+                settings
+            }
+        };
+        Ok((store, settings))
+    }
+
+    pub(super) fn read(&self, name: &'static str) -> io::Result<Option<Vec<u8>>> {
+        if fs::canonicalize(&self.0)? != self.0 || redirected(&fs::symlink_metadata(&self.0)?) {
+            return Err(invalid());
+        }
+        let path = self.0.join(name);
         match fs::symlink_metadata(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Ok((store, Settings::default()));
+                return Ok(None);
             }
             Err(e) => return Err(e),
             Ok(meta) if !meta.is_file() || redirected(&meta) || meta.len() > LIMIT => {
@@ -86,14 +101,21 @@ impl Store {
         if bytes.len() as u64 > LIMIT {
             return Err(invalid());
         }
-        let settings: Settings = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-        settings.validate().map_err(|_| invalid())?;
-        Ok((store, settings))
+        Ok(Some(bytes))
     }
 
     pub fn save(
         &self,
         next: &Settings,
+        check: impl FnOnce() -> Result<(), RpcError>,
+    ) -> Result<(), RpcError> {
+        self.write(NAME, next, check)
+    }
+
+    pub(super) fn write(
+        &self,
+        name: &'static str,
+        next: &impl serde::Serialize,
         check: impl FnOnce() -> Result<(), RpcError>,
     ) -> Result<(), RpcError> {
         let failure = |_| RpcError::new(ErrorCode::InvalidState, "browser-write-failed");
@@ -120,8 +142,17 @@ impl Store {
         {
             return Err(failure(invalid()));
         }
-        file.persist(self.0.join(NAME))
-            .map_err(|e| failure(e.error))?;
+        let path = self.0.join(name);
+        match fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Ok(meta)
+                if meta.is_file()
+                    && !redirected(&meta)
+                    && fs::canonicalize(&path).map_err(failure)? == path
+                    && unique(&File::open(&path).map_err(failure)?) => {}
+            _ => return Err(failure(invalid())),
+        }
+        file.persist(path).map_err(|e| failure(e.error))?;
         Ok(())
     }
 }

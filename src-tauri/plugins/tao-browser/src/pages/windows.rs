@@ -41,6 +41,9 @@ fn failed() -> io::Error {
 /// platform approval. Invalidating any of them must invalidate this owner.
 pub trait Supervisor: Send + Sync {
     fn current(&self, generation: Uuid) -> bool;
+    fn reviewed_launch(&self) -> bool {
+        false
+    }
     fn application(&self) -> AppPolicy<'_>;
     fn permits(&self, _network: &Network) -> bool {
         true
@@ -86,6 +89,9 @@ struct Lease {
 }
 
 impl EngineLease for Lease {
+    fn sandbox_verified(&self) -> bool {
+        self.current()
+    }
     fn current(&self) -> bool {
         self.job.pid() == Some(self.pid) && self.observer.admitted(self.pid)
     }
@@ -145,6 +151,9 @@ fn approve(control: &mut impl Write, egress: &Egress) -> io::Result<()> {
 }
 
 impl Platform for Windows {
+    fn reviewed_launch(&self) -> bool {
+        self.0.reviewed_launch()
+    }
     fn current(&self, generation: Uuid) -> bool {
         !generation.is_nil() && self.0.current(generation)
     }

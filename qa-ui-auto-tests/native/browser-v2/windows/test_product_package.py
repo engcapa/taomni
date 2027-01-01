@@ -19,7 +19,7 @@ class WorkbenchPackageTests(unittest.TestCase):
         self.output = self.root / "packages"
         self.output.mkdir()
         self.active = self.root / "active.json"
-        self.active.write_bytes(b'{"activeVersion":"0.1.0","previousVersion":"0.1.1-qa.1"}')
+        self.active.write_bytes(b'{"activeVersion":"0.2.0","previousVersion":"0.2.1-qa.1"}')
         self.proofs = {}
         for key, version in VERSIONS.items():
             proof = self.root / "versions" / version / ".taomni-trust/package.taomni-plugin"

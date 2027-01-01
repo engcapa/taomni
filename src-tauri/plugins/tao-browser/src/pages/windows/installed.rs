@@ -432,6 +432,9 @@ impl Observer for Active {
     }
 }
 impl Supervisor for Installed {
+    fn reviewed_launch(&self) -> bool {
+        true
+    }
     fn current(&self, generation: Uuid) -> bool {
         generation == self.generation
     }

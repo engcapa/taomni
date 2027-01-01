@@ -34,6 +34,7 @@ export interface PluginFrontendApi {
   openBrowserLink?: (url: string) => Promise<void>;
   receiveBrowserLinks?: typeof receiveBrowserLinks;
   openPage?: ReturnType<typeof browserPages>;
+  watchBrowserState?: (callback: () => void) => () => void;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
   deferCleanup?: (command: string, payload?: unknown) => () => void;
   transfer?: PluginBinaryTransfer;
@@ -120,6 +121,18 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
     calculatorRateUpdates: slug === "calculator",
     ...(slug === "tao-browser" ? {
       receiveBrowserLinks,
+      watchBrowserState: (callback: () => void) => {
+        let stopped = false;
+        const changed = () => { if (!stopped && !disposed && isCurrent()) callback(); };
+        const listener = native ? import("@tauri-apps/api/event")
+          .then(({ listen }) => listen("browser-policy-changed", changed)).catch(() => undefined) : undefined;
+        if (!native) window.addEventListener("browser-policy-changed", changed);
+        return () => {
+          stopped = true;
+          window.removeEventListener("browser-policy-changed", changed);
+          void listener?.then((remove) => remove?.());
+        };
+      },
       ...(native ? { openPage: browserPages(linkLifetime.signal, isCurrent) } : {}),
     } : {}),
     openBrowserLink: async (url) => {

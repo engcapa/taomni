@@ -33,7 +33,7 @@ fn manifest_and_host_stay_in_sync() {
     );
     assert_eq!(manifest["platforms"], json!(["windows-x86_64"]));
     assert_eq!(manifest["status"], "stable");
-    assert_eq!(manifest["minCoreVersion"], "0.6.15");
+    assert_eq!(manifest["minCoreVersion"], "0.6.16");
     assert_eq!(
         manifest["backupPaths"],
         json!(["plugins/tao-browser/data/preferences.json"])

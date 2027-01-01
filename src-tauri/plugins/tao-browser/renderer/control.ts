@@ -19,7 +19,27 @@ export type Identity = {
   };
   bookmarks: { title: string; url: string }[];
 };
+export type Effective = "direct" | "proxy" | "blocked";
+export type RouteLabel = Effective | "application";
+export type SandboxPrompt = "always" | "askEachLaunch";
+export type Capability = { state: "available" | "unsupported" | "denied" | "unknown"; reason?: string };
+export type RouteStatus = {
+  routeRevision: number; effectiveRoute: Effective; reviewRequired: boolean; tabs: number;
+  downloads: number; reason?: string; actualSandbox: "notRunning" | "unknown" | "enabled";
+};
+export type NetworkStatus = {
+  sandboxPreference: SandboxPrompt; policyRevision: number; diagnosticAvailable: boolean;
+  applicationRevision: string; applicationRoute?: Effective; repairRequired: boolean;
+  transportPolicy: "chromeDefault" | "restrictedFixture" | "unavailable";
+  identities: Record<string, RouteStatus>;
+  capabilities: Record<"nativeDirect" | "proxy" | "webRtc" | "webTransport" | "devices" |
+    "sandboxDiagnostic" | "display" | "observation", Capability>;
+};
+export type RouteReview = { previous: RouteLabel; next: Effective; tabs: number; downloads: number };
+export type Review = Pick<NetworkStatus, "policyRevision" | "applicationRevision"> &
+  Pick<RouteStatus, "routeRevision" | "tabs">;
 export type State = {
+  networkStatus?: NetworkStatus;
   hostInstance: string;
   revision: number;
   version: string;
@@ -36,6 +56,7 @@ export type State = {
   reason?: "G-CEF-01";
 };
 export type Edit =
+  | { action: "setSandboxPrompt"; value: SandboxPrompt; policyRevision: number }
   | { action: "create" | "rename"; name: string }
   | { action: "enable" | "showCompleted"; enabled: boolean }
   | { action: "remove" | "setDefault" | "clearBookmarks" | "resetNetwork" }
@@ -47,11 +68,16 @@ export type Edit =
   | { action: "deleteRule"; ruleId: string }
   | { action: "bookmark"; title: string; url: string }
   | { action: "unbookmark"; url: string };
-export type Preview = { identityId: string; address: string; origin: string; effective: "blocked" | "direct" | "proxy" };
+export type Preview = {
+  identityId: string; address: string; origin: string; effective: Effective;
+  review?: RouteReview & { id: string; policyRevision: number }; routeRevision?: number;
+};
 export type Destination = { address: string; identityId: string; revision: number };
 export type Api = {
   downloads?: DownloadService;
+  watchBrowserState?: (callback: () => void) => () => void;
   openPage?: (request: {
+    reviewId?: string; routeRevision?: number;
     tabId: string; identityId: string; ephemeral: boolean; address: string; hostInstance: string; revision: number;
   }, signal: AbortSignal) => Promise<PageStream>;
   receiveBrowserLinks?: (callback: (target: Destination) => void) => () => void;
@@ -62,7 +88,8 @@ export type Panel = {
   t: Translate;
   identity: Identity;
   state: State;
-  save: (edit: Edit) => Promise<boolean>;
+  save: (edit: Edit, review?: Review) => Promise<boolean>;
+  reload?: () => void;
   choose: (id: string) => void;
   busy: boolean;
 };
@@ -115,13 +142,33 @@ export function useControl(api: Api, active: boolean) {
     };
   }, [api, active, attempt]);
 
+  useEffect(() => {
+    if (!active || !api.watchBrowserState) return;
+    let latest = 0;
+    const controller = new AbortController();
+    const unwatch = api.watchBrowserState(() => {
+      const n = ++latest;
+      void api.invoke<State>("browser/state", undefined, { signal: controller.signal }).then((next) => {
+        if (controller.signal.aborted || n !== latest) return;
+        setState((old) => {
+          if (!old || next.hostInstance !== old.hostInstance || next.revision !== old.revision ||
+              !next.networkStatus || next.networkStatus.policyRevision < (old.networkStatus?.policyRevision ?? 0)) return old;
+          return { ...old, networkStatus: next.networkStatus };
+        });
+      }).catch(() => {
+        if (!controller.signal.aborted && n === latest) setError("browser-stale");
+      });
+    });
+    return () => { controller.abort(); unwatch(); };
+  }, [api, active]);
+
   const profile = state?.settings.profile;
   const identity = profile?.identities.find((i) => i.id === selected) ??
     profile?.identities.find((i) => i.id === profile.defaultId);
-  const save = (edit: Edit) => {
+  const save = (edit: Edit, review?: Review) => {
     if (!state || !identity) return Promise.resolve(false);
     return request("browser/edit", {
-      identityId: identity.id, hostInstance: state.hostInstance, revision: state.revision, edit,
+      identityId: identity.id, hostInstance: state.hostInstance, revision: state.revision, edit, ...(review && { review }),
     });
   };
   return { state, identity, error, busy, save, choose, reload: () => retry((n) => n + 1) };

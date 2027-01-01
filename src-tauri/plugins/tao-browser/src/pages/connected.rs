@@ -219,6 +219,11 @@ impl Connection {
         f(engine)
     }
 
+    pub(super) fn sandbox_verified(&self) -> bool {
+        self.with(|engine| Ok(engine.lease.sandbox_verified()))
+            .unwrap_or(false)
+    }
+
     pub(super) fn current(&self) -> bool {
         self.with(|_| Ok(())).is_ok()
     }

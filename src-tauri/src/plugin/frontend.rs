@@ -65,6 +65,18 @@ impl PluginRegistry {
         self.frontend_activation("tao-browser", Some("tao-browser"), true)
     }
 
+    pub(crate) fn browser_host_running(&self) -> bool {
+        self.hosts
+            .lock()
+            .expect("plugin hosts lock poisoned")
+            .contains_key("tao-browser")
+    }
+
+    pub(crate) fn browser_policy_supported(&self) -> bool {
+        self.get("tao-browser")
+            .is_some_and(|item| core_version_at_least(&item.manifest.version, "0.2.0"))
+    }
+
     fn frontend_activation(
         &self,
         slug: &str,

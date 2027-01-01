@@ -3,9 +3,12 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
-import type { Panel, Proxy } from "./control";
+import type { Edit, Effective, Panel, Proxy } from "./control";
+import { RouteDialog, RouteStatus, useReview } from "./Policy";
 
-function ProxyEditor({ identity, state, save, t, busy, close }: Panel & { close: () => void }) {
+type Change = (edit: Edit, next: Effective) => Promise<boolean | undefined>;
+
+function ProxyEditor({ identity, state, change, t, busy, close }: Panel & { close: () => void; change: Change }) {
   const saved = state.settings.custom[identity.id];
   const [kind, setKind] = useState<Proxy["kind"]>(saved?.kind ?? "http");
   const [host, setHost] = useState(saved?.host ?? "");
@@ -23,8 +26,9 @@ function ProxyEditor({ identity, state, save, t, busy, close }: Panel & { close:
   async function submit() {
     if (!valid || busy || !changed) return;
     setFailed(false);
-    if (await save({ action: "saveProxy", kind, host, port: +port })) close();
-    else setFailed(true);
+    const result = await change({ action: "saveProxy", kind, host, port: +port }, "proxy");
+    if (result) close();
+    else if (result === false) setFailed(true);
   }
   return <>
     <Modal title={t("Independent proxy", "独立代理") + " · " + identity.name}
@@ -58,11 +62,27 @@ export function Network(props: Panel) {
   const route = identity.preferences.network;
   const saved = state.settings.custom[identity.id];
   const mode = route.mode === "direct" ? "none" : route.mode === "application" ? "app" : "custom";
+  const network = state.networkStatus;
+  const status = network?.identities[identity.id];
+  const review = useReview(JSON.stringify([state.hostInstance, identity.id, state.revision,
+    network?.policyRevision, network?.applicationRevision, status?.routeRevision, status?.tabs]));
+  const change: Change = async (item, next) => {
+    if (!network || !status) return save(item);
+    const previous = route.mode === "direct" ? "direct" : route.mode === "manual" ? "proxy" :
+      route.mode === "application" ? network.applicationRoute ?? "blocked" : "blocked";
+    if (item.action === "resetNetwork" && route.mode === "direct") return save(item);
+    if (!await review.review({ previous, next, tabs: status.tabs, downloads: status.downloads })) return;
+    return save(item, { policyRevision: network.policyRevision, applicationRevision: network.applicationRevision,
+      tabs: status.tabs, routeRevision: status.routeRevision });
+  };
   const [editing, edit] = useState(false);
   const [resetting, reset] = useState(false);
   return <>
     <ThemedSelect<"none" | "app" | "custom"> testId="bv2-proxy-mode" label={t("Saved route", "已保存出口")}
-      value={mode} onChange={(next) => void save({ action: "network", mode: next })} options={[
+      value={mode} disabled={props.busy || !!network?.repairRequired} onChange={(next) => {
+        if (mode !== next) void change({ action: "network", mode: next },
+          next === "none" ? "direct" : next === "app" ? network?.applicationRoute ?? "blocked" : saved ? "proxy" : "blocked");
+      }} options={[
         { value: "none", label: t("Direct", "直连") },
         { value: "app", label: t("Follow application proxy", "跟随应用代理") },
         { value: "custom", label: t("Independent proxy", "独立代理") },
@@ -74,16 +94,16 @@ export function Network(props: Panel) {
         <p role="status">{t("Unconfigured. Connections blocked.", "未配置，已阻止连接。")}</p>}
       <Button onClick={() => edit(true)} data-testid="bv2-proxy-edit">{t("Edit proxy", "编辑代理")}</Button>
     </div>}
-    <p>{t("Connections and proxy tests are blocked until verification. No direct fallback.",
-      "安全验收前，联网与代理测试均已阻止。代理失败不会回退直连。")}</p>
+    <RouteStatus {...props} />
     <Button onClick={() => reset(true)} disabled={mode === "none" && !saved} data-testid="bv2-proxy-reset">
       {t("Reset this identity’s network", "重置此身份网络")}
     </Button>
-    {editing && <ProxyEditor {...props} close={() => edit(false)} />}
+    {editing && <ProxyEditor {...props} change={change} close={() => edit(false)} />}
     {resetting && <ConfirmDialog title={t("Reset to direct mode?", "恢复直连？")}
       message={identity.name + t(" will lose its independent proxy. Application settings are unchanged.",
         " 的独立代理将被删除。应用代理设置保持不变。")} danger
       cancelLabel={t("Cancel", "取消")} confirmLabel={t("Reset", "重置")}
-      onCancel={() => reset(false)} onConfirm={() => { reset(false); void save({ action: "resetNetwork" }); }} />}
+      onCancel={() => reset(false)} onConfirm={() => { reset(false); void change({ action: "resetNetwork" }, "direct"); }} />}
+    <RouteDialog review={review} name={identity.name} t={t} />
   </>;
 }

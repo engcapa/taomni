@@ -9,11 +9,36 @@ use super::{
 use crate::{state::AppState, windowing::origin::local_origin_allowed};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use uuid::Uuid;
 
 const SLUG: &str = "tao-browser";
+
+/// The profile has one application proxy. Hold this barrier across publication
+/// or snapshot + admission, never while waiting for a user decision.
+static ROUTES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(crate) fn route_guard() -> Result<std::sync::MutexGuard<'static, ()>, &'static str> {
+    ROUTES.lock().map_err(|_| STALE)
+}
+
+pub(crate) fn suspend_application(state: &AppState) -> Result<(), String> {
+    if state.plugins.browser_host_running() && state.plugins.browser_policy_supported() {
+        state
+            .plugins
+            .invoke(
+                SLUG,
+                "browser/state",
+                json!({"appSnapshot":{
+                    "revision":Uuid::new_v4().simple().to_string(), "network":{"mode":"reconfigure"}
+                }}),
+            )
+            .map_err(|_| "browser-route-busy".to_string())?;
+    }
+    Ok(())
+}
 
 // Forward only a non-secret endpoint to the activated browser host. Never
 // include a password, session identifier or vault reference in page IPC.
@@ -61,6 +86,86 @@ pub(crate) fn route_snapshot(payload: &mut Value, activated: bool) {
     }
 }
 
+fn snapshot(state: &AppState, payload: &Value) -> Value {
+    let path = state.core.paths.config.join("taomni/proxy.json");
+    let config = crate::proxy::AppProxyConfig::load_strict(&path);
+    let fixture = payload
+        .get("address")
+        .or_else(|| payload.get("input"))
+        .and_then(Value::as_str)
+        .filter(|address| crate::plugin::verify::workbench_site(address))
+        .and_then(|_| crate::plugin::verify::workbench_proxy());
+    let network = config
+        .as_ref()
+        .map(|c| application_route(c, fixture))
+        .unwrap_or_else(|_| json!({"mode":"reconfigure"}));
+    let bytes = config
+        .as_ref()
+        .ok()
+        .and_then(|c| serde_json::to_vec(c).ok())
+        .unwrap_or_default();
+    json!({"network":network, "revision":hex::encode(Sha256::digest(bytes))})
+}
+
+/// Only the local desktop can supply the native owner. Never forward a
+/// renderer's application route, credential reference or launch authority.
+pub(crate) fn control_payload(
+    window: &WebviewWindow,
+    state: &AppState,
+    command: &str,
+    payload: &mut Value,
+) -> Result<(), taomni_plugin_api::RpcError> {
+    let denied =
+        || taomni_plugin_api::RpcError::from_code(taomni_plugin_api::ErrorCode::PermissionDenied);
+    let app = window.app_handle();
+    if !local_origin_allowed(app, window) {
+        return Err(denied());
+    }
+    let activated = state.plugins.browser_page_activation().is_ok();
+    if payload.is_null() && command == "browser/state" {
+        *payload = json!({});
+    }
+    let args = payload.as_object_mut().ok_or_else(denied)?;
+    if [
+        "appSnapshot",
+        "windowInstance",
+        "applicationRoute",
+        "launch",
+        "noSandbox",
+    ]
+    .iter()
+    .any(|field| args.contains_key(*field))
+    {
+        return Err(denied());
+    }
+    if !state.plugins.browser_policy_supported() {
+        if command == "browser/resolve" {
+            route_snapshot(payload, activated);
+        }
+    } else if activated {
+        let lease = WindowLease::acquire(&mut window.resources_table());
+        live(app, window, state, &lease).map_err(|_| denied())?;
+        if !(window.label() == "main" && lease.tab.is_none()
+            || window.label().starts_with("plugin-plugin-")
+                && lease
+                    .tab
+                    .as_ref()
+                    .is_some_and(|t| t.slug == SLUG && t.kind == SLUG))
+        {
+            return Err(denied());
+        }
+        if command == "browser/resolve" {
+            payload["windowInstance"] = lease
+                .page_window()
+                .map_err(|_| denied())?
+                .to_string()
+                .into();
+        }
+        payload["appSnapshot"] = snapshot(state, payload);
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Request {
@@ -69,6 +174,8 @@ struct Request {
     ephemeral: bool,
     host_instance: String,
     revision: u64,
+    route_revision: Option<u64>,
+    review_id: Option<String>,
     address: String,
 }
 
@@ -87,6 +194,11 @@ impl Request {
             || self.tab_id.is_empty()
             || self.tab_id.len() > 160
             || self.tab_id.chars().any(char::is_control)
+            || self
+                .review_id
+                .as_ref()
+                .is_some_and(|id| !canonical_uuid(id))
+            || self.route_revision.is_some_and(|v| v > i32::MAX as u64)
             || self.revision > i32::MAX as u64
             || self.address.len() > 8192
             || validate_web_url(&self.address)
@@ -116,6 +228,7 @@ fn open(
     lease: WindowLease,
     request: Request,
 ) -> Result<Value, &'static str> {
+    let _routes = route_guard()?;
     let epoch = live(app, window, state, &lease)?;
     let source_allowed = match lease.tab.as_deref() {
         None => window.label() == "main",
@@ -132,18 +245,28 @@ fn open(
     }
     let activation = || state.plugins.browser_page_activation().map_err(|_| STALE);
     let original = activation()?;
+    let v3 = state.plugins.browser_policy_supported();
+    if v3 != request.route_revision.is_some() || !v3 && request.review_id.is_some() {
+        return Err(STALE);
+    }
     let surface_id = Uuid::new_v4().to_string();
     let owner = json!({
         "windowInstance":lease.page_window()?.to_string(),
         "surfaceId":surface_id, "hostInstance":request.host_instance,
-        "identityId":request.identity_id, "routeRevision":request.revision,
+        "identityId":request.identity_id, "routeRevision":request.route_revision.unwrap_or(request.revision),
         "generation":state.core._profile.generation.as_str(),
     });
     let mut params = json!({
         "owner":owner, "address":request.address, "tabId":request.tab_id,
         "ephemeral":request.ephemeral,
     });
-    route_snapshot(&mut params, true);
+    if v3 {
+        params["settingsRevision"] = request.revision.into();
+        params["reviewId"] = json!(request.review_id);
+        params["appSnapshot"] = snapshot(state, &params);
+    } else {
+        route_snapshot(&mut params, true);
+    }
     let reply = state
         .plugins
         .invoke(SLUG, "browser/openPage", params)
@@ -161,6 +284,9 @@ fn open(
         || !canonical_uuid(&endpoint.server_proof)
     {
         return Err(DENIED);
+    }
+    if v3 {
+        let _ = app.emit("browser-policy-changed", ());
     }
     Ok(
         json!({"owner":owner, "port":endpoint.port, "token":endpoint.token,

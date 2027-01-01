@@ -4,6 +4,7 @@ import { BookmarkDialog, BrowserHome } from "./BrowserHome";
 import { NavigationBar } from "./NavigationBar";
 import { TabStrip, reorder, togglePin, type Tab } from "./TabStrip";
 import type { Api, Panel, Preview, Destination } from "./control";
+import { RouteDialog, useReview } from "./Policy";
 import { pagePort } from "./channel";
 import { PageSurface, type PagePort, type Status } from "./PageSurface";
 
@@ -57,6 +58,9 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   latest.current = { tabs, selected, active };
   const current = tabs.find((tab) => tab.id === selected)!;
   const preview = current.preview;
+  const policy = state.networkStatus;
+  const review = useReview(JSON.stringify([active, selected, identity.id, state.hostInstance, state.revision,
+    policy?.policyRevision, policy?.identities[identity.id]?.routeRevision]));
   const bookmarked = identity.bookmarks.some((item) => item.url === preview?.address);
 
   function cancel() {
@@ -155,28 +159,41 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     try {
       const result = await api.invoke<Preview>("browser/resolve", {
         input: value, hostInstance: state.hostInstance, revision: state.revision,
+        ...(current.ephemeral && current.port && policy && { activeSurface: current.port.owner.surfaceId }),
         ...(current.ephemeral ? { ephemeral: true } : { identityId: identity.id }),
       }, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (result.identityId !== (current.ephemeral ? "private" : identity.id)) throw Error("stale");
+      if (result.review && !await review.review(result.review, controller.signal)) {
+        if (!controller.signal.aborted) {
+          patch({ draft: value, editing: current.editing, preview: current.preview });
+          input.current?.focus();
+        }
+        return;
+      }
+      if (controller.signal.aborted) return;
+      const routeRevision = result.routeRevision ?? state.revision;
       if (result.effective === "blocked") {
         patch({ preview: result, draft: result.address });
         return;
       }
       if (!ready || !api.openPage || !["direct", "proxy"].includes(result.effective)) throw Error("blocked");
       if (current.port) {
-        await current.port.navigate(result.address, state.revision, controller.signal);
+        if (result.review || current.port.owner.routeRevision !== routeRevision) throw Error("stale");
+        await current.port.navigate(result.address, routeRevision, controller.signal);
         if (!controller.signal.aborted) patch({ preview: result, draft: result.address });
         return;
       }
       const stream = await api.openPage({
         tabId: workspace + "/" + selected, hostInstance: state.hostInstance, revision: state.revision,
         identityId: result.identityId, address: result.address, ephemeral: !!current.ephemeral,
+        ...(result.routeRevision !== undefined && { routeRevision }),
+        ...(result.review && { reviewId: result.review.id }),
       }, controller.signal);
       const port = pagePort(stream);
       if (controller.signal.aborted || port.owner.hostInstance !== state.hostInstance
         || port.owner.identityId !== result.identityId || !port.owner.surfaceId || !port.owner.windowInstance
-        || !port.owner.generation || port.owner.routeRevision !== state.revision) {
+        || !port.owner.generation || port.owner.routeRevision !== routeRevision) {
         await port.close(true);
         throw Error("stale");
       }
@@ -247,6 +264,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
         cancelLabel={t("Cancel", "取消")} confirmLabel={t("Open blank tab", "打开空白标签")}
         onCancel={() => setPrivateRevision(undefined)}
         onConfirm={() => { setPrivateRevision(undefined); add(true); }} />}
+      <RouteDialog review={review} name={current.ephemeral ? t("Private", "无痕") : identity.name} t={t} />
       {current.error && <p role="alert" data-page-failure={current.error === true ? "other" : current.error}
         style={{ userSelect: "text" }}>
         {current.error === "admission"

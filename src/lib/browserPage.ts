@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type BrowserPageRequest = {
   tabId: string;
+  reviewId?: string;
+  routeRevision?: number;
   identityId: string;
   ephemeral: boolean;
   address: string;
@@ -64,7 +66,7 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean) {
     if (!ticket || !Number.isInteger(ticket.port) || ticket.port < 1024 || ticket.port > 65535
       || !uuid.test(ticket.token) || !uuid.test(ticket.serverProof) || ticket.token === ticket.serverProof
       || ticket.owner?.hostInstance !== page.hostInstance || ticket.owner.identityId !== page.identityId
-      || ticket.owner.routeRevision !== page.revision || !uuid.test(ticket.owner.surfaceId)
+      || ticket.owner.routeRevision !== (page.routeRevision ?? page.revision) || !uuid.test(ticket.owner.surfaceId)
       || !uuid.test(ticket.owner.windowInstance) || !uuid.test(ticket.owner.generation)) throw invalid();
 
     return new Promise<BrowserPageStream>((resolve, reject) => {

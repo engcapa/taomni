@@ -164,6 +164,10 @@ fn checked(path: &Path, append: bool, limit: u64) -> Result<File> {
 }
 
 impl Manager {
+    pub(crate) fn active_count(&self) -> usize {
+        self.active.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
     pub fn original(
         &self,
         root: &Path,

@@ -3,6 +3,7 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
 import { Downloads } from "./Downloads";
+import { Sandbox } from "./Policy";
 import { Network } from "./Network";
 import type { Panel, Selector, Startup, Translate } from "./control";
 
@@ -136,8 +137,7 @@ export function Settings({ group, ...panel }: Panel & { group: string }) {
     </>;
     default: return <>
       <p>Tao Browser {state.version} · {state.reason}</p>
-      <p>{t("CEF, Chromium, GPU, sandbox and DNS coverage are unverified. WebRTC is disabled.",
-        "CEF、Chromium、GPU、沙箱及 DNS 覆盖尚未验收。WebRTC 已关闭。")}</p>
+      <Sandbox {...panel} />
     </>;
   }
 }
