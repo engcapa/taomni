@@ -462,8 +462,13 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const { renewExpectedResetAtMs, resetAtMs, limitNano } = params;
   if (params.scopeKey === archivedScopeKey && Object.keys(params).length === 2 && typeof limitNano === "string" && /^[1-9]\d{0,17}$/.test(limitNano) && budget.resetAtMs > Date.now()) {
     budgets.set(archivedScopeKey, { ...budget, limitNano });
-    return { ok: true, requestId: damageOnce("schedule") ? "earlier" : requestId,
-      result: { scopeKey: archivedScopeKey, limitNano } };
+    const stale = damageOnce("schedule");
+    if (!stale && damageOnce("schedule-unknown")) {
+      return { ok: false, requestId, error: {
+        code: "EFFECT_UNKNOWN", retryable: false, messageKey: "orch.error.effectUnknown",
+      } };
+    }
+    return { ok: true, requestId: stale ? "earlier" : requestId, result: { scopeKey: archivedScopeKey, limitNano } };
   }
   const composite = params.scopeKey === compositeKey || params.scopeKey === accountKey;
   if (params.renewalReview !== budget.renewalReview) return rejected("orch.error.budgetClosingChanged");

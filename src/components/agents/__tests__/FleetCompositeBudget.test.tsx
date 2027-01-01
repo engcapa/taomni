@@ -116,6 +116,8 @@ function alterReceipt(command: string, changes: Record<string, unknown>) {
 it.each([
   { name: "conflicting error", changes: conflicting },
   { name: "non-boolean success", changes: { ok: "false" } },
+  { name: "unrequested continuation", changes: { next: "private" } },
+  { name: "invalid sequence", changes: { seq: "01" } },
 ])("keeps account names hidden on a page with $name", async ({ changes }) => {
   alterReceipt("budget.status", changes);
   picker();
@@ -178,12 +180,17 @@ it("ignores old balances for the same archived schedule", async () => {
   expect(id("automation-budget")).toHaveTextContent("Missing or invalid response");
 });
 
-it("requires a fresh read after an ambiguous change to an archived schedule limit", async () => {
+it.each([
+  { fault: "a stale request", changes: { requestId: "earlier" } },
+  { fault: "an unexpected result field", changes: { result: {
+    scopeKey: "trigger:cron-archived-history", limitNano: "4000000000", account: "private",
+  } } },
+])("requires a fresh read after an archived schedule change with $fault", async ({ changes }) => {
   await openArchived();
   fireEvent.click(id("automation-budget-read"));
   await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Limit 2"));
   change("automation-limit", "4");
-  alterReceipt("budget.set", { requestId: "earlier" });
+  alterReceipt("budget.set", changes);
   fireEvent.click(id("automation-budget-save"));
   await waitFor(() => expect(id("automation-budget-read")).toBeEnabled());
   expect(id("automation-budget")).toHaveTextContent("Read this budget again");
@@ -192,7 +199,7 @@ it("requires a fresh read after an ambiguous change to an archived schedule limi
   expect(mutations()).toHaveLength(1);
 });
 
-it("recovers all four mixed receipts through explicit reads without repeating a write", async () => {
+it("recovers all five mixed receipts through explicit reads without repeating a write", async () => {
   window.history.replaceState({}, "", "/?fleetFixture=budget-renewal&budgetReceipts=mixed");
   render(<AgentsPlatformView />);
   fireEvent.click(await screen.findByTestId("fleet-run-tools"));
@@ -224,7 +231,16 @@ it("recovers all four mixed receipts through explicit reads without repeating a 
   await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Read this budget again"));
   fireEvent.click(id("automation-budget-read"));
   await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Limit 4"));
-  expect(mutations().map(({ params }) => params.scopeKey)).toEqual([raw, "trigger:cron-archived-history"]);
+  change("automation-limit", "5");
+  fireEvent.click(id("automation-budget-save"));
+  await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Read this budget again"));
+  expect(id("automation-budget")).not.toHaveTextContent("Limit 4");
+  expect(id("automation-budget")).not.toHaveTextContent("effectUnknown");
+  fireEvent.click(id("automation-budget-read"));
+  await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Limit 5"));
+  expect(mutations().map(({ params }) => [params.scopeKey, params.limitNano])).toEqual([
+    [raw, "2000000000"], ["trigger:cron-archived-history", "4000000000"], ["trigger:cron-archived-history", "5000000000"],
+  ]);
 });
 
 function withdraw(reason: string) {

@@ -597,7 +597,8 @@ it("selects the reservation mode explicitly and cancels a reviewed commit withou
   invoke.mockImplementation(async (cmd, args) => {
     if (cmd === "orchestration_subscribe") return snap;
     const req = args?.request as Request;
-    if (req?.command === "budget.set") return { ok: true, result: req.params };
+    if (req?.command === "budget.set") return { ok: true, requestId: req.requestId, seq: "42",
+      result: { scopeKey: req.params.scopeKey, limitNano: req.params.limitNano } };
     if (req?.command === "pr.delivery") return { ok: true, result: {
       id: "op1", preview: { head: "head", step: "commit", tree: "tree", files: ["hello.txt"] },
     } };
@@ -612,7 +613,9 @@ it("selects the reservation mode explicitly and cancels a reviewed commit withou
   fireEvent.change(screen.getByTestId("fleet-turn-mode"), { target: { value: "reserve" } });
   fireEvent.click(screen.getByTestId("fleet-budget-set"));
   await screen.findByTestId("fleet-tools-result");
-  expect(requests("budget.set")[0]).toMatchObject({ turnNano: "250000000", turnMode: "reserve" });
+  expect(requests("budget.set")).toEqual([expect.objectContaining({
+    limitNano: "1000000000", turnNano: "250000000", turnMode: "reserve",
+  })]);
   expect(screen.getByTestId("fleet-review-commit")).toBeDisabled();
   fireEvent.change(screen.getByTestId("fleet-delivery-title"), { target: { value: "变".repeat(81) } });
   expect(screen.getByTestId("fleet-review-commit")).toBeDisabled();

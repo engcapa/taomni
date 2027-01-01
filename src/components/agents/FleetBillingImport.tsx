@@ -5,7 +5,8 @@ import { FleetBillingInbox } from "./FleetBillingInbox";
 import { FleetBillingBatch } from "./FleetBillingBatch";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { orchestrationRequest, type OrchestrationResponse } from "../../lib/orchestration/ipc";
+import { orchestrationRequest } from "../../lib/orchestration/ipc";
+import { singleResult } from "../../lib/orchestration/singleResult";
 import { validBilledCeiling, type BilledCeiling } from "../../lib/orchestration/chargeCeiling";
 import { Button } from "../ui/Button";
 import { FleetBillingHistory } from "./FleetBillingHistory";
@@ -21,16 +22,6 @@ function receiptFields(value: Receipt) {
   return Object.keys(value).every((key) => receiptKeys.has(key))
     && Object.hasOwn(value, "currency") === Object.hasOwn(value, "budgetNano")
     && (!Object.hasOwn(value, "currency") || billingCurrency(value.currency));
-}
-
-// Legacy replies can omit the event sequence. When present, Core sends
-// a canonical unsigned 64-bit decimal. A single import has no continuation.
-function confirmed(reply: OrchestrationResponse<Receipt>, id: string) {
-  const sequenced = Object.hasOwn(reply, "seq");
-  return reply.ok === true && reply.requestId === id && !!reply.result
-    && Object.keys(reply).length === (sequenced ? 4 : 3)
-    && (!sequenced || (typeof reply.seq === "string" && /^(0|[1-9][0-9]{0,19})$/.test(reply.seq)
-      && BigInt(reply.seq) <= 18446744073709551615n));
 }
 
 // Shape and response correlation only. Only Core authenticates the issuer,
@@ -119,7 +110,7 @@ function BillingPanel({ generation, epoch, owned, panel, setPanel }: PanelProps)
       const reply = await orchestrationRequest<Receipt>("usage.billing_import", { statement }, id);
       const result = reply.result;
       if (!active.current || !owned()) return;
-      if (!confirmed(reply, id)
+      if (!singleResult(reply, id)
         || typeof result?.held !== "boolean" || !receiptFields(result) || result.receiptId !== expected.receiptId
         || result.revision !== expected.revision || result.dispatchId !== expected.dispatchId
         || result.totalNano !== expected.totalNano || !validBilledCeiling(result.ceiling, result.budgetNano)

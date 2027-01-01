@@ -195,7 +195,7 @@ describe("Fleet explicit budget period renewal", () => {
     const initial = { ...budgetFixture(), resetAtMs: Date.parse(next), settledNano: "0", historicalSettledNano: "0",
       lateSettledCarryNano: "0", closedPeriods: [] };
     await mount(async (request) => request.command === "budget.status"
-      ? { ok: true, result: initial } : { ok: true, result: request.params });
+      ? { ok: true, result: initial } : { ok: true, result: { scopeKey, limitNano: request.params.limitNano } });
     proposePeriod();
     fireEvent.click(screen.getByTestId("fleet-budget-set"));
     await screen.findByTestId("fleet-tools-result");
@@ -274,7 +274,7 @@ describe("Fleet explicit budget period renewal", () => {
   });
 
   it("does not put an unrecognized rejection detail in the budget dialog", async () => {
-    await mount(async () => ({ ok: false, error: { code: "SCOPE_DENIED", messageKey: "private account example" } }));
+    await mount(async () => ({ ok: false, error: { code: "SCOPE_DENIED", retryable: false, messageKey: "private account example" } }));
     fireEvent.click(screen.getByTestId("fleet-budget-read"));
     const warning = await screen.findByTestId("fleet-tools-error");
     expect(warning).not.toHaveTextContent("private account example");
@@ -330,7 +330,7 @@ describe("Fleet explicit budget period renewal", () => {
     let refuse = true;
     await mount(async (request) => {
       if (request.command === "budget.status") return { ok: true, result: base };
-      if (refuse) return { ok: false, error: { messageKey: "orch.error.budgetPreviousPeriodUnresolved" } };
+      if (refuse) return { ok: false, error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.budgetPreviousPeriodUnresolved" } };
       // A matching scope/date echo without the old/new archive record is not a renewal receipt.
       return { ok: true, result: { ...base, ...request.params, settledNano: "0" } };
     });

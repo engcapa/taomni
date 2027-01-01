@@ -160,6 +160,17 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-automation-budget"]'
     contains: Limit 4 · Settled 1
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '5'
+- click: '[data-testid="fleet-automation-budget-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Read this budget again
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Limit 5 · Settled 1
 - click: '[data-testid="fleet-automation-close"]'
 - assert_no_runtime_errors: null
 verification:
@@ -332,6 +343,9 @@ verification:
     - 93
     - 95
     - 97
+    - 98
+    - 100
+    - 102
     checkpoints:
     - step: 53
       expectation: The original login is still active.
@@ -379,8 +393,12 @@ verification:
       expectation: A reply to a previous change cannot confirm this one.
     - step: 96
       expectation: An explicit read shows the new schedule limit.
-    - step: 98
-      expectation: All four recoveries finish without runtime errors.
+    - step: 99
+      expectation: An unknown write outcome requires a separate read even when the request number matches.
+    - step: 101
+      expectation: Only the new balance confirms the second change. The prior debit remains unchanged.
+    - step: 103
+      expectation: All five recoveries finish without runtime errors.
     results:
     - 53
     - 55
@@ -405,7 +423,9 @@ verification:
     - 91
     - 94
     - 96
-    - 98
+    - 99
+    - 101
+    - 103
   visual:
   - check: Review UTC dates, totals and the separate budget choice
     method: manual
@@ -414,7 +434,8 @@ verification:
   - check: Verify the ledger after lost confirmations for a composite period and a schedule change
     method: external
     reason: Use a disposable account on the matched QA writer. Interrupt the acknowledgement after commit and read each scope again.
-      Verify exactly one write per action against the original and renewed periods, the schedule limit and the independent audit log.
+      Check both a lost reply and an explicit unknown outcome. Verify exactly one write per action against the original and
+      renewed periods, both schedule limits and the independent audit log.
       Older replies and a changed Vault owner must never reveal a balance or confirm a change. Keep raw identities out of retained evidence.
   - check: Signed closing period per turn
     method: external
