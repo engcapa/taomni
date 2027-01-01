@@ -79,6 +79,104 @@ mod tests {
         net::{TcpListener, TcpStream},
         time::Duration,
     };
+
+    #[test]
+    fn loopback_tls_requires_an_explicit_direct_route_and_a_numeric_origin() {
+        for bad in [
+            "https://example.test:39287/",
+            "https://localhost:39287/",
+            "https://127.0.0.2:39287/",
+            "https://127.0.0.1/",
+            "https://127.0.0.1:80/",
+            "https://user@127.0.0.1:39287/",
+            "http://127.0.0.1:39287/",
+        ] {
+            let url = bad.parse().unwrap();
+            assert!(LocalProxyForwarder::for_loopback_https(&Route::Direct, &url).is_err());
+        }
+        let url = "https://127.0.0.1:39287/".parse().unwrap();
+        let proxy = Route::Proxy {
+            kind: "http",
+            host: "127.0.0.1",
+            port: 39289,
+            username: "",
+            password: "",
+        };
+        assert!(LocalProxyForwarder::for_loopback_https(&proxy, &url).is_err());
+        assert!(LocalProxyForwarder::for_https_tunnel(&Route::Direct, &url).is_err());
+        assert!(
+            LocalProxyForwarder::start(&Route::Direct)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn loopback_tls_authenticates_before_connect_and_cannot_retarget() {
+        let origin = TcpListener::bind("127.0.0.1:0").unwrap();
+        origin.set_nonblocking(true).unwrap();
+        let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        other.set_nonblocking(true).unwrap();
+        let expected = origin.local_addr().unwrap();
+        let url = format!("https://{expected}/trusted").parse().unwrap();
+        let relay = LocalProxyForwarder::for_loopback_https(&Route::Direct, &url).unwrap();
+        let auth = crate::basic_header(&relay.token().username, &relay.token().password);
+        let request = |method: &str, authority: &str, token: &str| {
+            let mut client = TcpStream::connect(relay.addr()).unwrap();
+            client
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            write!(client, "{method} {authority} HTTP/1.1\r\nHost: {expected}\r\nProxy-Authorization: {token}\r\n\r\n").unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                let mut byte = [0];
+                client.read_exact(&mut byte).unwrap();
+                head.push(byte[0]);
+                assert!(head.len() < 8192);
+            }
+            (client, String::from_utf8(head).unwrap())
+        };
+        let target = expected.to_string();
+        let (_, denied) = request("CONNECT", &target, "Basic rejected");
+        assert!(denied.starts_with("HTTP/1.1 407 "));
+        assert_eq!(
+            origin.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        assert!(!relay.denied_origin());
+        for _ in 0..2 {
+            let (mut client, head) = request("CONNECT", &target, &auth);
+            assert!(head.starts_with("HTTP/1.1 200 "));
+            let (mut server, _) = origin.accept().unwrap();
+            server.set_nonblocking(false).unwrap();
+            server
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            client.write_all(b"tls").unwrap();
+            let mut bytes = [0; 3];
+            server.read_exact(&mut bytes).unwrap();
+            assert_eq!(&bytes, b"tls");
+            server.write_all(b"ack").unwrap();
+            client.read_exact(&mut bytes).unwrap();
+            assert_eq!(&bytes, b"ack");
+        }
+        let wrong = other.local_addr().unwrap().to_string();
+        for (method, authority) in [("CONNECT", wrong), ("GET", format!("http://{target}/"))] {
+            let (_, head) = request(method, &authority, &auth);
+            assert!(head.starts_with("HTTP/1.1 403 "));
+        }
+        assert!(relay.denied_origin());
+        for listener in [&origin, &other] {
+            assert_eq!(
+                listener.accept().unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
+        }
+        let address = relay.addr();
+        drop(relay);
+        assert!(TcpStream::connect(address).is_err());
+    }
+
     #[test]
     fn tunnel_is_exclusive_to_one_https_authority() {
         let guard = HttpOrigin::tunnel(&"https://127.0.0.1:39287/secure".parse().unwrap()).unwrap();

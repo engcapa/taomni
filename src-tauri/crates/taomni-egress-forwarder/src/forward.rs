@@ -3,8 +3,7 @@
 
 use super::upstream::{connect_upstream, http_open_tunnel, socks5_open_tunnel};
 use super::{
-    CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, ProxyToken, UpstreamKind, UpstreamProxy,
-    basic_header,
+    CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, Peer, ProxyToken, UpstreamKind, basic_header,
 };
 use crate::is_reserved_address;
 use std::sync::Arc;
@@ -225,7 +224,7 @@ async fn relay(client: TcpStream, upstream: TcpStream, mut shutdown: watch::Rece
 
 pub(super) async fn handle_client(
     mut client: TcpStream,
-    upstream: Arc<UpstreamProxy>,
+    upstream: Arc<Peer>,
     token: Arc<ProxyToken>,
     restriction: Option<Arc<super::origin::HttpOrigin>>,
     shutdown: watch::Receiver<bool>,
@@ -273,13 +272,27 @@ pub(super) async fn handle_client(
             respond(&mut client, "502 Bad Gateway", &[]).await;
             return Ok(());
         }
-        let result = match upstream.kind {
-            UpstreamKind::Http => {
-                http_open_tunnel(&upstream, &format!("{}:{port}", host_for_url(&host))).await
+        let result = match upstream.as_ref() {
+            Peer::LoopbackTls(peer) => {
+                if restriction.is_none() || host != "127.0.0.1" || port != peer.port() {
+                    respond(&mut client, "403 Forbidden", &[]).await;
+                    return Ok(());
+                }
+                // The address was fixed before the listener opened. The
+                // client can neither pick the socket nor trigger a DNS lookup.
+                tokio::time::timeout(super::CONNECT_TIMEOUT, TcpStream::connect(*peer))
+                    .await
+                    .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
+                    .map(|stream| (stream, Vec::new()))
             }
-            UpstreamKind::Socks5 => socks5_open_tunnel(&upstream, &host, port)
-                .await
-                .map(|stream| (stream, Vec::new())),
+            Peer::Proxy(proxy) => match proxy.kind {
+                UpstreamKind::Http => {
+                    http_open_tunnel(proxy, &format!("{}:{port}", host_for_url(&host))).await
+                }
+                UpstreamKind::Socks5 => socks5_open_tunnel(proxy, &host, port)
+                    .await
+                    .map(|stream| (stream, Vec::new())),
+            },
         };
         let Ok((mut upstream_stream, upstream_leftover)) = result else {
             // A pinned CEF session must finish with a tunnel failure. EOF
@@ -335,9 +348,13 @@ pub(super) async fn handle_client(
         respond(&mut client, "403 Forbidden", &[]).await;
         return Ok(());
     }
+    let Peer::Proxy(upstream) = upstream.as_ref() else {
+        respond(&mut client, "403 Forbidden", &[]).await;
+        return Ok(());
+    };
     let (stream, destination, auth) = match upstream.kind {
         UpstreamKind::Http => {
-            let Ok(stream) = connect_upstream(&upstream).await else {
+            let Ok(stream) = connect_upstream(upstream).await else {
                 return Ok(()); // native load failure; no alternate route or host-built document
             };
             let auth = upstream
@@ -346,7 +363,7 @@ pub(super) async fn handle_client(
             (stream, target.absolute, auth)
         }
         UpstreamKind::Socks5 => {
-            let Ok(stream) = socks5_open_tunnel(&upstream, &target.host, target.port).await else {
+            let Ok(stream) = socks5_open_tunnel(upstream, &target.host, target.port).await else {
                 return Ok(()); // native load failure; no alternate route or host-built document
             };
             (stream, target.path_and_query, None)

@@ -432,6 +432,15 @@ impl Supervisor for Installed {
             return Err(failed());
         }
         match route {
+            // Chromium 158 workers can initiate WebTransport despite
+            // --disable-quic. With a fixed HTTP proxy Chromium refuses that
+            // transport before opening UDP. For direct TLS the host connects
+            // only to the signed local origin, with no upstream proxy.
+            super::Route::Direct if destination.scheme() == "https" => {
+                taomni_egress_forwarder::LocalProxyForwarder::for_loopback_https(route, destination)
+                    .map(super::Egress::Relay)
+                    .map_err(|_| failed())
+            }
             super::Route::Direct => Ok(super::Egress::Direct),
             super::Route::Proxy { .. } => {
                 let forwarder = if destination.scheme() == "https" {

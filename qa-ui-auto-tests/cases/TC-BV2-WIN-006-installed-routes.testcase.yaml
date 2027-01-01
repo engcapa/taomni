@@ -103,7 +103,7 @@ verification:
     - {step: 15, expectation: The application proxy port has been persisted.}
     - {step: 18, expectation: Settings discovers the installed module.}
     - {step: 20, expectation: The installed workspace opens.}
-    - {step: 23, expectation: The page channel pairs and the engine starts. TLS fails before HTTP and the selectable localized alert identifies the certificate without reporting a startup failure.}
+    - {step: 23, expectation: The page channel pairs and the engine starts. The local TCP bridge must preserve end-to-end certificate rejection before HTTP. The selectable alert identifies a certificate failure without reporting a proxy or startup failure.}
     - {step: 25, expectation: The invalid surface and engine lease disappear without additional requests.}
     - {step: 28, expectation: The origin receives one direct GET and the success pixel appears only after both workers confirm restricted RTC and WebTransport APIs.}
     - {step: 30, expectation: The direct surface and engine lease disappear without additional requests.}

@@ -19,6 +19,26 @@ class Peer:
 
 
 class InstalledNetwork(TestCase):
+    def test_udp_guard_reports_empty_and_full_size_datagrams_and_closes_even_on_failure(self):
+        from unittest.mock import Mock
+
+        guard = fixture.secure.DatagramGuard.__new__(fixture.secure.DatagramGuard)
+        for payload in (b"", b"x", b"x" * 1200, b"x" * 65507):
+            def receive(size):
+                if size < len(payload):
+                    raise OSError(10040, "short receive on Windows")
+                return payload
+
+            guard.listener = Mock()
+            guard.listener.recv.side_effect = receive
+            with self.assertRaisesRegex(OSError, "Unexpected UDP traffic"):
+                guard.close()
+            guard.listener.close.assert_called_once()
+        guard.listener = Mock()
+        guard.listener.recv.side_effect = BlockingIOError
+        guard.close()
+        guard.listener.close.assert_called_once()
+
     def test_workers_require_secure_same_origin_for_transport_challenge(self):
         from unittest.mock import Mock, patch
 

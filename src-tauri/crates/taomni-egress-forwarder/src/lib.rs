@@ -220,6 +220,13 @@ pub struct LocalProxyForwarder {
     done: Option<std::sync::mpsc::Receiver<()>>,
 }
 
+// A direct TLS bridge is constructed only with an already admitted numeric
+// endpoint. No upstream error can be converted into a direct connection.
+enum Peer {
+    Proxy(UpstreamProxy),
+    LoopbackTls(std::net::SocketAddrV4),
+}
+
 impl LocalProxyForwarder {
     /// Start a forwarder for an explicit route. Returns `Ok(None)` for direct
     /// routes (no listener is created at all).
@@ -244,6 +251,21 @@ impl LocalProxyForwarder {
             .ok_or_else(|| proxy_failed("proxy-required"))
     }
 
+    /// Expose one explicit loopback TLS origin as an authenticated CONNECT
+    /// endpoint. TLS remains end to end. Never resolve a client-supplied name.
+    pub fn for_loopback_https(route: &Route<'_>, origin: &url::Url) -> Result<Self, ForwardError> {
+        if !matches!(route, Route::Direct) || origin.host_str() != Some("127.0.0.1") {
+            return Err(proxy_failed("proxy-origin"));
+        }
+        let port = origin
+            .port()
+            .filter(|port| *port >= 1024)
+            .ok_or_else(|| proxy_failed("proxy-origin"))?;
+        let guard = origin::HttpOrigin::tunnel(origin)?;
+        let peer = std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+        Self::listen(Peer::LoopbackTls(peer), Some(Arc::new(guard)))
+    }
+
     pub fn denied_origin(&self) -> bool {
         self.restriction.as_ref().is_some_and(|r| r.denied())
     }
@@ -255,6 +277,13 @@ impl LocalProxyForwarder {
         let Some(upstream) = UpstreamProxy::from_route(route)? else {
             return Ok(None);
         };
+        Self::listen(Peer::Proxy(upstream), restriction).map(Some)
+    }
+
+    fn listen(
+        upstream: Peer,
+        restriction: Option<Arc<origin::HttpOrigin>>,
+    ) -> Result<Self, ForwardError> {
         let std_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .map_err(|_| proxy_failed("proxy-bind"))?;
         std_listener
@@ -316,14 +345,14 @@ impl LocalProxyForwarder {
                 return Err(proxy_failed("proxy-bind"));
             }
         }
-        Ok(Some(Self {
+        Ok(Self {
             restriction,
             addr,
             token,
             shutdown: Some(shutdown_tx),
             thread: Some(thread),
             done: Some(done_rx),
-        }))
+        })
     }
 
     /// Proxy URI to hand to WebKit (`http://127.0.0.1:<port>`). Never contains
@@ -494,7 +523,7 @@ impl Drop for LocalProxyForwarder {
 
 async fn accept_loop(
     listener: TcpListener,
-    upstream: Arc<UpstreamProxy>,
+    upstream: Arc<Peer>,
     token: Arc<ProxyToken>,
     restriction: Option<Arc<origin::HttpOrigin>>,
     mut shutdown: watch::Receiver<bool>,

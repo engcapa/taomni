@@ -96,7 +96,9 @@ class DatagramGuard:
 
     def check(self):
         try:
-            self.listener.recv(1)
+            # A short recv raises WSAEMSGSIZE on a full QUIC datagram.
+            # Discard every payload and report a uniform policy violation.
+            self.listener.recv(65535)
         except BlockingIOError:
             return
         raise OSError("Unexpected UDP traffic to the HTTPS fixture")
