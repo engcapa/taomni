@@ -6,6 +6,7 @@ pub mod portable;
 pub mod portable_mapping;
 pub mod proxy_challenge;
 pub mod proxy_endpoint;
+pub mod public_web;
 pub mod startup;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};

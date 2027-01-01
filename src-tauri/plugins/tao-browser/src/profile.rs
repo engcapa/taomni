@@ -123,6 +123,16 @@ fn manual(kind: ProxyKind, host: &str, port: u16) -> Result<Network> {
 }
 
 pub(crate) fn web(raw: &str) -> Result<Url> {
+    checked_url(raw, false)
+}
+
+// Only a pinned page session can use the two local TLS fixtures. Neither
+// ordinary URL handoff nor imported bookmarks or search templates inherit it.
+pub(crate) fn page_web(raw: &str) -> Result<Url> {
+    checked_url(raw, true)
+}
+
+fn checked_url(raw: &str, page: bool) -> Result<Url> {
     if raw.len() > 8192 || raw.chars().any(|c| c.is_control() || c == '\\') {
         return Err("invalid-url");
     }
@@ -131,12 +141,23 @@ pub(crate) fn web(raw: &str) -> Result<Url> {
         || !url.has_host()
         || !url.username().is_empty()
         || url.password().is_some()
-        || address_space::protected(&url)
+        || (address_space::protected(&url) && !(page && controlled_tls(&url)))
         || taomni_egress_forwarder::is_reserved_address(&url)
     {
         return Err("invalid-url");
     }
     Ok(url)
+}
+
+fn controlled_tls(_url: &Url) -> bool {
+    #[cfg(all(windows, target_arch = "x86_64", feature = "windows-cef-candidate"))]
+    {
+        crate::windows::tls_document(_url)
+    }
+    #[cfg(not(all(windows, target_arch = "x86_64", feature = "windows-cef-candidate")))]
+    {
+        false
+    }
 }
 
 fn search(template: &str, terms: &str) -> Result<Url> {
@@ -293,6 +314,22 @@ impl Settings {
         explicit: Option<&str>,
         module: Option<&str>,
     ) -> Result<(String, Url)> {
+        self.resolve_with(input, explicit, module, web)
+    }
+    pub(crate) fn resolve_page(
+        &self,
+        input: &str,
+        explicit: Option<&str>,
+    ) -> Result<(String, Url)> {
+        self.resolve_with(input, explicit, None, page_web)
+    }
+    fn resolve_with(
+        &self,
+        input: &str,
+        explicit: Option<&str>,
+        module: Option<&str>,
+        parse: fn(&str) -> Result<Url>,
+    ) -> Result<(String, Url)> {
         let p = &self.profile;
         let raw = input.trim();
         if raw.is_empty() || raw.len() > 8192 || raw.chars().any(char::is_control) {
@@ -310,7 +347,7 @@ impl Settings {
         }
         let first = raw.split(['/', '?', '#']).next().unwrap_or_default();
         let url = if raw.contains("://") {
-            web(raw)?
+            parse(raw)?
         } else if !raw.contains(char::is_whitespace)
             && (first.contains('.') || first.starts_with('['))
         {

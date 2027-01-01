@@ -1,7 +1,7 @@
 """Offline evidence checks for the Windows CEF installation matrices.
 
-Only archived metadata is read. No installer, trust configuration, CEF image,
-live process, private key, current candidate tree or signing tool is needed.
+Checks use archived metadata and an optional caller-supplied package prehash.
+No installer, trust configuration, live process or private key is needed.
 """
 from __future__ import annotations
 
@@ -56,11 +56,11 @@ def check_build(build: dict, *, supervised: bool) -> int:
     return sum(item["bytes"] for item in entries.values())
 
 
-def check_comment(encoded: str, archive: dict, version: str) -> None:
-    """Check the outer public signature over the stored signature and comment.
+def check_comment(encoded: str, archive: dict, version: str, *, prehash: bytes | None = None) -> None:
+    """Verify the signed QA comment and, for a retained ZIP, its ED signature.
 
-    The original ZIP was disposable. These records cannot verify its detached
-    signature without the original bytes or establish release trust.
+    Historical metadata without archive bytes only supports the outer check.
+    Neither check establishes release trust.
     """
     require(digest(archive["sha256"]) and positive(archive["bytes"]), "invalid archive identity")
     public = b64decode(encoded, validate=True).split(b"\n")
@@ -77,9 +77,16 @@ def check_comment(encoded: str, archive: dict, version: str) -> None:
     require(len(key) == 42 and key[:2] == b"Ed" and len(packet) == 74 and packet[:2] == b"ED"
             and packet[2:10] == key[2:10] and len(outer) == 64, "mismatched QA metadata")
     try:
-        Ed25519PublicKey.from_public_bytes(key[10:]).verify(outer, packet[10:] + expected)
+        verifier = Ed25519PublicKey.from_public_bytes(key[10:])
+        verifier.verify(outer, packet[10:] + expected)
     except InvalidSignature:
         raise ValueError("unverified public comment") from None
+    if prehash is not None:
+        require(len(prehash) == 64, "invalid package prehash")
+        try:
+            verifier.verify(packet[10:], prehash)
+        except InvalidSignature:
+            raise ValueError("unverified retained package") from None
 
 
 def logical_bytes(build: dict, runtime: int, clean: dict) -> int:

@@ -11,7 +11,7 @@ mod package;
 pub(crate) use package::installed_proof_paths;
 mod signature;
 mod workbench;
-pub(crate) use workbench::workbench_site;
+pub(crate) use workbench::{workbench_proxy, workbench_site};
 
 pub use catalog::VerifiedCatalog;
 pub use installed::InstalledTrust;

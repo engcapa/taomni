@@ -1,0 +1,133 @@
+id: TC-BV2-WIN-006
+title: Installed Windows CEF reports TLS and proxy failures and switches routes in the desktop
+description: Verify restricted page and worker transports on direct and proxied HTTP, report certificate and CONNECT errors, and recover on the next direct page.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_windows_network]
+tags: [p0, browser, modules, proxy, lifecycle]
+timeout_sec: 360
+ui_standard: [UI-CTL-01, UI-FND-07, UI-I18N-01]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-isolated-network
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Enter}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- fill: {selector: '[data-testid="app-proxy-host"]', value: '127.0.0.1'}
+- press: {selector: '[data-testid="app-proxy-host"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- fill: {selector: '[data-testid="app-proxy-port"]', value: '${fixture.route_proxy_port}'}
+- press: {selector: '[data-testid="app-proxy-port"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.route_proxy_port}"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'browser proxy'}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled'
+- wait_for: '[data-testid="settings-browser-open"]'
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.route_invalid}/invalid'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_windows_network: invalid
+- click: '[data-testid="bv2-private"] + button'
+- assert_windows_network: end-invalid
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.route_site}/direct'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_windows_network: direct
+- click: '[data-testid="bv2-private"] + button'
+- assert_windows_network: end-direct
+- click: '[data-testid="bv2-browser-network"]:enabled'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Home}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: ArrowDown}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="app"]'
+- click: '[data-testid="bv2-pages"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.route_site}/application'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_windows_network: application
+- click: '[data-testid="bv2-private"] + button'
+- assert_windows_network: end-application
+- click: '[data-testid="bv2-browser-network"]:enabled'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="app"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
+- click: '[data-testid="bv2-proxy-edit"]'
+- fill: {selector: '[data-testid="bv2-proxy-host"]', value: '127.0.0.1'}
+- fill: {selector: '[data-testid="bv2-proxy-port"]', value: '${fixture.route_proxy_port}'}
+- click: '[data-testid="bv2-proxy-save"]'
+- assert_not_visible: '[data-testid="bv2-proxy-editor"]'
+- click: '[data-testid="bv2-pages"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.route_site}/independent'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_windows_network: independent
+- click: '[data-testid="bv2-private"] + button'
+- assert_windows_network: end-independent
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.route_secure}/refused'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_windows_network: refused
+- click: '[data-testid="bv2-private"] + button'
+- assert_windows_network: end-refused
+- click: '[data-testid="bv2-browser-network"]:enabled'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Home}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- click: '[data-testid="bv2-pages"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.route_site}/recovery'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_windows_network: recovery
+- click: '[data-testid="bv2-private"] + button'
+- assert_windows_network: end-recovery
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-09-WIN-ROUTES
+    requirement: Require restricted page, dedicated worker and shared worker transports on direct and proxied HTTP. Report certificate and CONNECT errors and recover on the next direct page.
+    ui_standard: [UI-CTL-01, UI-FND-07, UI-I18N-01]
+    actions: [1, 2, 4, 6, 8, 10, 11, 13, 14, 16, 17, 19, 21, 22, 24, 26, 27, 29, 31, 33, 34, 35, 37, 39, 40, 42, 44, 46, 47, 49, 50, 51, 52, 54, 56, 57, 59, 61, 62, 64, 66, 68, 69, 71, 73, 74, 76]
+    checkpoints:
+    - {step: 3, expectation: The disposable desktop is ready.}
+    - {step: 5, expectation: Settings opens.}
+    - {step: 7, expectation: The application proxy starts disabled.}
+    - {step: 9, expectation: The settings write has completed.}
+    - {step: 12, expectation: The settings write has completed.}
+    - {step: 15, expectation: The application proxy port has been persisted.}
+    - {step: 18, expectation: Settings discovers the installed module.}
+    - {step: 20, expectation: The installed workspace opens.}
+    - {step: 23, expectation: The page channel pairs and the engine starts. The local TCP bridge must preserve end-to-end certificate rejection before HTTP. The selectable alert identifies a certificate failure without reporting a proxy or startup failure.}
+    - {step: 25, expectation: The invalid surface and engine lease disappear without additional requests.}
+    - {step: 28, expectation: The origin verifies one direct GET from the installed host with no upstream request. The success pixel appears only after both workers confirm restricted RTC and WebTransport APIs.}
+    - {step: 30, expectation: The direct surface and engine lease disappear without additional requests.}
+    - {step: 32, expectation: The previously saved route is none.}
+    - {step: 36, expectation: The new route is app.}
+    - {step: 38, expectation: The workspace returns.}
+    - {step: 41, expectation: The application proxy alone receives the absolute URI from the verified installed host and both worker checks complete before the success pixel appears.}
+    - {step: 43, expectation: The application surface and engine lease disappear without additional requests.}
+    - {step: 45, expectation: The previously saved route is app.}
+    - {step: 48, expectation: The new route is custom.}
+    - {step: 53, expectation: The independent proxy editor closes after saving.}
+    - {step: 55, expectation: The workspace returns.}
+    - {step: 58, expectation: The independent proxy receives the request and its pixel confirms both worker checks.}
+    - {step: 60, expectation: The independent surface and engine lease disappear without additional requests.}
+    - {step: 63, expectation: The proxy rejects CONNECT and a selectable localized proxy error appears without direct retry or a startup failure.}
+    - {step: 65, expectation: The refused surface and engine lease disappear without additional requests.}
+    - {step: 67, expectation: The previously saved route is custom.}
+    - {step: 70, expectation: The new route is none.}
+    - {step: 72, expectation: The workspace returns.}
+    - {step: 75, expectation: The origin receives the next direct GET and renders after a failed proxy request and two successful worker replies.}
+    - {step: 77, expectation: The recovery surface and engine lease disappear without additional requests.}
+    - {step: 78, expectation: No unexpected runtime errors occurred.}
+    results: [3, 5, 7, 9, 12, 15, 18, 20, 23, 25, 28, 30, 32, 36, 38, 41, 43, 45, 48, 53, 55, 58, 60, 63, 65, 67, 70, 72, 75, 77, 78]
+  native:
+  - {check: Installed CEF network, method: automated, reason: Match pinned loopback listeners and workspace events on Windows x64.}
+  visual:
+  - {check: Browser document, method: automated, reason: Check exact CEF pixels in the visible canvas.}

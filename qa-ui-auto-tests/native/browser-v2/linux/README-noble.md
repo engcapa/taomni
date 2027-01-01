@@ -36,7 +36,7 @@ python3 -B "$linux/notices/bom.py" "$CACHE" >"$work/inventory.cdx.json"
 `CACHE` 为已按 `distribution.py` 核对并解包的私有目录，含 SDK 与清单。
 只有 `signed_package.REVIEWED` 指定的完整候选可签名。宿主和客户端的间接
 头文件也计入清单。本轮清单为
-`3b22cefb84258db9fa2432440874a0b74ea1288c0638d2ee138f8588ef1e7334`，
+`89761770e67b21434dab4083ace1c2303416355bb432470ec93dfa1e1ef3ff13`，
 含 234 个运行文件。客户端需要 glibc 2.38。对照安装的前一版本也使用同一编译环境。观察器同时校验 libglvnd 1.7.0-1build1 的
 libEGL、libGL 两个实体文件，签名前必须与编译清单一致。
 

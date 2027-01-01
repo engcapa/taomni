@@ -4,6 +4,32 @@ use std::time::Duration;
 use tungstenite::{Message, client::IntoClientRequest};
 
 #[test]
+fn only_application_identity_uses_core_snapshot() {
+    let proxy = Network::Manual {
+        kind: taomni_browser_routing::portable::ProxyKind::Http,
+        host: "127.0.0.1".into(),
+        port: 39181,
+    };
+    assert_eq!(
+        effective_network(&Network::Application, Some(&proxy)),
+        &proxy
+    );
+    assert_eq!(
+        effective_network(&Network::Application, Some(&Network::Reconfigure)),
+        &Network::Reconfigure
+    );
+    assert_eq!(
+        effective_network(&Network::Application, None),
+        &Network::Application
+    );
+    assert_eq!(
+        effective_network(&Network::Direct, Some(&proxy)),
+        &Network::Direct
+    );
+    assert_eq!(effective_network(&proxy, Some(&Network::Direct)), &proxy);
+}
+
+#[test]
 fn isolates_cache_paths_and_requires_confirmed_release() {
     let dir = tempfile::tempdir().unwrap();
     let session = Session::open(&dir.path().canonicalize().unwrap()).unwrap();

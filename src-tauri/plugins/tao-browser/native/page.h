@@ -21,6 +21,7 @@ struct Services {
   std::function<void(uint64_t, int, int, const void*)> paint;
   std::function<void(const std::string&)> failure;
   std::function<void(int)> load_error;
+  std::function<void()> loaded;
   std::function<void()> closed;
   std::function<bool(bool)> allow_unload;
   std::shared_ptr<const DownloadServices> downloads;

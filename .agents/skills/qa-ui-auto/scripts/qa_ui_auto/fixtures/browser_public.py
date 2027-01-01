@@ -1,0 +1,232 @@
+"""Public network opt-in for the native, signed browser workspace only."""
+import base64
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import time
+from urllib.parse import urlsplit
+
+from native_build import ROOT, QA_APP_ID, verify_identity
+from tauri_webdriver import native_binary
+from .backup_policy import isolated_data_root
+from .browser_cef_surface import ORIGIN
+from .browser_public_report import write_report
+from ..provenance import digest_file
+from ..steps import StepError
+
+CASE = "TC-BV2-PUBLIC-001"
+SITES = {
+    "bing": "https://cn.bing.com/",
+    "baidu": "https://www.baidu.com/",
+    "gov": "https://www.gov.cn/",
+    "xinhua": "https://www.news.cn/",
+    "cctv": "https://www.cctv.com/",
+    "people": "https://www.people.com.cn/",
+    "ithome": "https://www.ithome.com/",
+    "bilibili": "https://www.bilibili.com/",
+    "jd": "https://www.jd.com/",
+    "ctrip": "https://www.ctrip.com/",
+    "amap": "https://www.amap.com/",
+    "weather": "https://www.weather.com.cn/",
+    "rail": "https://www.12306.cn/index/",
+    "boc": "https://www.boc.cn/",
+    "pku": "https://www.pku.edu.cn/",
+    "museum": "https://www.dpm.org.cn/",
+    "runoob": "https://www.runoob.com/",
+    "cnblogs": "https://www.cnblogs.com/",
+    "gitee": "https://gitee.com/",
+    "aliyun": "https://www.aliyun.com/",
+}
+# Cross-host redirects are explicit. Never accept arbitrary suffixes, a search
+# result for a mistyped URL, or a different origin behind a captive portal.
+REDIRECTS = {
+    "bing": ("www.bing.com", "bing.com"),
+    "xinhua": ("www.xinhuanet.com",),
+    "amap": ("amap.com",),
+    "ctrip": ("you.ctrip.com",),
+    "gitee": ("www.gitee.com",),
+}
+
+
+def install_platform(owner):
+    """Stage an independently installed package. Core re-verifies all proofs."""
+    base = ROOT / "qa-ui-auto-report/_local"
+    raw = os.environ.get("TAOMNI_QA_BROWSER_PUBLIC_SNAPSHOT", "")
+    digest = os.environ.get("TAOMNI_QA_BROWSER_PUBLIC_SHA256", "")
+    if not re.fullmatch(r"bv2-package-[a-f0-9]{16}", raw) or not re.fullmatch("[a-f0-9]{64}", digest):
+        raise StepError("Need an installed platform snapshot and its archive SHA-256")
+    identity = verify_identity(native_binary(owner.cfg))
+    if identity["identifier"] != QA_APP_ID or identity["profile"] != "release":
+        raise StepError("Expected an isolated release binary")
+    source = base / raw / "installed" / QA_APP_ID / "plugins/tao-browser"
+    dest = isolated_data_root(owner) / "plugins/tao-browser"
+    if (os.path.lexists(dest) or dest.resolve() != dest or source.resolve(strict=True) != source
+            or {p.name for p in source.iterdir()} != {"active.json", "versions"}):
+        raise StepError("Expected a clean installed module without runtime or user data")
+    for path in source.rglob("*"):
+        if path.resolve() != path or not (path.is_dir() or path.is_file() and path.stat().st_nlink == 1):
+            raise StepError("Indirect module entry")
+    version = json.loads((source / "active.json").read_bytes())["activeVersion"]
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version):
+        raise StepError("Invalid active version")
+    active = source / "versions" / version
+    manifest = json.loads((active / "module.json").read_bytes())
+    proof = active / ".taomni-trust"
+    if (manifest["id"] != "taomni-plugin-tao-browser" or manifest["version"] != version
+            or "network.egress" not in manifest["permissions"]
+            or not (proof / "signature.minisig").is_file()
+            or digest_file(proof / "package.taomni-plugin") != digest):
+        raise StepError("Expected an installed network-capable browser with retained signed proof")
+    shutil.copytree(source, dest)
+    owner.workbench_marker = dest / "data/.cef-owner"
+    return digest
+
+
+def setup(owner):
+    if (owner.case_id != CASE or tuple(owner.fixtures) != ("reset_db", "browser_public")
+            or owner.cfg["app"]["mode"] != "native" or platform.system() not in ORIGIN
+            or os.getenv("TAOMNI_QA_BROWSER_PUBLIC") != "1"):
+        raise StepError("Public browsing requires an explicit TAOMNI_QA_BROWSER_PUBLIC=1 native run")
+    if platform.system() == "Windows":
+        from .browser_windows_workbench import install_snapshot
+        owner.public_digest = install_snapshot(owner)["workbench"]["sha256"]
+    else:
+        owner.public_digest = install_platform(owner)
+    owner.public_rows = []
+    owner.public_open = False
+    for key, address in SITES.items():
+        owner.values["public_" + key] = address
+
+
+# Only read the native host's own controls and the pixels it received from
+# CEF. No injection into remote documents, DOM access or TLS interception.
+OBSERVE = """
+const root = document.querySelector("[data-testid=bv2-workbench]");
+if (!root) return null;
+const surface = root.querySelector("section[data-document-sequence]:not([hidden])");
+const canvas = surface?.querySelector("canvas");
+const row = {
+  tabs: root.querySelectorAll("[role=tab]").length,
+  surfaces: root.querySelectorAll("canvas").length,
+  empty: root.querySelector("[data-testid=bv2-address]")?.value === "",
+  origin: surface?.querySelector("bdi")?.textContent || "",
+  document: Number(surface?.dataset.documentSequence || 0),
+  loading: surface?.getAttribute("aria-busy") !== "false",
+  pageError: root.querySelector("[data-page-failure]")?.dataset.pageFailure ||
+    root.querySelector("[data-navigation-error]")?.dataset.navigationError ||
+    (root.querySelector("[role=alert]") ? "workbench" : ""),
+  frame: Number(canvas?.dataset.frame || 0),
+  colors: 0, detail: 0
+};
+if (row.frame && canvas.getClientRects().length) {
+  row.width = canvas.width;
+  row.height = canvas.height;
+  const small = document.createElement("canvas");
+  small.width = 320;
+  small.height = 180;
+  const ctx = small.getContext("2d");
+  ctx.drawImage(canvas, 0, 0, 320, 180);
+  const p = ctx.getImageData(0,0,320,180).data;
+  const counts = new Map();
+  for (let i = 0; i < p.length; i += 4) {
+    const color = ((p[i]>>4)<<8) | ((p[i+1]>>4)<<4) | (p[i+2]>>4);
+    counts.set(color, (counts.get(color) || 0) + 1);
+  }
+  row.colors = counts.size;
+  row.detail = 57600 - Math.max(...counts.values());
+  if (CAPTURE) row.preview = small.toDataURL("image/png").split(",")[1];
+}
+return row;
+"""
+
+
+def accepted(key, row):
+    hosts = (urlsplit(SITES[key]).hostname, *REDIRECTS.get(key, ()))
+    return (row["origin"].removesuffix("/") in {"https://" + host for host in hosts}
+            and not row["error"] and not row["loading"] and row["lease"]
+            and row["tabs"] == row["surfaces"] == 1 and row["document"] > 0
+            and row["frame"] > 0 and row["colors"] >= 6 and row["detail"] >= 150
+            and row.get("width", 0) >= 128 and row.get("height", 0) >= 96)
+
+
+def observe(ctx, capture=False):
+    row = ctx.session.execute(OBSERVE.replace("CAPTURE", "true" if capture else "false"))
+    if not isinstance(row, dict):
+        raise StepError("The public workspace disappeared")
+    # The WebDriver protocol reserves a top-level 'error' for transport failures.
+    row["error"] = row.pop("pageError")
+    row["lease"] = os.path.lexists(ctx.fixture_context.workbench_marker)
+    return row
+
+
+def visit(ctx, key):
+    start = time.monotonic()
+    ready = None
+    while True:
+        row = observe(ctx)
+        now = time.monotonic()
+        if accepted(key, row):
+            if ready is None:
+                ready = now
+            if now - ready >= 0.8:
+                break
+        else:
+            ready = None
+        if row["error"] or now - start >= 35:
+            break
+        time.sleep(0.25)
+    row = observe(ctx, capture=True)
+    preview = row.pop("preview", "")
+    recorded = 0 < len(preview) <= 400000
+    if recorded:
+        with (Path(ctx.case_dir) / ("public-" + key + ".png")).open("xb") as stream:
+            stream.write(base64.b64decode(preview, validate=True))
+    return dict(key=key, url=SITES[key], seconds=round(time.monotonic() - start, 2),
+                passed=bool(ready is not None and now - ready >= 0.8 and accepted(key, row) and recorded),
+                **row)
+
+
+def run(ctx, phase):
+    owner = ctx.fixture_context
+    if (owner.case_id != CASE or Path(owner.case_dir).resolve() != Path(ctx.case_dir).resolve()
+            or ctx.session.execute("return location.origin") != ORIGIN[platform.system()]):
+        raise StepError("Wrong native public browser owner")
+    rows = owner.public_rows
+    folder = Path(ctx.case_dir)
+    if owner.public_open:
+        if phase != "closed":
+            raise StepError("Close the previous document first")
+        until = time.monotonic() + 24
+        while True:
+            row = observe(ctx)
+            if (row["tabs"] == 1 and not row["surfaces"] and not row["lease"]
+                    and row["empty"] and not row["error"]):
+                break
+            if time.monotonic() > until:
+                raise StepError(f"Browser did not release the tab and profile after {rows[-1]['key']}")
+            time.sleep(0.2)
+        owner.public_open = False
+        rows[-1]["released"] = True
+        return "Closed the native surface and released the profile"
+    if len(rows) < len(SITES):
+        if phase != tuple(SITES)[len(rows)]:
+            raise StepError("Out-of-order public browser check")
+        row = visit(ctx, phase)
+        rows.append(row)
+        owner.public_open = True
+        with (folder / ("public-" + phase + ".json")).open("x", encoding="utf8") as stream:
+            json.dump(row, stream)
+        return f"Recorded {phase} successful={row['passed']} in {row['seconds']}s"
+    if phase != "complete" or len(rows) != 20:
+        raise StepError("Incomplete public site matrix")
+    failed = [row["key"] for row in rows if not (row["passed"] and row.get("released"))]
+    record = dict(platform=platform.system(), package=owner.public_digest, sites=rows, failed=failed)
+    with (folder / "public-matrix.json").open("x", encoding="utf8") as stream:
+        json.dump(record, stream, indent=2)
+    write_report(folder, record)
+    if failed:
+        raise StepError("Public navigation failed for " + ", ".join(failed))
+    return "Verified all 20 HTTPS documents, native surfaces and profile releases"

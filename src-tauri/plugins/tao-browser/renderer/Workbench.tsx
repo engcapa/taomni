@@ -6,7 +6,18 @@ import type { Api, Panel, Preview, Destination } from "./control";
 import { pagePort } from "./channel";
 import { PageSurface, type PagePort } from "./PageSurface";
 
-type Tab = { port?: PagePort; id: number; draft: string; preview?: Preview; error?: boolean; ephemeral?: boolean };
+type Failure = "admission" | "pairing" | "startup";
+type Tab = { port?: PagePort; id: number; draft: string; preview?: Preview; error?: boolean | Failure; ephemeral?: boolean };
+
+function failureStage(error: unknown): Failure | true {
+  if (!(error instanceof Error)) return true;
+  switch (error.name) {
+    case "BrowserAdmissionError": return "admission";
+    case "BrowserPairingError": return "pairing";
+    case "BrowserStartupError": return "startup";
+    default: return true;
+  }
+}
 
 export function Workbench({ api, active, t, identity, state, save, busy, destination, consumed }: Panel & {
   api: Api; active: boolean; destination?: Destination; consumed: (failed: boolean) => void;
@@ -154,8 +165,8 @@ export function Workbench({ api, active, t, identity, state, save, busy, destina
       }
       pages.current.set(selected, port);
       patch({ preview: result, draft: result.address, port });
-    } catch {
-      if (!controller.signal.aborted) patch({ error: true });
+    } catch (error) {
+      if (!controller.signal.aborted) patch({ error: failureStage(error) });
     } finally {
       if (pending.current === controller) cancel();
     }
@@ -199,7 +210,16 @@ export function Workbench({ api, active, t, identity, state, save, busy, destina
         <Button variant="primary" disabled={!identity.enabled || !current.draft.trim()} data-testid="bv2-resolve"
           onClick={() => void resolve(current.draft)}>{ready ? t("Go", "访问") : t("Preview destination", "预览目标")}</Button>}
     </div>
-    {current.error && <p role="alert">{t("Check the address or reload your settings.", "请检查地址或重新读取设置。")}</p>}
+    {current.error && <p role="alert" data-page-failure={current.error === true ? "other" : current.error}
+      style={{ userSelect: "text" }}>
+      {current.error === "admission"
+        ? t("The page could not be authorized. Reload your settings and try again.", "页面未获授权，请重新读取设置后再试。")
+        : current.error === "pairing"
+          ? t("Could not connect to the local browser. Reopen this tab.", "无法连接本机浏览器，请重新打开标签页。")
+          : current.error === "startup"
+            ? t("The browser engine did not start. Close this tab and try again.", "浏览器引擎未能启动，请关闭标签页后重试。")
+            : t("Check the address or reload your settings.", "请检查地址或重新读取设置。")}
+    </p>}
     {preview && <div className="tb-row" data-testid="bv2-destination">
       <strong dir="ltr">{preview.origin}</strong>
       {!current.ephemeral && <Button onClick={() => void save(bookmarked ? { action: "unbookmark", url: preview.address }

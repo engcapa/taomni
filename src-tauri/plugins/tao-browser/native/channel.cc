@@ -57,6 +57,21 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
         self->Shutdown();
     }
   };
+  // Only the installed engine opts into navigation outcomes. Send a
+  // bounded category on the originating surface, never the failing URL.
+  if (services.load_error) {
+    services.load_error = [weak, notify = std::move(services.load_error)](int code) {
+      notify(code);
+      const int category = code <= -200 && code >= -299 ? 1 :
+          code == -111 || code == -127 || code == -130 || code == -136 ? 2 : 3;
+      if (auto self = weak.lock(); self && !self->closed_ &&
+          !self->Emit(5, 0, category, 0, nullptr, 0)) self->Shutdown();
+    };
+    services.loaded = [weak] {
+      if (auto self = weak.lock(); self && !self->closed_ &&
+          !self->Emit(5, 0, 0, 0, nullptr, 0)) self->Shutdown();
+    };
+  }
   services.allow_unload = [weak, decide = std::move(services.allow_unload)](bool reload) {
     const bool accepted = decide && decide(reload);
     if (!accepted) {

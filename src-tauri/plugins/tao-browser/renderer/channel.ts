@@ -87,6 +87,11 @@ export function pagePort(stream: PageStream): PagePort {
         return;
       }
       if (frame || h) throw Error("payload");
+      if (bytes[3] === 5 && w <= 3 && bytes.length === 28) {
+        const outcome = ([null, "certificate", "proxy", "network"] as const)[w];
+        emit({ kind: "navigation", outcome } as Body);
+        return;
+      }
       if (bytes[3] === 2 && w <= 7 && bytes.length <= 8220) {
         const origin = decoder.decode(bytes.subarray(28));
         if (origin) {

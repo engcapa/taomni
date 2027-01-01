@@ -9,6 +9,7 @@ import json
 import shutil
 import socket
 import struct
+from contextlib import ExitStack
 
 from candidate import WORK, check_bootstrap, check_tree, identity, require, runtime_map
 
@@ -20,6 +21,16 @@ NAMES = "7ca2d707e2876a033c4fbfb3f468790e79873529a23e7cda208ff0a1a337ddb6"
 
 def canonical(value):
     return json.dumps(value, separators=(",", ":"), sort_keys=True).encode()
+
+
+def local_ports(prior):
+    ports = {}
+    with ExitStack() as stack:
+        for name in ("site", "proxy", "tls", "reject"):
+            sock = stack.enter_context(socket.socket())
+            sock.bind(("127.0.0.1", prior.get(name, 0)))
+            ports[name] = sock.getsockname()[1]
+    return ports
 
 
 def unsigned(path: Path):
@@ -61,16 +72,13 @@ def stage():
         require(all(prior["files"].get(name) == identity(original)
                     for name, original in payload.items() if name != "taomni_browser.dll"),
                 "unexpected vendor input change")
-        site, proxy = prior["site"], prior["proxy"]
+        ports = local_ports(prior)
         pending = STAGE / "new-client"
         with pending.open("xb") as out, client.open("rb") as src:
             shutil.copyfileobj(src, out)
         pending.replace(target / "taomni_browser.dll")
     else:
-        with socket.socket() as a, socket.socket() as b:
-            a.bind(("127.0.0.1", 0))
-            b.bind(("127.0.0.1", 0))
-            site, proxy = a.getsockname()[1], b.getsockname()[1]
+        ports = local_ports({})
         target.mkdir()
         for name, original in payload.items():
             dst = target / name
@@ -80,12 +88,12 @@ def stage():
                 shutil.copyfileobj(src, out)
     entries = {name: identity(original) for name, original in payload.items()}
     check_tree(target, entries)
-    index = canonical({"cef": "158.0.7", "site": site, "proxy": proxy, "files": entries})
+    index = canonical({"cef": "158.0.7", **ports, "files": entries})
     pending = STAGE / "new-index"
     with pending.open("xb") as f:
         f.write(index)
     pending.replace(current)
-    return {"site": site, "proxy": proxy, "indexSha256": hashlib.sha256(index).hexdigest(),
+    return {**ports, "indexSha256": hashlib.sha256(index).hexdigest(),
             "files": len(entries), "bytes": sum(item["bytes"] for item in entries.values())}
 
 

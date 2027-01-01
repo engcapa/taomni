@@ -23,7 +23,7 @@ const ticket = {
 const request = { address: "https://example.org/", tabId: "work/1", ephemeral: true, revision: 12,
   hostInstance: ticket.owner.hostInstance, identityId: "private" };
 
-afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
 async function start() {
   vi.stubGlobal("WebSocket", Pipe);
@@ -65,6 +65,40 @@ it("sends no token to a substituted peer", async () => {
   await expect(result).rejects.toThrow();
   expect(socket.send).not.toHaveBeenCalled();
   expect(socket.close).toHaveBeenCalledOnce();
+});
+
+it("gives an authenticated cold engine its own bounded launch deadline", async () => {
+  vi.useFakeTimers();
+  const { socket, result } = await start();
+  const attempt = result.catch(error => error);
+  await vi.advanceTimersByTimeAsync(9000);
+  socket.emit(ticket.serverProof);
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(socket.close).not.toHaveBeenCalled();
+  socket.emit("ready");
+  const stream = await attempt;
+  expect(stream.owner).toEqual(ticket.owner);
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(socket.close).not.toHaveBeenCalled();
+  stream.dispose();
+  expect(socket.close).toHaveBeenCalledOnce();
+});
+
+it("expires the original challenge and a stalled authenticated launch independently", async () => {
+  vi.useFakeTimers();
+  const first = await start();
+  const missing = first.result.catch(error => error);
+  await vi.advanceTimersByTimeAsync(10001);
+  expect((await missing).name).toBe("BrowserPairingError");
+  expect(first.socket.send).not.toHaveBeenCalled();
+  const second = await start();
+  const stalled = second.result.catch(error => error);
+  second.socket.emit(ticket.serverProof);
+  await vi.advanceTimersByTimeAsync(30001);
+  expect((await stalled).name).toBe("BrowserStartupError");
+  expect(second.socket.close).toHaveBeenCalledOnce();
+  second.socket.emit("ready");
+  expect(second.socket.send).toHaveBeenCalledTimes(1);
 });
 
 it("cancels during admission and ignores late tickets", async () => {

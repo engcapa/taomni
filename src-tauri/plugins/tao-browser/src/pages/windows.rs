@@ -22,6 +22,8 @@ use uuid::Uuid;
 mod installed;
 mod job;
 pub use installed::serve_installed;
+#[cfg(feature = "windows-cef-candidate")]
+pub(crate) use installed::tls_document;
 pub use job::{Channels, Job};
 
 #[cfg_attr(test, track_caller)]
@@ -169,7 +171,7 @@ impl Platform for Windows {
         let identity_cache = context.cache();
         if !self.0.permits(network)
             || !self.current(owner.generation)
-            || crate::profile::web(destination.as_str()).is_err()
+            || crate::profile::page_web(destination.as_str()).is_err()
             || !root_cache.is_absolute()
             || identity_cache
                 .is_some_and(|cache| cache != root_cache.join(owner.identity.to_string()))

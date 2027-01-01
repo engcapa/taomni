@@ -5,7 +5,7 @@
 mod head;
 mod io;
 use bytes::Bytes;
-pub use head::{IncomingHead, read_admission};
+pub use head::{IncomingHead, read_admission, read_admission_with_upgrade};
 use http_body_util::{BodyExt, Empty, combinators::UnsyncBoxBody};
 use hyper::{
     HeaderMap, Method, Request, Response, StatusCode, Uri, Version,

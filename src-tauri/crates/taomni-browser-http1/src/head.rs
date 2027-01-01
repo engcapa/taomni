@@ -6,6 +6,12 @@ pub struct IncomingHead {
     pub proxy_authorization: Option<String>,
 }
 pub fn read_admission(raw: &[u8]) -> Option<IncomingHead> {
+    read_admission_with_upgrade(raw).map(|(head, _)| head)
+}
+
+/// Restricted document routes must reject an Upgrade before connecting.
+/// Use the same bounded parse for both the request and the header check.
+pub fn read_admission_with_upgrade(raw: &[u8]) -> Option<(IncomingHead, bool)> {
     if raw.len() > 64 * 1024 || !raw.ends_with(b"\r\n\r\n") {
         return None;
     }
@@ -27,9 +33,14 @@ pub fn read_admission(raw: &[u8]) -> Option<IncomingHead> {
     if auth.next().is_some() {
         return None;
     }
-    Some(IncomingHead {
+    let head = IncomingHead {
         method: req.method?.to_owned(),
         target: req.path?.to_owned(),
         proxy_authorization: credential,
-    })
+    };
+    let upgrade = req
+        .headers
+        .iter()
+        .any(|h| h.name.eq_ignore_ascii_case("upgrade"));
+    Some((head, upgrade))
 }

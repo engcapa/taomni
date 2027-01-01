@@ -12,6 +12,7 @@ import time
 from native_build import ROOT, QA_APP_ID, verify_identity
 from tauri_webdriver import native_binary
 from .backup_policy import isolated_data_root
+from .browser_windows_peer import owns_connection
 from ..provenance import digest_file
 from ..steps import StepError
 
@@ -39,7 +40,8 @@ class Document(BaseHTTPRequestHandler):
     def do_GET(self):
         key = self.path[1:]
         if (self.headers.get("Host") != self.server.expected or key not in COLORS
-                or self.headers.get("Proxy-Authorization") or self.headers.get("Authorization")):
+                or self.headers.get("Proxy-Authorization") or self.headers.get("Authorization")
+                or not owns_connection(self.connection, self.server.module)):
             self.server.unexpected = True
             self.send_error(403)
             return
@@ -74,11 +76,25 @@ def setup(owner):
         raise StepError("Expected the Windows x64 desktop workbench case")
     if os.getenv("TAOMNI_QA_CEF_WINDOWS_OS_INPUT") != "1":
         raise StepError("This case requires prior foreground keyboard and IME approval")
+    package = install_snapshot(owner)
+    # The application verifies the full proof again during discovery.
+    server = ThreadingHTTPServer(("127.0.0.1", int(package["site"])), Document)
+    server.module = owner.workbench_host
+    server.expected = "document.taomni.test:" + str(server.server_port)
+    server.seen, server.unexpected = [], False
+    owner.values["workbench_site"] = "http://" + server.expected
+    owner.workbench = server
+    owner.workbench_phase = 0
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def install_snapshot(owner):
     root = snapshot()
     package = json.loads((root / "receipt.json").read_bytes())
     data = isolated_data_root(owner)
     identity = verify_identity(native_binary(owner.cfg))
-    pin = ":".join([package["workbench"]["sha256"], package["workbench"]["public"], str(package["site"])])
+    pin = ":".join([package["workbench"]["sha256"], package["workbench"]["public"],
+                    *(str(package[k]) for k in ("site", "tls", "reject", "proxy"))])
     if (identity["profile"] != "release" or identity["identifier"] != QA_APP_ID or
             identity["build_inputs"]["environment"].get("TAOMNI_CEF_WORKBENCH_PIN") != pin):
         raise StepError("The desktop build is not pinned to this workbench archive")
@@ -99,15 +115,13 @@ def setup(owner):
             or os.path.lexists(source / "data")):
         raise StepError("Unexpected installed version or retained archive")
     shutil.copytree(source, destination)
-    # The application verifies the full proof again during discovery.
-    server = ThreadingHTTPServer(("127.0.0.1", int(package["site"])), Document)
-    server.expected = "document.taomni.test:" + str(server.server_port)
-    server.seen, server.unexpected = [], False
-    owner.values["workbench_site"] = "http://" + server.expected
-    owner.workbench = server
+    image = destination / "versions/0.1.0/taomni-plugin-tao-browser.exe"
+    if image.resolve(strict=True) != image or not image.is_file():
+        raise StepError("Missing installed browser host")
+    owner.workbench_host = image
     owner.workbench_marker = destination / "data/.cef-owner"
-    owner.workbench_phase = 0
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    owner.on_native_failure = lambda session: close_after_failure(owner, session)
+    return package
 
 
 def teardown(owner):
@@ -115,6 +129,49 @@ def teardown(owner):
     if server:
         server.shutdown()
         server.server_close()
+        if server.unexpected or server.seen != ["1", "2", "3", "1"]:
+            raise StepError("Late, unverified or missing workbench connection")
+
+
+# Only the isolated renderer can ask the host to tear down its own live
+# session. Never remove a marker, profile, process or directory from Python.
+CLOSE_TAB = """
+if (location.origin !== "http://tauri.localhost") return null;
+const workspaces = document.querySelectorAll("[data-testid=bv2-workbench]");
+if (workspaces.length !== 1) return null;
+const root = workspaces[0];
+const close = root.querySelectorAll("[data-testid=bv2-private] + button");
+const tabs = root.querySelectorAll("[role=tab]").length;
+const surfaces = root.querySelectorAll("canvas").length;
+if (!tabs || tabs > 2 || surfaces > tabs || close.length !== 1 ||
+    close[0].disabled || !close[0].getClientRects().length ||
+    !["Close tab", "关闭标签"].includes(close[0].innerText.trim())) return null;
+const clicked = surfaces > 0 && tabs < PREVIOUS_TABS;
+if (clicked) close[0].click();
+return {tabs, surfaces, clicked};
+"""
+
+
+def close_after_failure(owner, session):
+    """Best effort after evidence capture, before the driver kills the app."""
+    marker = owner.workbench_marker
+    if not os.path.lexists(marker):
+        return {"status": "no-lease"}
+    previous, closed = 3, 0
+    until = time.monotonic() + 22
+    while time.monotonic() < until:
+        state = session.execute(CLOSE_TAB.replace("PREVIOUS_TABS", str(previous)))
+        if (not isinstance(state, dict) or type(state.get("tabs")) is not int
+                or state["tabs"] not in (1, 2) or type(state.get("surfaces")) is not int
+                or not 0 <= state["surfaces"] <= state["tabs"] or type(state.get("clicked")) is not bool):
+            return {"status": "unverified-window", "requested": closed}
+        if state["clicked"]:
+            previous = state["tabs"]
+            closed += 1
+        if not state["surfaces"] and not os.path.lexists(marker):
+            return {"status": "released", "requested": closed}
+        time.sleep(0.1)
+    return {"status": "unconfirmed", "requested": closed}
 
 
 OBSERVE = """
@@ -126,6 +183,7 @@ if(canvas && canvas.width>=64 && canvas.height>=96)
  pixel=[...canvas.getContext("2d").getImageData(50,90,1,1).data].slice(0,3)
    .map(n=>n.toString(16).padStart(2,"0")).join("");
 return {pixel, surfaces:canvases.length, tabs:area.querySelectorAll('[role=tab]').length,
+  pageFailure:area.querySelector('[data-page-failure]')?.dataset.pageFailure,
   errors:area.querySelectorAll('[role=alert]').length};
 """
 
@@ -154,7 +212,7 @@ def run(ctx, phase):
                 and result["tabs"] == max(count, 1)
                 and result["pixel"] == PIXELS.get(phase, "345678" if phase == "input" else None)):
             break
-        if time.monotonic() - previous > 25:
+        if time.monotonic() - previous > (55 if phase in {"first", "reopened"} else 25):
             raise StepError(f"Unexpected workbench state at {phase}, observed {server.seen}, {result}")
         time.sleep(0.1)
     if phase == "input":
@@ -164,5 +222,5 @@ def run(ctx, phase):
         send_input(ctx, workbench=True)
     owner.workbench_phase += 1
     with (Path(ctx.case_dir) / f"workbench-{phase}.json").open("x", encoding="utf8") as stream:
-        json.dump(dict(phase=phase, requests=server.seen, **result), stream)
+        json.dump(dict(phase=phase, requests=server.seen, moduleConnections=len(server.seen), **result), stream)
     return f"Verified workbench state {phase}"

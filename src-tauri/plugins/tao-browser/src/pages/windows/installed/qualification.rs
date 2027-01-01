@@ -14,8 +14,15 @@ struct Page {
 }
 impl Page {
     fn open(session: &mut crate::Session, site: u16, id: u32) -> Self {
+        Self::address(
+            session,
+            format!("http://document.taomni.test:{site}/{id}"),
+            id,
+        )
+    }
+    fn address(session: &mut crate::Session, address: String, id: u32) -> Self {
         let mut request = crate::pages::tests::request(session);
-        request["address"] = format!("http://document.taomni.test:{site}/{id}").into();
+        request["address"] = address.into();
         request["tabId"] = format!("work/{id}").into();
         let ticket = session
             .handle("browser/openPage", request, || Ok(()))
@@ -62,6 +69,9 @@ impl Page {
             .unwrap();
     }
     fn wait(&mut self, color: Option<[u8; 4]>) {
+        self.wait_result(color, 0)
+    }
+    fn wait_result(&mut self, color: Option<[u8; 4]>, category: u32) {
         eprintln!("waiting for {color:?}");
         let until = Instant::now() + Duration::from_secs(8);
         while Instant::now() < until {
@@ -69,7 +79,19 @@ impl Page {
             assert_eq!(&data[..3], b"TB\x01");
             if data[3] == 3 {
                 assert!(color.is_none());
+                assert_eq!(category, 0);
                 return;
+            }
+            if data[3] == 5 {
+                assert_eq!(
+                    u32::from_le_bytes(data[12..16].try_into().unwrap()),
+                    category,
+                    "navigation error"
+                );
+                if category != 0 {
+                    return;
+                }
+                continue;
             }
             if data[3] == 2 {
                 continue;
@@ -92,7 +114,7 @@ impl Page {
     }
 }
 
-fn respond(mut client: TcpStream, proxy: bool, site: u16) -> Option<u8> {
+fn respond(mut client: TcpStream, proxy: bool, site: u16, tls: u16) -> Option<u8> {
     // Accepted sockets can inherit the listener's nonblocking mode on Windows.
     // Never reset a speculative connection before Chromium has sent its GET.
     client.set_nonblocking(false).unwrap();
@@ -109,6 +131,22 @@ fn respond(mut client: TcpStream, proxy: bool, site: u16) -> Option<u8> {
         n += count;
     }
     let request = std::str::from_utf8(&bytes[..n]).unwrap();
+    if proxy && request.starts_with(&format!("CONNECT 127.0.0.1:{tls} HTTP/1.1\r\n")) {
+        assert!(
+            !request
+                .to_ascii_lowercase()
+                .contains("proxy-authorization:")
+        );
+        // Keep this fixture connection visible to IP Helper, just like a
+        // successful GET. The desktop ETW case rejects immediately.
+        thread::sleep(Duration::from_millis(260));
+        write!(
+            client,
+            "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        return Some(6);
+    }
     let origin = format!("http://document.taomni.test:{site}");
     let prefix = if proxy { origin.as_str() } else { "" };
     let path = request
@@ -144,7 +182,7 @@ fn respond(mut client: TcpStream, proxy: bool, site: u16) -> Option<u8> {
     );
     eprintln!("validated controlled route {id} proxy={proxy}");
     // Hold the connection across the supervisor's endpoint sampling window.
-    thread::sleep(Duration::from_millis(140));
+    thread::sleep(Duration::from_millis(260));
     write!(
         client,
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'\r\nConnection: close\r\n\r\n{page}",
@@ -164,6 +202,8 @@ fn installed_engine_navigates_two_pages_and_closes() {
     let index = Inventory::load(&install, pin).unwrap();
     let site = index.site;
     let proxy = index.proxy;
+    let tls = index.tls;
+    TLS_PORTS.set([tls, index.reject]).unwrap();
     let listeners = [site, proxy].map(|port| {
         let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -177,7 +217,7 @@ fn installed_engine_navigates_two_pages_and_closes() {
             for (i, listener) in listeners.iter().enumerate() {
                 if let Ok((client, _)) = listener.accept() {
                     assert!(workers.len() < 32);
-                    workers.push(thread::spawn(move || respond(client, i == 1, site)));
+                    workers.push(thread::spawn(move || respond(client, i == 1, site, tls)));
                 }
             }
             thread::sleep(Duration::from_millis(2));
@@ -193,6 +233,7 @@ fn installed_engine_navigates_two_pages_and_closes() {
     session
         .pages
         .bind(Arc::new(Windows(Arc::new(Installed {
+            fixtures: true,
             generation,
             install,
             index,
@@ -246,10 +287,26 @@ fn installed_engine_navigates_two_pages_and_closes() {
             .unwrap()
             .unwrap();
         eprintln!("mode {mode} verified");
+        if mode == "custom" {
+            let mut page =
+                Page::address(&mut session, format!("https://127.0.0.1:{tls}/refused"), 6);
+            page.wait_result(None, 2);
+            page.close();
+            session
+                .pages
+                .workers
+                .pop()
+                .unwrap()
+                .handle
+                .join()
+                .unwrap()
+                .unwrap();
+            eprintln!("refused tunnel closed cleanly");
+        }
     }
     let marker = session.store.data_path().join(".cef-owner");
     drop(session);
     assert!(!marker.exists());
     stop.store(true, Ordering::Release);
-    assert_eq!(server.join().unwrap(), [1, 2, 3, 4, 5]);
+    assert_eq!(server.join().unwrap(), [1, 2, 3, 4, 6, 5]);
 }

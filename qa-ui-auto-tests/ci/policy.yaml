@@ -247,6 +247,9 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  browser_public:
+    env: [TAOMNI_QA_BROWSER_PUBLIC]
+    reason: Requires explicit opt-in for public HTTPS traffic and a verified native browser activation on this platform.
   browser_cef_surface:
     env: [TAOMNI_QA_CEF_SURFACE]
     reason: Requires a supervised signed offline CEF surface and a private single-use pairing file outside reports.
@@ -1713,6 +1716,9 @@ cases:
 - TC-BV2-WIN-003
 - TC-BV2-WIN-004
 - TC-BV2-WIN-005
+- TC-BV2-WIN-006
+- TC-BV2-WIN-007
+- TC-BV2-PUBLIC-001
 - TC-BV2-012
 - TC-BV2-018
 - TC-BV2-021

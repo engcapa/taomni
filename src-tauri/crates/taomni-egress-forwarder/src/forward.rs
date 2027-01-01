@@ -3,8 +3,7 @@
 
 use super::upstream::{connect_upstream, http_open_tunnel, socks5_open_tunnel};
 use super::{
-    CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, ProxyToken, UpstreamKind, UpstreamProxy,
-    basic_header,
+    CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, Peer, ProxyToken, UpstreamKind, basic_header,
 };
 use crate::is_reserved_address;
 use std::sync::Arc;
@@ -223,9 +222,15 @@ async fn relay(client: TcpStream, upstream: TcpStream, mut shutdown: watch::Rece
     }
 }
 
+async fn connect_loopback(peer: std::net::SocketAddrV4) -> std::io::Result<TcpStream> {
+    tokio::time::timeout(super::CONNECT_TIMEOUT, TcpStream::connect(peer))
+        .await
+        .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
+}
+
 pub(super) async fn handle_client(
     mut client: TcpStream,
-    upstream: Arc<UpstreamProxy>,
+    upstream: Arc<Peer>,
     token: Arc<ProxyToken>,
     restriction: Option<Arc<super::origin::HttpOrigin>>,
     shutdown: watch::Receiver<bool>,
@@ -234,12 +239,12 @@ pub(super) async fn handle_client(
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
-    let Some(parsed) = taomni_browser_http1::read_admission(&head) else {
+    let Some((parsed, upgrade)) = taomni_browser_http1::read_admission_with_upgrade(&head) else {
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
-    if let Some(scope) = restriction
-        && !scope.admits(&parsed.method, &parsed.target)
+    if let Some(scope) = &restriction
+        && !scope.admits(&parsed.method, &parsed.target, upgrade)
     {
         respond(&mut client, "403 Forbidden", &[]).await;
         return Ok(());
@@ -254,38 +259,71 @@ pub(super) async fn handle_client(
         respond_407(&mut client, &token.realm).await;
         return Ok(());
     }
+    let public = matches!(upstream.as_ref(), Peer::PublicDirect | Peer::PublicProxy(_));
 
     if parsed.method == "CONNECT" {
         let Some((host, port)) = parse_connect_target(&parsed.target) else {
             respond(&mut client, "400 Bad Request", &[]).await;
             return Ok(());
         };
-        if is_reserved_target("https", &host, port) {
+        if is_reserved_target("https", &host, port)
+            || (public && !taomni_browser_routing::public_web::endpoint(&host, port))
+        {
             respond(&mut client, "403 Forbidden", &[]).await;
             return Ok(());
         }
-        let (mut upstream_stream, upstream_leftover) = match upstream.kind {
-            UpstreamKind::Http => {
-                match http_open_tunnel(&upstream, &format!("{}:{port}", host_for_url(&host))).await
-                {
-                    Ok(pair) => pair,
-                    Err(_) => {
-                        // Fail closed by closing the client connection without an
-                        // HTTP response: WebKit then reports load-failed and the
-                        // trusted browser error view (PROXY_FAILED) is shown rather
-                        // than a bare proxy 502 page.
-                        return Ok(());
-                    }
-                }
+        let mut handshake = match &restriction {
+            Some(scope) => Some(scope.tunnel_failed.lock().await),
+            None => None,
+        };
+        if handshake.as_deref() == Some(&true) {
+            drop(handshake);
+            respond(&mut client, "502 Bad Gateway", &[]).await;
+            return Ok(());
+        }
+        let result = match upstream.as_ref() {
+            Peer::LoopbackHttp(_) => {
+                respond(&mut client, "403 Forbidden", &[]).await;
+                return Ok(());
             }
-            UpstreamKind::Socks5 => match socks5_open_tunnel(&upstream, &host, port).await {
-                Ok(stream) => (stream, Vec::new()),
-                Err(_) => {
-                    // Let the native engine report a transport failure, not a synthetic page.
+            Peer::LoopbackTls(peer) => {
+                if restriction.is_none() || host != "127.0.0.1" || port != peer.port() {
+                    respond(&mut client, "403 Forbidden", &[]).await;
                     return Ok(());
                 }
+                // The address was fixed before the listener opened. The
+                // client can neither pick the socket nor trigger a DNS lookup.
+                connect_loopback(*peer)
+                    .await
+                    .map(|stream| (stream, Vec::new()))
+            }
+            Peer::PublicDirect => super::public_connect::open(&host, port)
+                .await
+                .map(|stream| (stream, Vec::new())),
+            Peer::Proxy(proxy) | Peer::PublicProxy(proxy) => match proxy.kind {
+                UpstreamKind::Http => {
+                    http_open_tunnel(proxy, &format!("{}:{port}", host_for_url(&host))).await
+                }
+                UpstreamKind::Socks5 => socks5_open_tunnel(proxy, &host, port)
+                    .await
+                    .map(|stream| (stream, Vec::new())),
             },
         };
+        let Ok((mut upstream_stream, upstream_leftover)) = result else {
+            // A pinned CEF session must finish with a tunnel failure. EOF
+            // looks like an empty origin response and can cause retries.
+            // Never expose proxy headers or error bodies to the renderer.
+            if let Some(failed) = handshake.as_deref_mut() {
+                *failed = true;
+                drop(handshake);
+                respond(&mut client, "502 Bad Gateway", &[]).await;
+            } else if public {
+                respond(&mut client, "502 Bad Gateway", &[]).await;
+            }
+            // Other clients, including WebKit, expect a transport failure.
+            return Ok(());
+        };
+        drop(handshake);
         if !matches!(
             tokio::time::timeout(
                 HEAD_TIMEOUT,
@@ -323,13 +361,39 @@ pub(super) async fn handle_client(
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
-    if is_reserved_target("http", &target.host, target.port) {
+    if is_reserved_target("http", &target.host, target.port)
+        || (public && !taomni_browser_routing::public_web::endpoint(&target.host, target.port))
+    {
         respond(&mut client, "403 Forbidden", &[]).await;
         return Ok(());
     }
-    let (stream, destination, auth) = match upstream.kind {
-        UpstreamKind::Http => {
-            let Ok(stream) = connect_upstream(&upstream).await else {
+    let (stream, destination, auth) = match upstream.as_ref() {
+        Peer::LoopbackHttp(peer)
+            if restriction.is_some()
+                && target.host == super::LOOPBACK_DOCUMENT
+                && target.port == peer.port()
+                && !is_reserved_target("http", "127.0.0.1", target.port) =>
+        {
+            let Ok(stream) = connect_loopback(*peer).await else {
+                return Ok(());
+            };
+            (stream, target.path_and_query, None)
+        }
+        Peer::LoopbackHttp(_) | Peer::LoopbackTls(_) => {
+            respond(&mut client, "403 Forbidden", &[]).await;
+            return Ok(());
+        }
+        Peer::PublicDirect => {
+            let Ok(stream) = super::public_connect::open(&target.host, target.port).await else {
+                respond(&mut client, "502 Bad Gateway", &[]).await;
+                return Ok(());
+            };
+            (stream, target.path_and_query, None)
+        }
+        Peer::Proxy(upstream) | Peer::PublicProxy(upstream)
+            if upstream.kind == UpstreamKind::Http =>
+        {
+            let Ok(stream) = connect_upstream(upstream).await else {
                 return Ok(()); // native load failure; no alternate route or host-built document
             };
             let auth = upstream
@@ -337,8 +401,8 @@ pub(super) async fn handle_client(
                 .then(|| basic_header(&upstream.username, &upstream.password));
             (stream, target.absolute, auth)
         }
-        UpstreamKind::Socks5 => {
-            let Ok(stream) = socks5_open_tunnel(&upstream, &target.host, target.port).await else {
+        Peer::Proxy(upstream) | Peer::PublicProxy(upstream) => {
+            let Ok(stream) = socks5_open_tunnel(upstream, &target.host, target.port).await else {
                 return Ok(()); // native load failure; no alternate route or host-built document
             };
             (stream, target.path_and_query, None)

@@ -60,7 +60,7 @@ verification:
     - {step: 3, expectation: The isolated desktop opens.}
     - {step: 7, expectation: The installed module is available in Settings.}
     - {step: 9, expectation: The packaged renderer loads.}
-    - {step: 12, expectation: The first GET and its CEF pixels match.}
+    - {step: 12, expectation: The site verifies the live TCP owner is the installed module. The first GET and its CEF pixels match.}
     - {step: 16, expectation: Two real surfaces and the second document match.}
     - {step: 18, expectation: The original surface returns without a second GET.}
     - {step: 21, expectation: The third document replaces the first.}
@@ -70,7 +70,7 @@ verification:
     - {step: 27, expectation: The isolated desktop restarts.}
     - {step: 30, expectation: The installed module remains enabled.}
     - {step: 32, expectation: The packaged renderer can reopen.}
-    - {step: 35, expectation: A fresh GET and first document pixels match after restart.}
+    - {step: 35, expectation: A fresh GET from the restarted module and first document pixels match after restart.}
     - {step: 37, expectation: Closing the reopened document removes its surface and releases the profile owner.}
     - {step: 38, expectation: No runtime errors follow the restart.}
     results: [3, 7, 9, 12, 16, 18, 21, 22, 24, 25, 27, 30, 32, 35, 37, 38]

@@ -1,7 +1,7 @@
 //! Validate surface ordering before forwarding either direction. The CEF
 //! policy callbacks still authorize each resource, including redirects.
 use super::invalid;
-use crate::profile::web;
+use crate::profile::page_web as web;
 use serde::Deserialize;
 use std::io;
 
@@ -194,6 +194,7 @@ impl Packets {
                     }
                 }
             }
+            5 if frame == 0 && height == 0 && width <= 3 && payload.is_empty() => {}
             3 | 4 if frame == 0 && height == 0 && width == 0 && payload.is_empty() => {
                 self.ended = bytes[3] == 3;
             }

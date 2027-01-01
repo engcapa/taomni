@@ -39,7 +39,10 @@
 
 mod forward;
 mod limits;
+#[cfg(test)]
+mod loopback_http_tests;
 mod origin;
+mod public_connect;
 mod upstream;
 
 use forward::*;
@@ -220,7 +223,29 @@ pub struct LocalProxyForwarder {
     done: Option<std::sync::mpsc::Receiver<()>>,
 }
 
+// Public direct connections resolve and pin a public address in the host.
+// No upstream error can be converted into a direct connection.
+enum Peer {
+    Proxy(UpstreamProxy),
+    PublicProxy(UpstreamProxy),
+    PublicDirect,
+    LoopbackHttp(std::net::SocketAddrV4),
+    LoopbackTls(std::net::SocketAddrV4),
+}
+
+const LOOPBACK_DOCUMENT: &str = "document.taomni.test";
+
 impl LocalProxyForwarder {
+    /// Keep CEF behind the authenticated listener even on an explicit direct
+    /// route. Chromium must not initiate its own DNS or UDP transports.
+    pub fn for_public_web(route: &Route<'_>) -> Result<Self, ForwardError> {
+        let peer = match UpstreamProxy::from_route(route)? {
+            Some(proxy) => Peer::PublicProxy(proxy),
+            None => Peer::PublicDirect,
+        };
+        Self::listen(peer, None)
+    }
+
     /// Start a forwarder for an explicit route. Returns `Ok(None)` for direct
     /// routes (no listener is created at all).
     pub fn start(route: &Route<'_>) -> Result<Option<Self>, ForwardError> {
@@ -235,6 +260,53 @@ impl LocalProxyForwarder {
             .ok_or_else(|| proxy_failed("proxy-required"))
     }
 
+    /// The isolated desktop's signed HTTP fixture has a virtual Host name.
+    /// Map it only here, without ever asking the OS or CEF to resolve it.
+    pub fn for_loopback_http_get(
+        route: &Route<'_>,
+        origin: &url::Url,
+    ) -> Result<Self, ForwardError> {
+        if !matches!(route, Route::Direct) || origin.host_str() != Some(LOOPBACK_DOCUMENT) {
+            return Err(proxy_failed("proxy-origin"));
+        }
+        let port = origin
+            .port()
+            .filter(|port| *port >= 1024)
+            .ok_or_else(|| proxy_failed("proxy-origin"))?;
+        if forward::is_reserved_target("http", "127.0.0.1", port) {
+            return Err(proxy_failed("proxy-origin"));
+        }
+        let mut document = origin.clone();
+        document.set_fragment(None);
+        let guard = origin::HttpOrigin::new(&document)?;
+        let peer = std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+        Self::listen(Peer::LoopbackHttp(peer), Some(Arc::new(guard)))
+    }
+
+    /// Restrict CONNECT to the verified HTTPS authority. The browser retains
+    /// end-to-end TLS validation. No tunnel or plaintext fallback is permitted
+    /// for another origin.
+    pub fn for_https_tunnel(route: &Route<'_>, origin: &url::Url) -> Result<Self, ForwardError> {
+        let guard = origin::HttpOrigin::tunnel(origin)?;
+        Self::start_restricted(route, Some(Arc::new(guard)))?
+            .ok_or_else(|| proxy_failed("proxy-required"))
+    }
+
+    /// Expose one explicit loopback TLS origin as an authenticated CONNECT
+    /// endpoint. TLS remains end to end. Never resolve a client-supplied name.
+    pub fn for_loopback_https(route: &Route<'_>, origin: &url::Url) -> Result<Self, ForwardError> {
+        if !matches!(route, Route::Direct) || origin.host_str() != Some("127.0.0.1") {
+            return Err(proxy_failed("proxy-origin"));
+        }
+        let port = origin
+            .port()
+            .filter(|port| *port >= 1024)
+            .ok_or_else(|| proxy_failed("proxy-origin"))?;
+        let guard = origin::HttpOrigin::tunnel(origin)?;
+        let peer = std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+        Self::listen(Peer::LoopbackTls(peer), Some(Arc::new(guard)))
+    }
+
     pub fn denied_origin(&self) -> bool {
         self.restriction.as_ref().is_some_and(|r| r.denied())
     }
@@ -246,6 +318,13 @@ impl LocalProxyForwarder {
         let Some(upstream) = UpstreamProxy::from_route(route)? else {
             return Ok(None);
         };
+        Self::listen(Peer::Proxy(upstream), restriction).map(Some)
+    }
+
+    fn listen(
+        upstream: Peer,
+        restriction: Option<Arc<origin::HttpOrigin>>,
+    ) -> Result<Self, ForwardError> {
         let std_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .map_err(|_| proxy_failed("proxy-bind"))?;
         std_listener
@@ -307,14 +386,14 @@ impl LocalProxyForwarder {
                 return Err(proxy_failed("proxy-bind"));
             }
         }
-        Ok(Some(Self {
+        Ok(Self {
             restriction,
             addr,
             token,
             shutdown: Some(shutdown_tx),
             thread: Some(thread),
             done: Some(done_rx),
-        }))
+        })
     }
 
     /// Proxy URI to hand to WebKit (`http://127.0.0.1:<port>`). Never contains
@@ -485,7 +564,7 @@ impl Drop for LocalProxyForwarder {
 
 async fn accept_loop(
     listener: TcpListener,
-    upstream: Arc<UpstreamProxy>,
+    upstream: Arc<Peer>,
     token: Arc<ProxyToken>,
     restriction: Option<Arc<origin::HttpOrigin>>,
     mut shutdown: watch::Receiver<bool>,

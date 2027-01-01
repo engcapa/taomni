@@ -1,0 +1,29 @@
+# 工作台公网浏览与三端原生用例
+
+## 功能边界
+
+用户从设置启用已验签的 Tao Browser，在工作台地址栏输入 HTTP 或 HTTPS 地址。Core 复查当前启用版本、窗口、工作台和 `network.egress` 权限，创建独占页面通道。普通模块调用无法取得该通道。其他模块的外链交接和正式发行各自保留原有条件。
+
+Windows x64 候选继续校验 CEF 文件、网络服务 AppContainer、GPU、子进程和退出状态。每次引擎启动固定公网或本地验证范围。公网地址无需列入测试站点清单。受控站点沿用包内固定端口，相关用例不访问公网。两类引擎不能通过重定向、页面请求或新增标签互换范围。
+
+网页可能触发 Chromium 请求未获准的辅助服务。当前 Windows 公网引擎在启动前拒绝这类可识别的服务请求，沿用已验证的程序路径阻止创建进程。实际进程清单与沙箱验证保持独立。网络和存储服务的角色或沙箱错误、异常命令行、未通过验证的实际子进程仍会导致停止。该处理不改变受控站点的验证策略。
+
+- Chromium 经带随机凭据的本机转发器发起请求。转发器在 HTTP 目标和 HTTPS CONNECT 入口检查地址，拒绝本地及保留地址、受限域名和不允许的端口。当前环境要求排除 Google 等服务，相关域名在解析或转发之前拒绝，页面子资源适用相同规则。域名过滤不能识别所有第三方托管服务的实际运营商。
+- 直连时宿主只解析一次，整个应答必须符合公网规则，再按核准的数字地址连接。代理模式由配置的上游负责域名解析及其网络边界。上游连接失败不会改用直连。当前应用代理投影仅支持无需凭据的 HTTP 和 SOCKS5 端点，不向插件提供 Vault 引用或密码。
+- HTTPS 由 Chromium 校验证书。公网用例无需导入证书、提权或使用物理键鼠。通过公网首页测试不能推出所有站点资源、登录、支付、音视频、下载、WebRTC 或其他操作系统均可用。
+
+## TC-BV2-PUBLIC-001
+
+[原生用例](../../qa-ui-auto-tests/cases/TC-BV2-PUBLIC-001-public-workbench.testcase.yaml)使用[固定站点表和断言](../../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/fixtures/browser_public.py)。每次测试只使用新建的 QA 资料。公网访问需在运行进程中显式设置 `TAOMNI_QA_BROWSER_PUBLIC=1`。不在普通测试中隐式联网。每个操作系统都需要相应已验证的 CEF 引擎、包含网络权限的签名插件和可识别该插件的 QA Release 桌面。
+
+1. Windows 使用[已安装工作台流程](windows-installed-workbench.md)的同一份包和桌面，保留编译时的 `TAOMNI_CEF_WORKBENCH_PIN`，将 `TAOMNI_CEF_WORKBENCH_SNAPSHOT` 设为安装验证输出目录名。测试程序复核 QA 身份、包摘要、签名绑定和回退指针。
+2. Linux 和 macOS 使用本平台 Core 验签安装产生的无数据快照。设 `TAOMNI_QA_BROWSER_PUBLIC_SNAPSHOT=bv2-package-<16 位小写十六进制标识>`，并提供已核对的原包摘要 `TAOMNI_QA_BROWSER_PUBLIC_SHA256`。快照位于 `qa-ui-auto-report/_local/<快照名>/installed/com.taomni.app.qa/plugins/tao-browser/`，仅含 `active.json` 和 `versions/`。激活版本内保留原包与签名证明。Core 在发现插件时再次验签。缺少对应平台的引擎或签名包时无法执行，禁止以模拟页面代替。
+3. 按平台配置 qa-ui-auto 的隔离桌面和驱动，将 `PYTHONPATH` 设为 `.agents/skills/qa-ui-auto/scripts`，运行以下命令。
+
+```text
+python -m qa_ui_auto run --mode native --config <本机隔离配置> --filter TC-BV2-PUBLIC-001 --workers 1 --require-pass
+```
+
+每站在空白标签页中提交地址，检查实际 HTTPS 来源、主文档加载成功事件、结束加载状态、可见画布中的非单色像素和引擎租约。关闭后检查画布和租约均已回收，再访问下一站。单站加载失败保留记录并继续。无法确认进程或租约回收时停止，避免在状态不明的资料上继续。最终必须 20 站全部成功并通过运行时错误检查。
+
+报告目录中 `public-<站点>.json` 记录各站导航和画面证据，`public-<站点>.png` 为可用时的画布缩略图，`public-matrix.json` 汇总包摘要、结果和释放情况。`public-matrix.html` 内嵌缩略图，可离线查看。公网站点的内容、重定向、验证码和可达性会随地区和时间变化，复核缩略图可识别返回成功状态的拦截页。

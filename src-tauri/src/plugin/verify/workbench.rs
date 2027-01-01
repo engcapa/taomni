@@ -10,6 +10,9 @@ struct Pin<'a> {
     sha: &'a str,
     public: &'a str,
     port: u16,
+    tls: u16,
+    reject: u16,
+    proxy: u16,
 }
 
 impl<'a> Pin<'a> {
@@ -18,18 +21,33 @@ impl<'a> Pin<'a> {
         let sha = values.next()?;
         let public = values.next()?;
         let port = values.next()?.parse::<u16>().ok()?;
+        let tls = values.next()?.parse::<u16>().ok()?;
+        let reject = values.next()?.parse::<u16>().ok()?;
+        let proxy = values.next()?.parse::<u16>().ok()?;
+        let ports = std::collections::BTreeSet::from([port, tls, reject, proxy]);
         if values.next().is_some()
-            || port < 1024
+            || ports.len() != 4
+            || ports.iter().any(|p| *p < 1024)
             || public.is_empty()
             || sha.len() != 64
             || !sha.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return None;
         }
-        Some(Self { sha, public, port })
+        Some(Self {
+            sha,
+            public,
+            port,
+            tls,
+            reject,
+            proxy,
+        })
     }
     fn site(&self, address: &str) -> bool {
         address.starts_with(&format!("http://document.taomni.test:{}/", self.port))
+            || [self.tls, self.reject]
+                .iter()
+                .any(|p| address.starts_with(&format!("https://127.0.0.1:{p}/")))
     }
 }
 
@@ -43,6 +61,10 @@ fn pin() -> Option<Pin<'static>> {
 
 pub(crate) fn workbench_site(address: &str) -> bool {
     pin().is_some_and(|p| p.site(address))
+}
+
+pub(crate) fn workbench_proxy() -> Option<u16> {
+    pin().map(|p| p.proxy)
 }
 
 pub(super) fn installed_key(path: &Path) -> Result<SignatureVerifier, TrustError> {
@@ -99,10 +121,15 @@ mod tests {
     use super::*;
     #[test]
     fn exact_site_and_no_default_authority() {
-        let spec = format!("{}:key:39187", "f".repeat(64));
+        let spec = format!("{}:key:39187:39188:39189:39190", "f".repeat(64));
         let pin = Pin::parse(&spec).unwrap();
         assert!(pin.site("http://document.taomni.test:39187/1"));
+        assert!(pin.site("https://127.0.0.1:39188/secure"));
+        assert!(pin.site("https://127.0.0.1:39189/reject"));
+        assert!(Pin::parse(&spec.replace("39190", "39188")).is_none());
         for bad in [
+            "https://127.0.0.1:39190/",
+            "https://127.0.0.1:39189@other.test/",
             "http://document.taomni.test:39187@other.test/",
             "http://document.taomni.test:39188/",
             "http://127.0.0.1:39187/",

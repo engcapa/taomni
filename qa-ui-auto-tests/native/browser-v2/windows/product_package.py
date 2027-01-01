@@ -88,7 +88,8 @@ def build(host: Path) -> Path:
     signer = QaSigner()
     record = {k: assemble(output, k, signer, paths) for k in VERSIONS}
     require(record["workbench"]["public"] == record["upgrade"]["public"], "different signers")
-    record.update(site=index["site"], proxy=index["proxy"], inventory=file_digest(paths["cef-index.json"]))
+    record.update({k: index[k] for k in ("site", "proxy", "tls", "reject")})
+    record.update(inventory=file_digest(paths["cef-index.json"]))
     (output / "receipt.json").write_bytes(canonical(record))
     return output
 

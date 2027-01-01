@@ -1,4 +1,4 @@
-// Only for the signed Linux fixed blank QA client. A normal fork into a
+// For the signed Linux QA services. A normal fork into a
 // reserved PID namespace retains the parent's procfs PID numbering. Chromium
 // verifies /proc/self/task/<tid> during GPU startup using its local TIDs.
 // Create all four service namespaces together, leaving the wait-only guard

@@ -33,6 +33,8 @@ pub(super) struct Inventory {
     files: BTreeMap<String, Entry>,
     pub(super) site: u16,
     pub(super) proxy: u16,
+    pub(super) tls: u16,
+    pub(super) reject: u16,
 }
 
 fn directory(path: &Path) -> io::Result<()> {
@@ -104,10 +106,10 @@ impl Inventory {
         }
         let index: Self = serde_json::from_slice(&raw).map_err(io::Error::other)?;
         let keys = index.files.keys().cloned().collect::<Vec<_>>().join("\n");
+        let ports = BTreeSet::from([index.site, index.proxy, index.tls, index.reject]);
         if index.cef != "158.0.7"
-            || index.site < 1024
-            || index.proxy < 1024
-            || index.site == index.proxy
+            || ports.len() != 4
+            || ports.iter().any(|port| *port < 1024)
             || index.files.len() != 236
             || format!("{:x}", Sha256::digest(keys.as_bytes())) != NAMES
             || index.files[EXECUTABLE].sha256

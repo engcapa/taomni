@@ -42,7 +42,13 @@ it("drops foreign frames, acknowledges hidden frames, revokes gaps and commits I
   expect(port.acknowledge).not.toHaveBeenCalled();
   act(() => receive(paint));
   expect(port.acknowledge).toHaveBeenCalledWith(2);
-  act(() => receive({ ...paint, sequence: 3 }));
+  const surface = field.closest("section")!;
+  expect(surface.dataset.documentSequence).toBe("0");
+  act(() => receive({ kind: "navigation", owner, sequence: 2, outcome: "network" }));
+  expect(surface.dataset.documentSequence).toBe("0");
+  act(() => receive({ kind: "navigation", owner, sequence: 3, outcome: null }));
+  expect(surface.dataset.documentSequence).toBe("1");
+  act(() => receive({ ...paint, sequence: 5 }));
   expect(port.close).toHaveBeenCalledWith(true);
   expect(clearRect).toHaveBeenCalled();
   expect(unsubscribe).toHaveBeenCalledOnce();
