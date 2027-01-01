@@ -121,13 +121,54 @@ def read_request(peer):
     return first, hosts[0]
 
 
+# Require two independent worker replies before exposing the expected pixel.
+# No worker connects to any remote service or receives a browser capability.
+HTTP_PAGE = """<!doctype html><meta charset="utf-8">
+<script>
+function restricted() {
+  return ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCIceTransport",
+          "RTCDtlsTransport", "RTCSctpTransport", "WebTransport"]
+    .every(key => typeof globalThis[key] === "undefined");
+}
+function program(source) {
+  return URL.createObjectURL(new Blob([restricted.toString(), "\\n", source],
+                                      {type: "text/javascript"}));
+}
+async function verify() {
+  if (!restricted()) throw Error("Unexpected page transport");
+  const first = program("postMessage({kind:'dedicated', ok:restricted()})");
+  const second = program("onconnect=e=>e.ports[0].postMessage({kind:'shared', ok:restricted()})");
+  const dedicated = new Worker(first);
+  const shared = new SharedWorker(second);
+  function reply(owner, port, kind) {
+    return new Promise((resolve, reject) => {
+      owner.onerror = port.onmessageerror = reject;
+      port.onmessage = e => e.data?.kind === kind && e.data.ok === true ? resolve() : reject();
+    });
+  }
+  try {
+    await Promise.all([reply(dedicated, dedicated, "dedicated"),
+                       reply(shared, shared.port, "shared")]);
+    document.documentElement.style.background = "#INITIAL";
+  } finally {
+    dedicated.terminate();
+    shared.port.close();
+    URL.revokeObjectURL(first);
+    URL.revokeObjectURL(second);
+  }
+}
+verify().catch(() => document.documentElement.style.background = "#ad1024");
+</script>"""
+
+
 def document(peer, phase):
-    color = COLORS[phase]
-    body = PAGE.replace("INITIAL", color).encode("utf8")
+    http = phase in {"direct", "application", "independent", "recovery"}
+    body = (HTTP_PAGE if http else PAGE).replace("INITIAL", COLORS[phase]).encode("utf8")
+    workers = b"; worker-src blob:" if http else b""
     time.sleep(0.16)
     peer.sendall(b"HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\n"
                  b"Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
-                 b"style-src 'unsafe-inline'\r\nContent-Type: text/html; charset=utf-8\r\n"
+                 b"style-src 'unsafe-inline'" + workers + b"\r\nContent-Type: text/html; charset=utf-8\r\n"
                  b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
 
 

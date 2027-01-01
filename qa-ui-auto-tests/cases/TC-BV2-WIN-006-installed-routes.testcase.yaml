@@ -1,6 +1,6 @@
 id: TC-BV2-WIN-006
 title: Installed Windows CEF reports TLS and proxy failures and switches routes in the desktop
-description: Verify direct and proxied HTTP with visible certificate and CONNECT errors and recover on the next direct page.
+description: Verify restricted page and worker transports on direct and proxied HTTP, report certificate and CONNECT errors, and recover on the next direct page.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -91,7 +91,7 @@ verification:
   review: reviewed
   requirements:
   - id: V-09-WIN-ROUTES
-    requirement: Verify direct and proxied HTTP with visible certificate and CONNECT errors and recover on the next direct page.
+    requirement: Require restricted page, dedicated worker and shared worker transports on direct and proxied HTTP. Report certificate and CONNECT errors and recover on the next direct page.
     ui_standard: [UI-CTL-01, UI-FND-07, UI-I18N-01]
     actions: [1, 2, 4, 6, 8, 10, 11, 13, 14, 16, 17, 19, 21, 22, 24, 26, 27, 29, 31, 33, 34, 35, 37, 39, 40, 42, 44, 46, 47, 49, 50, 51, 52, 54, 56, 57, 59, 61, 62, 64, 66, 68, 69, 71, 73, 74, 76]
     checkpoints:
@@ -105,25 +105,25 @@ verification:
     - {step: 20, expectation: The installed workspace opens.}
     - {step: 23, expectation: The TLS handshake fails before HTTP and a selectable certificate error appears.}
     - {step: 25, expectation: The invalid surface and engine lease disappear without additional requests.}
-    - {step: 28, expectation: The origin receives one direct GET and the document pixels match.}
+    - {step: 28, expectation: The origin receives one direct GET and the success pixel appears only after both workers confirm restricted RTC and WebTransport APIs.}
     - {step: 30, expectation: The direct surface and engine lease disappear without additional requests.}
     - {step: 32, expectation: The previously saved route is none.}
     - {step: 36, expectation: The new route is app.}
     - {step: 38, expectation: The workspace returns.}
-    - {step: 41, expectation: The application proxy alone receives the absolute URI and its document pixels match.}
+    - {step: 41, expectation: The application proxy alone receives the absolute URI and both worker checks complete before the success pixel appears.}
     - {step: 43, expectation: The application surface and engine lease disappear without additional requests.}
     - {step: 45, expectation: The previously saved route is app.}
     - {step: 48, expectation: The new route is custom.}
     - {step: 53, expectation: The independent proxy editor closes after saving.}
     - {step: 55, expectation: The workspace returns.}
-    - {step: 58, expectation: The independent proxy receives the request and the document pixels match.}
+    - {step: 58, expectation: The independent proxy receives the request and its pixel confirms both worker checks.}
     - {step: 60, expectation: The independent surface and engine lease disappear without additional requests.}
     - {step: 63, expectation: The proxy rejects CONNECT and a selectable proxy error appears without direct retry.}
     - {step: 65, expectation: The refused surface and engine lease disappear without additional requests.}
     - {step: 67, expectation: The previously saved route is custom.}
     - {step: 70, expectation: The new route is none.}
     - {step: 72, expectation: The workspace returns.}
-    - {step: 75, expectation: The origin receives the next direct GET and renders after a failed proxy request.}
+    - {step: 75, expectation: The origin receives the next direct GET and renders after a failed proxy request and two successful worker replies.}
     - {step: 77, expectation: The recovery surface and engine lease disappear without additional requests.}
     - {step: 78, expectation: No unexpected runtime errors occurred.}
     results: [3, 5, 7, 9, 12, 15, 18, 20, 23, 25, 28, 30, 32, 36, 38, 41, 43, 45, 48, 53, 55, 58, 60, 63, 65, 67, 70, 72, 75, 77, 78]

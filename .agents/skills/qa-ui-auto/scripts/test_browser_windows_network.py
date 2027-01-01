@@ -19,6 +19,30 @@ class Peer:
 
 
 class InstalledNetwork(TestCase):
+    def test_only_controlled_http_pages_enable_the_two_in_memory_workers(self):
+        from unittest.mock import Mock, patch
+
+        with patch.object(fixture.time, "sleep"):
+            for phase, color in fixture.COLORS.items():
+                peer = Mock()
+                fixture.document(peer, phase)
+                headers, body = peer.sendall.call_args.args[0].split(b"\r\n\r\n")
+                self.assertIn(b"Content-Length: " + str(len(body)).encode(), headers)
+                self.assertIn(b"default-src 'none'", headers)
+                self.assertIn(b"RTCPeerConnection", body)
+                self.assertIn(b"WebTransport", body)
+                marker = b"#" + color.encode()
+                self.assertEqual(body.count(marker), 1)
+                if phase in {"trusted", "tunneled"}:
+                    self.assertNotIn(b"worker-src", headers)
+                    self.assertNotIn(b"new Worker", body)
+                    continue
+                self.assertIn(b"worker-src blob:\r\n", headers)
+                self.assertIn(b"new Worker(", body)
+                self.assertIn(b"new SharedWorker(", body)
+                self.assertLess(body.index(b"await Promise.all("), body.index(marker))
+                self.assertNotIn(b"fetch(", body)
+
     def test_direction_and_exact_phase_order_are_part_of_the_case(self):
         for case, phases in fixture.FLOWS.items():
             with self.subTest(case=case):
