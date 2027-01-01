@@ -20,6 +20,7 @@ on:
           - screenshot
           - servers
           - sockscap
+          - tao-browser
           - taoffice-excel
           - taoffice-image
           - taoffice-pdf

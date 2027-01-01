@@ -27,7 +27,13 @@ fn apply(s: &mut Session, edit: Value) {
 fn manifest_and_host_stay_in_sync() {
     let manifest: Value = serde_json::from_str(include_str!("../module.json")).unwrap();
     assert_eq!(manifest["commands"], json!(METHODS));
-    assert_eq!(manifest["permissions"], json!(["fs.dataDir"]));
+    assert_eq!(
+        manifest["permissions"],
+        json!(["fs.dataDir", "network.egress"])
+    );
+    assert_eq!(manifest["platforms"], json!(["windows-x86_64"]));
+    assert_eq!(manifest["status"], "stable");
+    assert_eq!(manifest["minCoreVersion"], "0.6.15");
     assert_eq!(
         manifest["backupPaths"],
         json!(["plugins/tao-browser/data/preferences.json"])

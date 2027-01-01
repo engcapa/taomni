@@ -47,6 +47,11 @@ impl Installed {
             return Err(failed());
         }
         let index = Inventory::load(&install, pin)?;
+        runtime::recover(
+            &profile.join("plugins/tao-browser/data"),
+            generation,
+            &index,
+        )?;
         Ok(Self {
             fixtures,
             generation,
@@ -507,7 +512,13 @@ impl Supervisor for Installed {
                     .contains(&p)
             })
             .ok_or_else(failed)?;
-        let runtime = Arc::new(Runtime::create(&self.index, &self.install)?);
+        let runtime = Arc::new(Runtime::create(
+            &self.index,
+            &self.install,
+            req.root_cache.parent().ok_or_else(failed)?,
+            self.generation,
+            job.owner_nonce.take().ok_or_else(failed)?,
+        )?);
         job.hold(runtime.clone())?;
         #[cfg(test)]
         eprintln!("candidate runtime verified");

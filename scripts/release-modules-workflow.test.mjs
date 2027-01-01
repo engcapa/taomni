@@ -3,7 +3,8 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { listStableModules } from "./release-version-utils.mjs";
 
@@ -238,12 +239,24 @@ case "$1" in
     ;;
 esac
 `, { mode: 0o755 });
-  const signing = new URL("./sign-macos-module-host.sh", import.meta.url);
-  const run = (pinned) => spawnSync("bash", [signing.pathname, binary, evidence], {
+  // Git for Windows provides the two hash tools under their GNU names.
+  // Keep both real digest checks when exercising the signing script there.
+  if (process.platform === "win32") {
+    writeFileSync(join(root, "shasum"), `#!/usr/bin/env bash
+case "$1 $2" in
+  "-a 1") shift 2; exec sha1sum "$@" ;;
+  "-a 256") shift 2; exec sha256sum "$@" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
+  }
+  const signing = fileURLToPath(new URL("./sign-macos-module-host.sh", import.meta.url));
+  const shellPath = (value) => process.platform === "win32" ? value.replaceAll("\\", "/") : value;
+  const run = (pinned) => spawnSync("bash", [signing, binary, evidence].map(shellPath), {
     cwd: root,
-    env: { ...process.env, PATH: `${root}:${process.env.PATH}`, RUNNER_TEMP: root,
+    env: { ...process.env, PATH: [root, process.env.PATH].join(delimiter), RUNNER_TEMP: shellPath(root),
       MODULE_SLUG: "mail", MODULE_PLATFORM: "darwin-aarch64", MODULE_SOURCE_SHA: source,
-      MACOS_SIGNING_MODE: "self-signed", MACOS_SIGNING_WORK_DIR: root,
+      MACOS_SIGNING_MODE: "self-signed", MACOS_SIGNING_WORK_DIR: shellPath(root),
       MACOS_SIGNING_CERT_SHA1: pinned, TEST_CERTIFICATE: certificate },
     encoding: "utf8",
   });

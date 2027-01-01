@@ -109,6 +109,16 @@ fn browser_release_install() {
 #[test]
 #[ignore = "explicit Windows public-network rehearsal, verified release host and isolated profile"]
 fn browser_release_public() {
+    public_session(false);
+}
+
+#[test]
+#[ignore = "explicit Windows public-network rehearsal, terminate a disposable signed host while painting"]
+fn browser_release_recovers_installed_host() {
+    public_session(true);
+}
+
+fn public_session(interrupt: bool) {
     use serde_json::json;
     use std::time::{Duration, Instant};
 
@@ -122,7 +132,7 @@ fn browser_release_public() {
         package.checksums[windows_release::HOST],
         std::env::var("TAOMNI_BROWSER_RELEASE_HOST_SHA256").unwrap()
     );
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(rehearsal_root()).unwrap();
     let profile = ProfileRoot::prepare(&temp.path().join("com.taomni.app.qa")).unwrap();
     let generation = crate::runtime::generation::current(profile.path()).unwrap();
     let installer = ModuleInstaller::new(profile.path().join("plugins"));
@@ -130,38 +140,65 @@ fn browser_release_public() {
     installer.activate(SLUG, &manifest.version).unwrap();
     let verified = verify_installed_with(&directory, host_platform(), &verifier).unwrap();
     assert_eq!(manifest, &verified);
-    let mut host = start_host(
-        HostProfileConfig::new(
-            profile,
-            PluginSlug::parse(SLUG).unwrap(),
-            generation.clone(),
-        ),
-        manifest,
-        &directory,
-    );
-    let state = host.invoke("browser/state", Some(json!({}))).unwrap();
-    assert_eq!(state["engine"], "ready");
-    let owner = json!({
-        "hostInstance":state["hostInstance"],"routeRevision":state["revision"],
-        "windowInstance":uuid::Uuid::new_v4(),"surfaceId":uuid::Uuid::new_v4(),
-        "identityId":state["settings"]["profile"]["defaultId"],"generation":generation.as_str()
-    });
-    let request =
-        |url: &str| Some(json!({"owner":owner,"address":url,"tabId":"work/1","ephemeral":false}));
-    assert!(
-        host.invoke("browser/openPage", request("https://127.0.0.1:39188/"))
-            .is_err()
-    );
-    let start = Instant::now();
-    let ticket = host
-        .invoke("browser/openPage", request("https://cn.bing.com/"))
-        .unwrap();
-    observe_public_document(&ticket, start);
-    host.stop_confirmed(Instant::now() + Duration::from_secs(8))
-        .unwrap();
-    drop(host);
     let owner = installer.root().join(SLUG);
+    let marker = owner.join("data/.cef-owner");
     let preferences = owner.join("data/preferences.json");
+    let mut interrupted = None::<(PathBuf, Vec<u8>)>;
+    for force_stop in [true, false]
+        .into_iter()
+        .filter(|first| !first || interrupt)
+    {
+        let mut host = start_host(
+            HostProfileConfig::new(
+                profile.clone(),
+                PluginSlug::parse(SLUG).unwrap(),
+                generation.clone(),
+            ),
+            manifest,
+            &directory,
+        );
+        let state = host.invoke("browser/state", Some(json!({}))).unwrap();
+        assert_eq!(state["engine"], "ready");
+        assert_eq!(state["version"], manifest.version);
+        if let Some((copy, saved)) = &interrupted {
+            assert!(!marker.try_exists().unwrap());
+            assert!(!copy.try_exists().unwrap());
+            assert_eq!(&fs::read(&preferences).unwrap(), saved);
+            println!("Prior runtime removed. Preferences and second host handshake confirmed.");
+        }
+        let owner = json!({
+            "hostInstance":state["hostInstance"],"routeRevision":state["revision"],
+            "windowInstance":uuid::Uuid::new_v4(),"surfaceId":uuid::Uuid::new_v4(),
+            "identityId":state["settings"]["profile"]["defaultId"],"generation":generation.as_str()
+        });
+        let request = |url: &str| {
+            Some(json!({"owner":owner,"address":url,"tabId":"work/1","ephemeral":false}))
+        };
+        assert!(
+            host.invoke("browser/openPage", request("https://127.0.0.1:39188/"))
+                .is_err()
+        );
+        let start = Instant::now();
+        let ticket = host
+            .invoke("browser/openPage", request("https://cn.bing.com/"))
+            .unwrap();
+        if force_stop {
+            observe_public_document(&ticket, start, Some(&mut host));
+            let nonce = uuid::Uuid::parse_str(&fs::read_to_string(&marker).unwrap()).unwrap();
+            let copy = std::env::temp_dir().join(format!("TaomniCefQA-{}", nonce.simple()));
+            assert!(copy.join(".taomni-runtime-owner").is_file());
+            println!(
+                "Terminated isolated Windows host job with live page and confirmed zero members."
+            );
+            interrupted = Some((copy, fs::read(&preferences).unwrap()));
+        } else {
+            observe_public_document(&ticket, start, None);
+            host.stop_confirmed(Instant::now() + Duration::from_secs(8))
+                .unwrap();
+            assert!(!marker.try_exists().unwrap());
+        }
+        drop(host);
+    }
     let before = fs::read(&preferences).unwrap();
     assert!(!before.is_empty());
     installer
@@ -201,7 +238,11 @@ fn browser_release_public() {
     println!("Uninstall retained preferences and isolated profile cleanup completed");
 }
 
-fn observe_public_document(ticket: &serde_json::Value, start: std::time::Instant) {
+fn observe_public_document(
+    ticket: &serde_json::Value,
+    start: std::time::Instant,
+    interrupt: Option<&mut HostProcess>,
+) {
     use serde_json::json;
     use std::{net::TcpStream, time::Duration};
     use tungstenite::{Message, client::IntoClientRequest};
@@ -288,6 +329,13 @@ fn observe_public_document(ticket: &serde_json::Value, start: std::time::Instant
             _ => panic!("unexpected surface event"),
         }
         if painted && loaded && !closing {
+            if let Some(host) = interrupt {
+                // Windows stop_confirmed calls TerminateJobObject and waits
+                // for zero members. Keep the surface open until it returns.
+                host.stop_confirmed(std::time::Instant::now() + Duration::from_secs(8))
+                    .unwrap();
+                return;
+            }
             ws.send(packet(json!({"kind":"close","force":false})))
                 .unwrap();
             closing = true;
