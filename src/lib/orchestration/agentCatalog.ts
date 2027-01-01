@@ -114,14 +114,30 @@ export function readCatalog(value: unknown): CatalogEntry[] | undefined {
 }
 
 export type CatalogFilter = "all" | SupportLevel | Boundary | "legacy";
+export type CatalogTier = "all" | CatalogEntry["tier"] | "other";
 
-export function filterCatalog(rows: readonly CatalogEntry[], query: string, filter: CatalogFilter = "all") {
+// An older Core can describe adapters outside the fixed preset list. Keep
+// their names searchable without crediting their claimed tier or support.
+export function presetTier(agent: CatalogEntry): Exclude<CatalogTier, "all"> {
+  return catalogPins.has(agent.id) ? agent.tier : "other";
+}
+
+export function filterCatalog(
+  rows: readonly CatalogEntry[], query: string, filter: CatalogFilter = "all", tier: CatalogTier = "all",
+) {
   const words = query.toLowerCase().trim().split(/\s+/u).filter(Boolean);
-  if (!words.length && filter === "all") return rows;
-  return rows.filter(({ name, id, tier, transport, support, executionBoundary, declaredBoundary }) => {
-    if (filter === "legacy" ? declaredBoundary : filter !== "all" && support !== filter
-      && (!declaredBoundary || executionBoundary !== filter)) return false;
-    const text = [id, name, tier, transport].join(" ").toLowerCase();
+  if (!words.length && filter === "all" && tier === "all") return rows;
+  return rows.filter((row) => {
+    const level = presetTier(row);
+    if (tier !== "all" && level !== tier) return false;
+    if (filter === "legacy") {
+      if (row.declaredBoundary) return false;
+    } else if (filter !== "all") {
+      const protocol = level !== "other" && row.support === filter;
+      const declared = row.declaredBoundary && row.executionBoundary === filter;
+      if (!protocol && !declared) return false;
+    }
+    const text = [row.id, row.name, level, row.transport].join(" ").toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }

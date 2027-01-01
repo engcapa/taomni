@@ -16,6 +16,7 @@ const element = (name: string) => screen.getByTestId(tag(name));
 const absent = (name: string) => expect(screen.queryByTestId(tag(name))).toBeNull();
 const change = (value: string) => fireEvent.change(element("query"), { target: { value } });
 const key = (value: string, extra = {}) => fireEvent.keyDown(element("query"), { key: value, ...extra });
+const select = (name: "tier" | "status", value: string) => fireEvent.change(element(name), { target: { value } });
 const queryCalls = () => invoke.mock.calls.map(([, args]) => args?.request?.command);
 const path = (suffix = "") => window.history.replaceState({}, "", "/?fleetFixture=catalog-review" + suffix);
 
@@ -259,4 +260,92 @@ it("keeps the catalog unavailable without read access or a subscriber, and retri
   fireEvent.click(element("check"));
   await screen.findByRole("searchbox");
   expect(queryCalls()).toEqual(["agent.catalog", "platform.probe"]);
+});
+
+it("crosses the exact preset tier with status and text, then clears each filter before closing", async () => {
+  const query = await show();
+  expect(element("coverage")).toHaveTextContent("Tier 1 (4) · Tier 2 (1) · Tier 3 (37)");
+  expect(element("tier")).toHaveAccessibleName("Preset tier");
+  expect(element("tier")).toHaveAccessibleDescription(/By preset name/);
+  select("tier", "tier3");
+  expect(element("count")).toHaveTextContent("37 of 42 agents");
+  expect(element("count")).toHaveTextContent("Tier 3 · Listed 37 · Plan choices 0");
+  expect(element("count")).toHaveTextContent("cannot verify PTY compatibility");
+  expect(element("rows")).not.toHaveTextContent("ACP v2 Preview");
+  select("status", "unverified");
+  query.focus();
+  change("qwen-code");
+  key("Enter");
+  expect(element("count")).toHaveTextContent("1 of 42 agents");
+  expect(element("rows")).toHaveTextContent("Qwen Code");
+  key("Escape", { isComposing: true });
+  expect(query).toHaveValue("qwen-code");
+  key("Escape");
+  expect(element("count")).toHaveTextContent("37 of 42 agents");
+  expect(element("status")).toHaveValue("unverified");
+  key("Escape");
+  expect(element("status")).toHaveValue("all");
+  expect(element("tier")).toHaveValue("tier3");
+  key("Escape");
+  expect(query).toHaveFocus();
+  expect(element("tier")).toHaveValue("all");
+  expect(element("count")).toHaveTextContent("42 of 42 agents");
+  key("Escape");
+  absent("tier");
+  expect(element("check")).toHaveFocus();
+  expect(queryCalls()).toEqual(["agent.catalog", "platform.probe"]);
+});
+
+it("keeps partial, legacy and unknown descriptions outside the declared plan and the managed count", async () => {
+  const old = { tier: "tier1", support: "supported", transport: "json_rpc" };
+  invoke.mockImplementationOnce(async (_cmd, { request }) => ({
+    ok: true, requestId: request.requestId, result: { agents: [
+      { ...old, id: "codex", name: "Codex" }, { ...old, id: "example", name: "Another description" },
+    ] },
+  }));
+  await show();
+  expect(element("coverage")).toHaveTextContent("1 of 42 known presets listed");
+  expect(element("coverage")).toHaveTextContent("Tier 1 (1) · Tier 2 (0) · Tier 3 (0)");
+  expect(element("coverage")).toHaveTextContent("0 managed · 0 local only · 0 unavailable · 1 undeclared");
+  expect(element("coverage")).toHaveTextContent("Other descriptions (1)");
+  expect(element("rows")).not.toHaveTextContent("Requires managed isolation");
+  expect(element("rows")).toHaveTextContent("Execution limit not declared");
+  select("tier", "tier1");
+  expect(element("count")).toHaveTextContent("Tier 1 · Listed 1 · Plan choices 0");
+  expect(element("rows")).toHaveTextContent("Codex");
+  expect(element("rows")).not.toHaveTextContent("Another description");
+  expect(element("rows").querySelector("[aria-current]")).toBeNull();
+  select("tier", "tier2");
+  expect(element("count")).toHaveTextContent("No presets from this tier were returned");
+  absent("rows");
+  select("tier", "other");
+  expect(element("rows")).toHaveTextContent("Another description");
+  expect(element("rows")).not.toHaveTextContent("Protocol supported");
+  expect(element("rows")).not.toHaveTextContent("Tier 1");
+  select("status", "supported");
+  absent("rows");
+  expect(queryCalls()).toHaveLength(2);
+});
+
+it("keeps the declaration tier visible when host isolation could not be checked", async () => {
+  invoke.mockImplementation(async (cmd, args) => args.request.command === "platform.probe"
+    ? { requestId: args.request.requestId, ok: false, error: { messageKey: "private path" } }
+    : invokeOrchestration(cmd, args));
+  await show();
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not verify host isolation");
+  expect(screen.getByRole("alert")).not.toHaveTextContent("private path");
+  select("tier", "tier2");
+  expect(element("rows")).toHaveTextContent("ACP v2 Preview");
+  expect(element("count")).toHaveTextContent("Tier 2 · Listed 1 · Plan choices 0");
+  expect(screen.queryByTestId("fleet-cline-check")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(screen.getByRole("alert")).toHaveTextContent("未能核实宿主隔离");
+  expect(element("tier")).toHaveAccessibleName("预设层级");
+  expect(element("tier")).toHaveDisplayValue("第 2 级");
+  expect(element("count")).toHaveTextContent("第 2 级 · 已列出 1 项 · 待批计划可选 0 项");
+  expect(element("count")).toHaveTextContent("独立配置的 ACP v2 连接");
+  act(() => fleet.setState({ subscriptionId: "next" }));
+  absent("tier");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(queryCalls()).toHaveLength(2);
 });

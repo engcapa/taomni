@@ -20,21 +20,27 @@ describe("the external agent catalog", () => {
   it("matches every ID, display name and transport in the Core declaration", () => {
     const [base, additional] = adapters.split("pub fn agent_catalog()")[1].split("let extended:");
     const supported = Array.from(base.matchAll(
-      /\(\s*"([^"]+)",\s*"([^"]+)",\s*"tier[12]",\s*"(\w+)",\s*CapabilityLevel::(Supported|Unverified),\s*\)/gu,
-    ), ([, id, name, transport, level]) => ({ id, name, transport, support: level.toLowerCase() }));
+      /\(\s*"([^"]+)",\s*"([^"]+)",\s*"(tier[12])",\s*"(\w+)",\s*CapabilityLevel::(Supported|Unverified),\s*\)/gu,
+    ), ([, id, name, tier, transport, level]) => ({ id, name, tier, transport, support: level.toLowerCase() }));
+    expect(additional).toMatch(/tier:\s*"tier3"/u);
     const other = Array.from(additional.split("];")[0].matchAll(/\("([^"]+)", "([^"]+)"\)/gu),
-      ([, id, name]) => ({ id, name, transport: "pty", support: "unverified" }));
+      ([, id, name]) => ({ id, name, tier: "tier3", transport: "pty", support: "unverified" }));
     const snapshot = [...supported, ...other];
     expect(supported).toHaveLength(5);
     expect(other).toHaveLength(37);
     expect([...catalogPins]).toEqual(snapshot.map(({ id, name, transport }) => [id, [name, transport]]));
     const checked = readCatalog(snapshot.map((entry) => ({
       ...entry,
-      tier: entry.transport === "pty" ? "tier3" : entry.transport === "acp_v2" ? "tier2" : "tier1",
       executionBoundary: entry.support !== "supported" ? "not_dispatchable"
         : entry.transport === "builtin" ? "local_inspection" : "managed_prerequisites",
     })));
     expect(checked).toHaveLength(42);
+    expect(filterCatalog(checked!, "", "all", "tier1").map((row) => row.id)).toEqual([
+      "claude-code", "codex", "acp-gemini", "builtin-llm",
+    ]);
+    expect(filterCatalog(checked!, "", "all", "tier2").map((row) => row.id)).toEqual(["acp-v2-preview"]);
+    expect(filterCatalog(checked!, "", "all", "tier3").map((row) => row.id)).toEqual(other.map((row) => row.id));
+    expect(filterCatalog(checked!, "", "all", "other")).toEqual([]);
     expect(checked?.filter((entry) => entry.executionBoundary === "managed_prerequisites")
       .map((entry) => entry.id)).toEqual(["claude-code", "codex", "acp-gemini"]);
     expect(checked?.filter((entry) => entry.executionBoundary === "local_inspection").map((entry) => entry.id))
@@ -110,5 +116,17 @@ describe("the external agent catalog", () => {
     expect(filterCatalog(rows, ".*")).toEqual([]);
     expect(filterCatalog(rows, "  ")).toBe(rows);
     expect(rows.map((row) => row.id)).toEqual(["cline", "codex"]);
+  });
+
+  it("separates unpinned descriptions even if they claim a known tier or protocol support", () => {
+    const foreign = { ...legacy(codex), id: "extra", name: "Additional description" };
+    const rows = readCatalog([foreign, legacy(cline), codex])!;
+    expect(filterCatalog(rows, "", "all", "tier1")).toEqual([rows[2]]);
+    expect(filterCatalog(rows, "", "supported")).toEqual([rows[2]]);
+    expect(filterCatalog(rows, "json_rpc", "legacy", "other")).toEqual([rows[0]]);
+    expect(filterCatalog(rows, "", "all", "tier2")).toEqual([]);
+    expect(filterCatalog(rows, "", "legacy", "tier3")).toEqual([rows[1]]);
+    expect(filterCatalog(rows, "line", "not_dispatchable", "tier3")).toEqual([]);
+    expect(filterCatalog(rows, "", "all")).toBe(rows);
   });
 });

@@ -292,6 +292,110 @@ steps:
 - assert_visible: '[data-testid="fleet-new-run-modal"]'
 - assert_disabled: '[data-testid="fleet-new-run-submit"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-catalog-tier"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: Tier 1 (4) · Tier 2 (1) · Tier 3 (37)
+- select_option:
+    selector: '[data-testid="fleet-catalog-tier"]'
+    value: tier1
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 4 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: Tier 1 · Listed 4 · Plan choices 3
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Taomni Built-in
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: plan
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 3 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: ACP · Gemini
+- select_option:
+    selector: '[data-testid="fleet-catalog-tier"]'
+    value: tier2
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: No plan choices in this tier
+- assert_not_visible: '[data-testid="fleet-catalog-rows"]'
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: all
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: Tier 2 · Listed 1 · Plan choices 0
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: ACP v2 Preview
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: separate ACP v2 connection cannot enable this preview
+- select_option:
+    selector: '[data-testid="fleet-catalog-tier"]'
+    value: tier3
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 37 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: cannot verify PTY compatibility
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: cline
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Cline
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Protocol unverified
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: supported
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: No matching agents
+- assert_not_visible: '[data-testid="fleet-catalog-rows"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: No matching agents
+- assert_focus_on: '[data-testid="fleet-catalog-query"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 37 of 42 agents
+- assert_focus_on: '[data-testid="fleet-catalog-query"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- assert_focus_on: '[data-testid="fleet-catalog-query"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-catalog-check"]'
+- assert_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -674,6 +778,41 @@ verification:
     - 124
     - 125
     - 126
+  - id: R7
+    requirement: Compare the exact preset tier with declared limits and current plan choices without changing the coordinator.
+    ui_standard: [UI-A11Y-02, UI-A11Y-03, UI-FOC-02, UI-I18N-01, UI-INP-01, UI-KEY-01, UI-SEL-01]
+    actions: [127, 130, 134, 137, 140, 144, 147, 148, 152, 155, 158, 161, 164]
+    results: [128, 129, 131, 132, 133, 135, 136, 138, 139, 141, 142, 143, 145, 146, 149, 150, 151, 153, 154, 156, 157, 159, 160, 162, 163, 165, 166, 167, 168]
+    checkpoints:
+    - {step: 128, expectation: A fresh catalog has a dedicated preset tier selector.}
+    - {step: 129, expectation: The three counts include only known presets.}
+    - {step: 131, expectation: The first tier includes the built-in entry.}
+    - {step: 132, expectation: Only three entries are choices in this plan.}
+    - {step: 133, expectation: The built-in entry is visible before filtering by execution limits.}
+    - {step: 135, expectation: The menu omits the unconfigured local inspection.}
+    - {step: 136, expectation: The managed protocol remains a plan choice.}
+    - {step: 138, expectation: Explain an empty tier without implying all planning access is absent.}
+    - {step: 139, expectation: An ACP v2 preview cannot become a plan choice.}
+    - {step: 141, expectation: The preview remains separate from any configured connection.}
+    - {step: 142, expectation: The second tier identifies the preview.}
+    - {step: 143, expectation: The limit for this preview is explained.}
+    - {step: 145, expectation: All fixed terminal descriptions remain in the third tier.}
+    - {step: 146, expectation: Independent checks do not certify terminal compatibility.}
+    - {step: 149, expectation: The text search narrows only the selected tier.}
+    - {step: 150, expectation: The matching terminal description is shown.}
+    - {step: 151, expectation: Cline remains unverified as a terminal.}
+    - {step: 153, expectation: Protocol support and the selected tier have no overlap.}
+    - {step: 154, expectation: No unrelated supported row appears.}
+    - {step: 156, expectation: Clearing the text keeps both filters.}
+    - {step: 157, expectation: The keyboard remains in the search field.}
+    - {step: 159, expectation: The tier still restricts the list after clearing other filters.}
+    - {step: 160, expectation: Focus stays on the search field after resetting the filters.}
+    - {step: 162, expectation: Clearing the tier restores the full list.}
+    - {step: 163, expectation: Restoring the full list does not move the focus.}
+    - {step: 165, expectation: Closing the list restores focus to its toggle.}
+    - {step: 166, expectation: The original plan editor is still open.}
+    - {step: 167, expectation: Filtering does not complete the empty plan.}
+    - {step: 168, expectation: No renderer errors occur during the tier checks.}
   visual:
   - check: Catalog order and focus
     method: manual
@@ -697,8 +836,10 @@ verification:
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
+- UI-A11Y-03
 - UI-BTN-01
 - UI-DLG-04
+- UI-FOC-02
 - UI-I18N-01
 - UI-INP-01
 - UI-INP-03

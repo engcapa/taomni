@@ -194,6 +194,91 @@ steps:
 - click: '[data-testid="fleet-catalog-check"]'
 - assert_not_visible: '[data-testid="fleet-catalog-status"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-catalog-tier"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: Tier 1 (4) · Tier 2 (1) · Tier 3 (37)
+- select_option:
+    selector: '[data-testid="fleet-catalog-tier"]'
+    value: tier1
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 4 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: Tier 1 · Listed 4 · Plan choices
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Taomni Built-in
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: local_inspection
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Taomni Built-in
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: all
+- select_option:
+    selector: '[data-testid="fleet-catalog-tier"]'
+    value: tier2
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: Tier 2 · Listed 1 · Plan choices 0
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: ACP v2 Preview
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: separate ACP v2 connection cannot enable this preview
+- select_option:
+    selector: '[data-testid="fleet-catalog-tier"]'
+    value: tier3
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 37 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: cannot verify PTY compatibility
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: cline
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Cline
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Protocol unverified
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 37 of 42 agents
+- assert_focus_on: '[data-testid="fleet-catalog-query"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- assert_focus_on: '[data-testid="fleet-catalog-query"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-catalog-check"]'
+- assert_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -433,6 +518,34 @@ verification:
     - 75
     - 77
     - 78
+  - id: R5
+    requirement: Compare the exact preset tier with declared limits and current plan choices without changing the coordinator.
+    ui_standard: [UI-A11Y-02, UI-A11Y-03, UI-FOC-02, UI-I18N-01, UI-INP-01, UI-KEY-01, UI-SEL-01]
+    actions: [79, 82, 86, 89, 90, 94, 97, 98, 102, 105, 108]
+    results: [80, 81, 83, 84, 85, 87, 88, 91, 92, 93, 95, 96, 99, 100, 101, 103, 104, 106, 107, 109, 110, 111]
+    checkpoints:
+    - {step: 80, expectation: A fresh catalog has a dedicated preset tier selector.}
+    - {step: 81, expectation: The three counts include only known presets.}
+    - {step: 83, expectation: The first tier includes the built-in entry.}
+    - {step: 84, expectation: Compare the current menu separately from the four known entries.}
+    - {step: 85, expectation: The built-in entry is visible before filtering by execution limits.}
+    - {step: 87, expectation: Only one first-tier entry is limited to local inspection.}
+    - {step: 88, expectation: The local entry is identified correctly.}
+    - {step: 91, expectation: The preview remains separate from any configured connection.}
+    - {step: 92, expectation: The second tier identifies the preview.}
+    - {step: 93, expectation: The limit for this preview is explained.}
+    - {step: 95, expectation: All fixed terminal descriptions remain in the third tier.}
+    - {step: 96, expectation: Independent checks do not certify terminal compatibility.}
+    - {step: 99, expectation: The text search narrows only the selected tier.}
+    - {step: 100, expectation: The matching terminal description is shown.}
+    - {step: 101, expectation: Cline remains unverified as a terminal.}
+    - {step: 103, expectation: The tier still restricts the list after clearing other filters.}
+    - {step: 104, expectation: Focus stays on the search field after resetting the filters.}
+    - {step: 106, expectation: Clearing the tier restores the full list.}
+    - {step: 107, expectation: Restoring the full list does not move the focus.}
+    - {step: 109, expectation: Closing the list restores focus to its toggle.}
+    - {step: 110, expectation: The original plan editor is still open.}
+    - {step: 111, expectation: No renderer errors occur during the tier checks.}
   visual:
   - check: Catalog order and focus
     method: manual
@@ -452,8 +565,10 @@ verification:
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
+- UI-A11Y-03
 - UI-BTN-01
 - UI-DLG-04
+- UI-FOC-02
 - UI-I18N-01
 - UI-INP-01
 - UI-INP-03

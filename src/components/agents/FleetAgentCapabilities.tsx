@@ -42,7 +42,7 @@ export function FleetAgentCapabilities({ selected, programs, leads = [], held }:
   const probe = report?.probe;
   const helper = report?.helper;
   const apple = helper?.kind === "macos.app-sandbox.v1";
-  const [error, setError] = useState("");
+  const [failed, setFailed] = useState(false);
   const version = useRef(0);
   const owner = useRef(0);
   const [revision, setRevision] = useState(0);
@@ -76,7 +76,7 @@ export function FleetAgentCapabilities({ selected, programs, leads = [], held }:
     version.current++;
     setOpen(false);
     setAgents([]);
-    setError("");
+    setFailed(false);
     setReport(undefined);
   };
   const load = async () => {
@@ -95,7 +95,7 @@ export function FleetAgentCapabilities({ selected, programs, leads = [], held }:
     setAgents([]);
     setReport(undefined);
     setBusy(true);
-    setError("");
+    setFailed(false);
     try {
       const catalogId = "agent-catalog-" + crypto.randomUUID();
       const probeId = "platform-probe-" + crypto.randomUUID();
@@ -110,11 +110,9 @@ export function FleetAgentCapabilities({ selected, programs, leads = [], held }:
         && validIsolation(isolation.result) ? isolation.result : undefined;
       setAgents(rows ?? []);
       setReport(host);
-      if (!rows) setError(t("orchestration.catalogInvalid"));
-      else if (!host) setError(t("orchestration.probeFailed"));
       setOpen(true);
     } catch {
-      if (live()) setError(t("orchestration.probeFailed"));
+      if (live()) setFailed(true);
     } finally {
       if (version.current === ticket) {
         pending.current = false;
@@ -128,8 +126,12 @@ export function FleetAgentCapabilities({ selected, programs, leads = [], held }:
       disabled={!available} aria-expanded={open} onClick={() => void load()}>
       {t(open ? "orchestration.hideCatalog" : "orchestration.checkCatalog")}
     </Button>
-    {error && <p role="alert">{error}</p>}
+    {failed && <p role="alert">{t("orchestration.probeFailed")}</p>}
     {open && <div data-testid="fleet-catalog" className="space-y-2">
+      {(!agents.length || !report) && <p role="alert">
+        {!agents.length && <span className="block">{t("orchestration.catalogInvalid")}</span>}
+        {!report && <span className="block">{t("orchestration.catalogHostUnknown")}</span>}
+      </p>}
       {generation.startsWith("browser-stub") && <p>{t("orchestration.catalogExample")}</p>}
       <p className="text-[var(--taomni-text-muted)]">{t("orchestration.catalogNote")}</p>
       {probe && <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">

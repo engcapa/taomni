@@ -17804,6 +17804,10 @@ controls:
   selector: '[data-testid="fleet-catalog-query"]'
   kind: interactive
   optional: true
+- id: fleet-catalog-tier
+  selector: '[data-testid="fleet-catalog-tier"]'
+  kind: interactive
+  optional: true
 - id: fleet-catalog-status
   selector: '[data-testid="fleet-catalog-status"]'
   kind: interactive
@@ -27332,6 +27336,8 @@ R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐�
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
 
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
+
+R2171–R2175 的 TC-AGENT-298 和 TC-AGENT-CATALOG-01 按预设层级、协议或执行状态和文字组合筛选。分开显示本次清单和当前待批数，未声明、目录外描述和独立程序核对不提升支持等级。
 
 R2166–R2170 的 TC-AGENT-180 复核 MFA 0.1.6 的固定清单与原 SSH 挑战。核对项目目录、主机密钥和修订，不能借同步命令、导出或通用调用取码。
 

@@ -104,6 +104,14 @@ it("checks the real new-run entry without dispatching, changing lead agent or sh
   expect(el("exit")).toHaveTextContent("exited normally");
   expect(el("load")).toHaveTextContent("No session was reloaded");
   expect(el("check")).toHaveFocus();
+  const tier = screen.getByTestId("fleet-catalog-tier");
+  expect(screen.getByTestId("fleet-catalog-coverage")).toHaveTextContent("1 of 42 known presets listed");
+  fireEvent.change(tier, { target: { value: "tier3" } });
+  expect(screen.getByTestId("fleet-catalog-count")).toHaveTextContent("Tier 3 · Listed 1 · Plan choices 0");
+  expect(screen.getByTestId("fleet-catalog-rows")).toHaveTextContent("Protocol unverified");
+  fireEvent.change(tier, { target: { value: "tier1" } });
+  expect(screen.queryByTestId("fleet-catalog-rows")).toBeNull();
+  expect(el("exit")).toHaveTextContent("exited normally");
   expect(lead.value).toBe(selected);
   expect(project).toHaveValue("/private/never-send");
   expect(actions()).toEqual(["review", "open"]);

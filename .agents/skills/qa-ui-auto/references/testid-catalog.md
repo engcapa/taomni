@@ -4224,6 +4224,7 @@
 - `[data-testid="fleet-cline-load"]` — display [optional] — F-WS-6.fleet-cline-load
 - `[data-testid="fleet-cline-exit"]` — display [optional] — F-WS-6.fleet-cline-exit
 - `[data-testid="fleet-catalog-query"]` — interactive [optional] — F-WS-6.fleet-catalog-query
+- `[data-testid="fleet-catalog-tier"]` — interactive [optional] — F-WS-6.fleet-catalog-tier
 - `[data-testid="fleet-catalog-status"]` — interactive [optional] — F-WS-6.fleet-catalog-status
 - `[data-testid="fleet-catalog-coverage"]` — display [optional] — F-WS-6.fleet-catalog-coverage
 - `[data-testid="fleet-catalog-count"]` — display [optional] — F-WS-6.fleet-catalog-count

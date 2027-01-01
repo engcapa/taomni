@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { PtyPreset } from "../../lib/orchestration/ptyReview";
 import { catalogPlan, type CatalogLead } from "../../lib/orchestration/catalogPlan";
-import { catalogPins, filterCatalog, type CatalogEntry, type CatalogFilter } from "../../lib/orchestration/agentCatalog";
+import {
+  catalogPins, filterCatalog, presetTier, type CatalogEntry, type CatalogFilter, type CatalogTier,
+} from "../../lib/orchestration/agentCatalog";
 
 type Status = CatalogFilter | "program" | "plan";
 const states = {
@@ -17,6 +19,19 @@ const states = {
   legacy: "orchestration.catalogLegacy",
   program: "orchestration.catalogProgram",
 } as const satisfies Record<Status, string>;
+const tiers = {
+  all: "orchestration.catalogAllTiers",
+  tier1: "orchestration.catalogTierOne",
+  tier2: "orchestration.catalogTierTwo",
+  tier3: "orchestration.catalogTierThree",
+  other: "orchestration.catalogOther",
+} as const satisfies Record<CatalogTier, string>;
+const limits = {
+  tier1: "orchestration.catalogTierOneHint",
+  tier2: "orchestration.catalogTierTwoHint",
+  tier3: "orchestration.catalogTierThreeHint",
+  other: "orchestration.catalogOtherHint",
+} as const;
 
 interface Props {
   agents: readonly CatalogEntry[];
@@ -33,13 +48,24 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
   const [filter, setFilter] = useState("");
   const [composing, setComposing] = useState(false);
   const list = useRef<HTMLUListElement>(null);
+  const coverage = useId();
   const [status, setStatus] = useState<Status>("all");
+  const [tier, setTier] = useState<CatalogTier>("all");
   const { choices, listed } = catalogPlan(agents, leads, programs, held ? selected : undefined);
-  const visible = status === "program" || status === "plan"
-    ? filterCatalog(agents, filter).filter((agent) => (status === "program" ? listed : choices).has(agent.id))
-    : filterCatalog(agents, filter, status);
+  const group = filterCatalog(agents, "", "all", tier);
+  const plans = group.filter((agent) => choices.has(agent.id));
+  const visible = status === "program" ? filterCatalog(group, filter).filter((agent) => listed.has(agent.id))
+    : status === "plan" ? filterCatalog(plans, filter) : filterCatalog(group, filter, status);
   const known = agents.filter((agent) => catalogPins.has(agent.id));
   const count = (boundary: CatalogFilter) => filterCatalog(known, "", boundary).length;
+  const tierSize = (value: CatalogEntry["tier"]) => known.filter((agent) => agent.tier === value).length;
+  const other = agents.length - known.length;
+  const empty = !group.length ? "orchestration.catalogTierMissing"
+    : status === "plan" && !choices.size ? "orchestration.catalogPlanEmpty"
+    : status === "program" && !listed.size ? "orchestration.catalogProgramEmpty"
+    : status === "plan" && !plans.length ? "orchestration.catalogTierNoPlan"
+    : status === "program" && tier !== "tier3" && tier !== "all" ? "orchestration.catalogTierNoProgram"
+    : "orchestration.catalogEmpty";
   useEffect(() => {
     if (composing || query === filter) return;
     if (!query) {
@@ -52,25 +78,41 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
 
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0;
-  }, [filter, status]);
+  }, [filter, status, tier]);
 
   return <div className="space-y-1">
-    <p className="break-words text-[var(--taomni-text-muted)]" data-testid="fleet-catalog-coverage">
+    <p id={coverage} className="break-words text-[var(--taomni-text-muted)]" data-testid="fleet-catalog-coverage">
       {t("orchestration.catalogCoverage", {
         known: known.length, total: catalogPins.size, managed: count("managed_prerequisites"),
         local: count("local_inspection"), blocked: count("not_dispatchable"), legacy: count("legacy"),
       })}
+      <span className="block">{t("orchestration.catalogTierTotals", {
+        one: tierSize("tier1"), two: tierSize("tier2"), three: tierSize("tier3"),
+      })}{other > 0 && <> · {t(tiers.other)} ({other})</>}</span>
     </p>
-    <label className="block">
-      <span>{t("orchestration.catalogByStatus")}</span>
-      <select className="taomni-input w-full" value={status} data-testid="fleet-catalog-status"
-        onChange={(event) => {
-          const value = event.target.value;
-          if (Object.hasOwn(states, value)) setStatus(value as Status);
-        }}>
-        {Object.entries(states).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
-      </select>
-    </label>
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="min-w-0 flex-1 basis-36">
+        <span>{t("orchestration.catalogByTier")}</span>
+        <select className="taomni-input w-full" value={tier} aria-describedby={coverage} data-testid="fleet-catalog-tier"
+          onChange={(event) => {
+            const value = event.target.value;
+            if (Object.hasOwn(tiers, value) && (value !== "other" || other)) setTier(value as CatalogTier);
+          }}>
+          {Object.entries(tiers).map(([key, label]) => key === "other" && !other ? null
+            : <option key={key} value={key}>{t(label)}</option>)}
+        </select>
+      </label>
+      <label className="min-w-0 flex-1 basis-72">
+        <span>{t("orchestration.catalogByStatus")}</span>
+        <select className="taomni-input w-full" value={status} data-testid="fleet-catalog-status"
+          onChange={(event) => {
+            const value = event.target.value;
+            if (Object.hasOwn(states, value)) setStatus(value as Status);
+          }}>
+          {Object.entries(states).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
+        </select>
+      </label>
+    </div>
     <label className="block">
       <span>{t("orchestration.catalogQuery")}</span>
       <input type="search" className="taomni-input w-full" data-testid="fleet-catalog-query"
@@ -90,14 +132,18 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
           if (e.key === "Enter") setFilter(query);
           else if (query || filter) { setQuery(""); setFilter(""); }
           else if (status !== "all") setStatus("all");
+          else if (tier !== "all") setTier("all");
           else onClose();
         }} />
     </label>
     <p role="status" data-testid="fleet-catalog-count" className="text-[var(--taomni-text-muted)]">
-      {visible.length ? t("orchestration.catalogFound", { shown: visible.length, total: agents.length })
-        : status === "plan" && !choices.size ? t("orchestration.catalogPlanEmpty")
-        : status === "program" && !listed.size ? t("orchestration.catalogProgramEmpty")
-        : t("orchestration.catalogEmpty")}
+      {visible.length ? t("orchestration.catalogFound", { shown: visible.length, total: agents.length }) : t(empty)}
+      {tier !== "all" && group.length > 0 && <span className="block">
+        {tier !== "other" && t("orchestration.catalogTierChoices", {
+          tier: t(tiers[tier]), listed: group.length, choices: plans.length,
+        }) + " · "}
+        {t(limits[tier])}
+      </span>}
       {status === "plan" && visible.length > 0 && <span className="block">{t("orchestration.catalogPlanHint")}</span>}
     </p>
     {visible.length > 0 && <ul ref={list} tabIndex={0} data-testid="fleet-catalog-rows"
@@ -108,10 +154,13 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
         className="flex flex-wrap justify-between gap-1 px-2 py-1 aria-[current=true]:bg-[var(--taomni-selected)]">
         <span>{agent.name}</span>
         <span className="break-words text-[var(--taomni-text-muted)]">{agent.id}</span>
-        <span>{agent.tier} · {agent.transport} · {t(states[agent.support])}</span>
-        <span>{t(states[agent.executionBoundary])}
-          {!agent.declaredBoundary && <span> · {t(states.legacy)}</span>}
+        <span>{t(tiers[presetTier(agent)])} · {agent.transport}
+          {catalogPins.has(agent.id) && <> · {t(states[agent.support])}</>}
         </span>
+        <span>{agent.declaredBoundary ? t(states[agent.executionBoundary]) : <>
+          {t(states.legacy)}
+          {agent.executionBoundary === "not_dispatchable" && <> · {t(states.not_dispatchable)}</>}
+        </>}</span>
         {listed.has(agent.id) && <span className="break-all">
           {t(selected !== "pty:" + agent.id ? "orchestration.catalogConfiguredPty"
             : choices.has(agent.id) ? "orchestration.catalogSelectedPty" : "orchestration.catalogHeldPty",
