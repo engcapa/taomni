@@ -5,6 +5,8 @@ import { acknowledgedDocument, approveDocument, type DocumentDecision } from "..
 import { useVaultStore } from "./vaultStore";
 import { watchResidentSnapshots } from "./residentSnapshot";
 import { watchFeedLinks } from "./feedLinkOwner";
+import { watchTaskFlows } from "./taskFlowOwner";
+import { withoutTaskFlow, type TaskFlows } from "../lib/orchestration/taskFlow";
 import { withoutFeedLinks, type FeedRegistry } from "../lib/orchestration/feedLinks";
 import { approveModelPlan, reconcileModelPlans, type ModelPlanChecks } from "./modelPlanOwner";
 import { approveBranchPlan } from "./branchPlanOwner";
@@ -87,6 +89,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
   page: FleetPage;
   searchQuery: string;
   feedRegistry: FeedRegistry | null;
+  taskFlows: TaskFlows | null;
   newRunOpen: boolean;
   settingsOpen: boolean;
   annotations: DiffAnnotation[];
@@ -175,6 +178,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   page: "feed",
   searchQuery: "",
   feedRegistry: null,
+  taskFlows: null,
   newRunOpen: false,
   settingsOpen: false,
   annotations: [],
@@ -194,6 +198,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const version = ++refreshVersion;
     const residentTasks = residentSnapshots.begin();
     const readLinks = feedLinks.begin();
+    const readFlows = flowOwner.begin();
     const checks = get().modelPlanChecks;
     set({ loading: true, error: null });
     try {
@@ -229,6 +234,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         loading: false,
         connected: true,
         feedRegistry,
+        taskFlows: readFlows(snap),
         ...((snap.windowLabel !== "main" || !snap.capabilities?.includes("usage.dispatchAttribution")
           || !snap.capabilities.includes("usage.calendar")) ? clearPrivateUsage(previous) : {}),
         syncedAt: Date.now(),
@@ -245,7 +251,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         tasks: residentTasks(snap, snap.tasks.map((task) => {
           const open = snap.approvals.some((a) => a.taskId === task.id && a.dispatchId === task.activeDispatchId && a.state === "open");
           const ask = snap.questions.some((q) => q.dispatchId === task.activeDispatchId && q.status === "open");
-          return { ...withoutFeedLinks(task), uiKind: open ? "approve" : ask ? "ask" :
+          return { ...withoutFeedLinks(withoutTaskFlow(task)), uiKind: open ? "approve" : ask ? "ask" :
             task.operationId || task.failureReason === "EFFECT_UNKNOWN" ? "unknown" : task.uiKind };
         })),
         modelPlanChecks: reconcileModelPlans(checks, get().modelPlanChecks, snap),
@@ -757,3 +763,5 @@ const residentSnapshots = watchResidentSnapshots(useOrchestrationStore);
 import.meta.hot?.dispose(residentSnapshots.dispose);
 const feedLinks = watchFeedLinks(useOrchestrationStore);
 import.meta.hot?.dispose(feedLinks.dispose);
+const flowOwner = watchTaskFlows(useOrchestrationStore);
+import.meta.hot?.dispose(flowOwner.dispose);

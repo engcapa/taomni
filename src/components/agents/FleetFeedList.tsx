@@ -4,6 +4,9 @@ import { revealRun, runKey, useFeedQuery, useFeedView } from "./feedView";
 import { linkMatch, noLinks } from "../../lib/orchestration/feedLinks";
 import { visibleRegistry } from "../../stores/feedLinkOwner";
 import { FleetFeedLinks } from "./FleetFeedLinks";
+import { TaskFlowSummary } from "./FleetTaskFlow";
+import { blockingGates } from "../../lib/orchestration/taskFlow";
+import { visibleTaskFlows } from "../../stores/taskFlowOwner";
 import { FleetRunTree, type FeedRow } from "./FleetRunTree";
 import { Button } from "../ui/Button";
 import { AlertTriangle, CheckCircle2, Clock, GitBranch, HelpCircle, Play, Search, ShieldAlert } from "lucide-react";
@@ -74,6 +77,7 @@ export function FleetFeedList({
   const folded = useFeedView((s) => s.folded);
   const links = useFeedView((s) => s.links);
   const registry = useOrchestrationStore(visibleRegistry);
+  const flows = useOrchestrationStore(visibleTaskFlows);
   const runId = useFeedQuery(exact, composing === "run").trim();
   const normalizedQuery = useFeedQuery(searchQuery, composing === "query").trim().toLowerCase();
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
@@ -96,7 +100,9 @@ export function FleetFeedList({
     if (registry && !linkMatch(registry, links, task.id)) return false;
     if (filter === "action" && !taskNeedsAction(task)) return false;
     if (filter === "running" && task.state !== "running" && task.state !== "ready") return false;
-    if (filter === "blocked" && !["pending", "blocked_dependency", "circuit_broken"].includes(task.state) && task.uiKind !== "unknown") return false;
+    if (filter === "blocked" && !["pending", "blocked_dependency", "circuit_broken"].includes(task.state) &&
+      task.uiKind !== "unknown" && !(task.state === "ready" && runMap.get(task.runId)?.state === "active" &&
+        blockingGates(flows?.get(task.id)))) return false;
     if (filter === "done" && !taskIsSettled(task)) return false;
     if (!normalizedQuery) return true;
     if (normalizedQuery.startsWith("repo:")) {
@@ -164,6 +170,7 @@ export function FleetFeedList({
 
   function renderTask(task: OrchestrationTask) {
     const badge = badgeFor(task);
+    const flow = flows?.get(task.id);
     return <>
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate font-mono text-ui-small text-[var(--taomni-text-muted)]" title={task.id}>{task.id}</span>
@@ -180,6 +187,7 @@ export function FleetFeedList({
           {task.branch}
         </span>
       </div>
+      {flow && <TaskFlowSummary task={task} run={runMap.get(task.runId)} flow={flow} />}
     </>;
   }
 

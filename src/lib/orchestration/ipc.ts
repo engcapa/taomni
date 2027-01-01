@@ -116,6 +116,7 @@ export interface OrchestrationTask {
   handoffSource?: boolean;
   handoffTarget?: boolean;
   feedLinks?: import("./feedLinks").FeedLinks;
+  flow?: import("./taskFlow").TaskFlow;
   handoff?: {
     handoffId?: string;
     sourceTaskId?: string;

@@ -1,0 +1,200 @@
+id: TC-AGENT-FLOW-01
+title: Inspect direct dependencies and gates without deciding or dispatching a task
+description: Offline renderer example with two Runs. It supplies counts only and never contacts a worker, Gate owner or service.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=task-flow
+- vault_first_run: qa-agent-flow-01
+- wait_for: '[data-testid="welcome-panel"]'
+- set_viewport:
+    width: 1280
+    height: 800
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_visible: '[data-testid="fleet-task-flow"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- assert_text:
+    selector: '[data-testid="fleet-flow-next"]'
+    contains: Review the approval request
+- click: '[data-testid="fleet-filter-action"]'
+- assert_not_visible: '[data-testid="fleet-task-item-T-149"]'
+- assert_text:
+    selector: '[data-testid="fleet-flow-summary-T-141"]'
+    contains: Downstream waiting 1
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: ArrowDown
+- assert_focus_on: '[data-testid="fleet-task-item-T-142"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- press: Enter
+- assert_visible: '[data-testid="fleet-question-input"]'
+- assert_text:
+    selector: '[data-testid="fleet-flow-next"]'
+    contains: Review the question
+- click: '[data-testid="fleet-filter-blocked"]'
+- assert_not_visible: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-flow-summary-T-149"]'
+    contains: Waiting on 2
+- click: '[data-testid="fleet-task-item-T-147"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-item-T-147"]'
+    contains: Ready
+- assert_text:
+    selector: '[data-testid="fleet-flow-summary-T-147"]'
+    contains: Blocking gates 6
+- assert_visible: '[data-testid="fleet-flow-gates"]'
+- assert_items:
+    selector: '[data-testid="fleet-flow-gates"] dt'
+    equals: [Pending, Denied, Expired, Approved]
+- assert_items:
+    selector: '[data-testid="fleet-flow-gates"] dd'
+    equals: ['1', '2', '3', '4']
+- assert_text:
+    selector: '[data-testid="fleet-task-flow"]'
+    contains: Actions already issued are unaffected
+- assert_text:
+    selector: '[data-testid="fleet-flow-next"]'
+    contains: Review the blocking gates
+- click: '[data-testid="fleet-task-item-T-148"]'
+- assert_visible: '[data-testid="fleet-flow-dependencies"]'
+- assert_items:
+    selector: '[data-testid="fleet-flow-dependencies"] dd'
+    equals: ['0', '2', '1']
+- assert_text:
+    selector: '[data-testid="fleet-flow-next"]'
+    contains: Check the failed or interrupted prerequisites
+- click: '[data-testid="fleet-filter-all"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-flow-unavailable"]'
+    contains: Counts unavailable
+- assert_not_visible: '[data-testid="fleet-flow-summary-T-143"]'
+- assert_not_visible: '[data-testid="fleet-flow-gates"]'
+- click: '[data-testid="fleet-task-item-T-148"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-zh-CN"]'
+- assert_text:
+    selector: '[data-testid="fleet-flow-summary-T-145"]'
+    contains: 直接受阻下游 1
+- set_viewport:
+    width: 1100
+    height: 800
+- click: '[data-testid="fleet-run-details"]'
+- wait_for: '[data-testid="fleet-run-modal"]'
+- assert_focus_on: '[data-testid="fleet-run-close"]'
+- assert_text:
+    selector: '[data-testid="fleet-run-modal"] [data-testid="fleet-flow-next"]'
+    contains: 核对失败或中断的前置任务
+- assert_items:
+    selector: '[data-testid="fleet-run-modal"] [data-testid="fleet-flow-dependencies"] dd'
+    equals: ['0', '2', '1']
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-run-modal"]'
+- assert_focus_on: '[data-testid="fleet-run-details"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep counts across hidden rows and preserve the pending action while moving keyboard focus.
+    ui_standard: [UI-LST-03, UI-A11Y-01]
+    actions: [7, 9, 13, 16, 19]
+    checkpoints:
+    - step: 10
+      expectation: The current task has a verified flow panel.
+    - step: 11
+      expectation: The active approval remains available.
+    - step: 12
+      expectation: The current approval takes priority over a future Gate.
+    - step: 14
+      expectation: The action filter hides the waiting dependent.
+    - step: 15
+      expectation: The snapshot still counts that dependent once.
+    - step: 17
+      expectation: ArrowDown moves focus to the next task.
+    - step: 18
+      expectation: Moving focus alone leaves the approval selected.
+    - step: 20
+      expectation: Enter selects the question without answering it.
+    - step: 21
+      expectation: The next step now concerns the selected question.
+    results: [10, 11, 12, 14, 15, 17, 18, 20, 21]
+  - id: R2
+    requirement: Identify tasks blocked at the next dispatch separately from approvals and failed prerequisites.
+    ui_standard: [UI-LST-03, UI-A11Y-02]
+    actions: [22, 25, 33, 37, 38]
+    checkpoints:
+    - step: 23
+      expectation: The running task is outside the blocked results.
+    - step: 24
+      expectation: Both pending prerequisites are counted.
+    - step: 26
+      expectation: The blocked filter preserves the Ready status.
+    - step: 27
+      expectation: Only the first three Gate categories contribute to the six blockers.
+    - step: 28
+      expectation: The four Gate totals are available.
+    - step: 29
+      expectation: Gate states have distinct labels.
+    - step: 30
+      expectation: Gate totals follow those labels in the same order.
+    - step: 31
+      expectation: The panel distinguishes issued actions from future dispatch.
+    - step: 32
+      expectation: The user is directed to review the blocking Gates.
+    - step: 34
+      expectation: The selected task displays its dependencies.
+    - step: 35
+      expectation: The one failed prerequisite belongs to the two waiting prerequisites.
+    - step: 36
+      expectation: The next step calls for checking the interrupted prerequisite.
+    - step: 39
+      expectation: Missing flow data has an explicit unavailable state.
+    - step: 40
+      expectation: No row-level zero is invented.
+    - step: 41
+      expectation: The previous Gate totals are gone.
+    results: [23, 24, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 39, 40, 41]
+  - id: R3
+    requirement: Preserve the selected task and its exact counts in the Chinese narrow layout.
+    ui_standard: [UI-KEY-01, UI-A11Y-01]
+    actions: [42, 43, 44, 47, 52]
+    checkpoints:
+    - step: 45
+      expectation: The downstream summary is localized.
+    - step: 49
+      expectation: Focus starts on the close button.
+    - step: 50
+      expectation: The modal explains the failed prerequisite in Chinese.
+    - step: 51
+      expectation: The same three dependency counts are visible.
+    - step: 53
+      expectation: Escape closes only the context dialog.
+    - step: 54
+      expectation: Focus returns to the Run details button.
+    - step: 55
+      expectation: Inspecting the snapshots does not introduce renderer errors.
+    results: [45, 49, 50, 51, 53, 54, 55]
+  visual:
+  - check: Count alignment, readable labels, focus indicators and scrolling on long task lists
+    method: manual
+    reason: Check both languages, themes and larger supported text sizes in the two layouts.
+  native:
+  - check: Private main-window membership, real Gate expiry and scheduling after reconnect
+    method: external
+    reason: A renderer fixture cannot prove native delivery, authority or the outcome of a dispatch.
+ui_standard: [UI-LST-03, UI-A11Y-01, UI-A11Y-02, UI-KEY-01]

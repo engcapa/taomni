@@ -27670,6 +27670,36 @@ controls:
   selector: '[data-testid="fleet-mobile-empty"]'
   kind: display
   optional: true
+- id: fleet-task-flow
+  selector: '[data-testid="fleet-task-flow"]'
+  kind: display
+  optional: true
+- id: fleet-flow-next
+  selector: '[data-testid="fleet-flow-next"]'
+  kind: display
+  optional: true
+- id: fleet-flow-dependencies
+  selector: '[data-testid="fleet-flow-dependencies"]'
+  kind: display
+  optional: true
+- id: fleet-flow-gates
+  selector: '[data-testid="fleet-flow-gates"]'
+  kind: display
+  optional: true
+- id: fleet-flow-unavailable
+  selector: '[data-testid="fleet-flow-unavailable"]'
+  kind: display
+  optional: true
+- id: fleet-flow-summary
+  selector: '[data-testid^="fleet-flow-summary-"]'
+  kind: display
+  optional: true
+  aliases:
+  - '[data-testid="fleet-flow-summary-T-141"]'
+  - '[data-testid="fleet-flow-summary-T-143"]'
+  - '[data-testid="fleet-flow-summary-T-145"]'
+  - '[data-testid="fleet-flow-summary-T-147"]'
+  - '[data-testid="fleet-flow-summary-T-149"]'
 - id: fleet-task-item
   selector: '[data-testid^="fleet-task-item-"]'
   kind: interactive
@@ -27679,6 +27709,9 @@ controls:
   - '[data-testid="fleet-task-item-T-143"]'
   - '[data-testid="fleet-task-item-T-145"]'
   - '[data-testid="fleet-task-item-T-146"]'
+  - '[data-testid="fleet-task-item-T-147"]'
+  - '[data-testid="fleet-task-item-T-148"]'
+  - '[data-testid="fleet-task-item-T-149"]'
   - '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
   - '[data-testid="fleet-task-item-task-22222222222242229222222222222222"]'
 - id: fleet-diff-line
@@ -27800,6 +27833,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2601–R2605 的 TC-AGENT-FLOW-01 核对直接依赖、受阻筛选、下一步、闸门统计和未知显示，切换窗口或失去权限后清理。
 
 R2596–R2600 的 TC-AGENT-003 核对同运行直接下游、待解锁前置与既有闸门，跨运行或资料不足不显示推算数量。
 

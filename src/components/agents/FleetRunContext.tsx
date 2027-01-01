@@ -5,6 +5,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { usageTokens } from "./usageTokens";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { FleetTaskFlow } from "./FleetTaskFlow";
 
 export function FleetRunContext() {
   const t = useT();
@@ -51,6 +52,7 @@ export function FleetRunContext() {
         </div>
         <progress className="mt-2 w-full accent-[var(--taomni-accent)]" value={completed} max={group.length} />
       </div>
+      <FleetTaskFlow task={current} run={run} />
       <ol className="space-y-1">
         {group.map((row) => (
           <li key={row.id}>
