@@ -4751,6 +4751,7 @@
 - `[data-testid="fleet-handoff-confirmed"]` — display — F-WS-6.fleet-handoff-confirmed
 - `[data-testid="fleet-new-run-agent"]` — interactive — F-WS-6.fleet-new-run-agent
 - `[data-testid="fleet-new-run-base"]` — interactive — F-WS-6.fleet-new-run-base
+- `[data-testid="fleet-local-repo-browse"]` — interactive [optional] — F-WS-6.fleet-local-repo-browse
 - `[data-testid="fleet-new-run-project"]` — interactive — F-WS-6.fleet-new-run-project
 - `[data-testid="fleet-question-answered"]` — display — F-WS-6.fleet-question-answered
 - `[data-testid="fleet-question-card"]` — display — F-WS-6.fleet-question-card

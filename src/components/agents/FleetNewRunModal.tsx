@@ -10,6 +10,8 @@ import {
 import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
 import type { RunPlan } from "../../lib/orchestration/runPlan";
+import { inspectionAgent } from "../../lib/orchestration/localInspectionPlan";
+import { usePlanFields } from "./FleetPlanFields";
 import { ThemedSelect } from "../ThemedSelect";
 import { usePtyOwner } from "./usePtyOwner";
 import { usePtyProgramCheck } from "./usePtyProgramCheck";
@@ -32,13 +34,12 @@ interface FleetNewRunModalProps {
   onSubmit: (input: RunPlan) => Promise<boolean>;
 }
 
-const LEAD_AGENTS = ["Claude Code", "Codex", "ACP · Gemini", "Taomni Built-in"];
+const LEAD_AGENTS = ["Claude Code", "Codex", "ACP · Gemini", inspectionAgent];
 
 export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: FleetNewRunModalProps) {
   const t = useT();
   const [objective, setObjective] = useState(restoredObjective ?? "");
-  const [projectId, setProjectId] = useState("");
-  const [baseRef, setBaseRef] = useState("main");
+  const [submitting, setSubmitting] = useState(false);
   const [leadAgent, setLeadAgent] = useState(LEAD_AGENTS[0]);
   const [pinned, setPinned] = useState<string>();
   const vaultEpoch = useVaultStore((s) => s.securityEpoch);
@@ -54,7 +55,10 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [fileStat, setFileStat] = useState(false);
   const [listSelection, setListSelection] = useState<string>();
   const [branchSelection, setBranchSelection] = useState<string>();
-  const builtIn = leadAgent === "Taomni Built-in";
+  const builtIn = leadAgent === inspectionAgent;
+  const fields = usePlanFields(leadAgent, pinned, submitting);
+  const { projectId, baseRef } = fields;
+  const menuValue = fields.stale ? "" : leadAgent;
   const { connected, capabilities, error, generation, windowLabel, subscriptionId, acpV2Peer, ptyPresets } = useOrchestrationStore();
   const peer = windowLabel === "main" && !locked && connected && capabilities.includes("run.plan")
     && workspaceAvailable(acpV2Peer, capabilities) ? acpV2Peer : null;
@@ -70,6 +74,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const findPreset = (agent: string) => presets.find((p) => "pty:" + p.id === agent);
   const preset = findPreset(leadAgent);
   const selection = (agent: string) => {
+    if (agent === inspectionAgent) return fields.binding;
     if (agent === deepSeekAgent) return offerDeepSeek ? JSON.stringify([generation, vaultEpoch, subscriptionId]) : undefined;
     const target = agent === "acp-v2" ? peer : findPreset(agent);
     return target ? JSON.stringify([generation, vaultEpoch, target, agent.startsWith("pty:") ? [subscriptionId, terminalOwner.revision] : null]) : undefined;
@@ -79,10 +84,10 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const textOnly = v2 && !!peer?.isolation;
   const offlineLabel = workspacePeer(peer)
     ? "orchestration.acpWorkspaceReadOnly" : "orchestration.acpTextOnly";
-  const stale = (terminal || v2 || deepSeek) && (!binding || pinned !== binding || (terminal && !terminalOwner.binding));
+  const stale = fields.stale || ((terminal || v2 || deepSeek)
+    && (!binding || pinned !== binding || (terminal && !terminalOwner.binding)));
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
   const [remoteUnconfirmed, setRemoteUnconfirmed] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const program = usePtyProgramCheck(stale ? undefined : preset, submitting, terminalOwner.current);
   const canRequestRedis = !deepSeek && !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
   const canList = canRequestRedis && capabilities.includes("fs.list");
@@ -122,15 +127,17 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     write || redis || sqlite || docx || documentEdit || selectedModel || fileStat || directory || branches || database || !!jobDraft);
   const exclusive = deepSeek || textOnly || selectedModel || delegation.selected || database || !!jobDraft || branches;
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
-  const canInspect = capabilities.includes("local.inspect");
-  const trimmedProject = projectId.trim();
-  const valid = !remoteUnconfirmed && connected && (!deepSeek || selectedModel) && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
-    (!builtIn || (canInspect && trimmedProject.startsWith("/")));
+  const valid = !remoteUnconfirmed && connected && (!deepSeek || selectedModel) && !locked && !invalidText
+    && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid
+    && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim()
+    && !!projectId.trim() && !!baseRef.trim() && fields.valid;
 
   const chooseAgent = (agent: string) => {
+    if (!agentOptions.some((option) => option.value === agent && !option.disabled)) return;
+    fields.cancelPicker();
     setLeadAgent(agent);
     setPinned(selection(agent));
-    if (agent === deepSeekAgent || agent.startsWith("pty:") || (agent === "acp-v2" && peer?.isolation)) setWrite(false);
+    if (agent === inspectionAgent || agent === deepSeekAgent || agent.startsWith("pty:") || (agent === "acp-v2" && peer?.isolation)) setWrite(false);
     delegation.reset();
     setDbDraft(undefined);
     setJobDraft(undefined);
@@ -144,7 +151,9 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     setDocumentEdit(false);
   };
   const agentOptions = [
-    ...LEAD_AGENTS.filter((name) => name !== "Taomni Built-in" || canInspect).map((name) => ({ value: name, label: name, disabled: false })),
+    ...LEAD_AGENTS.filter((name) => name !== inspectionAgent || fields.binding)
+      .map((name) => ({ value: name, label: name, disabled: false })),
+    ...(fields.stale ? [{ value: "", label: t("orchestration.localHeld"), disabled: true }] : []),
     ...(offerDeepSeek || deepSeek ? [{ value: deepSeekAgent, label: deepSeekAgent, disabled: !offerDeepSeek }] : []),
     ...(peer || v2 ? [{ value: "acp-v2", label: "ACP v2", disabled: !peer }] : []),
     ...presets.map((p) => ({ value: "pty:" + p.id, label: "PTY · " + p.name + " · " + p.version, disabled: false })),
@@ -152,7 +161,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   ];
 
   const handleDispatch = async () => {
-    if (!valid || submitting || (terminal && !terminalOwner.current())
+    if (!valid || submitting || !fields.current() || (terminal && !terminalOwner.current())
       || (remote && !planOwner.current())) return;
     setSubmitting(true);
     try {
@@ -240,38 +249,14 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] p-2 text-xs text-[var(--taomni-text)] focus:outline-none"
           />
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div>
-            <label className="block mb-1 text-[var(--taomni-text-muted)]" htmlFor="fleet-run-project">
-              {t("orchestration.newRunProject")}
-            </label>
-            <input
-              id="fleet-run-project"
-              data-testid="fleet-new-run-project"
-              value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              placeholder={t("orchestration.newRunProjectPlaceholder")}
-              className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
-            />
-          </div>
-          <div>
-            <label className="block mb-1 text-[var(--taomni-text-muted)]" htmlFor="fleet-run-base">
-              {t("orchestration.newRunBaseRef")}
-            </label>
-            <input
-              id="fleet-run-base"
-              data-testid="fleet-new-run-base"
-              value={baseRef}
-              onChange={(e) => setBaseRef(e.target.value)}
-              className="w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
-            />
-          </div>
+        <div className={builtIn ? "grid gap-2 sm:grid-cols-2" : "grid grid-cols-3 gap-2"}>
+          {fields.inputs}
           <div>
             {agentOptions.length <= 12 ? <>
               <label className="block mb-1 text-[var(--taomni-text-muted)]" htmlFor="fleet-run-agent">
                 {t("orchestration.newRunLeadAgent")}
               </label>
-              <select id="fleet-run-agent" data-testid="fleet-new-run-agent" value={leadAgent}
+              <select id="fleet-run-agent" data-testid="fleet-new-run-agent" value={menuValue}
                 disabled={submitting} onChange={(e) => chooseAgent(e.target.value)} className="taomni-input w-full">
                 {agentOptions.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>
                   {option.label}
@@ -280,8 +265,9 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             </> : <>
               <p className="mb-1 text-[var(--taomni-text-muted)]">{t("orchestration.newRunLeadAgent")}</p>
               <ThemedSelect label={t("orchestration.newRunLeadAgent")} testId="fleet-new-run-agent"
-                className="w-full" value={leadAgent} disabled={submitting} options={agentOptions} onChange={chooseAgent} />
+                className="w-full" value={menuValue} disabled={submitting} options={agentOptions} onChange={chooseAgent} />
             </>}
+            {fields.notice}
             {v2 && <p role={stale ? "alert" : "status"} data-testid="fleet-acp-peer" className="break-all">
               {stale || !peer ? t("orchestration.acpPeerChanged") : t(peerDescription(peer), {
                 name: peer.name, version: peer.version,
@@ -449,10 +435,9 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             checked={documentEdit} disabled={exclusive || !connected || submitting} onChange={(e) => setDocumentEdit(e.target.checked)} />
           {t("orchestration.requestDocumentEdit")}
         </label>}
-        {capabilities.includes("run.tools") && <FleetAgentCapabilities key={generation} selected={leadAgent}
+        {capabilities.includes("run.tools") && <FleetAgentCapabilities key={generation} selected={menuValue}
           programs={presets} leads={submitting ? [] : agentOptions} held={stale || (terminal && program.blocked)} />}
         {error && <p role="alert">{branches ? t("orchestration.branchesError") : error === "orch.error.delegatePlanChanged" ? t("orchestration.delegateStale") : builtIn && /^orch\.error\.(invalidPath|git|invalidCommit)/.test(error) ? t("orchestration.gitUnavailable") : error}</p>}
-        {builtIn && !projectId.trim().startsWith("/") && <p>{t("orchestration.localPath")}</p>}
         {objective.trim() && (
           <div className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] p-2.5">
             <div className="font-medium text-[var(--taomni-text)] mb-1.5">{t("orchestration.newRunPreviewTitle")}</div>

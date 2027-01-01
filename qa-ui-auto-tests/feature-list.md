@@ -19815,6 +19815,10 @@ controls:
 - id: fleet-new-run-base
   selector: '[data-testid="fleet-new-run-base"]'
   kind: interactive
+- id: fleet-local-repo-browse
+  selector: '[data-testid="fleet-local-repo-browse"]'
+  kind: interactive
+  optional: true
 - id: fleet-new-run-project
   selector: '[data-testid="fleet-new-run-project"]'
   kind: interactive
@@ -27356,6 +27360,8 @@ R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐�
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
 
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
+
+R2246–R2250 的 TC-AGENT-023 覆盖 Linux 主窗口的 Taomni Built-in 只读 Git 检查计划。支持浏览或拖入单个仓库，项目与基准分别纠错。正常续订保留输入，撤权或订阅中断须重选。禁止继承写入范围或回退到旧创建接口。真实系统选择器、拖放和仓库另验。
 
 R2241–R2245 的 TC-AGENT-101 取消两户确认后不得沿用同意，手动日期与重新扫描都要求新的决定。
 

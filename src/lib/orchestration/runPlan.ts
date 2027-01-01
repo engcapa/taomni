@@ -1,3 +1,4 @@
+import { canPlanInspection, inspectionAgent, inspectionPath, validInspectionBase } from "./localInspectionPlan";
 import { deepSeekAgent, safeDeepSeekText } from "./deepSeekReview";
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
@@ -86,6 +87,15 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     || input.requestSqlserver !== undefined
     || input.requestOracle !== undefined
     || input.requestHbaseFlags !== undefined;
+  const label = leadAgent.trim().normalize("NFKC").toLowerCase();
+  if (label === "builtin-llm" || label === inspectionAgent.toLowerCase()) {
+    if (leadAgent !== inspectionAgent || !canPlanInspection(windowLabel, capabilities)
+      || inspectionPath(input.projectId) || !validInspectionBase(input.baseRef)
+      || allowWrite || optional.length || ptyPeerRef !== undefined || requestModel || database
+      || input.workspaceAction !== undefined || input.remoteCheck !== undefined || input.noteAction !== undefined
+      || input.delegateBudget !== undefined) return null;
+    return requested;
+  }
   if (input.requestBranches && (!main || !capabilities.includes("git.list_branches") || optional.length !== 1
     || allowWrite || input.continuationOf || !input.projectId.trim().startsWith("/")
     || (leadAgent !== "Claude Code" && leadAgent !== "Codex"))) return null;
@@ -175,7 +185,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     return [...requested, "model.request"];
   }
   if (allowWrite) requested.push("worktree:write");
-  if (optional.length && (!main || !capabilities.includes("run.tools") || leadAgent === "Taomni Built-in"
+  if (optional.length && (!main || !capabilities.includes("run.tools")
     || (input.requestDirectory && !capabilities.includes("fs.list"))
     || (input.requestDocumentEdit && !capabilities.includes("document.proposals")))) return null;
   return [...requested, ...optional];

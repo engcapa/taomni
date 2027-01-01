@@ -79,6 +79,74 @@ steps:
     contains: Compare index with pinned commit
 - screenshot: tc-agent-023.png
 - assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="agents-dispatch-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review one local commit
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: Read and edit the isolated worktree
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: /work/reference:copy
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: -option
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Taomni Built-in
+- assert_enabled: '[data-testid="fleet-local-repo-browse"]'
+- assert_not_visible: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: Read-only checkout
+- assert_attribute:
+    selector: '[data-testid="fleet-new-run-project"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: repository path without a colon
+- assert_attribute:
+    selector: '[data-testid="fleet-new-run-base"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: base ref cannot start with a hyphen
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: ${fixture.git_diff_repo}
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-base"]'
+    value: HEAD
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: Verify the isolated checkout
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- assert_not_visible: '[data-testid="fleet-local-repo-browse"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: Scope is capped at read-only
+- press:
+    selector: '[data-testid="fleet-new-run-project"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 1
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -155,6 +223,30 @@ verification:
     - 31
     - 32
     - 34
+  - id: R3
+    requirement: Explain invalid local repository fields and keep inspection separate from managed write permissions.
+    ui_standard: [UI-A11Y-02, UI-A11Y-03, UI-BTN-01, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-INP-01, UI-INP-02, UI-INP-08, UI-KEY-01, UI-SEL-01]
+    actions: [35, 37, 38, 40, 41, 42, 51, 53, 56, 59]
+    results: [36, 39, 43, 44, 45, 46, 47, 48, 49, 50, 52, 54, 55, 57, 58, 60, 61, 62]
+    checkpoints:
+    - {step: 36, expectation: A second draft opens independently of the completed inspection.}
+    - {step: 39, expectation: The initial managed draft requests write access.}
+    - {step: 43, expectation: The Linux owner can choose a directory without starting a checkout.}
+    - {step: 44, expectation: The local plan has no editable access scope.}
+    - {step: 45, expectation: Only a read-only inspection is offered.}
+    - {step: 46, expectation: The repository path is marked invalid.}
+    - {step: 47, expectation: The path restriction is explained.}
+    - {step: 48, expectation: The disallowed base is marked invalid independently.}
+    - {step: 49, expectation: The base ref has its own correction hint.}
+    - {step: 50, expectation: A malformed local plan cannot be submitted.}
+    - {step: 52, expectation: An invalid ref still blocks a valid path.}
+    - {step: 54, expectation: Correcting the base permits review with this repository.}
+    - {step: 55, expectation: The inspection preview is retained.}
+    - {step: 57, expectation: The local picker is removed on switching coordinators.}
+    - {step: 58, expectation: The original write scope is not silently restored.}
+    - {step: 60, expectation: The owner can cancel the draft using the keyboard.}
+    - {step: 61, expectation: The original filtered history is intact.}
+    - {step: 62, expectation: No uncaught errors occurred while reviewing the draft.}
   visual:
   - check: Layout, contrast and clipping
     method: manual
@@ -163,9 +255,25 @@ verification:
   - check: Native runtime boundary
     method: automated
     reason: Exercises disk, Git subprocesses and persisted tasks in the Linux QA app.
+  - check: Linux folder picker and native drop
+    method: external
+    reason: In the Linux main window select Taomni Built-in. Tab to Browse and press Enter. Cancel the system dialog and confirm that focus returns to Browse and the project is unchanged. Reopen with Space and choose a local Git directory with spaces and Unicode characters. Repeat by dropping one directory on the project field. Confirm that neither action starts a checkout. Check focus and error text in both languages and both themes at the font size limits.
+  - check: Local inspector ownership
+    method: external
+    reason: While a directory choice is pending revoke local inspection or lock the Vault and restore access. The old dialog must not change the project. Confirm the expired selection remains visible until explicitly reselected. In a secondary window or without local inspection or atomic planning access verify no new local choice is offered.
 native_platforms:
 - Linux
 ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-DLG-04
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-08
+- UI-KEY-01
 - UI-LST-06
 - UI-PAT-01
 - UI-PAT-06
