@@ -98,6 +98,7 @@ export function TabStrip({ t, tabs, selected, select, close, add, addPrivate, mo
           const active = tab.id === selected;
           const Glyph = tab.source ? CodeXml : tab.status?.loading ? Loader2 : tab.pinned ? Pin : tab.ephemeral ? VenetianMask : Globe;
           return <div key={tab.id} className="tb-tab" data-current={active} data-pinned={!!tab.pinned}
+            data-kind={tab.source ? "source" : tab.ephemeral ? "private" : "web"}
             data-drop-side={drop?.id === tab.id ? drop.after ? "after" : "before" : undefined}
             onDragOver={(event) => {
               const source = tabs.find((x) => x.id === drag.current);

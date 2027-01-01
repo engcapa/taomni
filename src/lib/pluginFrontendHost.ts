@@ -149,6 +149,7 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
         openPage: browserPages(linkLifetime.signal, isCurrent, getLocale),
         requestDiagnostics: browserDiagnostics(linkLifetime.signal, isCurrent, getLocale),
       } : typeof __TAOMNI_BROWSER_FIXTURES__ !== "undefined" && __TAOMNI_BROWSER_FIXTURES__ ? {
+        downloads: previewTransfers(linkLifetime.signal, isCurrent),
         openPage: async (request, signal) => {
           const { open } = await import("../stubs/browserPagePreview");
           return open(request, signal, linkLifetime.signal, isCurrent);
@@ -246,4 +247,21 @@ export function installPluginFrontendHost(): PluginFrontendHost {
     Object.defineProperty(globalThis, "__taomniHost", { value: host, configurable: false, writable: false });
   }
   return host;
+}
+
+function previewTransfers(signal: AbortSignal, live: () => boolean): ReturnType<typeof browserDownloads> {
+  const service = import("../stubs/browserDownloadPreview").then(({ downloadPreview }) => downloadPreview(signal, live));
+  return {
+    watch(owner, update, failed) {
+      let active = true;
+      let off: (() => void) | undefined;
+      void service.then((value) => {
+        if (active && live() && !signal.aborted) off = value.watch(owner, update, failed);
+      }).catch(() => { if (active && live() && !signal.aborted) failed(); });
+      return () => { active = false; off?.(); };
+    },
+    async control(target, operation) {
+      return (await service).control(target, operation);
+    },
+  };
 }

@@ -36,6 +36,7 @@ export async function diagnostic(request: Diagnostic, signal: AbortSignal,
   if (config.diagnostic === "cancel" || config.diagnostic === "pending") return false;
   const session = previewSession(state);
   if (config.diagnostic !== "ended") session.diagnostics.set(crypto.randomUUID(), "unsandboxed");
+  changed();
   return true;
 }
 
@@ -64,6 +65,8 @@ export async function open(request: BrowserPageRequest, signal: AbortSignal, lif
   let width = 1;
   let height = 1;
   let address = new URL(request.address);
+  let historyIndex = 0;
+  const history = [address];
   let devTools = false;
   let attempts = 0;
   let source = 10;
@@ -138,7 +141,7 @@ export async function open(request: BrowserPageRequest, signal: AbortSignal, lif
     emit(2, 1, 0, 0, new TextEncoder().encode(address.origin));
     emit(6, flags, 1, ++documentId);
     emit(5);
-    emit(2, documentId > 1 ? 2 : 0, 0, 0, new TextEncoder().encode(address.origin));
+    emit(2, Number(historyIndex > 0) * 2 + Number(historyIndex + 1 < history.length) * 4, 0, 0, new TextEncoder().encode(address.origin));
     paint();
     media();
   }
@@ -217,8 +220,17 @@ export async function open(request: BrowserPageRequest, signal: AbortSignal, lif
           break;
         case "ack": painting = false; break;
         case "close": emit(3); break;
-        case "navigate": address = new URL(command.address); load(); break;
-        case "command": if (command.action === "reload") load(); break;
+        case "navigate":
+          address = new URL(command.address);
+          history.splice(++historyIndex, history.length, address);
+          load();
+          break;
+        case "command":
+          if (command.action === "back" && historyIndex > 0) address = history[--historyIndex];
+          else if (command.action === "forward" && historyIndex + 1 < history.length) address = history[++historyIndex];
+          else if (command.action !== "reload") break;
+          load();
+          break;
         case "pageTool":
         case "sourceControl": void tool(command); break;
         case "mediaDecision": decide(command); break;

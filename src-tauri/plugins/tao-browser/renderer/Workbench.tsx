@@ -151,7 +151,17 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     latest.current = { ...snapshot, tabs: next, selected: id };
     setTabs(next);
     select(id);
-    if (snapshot.active && snapshot.selected === target) input.current?.focus();
+    if (snapshot.active && snapshot.selected === target) {
+      if (!reader) input.current?.focus();
+      else requestAnimationFrame(() => {
+        const owner = pages.current.get(reader.parent);
+        if (!latest.current.active || latest.current.selected !== reader.parent || owner?.owner !== reader.owner) return;
+        const doc = root.current?.ownerDocument;
+        if (doc?.activeElement === doc?.body) {
+          root.current?.querySelector<HTMLTextAreaElement>('[data-testid="bv2-page-input"]')?.focus();
+        }
+      });
+    }
   }
   function target(tab: Tab): ToolDispatch {
     return (action, doc, hit) => {
@@ -185,7 +195,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       if (sourceReady(code)) setCopyRequest(source);
       return;
     }
-    const dark = document.documentElement.classList.contains("dark");
+    const dark = document.documentElement.dataset.appTheme === "dark";
     if (parent.port.source?.(action, source.document, dark) && action !== "selectAll") {
       setFinding(undefined);
       patch({ source: { ...source, snapshot: action === "snapshot" || (action !== "original" && source.snapshot),

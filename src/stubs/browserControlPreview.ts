@@ -31,6 +31,12 @@ function load(values: string[]) {
   state.policyRevision ??= 0;
   state.sandboxPreference ??= "always";
   state.routeRevisions ??= {};
+  const update = scenario()?.remotePrompt;
+  if (update && Number.isSafeInteger(update.revision) && update.revision > state.policyRevision &&
+      (update.value === "always" || update.value === "askEachLaunch")) {
+    state.policyRevision = update.revision;
+    state.sandboxPreference = update.value;
+  }
   return state;
 }
 

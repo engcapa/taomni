@@ -1,14 +1,14 @@
 id: TC-BV2-018
 title: Browser settings use the enabled module and keep unqualified pages offline
 description: >-
-  Exercise the packaged renderer source in the browser fixture. Check the absent,
-  enabled and disabled states, both settings anchors, identity selection, keyboard
-  navigation and isolated address drafts. This fixture cannot attest a native engine.
+  Exercise the packaged renderer source in the browser fixture. Check the absent, enabled and disabled
+  states, both settings anchors, identity selection, keyboard navigation and isolated address drafts.
+  This fixture cannot attest a native engine.
 modes: [browser]
 fixtures: [reset_db]
 covers: [F-BROWSER-1, F-Modules-1]
 tags: [p0, regression, modules, browser]
-ui_standard: [UI-INP-02, UI-TAB-02, UI-TAB-05, UI-FOC-02, UI-FBK-04, UI-PNL-04, UI-ICO-05, UI-MNU-02, UI-SRF-01]
+ui_standard: [UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FOC-02, UI-FRM-04, UI-ICO-05, UI-INP-02, UI-MNU-02, UI-PNL-04, UI-SEL-01, UI-SRF-01, UI-SRF-04, UI-TAB-02, UI-TAB-05]
 timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}
@@ -37,15 +37,23 @@ steps:
 - wait_for: '[data-testid="bv2-home"]'
 - assert_not_visible: '[data-testid="bv2-control"] [data-testid="bv2-browser-network"]'
 - assert_count: {selector: '[data-testid="bv2-navigation"] [data-testid="bv2-back"]:disabled', equal: 1}
+- click: '[data-testid="bv2-more"]'
+- assert_count: {selector: '[data-testid="bv2-devtools"]', equal: 0}
+- assert_count: {selector: '[data-testid="bv2-inspect-element"]', equal: 0}
+- assert_count: {selector: '[data-testid="bv2-view-source"]', equal: 0}
+- press: {selector: '[data-testid="bv2-open-settings"]', key: Escape}
+- press: {selector: '[data-testid="bv2-address"]', key: F12}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
 - screenshot: browser-new-tab.png
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://example.test/path'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://example.test'}
 - click: '[data-testid="bv2-star"]'
 - wait_for: '[data-testid="bv2-star"][aria-pressed=true]'
-- assert_text_equals: {selector: '[data-testid="bv2-home"] .tb-sites li bdi', equals: 'example.test'}
-- assert_text_equals: {selector: '[data-testid="bv2-home"] .tb-sites li span', equals: '/path'}
+- assert_text_equals: {selector: '[data-testid="bv2-home"] .tb-sites li bdi', equals: example.test}
+- assert_text_equals: {selector: '[data-testid="bv2-home"] .tb-sites li span', equals: /path}
 - click: '[data-testid="bv2-more"]'
+- assert_count: {selector: '[data-testid="bv2-devtools"], [data-testid="bv2-view-source"], [data-testid="bv2-source-tab"]', equal: 0}
 - click: '[data-testid="bv2-pin"]'
 - assert_count: {selector: '[data-testid="bv2-tab-strip"] [data-pinned=true] [role=tab][aria-selected=true]', equal: 1}
 - click: '[data-testid="bv2-private"]'
@@ -61,7 +69,7 @@ steps:
 - press: {selector: '[data-testid="bv2-identity"]', key: Enter}
 - assert_text: {selector: '[data-testid="bv2-identity"]', contains: Work}
 - assert_count: {selector: '[data-testid="bv2-home"] .tb-sites li', equal: 0}
-- fill: {selector: '[data-testid="bv2-address"]', value: 'pending.test'}
+- fill: {selector: '[data-testid="bv2-address"]', value: pending.test}
 - click: '[data-testid="bv2-more"]'
 - press: {selector: '[data-testid="bv2-open-settings"]', key: Escape}
 - assert_focus_on: '[data-testid="bv2-more"]'
@@ -69,7 +77,10 @@ steps:
 - click: '[data-testid="bv2-open-network"]'
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- click: '[data-testid="bv2-route-accept"]'
 - assert_attribute: {selector: '[data-testid="bv2-proxy-mode"]', name: data-value, equals: custom}
+- wait_for: '[data-testid="bv2-resolved-route"][data-route="blocked"]'
 - click: '[data-testid="bv2-browser-identities"]'
 - assert_attribute: {selector: '[data-testid="bv2-browser-identities"]', name: aria-selected, equals: 'true'}
 - click: '[data-testid="bv2-browser-search"]'
@@ -81,14 +92,31 @@ steps:
 - assert_attribute: {selector: '[data-testid="bv2-browser-downloads"]', name: aria-selected, equals: 'true'}
 - click: '[data-testid="bv2-browser-about"]'
 - assert_attribute: {selector: '[data-testid="bv2-browser-about"]', name: aria-selected, equals: 'true'}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- assert_text: {selector: '[data-testid="bv2-sandbox-scope"]', contains: all browser identities}
+- assert_text: {selector: '[data-testid="bv2-diagnostic-capability"]', contains: Unknown}
+- assert_text: {selector: '[data-testid="bv2-diagnostic-capability"]', contains: G-CEF-01}
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- wait_for: '[data-testid="bv2-sandbox-actual"][data-state="notRunning"]'
+- press: {selector: '[data-testid="bv2-identity"]', key: Home}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-identity"]', contains: Default}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- click: '[data-testid="bv2-browser-network"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
 - click: '[data-testid="bv2-pages"]'
-- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'pending.test'}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: pending.test}
 - click: '[data-testid="bv2-new-tab"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://next.test/'}
 - click: '[data-testid="bv2-resolve"]'
 - assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://next.test'}
 - press: {selector: '[data-testid="bv2-tab-strip"] [role=tab][aria-selected=true]', key: Home}
-- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'pending.test'}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: pending.test}
 - press: {selector: '[data-testid="bv2-tab-strip"] [role=tab][aria-selected=true]', key: End}
 - assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://next.test'}
 - seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"disabled","values":[]}'}
@@ -120,40 +148,70 @@ verification:
   - id: V-06-PREVIEW
     requirement: Explicit address preview and private drafts stay isolated and disabling removes the renderer.
     ui_standard: [UI-INP-02, UI-FOC-02, UI-PNL-04, UI-ICO-05, UI-MNU-02, UI-SRF-01]
-    actions: [22, 27, 28, 29, 31, 35, 36, 38, 43, 46, 47, 48, 51, 52, 53, 55, 56, 57, 58, 60, 62, 63, 65, 67, 69, 71, 73, 74, 75, 77, 79, 81, 82, 83, 84]
+    actions: [22, 34, 35, 36, 38, 42, 44, 46, 51, 54, 55, 56, 59, 60, 61, 63, 64, 65, 66, 71, 73, 74, 76, 78, 80, 99, 101, 102, 103, 105, 107, 109, 110, 111, 112]
     checkpoints:
     - {step: 23, expectation: The workbench mounts from Settings.}
     - {step: 24, expectation: The new tab opens in the workspace.}
     - {step: 25, expectation: Settings groups do not consume the browsing area.}
     - {step: 26, expectation: The navigation controls remain visible and unavailable without a loaded page.}
-    - {step: 30, expectation: Only the selected origin appears as a preview.}
-    - {step: 32, expectation: The current destination is bookmarked by this identity.}
-    - {step: 33, expectation: The bookmark displays the hostname only once.}
-    - {step: 34, expectation: The path remains visible separately from the site name.}
-    - {step: 37, expectation: Pinning preserves the current tab.}
-    - {step: 39, expectation: The new address input has focus.}
-    - {step: 40, expectation: The private draft is blank.}
-    - {step: 41, expectation: The previous destination is absent.}
-    - {step: 42, expectation: Private tabs show neither bookmark actions nor recent sites.}
-    - {step: 44, expectation: Closing the private tab restores the pinned address.}
-    - {step: 45, expectation: The saved bookmark still belongs to the original identity.}
-    - {step: 49, expectation: The Work identity created in Settings is available from the workbench.}
-    - {step: 50, expectation: The second identity does not inherit bookmarks.}
-    - {step: 54, expectation: Escape returns focus to the toolbar menu trigger.}
-    - {step: 59, expectation: The unconfigured custom selection persists without navigation.}
-    - {step: 61, expectation: Identity controls are active.}
-    - {step: 64, expectation: The search template editor retains its draft.}
-    - {step: 66, expectation: Privacy settings are active.}
-    - {step: 68, expectation: Download preferences are active.}
-    - {step: 70, expectation: About is active.}
-    - {step: 72, expectation: The identity retains its original draft after a settings round trip.}
-    - {step: 76, expectation: A second address can be previewed while browsing remains blocked.}
-    - {step: 78, expectation: Home restores the sibling draft without navigating.}
-    - {step: 80, expectation: End reselects the saved tab preview.}
-    - {step: 85, expectation: Disabled module shows the management notice.}
-    - {step: 86, expectation: No active renderer remains.}
-    - {step: 87, expectation: The shell has no runtime errors.}
-    results: [23, 24, 25, 26, 30, 32, 33, 34, 37, 39, 40, 41, 42, 44, 45, 49, 50, 54, 59, 61, 64, 66, 68, 70, 72, 76, 78, 80, 85, 86, 87]
+    - {step: 37, expectation: Only the selected origin appears as a preview.}
+    - {step: 39, expectation: The current destination is bookmarked by this identity.}
+    - {step: 40, expectation: The bookmark displays the hostname only once.}
+    - {step: 41, expectation: The path remains visible separately from the site name.}
+    - {step: 45, expectation: Pinning preserves the current tab.}
+    - {step: 47, expectation: The new address input has focus.}
+    - {step: 48, expectation: The private draft is blank.}
+    - {step: 49, expectation: The previous destination is absent.}
+    - {step: 50, expectation: Private tabs show neither bookmark actions nor recent sites.}
+    - {step: 52, expectation: Closing the private tab restores the pinned address.}
+    - {step: 53, expectation: The saved bookmark still belongs to the original identity.}
+    - {step: 57, expectation: The Work identity created in Settings is available from the workbench.}
+    - {step: 58, expectation: The second identity does not inherit bookmarks.}
+    - {step: 62, expectation: Escape returns focus to the toolbar menu trigger.}
+    - {step: 69, expectation: The unconfigured custom selection persists without navigation.}
+    - {step: 72, expectation: Identity controls are active.}
+    - {step: 75, expectation: The search template editor retains its draft.}
+    - {step: 77, expectation: Privacy settings are active.}
+    - {step: 79, expectation: Download preferences are active.}
+    - {step: 81, expectation: About is active.}
+    - {step: 100, expectation: The identity retains its original draft after a settings round trip.}
+    - {step: 104, expectation: A second address can be previewed while browsing remains blocked.}
+    - {step: 106, expectation: Home restores the sibling draft without navigating.}
+    - {step: 108, expectation: End reselects the saved tab preview.}
+    - {step: 113, expectation: Disabled module shows the management notice.}
+    - {step: 114, expectation: No active renderer remains.}
+    - {step: 115, expectation: The shell has no runtime errors.}
+    results: [23, 24, 25, 26, 37, 39, 40, 41, 45, 47, 48, 49, 50, 52, 53, 57, 58, 62, 69, 72, 75, 77, 79, 81, 100, 104, 106, 108, 113, 114, 115]
+  - id: V-C01-OFFLINE
+    requirement: Blank tabs and a destination-only preview cannot address DevTools or retain page source.
+    ui_standard: [UI-MNU-02, UI-SRF-04, UI-A11Y-01]
+    actions: [27, 31, 32]
+    checkpoints:
+    - {step: 28, expectation: The blank tab has no bv2-devtools action.}
+    - {step: 29, expectation: The blank tab has no bv2-inspect-element action.}
+    - {step: 30, expectation: The blank tab has no bv2-view-source action.}
+    - {step: 33, expectation: A function key on an address draft never creates a page.}
+    - {step: 43, expectation: A restricted preview has neither page tools nor a source reader.}
+    results: [28, 29, 30, 33, 43]
+  - id: V-C06-POLICY
+    requirement: The sandbox defaults to on for every identity while the offline engine stays unverified.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04]
+    actions: [68, 88, 89, 92, 94, 95, 97]
+    checkpoints:
+    - {step: 67, expectation: A proxy change has safe initial focus.}
+    - {step: 70, expectation: The unconfigured identity remains blocked.}
+    - {step: 82, expectation: The shared preference requires sandboxing.}
+    - {step: 83, expectation: The About page explains the scope.}
+    - {step: 84, expectation: A missing runtime is not classified as supported.}
+    - {step: 85, expectation: The missing qualification is named.}
+    - {step: 86, expectation: The offline module cannot request a real diagnostic.}
+    - {step: 87, expectation: No sandbox receipt is fabricated.}
+    - {step: 90, expectation: The original identity remains selectable.}
+    - {step: 91, expectation: The same sandbox preference applies to Default.}
+    - {step: 93, expectation: The Default identity still has its saved direct route.}
+    - {step: 96, expectation: Work retains its independent route.}
+    - {step: 98, expectation: Switching back cannot change the shared preference.}
+    results: [67, 70, 82, 83, 84, 85, 86, 87, 90, 91, 93, 96, 98]
   native:
   - {check: Signed browser settings and storage, method: external, reason: Real profile leases and package identity require an isolated native runner.}
   visual:

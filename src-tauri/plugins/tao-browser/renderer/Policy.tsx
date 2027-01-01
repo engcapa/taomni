@@ -67,6 +67,31 @@ export function RouteDialog({ review, name, t }: {
   </Modal>;
 }
 
+// A diagnostic page always belongs to a separate native window. Keep a
+// matching exit control in the ordinary workbench as its pages change.
+export function DiagnosticNotice({ state, busy, t, save, settings }: Panel & { settings: () => void }) {
+  const current = state.networkStatus?.diagnostics;
+  if (!current) return null;
+  const remaining = current.windows.filter((row) => row.status !== "failed");
+  if (!remaining.length && !current.pendingCleanup) return null;
+  return <div className="tb-notice tb-diagnostic" data-testid="bv2-diagnostic-warning" role="status">
+    {remaining.map((item, index) => <div key={item.id}>
+      <span>{index + 1} · {item.status === "unsandboxed" ?
+        t("Separate temporary window · Sandbox off", "独立临时窗口 · 沙箱已关闭") :
+        t("Verifying the diagnostic process…", "正在核实诊断进程…")}</span>
+      <Button data-testid="bv2-diagnostic-stop" disabled={busy} onClick={async (event) => {
+        const parent = event.currentTarget.closest<HTMLElement>(".tb-workspace");
+        if (await save({ action: "stopDiagnostic", id: item.id })) {
+          requestAnimationFrame(() => parent?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
+        }
+      }}>{t("End diagnostics", "结束诊断")}</Button>
+    </div>)}
+    {!!current.pendingCleanup && <Button data-testid="bv2-open-cleanup" onClick={settings} disabled={busy}>
+      {t("Review pending cleanup", "检查待清理资料")} · {current.pendingCleanup}
+    </Button>}
+  </div>;
+}
+
 export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, reload }: Panel) {
   const status = state.networkStatus;
   const engine = status?.identities[identity.id]?.actualSandbox ?? "unknown";
@@ -123,9 +148,9 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
         { value: "always", label: t("Always enable the sandbox", "始终启用沙箱") },
         { value: "askEachLaunch", label: t("Ask about unsandboxed diagnostics at each launch", "每次询问是否启动无沙箱诊断") },
       ]} />
-    <p>{t("Shared by all browser identities on this device. Applies at the next engine launch.",
+    <p data-testid="bv2-sandbox-scope">{t("Shared by all browser identities on this device. Applies at the next engine launch.",
       "本机所有浏览器身份共用，下次启动生效。")}</p>
-    <p role="status" data-testid="bv2-sandbox-actual">
+    <p role="status" data-testid="bv2-sandbox-actual" data-state={engine}>
       {t("Current sandbox", "实际沙箱")} · {engine === "notRunning" ? t("Not running", "未启动") :
         engine === "enabled" ? t("Verified on", "已核实启用") : t("Unknown", "未知")}
     </p>
@@ -168,15 +193,16 @@ export function RouteStatus(panel: Panel) {
   const policy = network?.transportPolicy;
   const actual = status?.effectiveRoute;
   return <>
-    {status?.resolvedRoute && <p data-testid="bv2-resolved-route">
+    {status?.resolvedRoute && <p data-testid="bv2-resolved-route" data-route={status.resolvedRoute}>
       {t("Route for the next connection", "下次连接出口")} · {routeName(status.resolvedRoute, t)}
     </p>}
-    <p role="status" data-testid="bv2-effective-route">
+    <p role="status" data-testid="bv2-effective-route" data-route={actual ?? "unknown"}
+      data-review-required={status?.reviewRequired}>
       {t("Effective route", "实际出口")} · {actual === "notRunning" ? t("Not running", "未启动")
         : actual === "unknown" || !actual ? t("Unknown", "未知") : routeName(actual, t)}
       {status?.reviewRequired && " · " + t("Review required", "待复核")}
     </p>
-    <p data-testid="bv2-transport-policy">
+    <p data-testid="bv2-transport-policy" data-policy={policy}>
       {t("Transport policy", "传输策略")} · {policy === "chromeDefault" ? t("Chrome defaults", "Chrome 默认") :
         policy === "restrictedFixture" ? t("Restricted test network", "受限测试网络") : t("Unverified", "未验证")}
     </p>

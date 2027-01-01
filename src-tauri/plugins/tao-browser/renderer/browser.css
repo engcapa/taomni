@@ -187,3 +187,17 @@
 }
 .tb-capabilities dt { flex: 1 1 12em; font-weight: 500; }
 .tb-capabilities dd { flex: 2 1 16em; margin: 0; }
+
+.tb-diagnostic {
+  background: var(--taomni-danger-bg);
+  color: var(--taomni-danger-text);
+  flex: none;
+  max-block-size: 35%;
+  overflow: auto;
+}
+.tb-diagnostic, .tb-diagnostic > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

@@ -1,0 +1,326 @@
+id: TC-BV2-COMPAT-UI-005
+title: Route menu, pointer and keyboard tools to the active document
+description: >-
+  Simulate tool creation delay, failure and out-of-order focus changes. Exercise real menus, keyboard
+  composition and page coordinates.
+modes: [browser]
+fixtures: [reset_db]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat]
+timeout_sec: 270
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FND-04, UI-FND-13, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-compat-5
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"toolMs":1200}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- press: {selector: '[data-testid="bv2-address"]', key: F12}
+- click: '[data-testid="bv2-more"]'
+- assert_count: {selector: '[data-testid="bv2-devtools"]', equal: 0}
+- press: Escape
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/fail-tools'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-find"]'
+- assert_focus_on: '[data-testid="bv2-find-query"]'
+- press: {selector: '[data-testid="bv2-find-query"]', key: F12}
+- press: {selector: '[data-testid="bv2-find-query"]', key: Escape}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- press: {selector: '[data-testid="bv2-address"]', key: F12}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-page-input"]'
+- compose_text: {selector: '[data-testid="bv2-page-input"]', text: 你好, during_key: F12}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-bookmarks"]'
+- press: {selector: '[data-testid="bv2-bookmark-close"]', key: F12}
+- assert_visible: '[data-testid="bv2-bookmark-dialog"]'
+- press: {selector: '[data-testid="bv2-bookmark-close"]', key: Escape}
+- assert_focus_on: '[data-testid="bv2-bookmarks"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- press: {selector: '[data-testid="bv2-pages"]', key: F12}
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- click: '[data-testid="bv2-pages"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- assert_text: {selector: '[data-testid="bv2-devtools"]', contains: F12}
+- assert_pattern: {selector: '[data-testid="bv2-devtools"]', regex: (Ctrl|Control|⌘).*I}
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="pending"]'
+- press: {selector: '[data-testid="bv2-page-input"]', key: F12}
+- click: '[data-testid="bv2-more"]'
+- assert_disabled: '[data-testid="bv2-devtools"]'
+- assert_disabled: '[data-testid="bv2-view-source"]'
+- press: Escape
+- assert_text: {selector: '[data-testid="bv2-tool-error"]', contains: Unable to open developer tools}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- press: {selector: '[data-testid="bv2-page-input"]', key: Control+Shift+i, macos_key: Meta+Alt+i}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="pending"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_not_visible: '[data-testid="bv2-tool-error"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-close-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- assert_focus_on: '[data-testid="bv2-page-input"]'
+- press: {selector: '[data-testid="bv2-page-input"]', key: Shift+F10}
+- assert_visible: '[data-testid="bv2-context"]'
+- assert_visible: '[data-testid="bv2-devtools"]'
+- assert_count: {selector: '[data-testid="bv2-inspect-element"]', equal: 0}
+- press: Escape
+- assert_not_visible: '[data-testid="bv2-context"]'
+- right_click: '[data-testid="bv2-page-input"]'
+- assert_visible: '[data-testid="bv2-inspect-element"]'
+- set_viewport: {width: 1002, height: 749}
+- assert_not_visible: '[data-testid="bv2-context"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- wait_for: '[data-testid="bv2-surface"] canvas[data-frame]'
+- right_click: '[data-testid="bv2-page-input"]'
+- click: '[data-testid="bv2-inspect-element"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- press: {selector: '[data-testid="bv2-page-input"]', key: F12}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"toolMs":2000}'}
+- press: {selector: '[data-testid="bv2-page-input"]', key: F12}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="pending"]'
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://second.test/b'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://second.test"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-tab-strip"] .tb-tab:first-child [role="tab"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- click: '[data-testid="bv2-all-tabs"]'
+- click: '[data-testid^="bv2-select-tab-"][role="menuitemradio"][aria-checked="false"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- press: {selector: '[data-testid="bv2-page-input"]', key: F12}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- click: '[data-testid="bv2-tab-strip"] .tb-tab:first-child [role="tab"]'
+- press: {selector: '[data-testid="bv2-page-input"]', key: F12}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-tab-strip"] .tb-tab:last-child [role="tab"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- press: {selector: '[data-testid="bv2-page-input"]', key: F12}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- assert_no_runtime_errors: null
+- set_viewport: {width: 966, height: 825}
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: Home}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 10px}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- wait_for: '[data-testid="bv2-devtools"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-devtools"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-5-light-10.png
+- press: {selector: '[data-testid="bv2-devtools"]', key: Escape}
+- assert_focus_on: '[data-testid="bv2-more"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: End}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 18px}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- wait_for: '[data-testid="bv2-devtools"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-devtools"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-5-light-18.png
+- press: {selector: '[data-testid="bv2-devtools"]', key: Escape}
+- assert_focus_on: '[data-testid="bv2-more"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: Home}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 10px}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- wait_for: '[data-testid="bv2-devtools"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-devtools"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-5-dark-10.png
+- press: {selector: '[data-testid="bv2-devtools"]', key: Escape}
+- assert_focus_on: '[data-testid="bv2-more"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: End}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 18px}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- wait_for: '[data-testid="bv2-devtools"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-devtools"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-5-dark-18.png
+- press: {selector: '[data-testid="bv2-devtools"]', key: Escape}
+- assert_focus_on: '[data-testid="bv2-more"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C12-FOCUS
+    requirement: Only the active web page handles tool shortcuts outside editors, composition and modal surfaces.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
+    actions: [1, 2, 3, 4, 5, 6, 7, 9, 11, 12, 14, 15, 16, 17, 19, 20, 22, 23, 25, 27, 28, 30, 31, 33, 36, 37, 38, 40]
+    checkpoints:
+    - {step: 13, expectation: A blank tab offers no tool commands.}
+    - {step: 18, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 21, expectation: The menu routes Find to this page.}
+    - {step: 24, expectation: Find input retains editing ownership of keyboard events.}
+    - {step: 26, expectation: Address input does not dispatch a tool command.}
+    - {step: 29, expectation: Composition cannot toggle the inspector.}
+    - {step: 32, expectation: The dialog remains in its original window.}
+    - {step: 34, expectation: Closing the modal returns focus to its trigger.}
+    - {step: 35, expectation: No modal key reached the page.}
+    - {step: 39, expectation: The settings pane is not a web page.}
+    - {step: 41, expectation: No hidden page handled F12.}
+    results: [13, 18, 21, 24, 26, 29, 32, 34, 35, 39, 41]
+  - id: V-C10-RETRY
+    requirement: Advertise keyboard equivalents, serialize startup and recover explicitly from a failed creation.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [42, 45, 47, 48, 51, 54, 58, 59, 61, 62]
+    checkpoints:
+    - {step: 43, expectation: The menu displays the toggle shortcut.}
+    - {step: 44, expectation: The platform open chord is visible.}
+    - {step: 46, expectation: Creation is in progress on the original document.}
+    - {step: 49, expectation: Another open cannot overtake the first command.}
+    - {step: 50, expectation: The page serializes tool commands.}
+    - {step: 52, expectation: Creation failure is visible on its owner.}
+    - {step: 53, expectation: Failure never claims an open window.}
+    - {step: 55, expectation: The platform open chord retries the action.}
+    - {step: 56, expectation: A successful receipt opens the tools.}
+    - {step: 57, expectation: Recovery clears the previous error.}
+    - {step: 60, expectation: A repeated menu open focuses the existing tool.}
+    - {step: 63, expectation: The close command targets this page.}
+    - {step: 64, expectation: Closing from More returns keyboard input to the page.}
+    results: [43, 44, 46, 49, 50, 52, 53, 55, 56, 57, 60, 63, 64]
+  - id: V-C10-POINT
+    requirement: The keyboard menu avoids invented coordinates. A pointer hit belongs to the current frame and is discarded on resize.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [65, 69, 71, 73, 77, 78, 80]
+    checkpoints:
+    - {step: 66, expectation: The keyboard opens the page menu.}
+    - {step: 67, expectation: A keyboard invocation offers the general inspector.}
+    - {step: 68, expectation: No element is inferred from the keyboard invocation.}
+    - {step: 70, expectation: Escape dismisses the keyboard menu.}
+    - {step: 72, expectation: A valid painted hit enables inspection.}
+    - {step: 74, expectation: Resize invalidates the old coordinates.}
+    - {step: 75, expectation: Discarding a hit does not open a tool.}
+    - {step: 79, expectation: The current page receives the new hit.}
+    - {step: 81, expectation: F12 toggles the current tool closed.}
+    results: [66, 67, 68, 70, 72, 74, 75, 79, 81]
+  - id: V-C12-TABS
+    requirement: Receipts belong to the original surface even after a different tab becomes active.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [82, 83, 85, 86, 87, 90, 92, 93, 95, 96, 98, 99, 101, 103]
+    checkpoints:
+    - {step: 84, expectation: The first page is waiting for its own receipt.}
+    - {step: 88, expectation: The second page is active.}
+    - {step: 89, expectation: New pages start with their own closed state.}
+    - {step: 91, expectation: The delayed result belongs only to the first page.}
+    - {step: 94, expectation: The later tab did not consume a stale opening.}
+    - {step: 97, expectation: The second page can independently start its tool.}
+    - {step: 100, expectation: F12 closes only the first tool.}
+    - {step: 102, expectation: The second tool is unaffected.}
+    - {step: 104, expectation: The remaining tool can be closed.}
+    results: [84, 88, 89, 91, 94, 97, 100, 102, 104]
+  - id: V-C-APPEARANCE
+    requirement: The primary decision or tool stays reachable in light and dark at 10 px and 18 px.
+    ui_standard: [UI-FND-04, UI-FND-13, UI-A11Y-01]
+    actions: [106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 120, 122, 123, 124, 126, 130, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 146, 148, 149, 150, 152, 156, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 172, 174, 175, 176, 178, 182, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 198, 200, 201, 202, 204, 208]
+    checkpoints:
+    - {step: 105, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 118, expectation: The requested light theme is active.}
+    - {step: 119, expectation: The browser panel uses the 10 px UI preference.}
+    - {step: 125, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 128, expectation: The target fits the viewport in light at 10 px.}
+    - {step: 131, expectation: Escape returns to the menu trigger.}
+    - {step: 132, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 144, expectation: The requested light theme is active.}
+    - {step: 145, expectation: The browser panel uses the 18 px UI preference.}
+    - {step: 151, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 154, expectation: The target fits the viewport in light at 18 px.}
+    - {step: 157, expectation: Escape returns to the menu trigger.}
+    - {step: 158, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 170, expectation: The requested dark theme is active.}
+    - {step: 171, expectation: The browser panel uses the 10 px UI preference.}
+    - {step: 177, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 180, expectation: The target fits the viewport in dark at 10 px.}
+    - {step: 183, expectation: Escape returns to the menu trigger.}
+    - {step: 184, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 196, expectation: The requested dark theme is active.}
+    - {step: 197, expectation: The browser panel uses the 18 px UI preference.}
+    - {step: 203, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 206, expectation: The target fits the viewport in dark at 18 px.}
+    - {step: 209, expectation: Escape returns to the menu trigger.}
+    - {step: 210, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [105, 118, 119, 125, 128, 131, 132, 144, 145, 151, 154, 157, 158, 170, 171, 177, 180, 183, 184, 196, 197, 203, 206, 209, 210]
+  native:
+  - {check: Actual desktop and OS behavior, method: external, reason: The browser fixture runs the renderer with simulated receipts. It cannot create an OS permission or a CEF process.}
+  visual:
+  - {check: 'Clipping, focus rings and foreground contrast', method: manual, reason: Geometry and actions check reachability. Inspect the rendered controls in light and dark at both font endpoints.}

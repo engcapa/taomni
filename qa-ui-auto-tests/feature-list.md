@@ -22131,6 +22131,17 @@ files:
   - src-tauri/plugins/tao-browser/**
   - src/components/settings/BrowserModuleNotice.tsx
   - src/stubs/browserControlPreview.ts
+  - src/stubs/browserCompatPreview.ts
+  - src/stubs/browserPagePreview.ts
+  - src/stubs/browserDownloadPreview.ts
+  - src/lib/browserPage.ts
+  - src/lib/browserDownloads.ts
+  - src-tauri/src/links/page.rs
+  - src-tauri/src/links/page/**
+  - src-tauri/crates/taomni-browser-routing/**
+  - src-tauri/src/plugin/verify/compat.rs
+  - src-tauri/src/plugin/verify/compat/**
+  - qa-ui-auto-tests/native/browser-v2/compat/**
   - src/lib/webLinks/browserHandoff.ts
   - src-tauri/src/links/browser.rs
   - src/components/browser/local/**
@@ -22152,6 +22163,204 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: bv2-capability-camera
+    selector: '[data-testid="bv2-capability-camera"]'
+    kind: display
+  - id: bv2-capability-h3
+    selector: '[data-testid="bv2-capability-h3"]'
+    kind: display
+  - id: bv2-capability-microphone
+    selector: '[data-testid="bv2-capability-microphone"]'
+    kind: display
+  - id: bv2-capability-rtc
+    selector: '[data-testid="bv2-capability-rtc"]'
+    kind: display
+  - id: bv2-capability-screen
+    selector: '[data-testid="bv2-capability-screen"]'
+    kind: display
+  - id: bv2-capability-transport
+    selector: '[data-testid="bv2-capability-transport"]'
+    kind: display
+  - id: bv2-cleanup-retry
+    selector: '[data-testid="bv2-cleanup-retry"]'
+    kind: interactive
+  - id: bv2-close-devtools
+    selector: '[data-testid="bv2-close-devtools"]'
+    kind: interactive
+  - id: bv2-context
+    selector: '[data-testid="bv2-context"]'
+    kind: display
+  - id: bv2-devtools
+    selector: '[data-testid="bv2-devtools"]'
+    kind: interactive
+  - id: bv2-diagnostic-capability
+    selector: '[data-testid="bv2-diagnostic-capability"]'
+    kind: display
+  - id: bv2-diagnostic-pending
+    selector: '[data-testid="bv2-diagnostic-pending"]'
+    kind: display
+  - id: bv2-diagnostic-start
+    selector: '[data-testid="bv2-diagnostic-start"]'
+    kind: interactive
+  - id: bv2-diagnostic-stop
+    selector: '[data-testid="bv2-diagnostic-stop"]'
+    kind: interactive
+  - id: bv2-diagnostic-warning
+    selector: '[data-testid="bv2-diagnostic-warning"]'
+    kind: display
+  - id: bv2-diagnostic-window
+    selector: '[data-testid="bv2-diagnostic-window"]'
+    kind: display
+  - id: bv2-effective-route
+    selector: '[data-testid="bv2-effective-route"]'
+    kind: display
+  - id: bv2-find-query
+    selector: '[data-testid="bv2-find-query"]'
+    kind: interactive
+  - id: bv2-inspect-element
+    selector: '[data-testid="bv2-inspect-element"]'
+    kind: interactive
+  - id: bv2-media-block
+    selector: '[data-testid="bv2-media-block"]'
+    kind: interactive
+  - id: bv2-media-deny
+    selector: '[data-testid="bv2-media-deny"]'
+    kind: interactive
+  - id: bv2-media-indicator
+    selector: '[data-testid="bv2-media-indicator"]'
+    kind: display
+  - id: bv2-media-once
+    selector: '[data-testid="bv2-media-once"]'
+    kind: interactive
+  - id: bv2-media-prompt
+    selector: '[data-testid="bv2-media-prompt"]'
+    kind: display
+  - id: bv2-media-result
+    selector: '[data-testid="bv2-media-result"]'
+    kind: display
+  - id: bv2-media-session
+    selector: '[data-testid="bv2-media-session"]'
+    kind: interactive
+  - id: bv2-media-share
+    selector: '[data-testid="bv2-media-share"]'
+    kind: interactive
+  - id: bv2-open-cleanup
+    selector: '[data-testid="bv2-open-cleanup"]'
+    kind: interactive
+  - id: bv2-original
+    selector: '[data-testid="bv2-original"]'
+    kind: interactive
+  - id: bv2-page-input
+    selector: '[data-testid="bv2-page-input"]'
+    kind: interactive
+  - id: bv2-policy-repair
+    selector: '[data-testid="bv2-policy-repair"]'
+    kind: interactive
+  - id: bv2-proxy-error
+    selector: '[data-testid="bv2-proxy-error"]'
+    kind: display
+  - id: bv2-proxy-kind
+    selector: '[data-testid="bv2-proxy-kind"]'
+    kind: interactive
+  - id: bv2-resolved-route
+    selector: '[data-testid="bv2-resolved-route"]'
+    kind: display
+  - id: bv2-route-accept
+    selector: '[data-testid="bv2-route-accept"]'
+    kind: interactive
+  - id: bv2-route-cancel
+    selector: '[data-testid="bv2-route-cancel"]'
+    kind: interactive
+  - id: bv2-route-retry
+    selector: '[data-testid="bv2-route-retry"]'
+    kind: interactive
+  - id: bv2-route-review
+    selector: '[data-testid="bv2-route-review"]'
+    kind: display
+  - id: bv2-sandbox-actual
+    selector: '[data-testid="bv2-sandbox-actual"]'
+    kind: display
+  - id: bv2-sandbox-prompt
+    selector: '[data-testid="bv2-sandbox-prompt"]'
+    kind: interactive
+  - id: bv2-sandbox-scope
+    selector: '[data-testid="bv2-sandbox-scope"]'
+    kind: display
+  - id: bv2-settings-error
+    selector: '[data-testid="bv2-settings-error"]'
+    kind: display
+  - id: bv2-settings-reload
+    selector: '[data-testid="bv2-settings-reload"]'
+    kind: interactive
+  - id: bv2-site-clear
+    selector: '[data-testid="bv2-site-clear"]'
+    kind: interactive
+  - id: bv2-site-rule
+    selector: '[data-testid="bv2-site-rule"]'
+    kind: display
+  - id: bv2-snapshot
+    selector: '[data-testid="bv2-snapshot"]'
+    kind: interactive
+  - id: bv2-source-close
+    selector: '[data-testid="bv2-source-close"]'
+    kind: interactive
+  - id: bv2-source-copy
+    selector: '[data-testid="bv2-source-copy"]'
+    kind: interactive
+  - id: bv2-source-find
+    selector: '[data-testid="bv2-source-find"]'
+    kind: interactive
+  - id: bv2-source-retry
+    selector: '[data-testid="bv2-source-retry"]'
+    kind: interactive
+  - id: bv2-source-tab
+    selector: '[data-testid="bv2-source-tab"]'
+    kind: display
+  - id: bv2-source-wrap
+    selector: '[data-testid="bv2-source-wrap"]'
+    kind: interactive
+  - id: bv2-stop-camera
+    selector: '[data-testid="bv2-stop-camera"]'
+    kind: interactive
+  - id: bv2-stop-microphone
+    selector: '[data-testid="bv2-stop-microphone"]'
+    kind: interactive
+  - id: bv2-stop-screen
+    selector: '[data-testid="bv2-stop-screen"]'
+    kind: interactive
+  - id: bv2-surface
+    selector: '[data-testid="bv2-surface"]'
+    kind: display
+  - id: bv2-tool-error
+    selector: '[data-testid="bv2-tool-error"]'
+    kind: display
+  - id: bv2-transfer
+    selector: '[data-testid="bv2-transfer"]'
+    kind: display
+  - id: bv2-transfer-cancel
+    selector: '[data-testid="bv2-transfer-cancel"]'
+    kind: interactive
+  - id: bv2-transfer-pause
+    selector: '[data-testid="bv2-transfer-pause"]'
+    kind: interactive
+  - id: bv2-transfer-restart
+    selector: '[data-testid="bv2-transfer-restart"]'
+    kind: interactive
+  - id: bv2-transfer-resume
+    selector: '[data-testid="bv2-transfer-resume"]'
+    kind: interactive
+  - id: bv2-transfer-save
+    selector: '[data-testid="bv2-transfer-save"]'
+    kind: interactive
+  - id: bv2-transfers
+    selector: '[data-testid="bv2-transfers"]'
+    kind: display
+  - id: bv2-transport-policy
+    selector: '[data-testid="bv2-transport-policy"]'
+    kind: display
+  - id: bv2-view-source
+    selector: '[data-testid="bv2-view-source"]'
+    kind: interactive
   - id: bv2-address
     selector: '[data-testid="bv2-address"]'
     kind: interactive
@@ -22232,6 +22441,9 @@ controls:
     kind: interactive
   - id: bv2-all-tabs
     selector: '[data-testid="bv2-all-tabs"]'
+    kind: interactive
+  - id: bv2-other-tab
+    selector: '[data-testid^="bv2-select-tab-"][role="menuitemradio"][aria-checked="false"]'
     kind: interactive
   - id: bv2-more
     selector: '[data-testid="bv2-more"]'
@@ -24153,6 +24365,9 @@ The separately authorized Windows run sets `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1` to
 TC-BV2-018 (F-BROWSER-1, F-Modules-1) opens the module from Settings and checks the compact tab strip, persistent navigation, keyboard selection, pinning, bookmark and private isolation, menu focus, identity-owned drafts, settings return and disable recovery. The preview never launches CEF. TC-BV2-WIN-005 checks the installed workspace, real page, tab lifecycle and exact input. TC-BV2-WIN-006/007 and TC-BV2-PUBLIC-001/002/003 close the selected tab using its own control.
 TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
 
+TC-BV2-COMPAT-UI-001 and TC-BV2-COMPAT-UI-002 (F-BROWSER-1, F-Modules-1) exercise the route review, stale identity and application revisions, device-wide sandbox preference, pending desktop decisions and recovery from conflicting writes.
+TC-BV2-COMPAT-UI-003 and TC-BV2-COMPAT-UI-004 (F-BROWSER-1, F-Modules-1) separate device permissions from transport capabilities and check the isolated diagnostic warning, termination and cleanup retry.
+TC-BV2-COMPAT-UI-005 and TC-BV2-COMPAT-UI-006 (F-BROWSER-1, F-Modules-1) bind tools and source readers to the selected simulated document. Check keyboard focus, context coordinates, errors, duplicate requests, cancellation, document replacement and both source views. These six Browser cases use simulated host responses and check geometry in both themes at both font endpoints.
 TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. SDK-only resolver checks and standard AppContainer tokens cannot qualify. OS input and workbench embedding remain separate checks.
 
 TC-BV2-WIN-002 (F-BROWSER-1, F-Modules-1) separately checks signed CEF 158 OSR in a standard Windows AppContainer after a Core restart. Require matching group access, the installation capability, a unique service SID and clean D3D11, offline frame and input receipts. This comparison cannot satisfy TC-BV2-WIN-001.

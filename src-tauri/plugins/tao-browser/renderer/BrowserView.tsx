@@ -6,6 +6,7 @@ import { IdentityPicker } from "./NavigationBar";
 import selectStyles from "../../../crates/taomni-plugin-api/frontend/ui/themedSelect.css?inline";
 import { useControl, useTranslator, type Api, type Destination } from "./control";
 import { Settings, groups } from "./Settings";
+import { DiagnosticNotice } from "./Policy";
 import { Workbench } from "./Workbench";
 import styles from "./browser.css?inline";
 import chrome from "./chrome.css?inline";
@@ -31,12 +32,13 @@ export default function BrowserView({ api, active, settingsSection }: {
       enteringSettings.current = false;
     }
   }, [active, pages]);
+  const watchingDiagnostics = !!state?.networkStatus?.diagnostics?.windows.length;
   useEffect(() => {
-    if (!active || pages || !state?.networkStatus || state.engine !== "ready") return;
-    if (enteringSettings.current || !settingsSection) refresh();
+    if (!active || (pages && !watchingDiagnostics) || !state?.networkStatus || state.engine !== "ready") return;
+    if (!pages && (enteringSettings.current || !settingsSection)) refresh();
     const interval = window.setInterval(refresh, 2500);
     return () => window.clearInterval(interval);
-  }, [active, pages, group, state?.hostInstance, state?.engine]);
+  }, [active, pages, group, state?.hostInstance, state?.engine, watchingDiagnostics]);
   const [inbox, setInbox] = useState<Destination[]>([]);
   const [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -93,7 +95,9 @@ export default function BrowserView({ api, active, settingsSection }: {
         action: "setSandboxPrompt", value: "always", policyRevision: panel.state.networkStatus!.policyRevision,
       })}>{t("Repair local policy", "修复本机策略")}</Button>
     </div>}
-    {error && <div className="tb-notice" role="alert">{message}
+    {pages && panel && active &&
+      <DiagnosticNotice {...panel} settings={() => openSettings("browser-about")} />}
+    {error && <div className="tb-notice" role="alert" data-testid="bv2-settings-error">{message}
       {pages && panel && <Button onClick={reload} busy={busy}>{t("Reload settings", "重新读取设置")}</Button>}
     </div>}
     {expired && <div className="tb-notice" role="alert">

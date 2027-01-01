@@ -43,11 +43,11 @@ function ProxyEditor({ identity, state, change, t, busy, close }: Panel & { clos
           autoComplete="off" maxLength={255} onChange={(e) => setHost(e.target.value)} /></label>
         <label>{t("Port", "端口")}<input data-testid="bv2-proxy-port" disabled={busy} value={port}
           inputMode="numeric" maxLength={5} onChange={(e) => setPort(e.target.value)} /></label>
-        <ThemedSelect label={t("Protocol", "类型")} value={kind} onChange={setKind} disabled={busy}
+        <ThemedSelect testId="bv2-proxy-kind" label={t("Protocol", "类型")} value={kind} onChange={setKind} disabled={busy}
           options={[{ value: "http", label: "HTTP CONNECT" }, { value: "socks5", label: "SOCKS5" }]} />
         <p>{t("Enter a host without credentials and a port from 1 to 65535.",
           "仅填写不含凭据的主机及 1 至 65535 之间的端口。")}</p>
-        {failed && <p role="alert">{t("Could not save. Review the draft or reload settings.",
+        {failed && <p role="alert" data-testid="bv2-proxy-error">{t("Could not save. Review the draft or reload settings.",
           "保存失败，请检查草稿或重新读取设置。")}</p>}
       </div>
     </Modal>

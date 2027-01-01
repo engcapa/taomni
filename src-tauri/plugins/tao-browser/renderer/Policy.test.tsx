@@ -165,3 +165,21 @@ it("closes an outstanding review if the application or active download count cha
   }
   expect(invoke.mock.calls.every(([method]) => method === "browser/state")).toBe(true);
 });
+
+it("retains an independently closed diagnostic warning across ordinary tab changes", async () => {
+  const state = initial();
+  state.networkStatus!.diagnostics = { windows: [{ id: "native-window", status: "unsandboxed" }], pendingCleanup: 0 };
+  const next = initial();
+  next.networkStatus!.diagnostics = { windows: [], pendingCleanup: 1 };
+  const invoke = vi.fn().mockResolvedValueOnce(state).mockResolvedValue(next);
+  render(<BrowserView active api={{ invoke, openPage: vi.fn() }} />);
+  expect((await screen.findByTestId("bv2-diagnostic-warning")).textContent).toContain("Separate temporary");
+  fireEvent.change(screen.getByTestId("bv2-address"), { target: { value: "original draft" } });
+  fireEvent.click(screen.getByTestId("bv2-new-tab"));
+  fireEvent.click(screen.getByTestId("bv2-diagnostic-stop"));
+  await screen.findByTestId("bv2-open-cleanup");
+  expect(invoke.mock.calls[1][1].edit).toEqual({ action: "stopDiagnostic", id: "native-window" });
+  expect(screen.queryByTestId("bv2-diagnostic-stop")).toBeNull();
+  fireEvent.click(screen.getByTestId("bv2-close-tab"));
+  expect((screen.getByTestId("bv2-address") as HTMLInputElement).value).toBe("original draft");
+});

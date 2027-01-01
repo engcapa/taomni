@@ -87,6 +87,17 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     setContext(undefined);
     secondary.current = null;
   }, [port, active, tools?.document, failed, source]);
+  const composing = useRef(false);
+  const toolsOpen = useRef(false);
+  useLayoutEffect(() => {
+    const wasOpen = toolsOpen.current;
+    if (tools) toolsOpen.current = tools.open;
+    if (!active || !tools || !wasOpen || tools.open || source || failed || composing.current) return;
+    const doc = field.current?.ownerDocument;
+    const focus = doc?.activeElement;
+    if (doc && (focus === doc.body || focus === field.current ||
+        focus?.closest('[data-testid="bv2-more"]'))) field.current?.focus();
+  }, [active, tools, source, failed]);
   const [status, setStatus] = useState<Status>();
   const [documentSequence, setDocumentSequence] = useState(0);
   const [loadError, setLoadError] = useState<"certificate" | "proxy" | "network" | null>(null);
@@ -103,7 +114,6 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     endFind?.();
     field.current?.focus();
   }
-  const composing = useRef(false);
   const visible = useRef(false);
   const lastComposition = useRef<string | null>(null);
   useEffect(() => {
@@ -282,6 +292,8 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   }
   if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
   return <section hidden={!active} className="tb-surface" aria-busy={status?.loading}
+    data-testid={active ? "bv2-surface" : undefined}
+    data-devtools={tools?.devTools ? (tools.pending ? "pending" : tools.open ? "open" : "closed") : undefined}
     data-document-sequence={documentSequence} data-page-origin={status?.origin}>
     {!source && loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
       {loadError === "certificate"
@@ -292,7 +304,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     </p>}
     {active && finding && <div className="tb-find">
       <Search size={14} aria-hidden="true" />
-      <input ref={search} type="search" aria-label={t("Find in page", "页内查找")} maxLength={1024} value={query}
+      <input ref={search} data-testid="bv2-find-query" type="search" aria-label={t("Find in page", "页内查找")} maxLength={1024} value={query}
         autoComplete="off" spellCheck={false} onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -308,7 +320,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     </div>}
     <div className="tb-frame" data-source-hidden={!!source && !sourceReady}>
       <canvas ref={canvas} aria-hidden="true" />
-      <textarea ref={field} readOnly={!!source}
+      <textarea ref={field} readOnly={!!source} data-testid={active ? "bv2-page-input" : undefined}
         aria-label={source ? t("Read-only page source", "只读网页源代码") : t("Page input", "网页输入")} spellCheck={false} autoComplete="off"
         onDrop={(e) => e.preventDefault()} onPaste={(e) => e.preventDefault()} onContextMenu={(e) => {
           e.preventDefault();

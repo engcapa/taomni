@@ -13,6 +13,7 @@ type Scenario = {
   toolMs?: number;
   failWrite?: boolean;
   applicationRevision?: string;
+  remotePrompt?: { revision: number; value: "always" | "askEachLaunch" };
   appProxy?: "direct" | "proxy" | "blocked";
   camera?: "denied" | "unsupported";
   microphone?: "denied" | "unsupported";
@@ -21,6 +22,8 @@ type Scenario = {
   cleanupLocked?: boolean;
   tabs?: number;
   downloads?: number;
+  transfers?: boolean;
+  invalidPolicy?: boolean;
 };
 type Model = {
   hostInstance: string;
@@ -112,7 +115,7 @@ export function projected(state: Model, identities: Identity[], config: Scenario
   const caps = ["nativeDirect", "proxy", "webRtc", "webTransport", "devices", "display", "observation"];
   const available = { state: "available" };
   return {
-    policyRevision: state.policyRevision, sandboxPreference: state.sandboxPreference, repairRequired: false,
+    policyRevision: state.policyRevision, sandboxPreference: state.sandboxPreference, repairRequired: !!config.invalidPolicy && state.policyRevision === 0,
     diagnosticAvailable: allowed, applicationRevision: config.applicationRevision ?? "0",
     applicationRoute: config.appProxy ?? "direct", transportPolicy: "chromeDefault",
     diagnostics: {
