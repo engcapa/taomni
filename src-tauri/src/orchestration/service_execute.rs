@@ -12,6 +12,9 @@ use orch::dispatch_cmd::{dispatch_command, req_str};
 use orch::store::{OrchestrationStore, now_ms};
 use serde_json::json;
 
+#[path = "task_reference_copy.rs"]
+mod task_reference_copy;
+
 impl OrchestrationService {
     pub fn execute(
         &self,
@@ -375,10 +378,46 @@ impl OrchestrationService {
                     request_epoch,
                 )?;
             }
-            let outcome = store.live_authorization(|store| {
-                dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)
-            })?;
-            Ok(outcome)
+            let dispatch = |store: &mut OrchestrationStore| {
+                store.live_authorization(|store| {
+                    dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)
+                })
+            };
+            if request.command == "domain.execute" && request.params.get("taskReference").is_some()
+            {
+                let deny = || {
+                    OrchestrationError::new(
+                        ErrorCode::ScopeDenied,
+                        false,
+                        "orch.error.taskCopyUnavailable",
+                    )
+                };
+                if !self.is_primary_writer()
+                    || principal.channel != "desktop:main"
+                    || !orch::domain_auth::is_desktop_human(principal)
+                {
+                    return Err(deny());
+                }
+                let sub = request.params["taskReference"]["subscriptionId"]
+                    .as_str()
+                    .ok_or_else(deny)?;
+                return self.with_owner_subscription(sub, || {
+                    if task_reference_copy::subscription(
+                        &store.conn,
+                        store.generation(),
+                        &request.params,
+                        now_ms(),
+                    )
+                    .as_deref()
+                        != Some(sub)
+                    {
+                        return Err(deny());
+                    }
+                    verify_live_mutation(self, authority, request_epoch)?;
+                    dispatch(store)
+                });
+            }
+            dispatch(store)
         });
         match result {
             Ok((seq, result, next)) => {

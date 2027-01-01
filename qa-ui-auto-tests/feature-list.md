@@ -19601,6 +19601,26 @@ controls:
   selector: '[data-testid="fleet-notice"]'
   kind: display
   optional: true
+- id: fleet-task-copy-open
+  selector: '[data-testid="fleet-task-copy-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-task-copy-confirm
+  selector: '[data-testid="fleet-task-copy-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-task-copy-cancel
+  selector: '[data-testid="fleet-task-copy-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-task-copy-review
+  selector: '[data-testid="fleet-task-copy-review"]'
+  kind: display
+  optional: true
+- id: fleet-task-copy-result
+  selector: '[data-testid="fleet-task-copy-result"]'
+  kind: display
+  optional: true
 - id: fleet-notice-check
   selector: '[data-testid="fleet-notice-check"]'
   kind: interactive
@@ -27360,6 +27380,7 @@ controls:
   - '[data-testid="fleet-task-item-T-145"]'
   - '[data-testid="fleet-task-item-T-146"]'
   - '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+  - '[data-testid="fleet-task-item-task-22222222222242229222222222222222"]'
 - id: fleet-diff-line
   selector: '[data-testid^="fleet-diff-line-"]'
   kind: interactive
@@ -27479,6 +27500,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2376–R2380 的 TC-AGENT-TASK-COPY-01 在本人主窗口核对完整任务 ID，取消、期限届满或失权时关闭，结果不明时不自动重试。
 
 R2371–R2375 的 TC-AGENT-RETAINED-RECORD-01 在现场缺件时核对独立原件、摘要与原代次，只列日志声明的成员，不授权现场操作。
 

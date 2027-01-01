@@ -11,6 +11,7 @@ import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, remoteSessionAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { FleetTaskNotice } from "./FleetTaskNotice";
+import { FleetTaskReference } from "./FleetTaskReference";
 import { FleetSqliteReceipts } from "./FleetSqliteReceipts";
 import { useBranchApproval } from "./FleetBranchPlan";
 import { useDelegateReview } from "./FleetDelegatePlan";
@@ -271,6 +272,7 @@ export function FleetTaskDetail({
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--taomni-text-muted)]">
             <span>{run?.projectId}</span>
             <span className="break-all font-mono">{task.id}</span>
+            {!readOnly && !locked && label === "main" && <FleetTaskReference task={task} />}
             <span>·</span>
             <span>{task.agentId}</span>
             <span>·</span>

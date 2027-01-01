@@ -4,6 +4,7 @@ import { sampleTask } from "./orchestrationSampleInput";
 import { subscribeGeminiPlan } from "./orchestrationGeminiPlan";
 import { authorizeDirectoryFixture, directoryPageFixture, subscribeDirectoryLimit } from "./orchestrationDirectoryLimit";
 import { subscribeTaskNotice } from "./orchestrationTaskNotice";
+import { subscribeTaskCopy } from "./orchestrationTaskCopy";
 import { subscribeSerialFixture } from "./orchestrationSerial";
 import { subscribeInterfaceFixture } from "./orchestrationInterfaces";
 import { subscribeSqliteReceipts } from "./orchestrationSqliteReceipt";
@@ -530,6 +531,7 @@ export function subscriptionFixture(
   if (fixture === "calculator-rates") subscribeCalculatorExample(snapshot);
   if (fixture === "module-activation") subscribeModuleExample(state, snapshot);
   if (fixture === "task-notice") subscribeTaskNotice(state, snapshot);
+  if (fixture === "task-copy") subscribeTaskCopy(snapshot);
   if (fixture === "serial-list") subscribeSerialFixture(state, snapshot);
   if (fixture === "interface-summary") subscribeInterfaceFixture(state, snapshot);
   if (fixture === "sqlite-receipts") subscribeSqliteReceipts(state, snapshot);

@@ -167,6 +167,7 @@ impl OrchestrationService {
         }
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
         {
+            snapshot.capabilities.push("clipboard.taskReference".into());
             snapshot.capabilities.push("history.compare".into());
             snapshot.capabilities.push("history.sources".into());
             snapshot.capabilities.push("plugin.calculatorRates".into());

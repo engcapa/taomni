@@ -4677,6 +4677,11 @@
 - `[data-testid="fleet-tab-usage"]` — interactive — F-WS-6.fleet-tab-usage
 - `[data-testid="fleet-feed-list"]` — display — F-WS-6.fleet-feed-list
 - `[data-testid="fleet-notice"]` — display [optional] — F-WS-6.fleet-notice
+- `[data-testid="fleet-task-copy-open"]` — interactive [optional] — F-WS-6.fleet-task-copy-open
+- `[data-testid="fleet-task-copy-confirm"]` — interactive [optional] — F-WS-6.fleet-task-copy-confirm
+- `[data-testid="fleet-task-copy-cancel"]` — interactive [optional] — F-WS-6.fleet-task-copy-cancel
+- `[data-testid="fleet-task-copy-review"]` — display [optional] — F-WS-6.fleet-task-copy-review
+- `[data-testid="fleet-task-copy-result"]` — display [optional] — F-WS-6.fleet-task-copy-result
 - `[data-testid="fleet-notice-check"]` — interactive [optional] — F-WS-6.fleet-notice-check
 - `[data-testid="fleet-notice-target"]` — display [optional] — F-WS-6.fleet-notice-target
 - `[data-testid="fleet-notice-result"]` — display [optional] — F-WS-6.fleet-notice-result
@@ -6651,6 +6656,7 @@
   ↳ `[data-testid="fleet-task-item-T-145"]` — alias
   ↳ `[data-testid="fleet-task-item-T-146"]` — alias
   ↳ `[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]` — alias
+  ↳ `[data-testid="fleet-task-item-task-22222222222242229222222222222222"]` — alias
 - `[data-testid^="fleet-diff-line-"]` — interactive — F-WS-6.fleet-diff-line
   ↳ `[data-testid="fleet-diff-line-41"]` — alias
   ↳ `[data-testid="fleet-diff-line-43"]` — alias

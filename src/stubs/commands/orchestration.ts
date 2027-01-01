@@ -26,6 +26,7 @@ import { publicWordFixture } from "./orchestrationPublicWord";
 import { workbookDifferenceFixture } from "./orchestrationWorkbookDifferences";
 import { publicWorkbookFixture } from "./orchestrationPublicWorkbook";
 import { taskNoticeFixture } from "./orchestrationTaskNotice";
+import { taskCopyFixture } from "./orchestrationTaskCopy";
 import { workbookFixture } from "./orchestrationWorkbook";
 import { personalFixture } from "./orchestrationPersonal";
 import { indexFixture } from "./orchestrationIndex";
@@ -530,6 +531,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       && new URLSearchParams(window.location.search).get("fleetFixture") === "checkpoint-quota") {
       return checkpointFixture(params, requestId) as T;
     }
+    if (command === "domain.execute" && params.action === "clipboard.write_text") return taskCopyFixture(params, requestId) as T;
     if (command === "domain.execute" && params.action === "wsl.list") return wslFixture(state, params, requestId) as T;
     if (command === "domain.execute" && params.action === "serial.list") return serialFixture(state, params, requestId) as T;
     if (command === "domain.execute" && params.action === "nettools.interface_summary") {

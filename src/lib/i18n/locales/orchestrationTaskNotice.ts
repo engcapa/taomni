@@ -1,4 +1,11 @@
 export const taskNoticeEN = {
+  taskCopyOpen: "Copy task ID",
+  taskCopyCancel: "Cancel",
+  taskCopyConfirm: "Replace clipboard contents",
+  taskCopyWarning: "Only this task ID will replace the current system clipboard contents. Other apps may read it. Confirm within 60 seconds.",
+  taskCopyWritten: "Task ID copied.",
+  taskCopyExpired: "This review expired. Check the task ID again before copying.",
+  taskCopyUnknown: "Clipboard write unconfirmed. It may already have changed. No automatic retry.",
   taskNoticeTitle: "Desktop notification",
   taskNoticeCheck: "Check this task",
   taskNoticeRefresh: "Check local record",
@@ -30,6 +37,13 @@ export const taskNoticeEN = {
 };
 
 export const taskNoticeZHCN: typeof taskNoticeEN = {
+  taskCopyOpen: "复制任务 ID",
+  taskCopyCancel: "取消",
+  taskCopyConfirm: "替换剪贴板内容",
+  taskCopyWarning: "系统剪贴板的原内容将被替换为下方任务 ID，其他应用可能读取该 ID。请在 60 秒内确认。",
+  taskCopyWritten: "已复制任务 ID。",
+  taskCopyExpired: "确认已过期。请重新核对任务 ID 后再复制。",
+  taskCopyUnknown: "无法确认写入结果，剪贴板内容可能已改变。不会自动重试。",
   taskNoticeTitle: "桌面通知",
   taskNoticeCheck: "核对此任务",
   taskNoticeRefresh: "核对本机记录",
