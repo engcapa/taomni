@@ -63,6 +63,7 @@ pub(super) struct InstalledPackage {
 
 struct VerifiedArchiveSnapshot {
     workbench: bool,
+    compat: Option<super::compat::Pin>,
     snapshot: NamedTempFile,
     archive_sha256: String,
     id: String,
@@ -292,8 +293,19 @@ fn verify_archive_snapshot(
     {
         return Err(invalid("different workbench archive"));
     }
+    if let Some(pin) = &verifier.compat
+        && (verifier.workbench.is_some()
+            || slug != "tao-browser"
+            || pin.platform != platform
+            || pin.version != version
+            || pin.digest != actual_sha
+            || expected.is_some())
+    {
+        return Err(invalid("different browser comparison archive"));
+    }
     Ok(VerifiedArchiveSnapshot {
         workbench: verifier.workbench.is_some(),
+        compat: verifier.compat.clone(),
         snapshot,
         archive_sha256: actual_sha,
         id: id.to_owned(),
@@ -346,7 +358,9 @@ fn validate_manifest(
             "module.json declares a permission unknown to this core",
         ));
     }
-    if verified.workbench {
+    if let Some(pin) = &verified.compat {
+        pin.check(&manifest, checksums)?;
+    } else if verified.workbench {
         super::workbench::check(&manifest, checksums)?;
     } else if manifest.slug == "tao-browser" && !browser_control_only(&manifest) {
         use taomni_browser_routing::windows_release;

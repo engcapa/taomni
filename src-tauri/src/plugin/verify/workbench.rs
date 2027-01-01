@@ -68,6 +68,9 @@ pub(crate) fn workbench_proxy() -> Option<u16> {
 }
 
 pub(super) fn installed_key(path: &Path) -> Result<SignatureVerifier, TrustError> {
+    if let Some(key) = super::compat::installed(path)? {
+        return Ok(key);
+    }
     if let Some(pin) = pin()
         && path.ends_with(
             Path::new("com.taomni.app.qa")

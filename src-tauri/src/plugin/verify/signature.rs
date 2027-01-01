@@ -15,6 +15,7 @@ const MAX_LEGACY_BYTES: u64 = 32 * 1024 * 1024;
 pub(super) struct SignatureVerifier {
     key: PublicKey,
     pub(super) workbench: Option<String>,
+    pub(super) compat: Option<super::compat::Pin>,
 }
 
 impl SignatureVerifier {
@@ -40,7 +41,7 @@ impl SignatureVerifier {
         Self::encoded_key(encoded)
     }
 
-    fn encoded_key(encoded: &str) -> Result<Self, TrustError> {
+    pub(super) fn encoded_key(encoded: &str) -> Result<Self, TrustError> {
         let raw = STANDARD
             .decode(encoded.trim())
             .map_err(|error| TrustError::Signature(error.to_string()))?;
@@ -51,6 +52,7 @@ impl SignatureVerifier {
         Ok(Self {
             key,
             workbench: None,
+            compat: None,
         })
     }
 
