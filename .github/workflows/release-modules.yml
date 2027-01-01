@@ -236,8 +236,13 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      - name: Set up Python for Project and browser package verification
-        if: needs.source.outputs.slug == 'taoffice-project' || needs.source.outputs.slug == 'tao-browser'
+      - name: Set up Python for Project package source verification
+        if: needs.source.outputs.slug == 'taoffice-project'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up Python for Windows CEF package verification
+        if: needs.source.outputs.slug == 'tao-browser'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
