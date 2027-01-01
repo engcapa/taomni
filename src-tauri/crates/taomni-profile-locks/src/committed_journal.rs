@@ -10,6 +10,8 @@ use std::{
 
 #[path = "uncommitted_inputs.rs"]
 pub(crate) mod inputs;
+#[path = "retained_input.rs"]
+pub(crate) mod retained;
 #[path = "staged_copies.rs"]
 pub(crate) mod staged_copies;
 #[path = "staged_group.rs"]

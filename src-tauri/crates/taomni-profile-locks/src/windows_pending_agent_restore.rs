@@ -242,3 +242,31 @@ fn review_selected_primary(
     }
     live.protect(current, &proof).map(Some)
 }
+
+/// Read-only comparison after cleanup. No selection, confirmation callback,
+/// approval token or writable handle is available to this route. A match
+/// describes the surviving copies only, never the history of the live data.
+pub fn inspect_retained_members(
+    path: &Path,
+    commit: [u8; 32],
+    input: impl std::io::Read,
+) -> io::Result<(JournalReview, RotationProgress, usize)> {
+    let mut raw = zeroize::Zeroizing::new(Vec::new());
+    if !crate::committed_journal::retained::read_exact_record(input, &mut raw) {
+        return Err(unsafe_object());
+    }
+    let journal = Journal::pin_source(
+        path,
+        Stage::Closed(commit),
+        Inspection::Standard,
+        Some(&raw),
+    )?;
+    let initial = journal.snapshot(None)?;
+    journal.verify_bytes()?;
+    let review = journal.review()?;
+    let (progress, guarded) = publication(&journal, &review)?;
+    if !journal.base.retained() || initial != journal.snapshot(None)? {
+        return Err(unsafe_object());
+    }
+    Ok((review, progress, guarded))
+}

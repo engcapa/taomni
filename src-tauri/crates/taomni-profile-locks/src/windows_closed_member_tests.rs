@@ -206,3 +206,61 @@ fn native_closed_ordinal_refuses_races_untrusted_writers_mismatched_guards_and_i
         assert!(read_private(&copy, 16).is_err());
     }
 }
+
+#[test]
+#[ignore = "Hosted Windows only with isolated NTFS copies and original controls"]
+fn native_retained_record_requires_three_absences_and_cannot_authorize_an_acl_change() {
+    use crate::windows_private_files::pending_agent_restore::inspect_retained_members;
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = &temp.path().join("profile");
+    let (saved, witness) = complete(root);
+    let journal = fs::read(root.join(CONTROL)).unwrap();
+    let check = || inspect_retained_members(root, witness, journal.as_slice());
+    assert!(check().is_err());
+    fs::remove_file(root.join(INTENT)).unwrap();
+    assert!(check().is_err());
+    fs::remove_dir_all(root.join(".pending_restore")).unwrap();
+    assert!(check().is_err());
+    fs::remove_file(root.join(CONTROL)).unwrap();
+    reject(root, witness);
+    assert!(inspect_retained_members(root, [0; 32], journal.as_slice()).is_err());
+    assert!(inspect_retained_members(root, [1; 32], journal.as_slice()).is_err());
+    let mut edited = journal.clone();
+    edited.push(b' ');
+    assert!(inspect_retained_members(root, witness, edited.as_slice()).is_err());
+
+    for _ in 0..2 {
+        let (plan, rotation, guarded) = check().unwrap();
+        assert_eq!(plan.id, ID);
+        assert_eq!(plan.guarded_files, 1);
+        assert_eq!(plan.remaining(), 2);
+        assert_eq!(plan.members.len(), 2);
+        assert_eq!(rotation.published, [WAL, MAIN]);
+        assert_eq!(guarded, 1);
+        assert!(!root.join(CONTROL).exists());
+        assert_eq!(fs::read(saved.join("0")).unwrap(), b"primary");
+        assert_eq!(fs::read(saved.join("3")).unwrap(), b"pending");
+        reject(root, witness);
+    }
+    write(root, INTENT, b"new");
+    assert!(check().is_err());
+    fs::remove_file(root.join(INTENT)).unwrap();
+    create_sqlite_directory(&root.join(".pending_restore")).unwrap();
+    assert!(check().is_err());
+    fs::remove_dir(root.join(".pending_restore")).unwrap();
+    let state = fs::read(root.join(STATE)).unwrap();
+    write(
+        root,
+        STATE,
+        json!({"formatVersion":1,"generation":ID})
+            .to_string()
+            .as_bytes(),
+    );
+    assert!(check().is_err());
+    write(root, STATE, &state);
+    assert!(check().is_ok());
+    fs::write(saved.join("3"), b"changed").unwrap();
+    assert!(check().is_err());
+    assert!(!root.join(CONTROL).exists());
+}

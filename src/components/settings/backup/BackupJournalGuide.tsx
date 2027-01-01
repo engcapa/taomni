@@ -24,6 +24,7 @@ const failures = {
   saved: ["orchestration.restartSaved", "orchestration.restartSavedHelp"],
   legacy: ["orchestration.restartLegacy", "orchestration.restartLegacyHelp"],
   orphaned: ["orchestration.restartOrphaned", "orchestration.restartOrphanedHelp"],
+  retained: ["orchestration.restartRetained", "orchestration.restartRetainedHelp"],
   primary: ["orchestration.restartPrimary", "orchestration.restartPrimaryHelp"],
   rotation: ["orchestration.restartRotation", "orchestration.restartRotationHelp"],
   cleanup: ["orchestration.restartCleanup", "orchestration.restartCleanupHelp"],
@@ -92,6 +93,12 @@ export function BackupJournalGuide() {
             <div role="status" className="space-y-2" data-testid="backup-restart-stop">
               <p className="text-ui-warning">{t("orchestration.restartStop")}</p>
               {Object.hasOwn(failures, failure) && <p>{t(failures[failure as keyof typeof failures][1])}</p>}
+              {failure === "retained" && <>
+                <code className="block select-text whitespace-pre-wrap break-all" data-testid="backup-retained-comparison">
+                  {'taomni-cli orchestration profile-privacy --agent-retained-members --original-journal-stdin --commit-sha256 "<independent-digest>" --verified-independent-record --profile-dir "<data-directory>" --json'}
+                </code>
+                <p>{t("orchestration.restartRetainedResult")}</p>
+              </>}
               <p>{t("orchestration.restartHistory")}</p>
             </div>
           ) : <>

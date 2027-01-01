@@ -25,7 +25,7 @@ fn count(raw: &str, max: usize) -> Option<usize> {
     (n <= max && n.to_string() == raw).then_some(n)
 }
 
-fn original(args: &[String]) -> Option<([u8; 32], &str, Option<&str>)> {
+pub(super) fn original(args: &[String]) -> Option<([u8; 32], &str, Option<&str>)> {
     let [flag, hash, declaration, rest @ ..] = args else {
         return None;
     };

@@ -238,7 +238,7 @@ it("withdraws every permission template while reviewing any restart failure and 
   expect(controls.invoke).not.toHaveBeenCalled();
 });
 
-it.each(["changed", "cleanup"])("clears the %s assessment across empty, locked or replaced Vault sessions", (reason) => {
+it.each(["changed", "cleanup", "retained"])("clears the %s assessment across empty, locked or replaced Vault sessions", (reason) => {
   render(<BackupPreviousAgents />);
   for (const transition of [{ state: "empty" as const }, { state: "locked" as const },
     { transitionPending: true }, { requiresUnlock: true }, { securityEpoch: 47 }]) {
@@ -444,5 +444,32 @@ it("withdraws both declarations on a changed row and clears them before switchin
   fireEvent.change(screen.getByTestId("backup-journal-phase"), { target: { value: "before" } });
   expect(select()).toHaveValue("");
   expect(next()).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("limits a retained journal to comparison and withdraws it with either independent record missing", () => {
+  render(<BackupPreviousAgents />);
+  open();
+  choose("eligible");
+  confirmMember();
+  const problem = screen.getByTestId("backup-restart-problem");
+  fireEvent.change(problem, { target: { value: "retained" } });
+  expect(problem).toHaveValue("retained");
+  expect(screen.getByTestId("backup-restart-stop")).toHaveTextContent("original bytes");
+  expect(guide()).toHaveTextContent("controlsAbsent=true");
+  expect(guide()).toHaveTextContent("restoreAuthorized=false");
+  expect(guide()).toHaveTextContent("No permission change");
+  expect(screen.getByTestId("backup-retained-comparison").textContent).toBe(
+    'taomni-cli orchestration profile-privacy --agent-retained-members --original-journal-stdin --commit-sha256 "<independent-digest>" --verified-independent-record --profile-dir "<data-directory>" --json',
+  );
+  expect(guide()).not.toHaveTextContent("--confirm-review");
+  expect(guide().querySelector("input, textarea, button")).toBeNull();
+  expect(template()).toBeNull();
+  expect(next()).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(guide()).toHaveTextContent("原始字节");
+  expect(guide()).toHaveTextContent("不能证明还原已经完成");
+  fireEvent.change(problem, { target: { value: "orphaned" } });
+  expect(guide().querySelector("code")).toBeNull();
   expect(controls.invoke).not.toHaveBeenCalled();
 });

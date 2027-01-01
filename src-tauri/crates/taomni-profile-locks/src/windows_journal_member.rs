@@ -93,7 +93,18 @@ impl Journal {
     }
 
     fn pin(path: &Path, phase: Stage, mode: Inspection) -> io::Result<Self> {
-        if mode == Inspection::Inputs && !phase.before_commit()
+        Self::pin_source(path, phase, mode, None)
+    }
+
+    fn pin_source(
+        path: &Path,
+        phase: Stage,
+        mode: Inspection,
+        retained: Option<&[u8]>,
+    ) -> io::Result<Self> {
+        if retained.is_some()
+            && (mode != Inspection::Standard || !matches!(phase, Stage::Closed(_)))
+            || mode == Inspection::Inputs && !phase.before_commit()
             || !matches!(mode, Inspection::Standard | Inspection::Inputs)
                 && !matches!(phase, Stage::Remaining(_))
                 && !(mode == Inspection::Copies
@@ -109,7 +120,7 @@ impl Journal {
         {
             return Err(unsafe_object());
         }
-        let (base, plan) = PinnedProfile::open(path, phase, mode == Inspection::Inputs)?;
+        let (base, plan) = PinnedProfile::open(path, phase, mode == Inspection::Inputs, retained)?;
         let volume = base.volume;
         let staging = if matches!(phase, Stage::Closed(_) | Stage::Remaining(_)) {
             if !plan.stage.is_empty()
@@ -489,7 +500,8 @@ impl Journal {
         let Some(record) = self.plan.numbered.get(&n) else {
             return Err(unsafe_object());
         };
-        if !target.change
+        if self.base.retained()
+            || !target.change
             || record.name != target.name
             || permitted(record.name) != Role::Target
             || self.snapshot(None)? != approved
@@ -644,17 +656,7 @@ fn complete(
         return Err(unsafe_object());
     }
     let (journal, proof, review) = Journal::inspected(path, stage)?;
-    let progress = journal.progress.clone().ok_or_else(unsafe_object)?;
-    let others = journal.published_companions.ok_or_else(unsafe_object)?;
-    if others > review.guarded_files
-        || progress.published.len() != review.members.len()
-        || !progress.remaining_old.is_empty()
-        || !progress.pending_publish.is_empty()
-        || progress.completed_steps() != progress.total_steps()
-        || progress.published.last().copied() != Some(MEMBERS[0])
-    {
-        return Err(unsafe_object());
-    }
+    let (progress, others) = publication(&journal, &review)?;
     if !confirm(&review, &progress, others, &proof) {
         return Ok(None);
     }
@@ -667,4 +669,19 @@ fn complete(
     };
     let current = journal.protect(&target, review, &proof)?;
     Ok(Some((current, progress, others)))
+}
+
+fn publication(journal: &Journal, review: &JournalReview) -> io::Result<(RotationProgress, usize)> {
+    let progress = journal.progress.clone().ok_or_else(unsafe_object)?;
+    let others = journal.published_companions.ok_or_else(unsafe_object)?;
+    if others > review.guarded_files
+        || progress.published.len() != review.members.len()
+        || !progress.remaining_old.is_empty()
+        || !progress.pending_publish.is_empty()
+        || progress.completed_steps() != progress.total_steps()
+        || progress.published.last().copied() != Some(MEMBERS[0])
+    {
+        return Err(unsafe_object());
+    }
+    Ok((progress, others))
 }

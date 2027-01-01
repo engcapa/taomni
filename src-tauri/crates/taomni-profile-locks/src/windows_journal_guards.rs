@@ -185,7 +185,16 @@ pub(super) struct Profile {
 }
 
 impl Profile {
-    pub(super) fn open(path: &Path, stage: Stage, inputs: bool) -> io::Result<(Self, Plan)> {
+    pub(super) fn retained(&self) -> bool {
+        self.documents[2].is_none()
+    }
+
+    pub(super) fn open(
+        path: &Path,
+        stage: Stage,
+        inputs: bool,
+        retained: Option<&[u8]>,
+    ) -> io::Result<(Self, Plan)> {
         if inputs && !stage.before_commit() {
             return Err(unsafe_object());
         }
@@ -197,7 +206,6 @@ impl Profile {
             MODE,
             OPERATION,
             PROFILE_STATE,
-            JOURNAL,
             WRITER,
             MEMBERS[0],
         ];
@@ -247,7 +255,26 @@ impl Profile {
         let mut initial = Vec::new();
         input_guards::record_active(root, &controls, volume, inputs, None, &mut initial)?;
         let state = document(item(&controls, PROFILE_STATE)?, STATE_LIMIT)?;
-        let journal = document(item(&controls, JOURNAL)?, CONTROL_LIMIT)?;
+        let journal = if let Some(bytes) = retained {
+            let Stage::Closed(expected) = stage else {
+                return Err(unsafe_object());
+            };
+            if bytes.is_empty()
+                || bytes.len() > CONTROL_LIMIT
+                || !crate::committed_journal::retained::eligible(
+                    &expected,
+                    &Sha256::digest(bytes).into(),
+                    controls[JOURNAL].is_some(),
+                    controls[INTENT].is_some(),
+                    present(&path.join(STAGED))?,
+                )
+            {
+                return Err(unsafe_object());
+            }
+            Zeroizing::new(bytes.to_vec())
+        } else {
+            document(item(&controls, JOURNAL)?, CONTROL_LIMIT)?
+        };
         let exact_journal: [u8; 32] = Sha256::digest(journal.as_slice()).into();
         let (plan, intent_digest) =
             if let Stage::Closed(expected) | Stage::Remaining(expected) = stage {
@@ -284,7 +311,7 @@ impl Profile {
         let documents = [
             Some(Sha256::digest(state.as_slice()).into()),
             intent_digest,
-            Some(exact_journal),
+            retained.is_none().then_some(exact_journal),
         ];
         let result = Self {
             owner,
@@ -351,7 +378,17 @@ impl Profile {
             if self.controls[INTENT].is_some() || present(&self.path.join(STAGED))? {
                 return Err(unsafe_object());
             }
-            b"taomni.agent.after-cleanup-journal.v1\0".to_vec()
+            if self.retained() {
+                if changed.is_some()
+                    || self.controls[JOURNAL].is_some()
+                    || present(&self.path.join(JOURNAL))?
+                {
+                    return Err(unsafe_object());
+                }
+                b"taomni.agent.retained-read-only.v1\0".to_vec()
+            } else {
+                b"taomni.agent.after-cleanup-journal.v1\0".to_vec()
+            }
         } else if self.stage == Stage::Replaced {
             b"taomni.agent.uncommitted-replaced-journal.v1\0".to_vec()
         } else if self.stage == Stage::Uncommitted {
@@ -389,6 +426,9 @@ impl Profile {
         .zip(&self.documents)
         {
             let Some(digest) = digest else {
+                if key == JOURNAL && matches!(self.stage, Stage::Closed(_)) && self.retained() {
+                    continue;
+                }
                 if key != INTENT
                     || !matches!(self.stage, Stage::Closed(_) | Stage::Remaining(_))
                     || self.controls[INTENT].is_some()

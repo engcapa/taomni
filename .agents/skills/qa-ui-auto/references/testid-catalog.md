@@ -8211,6 +8211,7 @@
 - `[data-testid="backup-restart-scope"]` — display — F-BACKUP-1.backup-restart-scope
 - `[data-testid="backup-restart-problem"]` — interactive — F-BACKUP-1.backup-restart-problem
 - `[data-testid="backup-restart-stop"]` — display — F-BACKUP-1.backup-restart-stop
+- `[data-testid="backup-retained-comparison"]` — display [optional] — F-BACKUP-1.backup-retained-comparison
 - `[data-testid="backup-journal-trust"]` — display [optional] — F-BACKUP-1.backup-journal-trust
 - `[data-testid="backup-journal-command"]` — display [optional] — F-BACKUP-1.backup-journal-command
 - `[data-testid="backup-journal-result"]` — interactive [optional] — F-BACKUP-1.backup-journal-result

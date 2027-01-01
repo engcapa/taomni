@@ -17,6 +17,8 @@ mod published_member;
 mod replaced_member;
 #[path = "profile_restore_parent.rs"]
 mod restore_parent;
+#[path = "profile_retained.rs"]
+mod retained;
 #[cfg(any(windows, test))]
 #[path = "profile_review_digest.rs"]
 mod review_digest;
@@ -66,6 +68,9 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|value| value == retained::MODE) {
+        return retained::run(args);
+    }
     if args.first().is_some_and(|arg| {
         matches!(
             arg.as_str(),
