@@ -197,3 +197,121 @@ it("rejects a bad rate then refreshes, preserving the separated legacy page when
   expect(await screen.findByTestId("usage-billing-page")).toHaveTextContent("Net EUR 1.25");
   expect(screen.queryByTestId(output)).toBeNull();
 });
+
+const subtotal = "usage-billing-subtotals";
+
+it("rejects a page that promises another row after the original statement limit", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const page = await reviewedPage();
+  for (const watermark of ["12", "1"]) {
+    invoke.mockResolvedValueOnce({ ...page, next: { watermark, offset: 12 } });
+    open();
+    await screen.findByText(/History unavailable/);
+    expect(screen.queryByTestId("usage-billing-next")).toBeNull();
+    expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+  }
+});
+
+it.each([0, 2])("refuses a continuation with %i remaining records for one available slot", async (unavailable) => {
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  const next = await screen.findByTestId("usage-billing-next");
+  invoke.mockResolvedValueOnce({ generation, review: "settlementV1", items: [], unavailable, next: null });
+  fireEvent.click(next);
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+  open();
+  expect(await screen.findByTestId(output)).toHaveTextContent("4 KWD = 13 USD");
+});
+
+it("never publishes unexpected ceiling fields alongside an otherwise valid signed amount", async () => {
+  const page = await reviewedPage();
+  const item = { ...page.items[0], ceiling: { totalNanoUsd: "1", breached: true, proof: "private" } };
+  render(<FleetUsageView tasks={[]} />);
+  invoke.mockResolvedValueOnce({ ...page, items: [item] });
+  open();
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+});
+
+it("sums each verified conversion once and keeps pending amounts outside settled debits", async () => {
+  const page = await reviewedPage();
+  const row = page.items[0];
+  const small = {
+    ...row, grossNano: "1", discountNano: "0", coveredNano: "0", totalNano: "1", budgetNano: "4",
+    held: false, ceiling: null,
+    settlement: { ...row.settlement, grossNanoUsd: "4", grossRoundedUp: true, netRoundedUp: true },
+  };
+  const items = [row, { ...small, receiptId: "one" }, { ...small, receiptId: "two" }];
+  render(<FleetUsageView tasks={[]} />);
+  invoke.mockResolvedValueOnce({ ...page, items, unavailable: 9 });
+  open();
+  const panel = await screen.findByTestId(subtotal);
+  expect(panel).toHaveTextContent("Verified on this page only");
+  expect(panel).toHaveTextContent("Settled (2) · KWD 0.000000002 · USD 0.000000008");
+  expect(panel).toHaveTextContent("On hold (1) · KWD 1.25 · USD 4.0625");
+  expect(panel).not.toHaveTextContent("4.062500008");
+  act(() => setLocale("zh-CN"));
+  expect(panel).toHaveTextContent("已入账（2 笔）");
+  expect(panel).toHaveTextContent("待核对（1 笔）");
+  fireEvent.click(screen.getByTestId("usage-billing-next"));
+  await screen.findByText(/本页无法重新核验/);
+  expect(screen.queryByTestId(subtotal)).toBeNull();
+});
+
+it("keeps zero values and separates accounts, providers, periods, plans and currencies", async () => {
+  const page = await reviewedPage();
+  const zero = { ...page.items[0], currency: "USD", grossNano: "0", discountNano: "0", coveredNano: "0",
+    totalNano: "0", budgetNano: "0", held: false, ceiling: null, settlement: null };
+  const items = [
+    zero, { ...zero, accountAlias: "ffffffffffffffff" }, { ...zero, provider: "codex" },
+    { ...zero, cycleEndMs: 1798761600001, receiptId: "period" }, { ...zero, planId: "other", receiptId: "plan" },
+    { ...page.items[0], receiptId: "kwd" },
+  ];
+  render(<FleetUsageView tasks={[]} />);
+  invoke.mockResolvedValueOnce({ ...page, items, next: null, unavailable: 0 });
+  open();
+  const panel = await screen.findByTestId(subtotal);
+  expect(panel.querySelectorAll("li")).toHaveLength(6);
+  expect(panel.textContent?.match(/Settled \(1\) · USD 0/g)).toHaveLength(5);
+  expect(panel).not.toHaveTextContent("USD 0 · USD 0");
+  expect(panel).toHaveTextContent("codex");
+  expect(panel).toHaveTextContent("ffffffffffffffff");
+  expect(panel).toHaveTextContent("other");
+  expect(panel).toHaveTextContent("2027-01-01T00:00:00.001Z");
+  act(() => vault.setState({ transitionPending: true }));
+  expect(screen.queryByTestId(subtotal)).toBeNull();
+});
+
+it("keeps the original rows without adding indistinguishable receipt numbers across instances", async () => {
+  const page = await reviewedPage();
+  const item = page.items[0];
+  render(<FleetUsageView tasks={[]} />);
+  invoke.mockResolvedValueOnce({ ...page, items: [item, { ...item, revision: "3" }], next: null, unavailable: 0 });
+  open();
+  const panel = await screen.findByTestId(subtotal);
+  expect(panel).toHaveTextContent("Repeated receipt number");
+  expect(panel).not.toHaveTextContent("USD");
+  expect(screen.getAllByTestId(output)).toHaveLength(2);
+  fireEvent.click(screen.getByTestId("usage-billing-hide"));
+  expect(screen.queryByTestId(subtotal)).toBeNull();
+});
+
+it("recovers from a rejected conversion and an impossible next page only on manual refresh", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-pricing&settlement=invalid&billingHistory=overflow");
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId(subtotal)).toBeNull();
+  open();
+  expect(await screen.findByTestId(subtotal)).toHaveTextContent("On hold (1) · KWD 1.25 · USD 4.0625");
+  fireEvent.click(screen.getByTestId("usage-billing-next"));
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId(subtotal)).toBeNull();
+  expect(screen.queryByTestId("usage-billing-next")).toBeNull();
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === history)).toHaveLength(3);
+  open();
+  fireEvent.click(await screen.findByTestId("usage-billing-next"));
+  expect(await screen.findByTestId("usage-billing-page")).toHaveTextContent("Could not reverify on this page · 1");
+  expect(screen.queryByTestId(subtotal)).toBeNull();
+});

@@ -1,6 +1,7 @@
 import { billingProvider, type BillingProvider } from "../../lib/orchestration/billingProvider";
 import { verifiesSettlement, type Settlement } from "../../lib/orchestration/billingSettlement";
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
+import { fields } from "../../lib/orchestration/workerOperation";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
@@ -48,7 +49,7 @@ function readable(item: Charge, settlement: boolean) {
     && (item.planId === null ? item.coveredNano === null : billingIdentifier(item.planId) && validNano(item.coveredNano))
     && BigInt(item.grossNano) - BigInt(item.discountNano) - BigInt(item.coveredNano ?? "0") === BigInt(item.totalNano)
     && verifiesSettlement(item, settlement)
-    && validBilledCeiling(item.ceiling, item.budgetNano)
+    && (item.ceiling == null || fields(item.ceiling, 2)) && validBilledCeiling(item.ceiling, item.budgetNano)
     && (item.currency !== "USD" || item.budgetNano === item.totalNano) && typeof item.held === "boolean";
 }
 
@@ -58,11 +59,71 @@ function matches(page: Page, generation: string, cursor: Cursor | null, settleme
     || !Array.isArray(page.items)
     || !Number.isInteger(page.unavailable) || page.unavailable < 0) return false;
   const count = page.items.length + page.unavailable;
+  // Core reads one extra row before offering a continuation. The maximum
+  // append-only statement rowid bounds all rows, including unavailable ones.
+  if (count > 12 || (cursor && (count === 0 || BigInt(cursor.offset + count) > BigInt(cursor.watermark)))
+    || !page.items.every((item) => readable(item, settlement))) return false;
   const next = page.next;
-  return count <= 12 && page.items.every((item) => readable(item, settlement)) && (next === null
-    || (count === 12 && next && Object.keys(next).length === 2 && validNano(next.watermark) && next.watermark !== "0"
-      && BigInt(next.watermark) <= 9223372036854775807n && next.offset <= 4294967295
-      && (!cursor || cursor.watermark === next.watermark) && next.offset === (cursor?.offset ?? 0) + 12));
+  if (next === null) return true;
+  return count === 12 && fields(next, 2) && validNano(next.watermark)
+    && next.offset === (cursor?.offset ?? 0) + count && next.offset <= 4294967295
+    && BigInt(next.watermark) > BigInt(next.offset) && BigInt(next.watermark) <= 9223372036854775807n
+    && (!cursor || cursor.watermark === next.watermark);
+}
+
+type Amounts = { count: number; source: bigint; budget: bigint };
+type Summary = { first: Charge; settled: Amounts; held: Amounts };
+
+function subtotals(items: Charge[]) {
+  const groups = new Map<string, Summary>();
+  const receipts = new Set<string>();
+  for (const row of items) {
+    const { provider, accountAlias, receiptId, cycleStartMs, cycleEndMs, currency, planId } = row;
+    // Receipt numbers are unique per provider instance. That instance is
+    // deliberately private, so keep both rows but decline an ambiguous sum.
+    const receipt = JSON.stringify([provider, accountAlias, receiptId]);
+    if (receipts.has(receipt)) return;
+    receipts.add(receipt);
+    const key = JSON.stringify([provider, accountAlias, currency, cycleStartMs, cycleEndMs, planId]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { first: row, settled: { count: 0, source: 0n, budget: 0n }, held: { count: 0, source: 0n, budget: 0n } };
+      groups.set(key, group);
+    }
+    // Conversion rounding is per statement. Never convert the combined net.
+    const bucket = row.held ? group.held : group.settled;
+    bucket.count++;
+    bucket.source += BigInt(row.totalNano);
+    bucket.budget += BigInt(row.budgetNano);
+  }
+  return groups;
+}
+
+function BillingSubtotals({ items }: { items: Charge[] }) {
+  const t = useT();
+  const summary = subtotals(items);
+  if (!summary) return <p className="text-ui-warning" data-testid="usage-billing-subtotals">
+    {t("orchestration.billRepeatedReceipt")}
+  </p>;
+  function amount(currency: string, bucket: Amounts) {
+    const net = currency + " " + usd(bucket.source.toString());
+    return currency === "USD" ? net : net + " · USD " + usd(bucket.budget.toString());
+  }
+  return <div className="space-y-1 break-words" data-testid="usage-billing-subtotals">
+    <p className="font-medium">{t("orchestration.billPageVerified")}</p>
+    <ul className="space-y-1 tabular-nums">
+      {Array.from(summary, ([key, { first, settled, held }]) => <li key={key}>
+        <p>{first.provider} · {first.accountAlias}{first.planId && " · " + first.planId}</p>
+        <p className="text-[var(--taomni-text-muted)]">{t("orchestration.billCycle")} {new Date(first.cycleStartMs).toISOString()} – {new Date(first.cycleEndMs).toISOString()}</p>
+        {settled.count > 0 && <p>{t("orchestration.billPageSettled", {
+          count: settled.count, amount: amount(first.currency, settled),
+        })}</p>}
+        {held.count > 0 && <p>{t("orchestration.billPageHeld", {
+          count: held.count, amount: amount(first.currency, held),
+        })}</p>}
+      </li>)}
+    </ul>
+  </div>;
 }
 
 function BillingRow({ item }: { item: Charge }) {
@@ -172,6 +233,7 @@ export function FleetBillingHistory({ generation, settlement, owned }: HistoryPr
     </div>
     {page && <div data-testid="usage-billing-page">
       {page.unavailable > 0 && <p>{t("orchestration.billUnavailable")} · {page.unavailable}</p>}
+      {settlement && page.items.length > 0 && <BillingSubtotals items={page.items} />}
       <ul>{page.items.map((item, index) => <BillingRow key={index} item={item} />)}</ul>
     </div>}
   </div>;

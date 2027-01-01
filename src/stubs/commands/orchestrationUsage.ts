@@ -44,6 +44,7 @@ export function usageSummaryFixture(params: Record<string, unknown>): UsageSumma
 
 const mismatchSeen = new WeakSet<object>();
 const invalidRateSeen = new WeakSet<object>();
+const extraStatementSeen = new WeakSet<object>();
 
 export function billingHistoryFixture(args: Record<string, unknown>, generation: string, owner: object) {
   if (!usagePricingFixture() || args.generation !== generation) {
@@ -55,7 +56,11 @@ export function billingHistoryFixture(args: Record<string, unknown>, generation:
   const cursor = args.cursor as { watermark: string; offset: number } | null;
   if (cursor !== null) {
     if (cursor?.offset !== 12 || cursor.watermark !== "13") throw new Error("Invalid cursor");
-    return { ...header, next: null, unavailable: 1, items: [] };
+    // A cursor at 12 of at most 13 statements cannot return two more rows.
+    const extra = reviewed && new URLSearchParams(location.search).get("billingHistory") === "overflow"
+      && !extraStatementSeen.has(owner);
+    if (extra) extraStatementSeen.add(owner);
+    return { ...header, next: null, unavailable: extra ? 2 : 1, items: [] };
   }
   const mismatch = new URLSearchParams(location.search).get("currencyMismatch") === "1" && !mismatchSeen.has(owner);
   if (mismatch) mismatchSeen.add(owner);

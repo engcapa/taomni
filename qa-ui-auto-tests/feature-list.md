@@ -26393,6 +26393,10 @@ controls:
   selector: '[data-testid="usage-billing-conversion"]'
   kind: display
   optional: true
+- id: usage-billing-subtotals
+  selector: '[data-testid="usage-billing-subtotals"]'
+  kind: display
+  optional: true
 - id: usage-billing-page
   selector: '[data-testid="usage-billing-page"]'
   kind: display
