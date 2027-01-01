@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod fenced_exit_tests;
 mod model_usage;
 mod recent;
 
@@ -308,8 +310,19 @@ pub(super) fn migrate_v14(conn: &Connection) -> Result<(), String> {
 /// Persist fire-time financing independently of mutable task parameters and
 /// retain a separate receipt for verified process-tree exit after fencing.
 pub(super) fn migrate_v15(conn: &Connection) -> Result<(), String> {
+    // Check each original actor.stop() event before MAX. A malformed later
+    // observation must neither release a slot nor displace a real receipt.
+    const EXIT_EVENTS: &str = "SELECT d.id AS dispatch_id,MAX(e.created_at) AS confirmed_at_ms
+        FROM dispatches d JOIN events e ON e.entity_id=d.id
+        WHERE d.state='fenced' AND d.slot_held IN (0,1)
+          AND typeof(d.created_at)='integer' AND typeof(d.fenced_at)='integer'
+          AND typeof(e.created_at)='integer' AND d.created_at<=d.fenced_at AND d.fenced_at<=e.created_at
+          AND e.event_type IN ('dispatch.provider_binding_stopped','dispatch.disconnected_unverifiable')
+          AND json_valid(e.projection_json)
+          AND json_extract(e.projection_json,'$.dispatchId')=d.id
+          AND json_type(e.projection_json,'$.confirmedExited')='true' GROUP BY d.id";
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    tx.execute_batch("CREATE TABLE IF NOT EXISTS automation_run_budgets (
+    tx.execute_batch(&format!("CREATE TABLE IF NOT EXISTS automation_run_budgets (
         run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
         trigger_id TEXT NOT NULL,
         scope_key TEXT NOT NULL,
@@ -327,19 +340,14 @@ pub(super) fn migrate_v15(conn: &Connection) -> Result<(), String> {
         FROM tasks t WHERE t.parent_task_id IS NULL AND json_valid(t.spec_json)
           AND json_extract(t.spec_json,'$.kind') IN ('cron','webhook')
           AND json_type(t.spec_json,'$.triggerId')='text';
-    -- These two Core-generated events already persisted actual actor.stop()
-    -- receipts. Only import a true exit result for the exact fenced Dispatch;
-    -- neither an unverified event nor a missing PID is an exit proof.
-    INSERT OR IGNORE INTO fenced_dispatch_exits(dispatch_id,confirmed_at_ms,pid)
-        SELECT d.id,MAX(e.created_at),NULL FROM dispatches d JOIN events e ON e.entity_id=d.id
-        WHERE d.state='fenced' AND e.created_at>=d.fenced_at
-          AND e.event_type IN ('dispatch.provider_binding_stopped','dispatch.disconnected_unverifiable')
-          AND json_valid(e.projection_json)
-          AND json_extract(e.projection_json,'$.dispatchId')=d.id
-          AND json_type(e.projection_json,'$.confirmedExited')='true' GROUP BY d.id;
-    UPDATE dispatches SET slot_held=0 WHERE state='fenced'
-        AND id IN (SELECT dispatch_id FROM fenced_dispatch_exits);
-    PRAGMA user_version=15;").map_err(|e|format!("schema v15: {e}"))?;
+    INSERT OR IGNORE INTO fenced_dispatch_exits(dispatch_id,confirmed_at_ms) {EXIT_EVENTS};
+    -- A conflicting receipt survives INSERT OR IGNORE. Reclaim only if the
+    -- recorded observation is the same one selected from the original events.
+    UPDATE dispatches SET slot_held=0 WHERE state='fenced' AND slot_held=1 AND id IN (
+        SELECT p.dispatch_id FROM ({EXIT_EVENTS}) p JOIN fenced_dispatch_exits f
+          ON f.dispatch_id=p.dispatch_id AND typeof(f.confirmed_at_ms)='integer'
+          AND f.confirmed_at_ms=p.confirmed_at_ms);
+    PRAGMA user_version=15;")).map_err(|e|format!("schema v15: {e}"))?;
     tx.commit().map_err(|e| e.to_string())
 }
 
