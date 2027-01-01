@@ -1,7 +1,7 @@
 id: TC-AGENT-339
 title: Approve a separate SSH comparison of the committed Git tree
 description: Verify the tree ID, review a changed host key separately, dismiss each decision and approve only the tree scope.
-  The renderer fixture never reports a successful SSH operation.
+  Check a simulated withdrawal against a conflicting history. The fixture opens no SSH connection.
 modes:
 - browser
 covers:
@@ -239,6 +239,43 @@ steps:
     contains: Could not verify
 - assert_not_visible: '[data-testid="fleet-remote-directory"]'
 - assert_not_visible: '[data-testid="fleet-db-selection"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshTree=withdrawConflict
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project tree
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: disp-141 · 08e531c2-53ef-49d2-a628-26cf8a2e5313
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: original approval
+- assert_text:
+    selector: '[data-testid="fleet-db-cancel"]'
+    contains: Withdraw result
+- press:
+    selector: '[data-testid="fleet-db-cancel"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify the SSH tree comparison
+- assert_not_visible: '[data-testid="fleet-db-history"] > li'
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_disabled: '[data-testid="fleet-db-list"]'
+- assert_focus_on: '[data-testid="fleet-db-refresh"]'
+- press:
+    selector: '[data-testid="fleet-db-refresh"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: without reconnecting
+- assert_not_visible: '[data-testid="fleet-db-history"] > li'
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_disabled: '[data-testid="fleet-db-list"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -629,11 +666,81 @@ verification:
     - 131
     - 132
     - 133
+  - id: R7
+    requirement: Check an acknowledged tree withdrawal against the original operation before allowing further actions.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-I18N-01
+    actions:
+    - 134
+    - 136
+    - 138
+    - 143
+    - 149
+    checkpoints:
+    - step: 135
+      expectation: The simulated desktop is available after navigation.
+    - step: 137
+      expectation: The original task is available to the main window.
+    - step: 139
+      expectation: The task is a tree comparison.
+    - step: 140
+      expectation: The operation and dispatch identify the pending record.
+    - step: 141
+      expectation: History alone cannot grant a replacement approval.
+    - step: 142
+      expectation: The action targets a pending result.
+    - step: 144
+      expectation: A pending result contradicts the acknowledged withdrawal.
+    - step: 145
+      expectation: The contradictory snapshot stays hidden.
+    - step: 146
+      expectation: No second withdrawal is offered.
+    - step: 147
+      expectation: A new connection requires a verified history.
+    - step: 148
+      expectation: Focus moves to the safe history refresh action.
+    - step: 150
+      expectation: The same contradictory record remains unconfirmed after refresh.
+    - step: 151
+      expectation: The stale operation stays hidden on the second read.
+    - step: 152
+      expectation: Refresh cannot restore withdrawal access from that record.
+    - step: 153
+      expectation: The target picker is still blocked.
+    - step: 154
+      expectation: No runtime errors occur while rejecting the conflict.
+    results:
+    - 135
+    - 137
+    - 139
+    - 140
+    - 141
+    - 142
+    - 144
+    - 145
+    - 146
+    - 147
+    - 148
+    - 150
+    - 151
+    - 152
+    - 153
+    - 154
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Replace the original subscription, release the active slot, and expire the lease during separate root and subtree comparisons.
+    method: external
+    reason: Check that history stays readable after slot loss. A stale subscription cannot cancel or claim a result. Compare
+      withdrawal, cancellation, and one-time collection with the original dispatch, operation, start and deadline. Verify
+      that a lost response after the final authorization check cannot trigger another delivery or connection.
   - check: Bind the started tree comparison to its first matching historical operation and subsequent updates.
     method: external
     reason: On the authorized OpenSSH fixture collect the original operation and deadline for two comparisons in the same

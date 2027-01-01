@@ -1,0 +1,303 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { confirmAppDialog } from "../../lib/appDialogs";
+import { useLocale, useT } from "../../lib/i18n";
+import { createCatalogReceipts } from "../../lib/orchestration/catalogReceipts";
+import {
+  databaseTask, liveRecord, sshTreeAction, validDatabaseRoute, type DatabaseRecord, type DatabaseRoute,
+} from "../../lib/orchestration/databaseSession";
+import {
+  decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, startTree, type RemoteTarget, type TreeTarget,
+} from "../../lib/orchestration/remoteSession";
+import { operationApi } from "../../lib/orchestration/workerOperation";
+import { useOrchestrationStore as fleet, type OrchestrationUiState } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { AcpProxyFields } from "../settings/AcpProxyFields";
+import { Button } from "../ui/Button";
+import { useDeadline } from "./FleetApproval";
+import { endpoint, Picker } from "./FleetDatabaseTarget";
+import { active, security, type DisclosureTask } from "./useDisclosureOwner";
+import { useObservedOwner } from "./useObservedOwner";
+
+const { request } = operationApi("orchestration_remote_session");
+type Action = "list" | "review" | "refresh" | "cancel";
+const tree = (row: RemoteTarget): row is TreeTarget => row.engine === "ssh" && "expectedTree" in row.ssh;
+
+// Preserve the original tree check on the latest start even when the first
+// response already contains a terminal record. A different operation cannot
+// stand in for its receipt on a later poll or explicit refresh.
+function treeReceipts() {
+  let expected: string | undefined;
+  const receipts = createCatalogReceipts(async (binding) => {
+    const rows = await readRemoteHistory(binding);
+    if (expected && !rows.some((row) => row.operationId === expected && row.dispatchId === binding.dispatchId)) throw new Error();
+    return rows;
+  }, request);
+  return {
+    ...receipts,
+    async start(send: Parameters<typeof receipts.start>[0]) {
+      expected = undefined;
+      expected = await receipts.start(send);
+      return expected;
+    },
+  };
+}
+
+type Props = DisclosureTask & { owner: string; currentOwner(): boolean };
+const subscriber = (s: OrchestrationUiState) => s.subscriptionId;
+
+// Remember only the last live operation and its local subscription revision.
+// The actual target, dialog and receipt state belong to the keyed panel.
+export function FleetSshTree({ panelKey, ...props }: Props & { panelKey: string }) {
+  const { revision } = useObservedOwner(props.task.id, subscriber);
+  const [source, setSource] = useState<{ operationId: string; revision: number }>();
+  const remember = (operationId: string) => setSource((last) =>
+    last?.operationId === operationId ? last : { operationId, revision });
+  const retired = source && source.revision !== revision ? source.operationId : undefined;
+  return <TreePanel key={panelKey} {...props} remember={remember} retired={retired} />;
+}
+
+function TreePanel(props: Props & { remember(id: string): void; retired?: string }) {
+  const { generation, task, epoch, owner, currentOwner } = props;
+  const t = useT();
+  const { locale } = useLocale();
+  const runnable = fleet((s) => databaseTask(task, s.capabilities) && active(s, props));
+  const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
+  const [receipts] = useState(treeReceipts);
+  const [history, setHistory] = useState<DatabaseRecord[]>();
+  const [targets, setTargets] = useState<TreeTarget[]>([]);
+  const [target, select] = useState<TreeTarget>();
+  const [route, setRoute] = useState<DatabaseRoute>({ mode: "settings" });
+  const [busy, setBusy] = useState<Action>();
+  const [notice, setNotice] = useState<"invalid" | "dismissed">();
+  const [revision, setRevision] = useState(0);
+  const [closed, setClosed] = useState<string>();
+  const [opened, setOpened] = useState<{ operationId: string; subtree: boolean }>();
+  const mounted = useRef(false);
+  const serial = useRef(0);
+  const pending = useRef(false);
+  const dialog = useRef<AbortController | null>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
+  const review = useRef<HTMLButtonElement>(null);
+  const live = history?.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
+  const elapsed = useDeadline(live?.expiresAtMs);
+  const expired = !!live && (elapsed || closed === live.operationId);
+  const authorized = runnable && live && !expired && live.operationId !== props.retired
+    && (!opened || opened.operationId === live.operationId);
+  const previous = history?.some((row) => row.state === "ready" && row !== live);
+  const visible = history?.filter((row) => row.state !== "ready" || row === live);
+  const mode = route.mode === "custom" ? "manual" : route.mode === "settings" ? "app" : "direct";
+
+  function valid(write = false) {
+    const state = fleet.getState();
+    return mounted.current && currentOwner() && state.generation === generation && state.subscriptionId === owner
+      && security(useVaultStore.getState(), epoch) && (!write || (runnable && active(state, props)));
+  }
+
+  function clear() {
+    setTargets([]);
+    select(undefined);
+    setRoute({ mode: "settings" });
+  }
+
+  function uncertain() {
+    clear();
+    setHistory(undefined);
+    setNotice("invalid");
+  }
+
+  function accept(rows: DatabaseRecord[]) {
+    const current = rows.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
+    if (current) {
+      props.remember(current.operationId);
+      clear();
+    }
+    setHistory(rows);
+    return current;
+  }
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; serial.current++; dialog.current?.abort(); };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (live && elapsed) setClosed(live.operationId);
+  }, [live, elapsed]);
+
+  useEffect(() => {
+    if (notice === "invalid") return;
+    const id = serial.current;
+    let stopped = false;
+    let timer: number | undefined;
+    const current = () => !stopped && !pending.current && id === serial.current && valid();
+    async function poll() {
+      if (!current()) return;
+      try {
+        const rows = await receipts.history(binding);
+        if (!current()) return;
+        if (accept(rows)) timer = window.setTimeout(() => void poll(), 1400);
+      } catch {
+        if (current()) uncertain();
+      }
+    }
+    void poll();
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [revision]);
+
+  useEffect(() => {
+    if (busy || !revision) return;
+    const back = notice === "dismissed" ? review.current : null;
+    if (document.activeElement === document.body || (back && document.activeElement === refresh.current)) {
+      (back ?? refresh.current)?.focus({ preventScroll: true });
+    }
+  }, [busy, notice, revision]);
+
+  async function approve(selected: TreeTarget) {
+    const ticket = await reviewRemote(binding, selected, route, sshTreeAction, owner);
+    if (!valid(true)) return;
+    const controller = new AbortController();
+    dialog.current = controller;
+    const timer = window.setTimeout(() => controller.abort(), Math.max(0, ticket.expiresAtMs - Date.now()));
+    const server = endpoint(selected) + " · " + t(selected.environment === "test" ? "orchestration.dbTest" : "orchestration.dbDev");
+    const via = route.mode === "custom" ? route.url
+      : t(route.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
+    const { expectedTree: oid, treeDirectory: directory } = selected.ssh;
+    const common = { server, route: via, agent: task.agentId, task: task.id, run: task.runId, dispatch: binding.dispatchId ?? "", oid };
+    const inTime = () => !controller.signal.aborted && Date.now() < ticket.expiresAtMs;
+    let ok = false;
+    try {
+      const checked = !ticket.hostChanged || await confirmAppDialog({
+        signal: controller.signal, title: t("orchestration.remoteKeyChanged"), danger: true,
+        message: t("orchestration.remoteKeyMessage", { server }), confirmLabel: t("orchestration.remoteKeyChecked"),
+      });
+      if (checked && valid(true) && inTime()) {
+        ok = await confirmAppDialog({
+          signal: controller.signal, title: t("orchestration.dbReview"), danger: true,
+          message: directory ? t("orchestration.sshSubtreeConsent", { ...common, directory }) : t("orchestration.sshTreeConsent", common),
+          confirmLabel: t("orchestration.sshTreeConfirm"),
+        });
+      }
+    } finally {
+      window.clearTimeout(timer);
+      dialog.current = null;
+    }
+    if (!valid(true)) return;
+    if (!inTime()) throw new Error();
+    if (!ok) {
+      await decideRemote(binding, ticket.review, false);
+      if (valid(true)) setNotice("dismissed");
+      return;
+    }
+    clear();
+    setOpened(undefined);
+    const operationId = await receipts.start((prior) => startTree(binding, ticket.review, selected, owner, ticket.hostChanged, prior));
+    if (valid(true)) {
+      props.remember(operationId);
+      setOpened({ operationId, subtree: directory !== undefined });
+    }
+  }
+
+  async function act(kind: Action) {
+    if (pending.current || !valid(kind !== "refresh")) return;
+    if ((kind === "list" || kind === "review") && (!history || live)) return;
+    if (kind === "review" && (!target || !validDatabaseRoute(route))) return;
+    // Core revalidates the tree approval and deadline even for a read in progress.
+    if (kind === "cancel") {
+      if (!authorized || !live || live.state === "cancelling") return;
+      if (Date.now() >= live.expiresAtMs) { setClosed(live.operationId); return; }
+    }
+    pending.current = true;
+    serial.current++;
+    setBusy(kind);
+    setNotice(undefined);
+    try {
+      if (kind === "list") {
+        clear();
+        const list = await readRemoteCatalog(binding, sshTreeAction);
+        if (!valid(true)) return;
+        if (!list.targets.every(tree)) throw new Error();
+        setTargets(list.targets);
+        setRoute(list.route);
+      } else if (kind === "review" && target) {
+        await approve(target);
+      } else if (kind === "cancel" && live) {
+        await receipts.cancel(binding, live.operationId);
+      } else {
+        clear();
+      }
+      if (!valid()) return;
+      const rows = await receipts.history(binding);
+      if (valid()) accept(rows);
+    } catch {
+      if (valid()) uncertain();
+    } finally {
+      pending.current = false;
+      if (mounted.current) {
+        setBusy(undefined);
+        setRevision((n) => n + 1);
+      }
+    }
+  }
+
+  function status(row: DatabaseRecord) {
+    if (row.state === "consumed") return "orchestration.sshTreeConsumed";
+    if (row === live && !authorized) return "orchestration.sshTreeUnavailable";
+    if (row.state !== "ready") return remoteStatus(row.state);
+    // A history row carries neither the original subscriber nor the path.
+    if (row.operationId !== opened?.operationId) return "orchestration.sshTreePending";
+    return opened.subtree ? "orchestration.sshSubtreeReady" : "orchestration.sshTreeReady";
+  }
+
+  const message = notice === "invalid" ? "orchestration.sshTreeUnconfirmed" : notice === "dismissed"
+    ? "orchestration.sshTreeDismissed" : expired ? "orchestration.sshTreeExpired"
+    : previous ? "orchestration.dbPriorCollection" : undefined;
+  return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
+    <h4 className="font-semibold">{t("orchestration.sshTreeTitle")}</h4>
+    <p className="text-[var(--taomni-text-muted)]">{t(runnable ? "orchestration.remoteSessionHint" : "orchestration.dbReadOnly")}</p>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
+        onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>
+      {runnable && !live && <Button data-testid="fleet-db-list" disabled={!!busy || !history} busy={busy === "list"}
+        onClick={() => void act("list")}>{t("orchestration.remoteList")}</Button>}
+      {authorized && live && live.state !== "cancelling" &&
+        <Button variant="danger" data-testid="fleet-db-cancel" disabled={!!busy} busy={busy === "cancel"}
+          onClick={() => void act("cancel")}>{t(live.state === "ready" ? "orchestration.dbWithdraw" : "orchestration.dbStop")}</Button>}
+    </div>
+    {message && <p role={notice === "invalid" ? "alert" : "status"} data-testid="fleet-db-notice">{t(message)}</p>}
+    {runnable && !live && targets.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2">
+      <Picker targets={targets} selected={target} onChange={(ref) => select(targets.find((row) => row.targetRef === ref))} />
+      {target && <>
+        <dl className="space-y-1 break-all" data-testid="fleet-db-selection">
+          <dt>{t("orchestration.dbServer")}</dt>
+          <dd>{t(target.environment === "test" ? "orchestration.dbTest" : "orchestration.dbDev")} · {endpoint(target)}</dd>
+          {target.ssh.treeDirectory && <>
+            <dt>{t("orchestration.remoteTreeDirectory")}</dt>
+            <dd data-testid="fleet-remote-directory" className="break-all font-mono">{target.ssh.treeDirectory}</dd>
+          </>}
+          <dt>{t("orchestration.remoteTreeExpected")}</dt>
+          <dd data-testid="fleet-remote-pin" className="break-all font-mono">{target.ssh.expectedTree}</dd>
+        </dl>
+        <AcpProxyFields mode={mode} includeSession={false} testIdPrefix="fleet-db-route"
+          proxyUrl={route.mode === "custom" ? route.url : ""} onChange={(patch) => {
+            setRoute(patch.proxy_mode === "app" ? { mode: "settings" }
+              : patch.proxy_mode === "direct" ? { mode: "direct" } : { mode: "custom", url: patch.proxy_url ?? "" });
+          }} />
+        {!validDatabaseRoute(route) && <p role="alert">{t("orchestration.dbRouteInvalid")}</p>}
+        <Button ref={review} data-testid="fleet-db-review" variant="primary" disabled={!!busy || !validDatabaseRoute(route)}
+          busy={busy === "review"} onClick={() => void act("review")}>{t("orchestration.dbReview")}</Button>
+      </>}
+    </fieldset>}
+    <h5 className="font-medium">{t("orchestration.dbHistory")}</h5>
+    {history?.length === 0 && <p>{t("orchestration.dbEmpty")}</p>}
+    <ol className="space-y-2" data-testid="fleet-db-history">
+      {visible?.map((row) => <li key={row.operationId} className="break-words">
+        <span className="text-[var(--taomni-text-muted)]">{new Date(row.updatedAtMs).toLocaleString(locale)}</span>
+        <p role={row === live ? "status" : undefined}>{t(status(row))}</p>
+        {row === live && authorized && row.state === "ready" &&
+          <p>{t(row.operationId === opened?.operationId ? "orchestration.dbUntil" : "orchestration.sshTreeRecordedDeadline",
+            { time: new Date(row.expiresAtMs).toLocaleTimeString(locale) })}</p>}
+        <p className="break-all font-mono">{row.dispatchId} · {row.operationId}</p>
+      </li>)}
+    </ol>
+  </section>;
+}

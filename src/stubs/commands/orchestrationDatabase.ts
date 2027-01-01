@@ -238,9 +238,13 @@ function authenticationExample(mode: string, binding: { generation: string; task
   throw new Error("A real SSH authentication challenge is required");
 }
 
+// Re-reading the same SSH tree receipt must preserve its original time window.
+const treeExampleStart = Date.now() - 300000;
+let treeWithdrawalStart: number | undefined;
+
 export function remoteFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
-    command: { type: string; review?: string; route?: unknown; targetRef?: string } };
+    command: { type: string; review?: string; route?: unknown; targetRef?: string; operationId?: string } };
   const { taskId, dispatchId, command } = request;
   const sftp = taskId === "T-142" && dispatchId === "disp-142";
   if (new URLSearchParams(window.location.search).get("fleetFixture") !== "ssh-session"
@@ -261,7 +265,18 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
     return publicTextExample(text, binding, command);
   }
   const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
-  const time = Date.now() - 300000;
+  if (tree && new URLSearchParams(location.search).get("sshTree") === "withdrawConflict") {
+    const operationId = "08e531c2-53ef-49d2-a628-26cf8a2e5313";
+    const startedAtMs = treeWithdrawalStart ??= Date.now() - 1000;
+    // A contradictory snapshot after an acknowledged withdrawal must not
+    // permit another attempt. This example never contacts a remote server.
+    if (command.type === "history") return { ...binding, status: "history", items: [{
+      operationId, dispatchId, state: "ready", startedAtMs, updatedAtMs: startedAtMs + 500, expiresAtMs: startedAtMs + 90000,
+    }] };
+    if (command.type === "cancel" && command.operationId === operationId) return { ...binding, status: "revoked", operationId };
+    throw new Error("Only the simulated withdrawal is available");
+  }
+  const time = tree ? treeExampleStart : Date.now() - 300000;
   if (command.type === "history") return { ...binding, status: "history", items: [{
     operationId: "56c313b9-99ba-4266-80ad-421c341c8cee", dispatchId, state: sftp ? "unconfirmed" : "permissions",
     startedAtMs: time, updatedAtMs: time + 4000, expiresAtMs: time + 90000,
