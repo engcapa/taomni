@@ -50,6 +50,8 @@ fn shell_launch(exe: &Path, directory: &Path, args: BSTR) -> windows::core::Resu
     // automation object executes in the shell process and inherits its PATH.
     unsafe {
         let windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
+        #[cfg(test)]
+        eprintln!("Explorer handoff step 1");
         let mut hwnd = 0;
         let desktop = windows.FindWindowSW(
             &VARIANT::from(CSIDL_DESKTOP as i32),
@@ -58,12 +60,26 @@ fn shell_launch(exe: &Path, directory: &Path, args: BSTR) -> windows::core::Resu
             &mut hwnd,
             SWFO_NEEDDISPATCH,
         )?;
+        #[cfg(test)]
+        eprintln!("Explorer handoff step 2");
         let services: IServiceProvider = desktop.cast()?;
+        #[cfg(test)]
+        eprintln!("Explorer handoff step 3");
         let browser: IShellBrowser = services.QueryService(&SID_STopLevelBrowser)?;
+        #[cfg(test)]
+        eprintln!("Explorer handoff step 4");
         let view = browser.QueryActiveShellView()?;
+        #[cfg(test)]
+        eprintln!("Explorer handoff step 5");
         let background: IDispatch = view.GetItemObject(SVGIO_BACKGROUND)?;
+        #[cfg(test)]
+        eprintln!("Explorer handoff step 6");
         let folder: IShellFolderViewDual = background.cast()?;
+        #[cfg(test)]
+        eprintln!("Explorer handoff step 7");
         let shell: IShellDispatch2 = folder.Application()?.cast()?;
+        #[cfg(test)]
+        eprintln!("Explorer handoff step 8");
         shell.ShellExecute(
             &wide_path(exe),
             &VARIANT::from(args),
@@ -94,7 +110,10 @@ pub(super) fn handoff_to_desktop() -> bool {
         return false;
     };
     unsafe {
-        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        #[cfg(test)]
+        eprintln!("Explorer CoInitializeEx: {init:?}");
+        if init.is_err() {
             return false;
         }
         // Forward the original UTF-16 argument tail, including quotes and
@@ -155,6 +174,7 @@ mod tests {
         let path = dir.path().join("relaunch receipt.json");
         let args = [
             "--ignored",
+            "--nocapture",
             "--exact",
             "windows_update_relaunch::tests::record_relaunch",
             "space 中文",
