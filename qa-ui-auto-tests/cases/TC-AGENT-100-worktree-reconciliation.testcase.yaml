@@ -11,7 +11,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 120
+timeout_sec: 160
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1
 - vault_setup_from_settings: qa-agent-100
@@ -130,6 +130,23 @@ steps:
 - assert_not_visible: '[data-testid="fleet-checkout-evidence"]'
 - click: '[data-testid="fleet-checkout-cancel"]'
 - assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&archiveFuture=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_enabled: '[data-testid="fleet-checkout-open"]'
+- click: '[data-testid="fleet-checkout-open"]'
+- wait_for: '[data-testid="fleet-checkout-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-notice"]'
+    contains: Reopen the inventory
+- assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- assert_not_visible: '[data-testid="fleet-checkout-evidence"]'
+- assert_not_visible: '[data-testid="fleet-checkout-next"]'
+- assert_not_visible: '[data-testid="fleet-checkout-apply"]'
+- assert_focus_on: '[data-testid="fleet-checkout-open"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -344,12 +361,64 @@ verification:
     - 71
     - 73
     - 74
+  - id: R4
+    requirement: Reject an archive dated in the future before listing checkout paths or accepting a decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-I18N-01
+    actions:
+    - 75
+    - 77
+    - 79
+    - 81
+    checkpoints:
+    - step: 76
+      expectation: The desktop is ready.
+    - step: 78
+      expectation: The archived task is present.
+    - step: 80
+      expectation: The archive inventory can be requested.
+    - step: 82
+      expectation: A future archive time is rejected.
+    - step: 83
+      expectation: The owner must reopen the inventory.
+    - step: 84
+      expectation: No inventory is offered.
+    - step: 85
+      expectation: No checkout path is disclosed.
+    - step: 86
+      expectation: No continuation can be requested.
+    - step: 87
+      expectation: No decision is available.
+    - step: 88
+      expectation: Keyboard focus returns to the opener.
+    - step: 89
+      expectation: The rejected archive does not crash the renderer.
+    results:
+    - 76
+    - 78
+    - 80
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
   visual:
   - check: Evidence fits the main window and the safety action has focus
     method: manual
     reason: Check long paths, keyboard and IME, Escape, both languages and themes, font endpoints, expiry and Vault transition
       while viewing the record.
   native:
+  - check: Reject an earlier inventory or decision across runs and generations
+    method: external
+    reason: Use two disposable archives with overlapping row names. Replace the active run or reopen the database after listing
+      a full page and after inspecting a row. Check that the old cursor and approval are never sent under the new owner.
+      Retain independent proof that no Git operation, quarantine change or ledger update followed the stale request.
   - check: Record a missing checkout only with a current review
     method: external
     reason: Use an isolated archive. Withdraw and restore the relevant capability, original subscription, Vault or window

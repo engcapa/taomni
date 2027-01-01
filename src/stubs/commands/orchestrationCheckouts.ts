@@ -392,7 +392,8 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
     const flags = new URLSearchParams(location.search);
     if (staging && flags.get("stageRecovery") === "1" && flags.get("stageInventoryFailed") === "1") throw new Error();
     if (operation.after !== null && operation.after !== row(10).worktreeId) throw new Error();
-    return { ...target, status: "list", archivedAtMs: 1700000005000, more: !operation.after,
+    const archivedAtMs = flags.get("archiveFuture") === "1" ? Date.now() + 300_000 : 1700000005000;
+    return { ...target, status: "list", archivedAtMs, more: !operation.after,
       items: operation.after ? Array.from({ length: unregistered ? 8 : 1 }, (_, i) => row(i + 11)) : Array.from({ length: 10 }, (_, i) => row(i + 1)) };
   }
   if (operation.type === "dismiss") {

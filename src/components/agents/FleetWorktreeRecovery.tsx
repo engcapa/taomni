@@ -127,8 +127,8 @@ function Recovery({ epoch, target, owned }: { epoch: number; target: ArchiveTarg
         if (!current()) return;
         setSelected("");
         setPage(list);
-      } else if (step === "inspect" && choice && !review) {
-        const view = await inspectCheckout(target, choice);
+      } else if (step === "inspect" && page && choice && !review) {
+        const view = await inspectCheckout(target, choice, page);
         if (!current()) {
           if (view) void dismissCheckout(target, view).catch(() => {});
           return;

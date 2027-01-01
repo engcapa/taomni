@@ -345,8 +345,9 @@ it("rejects mismatched paths, receipts, baselines, missing locks, target drift a
 });
 
 it("isolates registration approvals from retained files and the original successful cleanup receipt", async () => {
-  const { items } = await listCheckouts(binding);
-  const item = await inspectCheckout(binding, items[1]);
+  const page = await listCheckouts(binding);
+  const { items } = page;
+  const item = await inspectCheckout(binding, items[1], page);
   await expect(dismissRegistration(binding, item!.review)).rejects.toThrow();
   const older = await inspectRetained(binding, items[4]);
   if (older.status !== "inspection") throw new Error();
@@ -358,7 +359,7 @@ it("isolates registration approvals from retained files and the original success
   await expect(recordRegistration(binding, view, reviewed)).rejects.toThrow();
   const revisit = await inspectRegistration(binding, items[7]) as Inspection;
   expect(revisit.previousAtMs).toBeNull();
-  await inspectCheckout(binding, items[1]);
+  await inspectCheckout(binding, items[1], page);
   await expect(verifyRegistration(binding, revisit)).rejects.toThrow();
 });
 

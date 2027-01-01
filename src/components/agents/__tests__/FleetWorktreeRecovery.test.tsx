@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import {
-  reconcileCheckout, inspectCheckout, listCheckouts, type Review,
+  dismissCheckout, reconcileCheckout, inspectCheckout, listCheckouts, type Review,
 } from "../../../lib/orchestration/worktreeRecovery";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -152,14 +152,14 @@ it("shows uncertainty after a mismatched receipt and requires another review", a
 it("validates paths, receipt source, target identity, decision kind and immutable file status", async () => {
   const page = await listCheckouts(binding);
   const entry = page.items[0];
-  const original = await inspectCheckout(binding, entry) as Review;
+  const original = await inspectCheckout(binding, entry, page) as Review;
   for (const patch of [
     { repoRoot: "../repo" }, { checkout: "/new/run/d-01" }, { checkout: "/x/../x/run-billing-1/d-01" },
     { branch: "refs/heads/main" }, { branch: "taomni/hidden.lock" }, { dispatchId: "different" },
     { verifiedAtMs: 1700000001000 }, { decision: "closeReceipt" }, { proof: "new" },
   ]) {
     invoke.mockResolvedValueOnce({ ...original, ...patch });
-    await expect(inspectCheckout(binding, entry)).rejects.toThrow();
+    await expect(inspectCheckout(binding, entry, page)).rejects.toThrow();
   }
   const { review, dispatchId, taskId, worktreeId, decision, quarantined } = original;
   const result = { ...binding, review, dispatchId, taskId, worktreeId, decision, quarantined,
@@ -172,4 +172,56 @@ it("validates paths, receipt source, target identity, decision kind and immutabl
   invoke.mockResolvedValueOnce({ ...binding, ...page, items: [entry, entry], more: false });
   await expect(listCheckouts(binding)).rejects.toThrow();
   await expect(reconcileCheckout(binding, { ...original, expiresAtMs: Date.now() - 1 })).rejects.toThrow();
+});
+
+it.each([{ ...binding, runId: "new-run" }, { ...binding, generation: "new-generation" }])(
+  "keeps cursors, inspections and decisions in the original archived run when switching to %o", async (other) => {
+    const page = await listCheckouts(binding);
+    const entry = page.items[0];
+    const review = await inspectCheckout(binding, entry, page) as Review;
+    const count = commands().length;
+    await expect(listCheckouts(other, page)).rejects.toThrow();
+    await expect(inspectCheckout(other, entry, page)).rejects.toThrow();
+    await expect(dismissCheckout(other, review)).rejects.toThrow();
+    await expect(reconcileCheckout(other, review)).rejects.toThrow();
+    expect(commands()).toHaveLength(count);
+    await expect(reconcileCheckout(binding, review)).resolves.toBe("absenceRecorded");
+  },
+);
+
+it("checks the selected row against the actual page before requesting a decision", async () => {
+  const page = await listCheckouts(binding);
+  const next = await listCheckouts(binding, page);
+  const count = commands().length;
+  await expect(inspectCheckout(binding, page.items[0], next)).rejects.toThrow();
+  await expect(listCheckouts(binding, { ...page, items: page.items.slice(1) })).rejects.toThrow();
+  expect(commands()).toHaveLength(count);
+});
+
+it("rejects future archives and all-zero Git object names, even with an otherwise valid review", async () => {
+  const page = await listCheckouts(binding);
+  const entry = page.items[0];
+  const review = await inspectCheckout(binding, entry, page) as Review;
+  invoke.mockResolvedValueOnce({ ...page, archivedAtMs: Date.now() + 300_000 });
+  await expect(listCheckouts(binding)).rejects.toThrow();
+  for (const length of [40, 64]) {
+    const invalid = { ...review, head: "0".repeat(length) };
+    invoke.mockResolvedValueOnce(invalid);
+    await expect(inspectCheckout(binding, entry, page)).rejects.toThrow();
+    const count = commands().length;
+    await expect(reconcileCheckout(binding, invalid)).rejects.toThrow();
+    expect(commands()).toHaveLength(count);
+  }
+});
+
+it("closes the inventory on a future archive without showing a path or issuing a write", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=archived-run&artifacts=1&cleanup=1&archiveFuture=1");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-143"));
+  await screen.findByTestId("fleet-checkout-open");
+  await click("open");
+  expect(query("modal")).toBeNull();
+  expect(id("notice")).toHaveTextContent("Reopen the inventory");
+  expect(query("evidence")).toBeNull();
+  expect(commands().map(({ type }) => type)).toEqual(["list"]);
 });

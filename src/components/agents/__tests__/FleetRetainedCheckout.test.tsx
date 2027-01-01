@@ -296,10 +296,10 @@ it("rejects different runs, aliases, overclaims, stale reviews, count mismatches
   await expect(keepRetained(binding, view, { ...measured, status: "different", review: null })).rejects.toThrow();
   await expect(compareRetained(binding, { ...view, expiresAtMs: Date.now() })).rejects.toThrow();
   expect(invoke.mock.calls).toHaveLength(attempts);
-  const prior = await inspectCheckout(binding, list.items[1]);
+  const prior = await inspectCheckout(binding, list.items[1], list);
   await expect(dismissRetained(binding, prior!.review)).rejects.toThrow();
   const recheck = await inspectRetained(binding, selected) as Inspection;
-  await inspectCheckout(binding, list.items[1]);
+  await inspectCheckout(binding, list.items[1], list);
   await expect(compareRetained(binding, recheck)).rejects.toThrow();
 });
 
