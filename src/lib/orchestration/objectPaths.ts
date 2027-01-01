@@ -1,7 +1,9 @@
 // This API uses the storage endpoint. A flat field review or database ticket
 // cannot authorize the release of values from a versioned JSON tree.
 import type { Selection, SelectionTicket } from "./catalogSelection";
-import { objectPathsAction, validDatabaseRoute, type DatabaseBinding, type DatabaseRoute } from "./databaseSession";
+import { checkedCatalogHistory, createCatalogReceipts } from "./catalogReceipts";
+import { objectPathsAction, validDatabaseRoute, type DatabaseBinding, type DatabaseRecord, type DatabaseRoute } from "./databaseSession";
+import { checkedRemoteStart } from "./remoteSession";
 import {
   cancelStorage, decideStorage, readStorageCatalog, readStorageHistory,
   validObjectPaths, type ObjectPathsTarget, type ObjectTarget,
@@ -60,7 +62,7 @@ async function discard(ticket: SelectionTicket) {
 
 const members = (target: ObjectPathsTarget) => target.object.paths.select.map((item) => item.name);
 
-async function start(scope: Scope, ticket: SelectionTicket, checks: Consent) {
+async function open(scope: Scope, ticket: SelectionTicket, checks: Consent, previous: DatabaseRecord[]) {
   const grant = issued.get(ticket);
   if (!grant) throw new Error();
   issued.delete(ticket);
@@ -72,6 +74,7 @@ async function start(scope: Scope, ticket: SelectionTicket, checks: Consent) {
     throw new Error();
   }
   const { object: { verify, paths }, targetRef } = scope.target;
+  const notBeforeMs = Date.now();
   const reply = await request<{
     status: string; review: string; operationId: string; pathsTarget: string; expiresAtMs: number;
   }>(grant.binding, {
@@ -82,19 +85,29 @@ async function start(scope: Scope, ticket: SelectionTicket, checks: Consent) {
       approvedNames: names,
     },
   }, 5);
-  if (grant.snapshot !== snapshot(scope) || reply.review !== ticket.review || reply.status !== "started"
-    || reply.pathsTarget !== targetRef || !uuid(reply.operationId) || reply.operationId === ticket.review
-    || !time(reply.expiresAtMs) || reply.expiresAtMs <= Date.now() || reply.expiresAtMs > Date.now() + 90000) throw new Error();
-  return reply.operationId;
+  if (grant.snapshot !== snapshot(scope) || reply.pathsTarget !== targetRef) throw new Error();
+  return checkedRemoteStart(grant.binding, ticket.review, previous, notBeforeMs, reply);
 }
 
 async function history(binding: DatabaseBinding) {
   const rows = await readStorageHistory(binding);
-  if (rows.some((item, i) => item.updatedAtMs > Date.now() || item.updatedAtMs < item.startedAtMs
-    || (i > 0 && rows[i - 1].updatedAtMs < item.updatedAtMs))) throw new Error();
+  checkedCatalogHistory(binding, rows, []);
   return rows;
 }
 
 export const objectPaths = {
-  action: objectPathsAction, list, prepare, discard, members, start, history, cancel: cancelStorage,
+  action: objectPathsAction, list, prepare, discard, members, history, cancel: cancelStorage,
+  async start(scope: Scope, ticket: SelectionTicket, checks: Consent) {
+    return (await open(scope, ticket, checks, [])).operationId;
+  },
 } as const;
+
+export function createObjectPathSession() {
+  const receipts = createCatalogReceipts(readStorageHistory, request);
+  return {
+    ...objectPaths, history: receipts.history, cancel: receipts.cancel,
+    start(scope: Scope, ticket: SelectionTicket, checks: Consent) {
+      return receipts.start((previous) => open(scope, ticket, checks, previous));
+    },
+  };
+}

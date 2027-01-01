@@ -41,6 +41,7 @@ interface Command {
 interface Lifecycle {
   items: DatabaseRecord[];
   refuseHistory: boolean;
+  changedReads?: number;
   pending?: { pathsOwner: string; review: string; expiresAtMs: number };
 }
 const views = new WeakMap<object, Map<string, Lifecycle>>();
@@ -52,6 +53,13 @@ function stateFor(scope: object, generation: string, dispatchId: string, flags: 
   const known = sessions.get(key);
   if (known) return known;
   const state: Lifecycle = { items: [], refuseHistory: flags.has("pathsHistory") };
+  if (dispatchId === "disp-141" && flags.has("pathsReused")) {
+    const now = Date.now();
+    state.items.push({
+      operationId: "a3a4556c-08ef-4648-972c-6d08054c056e", dispatchId, state: "expired",
+      startedAtMs: now - 95000, updatedAtMs: now - 5000, expiresAtMs: now - 5000,
+    });
+  }
   if (dispatchId === "disp-142") {
     const now = Date.now();
     state.items.push({
@@ -91,12 +99,21 @@ export async function objectPathsFixture(args: Record<string, unknown>, generati
       state.refuseHistory = false;
       throw new Error();
     }
-    return { ...binding, status: "history", items: structuredClone(state.items) };
+    const items = structuredClone(state.items);
+    // Change only the copy in transit. A manual refresh can still recover
+    // the original operation without another start or cancellation.
+    if (items.length && state.changedReads) {
+      state.changedReads--;
+      if (items[0].state === "revoked") items[0].state = "consumed";
+      else items[0].expiresAtMs--;
+    }
+    return { ...binding, status: "history", items };
   }
   if (item && (item.state === "reading" || item.state === "ready")) {
     if (command.type !== "cancel" || item.operationId !== command.operationId) throw new Error();
     item.state = item.state === "ready" ? "revoked" : "unconfirmed";
     item.updatedAtMs = now;
+    if (flags.has("pathsWithdrawal") && item.state === "revoked") state.changedReads = 1;
     if (flags.has("pathsCancelLost")) throw new Error();
     return { ...binding, status: item.state === "revoked" ? "revoked" : "cancelling", operationId: item.operationId };
   }
@@ -134,11 +151,13 @@ export async function objectPathsFixture(args: Record<string, unknown>, generati
     || !matches(target, pending.pathsOwner, command.acknowledgePaths)) throw new Error();
   const operationId = crypto.randomUUID();
   const expiresAtMs = now + 90000;
+  if (flags.has("pathsDeadline")) state.changedReads = 2;
   state.items.unshift({
-    operationId, dispatchId, state: flags.has("pathsLost") ? "unconfirmed" : "permissions",
+    operationId, dispatchId, state: flags.has("pathsLost") ? "unconfirmed" : flags.has("pathsDeadline") ? "ready" : "permissions",
     startedAtMs: now, updatedAtMs: now, expiresAtMs,
   });
   state.items.length = Math.min(state.items.length, 20);
   if (flags.has("pathsLost")) throw new Error();
-  return { ...binding, status: "started", review: pending.review, pathsTarget: target.targetRef, operationId, expiresAtMs };
+  return { ...binding, status: "started", review: pending.review, pathsTarget: target.targetRef,
+    operationId: flags.has("pathsReused") && item ? item.operationId : operationId, expiresAtMs };
 }

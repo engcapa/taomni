@@ -35,6 +35,7 @@ export const objectPathsEN = {
   objectPathsFailed: "Could not verify the object version, ETag, file or values. Check the registered object.",
   objectPathsPermissions: "Storage access denied. Check the saved credential and read permission for this exact version.",
   objectPathsReady: "Public values ready for one retrieval",
+  objectPathsClosing: "The retrieval window has closed. Refresh history to check the final status.",
   objectPathsConsumed: "Retrieval used. Delivery to the worker is unconfirmed. This result cannot be shared again.",
   objectPathsUnconfirmed: "The storage request may have reached the service. No values were released.",
 };
@@ -76,6 +77,7 @@ export const objectPathsZHCN = {
   objectPathsFailed: "无法核实对象版本、ETag、文件或值。请检查已登记对象。",
   objectPathsPermissions: "对象存储拒绝访问。请检查已保存的凭据及指定版本的读取权限。",
   objectPathsReady: "公开值可领取一次",
+  objectPathsClosing: "领取时间已过。请刷新历史，核对最终状态。",
   objectPathsConsumed: "领取机会已用，尚未确认执行者收到结果。无法再次共享此次结果。",
   objectPathsUnconfirmed: "存储服务可能已收到请求。未共享任何值。",
 } satisfies Record<keyof typeof objectPathsEN, string>;

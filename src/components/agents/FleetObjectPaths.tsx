@@ -3,12 +3,15 @@ import { Button } from "../ui/Button";
 import { CatalogReviewPanel } from "./CatalogControls";
 import { useT } from "../../lib/i18n";
 import { databaseStates, objectPathsAction } from "../../lib/orchestration/databaseSession";
-import { objectPaths } from "../../lib/orchestration/objectPaths";
+import { createObjectPathSession } from "../../lib/orchestration/objectPaths";
 import type { ObjectPathsTarget } from "../../lib/orchestration/storageSession";
 import type { ObjectPath } from "../../lib/orchestration/objectPathPolicy";
+import { remoteHistoryOwner, remoteTaskOwner } from "../../stores/remoteSessionOwner";
+import { useDeadline } from "./FleetApproval";
 import { endpoint } from "./FleetDatabaseTarget";
 import type { DisclosureTask } from "./useDisclosureOwner";
 import { type SelectionProps, useCatalogSelection, useSelectionOwner } from "./useCatalogSelection";
+import { useObservedOwner } from "./useObservedOwner";
 
 const notices = {
   dismissed: "orchestration.objectPathsDismissed",
@@ -61,9 +64,10 @@ const labels = {
 
 export function FleetObjectPaths(props: DisclosureTask) {
   const { owner, runnable } = useSelectionOwner(props, objectPathsAction);
-  if (!owner) return null;
   const { task, readOnly, generation, epoch } = props;
-  const key = JSON.stringify([owner, generation, epoch, task.runId, task.id, task.revision, task.agentId,
+  const session = useObservedOwner(task.id, readOnly ? remoteHistoryOwner : remoteTaskOwner);
+  if (!owner || !session.binding) return null;
+  const key = JSON.stringify([session.binding, owner, generation, epoch, task.runId, task.id, task.revision, task.agentId,
     task.activeDispatchId, task.operationId, task.slotHeld, task.state, task.dispatchState, readOnly]);
   return <Panel key={key} {...props} owner={owner} runnable={runnable} />;
 }
@@ -133,10 +137,16 @@ function Mappings({ rows, reviewing, approved, approve }: {
 }
 
 function Panel(props: SelectionProps & { runnable: boolean }) {
-  const view = useCatalogSelection(props, objectPaths);
+  const [session] = useState(createObjectPathSession);
+  const view = useCatalogSelection(props, session);
   const { target, ticket } = view;
+  const elapsed = useDeadline(view.live?.state === "ready" ? view.live.expiresAtMs : undefined);
+  // Core can still be finalizing a pickup at the deadline. Keep polling,
+  // without advertising availability or guessing which terminal state won.
+  const display = elapsed ? { ...view, notice: "lost" as const, history: undefined, live: undefined } : view;
   return <CatalogReviewPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
-    view={view} ids={ids} labels={labels} notices={notices} states={states}
+    view={display} ids={ids} labels={labels} states={states}
+    notices={elapsed ? { ...notices, lost: "orchestration.objectPathsClosing" } : notices}
     identity={target && <>
       <Identity target={target} />
       <Mappings key={ticket?.review ?? target.targetRef} rows={target.object.paths.select}

@@ -5,8 +5,9 @@ import {
 } from "./databaseSession";
 import { planScope, type RunPlan } from "./runPlan";
 import { readStorageCatalog, reviewStorage, validObjectPaths, type ObjectTarget } from "./storageSession";
-import { objectPaths as service } from "./objectPaths";
+import { createObjectPathSession, objectPaths as service } from "./objectPaths";
 import { validPaths, type ObjectPath } from "./objectPathPolicy";
+import { checkedCatalogHistory } from "./catalogReceipts";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -209,4 +210,128 @@ it("refuses ambiguous history, private columns and timestamps out of order", asy
     invoke.mockResolvedValueOnce({ ...binding, status: "history", items });
     await expect(service.history(binding)).rejects.toThrow();
   }
+});
+
+it("keeps the original dispatch and timing even when the first history query was made after re-opening", () => {
+  const now = Date.now();
+  const reading = { operationId, dispatchId: binding.dispatchId, state: "reading" as const,
+    startedAtMs: now - 4000, updatedAtMs: now - 2000, expiresAtMs: now + 1000 };
+  const ready = { ...reading, state: "ready" as const, updatedAtMs: now - 1000 };
+  for (const rows of [[], [{ ...ready, operationId: review }], [{ ...ready, dispatchId: "other" }],
+    [{ ...ready, startedAtMs: reading.startedAtMs + 1 }], [{ ...ready, expiresAtMs: reading.expiresAtMs - 1 }],
+    [{ ...ready, updatedAtMs: reading.updatedAtMs - 1 }]]) {
+    expect(() => checkedCatalogHistory(binding, rows, [reading])).toThrow();
+  }
+  expect(() => checkedCatalogHistory(binding, [ready], [reading])).not.toThrow();
+  const source = { ...reading, notBeforeMs: reading.startedAtMs };
+  const confirmed = checkedCatalogHistory(binding, [reading], [], source);
+  expect(confirmed?.observed).toEqual(reading);
+  expect(() => checkedCatalogHistory(binding, [ready], [], { ...source, notBeforeMs: reading.startedAtMs + 1 })).toThrow();
+  expect(() => checkedCatalogHistory({ ...binding, dispatchId: "other" }, [ready], [], confirmed)).toThrow();
+  expect(() => checkedCatalogHistory(binding, [{ ...ready, expiresAtMs: now + 2000 }], [], confirmed)).toThrow();
+});
+
+it("never turns a ready, cancelling, cancelled or unconfirmed read into an earlier state", () => {
+  const now = Date.now();
+  const row = { operationId, dispatchId: binding.dispatchId, state: "reading" as const,
+    startedAtMs: now - 1500, updatedAtMs: now - 500, expiresAtMs: now + 1000 };
+  const reading = { ...row, updatedAtMs: now };
+  const ready = { ...reading, state: "ready" as const };
+  const consumed = { ...reading, state: "consumed" as const };
+  const cancelling = { ...row, state: "cancelling" as const };
+  const unconfirmed = { ...reading, state: "unconfirmed" as const };
+  expect(() => checkedCatalogHistory(binding, [reading], [ready])).toThrow();
+  for (const prior of [cancelling, unconfirmed, { ...row, state: "cancelled" as const }]) {
+    for (const next of [reading, ready, consumed]) {
+      expect(() => checkedCatalogHistory(binding, [next], [prior])).toThrow();
+    }
+  }
+  expect(() => checkedCatalogHistory(binding, [unconfirmed], [cancelling])).not.toThrow();
+  expect(() => checkedCatalogHistory(binding, [consumed], [ready])).not.toThrow();
+  expect(() => checkedCatalogHistory(binding, [], [consumed, { ...row, operationId: review, dispatchId: "older" }])).not.toThrow();
+});
+
+it("checks publication and pickup strictly before expiry while preserving cleanup and old terminal records", () => {
+  const now = Date.now();
+  const expired = { operationId, dispatchId: binding.dispatchId, state: "expired" as const,
+    startedAtMs: now - 5000, updatedAtMs: now, expiresAtMs: now - 1000 };
+  for (const state of ["ready", "consumed"] as const) {
+    const atDeadline = { ...expired, state, updatedAtMs: expired.expiresAtMs };
+    expect(() => checkedCatalogHistory(binding, [atDeadline], [])).toThrow();
+    expect(() => checkedCatalogHistory(binding, [{ ...atDeadline, updatedAtMs: expired.expiresAtMs - 1 }], [])).not.toThrow();
+  }
+  for (const state of ["reading", "cancelling", "revoked", "unconfirmed", "expired", "interrupted"] as const) {
+    expect(() => checkedCatalogHistory(binding, [{ ...expired, state }], [])).not.toThrow();
+  }
+});
+
+it("can withdraw an independently recovered live result after a lost start without resubmitting the review", async () => {
+  const session = createObjectPathSession();
+  invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [] });
+  await session.history(binding);
+  const reviewTicket = await ticket();
+  invoke.mockRejectedValueOnce(new Error());
+  await expect(session.start(source(), reviewTicket, checks)).rejects.toThrow();
+  const now = Date.now();
+  const row = { operationId, dispatchId: binding.dispatchId, state: "ready",
+    startedAtMs: now, updatedAtMs: now, expiresAtMs: now + 20000 };
+  invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [row] });
+  await session.history(binding);
+  for (const patch of [{ taskId: "other" }, { generation: "other" }, { dispatchId: "other" }]) {
+    await expect(session.cancel({ ...binding, ...patch }, operationId)).rejects.toThrow();
+    await expect(session.history({ ...binding, ...patch })).rejects.toThrow();
+  }
+  invoke.mockResolvedValueOnce({ ...binding, status: "revoked", operationId });
+  await session.cancel(binding, operationId);
+  await expect(session.cancel(binding, operationId)).rejects.toThrow();
+  invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [{ ...row, state: "revoked" }] });
+  expect((await session.history(binding))[0].state).toBe("revoked");
+  expect(submitted("cancel")).toEqual([{ type: "cancel", operationId }]);
+  expect(submitted("start")).toHaveLength(1);
+  expect(submitted("history")).toHaveLength(3);
+});
+
+it("discards a late poll and accepts a withdrawal that overtook a read before the next poll", async () => {
+  const session = createObjectPathSession();
+  const now = Date.now();
+  const source = { operationId, dispatchId: binding.dispatchId,
+    startedAtMs: now - 1000, updatedAtMs: now, expiresAtMs: now + 20000 };
+  const rows = (state: string) => ({ ...binding, status: "history", items: [{ ...source, state }] });
+  invoke.mockResolvedValueOnce(rows("reading"));
+  await session.history(binding);
+  let late!: (data: unknown) => void;
+  invoke.mockReturnValueOnce(new Promise((resolve) => { late = resolve; }));
+  const pending = session.history(binding);
+  invoke.mockResolvedValueOnce({ ...binding, status: "revoked", operationId });
+  await session.cancel(binding, operationId);
+  late(rows("consumed"));
+  await expect(pending).rejects.toThrow();
+  for (const wrong of ["ready", "consumed", "unconfirmed", "cancelled"]) {
+    invoke.mockResolvedValueOnce(rows(wrong));
+    await expect(session.history(binding)).rejects.toThrow();
+  }
+  invoke.mockResolvedValueOnce(rows("revoked"));
+  expect((await session.history(binding))[0].state).toBe("revoked");
+  expect(submitted("cancel")).toHaveLength(1);
+});
+
+it("stops an overdue read but does not withdraw a result outside its retrieval window", async () => {
+  const now = Date.now();
+  const item = { operationId, dispatchId: binding.dispatchId, startedAtMs: now - 5000,
+    updatedAtMs: now - 2000, expiresAtMs: now - 1000 };
+  for (const state of ["ready", "reading"]) {
+    const session = createObjectPathSession();
+    invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [{ ...item, state }] });
+    await session.history(binding);
+    if (state === "ready") {
+      await expect(session.cancel(binding, operationId)).rejects.toThrow();
+      expect(submitted("cancel")).toHaveLength(0);
+    } else {
+      invoke.mockResolvedValueOnce({ ...binding, operationId, status: "cancelling" });
+      await session.cancel(binding, operationId);
+      invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [{ ...item, state: "unconfirmed", updatedAtMs: now }] });
+      expect((await session.history(binding))[0].state).toBe("unconfirmed");
+    }
+  }
+  expect(submitted("cancel")).toHaveLength(1);
 });

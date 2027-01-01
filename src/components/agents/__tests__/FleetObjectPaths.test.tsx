@@ -33,6 +33,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setLocale(originalLocale);
@@ -219,9 +220,9 @@ it("discards a late review for the previous selection and keeps the replacement 
   expect(calls("start")).toHaveLength(0);
 });
 
-it("loses both decisions across batched owner, grant, revision, run and Vault changes", async () => {
-  await open();
-  for (const cause of ["owner", "grant", "task", "dispatch", "role", "vault", "slot", "run"]) {
+it.each(["owner", "grant", "task", "dispatch", "role", "vault", "slot", "run"])(
+  "loses both decisions across a batched %s change", async (cause) => {
+    await open();
     await select();
     press("review");
     await screen.findByTestId("fleet-object-paths-role");
@@ -244,8 +245,8 @@ it("loses both decisions across batched owner, grant, revision, run and Vault ch
     await waitFor(() => expect(absent("role")).toBeNull());
     expect(calls("start")).toHaveLength(0);
     await waitFor(() => expect(control("list")).toBeEnabled());
-  }
-}, 15000);
+  }, 15000,
+);
 
 it("blocks new reviews on unknown history until a manual read succeeds", async () => {
   await open("History");
@@ -266,6 +267,119 @@ it("requires an authoritative receipt after a lost opening and never resends", a
   press("refresh");
   await waitFor(() => expect(control("history")).toHaveTextContent("No values were released"));
   expect(calls("start")).toHaveLength(1);
+});
+
+it("refuses a reused operation before looking up the new version and keeps expired history readable", async () => {
+  await prepare("Reused");
+  expect(control("history")).toHaveTextContent("Expired before collection");
+  authorize();
+  const reads = calls("history").length;
+  await act(async () => { press("start"); });
+  expect(absent("notice")).toHaveTextContent("outcome is unknown");
+  expect(control("list")).toBeDisabled();
+  expect(control("refresh")).toHaveFocus();
+  expect(absent("identity")).toBeNull();
+  expect(calls("history")).toHaveLength(reads);
+  await act(async () => { press("refresh"); });
+  expect(control("history")).toHaveTextContent("Storage access denied");
+  expect(control("history")).toHaveTextContent("Expired before collection");
+  expect(control("list")).toBeEnabled();
+  expect(calls("start")).toHaveLength(1);
+});
+
+it("requires the same deadline on the first response, manual checks and later polls before withdrawal", async () => {
+  await prepare("Deadline");
+  authorize();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => { press("start"); });
+  expect(absent("notice")).toHaveTextContent("outcome is unknown");
+  expect(absent("cancel")).toBeNull();
+  await act(async () => { press("refresh"); });
+  expect(control("notice")).toHaveTextContent("History is unavailable");
+  expect(control("history")).not.toHaveTextContent("Public values ready");
+  expect(control("list")).toBeDisabled();
+  await act(async () => { press("refresh"); });
+  expect(control("cancel")).toHaveTextContent("Withdraw result");
+  const count = calls("history").length;
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const result = await invokeOrchestration<{ items: { expiresAtMs: number }[] }>(cmd, args);
+    result.items[0].expiresAtMs--;
+    return result;
+  });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  expect(control("notice")).toHaveTextContent("History is unavailable");
+  expect(absent("cancel")).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(calls("history")).toHaveLength(count + 1);
+  await act(async () => { press("refresh"); });
+  expect(control("cancel")).toBeEnabled();
+  await act(async () => { press("cancel"); });
+  expect(control("history")).toHaveTextContent("Access ended");
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("start")).toHaveLength(1);
+});
+
+it("does not turn a confirmed withdrawal into a spent result or repeat it on refresh", async () => {
+  await open("Withdrawal", true);
+  await act(async () => { press("cancel"); });
+  expect(absent("notice")).toHaveTextContent("outcome is unknown");
+  expect(control("history")).not.toHaveTextContent("Retrieval used");
+  expect(absent("cancel")).toBeNull();
+  expect(control("list")).toBeDisabled();
+  await act(async () => { press("refresh"); });
+  expect(control("history")).toHaveTextContent("Access ended");
+  expect(calls("cancel")).toHaveLength(1);
+});
+
+it("makes the last ready result read-only at the deadline and waits for the final status", async () => {
+  let deadline = 0;
+  invoke.mockImplementation(async (cmd, args) => {
+    const result = await invokeOrchestration<{ items: { expiresAtMs: number }[] }>(cmd, args);
+    if (cmd === "orchestration_storage_session" && args.request.taskId === "T-142" && args.request.command.type === "history") {
+      deadline = result.items[0].expiresAtMs;
+    }
+    return result;
+  });
+  await open("", true);
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(deadline - 100);
+  await act(async () => { press("refresh"); });
+  expect(control("cancel")).toBeEnabled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(101); });
+  expect(absent("cancel")).toBeNull();
+  expect(control("list")).toBeDisabled();
+  expect(control("notice")).toHaveTextContent("retrieval window has closed");
+  expect(control("history")).not.toHaveTextContent("Public values ready");
+  expect(control("history")).not.toHaveTextContent("Available until");
+  expect(control("history")).not.toHaveTextContent("Expired before collection");
+  expect(calls("cancel")).toHaveLength(0);
+  await act(async () => { press("refresh"); });
+  expect(control("history")).toHaveTextContent("Expired before collection");
+  expect(control("list")).toBeEnabled();
+});
+
+it("rechecks the original operation after a brief owner replacement and discards the earlier pending history", async () => {
+  await open("", true);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const reads = calls("history").length;
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const result = await invokeOrchestration<{ items: { state: string }[] }>(cmd, args);
+    await gate;
+    result.items[0].state = "consumed";
+    return result;
+  });
+  press("refresh");
+  const before = fleet.getState();
+  await act(async () => {
+    fleet.setState({ subscriptionId: "replacement" });
+    fleet.setState(before, true);
+  });
+  await act(async () => release());
+  expect(calls("history")).toHaveLength(reads + 2);
+  expect(control("history")).not.toHaveTextContent("Retrieval used");
+  expect(control("cancel")).toHaveTextContent("Withdraw result");
+  expect(calls("cancel")).toHaveLength(0);
 });
 
 it("withdraws only the original ready operation", async () => {
