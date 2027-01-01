@@ -112,7 +112,8 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
           status: "settled", heldScopes: 0, maxHoldNano: null, settledNano: debit, invoice: null,
         });
       }
-      items[0].records = 2;
+      items[0].records = query.get("debitGap") === "records" ? 3 : 2;
+      items[0].unassignedOnDispatch = query.get("debitGap") === "assignment";
       items[0].gatewayUsage.responsesComparison = {
         agree: 2, different: 0, partial: 0,
         service: { default: 1, flex: 0, scale: 0, priority: 1, fast: 0, ultrafast: 0, auto: 0 },

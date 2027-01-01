@@ -584,3 +584,38 @@ it("R1451 rejects foreign and inconsistent tier counts and can reload the authen
   click("evidence-active");
   expect(await ready("response-service")).toHaveTextContent("Priority 0 · Fast 1 · Ultrafast 0");
 });
+
+it("splits actual per-page debits from held and released turns and never sums budget scopes", async () => {
+  await open();
+  click("evidence-active");
+  const summary = await ready("page-debits");
+  expect(summary).toHaveTextContent("With a matching signed statement · Turns 1 · USD 0.008");
+  expect(summary).toHaveTextContent("Without a signed statement · Turns 4 · USD 0.032");
+  expect(summary).toHaveTextContent("On hold 2 · Mixed status 0 · Released 1");
+  expect(summary).not.toHaveTextContent("0.125");
+  const filter = item("page-filter");
+  filter.focus();
+  const before = queries().length;
+  for (const [group, positions] of [
+    ["pending", [1, 2]], ["released", [8]], ["statement", [3]], ["previous", [1]], ["local", [4, 5, 6, 7]],
+  ] as const) {
+    fireEvent.change(filter, { target: { value: group } });
+    expect(filter).toHaveFocus();
+    expect(Array.from(item("evidence-list").children, (child) => Number(child.getAttribute("value")))).toEqual(positions);
+    expect(summary).toHaveTextContent("USD 0.008");
+  }
+  expect(queries()).toHaveLength(before);
+  act(() => setLocale("zh-CN"));
+  expect(summary).toHaveTextContent("已匹配签名账单 · 1 轮 · 0.008 美元");
+  expect(item("page-filter")).toHaveValue("local");
+  click("evidence-next");
+  await waitFor(() => expect(item("page-debits")).toHaveTextContent("已匹配签名账单 · 1 轮 · 0.125 美元"));
+  expect(item("page-debits")).not.toHaveTextContent("0.008");
+  expect(item("evidence-list")).toHaveTextContent("EUR 0.1");
+  expect(absent("page-filter")).toBeNull();
+  click("evidence-active");
+  expect(await ready("page-filter")).toHaveValue("all");
+  act(() => fleet.setState({ settingsOpen: false }));
+  expect(absent("page-debits")).toBeNull();
+  expect(absent("page-filter")).toBeNull();
+});

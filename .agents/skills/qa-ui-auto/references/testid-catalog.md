@@ -4535,6 +4535,8 @@
 - `[data-testid="fleet-login-evidence-target"]` — interactive [optional] — F-WS-6.fleet-login-evidence-target
 - `[data-testid="fleet-login-evidence-account"]` — display [optional] — F-WS-6.fleet-login-evidence-account
 - `[data-testid="fleet-login-evidence-count"]` — display [optional] — F-WS-6.fleet-login-evidence-count
+- `[data-testid="fleet-login-page-debits"]` — display [optional] — F-WS-6.fleet-login-page-debits
+- `[data-testid="fleet-login-page-filter"]` — interactive [optional] — F-WS-6.fleet-login-page-filter
 - `[data-testid="fleet-login-evidence-list"]` — display [optional] — F-WS-6.fleet-login-evidence-list
 - `[data-testid="fleet-login-evidence-next"]` — interactive [optional] — F-WS-6.fleet-login-evidence-next
 - `[data-testid="fleet-login-evidence-error"]` — display [optional] — F-WS-6.fleet-login-evidence-error

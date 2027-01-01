@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
+import { pageDebits, type TurnFilter } from "../../lib/orchestration/accountPageDebits";
 import type { Catalog, Identity } from "../../lib/orchestration/providerAccounts";
 import {
   readAccountEvidence, type AccountPage, type AccountTurn, type ResponseEstimate,
@@ -108,7 +109,9 @@ function ResponseComparison({ turn, usage }: TurnUsage) {
     </p>}
     <PriceWindows parts={comparison.referenceWindows} />
     {comparison.referenceNanoUsd !== undefined && (
-      <ResponseBudget turn={turn} reference={comparison.referenceNanoUsd} />
+      turn.settledNano !== null && (turn.unassignedOnDispatch || turn.records !== agree)
+        ? <p className="text-[var(--taomni-warning-text)]">{t("orchestration.responseDebitScope")}</p>
+        : <ResponseBudget turn={turn} reference={comparison.referenceNanoUsd} />
     )}
     <p className={different ? "text-[var(--taomni-warning-text)]" : undefined}>
       {t(different ? "orchestration.responsesDisagree" : "orchestration.responsesComparisonLimit")}
@@ -151,10 +154,10 @@ function GatewayCounts({ usage, turn }: TurnUsage) {
   </div>;
 }
 
-function Row({ turn }: { turn: AccountTurn }) {
+function Row({ turn, position }: { turn: AccountTurn; position: number }) {
   const t = useT();
   const bill = turn.invoice;
-  return <li className="space-y-1 break-words border-t border-[var(--taomni-card-border)] pt-2 tabular-nums">
+  return <li value={position} className="space-y-1 break-words border-t border-[var(--taomni-card-border)] pt-2 tabular-nums">
     <p className="break-all font-medium">{t("orchestration.evidenceTurn", {
       ref: turn.turnRef.slice(0, 16), instance: turn.instanceAlias, version: turn.credentialGeneration,
     })}</p>
@@ -175,8 +178,60 @@ function Row({ turn }: { turn: AccountTurn }) {
   </li>;
 }
 
+const filterLabels = {
+  all: "orchestration.pageAllTurns",
+  statement: "orchestration.pageStatement",
+  local: "orchestration.pageLocal",
+  pending: "orchestration.pagePending",
+  mixed: "orchestration.pageMixed",
+  released: "orchestration.pageReleased",
+  unlogged: "orchestration.pageUnlogged",
+  previous: "orchestration.pagePrevious",
+} as const;
+
+function PageLedger({ page }: { page: AccountPage }) {
+  const t = useT();
+  const [filter, setFilter] = useState<TurnFilter>("all");
+  const summary = pageDebits(page.items);
+  if (!summary) return <p role="alert">{t("orchestration.evidenceError")}</p>;
+  const { counts, statement, local } = summary;
+  const options = (Object.keys(filterLabels) as TurnFilter[]).filter((key) => counts[key] > 0);
+  return <>
+    <div data-testid="fleet-login-page-debits" className="space-y-1 break-words tabular-nums">
+      <p>{t("orchestration.pageDebits")}</p>
+      {statement !== null && <p>{t("orchestration.pageStatementSum", {
+        count: counts.statement, amount: decimal(statement),
+      })}</p>}
+      {local !== null && <p>{t("orchestration.pageLocalSum", {
+        count: counts.local, amount: decimal(local),
+      })}</p>}
+      {statement === null && local === null && <p>{t("orchestration.pageNoDebit")}</p>}
+      <p className="text-[var(--taomni-text-muted)]">{t("orchestration.pageExcluded", {
+        held: counts.pending, mixed: counts.mixed, released: counts.released,
+      })}</p>
+    </div>
+    {options.length > 2 && <label className="block">
+      <span>{t("orchestration.pageFilter")}</span>
+      <select data-testid="fleet-login-page-filter" value={filter} className="taomni-input w-full"
+        onChange={(event) => {
+          const next = options.find((key) => key === event.target.value);
+          if (next) setFilter(next);
+        }}>
+        {options.map((key) => <option key={key} value={key}>
+          {t(filterLabels[key], { count: counts[key] })}
+        </option>)}
+      </select>
+    </label>}
+    <ol className="space-y-2" data-testid="fleet-login-evidence-list" start={page.offset + 1}>
+      {summary.matching(filter).map(({ turn, index }) => (
+        <Row key={turn.turnRef} turn={turn} position={page.offset + index + 1} />
+      ))}
+    </ol>
+  </>;
+}
+
 type Props = { catalog: Catalog; current?: Identity; candidate?: Identity };
-type View = { target: Identity; state: "loading" | "error" } | { target: Identity; state: "ready"; page: AccountPage };
+type View = { target: Identity; state: "loading" | "error" } | { target: Identity; state: "ready"; page: AccountPage; ticket: number };
 
 export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
   const t = useT();
@@ -255,7 +310,7 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
     try {
       const result = await readAccountEvidence(catalog, target, previous);
       if (!unlocked && result.items.some((item) => item.gatewayUsage?.responsesEstimate)) throw new Error();
-      if (live()) setView({ target, state: "ready", page: result });
+      if (live()) setView({ target, state: "ready", page: result, ticket });
     } catch {
       if (live()) setView({ target, state: "error" });
     } finally {
@@ -302,9 +357,7 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
       }) : t("orchestration.evidenceNone")}</p>
       {page.items.some((row) => row.gatewayUsage) && <p data-testid="fleet-login-meter-note"
         className="text-[var(--taomni-text-muted)]">{t("orchestration.gatewayNote")}</p>}
-      {page.total > 0 && <ol className="space-y-2" data-testid="fleet-login-evidence-list" start={page.offset + 1}>
-        {page.items.map((row) => <Row key={row.turnRef} turn={row} />)}
-      </ol>}
+      {page.total > 0 && view.state === "ready" && <PageLedger key={view.ticket} page={page} />}
       {page.next && <Button data-testid="fleet-login-evidence-next" onClick={() => void load(view.target, page)}>
         {t("orchestration.evidenceNext")}
       </Button>}

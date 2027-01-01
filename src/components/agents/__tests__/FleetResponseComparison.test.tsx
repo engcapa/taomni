@@ -497,3 +497,48 @@ it.each(["logged", "unlogged", "logged chain", "unlogged chain"])("shows the iss
   act(() => vault.setState({ state: "locked" }));
   expect(absent("issuer-change")).toBeNull();
 });
+
+it.each([
+  ["additional turn records", { records: 3 }],
+  ["unassigned dispatch usage", { unassignedOnDispatch: true }],
+  ["both gaps", { records: 3, unassignedOnDispatch: true }],
+] as const)("does not compare a whole settlement against the gateway subset with %s", async (_name, missing) => {
+  await inspect("higher");
+  patch(priced, missing);
+  openEvidence();
+  expect(await ready(reference)).toHaveTextContent("0.000001311");
+  expect(select("evidence-list")).toHaveTextContent("0.000001312");
+  expect(absent(budget)).toBeNull();
+  expect(select(comparison)).not.toHaveTextContent("above this estimate");
+  expect(select(comparison)).toHaveTextContent("cannot compare the full turn");
+  act(() => setLocale("zh-CN"));
+  expect(select(comparison)).toHaveTextContent("无法比较整轮入账");
+  fireEvent.click(select("evidence-next"));
+  await waitFor(() => expect(absent(comparison)).toBeNull());
+});
+
+it("retains the real hold without comparing a partial response set to a later statement", async () => {
+  await inspect("priced");
+  patch(priced, { records: 3 });
+  openEvidence();
+  const value = await ready(budget);
+  expect(value).toHaveTextContent("no final budget debit yet");
+  expect(select("evidence-list")).toHaveTextContent("Signed settlement USD 0.125");
+});
+
+it("locates a provisional no-log estimate without adding it to either debit subtotal", async () => {
+  await unlogged();
+  openEvidence();
+  const filter = await ready("page-filter");
+  const requests = invoke.mock.calls.length;
+  fireEvent.change(filter, { target: { value: "unlogged" } });
+  expect(select("evidence-list").children).toHaveLength(1);
+  expect(select(estimateId)).toHaveTextContent("0.000001562");
+  expect(select("page-debits")).not.toHaveTextContent("0.000001562");
+  expect(select("page-debits")).toHaveTextContent("On hold 2");
+  expect(invoke.mock.calls).toHaveLength(requests);
+  act(() => vault.setState({ transitionPending: true }));
+  expect(absent("page-filter")).toBeNull();
+  expect(absent("page-debits")).toBeNull();
+  expect(absent(estimateId)).toBeNull();
+});

@@ -19447,6 +19447,14 @@ controls:
   selector: '[data-testid="fleet-login-evidence-count"]'
   kind: display
   optional: true
+- id: fleet-login-page-debits
+  selector: '[data-testid="fleet-login-page-debits"]'
+  kind: display
+  optional: true
+- id: fleet-login-page-filter
+  selector: '[data-testid="fleet-login-page-filter"]'
+  kind: interactive
+  optional: true
 - id: fleet-login-evidence-list
   selector: '[data-testid="fleet-login-evidence-list"]'
   kind: display
@@ -26558,6 +26566,8 @@ R1771–R1775 的 TC-AGENT-063、064、180、339 增加同目标两次独立核�
 R1766–R1770 的 TC-AGENT-063、064、159、177、180、203、339 覆盖独立 SSH 和 SFTP 的计划、授权、目标及回执复核。新建另一计划或短暂换订阅后须重新选择。真实连接、身份切换与撤回须独立核实。
 
 R1761–R1765 的 TC-AGENT-302、312、320、328、341、345、351 覆盖连续核对最多十二次续期。逐次缩减仍逐户扣减人数。中文场景核对两次退出、缩组后原记录、余额与取消回焦，原始签名、登录和扣款另验。
+
+R1856–R1860 的 TC-AGENT-332、338 核对逐页预算扣款、签名账单、暂估与旧凭据。每个已结算回合只算一次。存在额外日志或未归属用量时保留已配对估算，禁止显示整轮差额。
 
 R1751–R1755 的 TC-AGENT-338 检查第三页出现第一页的回合时撤回整页、游标和暂估，重新读取从第一页开始。连续页面还要核对账户、登录版本和一次性游标，账务须另查真实原件。
 

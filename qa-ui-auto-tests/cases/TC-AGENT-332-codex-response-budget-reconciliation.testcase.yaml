@@ -185,6 +185,69 @@ steps:
 - *id016
 - *id017
 - *id015
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseComparison=higher&debitGap=records
+- vault_first_run: qa-agent-332
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-evidence-active"]'
+- assert_not_visible: '[data-testid="fleet-login-response-budget"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-active"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-page-debits"]'
+    contains: With a matching signed statement · Turns 1 · USD 0.008
+- assert_text:
+    selector: '[data-testid="fleet-login-page-debits"]'
+    contains: Without a signed statement · Turns 5 · USD 0.032001312
+- assert_text:
+    selector: '[data-testid="fleet-login-response-reference"]'
+    contains: '0.000001311'
+- assert_text:
+    selector: '[data-testid="fleet-login-response-comparison"]'
+    contains: cannot compare the full turn
+- assert_not_visible: '[data-testid="fleet-login-response-budget"]'
+- select_option:
+    selector: '[data-testid="fleet-login-page-filter"]'
+    value: local
+- assert_count:
+    selector: '[data-testid="fleet-login-evidence-list"] > li'
+    equal: 5
+- assert_text:
+    selector: '[data-testid="fleet-login-response-comparison"]'
+    contains: matched responses only
+- select_option:
+    selector: '[data-testid="fleet-login-page-filter"]'
+    value: statement
+- assert_count:
+    selector: '[data-testid="fleet-login-evidence-list"] > li'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Signed settlement USD 0.008
+- assert_text:
+    selector: '[data-testid="fleet-login-page-debits"]'
+    contains: USD 0.032001312
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-page-debits"]'
+    contains: With a matching signed statement · Turns 1 · USD 0.125
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Signed invoice v6
+- assert_not_visible: '[data-testid="fleet-login-page-filter"]'
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_not_visible: '[data-testid="fleet-login-page-debits"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -496,12 +559,101 @@ verification:
       expectation: Dismissal restores keyboard focus.
     - step: 104
       expectation: No runtime errors.
+  - id: R5
+    requirement: Review a page of settled debits without counting a scope twice or comparing partial amounts.
+    ui_standard:
+    - UI-BTN-01
+    - UI-SEL-01
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-KEY-01
+    actions:
+    - 105
+    - 106
+    - 108
+    - 110
+    - 111
+    - 113
+    - 115
+    - 118
+    - 124
+    - 127
+    - 131
+    - 135
+    checkpoints:
+    - step: 107
+      expectation: Welcome is ready.
+    - step: 109
+      expectation: The task list is available.
+    - step: 112
+      expectation: Account settings are ready.
+    - step: 114
+      expectation: Provider change clears old evidence.
+    - step: 116
+      expectation: The current login can be inspected.
+    - step: 117
+      expectation: No prior quote remains before inspection.
+    - step: 119
+      expectation: One signed debit regardless of scope count.
+    - step: 120
+      expectation: Local debits exclude holds, reference prices and repeated scopes.
+    - step: 121
+      expectation: A quote still covers the matched responses.
+    - step: 122
+      expectation: The extra record prevents a complete comparison.
+    - step: 123
+      expectation: No whole-turn difference is reported for the partial evidence.
+    - step: 125
+      expectation: Show only the selected group of original turns.
+    - step: 126
+      expectation: The comparison remains limited to its original coverage.
+    - step: 128
+      expectation: Show only the selected group of original turns.
+    - step: 129
+      expectation: The signed and fully settled turn remains visible once.
+    - step: 130
+      expectation: Filtering never changes the page totals.
+    - step: 132
+      expectation: Next page uses the USD budget amount of a different signed invoice.
+    - step: 133
+      expectation: An earlier page is never carried over.
+    - step: 134
+      expectation: A one-turn page has no redundant filter.
+    - step: 136
+      expectation: Dismissal clears amounts.
+    - step: 137
+      expectation: No runtime errors.
+    results:
+    - 107
+    - 109
+    - 112
+    - 114
+    - 116
+    - 117
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+    - 128
+    - 129
+    - 130
+    - 132
+    - 133
+    - 134
+    - 136
+    - 137
   visual:
   - check: Compare matched, above, below, held and unavailable states in both languages at both font endpoints and themes.
     method: manual
     reason: Verify wrapping, keyboard completion and focus return on Escape, localized decimal precision and no accidental action
       with an active IME.
   native:
+  - check: Reconcile one account page with the original debits, invoices and credentials.
+    method: external
+    reason: On a matching Core check repeated scopes, a previous credential, multiple currencies, pending statements, a released hold, mixed scopes and a late correction. Change page or lock the Vault. Require the old amounts to disappear. Keep estimates out of subtotals and suppress the full-turn difference with extra or unassigned records.
   - check: Observe the real provider, original account, signed price window and final budget ledger across supervisor exit, import
       and restart.
     method: external
