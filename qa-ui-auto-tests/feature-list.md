@@ -21193,6 +21193,18 @@ controls:
   selector: '[data-testid="fleet-turn-jsonl-consent"]'
   kind: interactive
   optional: true
+- id: fleet-turn-ndjson-hint
+  selector: '[data-testid="fleet-turn-ndjson-hint"]'
+  kind: display
+  optional: true
+- id: fleet-turn-ndjson-pick
+  selector: '[data-testid="fleet-turn-ndjson-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-ndjson-consent
+  selector: '[data-testid="fleet-turn-ndjson-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-turn-tsv-hint
   selector: '[data-testid="fleet-turn-tsv-hint"]'
   kind: display
@@ -26951,6 +26963,8 @@ R1836–R1840 的 TC-AGENT-019、318 要求保留同一托管任务的完整测�
 R1831–R1835 的 TC-AGENT-184、210、NAMES-01 复核单个或成组名称的短暂失权、预览与同意清除、回执有效期不符、撤回冲突及主动恢复。原生主窗口与 Worker 仍需单独取证。
 
 R1826–R1830 的 TC-AGENT-240、SESSIONS-01 核对会话目录短暂失权、在途结果丢弃、有效期不符及撤回后的精确回读。浏览器只覆盖界面，真实锁库、权限变更和 Worker 交付另验。
+
+R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐份摘要、与 JSON Lines 分开的追问同意、选择取消和拒绝后的焦点。仍须在三种隔离程序与桌面原生窗口实测。
 
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
 

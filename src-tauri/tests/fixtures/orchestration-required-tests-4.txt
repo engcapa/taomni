@@ -54,6 +54,9 @@ nettools::registry::tests::r1466_shared_registry_retains_the_original_serial_hie
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::jsonl::r1822_jsonl_keeps_the_picker_marker_target_and_all_disclosure_decisions_distinct
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::jsonl::r1823_jsonl_rechecks_every_original_and_refuses_equal_numbers_after_replacement
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::jsonl::r1823_retains_jsonl_field_order_decimals_and_line_endings_without_disclosing_names_or_resending
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::ndjson::r1972_ndjson_denies_unterminated_mixed_and_relabelled_groups_and_inexact_consent
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::ndjson::r1973_ndjson_rechecks_the_final_separator_before_a_frame_can_be_sent
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::ndjson::r1973_ndjson_reuses_only_the_approved_history_and_preserves_exact_line_endings
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::records::r1416_a_rewritten_record_cancels_the_entire_delivery_even_for_equal_numbers
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::records::r1416_only_a_workspace_may_review_independent_records_and_never_as_ordinary_text
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::records::r1416_preserves_reviewed_record_bytes_and_does_not_resend_or_relabel_a_prior_group
@@ -72,6 +75,7 @@ orchestration::acp_document::turn::records::tests::r1416_json_decimal_spelling_a
 orchestration::acp_document::turn::records::tests::r1416_record_names_bind_types_independently_of_key_order
 orchestration::acp_document::turn::records::tests::r1416_records_reject_duplicate_escaped_unknown_or_nested_fields
 orchestration::acp_document::turn::records::tests::r1821_json_lines_accept_only_complete_rows_with_the_same_public_measurement_types
+orchestration::acp_document::turn::records::tests::r1971_ndjson_requires_every_record_to_terminate_with_the_same_newline
 orchestration::acp_document::turn::table::tests::r1316_table_accepts_consistent_finite_columns_with_original_line_endings
 orchestration::acp_document::turn::table::tests::r1316_table_rejects_private_headings_formula_text_and_ambiguous_numbers
 orchestration::acp_document::turn::table::tests::r1316_table_rejects_ragged_rows_mixed_endings_and_type_drift

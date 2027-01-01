@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { addedInput, disclosureMarker, knownFiles, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
-import { validTurnRecords, validTurnJsonl } from "./acpTurnRecords";
+import { validTurnRecords, validTurnJsonl, validTurnNdjson } from "./acpTurnRecords";
 import { validTurnTable, validTurnTsv } from "./acpTurnTable";
 import { safeModelText } from "./plainModelText";
 
@@ -51,6 +51,10 @@ export function canSelectJsonl(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnJsonl");
 }
 
+export function canSelectNdjson(capabilities: string[]) {
+  return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnNdjson");
+}
+
 export function canSelectTsv(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnTsv");
 }
@@ -77,6 +81,7 @@ const formats = {
   record: { type: "pickTurnRecords", status: "turnRecordsReady", marker: "records", path: /\.json$/, check: validTurnRecords },
   tsv: { type: "pickTurnTsv", status: "turnTsvReady", marker: "tsv", path: /\.tsv$/, check: validTurnTsv },
   jsonl: { type: "pickTurnJsonl", status: "turnJsonlReady", marker: "jsonl", path: /\.jsonl$/, check: validTurnJsonl },
+  ndjson: { type: "pickTurnNdjson", status: "turnNdjsonReady", marker: "ndjson", path: /\.ndjson$/, check: validTurnNdjson },
 } as const;
 
 type GroupKind = keyof typeof formats;
@@ -155,7 +160,8 @@ function approvals(preview: Selection, prior: AddedInput[], answer: OfflineAnswe
 }
 
 export function turnAction(answer: OfflineAnswer, text: string, preview?: Selection, series = false, workspace = false,
-  reviewedSources = false, reviewedTables = false, reviewedRecords = false, reviewedTsv = false, reviewedJsonl = false) {
+  reviewedSources = false, reviewedTables = false, reviewedRecords = false, reviewedTsv = false, reviewedJsonl = false,
+  reviewedNdjson = false) {
   const original = answer.conversation?.original;
   const prior = knownFiles(answer);
   if (!validOutput(answer, answer) || !answer.conversation?.canFollow || !validFollowUp(text) || answer.expiresAtMs <= Date.now()) throw new Error();
@@ -163,8 +169,10 @@ export function turnAction(answer: OfflineAnswer, text: string, preview?: Select
   const tables = !!preview?.added.tables || prior.some((item) => item.tables);
   const records = !!preview?.added.records || prior.some((item) => item.records);
   const jsonl = !!preview?.added.jsonl || prior.some((item) => item.jsonl);
+  const ndjson = !!preview?.added.ndjson || prior.some((item) => item.ndjson);
   const tsv = !!preview?.added.tsv || prior.some((item) => item.tsv);
-  if (reviewedSources !== sources || reviewedTables !== tables || reviewedRecords !== records || reviewedTsv !== tsv || reviewedJsonl !== jsonl) throw new Error();
+  if (reviewedSources !== sources || reviewedTables !== tables || reviewedRecords !== records || reviewedTsv !== tsv
+    || reviewedJsonl !== jsonl || reviewedNdjson !== ndjson) throw new Error();
   if (preview || prior.length) {
     if (!series && (prior.length > 1 || (preview && prior.length))) throw new Error();
     if (preview && (!active(answer, series) || preview.expiresAtMs <= Date.now()
@@ -177,8 +185,10 @@ export function turnAction(answer: OfflineAnswer, text: string, preview?: Select
       ? approvals(preview, prior, answer)
       : prior.length > 1 ? { kind: "reuseAll", known: prior, confirmed: true }
         : { kind: "reuse", added: prior[0], confirmed: true };
-    const consent = jsonl
-      ? { type: "followTurnJsonl", reviewedJsonl: true, reviewedTsv: tsv, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
+    const consent = ndjson
+      ? { type: "followTurnNdjson", reviewedNdjson: true, reviewedJsonl: jsonl, reviewedTsv: tsv,
+        reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
+      : jsonl ? { type: "followTurnJsonl", reviewedJsonl: true, reviewedTsv: tsv, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
       : tsv ? { type: "followTurnTsv", reviewedTsv: true, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
       : records ? { type: "followTurnRecords", reviewedRecords: true, reviewedTables: tables, reviewedSources: sources }
         : tables ? { type: "followTurnTables", reviewedTables: true, reviewedSources: sources }

@@ -55,6 +55,15 @@ const families = [
     marker: { jsonl: true }, decisions: { reviewedJsonl: true, reviewedTsv: false, reviewedTables: false, reviewedRecords: false }, total: 96,
   },
   {
+    label: "NDJSON measurements", picker: "fleet-turn-ndjson-pick", consent: "fleet-turn-ndjson-consent",
+    hint: "fleet-turn-ndjson-hint", query: "turnNdjson", pick: "pickTurnNdjson", follow: "followTurnNdjson",
+    summary: "2 public NDJSON files (97 bytes)", priorText: "2 public NDJSON files", refused: "NDJSON review failed",
+    contents: ["data/sample.ndjson", "total.ndjson", '"value":-3.00', '"ratio":0.4'],
+    review: ["data/sample.ndjson", '"value":-3.00', '"ratio":0.4', "all NDJSON values are public"],
+    hidden: /sample\.ndjson|total\.ndjson|-3\.00|"ratio":0\.4/, invalid: "drift", sizes: [73, 24],
+    marker: { ndjson: true }, decisions: { reviewedNdjson: true, reviewedJsonl: false, reviewedTsv: false, reviewedTables: false, reviewedRecords: false }, total: 97,
+  },
+  {
     label: "TSV measurements", picker: "fleet-turn-tsv-pick", consent: "fleet-turn-tsv-consent",
     hint: "fleet-turn-tsv-hint", query: "turnTsv", pick: "pickTurnTsv", follow: "followTurnTsv",
     summary: "2 public TSV files (42 bytes)", priorText: "2 public TSV files", refused: "TSV review failed",
@@ -87,7 +96,8 @@ describe.each(families)("$label", (family) => {
   const { picker, consent, follow } = family;
 
   async function open(mode: string, peer = "acp-linux-workspace", extension = "") {
-    const prior = mode === "prior" || extension.includes("turnSources=prior") || extension.includes("turnTables=prior") || extension.includes("turnTsv=prior");
+    const prior = mode === "prior" || extension.includes("turnSources=prior") || extension.includes("turnTables=prior") || extension.includes("turnTsv=prior")
+      || extension.includes("turnJsonl=prior") || extension.includes("turnNdjson=prior");
     window.history.replaceState({}, "", "/?fleetFixture=" + peer + "&output=1&workspace=1&original=1&follow=1&turnSeries=1"
       + "&turnFile=" + (prior ? "known" : "pick") + "&turnWorkspace=choose&" + family.query + "=" + mode + extension);
     resetOrchestrationStub();
@@ -99,6 +109,7 @@ describe.each(families)("$label", (family) => {
 
   async function review() {
     expect(el(family.hint)).toHaveTextContent("128");
+    if (family.query === "turnNdjson") expect(el(family.hint)).toHaveTextContent("including the last");
     el(picker).focus();
     click(picker);
     const preview = await screen.findByTestId(files);
@@ -153,7 +164,7 @@ describe.each(families)("$label", (family) => {
     expect(actions(follow === "followTurnTables" ? "followTurnRecords" : "followTurnTables")).toHaveLength(0);
   });
 
-  it.each(["cancel", "missing", family.invalid, "mixed", "bad"])("refuses %s and restores focus to the original picker", async (mode) => {
+  it.each(["cancel", "missing", family.invalid, "mixed", "bad", ...(family.query === "turnNdjson" ? ["unterminated"] : [])])("refuses %s and restores focus to the original picker", async (mode) => {
     await open(mode);
     el(picker).focus();
     click(picker);
@@ -247,6 +258,58 @@ describe.each(families)("$label", (family) => {
     expect(el("fleet-output-read")).toBeEnabled();
   });
 
+  if (family.query === "turnNdjson") {
+    it("explains termination, retention and separate decisions in Chinese", async () => {
+      setLocale("zh-CN");
+      await open("pick", "acp-linux-workspace", "&turnJsonl=prior");
+      expect(el(picker)).toHaveTextContent("选择公开 NDJSON 文件");
+      expect(el(family.hint)).toHaveTextContent("每行（含末行）均须以 LF 或 CRLF 结束");
+      expect(el("fleet-turn-file-prior")).toHaveTextContent("2 份公开 JSON Lines 文件");
+      click(picker);
+      await screen.findByTestId(files);
+      expect(el("fleet-turn-batch-summary")).toHaveTextContent("2 份公开 NDJSON 文件，共 97 字节");
+      edit("Compare the last two groups");
+      check.forEach(click);
+      click("fleet-turn-file-retain");
+      permissions.forEach(click);
+      click(consent);
+      expect(el(submit)).toBeDisabled();
+      click("fleet-turn-jsonl-consent");
+      click(submit);
+      const message = await screen.findByTestId("confirm-dialog-message");
+      expect(message).toHaveTextContent("全部 JSON Lines 数据均可公开");
+      expect(message).toHaveTextContent("全部 NDJSON 数据均可公开");
+      click("confirm-dialog-cancel");
+      expect(actions(follow)).toHaveLength(0);
+    });
+  }
+
+  if (family.query === "turnJsonl" || family.query === "turnNdjson") {
+    it("checks both kinds of line-delimited input even when the older selection is NDJSON", async () => {
+      const priorNdjson = family.query === "turnJsonl";
+      const previous = priorNdjson ? "ndjson" : "jsonl";
+      await open("pick", "acp-text", priorNdjson ? "&turnNdjson=prior" : "&turnJsonl=prior");
+      expect(el("fleet-turn-file-prior")).toHaveTextContent(priorNdjson ? "2 public NDJSON files" : "2 public JSON Lines files");
+      await review();
+      click("fleet-turn-file-retain");
+      permissions.forEach(click);
+      click(consent);
+      expect(el(submit)).toBeDisabled();
+      click("fleet-turn-" + previous + "-consent");
+      click(submit);
+      const message = await screen.findByTestId("confirm-dialog-message");
+      expect(message).toHaveTextContent("all JSON Lines values are public");
+      expect(message).toHaveTextContent("all NDJSON values are public");
+      await act(async () => { click(final); });
+      expect(actions("followTurnJsonl")).toHaveLength(0);
+      expect(actions("followTurnNdjson")).toHaveLength(1);
+      expect(actions("followTurnNdjson")[0]).toMatchObject({
+        reviewedNdjson: true, reviewedJsonl: true, reviewedTsv: false, reviewedRecords: false, reviewedTables: false, reviewedSources: false,
+        approval: { known: [{ [previous]: true, files: 2 }], added: { ...family.marker, files: 2 } },
+      });
+    });
+  }
+
   if (family.query === "turnJsonl") {
     it("requires separate approval to retain TSV data while sharing new JSON Lines files", async () => {
       await open("pick", "acp-text", "&turnTsv=prior");
@@ -294,7 +357,7 @@ describe.each(families)("$label", (family) => {
       });
     });
   }
-  if (family.query === "turnTsv" || family.query === "turnJsonl") {
+  if (family.query === "turnTsv" || family.query === "turnJsonl" || family.query === "turnNdjson") {
     it.each(["retained", "withdrawn"])("tracks an in-flight delivery when control is %s", async (mode) => {
       await open("pick");
       await review();

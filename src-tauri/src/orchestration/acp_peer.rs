@@ -451,6 +451,7 @@ mod tests {
             "acp.turnTables",
             "acp.turnRecords",
             "acp.turnJsonl",
+            "acp.turnNdjson",
             "acp.turnTsv",
         ];
         private.sort_unstable();
@@ -518,6 +519,7 @@ mod tests {
             let caps: Vec<_> = offline_capabilities(Some(&peer.preview())).collect();
             assert_eq!(caps.len(), if supported { 6 } else { 0 });
             assert!(!caps.iter().any(|v| v == "acp.turnJsonl"));
+            assert!(!caps.iter().any(|v| v == "acp.turnNdjson"));
             assert!(!caps.iter().any(|v| v == "acp.turnTsv"));
             assert_eq!(
                 caps.iter().any(|v| v == "acp.turnDocumentSeries"),

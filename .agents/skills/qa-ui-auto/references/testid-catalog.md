@@ -5190,6 +5190,9 @@
 - `[data-testid="fleet-turn-jsonl-hint"]` — display [optional] — F-WS-6.fleet-turn-jsonl-hint
 - `[data-testid="fleet-turn-jsonl-pick"]` — interactive [optional] — F-WS-6.fleet-turn-jsonl-pick
 - `[data-testid="fleet-turn-jsonl-consent"]` — interactive [optional] — F-WS-6.fleet-turn-jsonl-consent
+- `[data-testid="fleet-turn-ndjson-hint"]` — display [optional] — F-WS-6.fleet-turn-ndjson-hint
+- `[data-testid="fleet-turn-ndjson-pick"]` — interactive [optional] — F-WS-6.fleet-turn-ndjson-pick
+- `[data-testid="fleet-turn-ndjson-consent"]` — interactive [optional] — F-WS-6.fleet-turn-ndjson-consent
 - `[data-testid="fleet-turn-tsv-hint"]` — display [optional] — F-WS-6.fleet-turn-tsv-hint
 - `[data-testid="fleet-turn-tsv-pick"]` — interactive [optional] — F-WS-6.fleet-turn-tsv-pick
 - `[data-testid="fleet-turn-tsv-consent"]` — interactive [optional] — F-WS-6.fleet-turn-tsv-consent

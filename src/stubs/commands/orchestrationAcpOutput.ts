@@ -33,8 +33,10 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const tables = group ? query.get("turnTables") : null;
   const records = group ? query.get("turnRecords") : null;
   const jsonl = group ? query.get("turnJsonl") : null;
+  const ndjson = group ? query.get("turnNdjson") : null;
   const tsv = group ? query.get("turnTsv") : null;
-  const priorFile = jsonl === "prior" ? { ...first, files: 2, jsonl: true }
+  const priorFile = ndjson === "prior" ? { ...first, files: 2, ndjson: true }
+    : jsonl === "prior" ? { ...first, files: 2, jsonl: true }
     : tsv === "prior" ? { ...first, files: 2, tsv: true }
     : records === "prior" ? { ...first, files: 2, records: true }
     : tables === "prior" ? { ...first, files: 2, tables: true }
@@ -58,6 +60,26 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
       return { ...target, status: "turnJsonlReady", review: action.review, entries,
         added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
           ...(jsonl === "missing" ? {} : { jsonl: true }) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
+    if (ndjson && action.type === "pickTurnNdjson" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (ndjson === "cancel") return Promise.resolve(null);
+      const entries = [
+        { ordinal: 1, relative: "data/sample.ndjson", text: "{\"sample\":1,\"value\":-3.00,\"ok\":true}\r\n{\"ok\":false,\"value\":0,\"sample\":2}\r\n", bytes: 73,
+          digest: "2f68e53c6ec5519501c6d4df167672db103700610ab56dd27870f14dc26be184" },
+        { ordinal: 2, relative: "total.ndjson", text: "{\"count\":5,\"ratio\":0.4}\n", bytes: 24,
+          digest: "63787c3a9a769112e381988d5691d55dc79e21185276a293d582c09bcc854f26" },
+      ];
+      if (ndjson === "unterminated") entries[1] = { ordinal: 2, relative: "total.ndjson", text: "{\"count\":5,\"ratio\":0.4}", bytes: 23,
+          digest: "59f537b7b6188d1991407072ca743203addbea0ee8df953149779bb8c6f682b0" };
+      if (ndjson === "bad") entries[1].digest = "0".repeat(64);
+      if (ndjson === "mixed") entries[0].relative = "sample.jsonl";
+      if (ndjson === "drift") entries[1] = { ordinal: 2, relative: "total.ndjson", text: "{\"count\":5,\"ratio\":0.4}\n{\"count\":1,\"ratio\":true}\n", bytes: 49,
+          digest: "f7252caef08a0480526ec3ae1b54bc9f803549da2b25fa72ec34c3846e7389da" };
+      return { ...target, status: "turnNdjsonReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
+          ...(ndjson === "missing" ? {} : { ndjson: true }) },
         expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
     }
     if (tsv && action.type === "pickTurnTsv" && Object.keys(action).length === 3

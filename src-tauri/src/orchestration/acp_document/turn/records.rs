@@ -93,9 +93,41 @@ pub(super) fn valid_lines(text: &str) -> bool {
     first.is_some()
 }
 
+pub(super) fn valid_ndjson(text: &str) -> bool {
+    text.ends_with('\n') && valid_lines(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r1971_ndjson_requires_every_record_to_terminate_with_the_same_newline() {
+        let row = r#"{"x":-0.000,"valid":true}"#;
+        let second = r#"{"valid":false,"x":2.0001}"#;
+        for newline in ["\n", "\r\n"] {
+            let pair = format!("{row}{newline}\t{second} ");
+            assert!(valid_lines(&pair));
+            assert!(!valid_ndjson(&pair));
+            assert!(valid_ndjson(&format!("{pair}{newline}")));
+            assert!(!valid_ndjson(&format!("{pair}{newline}{newline}")));
+            assert!(!valid_ndjson(&format!("{newline}{pair}{newline}")));
+        }
+        assert!(valid_ndjson(&format!("{row: <4095}\n")));
+        assert!(!valid_ndjson(&format!("{row: <4096}\n")));
+        assert!(valid_ndjson(&format!("{row}\n").repeat(128)));
+        assert!(!valid_ndjson(&format!("{row}\n").repeat(129)));
+        assert!(!valid_ndjson(&format!("{row}\n{second}\r\n")));
+        assert!(!valid_ndjson(&format!("{row}\r\n{second}\n")));
+        for bad in [
+            r#"{"x":1,"valid":0}"#,
+            r#"{"x":1e2,"valid":false}"#,
+            r#"{"x":1,"x":1,"valid":true}"#,
+            r#"{"x":1,"secret":false}"#,
+        ] {
+            assert!(!valid_ndjson(&format!("{row}\n{bad}\n")));
+        }
+    }
 
     #[test]
     fn r1821_json_lines_accept_only_complete_rows_with_the_same_public_measurement_types() {

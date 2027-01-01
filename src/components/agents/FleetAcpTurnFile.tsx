@@ -29,10 +29,11 @@ type PickerAccess = {
   records: boolean;
   tsv: boolean;
   jsonl: boolean;
+  ndjson: boolean;
 };
 
 export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, revoke: () => void) {
-  const { enabled, series, workspace, sources, tables, records, tsv, jsonl } = access;
+  const { enabled, series, workspace, sources, tables, records, tsv, jsonl, ndjson } = access;
   const [preview, setPreview] = useState<Selection>();
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState(false);
@@ -42,9 +43,10 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
   const sourcesPicker = useRef<HTMLButtonElement>(null);
   const tablesPicker = useRef<HTMLButtonElement>(null);
   const jsonlPicker = useRef<HTMLButtonElement>(null);
+  const ndjsonPicker = useRef<HTMLButtonElement>(null);
   const tsvPicker = useRef<HTMLButtonElement>(null);
   const recordsPicker = useRef<HTMLButtonElement>(null);
-  type Kind = "single" | "workspace" | "source" | "table" | "record" | "tsv" | "jsonl";
+  type Kind = "single" | "workspace" | "source" | "table" | "record" | "tsv" | "jsonl" | "ndjson";
   const lastPicker = useRef<Kind>("single");
   const checks = useRef<(HTMLInputElement | null)[]>([]);
   const [approvedRows, setApprovedRows] = useState<boolean[]>([]);
@@ -77,11 +79,11 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
       || document.activeElement === button.current || document.activeElement === workspacePicker.current
       || document.activeElement === sourcesPicker.current || document.activeElement === tablesPicker.current
       || document.activeElement === recordsPicker.current || document.activeElement === tsvPicker.current
-      || document.activeElement === jsonlPicker.current)) {
+      || document.activeElement === jsonlPicker.current || document.activeElement === ndjsonPicker.current)) {
       if (preview && !expired) contents.current?.focus({ preventScroll: true });
       else if (status) {
         const picker = { single: button, workspace: workspacePicker, source: sourcesPicker,
-          table: tablesPicker, record: recordsPicker, tsv: tsvPicker, jsonl: jsonlPicker }[lastPicker.current];
+          table: tablesPicker, record: recordsPicker, tsv: tsvPicker, jsonl: jsonlPicker, ndjson: ndjsonPicker }[lastPicker.current];
         picker.current?.focus({ preventScroll: true });
       }
     }
@@ -114,7 +116,7 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
     const multiple = kind !== "single";
     if (multiple && (!series || !workspace)) return;
     if ((kind === "source" && !sources) || (kind === "table" && !tables) || (kind === "record" && !records)
-      || (kind === "tsv" && !tsv) || (kind === "jsonl" && !jsonl)) return;
+      || (kind === "tsv" && !tsv) || (kind === "jsonl" && !jsonl) || (kind === "ndjson" && !ndjson)) return;
     if (!enabled || document.hidden || picking.current || slot.current || (prior && !series)) return;
     const id = ++sequence.current;
     lastPicker.current = kind;
@@ -178,8 +180,10 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
     });
   }
 
-  return { workspace, workspacePicker, sources, sourcesPicker, tables, tablesPicker, records, recordsPicker, tsv, tsvPicker, jsonl, jsonlPicker, agreeRow, approvedRows, checks, complete,
-    feedback: status === "refused" && lastPicker.current === "jsonl" ? "orchestration.turnJsonlRefused" as const
+  return { workspace, workspacePicker, sources, sourcesPicker, tables, tablesPicker, records, recordsPicker, tsv, tsvPicker, jsonl, jsonlPicker,
+    ndjson, ndjsonPicker, agreeRow, approvedRows, checks, complete,
+    feedback: status === "refused" && lastPicker.current === "ndjson" ? "orchestration.turnNdjsonRefused" as const
+      : status === "refused" && lastPicker.current === "jsonl" ? "orchestration.turnJsonlRefused" as const
       : status === "refused" && lastPicker.current === "tsv" ? "orchestration.turnTsvRefused" as const
       : status === "refused" && lastPicker.current === "record" ? "orchestration.turnRecordsRefused" as const
       : status === "refused" && lastPicker.current === "table" ? "orchestration.turnTablesRefused" as const
@@ -212,6 +216,11 @@ export function FleetAcpTurnFile({ selection, valid }: {
           <Button ref={selection.jsonlPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-jsonl-pick"
             onClick={() => void selection.choose("jsonl")}>{t("orchestration.turnJsonlPick")}</Button>
         </>}
+        {selection.ndjson && <>
+          <p data-testid="fleet-turn-ndjson-hint">{t("orchestration.turnNdjsonHint")}</p>
+          <Button ref={selection.ndjsonPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-ndjson-pick"
+            onClick={() => void selection.choose("ndjson")}>{t("orchestration.turnNdjsonPick")}</Button>
+        </>}
         {selection.tsv && <>
           <p data-testid="fleet-turn-tsv-hint">{t("orchestration.turnTsvHint")}</p>
           <Button ref={selection.tsvPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-tsv-pick"
@@ -237,7 +246,8 @@ export function FleetAcpTurnFile({ selection, valid }: {
     {status && <p role={status === "refused" || status === "unknown" || status === "expired" ? "alert" : "status"}
       data-testid="fleet-turn-file-status">{t(selection.feedback!)}</p>}
     {preview && "entries" in preview && <>
-      <p data-testid="fleet-turn-batch-summary">{t(preview.added.jsonl ? "orchestration.turnJsonlSummary"
+      <p data-testid="fleet-turn-batch-summary">{t(preview.added.ndjson ? "orchestration.turnNdjsonSummary"
+        : preview.added.jsonl ? "orchestration.turnJsonlSummary"
         : preview.added.tsv ? "orchestration.turnTsvSummary"
         : preview.added.records ? "orchestration.turnRecordsSummary"
         : preview.added.tables ? "orchestration.turnTablesSummary"

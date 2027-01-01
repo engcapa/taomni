@@ -106,6 +106,14 @@ impl Permit {
         self.capture_group(owner, paths, Kind::Jsonl)
     }
 
+    pub(in crate::orchestration) fn capture_ndjson(
+        &self,
+        owner: &OrchestrationService,
+        paths: &[PathBuf],
+    ) -> Result<Preview> {
+        self.capture_group(owner, paths, Kind::Ndjson)
+    }
+
     pub(in crate::orchestration) fn capture_tsv(
         &self,
         owner: &OrchestrationService,
@@ -246,7 +254,9 @@ impl Record {
             v["relative"] = json!(one.source.relative);
             v["text"] = json!(text.as_str());
         } else {
-            v["status"] = json!(if self.known.has_jsonl() {
+            v["status"] = json!(if self.known.has_ndjson() {
+                "turnNdjsonReady"
+            } else if self.known.has_jsonl() {
                 "turnJsonlReady"
             } else if self.known.has_tsv() {
                 "turnTsvReady"

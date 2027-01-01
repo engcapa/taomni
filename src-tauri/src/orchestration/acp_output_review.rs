@@ -75,6 +75,10 @@ enum Action {
         review: String,
         known: turn::Prior<true>,
     },
+    PickTurnNdjson {
+        review: String,
+        known: turn::Prior<true>,
+    },
     PickTurnTsv {
         review: String,
         known: turn::Prior<true>,
@@ -120,6 +124,27 @@ enum Action {
         #[serde(rename = "useOriginal")]
         use_original: bool,
         original: crate::orchestration::acp_document::Evidence,
+        #[serde(rename = "reviewedJsonl")]
+        reviewed_jsonl: bool,
+        #[serde(rename = "reviewedTsv")]
+        reviewed_tsv: bool,
+        #[serde(rename = "reviewedRecords")]
+        reviewed_records: bool,
+        #[serde(rename = "reviewedTables")]
+        reviewed_tables: bool,
+        #[serde(rename = "reviewedSources")]
+        reviewed_sources: bool,
+        approval: turn::Consent,
+    },
+    FollowTurnNdjson {
+        review: String,
+        text: String,
+        confirmed: bool,
+        #[serde(rename = "useOriginal")]
+        use_original: bool,
+        original: crate::orchestration::acp_document::Evidence,
+        #[serde(rename = "reviewedNdjson")]
+        reviewed_ndjson: bool,
         #[serde(rename = "reviewedJsonl")]
         reviewed_jsonl: bool,
         #[serde(rename = "reviewedTsv")]
@@ -322,6 +347,7 @@ impl Source<'_> {
             | Action::PickTurnSources { review, known }
             | Action::PickTurnTables { review, known }
             | Action::PickTurnJsonl { review, known }
+            | Action::PickTurnNdjson { review, known }
             | Action::PickTurnTsv { review, known }
             | Action::PickTurnRecords { review, known }
                 if self.pin.workspace_snapshot()

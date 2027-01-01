@@ -36,7 +36,7 @@ fn ready_group(r: &Ready, path: &Path, v: &Value) -> Value {
     preview.publish(&r.f.owner, &permit, &r.revision).unwrap()
 }
 
-fn approve_jsonl(mut action: Value) -> Value {
+pub(super) fn approve_jsonl(mut action: Value) -> Value {
     action["type"] = json!("followTurnJsonl");
     action["reviewedTsv"] = json!(false);
     action["reviewedJsonl"] = json!(true);

@@ -36,6 +36,7 @@ pub(crate) fn execute(
         Action::PickTurnWorkspace { .. }
             | Action::PickTurnSources { .. }
             | Action::PickTurnJsonl { .. }
+            | Action::PickTurnNdjson { .. }
             | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
             | Action::PickTurnRecords { .. }
@@ -43,6 +44,7 @@ pub(crate) fn execute(
         let types = match request.action {
             Action::PickTurnSources { .. } => turn::SOURCE_TYPES,
             Action::PickTurnJsonl { .. } => turn::JSONL_TYPES,
+            Action::PickTurnNdjson { .. } => turn::NDJSON_TYPES,
             Action::PickTurnTsv { .. } => turn::TSV_TYPES,
             Action::PickTurnTables { .. } => turn::TABLE_TYPES,
             Action::PickTurnRecords { .. } => turn::RECORD_TYPES,
@@ -118,6 +120,7 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
         Action::PickTurnWorkspace { .. } => turn::Permit::capture_workspace,
         Action::PickTurnSources { .. } => turn::Permit::capture_sources,
         Action::PickTurnJsonl { .. } => turn::Permit::capture_jsonl,
+        Action::PickTurnNdjson { .. } => turn::Permit::capture_ndjson,
         Action::PickTurnTsv { .. } => turn::Permit::capture_tsv,
         Action::PickTurnTables { .. } => turn::Permit::capture_tables,
         Action::PickTurnRecords { .. } => turn::Permit::capture_records,
@@ -287,6 +290,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::PickTurnWorkspace { .. }
             | Action::PickTurnSources { .. }
             | Action::PickTurnJsonl { .. }
+            | Action::PickTurnNdjson { .. }
             | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
             | Action::PickTurnRecords { .. } => return Err(denied()),
@@ -305,6 +309,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::FollowTurnWorkspace { .. }
             | Action::FollowTurnSources { .. }
             | Action::FollowTurnJsonl { .. }
+            | Action::FollowTurnNdjson { .. }
             | Action::FollowTurnTsv { .. }
             | Action::FollowTurnTables { .. }
             | Action::FollowTurnRecords { .. } => {

@@ -318,6 +318,8 @@ mod sources;
 
 #[path = "acp_output_jsonl_tests.rs"]
 mod jsonl;
+#[path = "acp_output_ndjson_tests.rs"]
+mod ndjson;
 #[path = "acp_output_tsv_tests.rs"]
 mod tsv;
 

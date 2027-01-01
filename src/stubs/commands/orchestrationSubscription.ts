@@ -209,6 +209,7 @@ export function subscriptionFixture(
         ...(output && workspace && new URLSearchParams(location.search).has("turnWorkspace") ? ["acp.turnWorkspace"] : []),
         ...(output && workspace && new URLSearchParams(location.search).has("turnTables") ? ["acp.turnTables"] : []),
         ...(output && workspace && new URLSearchParams(location.search).has("turnJsonl") ? ["acp.turnJsonl"] : []),
+        ...(output && workspace && new URLSearchParams(location.search).has("turnNdjson") ? ["acp.turnNdjson"] : []),
         ...(output && workspace && new URLSearchParams(location.search).has("turnTsv") ? ["acp.turnTsv"] : []),
         ...(output && workspace && new URLSearchParams(location.search).has("turnRecords") ? ["acp.turnRecords"] : []),
         ...(output && workspace && new URLSearchParams(location.search).has("turnSources") ? ["acp.turnSources"] : []),

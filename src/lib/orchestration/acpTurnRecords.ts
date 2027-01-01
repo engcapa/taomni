@@ -10,6 +10,10 @@ export function validTurnJsonl(text: string): boolean {
   return measurements(text, true);
 }
 
+export function validTurnNdjson(text: string): boolean {
+  return text.endsWith("\n") && validTurnJsonl(text);
+}
+
 function measurements(text: string, lines: boolean): boolean {
   if (text.length > 4096 || /[^\x20-\x7e\r\n\t]|\r(?!\n)/.test(text)) return false;
   const spacing = lines ? /[ \t]*/y : /[ \t\r\n]*/y;

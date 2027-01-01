@@ -41,6 +41,7 @@ pub(crate) fn offline_capabilities(peer: Option<&Value>) -> impl Iterator<Item =
                     "acp.turnTables",
                     "acp.turnRecords",
                     "acp.turnJsonl",
+                    "acp.turnNdjson",
                     "acp.turnTsv",
                 ])
                 .into_iter()
@@ -98,6 +99,7 @@ mod tests {
                 "acp.turnTables",
                 "acp.turnRecords",
                 "acp.turnJsonl",
+                "acp.turnNdjson",
                 "acp.turnTsv",
             ] {
                 assert_eq!(

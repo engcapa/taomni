@@ -557,10 +557,10 @@ it("requires a new decision for an earlier source group and rejects stale confir
 });
 
 it.each(["acp-linux", "acp-text", "acp-macos"])("keeps the %s text peer on single-file disclosure only", async (mode) => {
-  await open(mode + "&original=1&turnFile=pick&turnSeries=1&turnWorkspace=choose&turnJsonl=pick&turnTsv=pick&turnRecords=pick&turnTables=pick&turnSources=pick");
+  await open(mode + "&original=1&turnFile=pick&turnSeries=1&turnWorkspace=choose&turnJsonl=pick&turnNdjson=pick&turnTsv=pick&turnRecords=pick&turnTables=pick&turnSources=pick");
   expect(el(pick)).toBeEnabled();
-  for (const key of ["batch", "source", "table", "record", "tsv", "jsonl"]) missing("fleet-turn-" + key + "-pick");
-  for (const cap of ["workspaceSnapshot", "turnWorkspace", "turnSources", "turnTables", "turnRecords", "turnTsv", "turnJsonl"]) {
+  for (const key of ["batch", "source", "table", "record", "tsv", "jsonl", "ndjson"]) missing("fleet-turn-" + key + "-pick");
+  for (const cap of ["workspaceSnapshot", "turnWorkspace", "turnSources", "turnTables", "turnRecords", "turnTsv", "turnJsonl", "turnNdjson"]) {
     expect(fleet.getState().capabilities).not.toContain("acp." + cap);
   }
   await select();

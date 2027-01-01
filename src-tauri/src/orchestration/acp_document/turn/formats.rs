@@ -1,7 +1,7 @@
 //! The original picker and its exact marker determine the only eligible format.
 use super::{
-    JSONL_TYPES, Known, PROSE_TYPES, RECORD_TYPES, Result, SOURCE_TYPES, TABLE_TYPES, TSV_TYPES,
-    denied, records, table,
+    JSONL_TYPES, Known, NDJSON_TYPES, PROSE_TYPES, RECORD_TYPES, Result, SOURCE_TYPES, TABLE_TYPES,
+    TSV_TYPES, denied, records, table,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -10,6 +10,7 @@ pub(super) enum Kind {
     Sources,
     Tsv,
     Jsonl,
+    Ndjson,
     Tables,
     Records,
 }
@@ -20,6 +21,7 @@ impl Kind {
             Self::Records => records::valid(text),
             Self::Tsv => table::valid_tsv(text),
             Self::Jsonl => records::valid_lines(text),
+            Self::Ndjson => records::valid_ndjson(text),
             Self::Tables => table::valid(text),
             Self::Sources | Self::Prose => true,
         }
@@ -31,6 +33,7 @@ impl Kind {
             Self::Sources => SOURCE_TYPES,
             Self::Tsv => TSV_TYPES,
             Self::Jsonl => JSONL_TYPES,
+            Self::Ndjson => NDJSON_TYPES,
             Self::Tables => TABLE_TYPES,
             Self::Records => RECORD_TYPES,
         }
@@ -45,6 +48,7 @@ impl Known {
             (self.has_records(), Kind::Records),
             (self.has_tsv(), Kind::Tsv),
             (self.has_jsonl(), Kind::Jsonl),
+            (self.has_ndjson(), Kind::Ndjson),
         ]
         .into_iter()
         .filter_map(|(present, kind)| present.then_some(kind));
