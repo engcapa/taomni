@@ -272,6 +272,8 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
                 filters = linux_security(proc, role, off, floor)
                 if role == "browser":
                     floors[root] = max(filters, floor)
+            if WINDOWS and getattr(bundle, "trace", None):
+                bundle.trace.observe(proc, role)
             proof = {"role": role, "diagnostic": off}
             if LINUX and role == "gpu" and os.getenv("TAOMNI_QA_BROWSER_DISPLAY"):
                 proof.update(posix_metrics.verify_display(args, os.environ["TAOMNI_QA_BROWSER_DISPLAY"]))

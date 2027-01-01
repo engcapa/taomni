@@ -12,12 +12,12 @@ from .lab_access import IP, V6, TLS, INVALID
 from .monitor import until
 from .package import check
 
-REALMS = {"top", "initial", "iframe", "dedicated", "shared"}
+REALMS = {"top", "initial", "iframe", "dedicated", "shared", "ipv6"}
 RUNS = ("direct", "blocked", "http", "socks")
 STATES = {"unsupported", "exchanged", "failed", "wrong", "timeout", "rejected", "h3", "fallback"}
 
 
-def endpoint(service, config):
+def endpoint(service, config, family):
     from aioquic.asyncio import QuicConnectionProtocol
     from aioquic.asyncio.server import QuicServer
     from aioquic.h3.connection import H3Connection
@@ -30,6 +30,8 @@ def endpoint(service, config):
                 self._transport.sendto(data, addr)
                 return
             service.packets += 1
+            if family == socket.AF_INET6:
+                service.ipv6_packets += 1
             if not service.blocked:
                 super().datagram_received(data, addr)
 
@@ -73,6 +75,8 @@ def endpoint(service, config):
                   and fields[b":scheme"] == b"https" and len(path) == 5 and path[2] == "tunnel"
                   and path[3] == service.current and path[4] in REALMS
                   and fields[b"origin"].decode("ascii") in service.origins, "Unowned WebTransport request")
+            check((path[4] == "ipv6") == (family == socket.AF_INET6),
+                  "WebTransport session reached the wrong address family")
             self.sessions[item.stream_id] = "/".join(path[3:]).encode("ascii")
             self.h3.send_headers(item.stream_id, [
                 (b":status", b"200"), (b"sec-webtransport-http3-draft", b"draft02")])
@@ -114,7 +118,7 @@ class H3:
         loop = asyncio.get_running_loop()
         for family, address in ((socket.AF_INET, IP), (socket.AF_INET6, V6)):
             _, server = await loop.create_datagram_endpoint(
-                lambda: endpoint(self, config), local_addr=(address, TLS), family=family)
+                lambda family=family: endpoint(self, config, family), local_addr=(address, TLS), family=family)
             self.servers.append(server)
             with socket.socket(family, socket.SOCK_DGRAM) as probe:
                 probe.setblocking(False)
@@ -129,6 +133,7 @@ class H3:
         access, base = self.lab.access, "/" + self.lab.token + "/"
         return dict(child=ident != key, transport=dict(
             id=ident, pin=self.pin, url=access.origin(IP) + base + "tunnel",
+            v6=access.origin(V6) + base + "tunnel",
             probe=access.origin(IP) + base + "protocol",
             child=access.origin(IP) + base + "frame-" + ident,
             invalid=f"https://{access.name}:{INVALID}" + base + "invalid"))
@@ -140,7 +145,7 @@ class H3:
 
     def reset(self, blocked):
         self.blocked = blocked
-        self.packets = self.handshakes = self.fetches = self.sessions = self.octets = 0
+        self.packets = self.ipv6_packets = self.handshakes = self.fetches = self.sessions = self.octets = 0
         self.streams = Counter()
         self.digests = {}
         self.replies = {}
@@ -175,7 +180,7 @@ class H3:
             check(not self.lab.seen(self.current, "wt-error"), "Controlled WebTransport script failed")
             return len(self.replies) == len(REALMS) + 2 and self.lab.seen(self.current, "transport")
         until(finished, "No complete HTTP/3, certificate and WebTransport observations", 36)
-        evidence = dict(udp=self.packets, quic=self.handshakes, h3Fetch=self.fetches,
+        evidence = dict(udp=self.packets, udp6=self.ipv6_packets, quic=self.handshakes, h3Fetch=self.fetches,
                         h3ExtendedConnect=self.sessions, endpoint="controlled-udp-tls", route=route,
                         exchanges=dict(self.streams), bytes=self.octets, digest=dict(self.digests),
                         alpn="h3" if self.handshakes else None, outcomes=self.replies.copy())
@@ -184,9 +189,9 @@ class H3:
         check(self.replies["fetch"] == ("h3" if self.fetches else "fallback"),
               "Browser protocol and server ALPN did not agree")
         usable = {key for key in REALMS if self.replies[key] != "unsupported"}
-        check({"top", "iframe", "initial", "dedicated"} <= usable, "A secure WebTransport realm is missing")
+        check({"top", "iframe", "initial", "dedicated", "ipv6"} <= usable, "A secure WebTransport realm is missing")
         if route == "direct":
-            check(self.packets > 0 and self.handshakes >= len(usable)
+            check(self.packets > self.ipv6_packets > 0 and self.handshakes >= len(usable)
                   and self.sessions == len(usable) and self.octets > 0
                   and self.streams == Counter(usable) and all(self.replies[r] == "exchanged" for r in usable),
                   "Missing verified bidirectional bytes on a dedicated h3 session")
@@ -194,7 +199,7 @@ class H3:
             check(not self.streams and not self.fetches and not self.sessions
                   and self.replies["fetch"] == "fallback", "An unexpected HTTP/3 session escaped the selected path")
             if route == "blocked":
-                check(self.packets > 0 and all(self.replies[r] in {"timeout", "rejected"} for r in usable),
+                check(self.packets > self.ipv6_packets > 0 and all(self.replies[r] in {"timeout", "rejected"} for r in usable),
                       "Dropping UDP must leave the HTTPS path usable")
             else:
                 check(not self.packets and all(self.replies[r] == "rejected" for r in usable),

@@ -47,6 +47,9 @@ pub trait Supervisor: Send + Sync {
     fn native_network(&self) -> bool {
         false
     }
+    fn datagrams(&self) -> bool {
+        false
+    }
     fn application(&self) -> AppPolicy<'_>;
     fn permits(&self, _network: &Network) -> bool {
         true
@@ -190,6 +193,13 @@ impl Platform for Windows {
         };
         for name in ["nativeDirect", "webRtc", "webTransport"] {
             caps[name] = blocked.clone();
+        }
+        if self.0.native_network() && !self.0.datagrams() {
+            caps["nativeDirect"] =
+                serde_json::json!({"state":"unknown","reason":"awaiting-engine-receipts"});
+            for name in ["webRtc", "webTransport"] {
+                caps[name] = serde_json::json!({"state":"unsupported","reason":"requires-registered-peer-and-wfp"});
+            }
         }
         caps["sandboxDiagnostic"] =
             serde_json::json!({"state":"unsupported","reason":"appcontainer-bootstrap-required"});

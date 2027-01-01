@@ -21,14 +21,23 @@ def report(route):
     service.replies.update(tls="rejected", fetch="fallback")
     if direct:
         service.packets = service.octets = 100
+        service.ipv6_packets = 10
         service.handshakes = service.sessions = len(h3_lab.REALMS)
         service.streams = Counter(h3_lab.REALMS)
     elif service.blocked:
         service.packets = 6
+        service.ipv6_packets = 2
     return service
 
 
 class TransportTests(unittest.TestCase):
+    def test_a_listening_ipv6_server_is_not_a_receipt(self):
+        for route in ("direct", "blocked"):
+            run = report(route)
+            run.ipv6_packets = 0
+            with self.assertRaises(StepError):
+                run.collect(route)
+
     def test_http3_and_webtransport_have_distinct_evidence(self):
         run = report("direct")
         receipt = run.collect("direct")

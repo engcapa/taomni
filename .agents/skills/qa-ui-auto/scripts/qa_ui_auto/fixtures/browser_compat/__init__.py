@@ -63,6 +63,9 @@ class Comparison:
         self.package = Package(owner, release=number >= 12, require_pair=number in (1, 7))
         self.record("inputs", self.package.descriptor)
         try:
+            if os.name == "nt" and number in (2, 3, 4):
+                from .windows_trace import Observation
+                Observation(self)
             self.module.prepare(self)
         except BaseException:
             self.stack.close()

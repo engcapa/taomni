@@ -67,7 +67,20 @@ impl Peers {
         if !qa || cfg!(feature = "windows-cef-release") {
             return None;
         }
-        Self::parse(option_env!("TAOMNI_CEF_DATAGRAM_AUTHORITIES")?)
+        let enrolled = option_env!("TAOMNI_CEF_DATAGRAM_AUTHORITIES");
+        if cfg!(feature = "windows-cef-comparison")
+            && option_env!("TAOMNI_CEF_WEB_COMPARISON") == Some("tcp-only")
+            && enrolled.is_none()
+        {
+            // No lab peers belong in the public web run. Keep native CEF
+            // routing and DNS, with an explicit block on all UDP traffic.
+            return Some(Self(BTreeMap::new()));
+        }
+        Self::parse(enrolled?)
+    }
+
+    pub(super) fn datagrams(&self) -> bool {
+        !self.0.is_empty()
     }
 }
 

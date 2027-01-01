@@ -106,6 +106,7 @@ if (typeof document === "undefined") {
     });
     frame(spec.child);
     await Promise.all([
+      measure({ ...spec, url: spec.v6 }, "ipv6").then(result => save("ipv6", result)),
       measure(spec, "top").then(result => save("top", result)),
       synchronous, worker(false), worker(true), protocol(), tls(),
     ]);

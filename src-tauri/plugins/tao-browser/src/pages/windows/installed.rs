@@ -467,6 +467,9 @@ impl Supervisor for Installed {
     fn native_network(&self) -> bool {
         self.peers.is_some()
     }
+    fn datagrams(&self) -> bool {
+        self.peers.as_ref().is_some_and(filter::Peers::datagrams)
+    }
     fn application(&self) -> AppPolicy<'_> {
         AppPolicy::Unavailable
     }

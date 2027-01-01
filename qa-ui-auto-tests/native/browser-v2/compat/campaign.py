@@ -58,6 +58,8 @@ def check_scope(group, *, public=False, diagnostic=False, env=None):
             "Only one group is allowed. Confirm public or diagnostic access separately")
     for key in ("TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_DIAGNOSTIC",
                 "TAOMNI_QA_BROWSER_COMPAT_STAGE", "TAOMNI_CEF_DATAGRAM_AUTHORITIES",
+                "TAOMNI_QA_BROWSER_ETW", "TAOMNI_QA_BROWSER_ETW_SHA256",
+                "TAOMNI_CEF_WEB_COMPARISON",
                 "TAOMNI_CEF_WORKBENCH_PIN", "TAOMNI_CEF_WORKBENCH_SNAPSHOT",
                 "TAOMNI_QA_BROWSER_PUBLIC_SNAPSHOT", "QA_NATIVE_ARTIFACT", *PINS.values()):
         require(not env.get(key), f"Remove inherited authorization or build input {key}")
@@ -101,10 +103,14 @@ def assemble(group, stage, scratch, cache, target, kit=None):
     try:
         if authorities:
             os.environ["TAOMNI_CEF_DATAGRAM_AUTHORITIES"] = authorities
+        elif os.name == "nt" and group == "public":
+            os.environ["TAOMNI_CEF_WEB_COMPARISON"] = "tcp-only"
         build(stage, scratch, cache, target, ports=None, assemble_only=True, kit=kit, **flags)
     finally:
         if authorities:
             del os.environ["TAOMNI_CEF_DATAGRAM_AUTHORITIES"]
+        elif os.name == "nt" and group == "public":
+            del os.environ["TAOMNI_CEF_WEB_COMPARISON"]
     return flags
 
 
@@ -240,6 +246,9 @@ def main():
                 qualify(stage, upgrade=flags["upgrade"])
             record = pinned_env(env, group, stage, kit)
             record_stage(group, stage, output, record)
+        if os.name == "nt" and any(case in native(2, 3, 4) for case in ids):
+            from windows_trace import observer
+            observer(scratch, output, env)
         if any(case in native(3, 4) for case in ids):
             browser = args.reference or provision(cache, scratch / "chrome")
             env["TAOMNI_QA_BROWSER_CHROME"] = str(browser.resolve(strict=True))
