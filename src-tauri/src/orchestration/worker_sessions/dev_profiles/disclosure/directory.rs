@@ -251,7 +251,7 @@ fn journal(s: &OrchestrationStore, id: &str, created: i64, expires: i64) -> Resu
         .query(rusqlite::params![
             format!("{prefix}*"),
             PAGE_POLICY,
-            MAX_PAGES + 1
+            i64::try_from(MAX_PAGES + 1).map_err(|_| denied())?
         ])
         .map_err(|_| denied())?;
     let mut pages = Vec::new();
