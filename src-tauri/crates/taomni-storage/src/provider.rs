@@ -25,6 +25,14 @@ pub enum Error {
     Unsupported,
     #[error("PERMISSION")]
     Permission,
+    #[error("VAULT_LOCKED")]
+    VaultLocked,
+    #[error("HISTORY_MISSING")]
+    HistoryMissing,
+    #[error("FORKED")]
+    Forked,
+    #[error("ACCESS_REVOKED")]
+    Revoked,
     #[error("AUTH_REQUIRED")]
     Authorization,
     #[error("RATE_LIMITED")]
@@ -55,6 +63,14 @@ pub enum Error {
     Incomplete,
     #[error("LIMIT_EXCEEDED")]
     Limit,
+    #[error("OFFLINE_UNAVAILABLE")]
+    NotCached,
+    #[error("DEPENDENT_DRAFT")]
+    Dependent,
+    #[error("LINK_DIVERGED")]
+    Diverged,
+    #[error("LINK_MISSING")]
+    LinkMissing,
 }
 
 impl From<std::io::Error> for Error {

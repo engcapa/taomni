@@ -1,4 +1,11 @@
+import { pairingEn, pairingZh } from "./storagePairing";
+import { securityEn, securityZh } from "./storageSecurity";
+import { syncEn, syncZh } from "./storageSync";
+
 export const storageEn = {
+  ...syncEn,
+  ...securityEn,
+  ...pairingEn,
   editor: "Drive text editor",
   editorHint: "Edit UTF-8 text up to 4 MiB. Save to create a version in this space.",
   textOnly: "This editor supports UTF-8 text up to 4 MiB. Download a copy for other formats.",
@@ -101,7 +108,7 @@ export const storageEn = {
   CONFLICT: "Review the conflicting changes and select a value for each.",
   TAG_CONFLICT: "Tags with the same name have different colors. Match their colors or rename one before retrying.",
   DUPLICATE_TOTP: "Review duplicate TOTP entries on this device before syncing.",
-  MFA_UNAVAILABLE: "Enable the signed MFA module 0.1.4 or later and unlock the vault.",
+  MFA_UNAVAILABLE: "Enable the signed MFA module 0.1.5 or later and unlock the vault.",
   MFA_LEGACY_MIGRATION_REQUIRED: "Finish migrating to the signed MFA module and restart first.",
   VAULT_LOCKED: "Unlock the vault first.",
   VAULT_BAD_PASSWORD: "Incorrect master password.",
@@ -129,7 +136,7 @@ export const storageEn = {
   privateHint: "Names and content are encrypted. Use the recovery code to open the space on another computer.",
   publicHint: "People with Drive access can see names and download every original. Changing this setting requires a new space.",
   code: "Space recovery code",
-  codeHint: "Save this code separately. It is shown only once. Your Feishu account alone cannot recover the space.",
+  codeHint: "Keep this code offline. A linked device can show it again in Security and devices after password verification. Your Feishu account alone cannot recover the space.",
   saved: "I saved my recovery code",
   show: "Show recovery code",
   space: "File space",
@@ -207,6 +214,9 @@ export const storageEn = {
 };
 
 export const storageZh = {
+  ...syncZh,
+  ...securityZh,
+  ...pairingZh,
   editor: "云盘文本编辑器",
   editorHint: "可编辑不超过 4 MiB 的 UTF-8 文本。保存会在此空间创建版本。",
   textOnly: "仅支持不超过 4 MiB 的 UTF-8 文本，其他格式请下载副本。",
@@ -309,7 +319,7 @@ export const storageZh = {
   CONFLICT: "请重新预览并逐项选择冲突内容。",
   TAG_CONFLICT: "存在同名异色标签。请统一颜色或重命名后重试。",
   DUPLICATE_TOTP: "本机有重复的 TOTP，请先在 MFA 中核对。",
-  MFA_UNAVAILABLE: "请启用签名的 MFA 插件 0.1.4 或更新版本并解锁凭据库。",
+  MFA_UNAVAILABLE: "请启用签名的 MFA 插件 0.1.5 或更新版本并解锁凭据库。",
   MFA_LEGACY_MIGRATION_REQUIRED: "请先完成旧版 MFA 到签名插件的迁移并重启。",
   VAULT_LOCKED: "请先解锁凭据库。",
   VAULT_BAD_PASSWORD: "主密码错误。",
@@ -337,7 +347,7 @@ export const storageZh = {
   privateHint: "文件名和内容均加密。新电脑需使用恢复码在 Taomni 中打开。",
   publicHint: "有云盘权限的人将看到文件名，并能直接下载各版原件。切换保护方式需要新建空间。",
   code: "空间恢复码",
-  codeHint: "请单独妥善保存。此恢复码只显示一次，丢失后无法仅凭飞书账号恢复。",
+  codeHint: "请离线妥善保管。可在仍绑定的设备上进入「安全与设备」，验证主密码后再次查看。仅凭飞书账号无法恢复。",
   saved: "我已妥善保存恢复码",
   show: "显示恢复码",
   space: "文件空间",

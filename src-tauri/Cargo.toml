@@ -127,6 +127,7 @@ taomni-plugin-services = { path = "crates/taomni-plugin-services" }
 taomni-plugin-stream = { path = "crates/taomni-plugin-stream" }
 taomni-profile-locks = { path = "crates/taomni-profile-locks" }
 taomni-storage = { path = "crates/taomni-storage" }
+semver = "1"
 taomni-sync = { path = "crates/taomni-sync" }
 taomni-redirector = { path = "crates/taomni-redirector" }
 taomni-sqlite-snapshot = { path = "crates/taomni-sqlite-snapshot" }

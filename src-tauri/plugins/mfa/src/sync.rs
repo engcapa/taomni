@@ -24,6 +24,12 @@ pub(super) enum Request {
         id: Uuid,
         code: String,
     },
+    // Admitted by the core only under a fresh password permit. This returns
+    // the dataset credential, never the MFA data key, a seed or an OTP URI.
+    Recover {
+        id: Uuid,
+        wrapped: String,
+    },
     Run {
         id: Uuid,
         wrapped: String,
@@ -58,11 +64,12 @@ pub(super) fn execute(db: &Connection, vault: &DataKey, request: Request) -> Res
             let (ct, nonce) = crypto::seal(vault, &aad(db, id, true)?, code.as_bytes())?;
             return Ok(Value::String(hex::encode([nonce, ct].concat())));
         }
+        Request::Recover { id, wrapped } => (id, wrapped, None),
         Request::Run {
             id,
             wrapped,
             action,
-        } => (id, wrapped, action),
+        } => (id, wrapped, Some(action)),
     };
     let bytes = hex::decode(wrapped).map_err(|_| "KEY_REQUIRED")?;
     if bytes.len() <= 12 {
@@ -77,6 +84,11 @@ pub(super) fn execute(db: &Connection, vault: &DataKey, request: Request) -> Res
     if key.id != id {
         return Err("KEY_REQUIRED".into());
     }
+    let Some(action) = action else {
+        return String::from_utf8(code.to_vec())
+            .map(Value::String)
+            .map_err(|_| "KEY_REQUIRED".into());
+    };
     let out = taomni_sync::run(&Accounts(vault), db, &key, action)?;
     let mut encoded = serde_json::to_value(out).map_err(|_| "INTEGRITY")?;
     // Never send more than a notification across the process boundary.

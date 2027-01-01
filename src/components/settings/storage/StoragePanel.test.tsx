@@ -28,6 +28,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   harness = backupHarness();
   harness.reset();
+  const previous = storageStub("storage_status", {}) as StorageStatus;
+  for (const { id } of previous.datasets ?? []) {
+    storageStub("storage_run", { request: { kind: "dataset", action: { op: "leave", id } } });
+  }
+  for (const { id } of previous.spaces) {
+    storageStub("storage_run", { request: { kind: "space", id, action: { kind: "leave" } } });
+  }
   setLocale("en");
   mocks.invoke.mockImplementation(async (cmd, args) => cmd.startsWith("storage_")
     ? storageStub(cmd, args) : harness.invoke(cmd, args));
@@ -275,6 +282,7 @@ it("accepts a toggle during a short background probe and issues one command", as
   vi.spyOn(storage, "status").mockImplementation(async () => ({ ...data }));
   mocks.invoke.mockImplementation(async (cmd, args) => {
     if (cmd !== "storage_run") return harness.invoke(cmd, args);
+    if (args.request.kind === "inventory") return storageStub(cmd, args);
     expect(args.request.action).toEqual({ op: "automatic", id: "notes", enabled: true });
     attempts++;
     await admission.promise;
@@ -298,4 +306,107 @@ it.each(["STORAGE_BUSY", "RESULT_UNKNOWN"])("does not replay a file dialog or ap
   await expect(storage.file("space", { kind: "export", object: "file", version: "v1" })).rejects.toBe(error);
   await expect(storage.review("notes", { proof: "proof", choices: {} })).rejects.toBe(error);
   expect(mocks.invoke).toHaveBeenCalledTimes(2);
+});
+
+it("keeps migration in the browsed Drive folder and clears a closed picker’s destination", async () => {
+  const pair = vi.spyOn(storage, "pair");
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await click("folder");
+  await screen.findByTestId("storage-up");
+  await click("migrate-notes");
+  expect(await screen.findByTestId("storage-dataset-dialog")).toHaveTextContent("Example");
+  await click("dataset-saved");
+  await click("dataset-bind");
+  await screen.findByTestId("storage-dataset-summary");
+  expect(pair).toHaveBeenCalledWith(expect.objectContaining({ folder: "sample", dataset: "notes" }));
+  await click("dataset-later");
+  await click("browse");
+  await click("migrate-totp");
+  const dialog = await screen.findByTestId("storage-dataset-dialog");
+  expect(dialog).toHaveTextContent("My Drive");
+  expect(dialog).not.toHaveTextContent("Example");
+  await click("dataset-cancel");
+  expect(pair).toHaveBeenCalledTimes(1);
+});
+
+it("discovers existing notes without publishing and resumes the same approved migration after Later", async () => {
+  const pair = vi.spyOn(storage, "pair");
+  const review = vi.spyOn(storage, "review");
+  render(<StoragePanel />);
+  await waitFor(() => expect(get("inventory-notes")).toHaveTextContent("2"));
+  expect(pair).not.toHaveBeenCalled();
+  expect(review).not.toHaveBeenCalled();
+  await click("connect");
+  await click("migrate-notes");
+  await screen.findByTestId("storage-dataset-saved");
+  expect(get("dataset-bind")).toBeDisabled();
+  await click("dataset-saved");
+  await click("dataset-bind");
+  await screen.findByTestId("storage-dataset-summary");
+  await click("dataset-later");
+  expect(pair).toHaveBeenCalledTimes(1);
+  expect(review).not.toHaveBeenCalled();
+  const { id } = await pair.mock.results[0].value;
+  await click("migrate-notes");
+  await screen.findByTestId("storage-dataset-apply");
+  expect(pair).toHaveBeenCalledTimes(1);
+  expect(review).toHaveBeenCalledWith(id);
+  await click("dataset-apply");
+  await waitFor(() => expect(get("dataset-summary")).toHaveTextContent("Sync completed"));
+  await click("dataset-later");
+  expect(get("auto")).toHaveAttribute("aria-checked", "false");
+  await click("dataset-now");
+  await waitFor(() => expect(get("sync-health")).toHaveTextContent("Last check"));
+  expect(get("auto")).toHaveAttribute("aria-checked", "false");
+  await click("dataset-history");
+  await screen.findByTestId("storage-dataset-restore");
+  const restore = vi.spyOn(storage, "restore");
+  mocks.confirm.mockResolvedValueOnce(false);
+  await click("dataset-restore");
+  await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+  expect(restore).toHaveBeenCalledTimes(1);
+  const selected = restore.mock.calls[0][1];
+  await click("dataset-restore");
+  await screen.findByTestId("storage-dataset-restored");
+  expect(restore).toHaveBeenCalledTimes(3);
+  expect(restore).toHaveBeenLastCalledWith(id, selected, expect.any(String));
+  expect(screen.getAllByTestId("storage-dataset-restore")).toHaveLength(2);
+  await click("dataset-leave");
+  await waitFor(() => expect(screen.queryByTestId("storage-dataset-review")).toBeNull());
+});
+
+it("requires explicit local file consent, and disabling auto keeps the binding until unlinked", async () => {
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await click("create");
+  await screen.findByTestId("storage-code-saved");
+  await click("code-saved");
+  await click("bind");
+  await screen.findByTestId("storage-import-link");
+  expect(get("files-auto")).toHaveAttribute("aria-checked", "false");
+  const request = vi.spyOn(storage, "file");
+  mocks.confirm.mockResolvedValueOnce(false);
+  await click("import-link");
+  await waitFor(() => expect(get("import-link")).toBeEnabled());
+  expect(request).not.toHaveBeenCalled();
+  await click("import-link");
+  const path = await screen.findByTestId("storage-linked");
+  expect(path).toHaveTextContent("/preview/sample.pdf");
+  expect(request).toHaveBeenCalledWith(expect.any(String), {
+    kind: "import", link: true, object: null, path: "", parents: [],
+  });
+  await click("files-auto");
+  await waitFor(() => expect(get("files-auto")).toHaveAttribute("aria-checked", "true"));
+  await click("files-auto");
+  await waitFor(() => expect(get("files-auto")).toHaveAttribute("aria-checked", "false"));
+  expect(path).toBeInTheDocument();
+  await click("files-now");
+  await waitFor(() => expect(get("sync-health")).toHaveTextContent("Last check"));
+  await click("unlink");
+  await waitFor(() => expect(screen.queryByTestId("storage-linked")).toBeNull());
+  expect(get("file")).toHaveTextContent("sample.pdf");
+  await click("leave");
 });

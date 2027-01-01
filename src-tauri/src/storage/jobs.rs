@@ -3,6 +3,7 @@ use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use taomni_storage::Context;
 use tauri::{AppHandle, Manager};
+use tokio::sync::{Mutex as AsyncMutex, MutexGuard};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -11,6 +12,7 @@ pub(super) struct Progress {
     id: Uuid,
     phase: &'static str,
     task: Option<Uuid>,
+    background: bool,
     done: u64,
     total: Option<u64>,
 }
@@ -21,7 +23,12 @@ struct Active {
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct StorageJobs(Arc<Mutex<Option<Active>>>, Arc<super::background::Worker>);
+pub(crate) struct StorageJobs(
+    Arc<Mutex<Option<Active>>>,
+    Arc<super::background::Worker>,
+    Arc<AsyncMutex<()>>,
+    Arc<std::sync::atomic::AtomicU64>,
+);
 
 pub(super) struct Lease {
     jobs: StorageJobs,
@@ -39,6 +46,20 @@ impl Drop for Lease {
 }
 
 impl StorageJobs {
+    pub(crate) fn invalidate_prompts(&self) {
+        self.3.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    }
+    pub(super) fn prompt_epoch(&self) -> u64 {
+        self.3.load(std::sync::atomic::Ordering::Acquire)
+    }
+    // A peer refresh uses the same foreground IPC as a user opening a
+    // document. Let a save wait for a read already in progress, before it
+    // acquires the profile lease or stages anything. Never replay a command.
+    pub(super) async fn editor_turn(&self) -> Result<MutexGuard<'_, ()>, String> {
+        tokio::time::timeout(std::time::Duration::from_secs(30), self.2.lock())
+            .await
+            .map_err(|_| "STORAGE_BUSY".into())
+    }
     pub(super) fn worker(&self) -> &Arc<super::background::Worker> {
         &self.1
     }
@@ -69,10 +90,11 @@ impl StorageJobs {
         lock.try_lock().map_err(|_| "STORAGE_BUSY")?;
         Ok(lock)
     }
-    pub(super) fn acquire(app: &AppHandle) -> Result<Lease, String> {
-        Self::acquire_for(app, None)
-    }
-    pub(super) fn acquire_for(app: &AppHandle, task: Option<Uuid>) -> Result<Lease, String> {
+    pub(super) fn acquire_for(
+        app: &AppHandle,
+        task: Option<Uuid>,
+        background: bool,
+    ) -> Result<Lease, String> {
         let lock = Self::lock_profile(app)?;
         let jobs = app.state::<StorageJobs>().inner().clone();
         let id = Uuid::new_v4();
@@ -87,6 +109,7 @@ impl StorageJobs {
                     id,
                     phase: "connecting",
                     task,
+                    background,
                     done: 0,
                     total: None,
                 },
@@ -102,6 +125,7 @@ impl StorageJobs {
                     id,
                     phase,
                     task,
+                    background,
                     done,
                     total,
                 };
@@ -113,4 +137,23 @@ impl StorageJobs {
             _lock: lock,
         })
     }
+}
+
+#[tokio::test]
+async fn save_waits_for_peer_read_before_taking_the_profile_lease() {
+    let jobs = StorageJobs::default();
+    let other = jobs.clone();
+    let probe = jobs.editor_turn().await.unwrap();
+    let save = other.editor_turn();
+    tokio::pin!(save);
+    tokio::select! {
+        biased;
+        _ = &mut save => panic!("save raced a running peer read"),
+        _ = tokio::task::yield_now() => {}
+    }
+    drop(probe);
+    let writing = save.await.unwrap();
+    assert!(jobs.2.try_lock().is_err());
+    drop(writing);
+    assert!(jobs.2.try_lock().is_ok());
 }

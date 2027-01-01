@@ -13660,12 +13660,44 @@ id: F-STORAGE-1
 status: partial
 area: settings/storage
 components:
+- SecurityPanel
+- SecurityDialog
+- ManagedCatalog
+- RecoveryDialog
+- DevicePairing
+- DevicePairingQr
 - StoragePanel
 - SpaceFiles
 - SpacePicker
 - PairDataset
 - DatasetList
+- DatasetHistory
+- MigrationPanel
+- SyncControls
 files:
+- src/components/settings/storage/SecurityPanel.tsx
+- src/components/settings/storage/SecurityDialog.tsx
+- src/components/settings/storage/ManagedCatalog.tsx
+- src/components/settings/storage/RecoveryDialog.tsx
+- src/components/settings/storage/DevicePairing.tsx
+- src/components/settings/storage/DevicePairingQr.tsx
+- src/lib/storageSecurity.ts
+- src/stubs/storageSecurityStub.ts
+- src/lib/i18n/locales/storage.ts
+- src/lib/i18n/locales/storageSecurity.ts
+- src/lib/i18n/locales/storagePairing.ts
+- src-tauri/crates/taomni-storage/src/managed/mod.rs
+- src-tauri/crates/taomni-storage/src/managed/channel.rs
+- src-tauri/src/storage/security.rs
+- src-tauri/src/storage/security/backup.rs
+- src-tauri/src/storage/security/business.rs
+- src-tauri/src/storage/security/business/activation.rs
+- src-tauri/src/storage/security/business/migration.rs
+- src-tauri/src/storage/security/lifecycle.rs
+- src-tauri/src/storage/security/pairing.rs
+- src-tauri/src/storage/security/pairing/approval.rs
+- src-tauri/src/storage/security/remote.rs
+- src-tauri/src/storage/security/secrets.rs
 - src/components/settings/storage/SpaceFiles.tsx
 - src/components/settings/storage/SpacePicker.tsx
 - src/components/settings/storage/Datasets.tsx
@@ -13707,7 +13739,96 @@ files:
 - src/components/settings/storage/editorText.ts
 - src/components/notepad/NotepadDriveButton.tsx
 - src-tauri/crates/taomni-storage/src/versions/editor.rs
+- src/components/settings/storage/MigrationPanel.tsx
+- src/components/settings/storage/SyncControls.tsx
+- src/lib/storageLinkedDocuments.ts
+- src/lib/i18n/locales/storageSync.ts
+- src-tauri/src/storage/inventory.rs
+- src-tauri/src/storage/datasets/timeline.rs
+- src-tauri/src/storage/files/recovery.rs
+- src-tauri/src/backup/feishu/authenticated.rs
+- src-tauri/src/backup/feishu/auth.rs
+- src-tauri/crates/taomni-sync/src/partial.rs
+- src-tauri/crates/taomni-sync/src/history.rs
+- src-tauri/crates/taomni-storage/src/versions/exports.rs
+- src-tauri/crates/taomni-storage/src/versions/links.rs
+- src-tauri/crates/taomni-storage/src/versions/offline.rs
 controls:
+- id: storage-inventory-refresh
+  selector: '[data-testid="storage-inventory-refresh"]'
+  kind: interactive
+- id: storage-migrate-notes
+  selector: '[data-testid="storage-migrate-notes"]'
+  kind: interactive
+- id: storage-migrate-totp
+  selector: '[data-testid="storage-migrate-totp"]'
+  kind: interactive
+- id: storage-unlock
+  selector: '[data-testid="storage-unlock"]'
+  kind: interactive
+  optional: true
+- id: storage-open-modules
+  selector: '[data-testid="storage-open-modules"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-now
+  selector: '[data-testid="storage-dataset-now"]'
+  kind: interactive
+- id: storage-dataset-history
+  selector: '[data-testid="storage-dataset-history"]'
+  kind: interactive
+- id: storage-dataset-restore
+  selector: '[data-testid="storage-dataset-restore"]'
+  kind: interactive
+- id: storage-dataset-more
+  selector: '[data-testid="storage-dataset-more"]'
+  kind: interactive
+  optional: true
+- id: storage-files-auto
+  selector: '[data-testid="storage-files-auto"]'
+  kind: interactive
+- id: storage-files-now
+  selector: '[data-testid="storage-files-now"]'
+  kind: interactive
+- id: storage-import-link
+  selector: '[data-testid="storage-import-link"]'
+  kind: interactive
+- id: storage-link
+  selector: '[data-testid="storage-link"]'
+  kind: interactive
+- id: storage-download-link
+  selector: '[data-testid="storage-download-link"]'
+  kind: interactive
+- id: storage-unlink
+  selector: '[data-testid="storage-unlink"]'
+  kind: interactive
+- id: storage-migration
+  selector: '[data-testid="storage-migration"]'
+  kind: display
+- id: storage-inventory-notes
+  selector: '[data-testid="storage-inventory-notes"]'
+  kind: display
+- id: storage-inventory-totp
+  selector: '[data-testid="storage-inventory-totp"]'
+  kind: display
+- id: storage-sync-health
+  selector: '[data-testid="storage-sync-health"]'
+  kind: display
+- id: storage-dataset-versions
+  selector: '[data-testid="storage-dataset-versions"]'
+  kind: display
+- id: storage-dataset-restored
+  selector: '[data-testid="storage-dataset-restored"]'
+  kind: display
+- id: storage-file-queued
+  selector: '[data-testid="storage-file-queued"]'
+  kind: display
+- id: storage-linked
+  selector: '[data-testid="storage-linked"]'
+  kind: display
+- id: storage-offline
+  selector: '[data-testid="storage-offline"]'
+  kind: display
 - id: storage-new-text
   selector: '[data-testid="storage-new-text"]'
   kind: interactive
@@ -13743,6 +13864,9 @@ controls:
 - id: storage-editor-keep
   selector: '[data-testid="storage-editor-keep"]'
   kind: interactive
+- id: storage-editor-peer
+  selector: '[data-testid="storage-editor-peer"]'
+  kind: display
 - id: storage-editor-status
   selector: '[data-testid="storage-editor-status"]'
   kind: display
@@ -13956,9 +14080,232 @@ controls:
 - id: storage-versions
   selector: '[data-testid="storage-versions"]'
   kind: display
+- id: storage-pair
+  selector: '[data-testid="storage-pair"]'
+  kind: display
+- id: storage-legacy-show
+  selector: '[data-testid="storage-legacy-show"]'
+  kind: interactive
+- id: storage-legacy-copy
+  selector: '[data-testid="storage-legacy-copy"]'
+  kind: interactive
+- id: storage-pair-approve
+  selector: '[data-testid="storage-pair-approve"]'
+  kind: interactive
+- id: storage-pair-camera
+  selector: '[data-testid="storage-pair-camera"]'
+  kind: interactive
+- id: storage-pair-cancel
+  selector: '[data-testid="storage-pair-cancel"]'
+  kind: interactive
+- id: storage-pair-cancel-request
+  selector: '[data-testid="storage-pair-cancel-request"]'
+  kind: interactive
+- id: storage-pair-check
+  selector: '[data-testid="storage-pair-check"]'
+  kind: display
+- id: storage-pair-compared
+  selector: '[data-testid="storage-pair-compared"]'
+  kind: interactive
+- id: storage-pair-decision
+  selector: '[data-testid="storage-pair-decision"]'
+  kind: display
+- id: storage-pair-dialog
+  selector: '[data-testid="storage-pair-dialog"]'
+  kind: display
+- id: storage-pair-error
+  selector: '[data-testid="storage-pair-error"]'
+  kind: display
+- id: storage-pair-file
+  selector: '[data-testid="storage-pair-file"]'
+  kind: interactive
+- id: storage-pair-image
+  selector: '[data-testid="storage-pair-image"]'
+  kind: interactive
+- id: storage-pair-match
+  selector: '[data-testid="storage-pair-match"]'
+  kind: display
+- id: storage-pair-name
+  selector: '[data-testid="storage-pair-name"]'
+  kind: interactive
+- id: storage-pair-password
+  selector: '[data-testid="storage-pair-password"]'
+  kind: interactive
+- id: storage-pair-qr
+  selector: '[data-testid="storage-pair-qr"]'
+  kind: display
+- id: storage-pair-receive
+  selector: '[data-testid="storage-pair-receive"]'
+  kind: interactive
+- id: storage-pair-receiver
+  selector: '[data-testid="storage-pair-receiver"]'
+  kind: interactive
+- id: storage-pair-reject
+  selector: '[data-testid="storage-pair-reject"]'
+  kind: interactive
+- id: storage-pair-request
+  selector: '[data-testid="storage-pair-request"]'
+  kind: interactive
+- id: storage-pair-requests
+  selector: '[data-testid="storage-pair-requests"]'
+  kind: interactive
+- id: storage-pair-scan-error
+  selector: '[data-testid="storage-pair-scan-error"]'
+  kind: display
+- id: storage-pair-select
+  selector: '[data-testid="storage-pair-select"]'
+  kind: interactive
+- id: storage-pair-show
+  selector: '[data-testid="storage-pair-show"]'
+  kind: interactive
+- id: storage-pair-status
+  selector: '[data-testid="storage-pair-status"]'
+  kind: display
+- id: storage-pair-submit
+  selector: '[data-testid="storage-pair-submit"]'
+  kind: interactive
+- id: storage-recovery-close
+  selector: '[data-testid="storage-recovery-close"]'
+  kind: interactive
+- id: storage-recovery-code
+  selector: '[data-testid="storage-recovery-code"]'
+  kind: display
+- id: storage-recovery-clipboard-status
+  selector: '[data-testid="storage-recovery-dialog"] [role="status"]'
+  kind: display
+- id: storage-recovery-copy
+  selector: '[data-testid="storage-recovery-copy"]'
+  kind: interactive
+- id: storage-recovery-saved
+  selector: '[data-testid="storage-recovery-saved"]'
+  kind: interactive
+- id: storage-recovery-show
+  selector: '[data-testid="storage-recovery-show"]'
+  kind: interactive
+- id: storage-reveal-files
+  selector: '[data-testid="storage-reveal-files"]'
+  kind: interactive
+- id: storage-reveal-notes
+  selector: '[data-testid="storage-reveal-notes"]'
+  kind: interactive
+- id: storage-reveal-store
+  selector: '[data-testid="storage-reveal-store"]'
+  kind: interactive
+- id: storage-reveal-totp
+  selector: '[data-testid="storage-reveal-totp"]'
+  kind: interactive
+- id: storage-security
+  selector: '[data-testid="storage-security"]'
+  kind: display
+- id: storage-security-add-files
+  selector: '[data-testid="storage-security-add-files"]'
+  kind: interactive
+- id: storage-security-add-notes
+  selector: '[data-testid="storage-security-add-notes"]'
+  kind: interactive
+- id: storage-security-add-totp
+  selector: '[data-testid="storage-security-add-totp"]'
+  kind: interactive
+- id: storage-security-cancel
+  selector: '[data-testid="storage-security-cancel"]'
+  kind: interactive
+- id: storage-security-catalog
+  selector: '[data-testid="storage-security-catalog"]'
+  kind: interactive
+- id: storage-security-code
+  selector: '[data-testid="storage-security-code"]'
+  kind: interactive
+- id: storage-security-confirm-migration
+  selector: '[data-testid="storage-security-confirm-migration"]'
+  kind: interactive
+- id: storage-security-create
+  selector: '[data-testid="storage-security-create"]'
+  kind: interactive
+- id: storage-security-detach
+  selector: '[data-testid="storage-security-detach"]'
+  kind: interactive
+- id: storage-security-dialog
+  selector: '[data-testid="storage-security-dialog"]'
+  kind: display
+- id: storage-security-discover
+  selector: '[data-testid="storage-security-discover"]'
+  kind: interactive
+- id: storage-security-enable
+  selector: '[data-testid="storage-security-enable"]'
+  kind: interactive
+- id: storage-security-export
+  selector: '[data-testid="storage-security-export"]'
+  kind: interactive
+- id: storage-security-include
+  selector: '[data-testid="storage-security-include"]'
+  kind: interactive
+- id: storage-security-inspect
+  selector: '[data-testid="storage-security-inspect"]'
+  kind: interactive
+- id: storage-security-item
+  selector: '[data-testid="storage-security-item"]'
+  kind: display
+- id: storage-security-items
+  selector: '[data-testid="storage-security-items"]'
+  kind: display
+- id: storage-security-migrate
+  selector: '[data-testid="storage-security-migrate"]'
+  kind: interactive
+- id: storage-security-migrated
+  selector: '[data-testid="storage-security-migrated"]'
+  kind: display
+- id: storage-security-name
+  selector: '[data-testid="storage-security-name"]'
+  kind: interactive
+- id: storage-security-open
+  selector: '[data-testid="storage-security-open"]'
+  kind: interactive
+- id: storage-security-passphrase
+  selector: '[data-testid="storage-security-passphrase"]'
+  kind: interactive
+- id: storage-security-password
+  selector: '[data-testid="storage-security-password"]'
+  kind: interactive
+- id: storage-security-path
+  selector: '[data-testid="storage-security-path"]'
+  kind: display
+- id: storage-security-plan
+  selector: '[data-testid="storage-security-plan"]'
+  kind: display
+- id: storage-security-prepare
+  selector: '[data-testid="storage-security-prepare"]'
+  kind: interactive
+- id: storage-security-recover
+  selector: '[data-testid="storage-security-recover"]'
+  kind: interactive
+- id: storage-security-recover-file
+  selector: '[data-testid="storage-security-recover-file"]'
+  kind: interactive
+- id: storage-security-repeat
+  selector: '[data-testid="storage-security-repeat"]'
+  kind: interactive
+- id: storage-security-result
+  selector: '[data-testid="storage-security-result"]'
+  kind: display
+- id: storage-security-store
+  selector: '[data-testid="storage-security-store"]'
+  kind: display
+- id: storage-security-submit
+  selector: '[data-testid="storage-security-submit"]'
+  kind: interactive
+- id: storage-security-unlock
+  selector: '[data-testid="storage-security-unlock"]'
+  kind: interactive
+- id: storage-sync-notes
+  selector: '[data-testid="storage-sync-notes"]'
+  kind: display
+- id: storage-sync-totp
+  selector: '[data-testid="storage-sync-totp"]'
+  kind: display
 -->
 
-- TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。TC-STORAGE-002 通过三平台调试版的本机回环服务检查系统凭据、文件对话框和还原字节。TC-STORAGE-003 覆盖 TOTP 配对、排除 HOTP 和手动确认。TC-STORAGE-004 覆盖本机 Notes 的原生加密迁移与重复预览。TC-STORAGE-005 在三平台安装签名 MFA 模块，验证已有账户配对、暂缓、提交、回读与 HOTP 计数保留。实盘授权、原件可见范围与历史保留需要测试租户验证。
+- TC-STORAGE-010 在隔离原生环境中验证旧便签凭据的找回、重验失败和取消。TC-STORAGE-011 验证已有存储的申请、取消、重新打开、等待、两屏核对、审批、回执和按项启用。TC-STORAGE-012 验证受管存储创建、拒绝设备、独立口令、备份、解绑与恢复。TC-STORAGE-013 验证旧便签密钥的预览迁移、历史保留和按项添加 MFA 与文件。TC-STORAGE-014 分别重验旧便签、TOTP 和文件的恢复码。011 至 014 使用浏览器隔离数据，相机权限、系统文件和真实飞书多机联调须单独验收。
+- TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。TC-STORAGE-002 通过三平台调试版的本机回环服务检查系统凭据、文件对话框和还原字节。TC-STORAGE-003 覆盖 TOTP 配对、排除 HOTP 和手动确认。TC-STORAGE-004 覆盖本机 Notes 的原生加密迁移与重复预览。TC-STORAGE-005 在三平台安装签名 MFA 模块，验证已有账户配对、暂缓、提交、回读与 HOTP 计数保留。TC-STORAGE-006 和 TC-STORAGE-007 覆盖直接编辑云端文本与查看历史。TC-STORAGE-008 覆盖本机已有数据识别、暂缓和继续迁移、手动同步、恢复前确认。TC-STORAGE-004 和 TC-STORAGE-005 同时检查追加式恢复和旧版本保留。TC-STORAGE-009 通过系统文件选择器检查双向关联、本机编辑、离线草稿、恢复联网和解除关联。实盘授权、跨设备同时续期和真实云盘写入需要另行验证。
 
 ### 27.4a 云端备份连接（开发中）
 

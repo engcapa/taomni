@@ -1,0 +1,159 @@
+id: TC-STORAGE-013
+title: 'Migrate a legacy Notes key after a review, then add independent MFA and file spaces'
+description: 'Review a synthetic legacy version first. Confirm separately, verify history is still accessible and leave TOTP sync pending until reviewed.'
+covers: [F-STORAGE-1]
+tags: [storage, settings, security, p1]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 140
+ui_standard: [UI-A11Y-03, UI-BTN-03, UI-CHK-03, UI-DLG-04, UI-FRM-01]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-connect"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-dataset-saved"]:enabled'
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- click: '[data-testid="storage-dataset-now"]:enabled'
+- wait_for: '[data-testid="storage-sync-health"]'
+- assert_text: {selector: '[data-testid="storage-sync-health"]', contains: 'Last check'}
+- click: '[data-testid="storage-dataset-history"]:enabled'
+- wait_for: '[data-testid="storage-dataset-restore"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
+- click: '[data-testid="storage-dataset-history"]:enabled'
+- click: '[data-testid="storage-security-open"]:enabled'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-storage-disposable
+- wait_for: '[data-testid="storage-security-discover"]:enabled'
+- click: '[data-testid="storage-security-discover"]:enabled'
+- click: '[data-testid="storage-security-prepare"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-name"]', value: 'Fixture desktop'}
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-recovery-code"]'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- assert_disabled: '[data-testid="storage-security-create"]'
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'text'}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-saved"]:enabled'
+- click: '[data-testid="storage-security-create"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-catalog"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- assert_text: {selector: '[data-testid="storage-security-result"]', contains: 'This device has joined'}
+- click: '[data-testid="storage-security-catalog"]:enabled'
+- wait_for: '[data-testid="storage-security-include"]:enabled'
+- assert_disabled: '[data-testid="storage-security-migrate"]'
+- click: '[data-testid="storage-security-include"]:enabled'
+- click: '[data-testid="storage-security-migrate"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-plan"]'
+- assert_text: {selector: '[data-testid="storage-security-plan"]', contains: 'Selected items · 1'}
+- assert_text: {selector: '[data-testid="storage-security-plan"]', contains: 'Verified versions · 2'}
+- assert_enabled: '[data-testid="storage-reveal-notes"]'
+- click: '[data-testid="storage-security-confirm-migration"]:enabled'
+- click: '[data-testid="storage-security-cancel"]:enabled'
+- assert_enabled: '[data-testid="storage-reveal-notes"]'
+- click: '[data-testid="storage-security-confirm-migration"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-migrated"]'
+- assert_text: {selector: '[data-testid="storage-security-migrated"]', contains: 'Selected keys migrated'}
+- assert_count: {selector: '[data-testid="storage-reveal-notes"]', equal: 0}
+- assert_count: {selector: '[data-testid="storage-security-item"]', equal: 1}
+- assert_disabled: '[data-testid="storage-security-detach"]'
+- click: '[data-testid="storage-dataset-history"]:enabled'
+- wait_for: '[data-testid="storage-dataset-restore"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
+- click: '[data-testid="storage-dataset-restore"]:enabled'
+- click: '[data-testid="confirm-dialog-confirm"]:enabled'
+- wait_for: '[data-testid="storage-dataset-restored"]'
+- assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 2}
+- click: '[data-testid="storage-security-add-totp"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-review-dialog"]', contains: 'HOTP remaining on this device'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- wait_for: '[data-testid="storage-sync-totp"]'
+- assert_count: {selector: '[data-testid="storage-sync-totp"] [data-testid="storage-auto"]', equal: 0}
+- click: '[data-testid="storage-security-add-files"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-save-as"]:enabled'
+- assert_text: {selector: '[data-testid="storage-files"]', contains: 'Names and content are encrypted'}
+- assert_count: {selector: '[data-testid="storage-security-item"]', equal: 3}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Real Feishu, device permissions, OS dialogs and persistent keys
+    method: manual
+    reason: The browser exercises renderer transitions with an isolated synthetic store. Native and live evidence must be collected separately.
+  visual:
+  - check: Visible controls and state changes
+    method: automated
+    reason: 'Action state, masking and completion are asserted through the rendered controls.'
+  requirements:
+  - id: R1
+    ui_standard: [UI-CHK-03, UI-FRM-01, UI-BTN-03]
+    requirement: 'Establish a legacy Notes version before creating the managed store.'
+    actions: [3, 5, 6, 7, 8, 9, 10, 12, 15, 16, 19, 22, 23, 25, 27, 28, 30, 31, 32, 36, 38, 40, 41, 43, 44]
+    checkpoints:
+    - {step: 14, expectation: 'The legacy Notes version was committed.'}
+    - {step: 18, expectation: 'Checking for a simulated peer edit creates a second Notes version.'}
+    - {step: 21, expectation: 'Exactly one non-current version is restorable before migration.'}
+    - {step: 34, expectation: 'A new recovery code starts masked.'}
+    - {step: 35, expectation: 'Creating the store requires acknowledgement.'}
+    - {step: 37, expectation: 'The explicit reveal changes the field presentation.'}
+    - {step: 39, expectation: 'The code can be hidden before continuing.'}
+    - {step: 46, expectation: 'The recovery field is removed after creation.'}
+    - {step: 47, expectation: 'The new store is bound to this device.'}
+    results: [14, 18, 21, 34, 35, 37, 39, 46, 47]
+  - id: R2
+    ui_standard: [UI-BTN-03, UI-CHK-03, UI-DLG-04, UI-A11Y-03]
+    requirement: 'A migration preview must not switch the binding, and a cancelled confirmation must leave the old credential accessible.'
+    actions: [48, 51, 52, 54, 55, 60, 61, 63, 65, 66, 72, 75, 76]
+    checkpoints:
+    - {step: 50, expectation: 'Migration is unavailable until a specific legacy space is selected.'}
+    - {step: 57, expectation: 'The preview covers only the selected item.'}
+    - {step: 58, expectation: 'The preview includes both the original version and the peer edit.'}
+    - {step: 59, expectation: 'The old credential remains accessible after a read-only preview.'}
+    - {step: 62, expectation: 'Cancelling the second confirmation preserves the old binding.'}
+    - {step: 68, expectation: 'The authenticated migration completed.'}
+    - {step: 69, expectation: 'The legacy credential is no longer offered separately.'}
+    - {step: 70, expectation: 'The original Notes space is managed exactly once.'}
+    - {step: 71, expectation: 'A live binding prevents accidental local disconnect.'}
+    - {step: 74, expectation: 'The original history entry is still available for recovery.'}
+    - {step: 78, expectation: 'Restoring after migration appends a version and preserves both previous versions.'}
+    results: [50, 57, 58, 59, 62, 68, 69, 70, 71, 74, 78]
+  - id: R3
+    ui_standard: [UI-FRM-01, UI-A11Y-03, UI-BTN-03]
+    requirement: 'Opt into additional business items separately and preserve the initial review for TOTP.'
+    actions: [79, 81, 82, 85, 88, 90, 91]
+    checkpoints:
+    - {step: 84, expectation: 'MFA still requires a separate merge review and excludes HOTP.'}
+    - {step: 87, expectation: 'Postponing the review leaves TOTP automatic sync unavailable.'}
+    - {step: 93, expectation: 'A managed file space opens with encryption enabled.'}
+    - {step: 94, expectation: 'Notes, MFA and file spaces are listed independently.'}
+    - {step: 95, expectation: 'No uncaught renderer errors occurred.'}
+    results: [84, 87, 93, 94, 95]

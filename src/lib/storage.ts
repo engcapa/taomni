@@ -5,9 +5,9 @@ import type { AuthorizationSession, BackupTarget } from "./remoteBackup";
 export type StorageProxy = BackupTarget["proxy"];
 export type Protection = "encrypted" | "original";
 export type Change = { kind: "move" | "remove" | "save" } | { kind: "resolve" | "restore"; from: string };
-export interface Space { id: string; connection: string; folder: string; protection: Protection; available: boolean }
+export interface Space { id: string; managed?: string | null; connection: string; folder: string; protection: Protection; available: boolean; automatic?: boolean }
 export type DatasetKind = "notes" | "totp";
-export interface Dataset { id: string; connection: string; kind: DatasetKind; available: boolean; confirmed?: boolean; automatic?: boolean; recovering?: boolean }
+export interface Dataset { id: string; managed?: string | null; folder?: string; connection: string; kind: DatasetKind; available: boolean; confirmed?: boolean; automatic?: boolean; recovering?: boolean }
 export interface SyncReview {
   proof: string;
   local: number;
@@ -18,14 +18,22 @@ export interface SyncReview {
   removals: number;
   uploads: number;
   mergedBodies?: number;
+  snapshotCount?: number;
+  deferred?: number;
+  tagConflict?: boolean;
   conflicts: { label: string; base?: string; field: string; options: string[]; sources: (string | null)[] }[];
 }
+export interface Inventory { notes: number; totp: number | null; excluded: number | null; error: string | null }
+export interface Snapshot { version: string; created: number | null; current: boolean }
+export interface Timeline { total: number; versions: Snapshot[] }
 export interface SyncPlan { id: string; review: SyncReview }
 export interface Approval { proof: string; choices: Record<number, number> }
 export type SyncAction =
   | { op: "code"; dataset: DatasetKind }
   | { op: "bind"; dataset: DatasetKind; connection: string; folder: string; create: boolean; code: string; password: string | null }
   | { op: "review"; id: string; approval: Approval | null }
+  | { op: "history"; id: string; offset: number }
+  | { op: "restore"; id: string; version: string; proof: string | null }
   | { op: "automatic"; id: string; enabled: boolean }
   | { op: "leave"; id: string };
 export interface StorageHealth {
@@ -33,14 +41,27 @@ export interface StorageHealth {
   conflicts: number;
   error: string | null;
   heads: string[];
+  checkedAt?: number;
+  linkErrors?: Record<string, string>;
+}
+export interface LocalStore {
+  id: string;
+  connection: string;
+  folder: string;
+  parent: string;
+  device: string;
+  generation: number;
+  revision: number;
+  bound: boolean;
 }
 export interface StorageStatus {
+  stores?: LocalStore[];
   health?: Record<string, StorageHealth>;
   datasets?: Dataset[];
   spaces: Space[];
   connections: { id: string; label: string; account: string; registered: boolean; detached?: boolean }[];
   proxy: StorageProxy;
-  active: { id: string; task?: string | null; phase: string; done: number; total: number | null } | null;
+  active: { id: string; task?: string | null; background?: boolean; phase: string; done: number; total: number | null } | null;
 }
 export interface Revision {
   id: string;
@@ -52,8 +73,10 @@ export interface Revision {
   writer: string;
   deleted: boolean;
   change: Change;
+  queued?: boolean;
 }
-export interface FileIndex { heads: Revision[]; pending: Revision[] }
+export interface LocalLink { object: string; version: string; path: string; staged?: string | null }
+export interface FileIndex { heads: Revision[]; pending: Revision[]; offline?: boolean; links?: LocalLink[] }
 export interface ProbeReport {
   sameFile: boolean;
   distinctVersions: boolean;
@@ -62,7 +85,9 @@ export interface ProbeReport {
 }
 export interface Folder { name: string; token: string }
 export type FileAction =
-  | { kind: "import"; object: string | null; path: string; parents: string[] }
+  | { kind: "import"; link?: boolean; object: string | null; path: string; parents: string[] }
+  | { kind: "link"; object: string; version: string; existing: boolean }
+  | { kind: "unlink"; object: string }
   | { kind: "export"; object: string; version: string }
   | { kind: "update"; object: string; change: Change; path: string; parents: string[] }
   | { kind: "stopDownload" | "retry" | "discard" | "exportPending"; operation: string }
@@ -72,12 +97,12 @@ export type EditorQuery =
   | { kind: "saveText"; task: string; object: string | null; base: string | null; path: string; text: string };
 type Query = FileAction | EditorQuery | { kind: "downloads" } | { kind: "list" | "pending" } | { kind: "history"; object: string; offset: number } | { kind: "probe"; multipart: boolean };
 function request<T>(value: Record<string, unknown>) {
-  const action = value.action as { kind?: string; op?: string; approval?: unknown } | undefined;
+  const action = value.action as { kind?: string; op?: string; approval?: unknown; proof?: string | null } | undefined;
   const wake = value.kind === "space"
     ? !["readText", "downloads", "pending", "list", "history", "probe", "exportPending"].includes(action?.kind ?? "")
     : value.kind === "dataset"
-      ? action?.op !== "code" && (action?.op !== "review" || !!action.approval)
-      : value.kind === "bind" || value.kind === "proxy";
+      ? action?.op !== "code" && action?.op !== "history" && (action?.op !== "review" || !!action.approval) && (action?.op !== "restore" || !!action.proof)
+      : value.kind === "bind" || value.kind === "proxy" || value.kind === "automaticFiles";
   const work = invoke<T>("storage_run", { request: value });
   if (!wake) return work;
   storageActivity(false);
@@ -94,6 +119,11 @@ export const storage = {
   saveText: (id: string, path: string, text: string, version: Revision | null, task: string) =>
     space<Revision>(id, { kind: "saveText", object: version?.object ?? null, base: version?.id ?? null, path, text, task }),
   wake: (changed?: DatasetKind) => request<void>({ kind: "wake", changed }),
+  inventory: () => request<Inventory>({ kind: "inventory" }),
+  syncNow: (id: string) => request<void>({ kind: "syncNow", id }),
+  automaticFiles: (id: string, enabled: boolean) => request<void>({ kind: "automaticFiles", id, enabled }),
+  timeline: (id: string, offset = 0) => dataset<Timeline>({ op: "history", id, offset }),
+  restore: (id: string, version: string, proof: string | null = null) => dataset<SyncPlan>({ op: "restore", id, version, proof }),
   automatic: (id: string, enabled: boolean) => dataset<void>({ op: "automatic", id, enabled }),
   downloads: (id: string) => space<{ id: string; version: string }[]>(id, { kind: "downloads" }),
   syncCode: (kind: DatasetKind) => dataset<string>({ op: "code", dataset: kind }),

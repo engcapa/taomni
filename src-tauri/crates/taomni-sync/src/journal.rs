@@ -11,6 +11,12 @@ pub(super) fn execute(
     key: &Key,
     action: Action,
 ) -> Result<Outcome> {
+    if let Action::Verify { packet } = action {
+        return Ok(Outcome {
+            known: key.unpack(&packet)?.ids(),
+            ..Default::default()
+        });
+    }
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS sync_heads_v1(
         space TEXT NOT NULL, op TEXT NOT NULL, data TEXT NOT NULL,
@@ -84,6 +90,7 @@ pub(super) fn execute(
         let snap = key.unpack(&packet)?;
         out.known.extend(snap.ids());
         if row.get::<_, bool>(2).map_err(io)? {
+            out.current = Some(op);
             base = Some(snap);
             if row.get::<_, bool>(3).map_err(io)? {
                 out.pending = Some(packet)
@@ -93,8 +100,31 @@ pub(super) fn execute(
         }
     }
     drop(rows);
-    let Action::Plan { listed, approval } = action else {
-        return Ok(out);
+    if matches!(action, Action::LocalChanges) {
+        // The owner database is the durable offline working copy. Count its
+        // delta after a restart without needing the network or returning rows.
+        let mut local = owner.read(db, key)?;
+        let mut checkpoint = base.unwrap_or_default();
+        let changes = merge::overlay(&mut checkpoint, &local, Uuid::nil());
+        for fields in local.values_mut() {
+            for value in fields.values_mut() {
+                value.zeroize();
+            }
+        }
+        return Ok(Outcome {
+            local_changes: changes + usize::from(out.pending.is_some()),
+            ..Default::default()
+        });
+    }
+    let (listed, approval, advance, restore) = match action {
+        Action::Plan { listed, approval } => (listed, approval, None, None),
+        Action::Advance { listed, proof } => (listed, None, Some(proof), None),
+        Action::Restore {
+            listed,
+            packet,
+            proof,
+        } => (listed, None, None, Some((packet, proof))),
+        _ => return Ok(out),
     };
     if out.pending.is_some() {
         return Err("PENDING_WRITES".into());
@@ -102,18 +132,41 @@ pub(super) fn execute(
     if listed != out.known {
         return Err("HISTORY_MISSING".into());
     }
-    let commit = approval.is_some();
+    let partial = advance.is_some();
+    let commit =
+        approval.is_some() || partial || restore.as_ref().is_some_and(|(_, p)| p.is_some());
     let prior = base.as_ref().map(|b| b.op);
-    let (out, existing) = merge::plan(owner, db, key, base, incoming, approval)?;
+    let (mut out, existing) = match restore {
+        Some((packet, proof)) => history::restore(
+            owner,
+            db,
+            key,
+            base.ok_or("SYNC_FIRST")?,
+            &listed,
+            packet,
+            proof,
+        )?,
+        None => merge::plan(owner, db, key, base, incoming, approval, advance)?,
+    };
     if !commit {
         return Ok(out);
+    }
+    if partial {
+        out.known.extend(listed);
+        if out.pending.is_none() {
+            return Ok(out);
+        }
     }
     if key.kind == Kind::Notes && prior.is_some() && prior != existing {
         body::remember(db, &space)?;
     }
     if let Some(packet) = &out.pending {
-        db.execute("DELETE FROM sync_heads_v1 WHERE space=?", [&space])
-            .map_err(io)?;
+        // A partial packet never acknowledges a remote branch it held back.
+        db.execute(
+            "DELETE FROM sync_heads_v1 WHERE space=? AND (current=1 OR ?=0)",
+            params![space, partial],
+        )
+        .map_err(io)?;
         db.execute(
             "INSERT INTO sync_heads_v1(space,op,data,current,pending) VALUES(?,?,?,1,1)",
             params![space, packet.op.to_string(), packet.data],

@@ -1,0 +1,199 @@
+id: TC-STORAGE-012
+title: 'Create a managed store, reject a request and restore the local binding from a recovery file'
+description: 'The browser uses a synthetic in-memory recovery file. No test step reads a code or files from the host.'
+covers: [F-STORAGE-1]
+tags: [storage, settings, security, p1]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 140
+ui_standard: [UI-A11Y-03, UI-BTN-03, UI-CHK-03, UI-DLG-04, UI-DLG-09, UI-FRM-01, UI-INP-04]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-connect"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-security-open"]:enabled'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-storage-disposable
+- wait_for: '[data-testid="storage-security-discover"]:enabled'
+- click: '[data-testid="storage-security-discover"]:enabled'
+- click: '[data-testid="storage-security-prepare"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-name"]', value: 'Fixture desktop'}
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-recovery-code"]'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- assert_disabled: '[data-testid="storage-security-create"]'
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'text'}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-saved"]:enabled'
+- click: '[data-testid="storage-security-create"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-catalog"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- assert_text: {selector: '[data-testid="storage-security-result"]', contains: 'This device has joined'}
+- click: '[data-testid="storage-reveal-store"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- assert_attribute: {selector: '[data-testid="storage-security-password"]', name: type, equals: 'password'}
+- assert_disabled: '[data-testid="storage-security-submit"]'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'text'}
+- assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-close"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- click: '[data-testid="storage-pair-requests"]:enabled'
+- wait_for: '[data-testid="storage-pair-reject"]:enabled'
+- assert_disabled: '[data-testid="storage-pair-approve"]'
+- click: '[data-testid="storage-pair-reject"]:enabled'
+- wait_for: '[data-testid="storage-pair-password"]'
+- fill: {selector: '[data-testid="storage-pair-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-pair-submit"]:enabled'
+- wait_for: '[data-testid="storage-pair-decision"]'
+- assert_text: {selector: '[data-testid="storage-pair-decision"]', contains: 'Request rejected'}
+- assert_count: {selector: '[data-testid="storage-pair-approve"]', equal: 0}
+- click: '[data-testid="storage-security-export"]:enabled'
+- wait_for: '[data-testid="storage-security-passphrase"]'
+- assert_attribute: {selector: '[data-testid="storage-security-passphrase"]', name: type, equals: 'password'}
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-passphrase"]', value: 'qa-storage-disposable'}
+- fill: {selector: '[data-testid="storage-security-repeat"]', value: 'qa-storage-disposable'}
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-dialog"] [role="alert"]'
+- assert_text: {selector: '[data-testid="storage-security-dialog"] [role="alert"]', contains: 'different from the local master password'}
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-passphrase"]', value: 'qa-separate-backup'}
+- fill: {selector: '[data-testid="storage-security-repeat"]', value: 'qa-separate-backup'}
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-result"]'
+- assert_text: {selector: '[data-testid="storage-security-result"]', contains: 'Recovery file exported and verified'}
+- click: '[data-testid="storage-security-inspect"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-passphrase"]', value: 'incorrect-file-key'}
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-dialog"] [role="alert"]'
+- assert_text: {selector: '[data-testid="storage-security-dialog"] [role="alert"]', contains: 'independent passphrase'}
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-passphrase"]', value: 'qa-separate-backup'}
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-result"]'
+- assert_text: {selector: '[data-testid="storage-security-result"]', contains: 'File verified'}
+- click: '[data-testid="storage-security-catalog"]:enabled'
+- click: '[data-testid="storage-security-detach"]:enabled'
+- click: '[data-testid="storage-security-cancel"]:enabled'
+- assert_visible: '[data-testid="storage-security-items"]'
+- click: '[data-testid="storage-security-detach"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-result"]'
+- assert_text: {selector: '[data-testid="storage-security-result"]', contains: 'Disconnected on this device'}
+- assert_count: {selector: '[data-testid="storage-security-catalog"]', equal: 0}
+- click: '[data-testid="storage-security-discover"]:enabled'
+- click: '[data-testid="storage-security-recover"]:enabled'
+- wait_for: '[data-testid="storage-security-code"]'
+- assert_attribute: {selector: '[data-testid="storage-security-code"]', name: type, equals: 'password'}
+- fill: {selector: '[data-testid="storage-security-code"]', value: 'invalid-fixture'}
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-name"]', value: 'Restored desktop'}
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-dialog"] [role="alert"]'
+- assert_text: {selector: '[data-testid="storage-security-dialog"] [role="alert"]', contains: 'Check the recovery code'}
+- assert_count: {selector: '[data-testid="storage-security-catalog"]', equal: 0}
+- click: '[data-testid="storage-security-cancel"]:enabled'
+- click: '[data-testid="storage-security-recover-file"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-name"]', value: 'Restored desktop'}
+- fill: {selector: '[data-testid="storage-security-passphrase"]', value: 'qa-separate-backup'}
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-catalog"]:enabled'
+- assert_text: {selector: '[data-testid="storage-security-result"]', contains: 'This device has joined'}
+- click: '[data-testid="storage-security-catalog"]:enabled'
+- wait_for: '[data-testid="storage-security-items"]'
+- assert_text: {selector: '[data-testid="storage-security-items"]', contains: 'Restored desktop'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Real Feishu, device permissions, OS dialogs and persistent keys
+    method: manual
+    reason: The browser exercises renderer transitions with an isolated synthetic store. Native and live evidence must be collected separately.
+  visual:
+  - check: Visible controls and state changes
+    method: automated
+    reason: 'Action state, masking and completion are asserted through the rendered controls.'
+  requirements:
+  - id: R1
+    ui_standard: [UI-CHK-03, UI-FRM-01, UI-BTN-03]
+    requirement: 'Require saved-code acknowledgement and explicit credentials before the first managed store is created.'
+    actions: [3, 5, 6, 7, 8, 10, 12, 13, 15, 16, 17, 21, 23, 25, 26, 28, 29, 33, 38, 39, 42, 45, 47]
+    checkpoints:
+    - {step: 19, expectation: 'A new recovery code starts masked.'}
+    - {step: 20, expectation: 'Creating the store requires acknowledgement.'}
+    - {step: 22, expectation: 'The explicit reveal changes the field presentation.'}
+    - {step: 24, expectation: 'The code can be hidden before continuing.'}
+    - {step: 31, expectation: 'The recovery field is removed after creation.'}
+    - {step: 32, expectation: 'The new store is bound to this device.'}
+    - {step: 35, expectation: 'The local master password is masked.'}
+    - {step: 36, expectation: 'Empty credentials cannot reveal the store code.'}
+    - {step: 41, expectation: 'The retrieved store credential starts masked.'}
+    - {step: 43, expectation: 'A deliberate reveal makes the store code visible.'}
+    - {step: 44, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 46, expectation: 'Hiding the code restores the mask.'}
+    - {step: 48, expectation: 'Closing removes the store code from the DOM.'}
+    results: [19, 20, 22, 24, 31, 32, 35, 36, 41, 43, 44, 46, 48]
+  - id: R2
+    ui_standard: [UI-A11Y-03, UI-BTN-03]
+    requirement: 'Reject an unrecognized applicant without granting access or expecting a receipt.'
+    actions: [49, 52, 54, 55]
+    checkpoints:
+    - {step: 51, expectation: 'An unchecked request cannot be approved.'}
+    - {step: 57, expectation: 'A rejection replaces the pending request.'}
+    - {step: 58, expectation: 'A rejected request cannot be approved later.'}
+    results: [51, 57, 58]
+  - id: R3
+    ui_standard: [UI-INP-04, UI-DLG-09, UI-FRM-01]
+    requirement: 'Guard export with an independent passphrase and verify the saved file before disconnecting.'
+    actions: [59, 63, 64, 65, 66, 70, 71, 72, 73, 76, 78, 79, 80, 84, 85, 86]
+    checkpoints:
+    - {step: 61, expectation: 'The file passphrase is masked.'}
+    - {step: 68, expectation: 'Reusing the Vault password prevents export.'}
+    - {step: 75, expectation: 'Export completes only after verification.'}
+    - {step: 82, expectation: 'The file check rejects an incorrect passphrase.'}
+    - {step: 88, expectation: 'A retry verifies the exported backup.'}
+    results: [61, 68, 75, 82, 88]
+  - id: R4
+    ui_standard: [UI-DLG-04, UI-DLG-09, UI-A11Y-03]
+    requirement: 'Cancel a disconnect, then detach this device and recover the same store from a file.'
+    actions: [89, 90, 91, 93, 95, 96, 100, 101, 104, 106, 107, 108, 112, 113, 115, 116, 117, 118, 121]
+    checkpoints:
+    - {step: 92, expectation: 'Cancelling the disconnect leaves the managed items available.'}
+    - {step: 98, expectation: 'The user receives a local-only disconnect notice.'}
+    - {step: 99, expectation: 'The local catalog is removed after disconnect.'}
+    - {step: 103, expectation: 'A manually entered recovery code is masked.'}
+    - {step: 110, expectation: 'An invalid code cannot recover the store.'}
+    - {step: 111, expectation: 'Wrong recovery material leaves the device unbound.'}
+    - {step: 120, expectation: 'The matching backup restores access.'}
+    - {step: 123, expectation: 'The restored device is visible in the authorized device list.'}
+    - {step: 124, expectation: 'No uncaught renderer errors occurred.'}
+    results: [92, 98, 99, 103, 110, 111, 120, 123, 124]

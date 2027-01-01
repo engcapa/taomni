@@ -9,6 +9,7 @@ license = "MIT"
 aes-gcm = "0.10"
 async-trait = "0.1"
 base64 = "0.22"
+ed25519-dalek = "2"
 futures-util = "0.3"
 hex = "0.4"
 hkdf = "0.13"
@@ -16,6 +17,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "j
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+snow = { version = "0.10.3", default-features = false, features = ["use-aes-gcm", "use-curve25519", "use-getrandom", "use-sha2"] }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "time", "rt", "sync", "macros"] }

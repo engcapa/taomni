@@ -2,12 +2,12 @@ id: TC-STORAGE-004
 title: Native Notes pairing recovers a local edit after the Drive service becomes unavailable
 description: The isolated loopback Drive returns an expired grant and a transient list failure. A fresh Notes database still needs an authenticated initial version.
 covers: [F-STORAGE-1, F-TAO-1]
-ui_standard: [UI-CHK-03, UI-A11Y-03, UI-FRM-01, UI-FRM-06, UI-OTH-03]
+ui_standard: [UI-CHK-03, UI-A11Y-03, UI-FRM-01, UI-FRM-06, UI-OTH-03, UI-DLG-04]
 tags: [storage, settings, notes, p1]
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 fixtures: [reset_db, backup_cloud]
-timeout_sec: 270
+timeout_sec: 325
 steps:
 - open: ${cfg.app.base_url}
 - wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
@@ -66,6 +66,18 @@ steps:
 - wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
 - click: '[data-testid="storage-auto"]:not([aria-busy="true"])'
 - wait_for: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-dataset-history"]:enabled'
+- wait_for: '[data-testid="storage-dataset-restore"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
+- click: '[data-testid="storage-dataset-restore"]:enabled'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- wait_for: '[data-testid="storage-dataset-restore"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-restored"]', equal: 0}
+- click: '[data-testid="storage-dataset-restore"]:enabled'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: {selector: '[data-testid="storage-dataset-restored"]', timeout_sec: 45}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=3}
+- assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 2}
 - click: '[data-testid="storage-dataset-leave"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
 - wait_for: '[data-testid="storage-dataset-create"]:enabled'
@@ -95,15 +107,15 @@ verification:
   - id: R2
     ui_standard: [UI-FRM-01]
     requirement: Only the reviewed snapshot commits and an existing pairing can be opened and detached.
-    actions: [21, 22, 25, 29, 30, 33, 58, 59]
+    actions: [21, 22, 25, 29, 30, 33, 70, 71]
     checkpoints:
     - {step: 24, expectation: Preview precedes upload}
     - {step: 27, expectation: First upload completed}
     - {step: 28, expectation: Server recorded readback}
     - {step: 32, expectation: Second review works}
-    - {step: 61, expectation: Pairing removed}
-    - {step: 62, expectation: No runtime errors}
-    results: [24, 27, 28, 32, 61, 62]
+    - {step: 73, expectation: Pairing removed}
+    - {step: 74, expectation: No runtime errors}
+    results: [24, 27, 28, 32, 73, 74]
   - id: R3
     requirement: A paired space is visible globally, remains manual after migration and permits opting in and back out.
     ui_standard: [UI-CHK-03, UI-A11Y-03]
@@ -126,3 +138,15 @@ verification:
     - {step: 53, expectation: Successful retry clears the waiting state}
     - {step: 55, expectation: Status opens the still enabled dataset}
     results: [38, 49, 50, 52, 53, 55]
+
+  - id: R5
+    requirement: Cancelling a Notes restore leaves the current version intact and confirming it publishes another immutable version.
+    ui_standard: [UI-DLG-04]
+    actions: [58, 61, 62, 65, 66]
+    checkpoints:
+    - {step: 60, expectation: Initial snapshot available}
+    - {step: 64, expectation: No restore after cancellation}
+    - {step: 67, expectation: Confirmed restore completed}
+    - {step: 68, expectation: Drive verifies a third encrypted snapshot}
+    - {step: 69, expectation: Previous snapshots remain accessible}
+    results: [60, 64, 67, 68, 69]

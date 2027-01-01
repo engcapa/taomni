@@ -15,6 +15,13 @@ pub enum Access {
     Append,
 }
 
+/// Local drafts are allowed offline. Before actual publication the host may
+/// require a fresh authorization check against the directory it manages.
+#[async_trait::async_trait]
+pub trait AppendGuard: Send + Sync {
+    async fn authorize(&self, namespace: Uuid, ctx: &Context) -> Result<()>;
+}
+
 /// Only the trusted host can construct a grant. Callers may narrow it to
 /// read-only but never receive the provider, credentials or physical locators.
 #[derive(Clone)]
@@ -23,6 +30,7 @@ pub struct ObjectStore {
     pub(crate) namespace: Uuid,
     pub(crate) work: PathBuf,
     access: Access,
+    guards: Vec<Arc<dyn AppendGuard>>,
 }
 
 impl ObjectStore {
@@ -41,6 +49,7 @@ impl ObjectStore {
             namespace,
             work,
             access,
+            guards: vec![],
         })
     }
 
@@ -56,6 +65,7 @@ impl ObjectStore {
             namespace,
             work,
             access: Access::Append,
+            guards: vec![],
         })
     }
 
@@ -69,6 +79,10 @@ impl ObjectStore {
         } else {
             Err(Error::Permission)
         }
+    }
+    pub fn guarded(mut self, guard: Arc<dyn AppendGuard>) -> Self {
+        self.guards.push(guard);
+        self
     }
     pub fn read_only(&self) -> Self {
         Self {
@@ -227,6 +241,10 @@ impl ObjectStore {
             return Err(Error::Integrity);
         }
         ctx.check()?;
+        for guard in &self.guards {
+            guard.authorize(self.namespace, ctx).await?;
+        }
+        ctx.check_append()?;
         let receipt = match self.remote()?.append(&physical, upload, ctx).await {
             Ok(object) if object.key == physical && !object.locator.is_empty() => {
                 Some(object.locator)

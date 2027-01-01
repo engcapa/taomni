@@ -4,6 +4,7 @@ import { storage, type StorageStatus } from "../../lib/storage";
 import { publishNotesChange } from "../../lib/notes/notesChanges";
 import { MFA_COMMITTED } from "../../lib/storageSignals";
 import { openSettingsSection } from "../../lib/settingsNavigation";
+import { useVaultStore } from "../../stores/vaultStore";
 import { StorageIndicator, summarize } from "./StorageIndicator";
 
 vi.mock("../../lib/settingsNavigation", () => ({ openSettingsSection: vi.fn() }));
@@ -70,4 +71,24 @@ it("does not start the worker before a space is bound", async () => {
   await waitFor(() => expect(status).toHaveBeenCalled());
   expect(screen.queryByTestId("storage-indicator")).toBeNull();
   expect(wake).not.toHaveBeenCalled();
+});
+
+it("schedules an immediate pass on unlock and releases the Vault subscription", async () => {
+  const before = useVaultStore.getState();
+  useVaultStore.setState({ state: "locked" });
+  try {
+    vi.spyOn(storage, "status").mockResolvedValue(bound());
+    const wake = vi.spyOn(storage, "wake").mockResolvedValue();
+    const view = render(<StorageIndicator />);
+    await waitFor(() => expect(wake).toHaveBeenCalledTimes(1));
+    useVaultStore.setState({ state: "unlocked" });
+    await waitFor(() => expect(wake).toHaveBeenCalledTimes(2));
+    view.unmount();
+    useVaultStore.setState({ state: "locked" });
+    useVaultStore.setState({ state: "unlocked" });
+    await Promise.resolve();
+    expect(wake).toHaveBeenCalledTimes(2);
+  } finally {
+    useVaultStore.setState(before);
+  }
 });
