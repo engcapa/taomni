@@ -17,7 +17,13 @@ steps:
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
 - click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
 - wait_for: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
 - wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
@@ -194,105 +200,108 @@ verification:
   - id: V-C11-original
     requirement: Compare the first response with the current document after its script mutation. Exclude child content in both.
     ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01, UI-SEL-01, UI-FRM-04]
-    actions: [1, 2, 4, 5, 6, 11, 13, 14, 18, 22, 25, 26, 28, 30, 32, 33, 35, 37]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 17, 19, 20, 24, 28, 31, 32, 34, 36, 38, 39, 41, 43]
     checkpoints:
-    - {step: 8, expectation: The installed host admits the Chrome transport policy.}
-    - {step: 9, expectation: The idle identity has no active worker.}
-    - {step: 10, expectation: A fresh identity requires its own first-use review.}
-    - {step: 15, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 16, expectation: The dialog discloses the independent real-time route.}
-    - {step: 17, expectation: The dialog rules out direct web fallback.}
-    - {step: 19, expectation: Confirmation is consumed before page admission.}
-    - {step: 20, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 21, expectation: The sandboxed parent and child have both painted with distinct document markers.}
-    - {step: 23, expectation: The platform source shortcut opens the untouched response by default.}
-    - {step: 24, expectation: Original response is the default selection.}
-    - {step: 27, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
-    - {step: 29, expectation: Selection contains the main document A and Chinese text without B or the child. No script or replay ran.}
-    - {step: 31, expectation: Explicit snapshot uses the live document.}
-    - {step: 34, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
-    - {step: 36, expectation: The live selection contains the changed B text without A or child contents and leaves the counters unchanged.}
-    - {step: 38, expectation: Closing retires the reader and returns to the owning document.}
-    results: [8, 9, 10, 15, 16, 17, 19, 20, 21, 23, 24, 27, 29, 31, 34, 36, 38]
+    - {step: 8, expectation: The signed module store finishes scanning the installed package before enable.}
+    - {step: 10, expectation: The store finishes enabling the signed browser.}
+    - {step: 12, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 14, expectation: The installed host admits the Chrome transport policy.}
+    - {step: 15, expectation: The idle identity has no active worker.}
+    - {step: 16, expectation: A fresh identity requires its own first-use review.}
+    - {step: 21, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 22, expectation: The dialog discloses the independent real-time route.}
+    - {step: 23, expectation: The dialog rules out direct web fallback.}
+    - {step: 25, expectation: Confirmation is consumed before page admission.}
+    - {step: 26, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 27, expectation: The sandboxed parent and child have both painted with distinct document markers.}
+    - {step: 29, expectation: The platform source shortcut opens the untouched response by default.}
+    - {step: 30, expectation: Original response is the default selection.}
+    - {step: 33, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
+    - {step: 35, expectation: Selection contains the main document A and Chinese text without B or the child. No script or replay ran.}
+    - {step: 37, expectation: Explicit snapshot uses the live document.}
+    - {step: 40, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
+    - {step: 42, expectation: The live selection contains the changed B text without A or child contents and leaves the counters unchanged.}
+    - {step: 44, expectation: Closing retires the reader and returns to the owning document.}
+    results: [8, 10, 12, 14, 15, 16, 21, 22, 23, 25, 26, 27, 29, 30, 33, 35, 37, 40, 42, 44]
   - id: V-C11-decoding
     requirement: Decode each representation and verify the actual selected characters against the controlled response.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
-    actions: [39, 40, 42, 43, 45, 46, 48, 50, 52, 53, 55, 56, 58, 59, 61, 63, 65, 66, 68, 69, 71, 72, 74, 76]
+    actions: [45, 46, 48, 49, 51, 52, 54, 56, 58, 59, 61, 62, 64, 65, 67, 69, 71, 72, 74, 75, 77, 78, 80, 82]
     checkpoints:
-    - {step: 41, expectation: 'Wait for and count the real legacy navigation and record its request, event and directory baselines.'}
-    - {step: 44, expectation: The response is available without replay.}
-    - {step: 47, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
-    - {step: 49, expectation: 'The GB18030 response produces intact Chinese source and a unique A marker, with no extra network traffic.'}
-    - {step: 51, expectation: Closing retires the reader and returns to the owning document.}
-    - {step: 54, expectation: 'Wait for and count the real gzip navigation and record its request, event and directory baselines.'}
-    - {step: 57, expectation: The response is available without replay.}
-    - {step: 60, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
-    - {step: 62, expectation: 'The gzip response produces intact Chinese source and a unique A marker, with no extra network traffic.'}
-    - {step: 64, expectation: Closing retires the reader and returns to the owning document.}
-    - {step: 67, expectation: 'Wait for and count the real chunked navigation and record its request, event and directory baselines.'}
-    - {step: 70, expectation: The response is available without replay.}
-    - {step: 73, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
-    - {step: 75, expectation: 'The chunked transfer response produces intact Chinese source and a unique A marker, with no extra network traffic.'}
-    - {step: 77, expectation: Closing retires the reader and returns to the owning document.}
-    results: [41, 44, 47, 49, 51, 54, 57, 60, 62, 64, 67, 70, 73, 75, 77]
+    - {step: 47, expectation: 'Wait for and count the real legacy navigation and record its request, event and directory baselines.'}
+    - {step: 50, expectation: The response is available without replay.}
+    - {step: 53, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
+    - {step: 55, expectation: 'The GB18030 response produces intact Chinese source and a unique A marker, with no extra network traffic.'}
+    - {step: 57, expectation: Closing retires the reader and returns to the owning document.}
+    - {step: 60, expectation: 'Wait for and count the real gzip navigation and record its request, event and directory baselines.'}
+    - {step: 63, expectation: The response is available without replay.}
+    - {step: 66, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
+    - {step: 68, expectation: 'The gzip response produces intact Chinese source and a unique A marker, with no extra network traffic.'}
+    - {step: 70, expectation: Closing retires the reader and returns to the owning document.}
+    - {step: 73, expectation: 'Wait for and count the real chunked navigation and record its request, event and directory baselines.'}
+    - {step: 76, expectation: The response is available without replay.}
+    - {step: 79, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
+    - {step: 81, expectation: 'The chunked transfer response produces intact Chinese source and a unique A marker, with no extra network traffic.'}
+    - {step: 83, expectation: Closing retires the reader and returns to the owning document.}
+    results: [47, 50, 53, 55, 57, 60, 63, 66, 68, 70, 73, 76, 79, 81, 83]
   - id: V-C11-replay
     requirement: A cache hit or a POST must not cause a replay when the reader is opened.
     ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
-    actions: [78, 79, 81, 82, 84, 85, 87, 88, 90, 91, 93, 95, 97, 99, 100, 102, 103, 105, 107]
+    actions: [84, 85, 87, 88, 90, 91, 93, 94, 96, 97, 99, 101, 103, 105, 106, 108, 109, 111, 113]
     checkpoints:
-    - {step: 80, expectation: The first cacheable navigation reaches the wire.}
-    - {step: 83, expectation: An independent document separates the two reads.}
-    - {step: 86, expectation: 'Wait for and count the real cached navigation and record its request, event and directory baselines.'}
-    - {step: 89, expectation: The response is available without replay.}
-    - {step: 92, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
-    - {step: 94, expectation: The second document runs from cache and the reader returns the original with just one resource request in total.}
-    - {step: 96, expectation: Closing retires the reader and returns to the owning document.}
-    - {step: 98, expectation: 'A pointer submits the synthetic form, producing one POST and no GET to that target.'}
-    - {step: 101, expectation: The response is available without replay.}
-    - {step: 104, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
-    - {step: 106, expectation: The submitted response is visible without any GET or second POST.}
-    - {step: 108, expectation: Closing retires the reader and returns to the owning document.}
-    results: [80, 83, 86, 89, 92, 94, 96, 98, 101, 104, 106, 108]
+    - {step: 86, expectation: The first cacheable navigation reaches the wire.}
+    - {step: 89, expectation: An independent document separates the two reads.}
+    - {step: 92, expectation: 'Wait for and count the real cached navigation and record its request, event and directory baselines.'}
+    - {step: 95, expectation: The response is available without replay.}
+    - {step: 98, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
+    - {step: 100, expectation: The second document runs from cache and the reader returns the original with just one resource request in total.}
+    - {step: 102, expectation: Closing retires the reader and returns to the owning document.}
+    - {step: 104, expectation: 'A pointer submits the synthetic form, producing one POST and no GET to that target.'}
+    - {step: 107, expectation: The response is available without replay.}
+    - {step: 110, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
+    - {step: 112, expectation: The submitted response is visible without any GET or second POST.}
+    - {step: 114, expectation: Closing retires the reader and returns to the owning document.}
+    results: [86, 89, 92, 95, 98, 100, 102, 104, 107, 110, 112, 114]
   - id: V-C11-refusal
     requirement: Preserve non-retention, resource limits and stale document invalidation.
     ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04]
-    actions: [109, 110, 112, 113, 117, 119, 120, 122, 123, 127, 129, 130, 132, 133, 135, 139, 141]
+    actions: [115, 116, 118, 119, 123, 125, 126, 128, 129, 133, 135, 136, 138, 139, 141, 145, 147]
     checkpoints:
-    - {step: 111, expectation: 'Wait for and count the real oversize navigation and record its request, event and directory baselines.'}
-    - {step: 114, expectation: The active document reaches the bounded size rejection.}
-    - {step: 115, expectation: Unavailable source cannot be copied.}
-    - {step: 116, expectation: 'Refusal does not cause a retry, script run, clipboard write or temporary output.'}
-    - {step: 118, expectation: Closing retires the reader and returns to the owning document.}
-    - {step: 121, expectation: 'Wait for and count the real no-store navigation and record its request, event and directory baselines.'}
-    - {step: 124, expectation: The reader reports no retained response.}
-    - {step: 125, expectation: Unavailable source cannot be copied.}
-    - {step: 126, expectation: 'Refusal does not cause a retry, script run, clipboard write or temporary output.'}
-    - {step: 128, expectation: Closing retires the reader and returns to the owning document.}
-    - {step: 131, expectation: 'Wait for and count the real moving navigation and record its request, event and directory baselines.'}
-    - {step: 134, expectation: The response is available without replay.}
-    - {step: 136, expectation: Server-controlled replacement invalidates the original binding.}
-    - {step: 137, expectation: The old reader cannot sample the new document.}
-    - {step: 138, expectation: One replacement is committed without replay or a stale clipboard write.}
-    - {step: 140, expectation: Closing retires the reader and returns to the owning document.}
-    - {step: 142, expectation: Every view and the last direct engine have left before switching routes.}
-    results: [111, 114, 115, 116, 118, 121, 124, 125, 126, 128, 131, 134, 136, 137, 138, 140, 142]
+    - {step: 117, expectation: 'Wait for and count the real oversize navigation and record its request, event and directory baselines.'}
+    - {step: 120, expectation: The active document reaches the bounded size rejection.}
+    - {step: 121, expectation: Unavailable source cannot be copied.}
+    - {step: 122, expectation: 'Refusal does not cause a retry, script run, clipboard write or temporary output.'}
+    - {step: 124, expectation: Closing retires the reader and returns to the owning document.}
+    - {step: 127, expectation: 'Wait for and count the real no-store navigation and record its request, event and directory baselines.'}
+    - {step: 130, expectation: The reader reports no retained response.}
+    - {step: 131, expectation: Unavailable source cannot be copied.}
+    - {step: 132, expectation: 'Refusal does not cause a retry, script run, clipboard write or temporary output.'}
+    - {step: 134, expectation: Closing retires the reader and returns to the owning document.}
+    - {step: 137, expectation: 'Wait for and count the real moving navigation and record its request, event and directory baselines.'}
+    - {step: 140, expectation: The response is available without replay.}
+    - {step: 142, expectation: Server-controlled replacement invalidates the original binding.}
+    - {step: 143, expectation: The old reader cannot sample the new document.}
+    - {step: 144, expectation: One replacement is committed without replay or a stale clipboard write.}
+    - {step: 146, expectation: Closing retires the reader and returns to the owning document.}
+    - {step: 148, expectation: Every view and the last direct engine have left before switching routes.}
+    results: [117, 120, 121, 122, 124, 127, 130, 131, 132, 134, 137, 140, 142, 143, 144, 146, 148]
   - id: V-C11-proxy
     requirement: Use the reviewed HTTP proxy on the first request only and release the final reader and engine.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
-    actions: [143, 144, 145, 146, 147, 148, 150, 151, 152, 153, 154, 155, 157, 160, 161, 162, 164, 165, 167, 168, 170, 172, 174]
+    actions: [149, 150, 151, 152, 153, 154, 156, 157, 158, 159, 160, 161, 163, 166, 167, 168, 170, 171, 173, 174, 176, 178, 180]
     checkpoints:
-    - {step: 149, expectation: The saved route changes only after review.}
-    - {step: 156, expectation: The route-specific confirmation defaults to Cancel.}
-    - {step: 158, expectation: The manual proxy was persisted and verified before closing.}
-    - {step: 159, expectation: The saved endpoint is the selected local comparison proxy.}
-    - {step: 163, expectation: 'Wait for and count the real proxy-source navigation and record its request, event and directory baselines.'}
-    - {step: 166, expectation: The response is available without replay.}
-    - {step: 169, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
-    - {step: 171, expectation: Exactly the original route supplies the first response. Viewing it leaves tunnel and resource counts unchanged.}
-    - {step: 173, expectation: Closing retires the reader and returns to the owning document.}
-    - {step: 175, expectation: The host releases all temporary views and the fixture clears the approved synthetic selection.}
-    - {step: 176, expectation: The shell has no unhandled errors or crash boundary.}
-    results: [149, 156, 158, 159, 163, 166, 169, 171, 173, 175, 176]
+    - {step: 155, expectation: The saved route changes only after review.}
+    - {step: 162, expectation: The route-specific confirmation defaults to Cancel.}
+    - {step: 164, expectation: The manual proxy was persisted and verified before closing.}
+    - {step: 165, expectation: The saved endpoint is the selected local comparison proxy.}
+    - {step: 169, expectation: 'Wait for and count the real proxy-source navigation and record its request, event and directory baselines.'}
+    - {step: 172, expectation: The response is available without replay.}
+    - {step: 175, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
+    - {step: 177, expectation: Exactly the original route supplies the first response. Viewing it leaves tunnel and resource counts unchanged.}
+    - {step: 179, expectation: Closing retires the reader and returns to the owning document.}
+    - {step: 181, expectation: The host releases all temporary views and the fixture clears the approved synthetic selection.}
+    - {step: 182, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [155, 162, 164, 165, 169, 172, 175, 177, 179, 181, 182]
   native:
   - {check: Desktop ownership and process evidence, method: automated, reason: 'Use the actual source keyboard chord, select text with the OS, read only this synthetic selection after confirmation and check that opening the reader adds no HTTP, script receipts, listeners, temporary files or proxy tunnels.'}
   visual:

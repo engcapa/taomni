@@ -25,7 +25,12 @@ steps:
 - browser_compat_action: arm-restricted
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
 - click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
 - wait_for: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-transport-policy"][data-policy="restrictedFixture"]'
 - click: '[data-testid="settings-browser-open"]'
@@ -48,6 +53,7 @@ steps:
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
 - wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
@@ -154,93 +160,97 @@ verification:
   - id: V-C04-restricted
     requirement: First read back the signed restricted policy. Use a disposable profile on the same secure origin, then check real interface denials and receiver silence.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
-    actions: [10, 11, 12, 13, 16, 18, 19, 20, 24, 28]
+    actions: [10, 11, 12, 13, 15, 17, 21, 23, 24, 25, 29, 33]
     checkpoints:
-    - {step: 15, expectation: Only the signed negative control is selected.}
-    - {step: 21, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 22, expectation: The dialog discloses the independent real-time route.}
-    - {step: 23, expectation: The dialog rules out direct web fallback.}
-    - {step: 25, expectation: Confirmation is consumed before page admission.}
-    - {step: 26, expectation: The private sandboxed page confirms the restrictive policy before the probe is released.}
-    - {step: 27, expectation: The main page and child contexts enforce their restrictions. The same controlled services receive no datagrams.}
-    - {step: 29, expectation: The private control page closed.}
-    - {step: 30, expectation: 'The temporary profile, lease and processes have been reaped without any late packets.'}
-    results: [15, 21, 22, 23, 25, 26, 27, 29, 30]
+    - {step: 14, expectation: The signed module store finishes scanning the installed package before enable.}
+    - {step: 16, expectation: The store finishes enabling the signed browser.}
+    - {step: 18, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 20, expectation: Only the signed negative control is selected.}
+    - {step: 26, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 27, expectation: The dialog discloses the independent real-time route.}
+    - {step: 28, expectation: The dialog rules out direct web fallback.}
+    - {step: 30, expectation: Confirmation is consumed before page admission.}
+    - {step: 31, expectation: The private sandboxed page confirms the restrictive policy before the probe is released.}
+    - {step: 32, expectation: The main page and child contexts enforce their restrictions. The same controlled services receive no datagrams.}
+    - {step: 34, expectation: The private control page closed.}
+    - {step: 35, expectation: 'The temporary profile, lease and processes have been reaped without any late packets.'}
+    results: [14, 16, 18, 20, 26, 27, 28, 30, 31, 32, 34, 35]
   - id: V-C04-product
     requirement: Start the signed comparison in an isolated desktop. Require a reviewed route and an observed child sandbox.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
-    actions: [32, 34, 35, 37, 39, 40, 41, 45, 49]
+    actions: [37, 39, 40, 43, 45, 46, 47, 51, 55]
     checkpoints:
-    - {step: 31, expectation: The shell has no unhandled errors or crash boundary.}
-    - {step: 36, expectation: This installed host supplies the Chrome transport policy.}
-    - {step: 42, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 43, expectation: The dialog discloses the independent real-time route.}
-    - {step: 44, expectation: The dialog rules out direct web fallback.}
-    - {step: 46, expectation: Confirmation is consumed before page admission.}
-    - {step: 47, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 48, expectation: 'A verified direct data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
-    - {step: 50, expectation: Closing the last page removes the surface.}
-    - {step: 51, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
-    results: [31, 36, 42, 43, 44, 46, 47, 48, 50, 51]
+    - {step: 36, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 41, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 42, expectation: This installed host supplies the Chrome transport policy.}
+    - {step: 48, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 49, expectation: The dialog discloses the independent real-time route.}
+    - {step: 50, expectation: The dialog rules out direct web fallback.}
+    - {step: 52, expectation: Confirmation is consumed before page admission.}
+    - {step: 53, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 54, expectation: 'A verified direct data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
+    - {step: 56, expectation: Closing the last page removes the surface.}
+    - {step: 57, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
+    results: [36, 41, 42, 48, 49, 50, 52, 53, 54, 56, 57]
   - id: V-C04-direct-relay
     requirement: Verify direct via the measured TURN allocation with the last peer fully retired. Validate the actual selected web route on every request.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
-    actions: [52, 53, 54, 57, 58, 59, 60, 61, 62, 64, 65, 66, 67, 68, 69, 71, 74]
+    actions: [58, 59, 60, 63, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74, 75, 77, 80]
     checkpoints:
-    - {step: 55, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 56, expectation: 'A verified direct via the measured TURN allocation data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
-    - {step: 63, expectation: The saved route changes only after review.}
-    - {step: 70, expectation: The route-specific confirmation defaults to Cancel.}
-    - {step: 72, expectation: The manual proxy was persisted and verified before closing.}
-    - {step: 73, expectation: The saved endpoint is the selected local comparison proxy.}
-    - {step: 75, expectation: The old live page is suspended after the confirmed change.}
-    - {step: 76, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
-    results: [55, 56, 63, 70, 72, 73, 75, 76]
+    - {step: 61, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 62, expectation: 'A verified direct via the measured TURN allocation data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
+    - {step: 69, expectation: The saved route changes only after review.}
+    - {step: 76, expectation: The route-specific confirmation defaults to Cancel.}
+    - {step: 78, expectation: The manual proxy was persisted and verified before closing.}
+    - {step: 79, expectation: The saved endpoint is the selected local comparison proxy.}
+    - {step: 81, expectation: The old live page is suspended after the confirmed change.}
+    - {step: 82, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
+    results: [61, 62, 69, 76, 78, 79, 81, 82]
   - id: V-C04-http
     requirement: Verify http with the last peer fully retired. Validate the actual selected web route on every request.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
-    actions: [77, 78, 79, 82]
+    actions: [83, 84, 85, 88]
     checkpoints:
-    - {step: 80, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 81, expectation: 'A verified http data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
-    - {step: 83, expectation: Closing the last page removes the surface.}
-    - {step: 84, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
-    results: [80, 81, 83, 84]
+    - {step: 86, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 87, expectation: 'A verified http data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
+    - {step: 89, expectation: Closing the last page removes the surface.}
+    - {step: 90, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
+    results: [86, 87, 89, 90]
   - id: V-C04-http-relay
     requirement: Verify http via the measured TURN allocation with the last peer fully retired. Validate the actual selected web route on every request.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
-    actions: [85, 86, 87, 90, 91, 92, 93, 94, 95, 96, 97, 98, 100, 103]
+    actions: [91, 92, 93, 96, 97, 98, 99, 100, 101, 102, 103, 104, 106, 109]
     checkpoints:
-    - {step: 88, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 89, expectation: 'A verified http via the measured TURN allocation data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
-    - {step: 99, expectation: The route-specific confirmation defaults to Cancel.}
-    - {step: 101, expectation: The manual proxy was persisted and verified before closing.}
-    - {step: 102, expectation: The saved endpoint is the selected local comparison proxy.}
-    - {step: 104, expectation: The old live page is suspended after the confirmed change.}
-    - {step: 105, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
-    results: [88, 89, 99, 101, 102, 104, 105]
+    - {step: 94, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 95, expectation: 'A verified http via the measured TURN allocation data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
+    - {step: 105, expectation: The route-specific confirmation defaults to Cancel.}
+    - {step: 107, expectation: The manual proxy was persisted and verified before closing.}
+    - {step: 108, expectation: The saved endpoint is the selected local comparison proxy.}
+    - {step: 110, expectation: The old live page is suspended after the confirmed change.}
+    - {step: 111, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
+    results: [94, 95, 105, 107, 108, 110, 111]
   - id: V-C04-socks
     requirement: Verify socks with the last peer fully retired. Validate the actual selected web route on every request.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
-    actions: [106, 107, 108, 111]
+    actions: [112, 113, 114, 117]
     checkpoints:
-    - {step: 109, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 110, expectation: 'A verified socks data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
-    - {step: 112, expectation: Closing the last page removes the surface.}
-    - {step: 113, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
-    results: [109, 110, 112, 113]
+    - {step: 115, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 116, expectation: 'A verified socks data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
+    - {step: 118, expectation: Closing the last page removes the surface.}
+    - {step: 119, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
+    results: [115, 116, 118, 119]
   - id: V-C04-socks-relay
     requirement: Verify socks via the measured TURN allocation with the last peer fully retired. Validate the actual selected web route on every request.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
-    actions: [114, 115, 116, 119]
+    actions: [120, 121, 122, 125]
     checkpoints:
-    - {step: 117, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 118, expectation: 'A verified socks via the measured TURN allocation data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
-    - {step: 120, expectation: Closing the last page removes the surface.}
-    - {step: 121, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
-    - {step: 122, expectation: The complete platform matrix has one measured reference per run and no surviving channels or unexplained traffic.}
-    - {step: 123, expectation: The shell has no unhandled errors or crash boundary.}
-    results: [117, 118, 120, 121, 122, 123]
+    - {step: 123, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 124, expectation: 'A verified socks via the measured TURN allocation data channel exchanges bytes. The native selected pair, packet counters and controlled endpoint agree with the Chrome route.'}
+    - {step: 126, expectation: Closing the last page removes the surface.}
+    - {step: 127, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
+    - {step: 128, expectation: The complete platform matrix has one measured reference per run and no surviving channels or unexplained traffic.}
+    - {step: 129, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [123, 124, 126, 127, 128, 129]
   native:
   - {check: Desktop ownership and process evidence, method: automated, reason: 'Require signed native engine and process evidence. Loopback-only lab aliases, ephemeral trust, same-milestone Google Chrome, independent proxy sockets and positive UDP receiver controls must all be available.'}
   visual:

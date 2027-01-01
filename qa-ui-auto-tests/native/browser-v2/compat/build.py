@@ -250,6 +250,21 @@ def read_receipt(stage: Path, upgrade: bool) -> dict:
     return record
 
 
+# Match the V2 Linux installer for multi-gigabyte signed payloads. Keep
+# the installer in the normal debug test profile, with all its assertions
+# and production archive checks. These flags never enter a packaged build.
+VERIFY_PROFILE = ("profile.test.package.minisign-verify.opt-level=3",
+                  'profile.test.package."sha2@0.11.0".opt-level=3')
+
+
+def fixture_command(test: str) -> list[str]:
+    require(test in ("install_signed_engine", "verify_upgrade_and_retained_uninstall"),
+            "No other ignored test may consume a staged browser")
+    return ["cargo", "test", "--lib", "--locked",
+            *(word for entry in VERIFY_PROFILE for word in ("--config", entry)),
+            FIXTURE + test, "--", "--exact", "--ignored", "--nocapture", "--test-threads", "1"]
+
+
 def run_fixture(stage: Path, upgrade: bool) -> None:
     receipt = read_receipt(stage, upgrade)
     test = "verify_upgrade_and_retained_uninstall" if upgrade else "install_signed_engine"
@@ -258,9 +273,7 @@ def run_fixture(stage: Path, upgrade: bool) -> None:
     env.pop("TAOMNI_CEF_COMPAT_UPGRADE_PIN", None)
     env.pop("TAOMNI_CEF_COMPAT_LEGACY_PIN", None)
     env.pop("TAOMNI_CEF_WORKBENCH_PIN", None)
-    run = subprocess.run(["cargo", "test", "--lib", "--locked", FIXTURE + test,
-                          "--", "--exact", "--ignored", "--nocapture", "--test-threads", "1"],
-                         cwd=CORE, env=env, stdout=subprocess.PIPE, text=True)
+    run = subprocess.run(fixture_command(test), cwd=CORE, env=env, stdout=subprocess.PIPE, text=True)
     print(run.stdout, flush=True)
     run.check_returncode()
     require(read_receipt(stage, upgrade) == receipt, "package changed during installation")
@@ -272,6 +285,7 @@ def run_fixture(stage: Path, upgrade: bool) -> None:
             and "test result: ok. 1 passed; 0 failed; 0 ignored;" in run.stdout,
             "missing, filtered or stale Core installation result")
     evidence = {"case": FIXTURE + test, "source": receipt["source"], "platform": current(),
+                "profileOverrides": list(VERIFY_PROFILE),
                 "versions": expected, "stdoutSha256": hashlib.sha256(run.stdout.encode()).hexdigest()}
     (stage / (test + ".json")).write_bytes(canonical(evidence))
 

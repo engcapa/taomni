@@ -17,7 +17,13 @@ steps:
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
 - click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
 - wait_for: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
 - wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
@@ -90,67 +96,70 @@ verification:
   - id: V-C10-window
     requirement: A native shortcut should focus exactly one engine-owned debugger for a ready document.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
-    actions: [1, 2, 4, 5, 6, 11, 13, 14, 18, 22]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 17, 19, 20, 24, 28]
     checkpoints:
-    - {step: 8, expectation: The installed host admits the Chrome transport policy.}
-    - {step: 9, expectation: The idle identity has no active worker.}
-    - {step: 10, expectation: A fresh identity requires its own first-use review.}
-    - {step: 15, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 16, expectation: The dialog discloses the independent real-time route.}
-    - {step: 17, expectation: The dialog rules out direct web fallback.}
-    - {step: 19, expectation: Confirmation is consumed before page admission.}
-    - {step: 20, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 21, expectation: 'Page A has no tool window, business request, application bridge or listener.'}
-    - {step: 23, expectation: Only a visible authenticated tool receipt transitions the UI to open.}
-    - {step: 24, expectation: One foreground window owned by the signed engine displays Elements for this origin.}
-    results: [8, 9, 10, 15, 16, 17, 19, 20, 21, 23, 24]
+    - {step: 8, expectation: The signed module store finishes scanning the installed package before enable.}
+    - {step: 10, expectation: The store finishes enabling the signed browser.}
+    - {step: 12, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 14, expectation: The installed host admits the Chrome transport policy.}
+    - {step: 15, expectation: The idle identity has no active worker.}
+    - {step: 16, expectation: A fresh identity requires its own first-use review.}
+    - {step: 21, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 22, expectation: The dialog discloses the independent real-time route.}
+    - {step: 23, expectation: The dialog rules out direct web fallback.}
+    - {step: 25, expectation: Confirmation is consumed before page admission.}
+    - {step: 26, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 27, expectation: 'Page A has no tool window, business request, application bridge or listener.'}
+    - {step: 29, expectation: Only a visible authenticated tool receipt transitions the UI to open.}
+    - {step: 30, expectation: One foreground window owned by the signed engine displays Elements for this origin.}
+    results: [8, 10, 12, 14, 15, 16, 21, 22, 23, 25, 26, 27, 29, 30]
   - id: V-C10-panels
     requirement: Use the actual panel strip and compare visible messages and resources to controlled network receipts.
     ui_standard: [UI-SRF-04, UI-A11Y-01]
-    actions: [25, 27]
+    actions: [31, 33]
     checkpoints:
-    - {step: 26, expectation: The signed document logged ORCHID and the controlled resource has not been requested yet.}
-    - {step: 28, expectation: A pointer click generates exactly one fetch and the native Network panel lists bluejay.}
-    results: [26, 28]
+    - {step: 32, expectation: The signed document logged ORCHID and the controlled resource has not been requested yet.}
+    - {step: 34, expectation: A pointer click generates exactly one fetch and the native Network panel lists bluejay.}
+    results: [32, 34]
   - id: V-C10-inspect
     requirement: The shifted hit point, not the previous document coordinate, selects the target. Reopening focuses the existing window.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [29, 31, 34, 36]
+    actions: [35, 37, 40, 42]
     checkpoints:
-    - {step: 30, expectation: 'A measured, zoomed and scrolled point exposes Inspect element.'}
-    - {step: 32, expectation: Inspect did not close the real debugger.}
-    - {step: 33, expectation: The same window shows the unique button ID and its ORCHID attribute.}
-    - {step: 35, expectation: The OS reports the same window in the foreground after repeated open.}
-    - {step: 37, expectation: F12 closes the owner’s debugger.}
-    - {step: 38, expectation: The window really disappeared while the original painted page stayed mounted.}
-    results: [30, 32, 33, 35, 37, 38]
+    - {step: 36, expectation: 'A measured, zoomed and scrolled point exposes Inspect element.'}
+    - {step: 38, expectation: Inspect did not close the real debugger.}
+    - {step: 39, expectation: The same window shows the unique button ID and its ORCHID attribute.}
+    - {step: 41, expectation: The OS reports the same window in the foreground after repeated open.}
+    - {step: 43, expectation: F12 closes the owner’s debugger.}
+    - {step: 44, expectation: The window really disappeared while the original painted page stayed mounted.}
+    results: [36, 38, 39, 41, 43, 44]
   - id: V-C10-switch
     requirement: The menu on B must target B alone. Native window closure leaves the page interactive.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [39, 40, 41, 44, 45, 48]
+    actions: [45, 46, 47, 50, 51, 54]
     checkpoints:
-    - {step: 42, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 43, expectation: B has a separate stable mount before its menu opens.}
-    - {step: 46, expectation: The second page acknowledges a visible tool.}
-    - {step: 47, expectation: The signed tool window displays B’s CINNAMON console message without repeating A’s request.}
-    - {step: 49, expectation: The native close event reaches B.}
-    - {step: 50, expectation: B accepts a physical click while the tools and listener counts remain zero.}
-    results: [42, 43, 46, 47, 49, 50]
+    - {step: 48, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 49, expectation: B has a separate stable mount before its menu opens.}
+    - {step: 52, expectation: The second page acknowledges a visible tool.}
+    - {step: 53, expectation: The signed tool window displays B’s CINNAMON console message without repeating A’s request.}
+    - {step: 55, expectation: The native close event reaches B.}
+    - {step: 56, expectation: B accepts a physical click while the tools and listener counts remain zero.}
+    results: [48, 49, 52, 53, 55, 56]
   - id: V-C10-layout
     requirement: Open a third page once. Verify the separately signed Views dock prototype or the retained independent window, then return to the page.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [51, 52, 53, 54, 57, 58, 60, 62, 63, 65, 67, 69, 70]
+    actions: [57, 58, 59, 60, 63, 64, 66, 68, 69, 71, 73, 75, 76]
     checkpoints:
-    - {step: 55, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 56, expectation: The new browser has one request and no debugger. The dock experiment owns an Alloy window before navigation.}
-    - {step: 59, expectation: A visible developer surface belongs to the third target.}
-    - {step: 61, expectation: 'Console displays SAPPHIRE. The dock build additionally proves the page is on the left, DevTools on the right and one trusted Chinese composition.'}
-    - {step: 64, expectation: The host acknowledged tool closure without losing the document.}
-    - {step: 66, expectation: The original page accepts a physical click and the native viewport regains its width after undocking.}
-    - {step: 68, expectation: 'The additional target disappeared, with no extra listener, debugger or load.'}
-    - {step: 71, expectation: All three inspected documents have closed.}
-    - {step: 72, expectation: The shell has no unhandled errors or crash boundary.}
-    results: [55, 56, 59, 61, 64, 66, 68, 71, 72]
+    - {step: 61, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 62, expectation: The new browser has one request and no debugger. The dock experiment owns an Alloy window before navigation.}
+    - {step: 65, expectation: A visible developer surface belongs to the third target.}
+    - {step: 67, expectation: 'Console displays SAPPHIRE. The dock build additionally proves the page is on the left, DevTools on the right and one trusted Chinese composition.'}
+    - {step: 70, expectation: The host acknowledged tool closure without losing the document.}
+    - {step: 72, expectation: The original page accepts a physical click and the native viewport regains its width after undocking.}
+    - {step: 74, expectation: 'The additional target disappeared, with no extra listener, debugger or load.'}
+    - {step: 77, expectation: All three inspected documents have closed.}
+    - {step: 78, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [61, 62, 65, 67, 70, 72, 74, 77, 78]
   native:
   - {check: Desktop ownership and process evidence, method: automated, reason: 'Use owned native window enumeration, foreground checks and in-memory OCR of controlled panel markers. Check the actual request ledger, process tree and socket state without attaching a debugger.'}
   visual:

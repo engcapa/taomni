@@ -19,7 +19,13 @@ steps:
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
 - click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
 - wait_for: '[data-testid="settings-browser-open"]'
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
@@ -242,168 +248,171 @@ verification:
   - id: V-01-ADDRESS
     requirement: Keep distinct unsubmitted drafts for a user-edited blank and a user-created pinned blank.
     ui_standard: [UI-TAB-03, UI-MNU-10, UI-WIN-02]
-    actions: [1, 2, 8, 11, 12, 14, 16, 17, 19, 20, 29, 31, 34, 36]
+    actions: [1, 2, 14, 17, 18, 20, 22, 23, 25, 26, 35, 37, 40, 42]
     checkpoints:
-    - {step: 13, expectation: The first address remains unsubmitted.}
-    - {step: 21, expectation: The second address is different and remains unsubmitted.}
-    - {step: 23, expectation: Only the intended tab is active and both original IDs remain blank in main.}
-    - {step: 32, expectation: The selected address editor owns keyboard focus.}
-    - {step: 33, expectation: The first input survives the switch to the second tab.}
-    - {step: 37, expectation: The selected address editor owns keyboard focus.}
-    - {step: 38, expectation: Refocusing the second tab restores only its own address.}
-    - {step: 39, expectation: The source still has the second tab active immediately before transfer.}
-    results: [13, 21, 23, 32, 33, 37, 38, 39]
+    - {step: 19, expectation: The first address remains unsubmitted.}
+    - {step: 27, expectation: The second address is different and remains unsubmitted.}
+    - {step: 29, expectation: Only the intended tab is active and both original IDs remain blank in main.}
+    - {step: 38, expectation: The selected address editor owns keyboard focus.}
+    - {step: 39, expectation: The first input survives the switch to the second tab.}
+    - {step: 43, expectation: The selected address editor owns keyboard focus.}
+    - {step: 44, expectation: Refocusing the second tab restores only its own address.}
+    - {step: 45, expectation: The source still has the second tab active immediately before transfer.}
+    results: [19, 27, 29, 38, 39, 43, 44, 45]
   - id: V-01-CHILD
     requirement: The child receives both original tabs. Its local correction to the pinned tab wins when the tabs return.
     ui_standard: [UI-TAB-03, UI-WIN-02, UI-DND-05]
-    actions: [47, 48, 56, 59, 61, 64, 66, 69, 78, 79, 88, 91, 93]
+    actions: [53, 54, 62, 65, 67, 70, 72, 75, 84, 85, 94, 97, 99]
     checkpoints:
-    - {step: 50, expectation: Only the intended tab is active and both original IDs remain blank in the child.}
-    - {step: 57, expectation: The selected address editor owns keyboard focus.}
-    - {step: 58, expectation: The pinned blank retains the original unsubmitted value in the child.}
-    - {step: 62, expectation: The selected address editor owns keyboard focus.}
-    - {step: 63, expectation: Selecting the other blank in the child retrieves its own draft.}
-    - {step: 67, expectation: The selected address editor owns keyboard focus.}
-    - {step: 68, expectation: The second original value is still intact before editing.}
-    - {step: 70, expectation: The child has a newer unsubmitted value for the pinned tab.}
-    - {step: 71, expectation: The child correction leaves the second tab active immediately before reattaching.}
-    - {step: 77, expectation: The first child received the group without a runtime error.}
-    - {step: 82, expectation: Only the intended tab is active and both original IDs remain blank in main.}
-    - {step: 89, expectation: The selected address editor owns keyboard focus.}
-    - {step: 90, expectation: Main displays the correction made in the child after the return.}
-    - {step: 94, expectation: The selected address editor owns keyboard focus.}
-    - {step: 95, expectation: The untouched first value stays bound to its own tab.}
-    results: [50, 57, 58, 62, 63, 67, 68, 70, 71, 77, 82, 89, 90, 94, 95]
+    - {step: 56, expectation: Only the intended tab is active and both original IDs remain blank in the child.}
+    - {step: 63, expectation: The selected address editor owns keyboard focus.}
+    - {step: 64, expectation: The pinned blank retains the original unsubmitted value in the child.}
+    - {step: 68, expectation: The selected address editor owns keyboard focus.}
+    - {step: 69, expectation: Selecting the other blank in the child retrieves its own draft.}
+    - {step: 73, expectation: The selected address editor owns keyboard focus.}
+    - {step: 74, expectation: The second original value is still intact before editing.}
+    - {step: 76, expectation: The child has a newer unsubmitted value for the pinned tab.}
+    - {step: 77, expectation: The child correction leaves the second tab active immediately before reattaching.}
+    - {step: 83, expectation: The first child received the group without a runtime error.}
+    - {step: 88, expectation: Only the intended tab is active and both original IDs remain blank in main.}
+    - {step: 95, expectation: The selected address editor owns keyboard focus.}
+    - {step: 96, expectation: Main displays the correction made in the child after the return.}
+    - {step: 100, expectation: The selected address editor owns keyboard focus.}
+    - {step: 101, expectation: The untouched first value stays bound to its own tab.}
+    results: [56, 63, 64, 68, 69, 73, 74, 76, 77, 83, 88, 95, 96, 100, 101]
   - id: V-01-SECOND
     requirement: A second move with the other tab active preserves both drafts, the pin and the tab order without navigation.
     ui_standard: [UI-TAB-03, UI-WIN-02, UI-DND-05]
-    actions: [104, 105, 113, 118, 119, 128, 131, 133]
+    actions: [110, 111, 119, 124, 125, 134, 137, 139]
     checkpoints:
-    - {step: 97, expectation: The original first tab is active immediately before the next move.}
-    - {step: 107, expectation: Only the intended tab is active and both original IDs remain blank in the child.}
-    - {step: 114, expectation: The selected address editor owns keyboard focus.}
-    - {step: 115, expectation: The next child opens with the first draft active.}
-    - {step: 116, expectation: The inactive second tab remains pinned.}
-    - {step: 117, expectation: No child runtime errors occurred.}
-    - {step: 122, expectation: Only the intended tab is active and both original IDs remain blank in main.}
-    - {step: 129, expectation: The selected address editor owns keyboard focus.}
-    - {step: 130, expectation: The first input survives the second return.}
-    - {step: 134, expectation: The selected address editor owns keyboard focus.}
-    - {step: 135, expectation: The inactive draft from the previous child was not replaced with the old value.}
-    - {step: 136, expectation: Only the intended tab is active and both original IDs remain blank in main.}
-    - {step: 142, expectation: Main owns the final group with no additional window or local tab.}
-    - {step: 143, expectation: No activation or input errors were reported in main.}
-    results: [97, 107, 114, 115, 116, 117, 122, 129, 130, 134, 135, 136, 142, 143]
+    - {step: 103, expectation: The original first tab is active immediately before the next move.}
+    - {step: 113, expectation: Only the intended tab is active and both original IDs remain blank in the child.}
+    - {step: 120, expectation: The selected address editor owns keyboard focus.}
+    - {step: 121, expectation: The next child opens with the first draft active.}
+    - {step: 122, expectation: The inactive second tab remains pinned.}
+    - {step: 123, expectation: No child runtime errors occurred.}
+    - {step: 128, expectation: Only the intended tab is active and both original IDs remain blank in main.}
+    - {step: 135, expectation: The selected address editor owns keyboard focus.}
+    - {step: 136, expectation: The first input survives the second return.}
+    - {step: 140, expectation: The selected address editor owns keyboard focus.}
+    - {step: 141, expectation: The inactive draft from the previous child was not replaced with the old value.}
+    - {step: 142, expectation: Only the intended tab is active and both original IDs remain blank in main.}
+    - {step: 148, expectation: Main owns the final group with no additional window or local tab.}
+    - {step: 149, expectation: No activation or input errors were reported in main.}
+    results: [103, 113, 120, 121, 122, 123, 128, 135, 136, 140, 141, 142, 148, 149]
   - id: V-01-RAPID
     requirement: An immediate move after a tab click must use the new selection and retain the newer inactive draft through the next return.
     ui_standard: [UI-TAB-03, UI-WIN-02, UI-DND-05]
-    actions: [145, 147, 148, 156, 160, 161, 170, 172]
+    actions: [151, 153, 154, 162, 166, 167, 176, 178]
     checkpoints:
-    - {step: 150, expectation: The immediate move took the requested first tab as the active child tab.}
-    - {step: 157, expectation: Keyboard focus is in the original first editor.}
-    - {step: 158, expectation: The first draft belongs to the active child tab after the rapid move.}
-    - {step: 159, expectation: The rapid move produced no child errors.}
-    - {step: 164, expectation: Main recovered the ordered original tabs with the first still selected.}
-    - {step: 173, expectation: The inactive pinned draft survived the rapid departure and return.}
-    - {step: 174, expectation: The final return did not trigger navigation or a runtime error.}
-    results: [150, 157, 158, 159, 164, 173, 174]
+    - {step: 156, expectation: The immediate move took the requested first tab as the active child tab.}
+    - {step: 163, expectation: Keyboard focus is in the original first editor.}
+    - {step: 164, expectation: The first draft belongs to the active child tab after the rapid move.}
+    - {step: 165, expectation: The rapid move produced no child errors.}
+    - {step: 170, expectation: Main recovered the ordered original tabs with the first still selected.}
+    - {step: 179, expectation: The inactive pinned draft survived the rapid departure and return.}
+    - {step: 180, expectation: The final return did not trigger navigation or a runtime error.}
+    results: [156, 163, 164, 165, 170, 179, 180]
   - id: V-01-INSTALL
     requirement: Enable the installed browser and enter from Settings. Every new or returning workbench remains unsubmitted.
     ui_standard: [UI-FBK-04, UI-BTN-04, UI-FRM-04, UI-MNU-10, UI-TAB-03, UI-WIN-02]
-    actions: [4, 5, 6, 46, 103, 146]
+    actions: [4, 5, 6, 7, 9, 11, 52, 109, 152]
     checkpoints:
-    - {step: 7, expectation: Settings can open the installed browser.}
-    - {step: 24, expectation: Neither address was submitted in this window.}
-    - {step: 25, expectation: The window contains no live page or network prompt.}
-    - {step: 26, expectation: The transfer has not reported an error.}
-    - {step: 27, expectation: The window has no pending handoff.}
-    - {step: 28, expectation: Only the original second draft is pinned.}
-    - {step: 40, expectation: Neither address was submitted in this window.}
-    - {step: 41, expectation: The window contains no live page or network prompt.}
-    - {step: 42, expectation: The transfer has not reported an error.}
-    - {step: 43, expectation: The window has no pending handoff.}
-    - {step: 44, expectation: Only the original second draft is pinned.}
-    - {step: 51, expectation: Neither address was submitted in this window.}
-    - {step: 52, expectation: The window contains no live page or network prompt.}
-    - {step: 53, expectation: The transfer has not reported an error.}
-    - {step: 54, expectation: The window has no pending handoff.}
-    - {step: 55, expectation: Only the original second draft is pinned.}
-    - {step: 72, expectation: Neither address was submitted in this window.}
-    - {step: 73, expectation: The window contains no live page or network prompt.}
-    - {step: 74, expectation: The transfer has not reported an error.}
-    - {step: 75, expectation: The window has no pending handoff.}
-    - {step: 76, expectation: Only the original second draft is pinned.}
-    - {step: 83, expectation: Neither address was submitted in this window.}
-    - {step: 84, expectation: The window contains no live page or network prompt.}
-    - {step: 85, expectation: The transfer has not reported an error.}
-    - {step: 86, expectation: The window has no pending handoff.}
-    - {step: 87, expectation: Only the original second draft is pinned.}
-    - {step: 98, expectation: Neither address was submitted in this window.}
-    - {step: 99, expectation: The window contains no live page or network prompt.}
-    - {step: 100, expectation: The transfer has not reported an error.}
-    - {step: 101, expectation: The window has no pending handoff.}
-    - {step: 102, expectation: Only the original second draft is pinned.}
-    - {step: 108, expectation: Neither address was submitted in this window.}
-    - {step: 109, expectation: The window contains no live page or network prompt.}
-    - {step: 110, expectation: The transfer has not reported an error.}
-    - {step: 111, expectation: The window has no pending handoff.}
-    - {step: 112, expectation: Only the original second draft is pinned.}
-    - {step: 123, expectation: Neither address was submitted in this window.}
-    - {step: 124, expectation: The window contains no live page or network prompt.}
-    - {step: 125, expectation: The transfer has not reported an error.}
-    - {step: 126, expectation: The window has no pending handoff.}
-    - {step: 127, expectation: Only the original second draft is pinned.}
-    - {step: 137, expectation: Neither address was submitted in this window.}
-    - {step: 138, expectation: The window contains no live page or network prompt.}
-    - {step: 139, expectation: The transfer has not reported an error.}
-    - {step: 140, expectation: The window has no pending handoff.}
-    - {step: 141, expectation: Only the original second draft is pinned.}
-    - {step: 151, expectation: Neither address was submitted in this window.}
-    - {step: 152, expectation: The window contains no live page or network prompt.}
-    - {step: 153, expectation: The transfer has not reported an error.}
-    - {step: 154, expectation: The window has no pending handoff.}
-    - {step: 155, expectation: Only the original second draft is pinned.}
-    - {step: 165, expectation: Neither address was submitted in this window.}
-    - {step: 166, expectation: The window contains no live page or network prompt.}
-    - {step: 167, expectation: The transfer has not reported an error.}
-    - {step: 168, expectation: The window has no pending handoff.}
-    - {step: 169, expectation: Only the original second draft is pinned.}
-    results: [7, 24, 25, 26, 27, 28, 40, 41, 42, 43, 44, 51, 52, 53, 54, 55, 72, 73, 74, 75, 76, 83, 84, 85, 86, 87, 98, 99, 100, 101, 102, 108, 109, 110, 111, 112, 123, 124, 125, 126, 127, 137, 138, 139, 140, 141, 151, 152, 153, 154, 155, 165, 166, 167, 168, 169]
+    - {step: 8, expectation: Wait for complete installed browser verification.}
+    - {step: 10, expectation: The installed package is enabled.}
+    - {step: 12, expectation: Wait for the signed host and renderer.}
+    - {step: 13, expectation: Settings can open the installed browser.}
+    - {step: 30, expectation: Neither address was submitted in this window.}
+    - {step: 31, expectation: The window contains no live page or network prompt.}
+    - {step: 32, expectation: The transfer has not reported an error.}
+    - {step: 33, expectation: The window has no pending handoff.}
+    - {step: 34, expectation: Only the original second draft is pinned.}
+    - {step: 46, expectation: Neither address was submitted in this window.}
+    - {step: 47, expectation: The window contains no live page or network prompt.}
+    - {step: 48, expectation: The transfer has not reported an error.}
+    - {step: 49, expectation: The window has no pending handoff.}
+    - {step: 50, expectation: Only the original second draft is pinned.}
+    - {step: 57, expectation: Neither address was submitted in this window.}
+    - {step: 58, expectation: The window contains no live page or network prompt.}
+    - {step: 59, expectation: The transfer has not reported an error.}
+    - {step: 60, expectation: The window has no pending handoff.}
+    - {step: 61, expectation: Only the original second draft is pinned.}
+    - {step: 78, expectation: Neither address was submitted in this window.}
+    - {step: 79, expectation: The window contains no live page or network prompt.}
+    - {step: 80, expectation: The transfer has not reported an error.}
+    - {step: 81, expectation: The window has no pending handoff.}
+    - {step: 82, expectation: Only the original second draft is pinned.}
+    - {step: 89, expectation: Neither address was submitted in this window.}
+    - {step: 90, expectation: The window contains no live page or network prompt.}
+    - {step: 91, expectation: The transfer has not reported an error.}
+    - {step: 92, expectation: The window has no pending handoff.}
+    - {step: 93, expectation: Only the original second draft is pinned.}
+    - {step: 104, expectation: Neither address was submitted in this window.}
+    - {step: 105, expectation: The window contains no live page or network prompt.}
+    - {step: 106, expectation: The transfer has not reported an error.}
+    - {step: 107, expectation: The window has no pending handoff.}
+    - {step: 108, expectation: Only the original second draft is pinned.}
+    - {step: 114, expectation: Neither address was submitted in this window.}
+    - {step: 115, expectation: The window contains no live page or network prompt.}
+    - {step: 116, expectation: The transfer has not reported an error.}
+    - {step: 117, expectation: The window has no pending handoff.}
+    - {step: 118, expectation: Only the original second draft is pinned.}
+    - {step: 129, expectation: Neither address was submitted in this window.}
+    - {step: 130, expectation: The window contains no live page or network prompt.}
+    - {step: 131, expectation: The transfer has not reported an error.}
+    - {step: 132, expectation: The window has no pending handoff.}
+    - {step: 133, expectation: Only the original second draft is pinned.}
+    - {step: 143, expectation: Neither address was submitted in this window.}
+    - {step: 144, expectation: The window contains no live page or network prompt.}
+    - {step: 145, expectation: The transfer has not reported an error.}
+    - {step: 146, expectation: The window has no pending handoff.}
+    - {step: 147, expectation: Only the original second draft is pinned.}
+    - {step: 157, expectation: Neither address was submitted in this window.}
+    - {step: 158, expectation: The window contains no live page or network prompt.}
+    - {step: 159, expectation: The transfer has not reported an error.}
+    - {step: 160, expectation: The window has no pending handoff.}
+    - {step: 161, expectation: Only the original second draft is pinned.}
+    - {step: 171, expectation: Neither address was submitted in this window.}
+    - {step: 172, expectation: The window contains no live page or network prompt.}
+    - {step: 173, expectation: The transfer has not reported an error.}
+    - {step: 174, expectation: The window has no pending handoff.}
+    - {step: 175, expectation: Only the original second draft is pinned.}
+    results: [8, 10, 12, 13, 30, 31, 32, 33, 34, 46, 47, 48, 49, 50, 57, 58, 59, 60, 61, 78, 79, 80, 81, 82, 89, 90, 91, 92, 93, 104, 105, 106, 107, 108, 114, 115, 116, 117, 118, 129, 130, 131, 132, 133, 143, 144, 145, 146, 147, 157, 158, 159, 160, 161, 171, 172, 173, 174, 175]
   - id: V-01-ONE
     requirement: Transfer only the selected pinned draft. Keep its sibling and accept only the matching return before restoring focus.
     ui_standard: [UI-FRM-04, UI-MNU-10, UI-TAB-03, UI-WIN-02, UI-DND-05, UI-BTN-04, UI-A11Y-01]
-    actions: [175, 176, 177, 181, 187, 189, 193, 199, 203, 209, 215]
+    actions: [181, 182, 183, 187, 193, 195, 199, 205, 209, 215, 221]
     checkpoints:
-    - {step: 180, expectation: This window owns exactly one unsubmitted tab.}
-    - {step: 182, expectation: Keyboard input targets only this editor.}
-    - {step: 183, expectation: The expected draft remains local to this window.}
-    - {step: 184, expectation: No navigation has even entered resolution.}
-    - {step: 185, expectation: No page was created.}
-    - {step: 186, expectation: The shell has no unhandled errors or crash boundary.}
-    - {step: 188, expectation: The child owns the final edit.}
-    - {step: 192, expectation: This window owns exactly one unsubmitted tab.}
-    - {step: 194, expectation: Keyboard input targets only this editor.}
-    - {step: 195, expectation: The expected draft remains local to this window.}
-    - {step: 196, expectation: No navigation has even entered resolution.}
-    - {step: 197, expectation: No page was created.}
-    - {step: 198, expectation: The shell has no unhandled errors or crash boundary.}
-    - {step: 202, expectation: This window owns exactly one unsubmitted tab.}
-    - {step: 204, expectation: Keyboard input targets only this editor.}
-    - {step: 205, expectation: The expected draft remains local to this window.}
-    - {step: 206, expectation: No navigation has even entered resolution.}
-    - {step: 207, expectation: No page was created.}
-    - {step: 208, expectation: The shell has no unhandled errors or crash boundary.}
-    - {step: 212, expectation: Both logical IDs are back in the original order and the pinned draft is selected.}
-    - {step: 213, expectation: Returning the single draft restores address focus without another click.}
-    - {step: 214, expectation: The latest single-page edit wins.}
-    - {step: 216, expectation: The other draft has never changed.}
-    - {step: 217, expectation: Neither address was submitted in this window.}
-    - {step: 218, expectation: The window contains no live page or network prompt.}
-    - {step: 219, expectation: The transfer has not reported an error.}
-    - {step: 220, expectation: The window has no pending handoff.}
-    - {step: 221, expectation: Only the original second draft is pinned.}
-    - {step: 222, expectation: The shell has no unhandled errors or crash boundary.}
-    results: [180, 182, 183, 184, 185, 186, 188, 192, 194, 195, 196, 197, 198, 202, 204, 205, 206, 207, 208, 212, 213, 214, 216, 217, 218, 219, 220, 221, 222]
+    - {step: 186, expectation: This window owns exactly one unsubmitted tab.}
+    - {step: 188, expectation: Keyboard input targets only this editor.}
+    - {step: 189, expectation: The expected draft remains local to this window.}
+    - {step: 190, expectation: No navigation has even entered resolution.}
+    - {step: 191, expectation: No page was created.}
+    - {step: 192, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 194, expectation: The child owns the final edit.}
+    - {step: 198, expectation: This window owns exactly one unsubmitted tab.}
+    - {step: 200, expectation: Keyboard input targets only this editor.}
+    - {step: 201, expectation: The expected draft remains local to this window.}
+    - {step: 202, expectation: No navigation has even entered resolution.}
+    - {step: 203, expectation: No page was created.}
+    - {step: 204, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 208, expectation: This window owns exactly one unsubmitted tab.}
+    - {step: 210, expectation: Keyboard input targets only this editor.}
+    - {step: 211, expectation: The expected draft remains local to this window.}
+    - {step: 212, expectation: No navigation has even entered resolution.}
+    - {step: 213, expectation: No page was created.}
+    - {step: 214, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 218, expectation: Both logical IDs are back in the original order and the pinned draft is selected.}
+    - {step: 219, expectation: Returning the single draft restores address focus without another click.}
+    - {step: 220, expectation: The latest single-page edit wins.}
+    - {step: 222, expectation: The other draft has never changed.}
+    - {step: 223, expectation: Neither address was submitted in this window.}
+    - {step: 224, expectation: The window contains no live page or network prompt.}
+    - {step: 225, expectation: The transfer has not reported an error.}
+    - {step: 226, expectation: The window has no pending handoff.}
+    - {step: 227, expectation: Only the original second draft is pinned.}
+    - {step: 228, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [186, 188, 189, 190, 191, 192, 194, 198, 200, 201, 202, 203, 204, 208, 210, 211, 212, 213, 214, 218, 219, 220, 222, 223, 224, 225, 226, 227, 228]
   native:
   - {check: Window handoff and original field focus, method: automated, reason: 'Require actual WebView2, WebKitGTK and WKWebView windows, real signed activation, stable IDs and exact values on each handoff.'}
   visual:

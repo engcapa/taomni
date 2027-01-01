@@ -249,7 +249,10 @@ def main():
             workbench(scratch, cache, env, output)
         else:
             if not args.reuse_stage:
-                flags = assemble(group, stage, scratch / "build", cache, target, kit)
+                # No installer, launched engine or test may depend on a loose
+                # object from the SDK or the temporary upgrade checkout.
+                with tempfile.TemporaryDirectory(dir=temp, prefix="browser-sdk-") as build_root:
+                    flags = assemble(group, stage, Path(build_root) / "build", cache, target, kit)
                 qualify(stage, upgrade=flags["upgrade"])
             record = pinned_env(env, group, stage, kit)
             record_stage(group, stage, output, record)

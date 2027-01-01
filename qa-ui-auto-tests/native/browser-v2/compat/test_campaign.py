@@ -52,6 +52,18 @@ class CampaignTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         qa.check_scope(group, env={forbidden: "prior"}, **options)
 
+    def test_signed_install_keeps_the_real_unoptimized_installer_and_all_negative_checks(self):
+        import build
+        for fixture in ("install_signed_engine", "verify_upgrade_and_retained_uninstall"):
+            command = build.fixture_command(fixture)
+            self.assertEqual(command[:4], ["cargo", "test", "--lib", "--locked"])
+            self.assertEqual(command[4:8], ["--config", "profile.test.package.minisign-verify.opt-level=3",
+                                           "--config", 'profile.test.package."sha2@0.11.0".opt-level=3'])
+            self.assertEqual(command[8:], [build.FIXTURE + fixture, "--", "--exact", "--ignored",
+                                           "--nocapture", "--test-threads", "1"])
+        with self.assertRaises(ValueError):
+            build.fixture_command("other")
+
     def test_restriction_is_compiled_only_for_the_controlled_build(self):
         key = "TAOMNI_CEF_COMPARISON_CONTROLS"
         for name in qa.GROUPS.keys() - {"restricted"}:
@@ -109,8 +121,20 @@ class CampaignTest(unittest.TestCase):
             self.assertLess(args.index("xvfb-run"), args.index("dbus-run-session"))
             session = run.call_args.kwargs["env"]
             self.assertNotIn("IBUS_ADDRESS", session)
+            self.assertNotIn("FCITX_ENABLE_SYNC_MODE", session)
             self.assertEqual((session["GTK_IM_MODULE"], session["QT_IM_MODULE"], session["XMODIFIERS"]),
                              ("ibus", "ibus", "@im=ibus"))
+
+    def test_fcitx_keeps_one_delivered_return_without_disabling_the_input_method(self):
+        with patch.object(local_session.platform, "system", return_value="Linux"), \
+                patch.object(local_session.os, "getuid", return_value=1000, create=True), \
+                patch.dict(os.environ, {}, clear=True), patch.object(local_session.subprocess, "run") as run:
+            for group, ids in [("core", ["TC-BV2-007"]), ("controlled", qa.native(8))]:
+                local_session.execute(group, ids, Path("output"), {"FCITX_ENABLE_SYNC_MODE": "0"})
+                session = run.call_args.kwargs["env"]
+                self.assertEqual(session["GTK_IM_MODULE"], "fcitx")
+                self.assertEqual(session["FCITX_ENABLE_SYNC_MODE"], "1")
+                self.assertEqual(session["TAOMNI_QA_BROWSER_IME"], "fcitx5")
 
     def test_related_regressions_remain_separate_from_comparison_packages(self):
         import local_regression as local

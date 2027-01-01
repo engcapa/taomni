@@ -192,6 +192,7 @@ def desktop(output, ids):
                  "server": {"x11": "Xvfb", "xwayland": "Xwayland", "wayland": "Sway"}[backend],
                  "wm": "Sway" if backend == "wayland" else "Openbox",
                  "ime": "ibus-libpinyin" if os.getenv("TAOMNI_QA_BROWSER_IME") == "ibus" else "fcitx5-pinyin",
+                 "fcitxSynchronous": os.getenv("FCITX_ENABLE_SYNC_MODE") == "1",
                  "network": "private" if os.getenv("TAOMNI_QA_BROWSER_LAB") else "public",
                  "runner": "local", "hosted": False, "cases": list(ids)}
         (output / "local-session.json").write_text(json.dumps(facts), encoding="utf-8")
@@ -221,6 +222,11 @@ def execute(group, ids, output, env, *, display="x11", ime="fcitx5"):
         session["TAOMNI_QA_BROWSER_IME"] = ime
         if ime == "ibus":
             session.update(GTK_IM_MODULE="ibus", QT_IM_MODULE="ibus", XMODIFIERS="@im=ibus")
+        else:
+            # Fcitx's asynchronous GTK forwarder replays a single Return
+            # as repeat=true on WebKitGTK. Do not turn off IME or bypass
+            # the page's repeat/composition guards.
+            session["FCITX_ENABLE_SYNC_MODE"] = "1"
         # Give activated desktop services the same owned display as the app.
         # Starting the session bus outside Xvfb leaves portals without a seat.
         command = ["xvfb-run", "-a", "-s",
