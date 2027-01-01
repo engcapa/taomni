@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { addedInput, knownFiles, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
 import { validTurnRecords } from "./acpTurnRecords";
-import { validTurnTable } from "./acpTurnTable";
+import { validTurnTable, validTurnTsv } from "./acpTurnTable";
 import { safeModelText } from "./plainModelText";
 
 const command = "orchestration_acp_background";
@@ -47,6 +47,10 @@ export function canSelectSources(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnSources");
 }
 
+export function canSelectTsv(capabilities: string[]) {
+  return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnTsv");
+}
+
 export function canSelectRecords(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnRecords");
 }
@@ -60,8 +64,11 @@ function active(answer: OfflineAnswer, series: boolean) {
     && answer.conversation.turn < 8 && answer.expiresAtMs > Date.now();
 }
 
-function relative(path: unknown, sources = false, tables = false, records = false): path is string {
-  const formats = records ? /\.json$/ : tables ? /\.csv$/ : sources ? /\.(rs|py|ts|tsx|js|go|c|h|cpp)$/ : /\.(txt|md)$/;
+type GroupKind = "workspace" | "source" | "table" | "record" | "tsv";
+
+function relative(path: unknown, kind: GroupKind = "workspace"): path is string {
+  const formats = kind === "tsv" ? /\.tsv$/ : kind === "record" ? /\.json$/ : kind === "table" ? /\.csv$/
+    : kind === "source" ? /\.(rs|py|ts|tsx|js|go|c|h|cpp)$/ : /\.(txt|md)$/;
   if (!safeModelText(path, 512) || !formats.test(path) || /[\\:*?"<>|\p{Cc}\p{Cf}]/u.test(path)) return false;
   const parts = path.split("/");
   return parts.length <= 16 && parts.every((part) => part && part === part.trim()
@@ -135,14 +142,15 @@ function approvals(preview: Selection, prior: AddedInput[], answer: OfflineAnswe
 }
 
 export function turnAction(answer: OfflineAnswer, text: string, preview?: Selection, series = false, workspace = false,
-  reviewedSources = false, reviewedTables = false, reviewedRecords = false) {
+  reviewedSources = false, reviewedTables = false, reviewedRecords = false, reviewedTsv = false) {
   const original = answer.conversation?.original;
   const prior = knownFiles(answer);
   if (!validOutput(answer, answer) || !answer.conversation?.canFollow || !validFollowUp(text) || answer.expiresAtMs <= Date.now()) throw new Error();
   const sources = !!preview?.added.sources || prior.some((item) => item.sources);
   const tables = !!preview?.added.tables || prior.some((item) => item.tables);
   const records = !!preview?.added.records || prior.some((item) => item.records);
-  if (reviewedSources !== sources || reviewedTables !== tables || reviewedRecords !== records) throw new Error();
+  const tsv = !!preview?.added.tsv || prior.some((item) => item.tsv);
+  if (reviewedSources !== sources || reviewedTables !== tables || reviewedRecords !== records || reviewedTsv !== tsv) throw new Error();
   if (preview || prior.length) {
     if (!series && (prior.length > 1 || (preview && prior.length))) throw new Error();
     if (preview && (!active(answer, series) || preview.expiresAtMs <= Date.now()
@@ -155,10 +163,13 @@ export function turnAction(answer: OfflineAnswer, text: string, preview?: Select
       ? approvals(preview, prior, answer)
       : prior.length > 1 ? { kind: "reuseAll", known: prior, confirmed: true }
         : { kind: "reuse", added: prior[0], confirmed: true };
-    return { type: records ? "followTurnRecords" : tables ? "followTurnTables" : sources ? "followTurnSources" : grouped ? "followTurnWorkspace" : "followTurnFile",
-      ...(records ? { reviewedRecords: true, reviewedTables: tables, reviewedSources: sources }
-        : tables ? { reviewedTables: true, reviewedSources: sources } : sources ? { reviewedSources: true } : {}),
-      review: answer.review, text, confirmed: true, useOriginal: !!original,
+    const consent = tsv
+      ? { type: "followTurnTsv", reviewedTsv: true, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
+      : records ? { type: "followTurnRecords", reviewedRecords: true, reviewedTables: tables, reviewedSources: sources }
+        : tables ? { type: "followTurnTables", reviewedTables: true, reviewedSources: sources }
+          : sources ? { type: "followTurnSources", reviewedSources: true }
+            : { type: grouped ? "followTurnWorkspace" : "followTurnFile" };
+    return { ...consent, review: answer.review, text, confirmed: true, useOriginal: !!original,
       ...(original ? { original } : {}), approval };
   }
   return original
@@ -171,10 +182,11 @@ function exactFields(value: unknown, names: string[]): value is Record<string, u
     && Object.keys(value).length === names.length && names.every((name) => Object.hasOwn(value, name));
 }
 
-async function verifyExcerpt(raw: unknown, ordinal: number, sources: boolean, tables: boolean, records: boolean): Promise<Excerpt> {
+async function verifyExcerpt(raw: unknown, ordinal: number, kind: GroupKind): Promise<Excerpt> {
   if (!exactFields(raw, ["ordinal", "digest", "relative", "text", "bytes"]) || raw.ordinal !== ordinal
-    || !relative(raw.relative, sources, tables, records) || !safeText(raw.text)
-    || (tables && !validTurnTable(raw.text)) || (records && !validTurnRecords(raw.text))
+    || !relative(raw.relative, kind) || !safeText(raw.text)
+    || (kind === "table" && !validTurnTable(raw.text)) || (kind === "record" && !validTurnRecords(raw.text))
+    || (kind === "tsv" && !validTurnTsv(raw.text))
     || typeof raw.digest !== "string"
     || !/^[0-9a-f]{64}$/.test(raw.digest)) throw new Error();
   const { relative: name, text, digest, bytes } = raw;
@@ -186,30 +198,46 @@ async function verifyExcerpt(raw: unknown, ordinal: number, sources: boolean, ta
 }
 
 export async function pickTurnWorkspace(answer: OfflineAnswer, sources = false, tables = false, records = false): Promise<TurnWorkspace | null> {
+  if (Number(sources) + Number(tables) + Number(records) > 1) throw new Error();
+  return pickTurnGroup(answer, records ? "record" : tables ? "table" : sources ? "source" : "workspace");
+}
+
+const formats = {
+  workspace: ["pickTurnWorkspace", "turnWorkspaceReady"],
+  source: ["pickTurnSources", "turnSourcesReady"],
+  table: ["pickTurnTables", "turnTablesReady"],
+  record: ["pickTurnRecords", "turnRecordsReady"],
+  tsv: ["pickTurnTsv", "turnTsvReady"],
+} as const;
+
+export async function pickTurnGroup(answer: OfflineAnswer, kind: GroupKind): Promise<TurnWorkspace | null> {
+  if (!Object.hasOwn(formats, kind)) throw new Error();
+  const [type, status] = formats[kind];
   const original = answer.conversation?.original;
-  if (Number(sources) + Number(tables) + Number(records) > 1 || original?.kind !== "snapshot" || !active(answer, true)) throw new Error();
+  if (original?.kind !== "snapshot" || !active(answer, true)) throw new Error();
   const scope = target(answer);
   const known = knownFiles(answer);
   const reply = await invoke<unknown>(command, {
     request: { ...scope, action: {
-      type: records ? "pickTurnRecords" : tables ? "pickTurnTables" : sources ? "pickTurnSources" : "pickTurnWorkspace", review: answer.review, known,
+      type, review: answer.review, known,
     } },
   });
   if (reply === null) return null;
   if (!exactFields(reply, [...Object.keys(scope), "status", "review", "entries", "added", "expiresAtMs"])
     || !Object.entries(scope).every(([key, value]) => reply[key] === value)
-    || reply.status !== (records ? "turnRecordsReady" : tables ? "turnTablesReady" : sources ? "turnSourcesReady" : "turnWorkspaceReady") || reply.review !== answer.review) throw new Error();
+    || reply.status !== status || reply.review !== answer.review) throw new Error();
   const { entries, added, expiresAtMs } = reply;
   const next = answer.conversation!.turn + 1;
   if (!addedInput(added, next) || added.turn !== next || !added.files || added.release === original.release
     || added.release === answer.review || known.some((entry) => entry.release === added.release)) throw new Error();
   const pinned = Object.freeze({ ...added });
   try {
-    if (!!pinned.sources !== sources || !!pinned.tables !== tables || !!pinned.records !== records
+    if (!!pinned.sources !== (kind === "source") || !!pinned.tables !== (kind === "table")
+      || !!pinned.records !== (kind === "record") || !!pinned.tsv !== (kind === "tsv")
       || !Array.isArray(entries) || entries.length !== pinned.files
       || typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)
       || expiresAtMs <= Date.now() || expiresAtMs > Math.min(answer.expiresAtMs, Date.now() + 120_000)) throw new Error();
-    const verified = await Promise.all(Array.from(entries, (entry, i) => verifyExcerpt(entry, i + 1, sources, tables, records)));
+    const verified = await Promise.all(Array.from(entries, (entry, i) => verifyExcerpt(entry, i + 1, kind)));
     const names = new Set(verified.map((entry) => entry.relative.toLowerCase()));
     if (names.size !== verified.length || verified.reduce((sum, entry) => sum + entry.bytes, 0) !== pinned.bytes
       || expiresAtMs <= Date.now() || !active(answer, true)) throw new Error();

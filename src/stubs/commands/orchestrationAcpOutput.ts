@@ -32,12 +32,32 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const sources = group ? query.get("turnSources") : null;
   const tables = group ? query.get("turnTables") : null;
   const records = group ? query.get("turnRecords") : null;
-  const priorFile = records === "prior" ? { ...first, files: 2, records: true }
+  const tsv = group ? query.get("turnTsv") : null;
+  const priorFile = tsv === "prior" ? { ...first, files: 2, tsv: true }
+    : records === "prior" ? { ...first, files: 2, records: true }
     : tables === "prior" ? { ...first, files: 2, tables: true }
     : sources === "prior" ? { ...first, files: 2, sources: true } : group === "prior" ? { ...first, files: 2 } : first;
   const earlier = documents ?? (prior ? [priorFile] : []);
   const added = earlier.length ? { turn: documents ? 6 : 3, release: "2".repeat(64), bytes: 51 } : first;
   if (fixture && (!earlier.length || series) && !last && action.review === "b".repeat(64)) {
+    if (tsv && action.type === "pickTurnTsv" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (tsv === "cancel") return Promise.resolve(null);
+      const entries = [
+        { ordinal: 1, relative: "data/sample.tsv", text: "sample\tvalue\tok\n1\t-3\ttrue", bytes: 25,
+          digest: "5a333be344ba3bf36bdeb7cb597d9b3060fe606be9fa21bde3f5fe5007a2548d" },
+        { ordinal: 2, relative: "total.tsv", text: "count\tratio\n5\t0.4", bytes: 17,
+          digest: "10d76a4bc958ce41c75ef23a1111c58eb02439b9296becec70597dbbe9e8745d" },
+      ];
+      if (tsv === "bad") entries[1].digest = "0".repeat(64);
+      if (tsv === "mixed") entries[0].relative = "sample.csv";
+      if (tsv === "drift") entries[1] = { ordinal: 2, relative: "total.tsv", text: "count\tratio\n5\t0.4\n1\ttrue", bytes: 24,
+          digest: "df09f9310a9b51168a254d04592fa96312c0bc3ff4c25d913f46685e7de61428" };
+      return { ...target, status: "turnTsvReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
+          ...(tsv === "missing" ? {} : { tsv: true }) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
     if (records && action.type === "pickTurnRecords" && Object.keys(action).length === 3
       && JSON.stringify(action.known) === JSON.stringify(earlier)) {
       if (records === "cancel") return Promise.resolve(null);

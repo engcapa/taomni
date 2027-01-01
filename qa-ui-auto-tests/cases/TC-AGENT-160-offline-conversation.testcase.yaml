@@ -1109,6 +1109,12 @@ verification:
       process and lease rotation, original and new turn references, no file or previous text, live acknowledgement, stop and exit.
       Independently verify waiting behind a slot, budget denial, lock, cancellation, restart, interrupted writes, native window
       ownership and no outgoing network connections.
+  - check: Verify the main window and original peer throughout confirmation.
+    method: external
+    reason: Switch tasks, open Settings, withdraw the active run or change the offline peer during confirmation.
+      Verify the prompt and stale decision cannot be restored. Withdraw the subscription while waiting for a
+      submitted question and deliver its receipt late. Verify that the previous view cannot reuse that receipt
+      and the question is never submitted twice.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

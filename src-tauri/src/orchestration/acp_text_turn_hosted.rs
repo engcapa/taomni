@@ -20,7 +20,12 @@ async fn orchestration_native_offline_turn_file_flows_only_to_the_original_progr
 async fn orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged() {
     let pin = Pin::configured().unwrap();
     assert!(pin.workspace_snapshot());
-    for batch in [None, Some(Batch::Tables), Some(Batch::Records)] {
+    for batch in [
+        None,
+        Some(Batch::Tables),
+        Some(Batch::Records),
+        Some(Batch::Tsv),
+    ] {
         trial(&pin.name, true, false, Some(true), true, true, batch).await;
     }
 }
@@ -191,6 +196,24 @@ pub(super) fn submit<E: std::fmt::Debug>(
         refused["reviewedTables"] = json!(false);
         assert!(review("main", refused).is_err());
     }
+    if materials.iter().any(|entry| entry.get("tsv").is_some()) {
+        assert!(review("main", action.clone()).is_err());
+        action["type"] = json!("followTurnTsv");
+        action["reviewedSources"] = json!(epoch >= 7);
+        action["reviewedTables"] = json!(false);
+        action["reviewedRecords"] = json!(false);
+        action["reviewedTsv"] = json!(true);
+        for field in [
+            "reviewedSources",
+            "reviewedTables",
+            "reviewedRecords",
+            "reviewedTsv",
+        ] {
+            let mut mismatch = action.clone();
+            mismatch[field] = json!(!action[field].as_bool().unwrap());
+            assert!(review("main", mismatch).is_err());
+        }
+    }
     if materials.iter().any(|entry| entry.get("records").is_some()) {
         assert!(review("main", action.clone()).is_err());
         action["type"] = json!("followTurnRecords");
@@ -243,13 +266,19 @@ const RECORD_TWO: &str = "next-record-qa.json";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Batch {
+    Tsv,
     Tables,
     Records,
 }
 
 fn samples(sources: bool, batch: Option<Batch>) -> [(&'static str, &'static str); 2] {
     assert!(!sources || batch.is_none());
-    if batch == Some(Batch::Records) {
+    if batch == Some(Batch::Tsv) {
+        [
+            ("first-grid-qa.tsv", "x\tvalid\r\n-73.0010\ttrue\r\n"),
+            ("next-grid-qa.tsv", "count\tratio\n5\t0.742"),
+        ]
+    } else if batch == Some(Batch::Records) {
         [
             (RECORD_ONE, r#"[{"x":-17.0050,"ok":true}]"#),
             (RECORD_TWO, r#"[{"ratio":12.625,"valid":false}]"#),
@@ -282,7 +311,9 @@ pub(super) fn workspace(
     let second = project.join(name2);
     std::fs::write(&first, body1).unwrap();
     std::fs::write(&second, body2).unwrap();
-    let action = if batch == Some(Batch::Records) {
+    let action = if batch == Some(Batch::Tsv) {
+        "pickTurnTsv"
+    } else if batch == Some(Batch::Records) {
         "pickTurnRecords"
     } else if batch == Some(Batch::Tables) {
         "pickTurnTables"
@@ -318,6 +349,10 @@ pub(super) fn workspace(
         preview["added"].get("records").is_some(),
         batch == Some(Batch::Records)
     );
+    assert_eq!(
+        preview["added"].get("tsv").is_some(),
+        batch == Some(Batch::Tsv)
+    );
     assert_eq!(preview["added"].get("sources").is_some(), sources);
     assert_eq!(preview["added"]["files"], 2);
     assert_eq!(preview["entries"][0]["text"], body1);
@@ -345,7 +380,14 @@ pub(super) fn check_history(materials: &[Value], batch: Option<Batch>) {
         materials[2].get("records").is_some(),
         batch == Some(Batch::Records)
     );
+    assert_eq!(materials[2].get("tsv").is_some(), batch == Some(Batch::Tsv));
     match batch {
+        Some(Batch::Tsv) => {
+            assert_eq!(materials[2]["tsv"], true);
+            println!(
+                "The original workspace actor received both TSV files once and required independent TSV and source consent."
+            );
+        }
         Some(Batch::Tables) => {
             assert_eq!(materials[2]["tables"], true);
             println!(

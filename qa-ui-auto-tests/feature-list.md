@@ -20772,6 +20772,18 @@ controls:
   selector: '[data-testid="fleet-turn-record-consent"]'
   kind: interactive
   optional: true
+- id: fleet-turn-tsv-hint
+  selector: '[data-testid="fleet-turn-tsv-hint"]'
+  kind: display
+  optional: true
+- id: fleet-turn-tsv-pick
+  selector: '[data-testid="fleet-turn-tsv-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-tsv-consent
+  selector: '[data-testid="fleet-turn-tsv-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-turn-batch-pick
   selector: '[data-testid="fleet-turn-batch-pick"]'
   kind: interactive
@@ -26536,6 +26548,8 @@ R1431–R1435 的 TC-AGENT-317 在首次和原会话追问选择文件前说明�
 R1426–R1430 的 TC-AGENT-316 核对本人主窗口按 A1 区域私读 CSV。覆盖单一 BOM、CRLF、空字段、转义引号、前导零、标题行、私有确认与取消。原生 QA 只替代选取对话框，文件读取与票据走 Core。系统选择器、真实身份变化和撤销待独立托管。
 
 R1421–R1425 的 TC-AGENT-315 覆盖本人按方向、位置和原始决定读取保留副本、保护已编辑草稿、取消、双向历史取舍、新更新和普通笔记独立读回。
+
+R1741–R1745 的 TC-AGENT-349、350 核对公开 TSV 文件的单独选择、制表符、原文、逐项确认与历史分类。切换订阅、失去权限、切换任务或锁定即撤回。原程序接收和清理须另取原生证据。
 
 R1416–R1420 的 TC-AGENT-314 与 TC-AGENT-RECORDS-01 核对公开 JSON 字段、独立批准、已发源码、原始回执和撤销。三端实际选择、三组各八轮同进程对话、重验与清理待托管。
 

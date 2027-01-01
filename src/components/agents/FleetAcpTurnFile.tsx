@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { knownFiles, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
-import { dismissTurnFile, pickTurnFile, pickTurnWorkspace, type Selection } from "../../lib/orchestration/acpTurnFile";
+import { dismissTurnFile, pickTurnFile, pickTurnGroup, type Selection } from "../../lib/orchestration/acpTurnFile";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
 
@@ -20,7 +20,7 @@ const workspaceMessages = {
   removed: "orchestration.turnBatchRemoved",
 } as const;
 
-export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series: boolean, workspace: boolean, sources: boolean, tables: boolean, records: boolean, revoke: () => void) {
+export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series: boolean, workspace: boolean, sources: boolean, tables: boolean, records: boolean, tsv: boolean, revoke: () => void) {
   const [preview, setPreview] = useState<Selection>();
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState(false);
@@ -29,8 +29,9 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
   const workspacePicker = useRef<HTMLButtonElement>(null);
   const sourcesPicker = useRef<HTMLButtonElement>(null);
   const tablesPicker = useRef<HTMLButtonElement>(null);
+  const tsvPicker = useRef<HTMLButtonElement>(null);
   const recordsPicker = useRef<HTMLButtonElement>(null);
-  type Kind = "single" | "workspace" | "source" | "table" | "record";
+  type Kind = "single" | "workspace" | "source" | "table" | "record" | "tsv";
   const lastPicker = useRef<Kind>("single");
   const checks = useRef<(HTMLInputElement | null)[]>([]);
   const [approvedRows, setApprovedRows] = useState<boolean[]>([]);
@@ -62,11 +63,11 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     if (!busy && !document.hidden && (!document.activeElement || document.activeElement === document.body
       || document.activeElement === button.current || document.activeElement === workspacePicker.current
       || document.activeElement === sourcesPicker.current || document.activeElement === tablesPicker.current
-      || document.activeElement === recordsPicker.current)) {
+      || document.activeElement === recordsPicker.current || document.activeElement === tsvPicker.current)) {
       if (preview && !expired) contents.current?.focus({ preventScroll: true });
       else if (status) {
         const picker = { single: button, workspace: workspacePicker, source: sourcesPicker,
-          table: tablesPicker, record: recordsPicker }[lastPicker.current];
+          table: tablesPicker, record: recordsPicker, tsv: tsvPicker }[lastPicker.current];
         picker.current?.focus({ preventScroll: true });
       }
     }
@@ -98,7 +99,8 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
   async function choose(kind: Kind = "single") {
     const multiple = kind !== "single";
     if (multiple && (!series || !workspace)) return;
-    if ((kind === "source" && !sources) || (kind === "table" && !tables) || (kind === "record" && !records)) return;
+    if ((kind === "source" && !sources) || (kind === "table" && !tables) || (kind === "record" && !records)
+      || (kind === "tsv" && !tsv)) return;
     if (!enabled || document.hidden || picking.current || slot.current || (prior && !series)) return;
     const id = ++sequence.current;
     lastPicker.current = kind;
@@ -108,7 +110,7 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     setStatus(undefined);
     try {
       const selected = multiple
-        ? await pickTurnWorkspace(answer, kind === "source", kind === "table", kind === "record")
+        ? await pickTurnGroup(answer, kind)
         : await pickTurnFile(answer, series);
       if (id !== sequence.current || document.hidden) {
         if (selected) void dismissTurnFile(answer, selected.added.release);
@@ -162,8 +164,9 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     });
   }
 
-  return { workspace, workspacePicker, sources, sourcesPicker, tables, tablesPicker, records, recordsPicker, agreeRow, approvedRows, checks, complete,
-    feedback: status === "refused" && lastPicker.current === "record" ? "orchestration.turnRecordsRefused" as const
+  return { workspace, workspacePicker, sources, sourcesPicker, tables, tablesPicker, records, recordsPicker, tsv, tsvPicker, agreeRow, approvedRows, checks, complete,
+    feedback: status === "refused" && lastPicker.current === "tsv" ? "orchestration.turnTsvRefused" as const
+      : status === "refused" && lastPicker.current === "record" ? "orchestration.turnRecordsRefused" as const
       : status === "refused" && lastPicker.current === "table" ? "orchestration.turnTablesRefused" as const
       : status === "refused" && lastPicker.current === "source" ? "orchestration.turnSourcesRefused" as const
       : status ? (lastPicker.current !== "single" ? workspaceMessages : messages)[status] : undefined,
@@ -189,6 +192,11 @@ export function FleetAcpTurnFile({ selection, valid }: {
         <p data-testid="fleet-turn-batch-hint">{t("orchestration.turnBatchHint")}</p>
         <Button ref={selection.workspacePicker} variant="ghost" disabled={busy} data-testid="fleet-turn-batch-pick"
           onClick={() => void selection.choose("workspace")}>{t("orchestration.turnBatchPick")}</Button>
+        {selection.tsv && <>
+          <p data-testid="fleet-turn-tsv-hint">{t("orchestration.turnTsvHint")}</p>
+          <Button ref={selection.tsvPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-tsv-pick"
+            onClick={() => void selection.choose("tsv")}>{t("orchestration.turnTsvPick")}</Button>
+        </>}
         {selection.records && <>
           <p data-testid="fleet-turn-record-hint">{t("orchestration.turnRecordsHint")}</p>
           <Button ref={selection.recordsPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-record-pick"
@@ -209,7 +217,8 @@ export function FleetAcpTurnFile({ selection, valid }: {
     {status && <p role={status === "refused" || status === "unknown" || status === "expired" ? "alert" : "status"}
       data-testid="fleet-turn-file-status">{t(selection.feedback!)}</p>}
     {preview && "entries" in preview && <>
-      <p data-testid="fleet-turn-batch-summary">{t(preview.added.records ? "orchestration.turnRecordsSummary"
+      <p data-testid="fleet-turn-batch-summary">{t(preview.added.tsv ? "orchestration.turnTsvSummary"
+        : preview.added.records ? "orchestration.turnRecordsSummary"
         : preview.added.tables ? "orchestration.turnTablesSummary"
         : preview.added.sources ? "orchestration.turnSourcesSummary" : "orchestration.turnBatchSummary", {
         count: preview.entries.length, bytes: preview.added.bytes,

@@ -40,6 +40,15 @@ pub(super) fn decimal(cell: &str) -> bool {
 }
 
 pub(super) fn valid(text: &str) -> bool {
+    measurements(text, ',')
+}
+
+pub(super) fn valid_tsv(text: &str) -> bool {
+    measurements(text, '\t')
+}
+
+// Each command fixes its own separator. Never infer or rewrite a format.
+fn measurements(text: &str, separator: char) -> bool {
     let crlf = text.contains('\r');
     if (crlf
         && !text
@@ -54,7 +63,7 @@ pub(super) fn valid(text: &str) -> bool {
         return false;
     };
     let mut fields = Vec::new();
-    for name in names.split(',') {
+    for name in names.split(separator) {
         if fields.len() == 16 || !header(name) || fields.contains(&name) {
             return false;
         }
@@ -70,7 +79,7 @@ pub(super) fn valid(text: &str) -> bool {
         if rows == 128 {
             return false;
         }
-        let mut cells = line.split(',');
+        let mut cells = line.split(separator);
         for flag in &mut booleans[..fields.len()] {
             let Some(cell) = cells.next() else {
                 return false;
@@ -91,7 +100,64 @@ pub(super) fn valid(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::valid;
+    use super::{valid, valid_tsv};
+
+    #[test]
+    fn r1741_tsv_admits_only_exact_tabs_and_consistent_public_column_types() {
+        for end in ["\n", "\r\n"] {
+            let sample = [
+                "c1\tvalue\tok",
+                "-0\t-9.001000\ttrue",
+                "999999999\t0.4\tfalse",
+            ]
+            .join(end);
+            assert!(valid_tsv(&sample));
+            assert!(valid_tsv(&(sample.clone() + end)));
+            assert!(!valid(&sample));
+            assert!(!valid_tsv(&sample.replace('\t', ",")));
+            for bad in [
+                "1\t1",
+                "1\t1\t",
+                "1\t\ttrue",
+                "\t1\ttrue",
+                "1,1,true",
+                "1 1 true",
+                "1\t1\t0",
+                "1\t+1\tfalse",
+                "02\t-3\ttrue",
+                "1\t=4\tfalse",
+                "1\t2.3e4\tfalse",
+                "1\t2\tTRUE",
+                "1\t 2\tfalse",
+            ] {
+                assert!(!valid_tsv(&format!("{sample}{end}{bad}")), "{bad:?}");
+            }
+        }
+        for bad in [
+            "x\tx\n1\t2",
+            "secret\tok\n1\t2",
+            "x\ty\n1\t2\r\n",
+            "x\ty\r1\t2",
+            "x\ty\n1\t2\n\n",
+            "x\ty\n1\t\u{200b}2",
+            "x\ty\n1\t2\r",
+            "x\ty\n1\t2\t3",
+            "x\ty",
+            "\u{feff}x\ty\n1\t2",
+            "x\ty\n1\t2\n1\tfalse",
+        ] {
+            assert!(!valid_tsv(bad), "{bad:?}");
+        }
+        assert!(valid_tsv(&("x\ty".to_string() + &"\n-0\t1".repeat(128))));
+        assert!(!valid_tsv(&("x\ty".to_string() + &"\n-0\t1".repeat(129))));
+        let headers = (1..=16)
+            .map(|i| format!("c{i}"))
+            .collect::<Vec<_>>()
+            .join("\t");
+        let row = format!("\n{}", ["1"; 16].join("\t"));
+        assert!(valid_tsv(&format!("{headers}{row}")));
+        assert!(!valid_tsv(&format!("{headers}\tx{row}\t1")));
+    }
 
     #[test]
     fn r1316_table_accepts_consistent_finite_columns_with_original_line_endings() {

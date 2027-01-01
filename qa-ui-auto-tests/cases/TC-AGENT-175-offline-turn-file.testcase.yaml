@@ -777,6 +777,12 @@ verification:
       grant changes before the final byte, revocation, budget wait, partial write, stale receipts and restart. Retain source
       SHA, case digest, runner, build and redacted results separately. Verify native focus and OS key delivery. Linux and
       unsupported workers have no chooser.
+  - check: Verify delayed receipts with a real private selection.
+    method: external
+    reason: Withdraw permission during review and verify the exact unsubmitted selection is dismissed. Repeat
+      after submitting the file and before receiving the reply. Verify the original window no longer shows the
+      preview, asks the user to check the task and never withdraws or repeats a submitted delivery. Confirm the
+      actual delivery state independently in the original process.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

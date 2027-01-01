@@ -614,6 +614,7 @@ async fn trial(
                     2 => "Only the new answer",
                     3 => "New version received",
                     4 => "Kept both versions",
+                    5 if batch == Some(turn_file::Batch::Tsv) => "Received approved TSV files",
                     5 if batch == Some(turn_file::Batch::Tables) => "Received both approved tables",
                     5 if batch == Some(turn_file::Batch::Records) => {
                         "Received approved JSON records"

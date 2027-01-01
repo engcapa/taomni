@@ -35,11 +35,13 @@ pub(crate) fn execute(
         request.action,
         Action::PickTurnWorkspace { .. }
             | Action::PickTurnSources { .. }
+            | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
             | Action::PickTurnRecords { .. }
     ) {
         let types = match request.action {
             Action::PickTurnSources { .. } => turn::SOURCE_TYPES,
+            Action::PickTurnTsv { .. } => turn::TSV_TYPES,
             Action::PickTurnTables { .. } => turn::TABLE_TYPES,
             Action::PickTurnRecords { .. } => turn::RECORD_TYPES,
             _ => turn::PROSE_TYPES,
@@ -113,6 +115,7 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
     let capture = match &request.action {
         Action::PickTurnWorkspace { .. } => turn::Permit::capture_workspace,
         Action::PickTurnSources { .. } => turn::Permit::capture_sources,
+        Action::PickTurnTsv { .. } => turn::Permit::capture_tsv,
         Action::PickTurnTables { .. } => turn::Permit::capture_tables,
         Action::PickTurnRecords { .. } => turn::Permit::capture_records,
         _ => return Err(denied()),
@@ -280,6 +283,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::PickFollowingFile { .. }
             | Action::PickTurnWorkspace { .. }
             | Action::PickTurnSources { .. }
+            | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
             | Action::PickTurnRecords { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
@@ -296,6 +300,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::FollowTurnFile { .. }
             | Action::FollowTurnWorkspace { .. }
             | Action::FollowTurnSources { .. }
+            | Action::FollowTurnTsv { .. }
             | Action::FollowTurnTables { .. }
             | Action::FollowTurnRecords { .. } => {
                 let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {

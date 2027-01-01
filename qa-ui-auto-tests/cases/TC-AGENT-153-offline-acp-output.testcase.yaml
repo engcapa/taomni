@@ -686,6 +686,12 @@ verification:
       the last replacement, the original approval, native identity and turn, no outbound content, original process exit, private
       cleanup and redacted audit. Separately verify both decisions, revoked authority, duplicate frames, expired answer and loss
       of the exit receipt in the actual main window.
+  - check: Check the original output before and after Vault access changes.
+    method: external
+    reason: On an isolated profile, verify no worker output or read control is exposed with an empty, locked
+      or transitioning Vault. After unlock, select the original task again and confirm a fresh explicit read is
+      needed. Withdrawing the subscription or task during an open decision must dismiss it even if access
+      returns before the next paint. Confirm no report is sent from the old dialog.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

@@ -434,6 +434,19 @@ impl Source<'_> {
             )
             | (
                 Some(initial),
+                Action::FollowTurnTsv {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original: true,
+                    reviewed_tsv: true,
+                    original,
+                    approval,
+                    ..
+                },
+            )
+            | (
+                Some(initial),
                 Action::FollowTurnRecords {
                     review,
                     text,
@@ -470,19 +483,27 @@ impl Source<'_> {
             || extra.as_ref().is_some_and(|(added, _)| added.has_tables());
         let records = previous.iter().any(|item| item.has_records())
             || extra.as_ref().is_some_and(|(added, _)| added.has_records());
+        let tsv = previous.iter().any(|item| item.has_tsv())
+            || extra.as_ref().is_some_and(|(added, _)| added.has_tsv());
         let reviewed = match &request.action {
+            Action::FollowTurnTsv {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                ..
+            } => (*reviewed_sources, *reviewed_tables, *reviewed_records, true),
             Action::FollowTurnRecords {
                 reviewed_sources,
                 reviewed_tables,
                 ..
-            } => (*reviewed_sources, *reviewed_tables, true),
+            } => (*reviewed_sources, *reviewed_tables, true, false),
             Action::FollowTurnTables {
                 reviewed_sources, ..
-            } => (*reviewed_sources, true, false),
-            Action::FollowTurnSources { .. } => (true, false, false),
-            _ => (false, false, false),
+            } => (*reviewed_sources, true, false, false),
+            Action::FollowTurnSources { .. } => (true, false, false, false),
+            _ => (false, false, false, false),
         };
-        if (sources, tables, records) != reviewed
+        if (sources, tables, records, tsv) != reviewed
             || s.conn.is_autocommit()
             || !valid(text)
             || answer.parts.is_empty()

@@ -374,14 +374,19 @@ verification:
   native:
   - check: Verify the original approved JSON records on Windows LPAC, macOS WASI and Linux offline workspace actors
     method: external
-    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe three eight-turn trials.
-      Turn five delivers plain text, two CSVs or two JSON files. Delete each pair locally. Verify the later source decision also
+    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe four eight-turn trials.
+      Turn five delivers plain text, two CSVs, two JSON files or two TSVs. Delete each pair locally. Verify the later source decision also
       requires the exact previous approval and no previous bytes return.
   - check: Use the real main window and native picker
     method: external
     reason: Check visibility after a lock, detached refusal, changed file, hard link, rerouted ancestor, wrong type, unsupported
       key and an attempt after a revoked lease. Verify the same process, separate charges and the final cleanup without logging
       file contents.
+  - check: Withdraw a pending review before the confirmation is delivered.
+    method: external
+    reason: Briefly switch the subscription, revoke the format capability, change tasks or lock the Vault during
+      review. Restoring the previous state must not restore the decision. Verify a fresh read is required and
+      the original program did not receive a new prompt. A previously submitted prompt must never be retried.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

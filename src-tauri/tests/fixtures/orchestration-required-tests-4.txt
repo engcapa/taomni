@@ -474,3 +474,8 @@ orchestration::provider_accounts::evidence::response_log::windows::tests::extend
 orchestration::provider_accounts::evidence::response_log::windows::tests::extended::r1737_a_long_refresh_cannot_hide_an_invalid_middle_window_behind_a_valid_size_check
 orchestration::provider_accounts::evidence::response_log::windows::tests::extended::r1737_full_edition_count_stays_bounded_for_small_signed_originals
 orchestration::provider_accounts::evidence::response_log::windows::tests::extended::r1738_long_journals_charge_bytes_per_refresh_but_do_not_restrict_the_original_32
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tsv::r1742_tsv_rejects_cross_format_consent_partial_sets_and_unbound_decisions
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tsv::r1742_tsv_requires_a_workspace_and_an_exact_set_of_public_tsv_files
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tsv::r1743_retains_original_tabs_and_line_endings_without_disclosing_names_or_resending
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tsv::r1743_tsv_rechecks_every_original_and_refuses_equal_numbers_after_replacement
+orchestration::acp_document::turn::table::tests::r1741_tsv_admits_only_exact_tabs_and_consistent_public_column_types

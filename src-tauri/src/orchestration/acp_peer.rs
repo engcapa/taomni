@@ -103,6 +103,7 @@ pub(super) fn offline_capabilities(peer: Option<&Value>) -> impl Iterator<Item =
                     "acp.turnSources",
                     "acp.turnTables",
                     "acp.turnRecords",
+                    "acp.turnTsv",
                     "acp.linuxWorkspace",
                 ])
                 .into_iter()
@@ -473,6 +474,7 @@ mod tests {
             "acp.turnSources",
             "acp.turnTables",
             "acp.turnRecords",
+            "acp.turnTsv",
             "acp.turnDocumentSeries",
         ] {
             assert_eq!(

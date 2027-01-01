@@ -37,6 +37,7 @@ const reply = (change = {}) => ({ ...target, status: "textReady", messages: [mes
 beforeEach(() => {
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
@@ -59,6 +60,29 @@ async function open(mode = "acp-text") {
   expect(calls()).toHaveLength(0);
   absent(body);
 }
+
+it.each(["empty", "locked", "unlock required", "transition"])(
+  "excludes private ACP output when the Vault is %s, then requires a new read", async (cause) => {
+    const original = vault.getState();
+    if (cause === "empty") vault.setState({ state: "empty" });
+    if (cause === "locked") vault.setState({ state: "locked" });
+    if (cause === "unlock required") vault.setState({ requiresUnlock: true });
+    if (cause === "transition") vault.setState({ transitionPending: true });
+    window.history.replaceState({}, "", "/?fleetFixture=acp-text&output=1");
+    resetOrchestrationStub();
+    render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+    fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+    absent(read);
+    absent(body);
+    expect(calls()).toHaveLength(0);
+    act(() => vault.setState({ ...original, securityEpoch: original.securityEpoch + 1 }, true));
+    expect(await screen.findByTestId(read)).toBeEnabled();
+    absent(body);
+    expect(calls()).toHaveLength(0);
+    refresh();
+    expect(await screen.findByTestId(body)).toHaveTextContent(message);
+  },
+);
 
 async function view(mode?: string) {
   await open(mode);

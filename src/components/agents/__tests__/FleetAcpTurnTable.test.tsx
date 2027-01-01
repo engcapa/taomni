@@ -46,6 +46,15 @@ afterEach(() => {
 
 const families = [
   {
+    label: "TSV measurements", picker: "fleet-turn-tsv-pick", consent: "fleet-turn-tsv-consent",
+    hint: "fleet-turn-tsv-hint", query: "turnTsv", pick: "pickTurnTsv", follow: "followTurnTsv",
+    summary: "2 public TSV files (42 bytes)", priorText: "2 public TSV files", refused: "TSV review failed",
+    contents: ["data/sample.tsv", "total.tsv", "1 -3 true", "5 0.4"],
+    review: ["data/sample.tsv", "1 -3 true", "5 0.4", "all TSV values are public"],
+    hidden: /sample\.tsv|total\.tsv|5\t0\.4/, invalid: "drift", sizes: [25, 17],
+    marker: { tsv: true }, decisions: { reviewedTsv: true, reviewedTables: false, reviewedRecords: false }, total: 42,
+  },
+  {
     label: "CSV tables", picker: "fleet-turn-table-pick", consent: "fleet-turn-table-consent",
     hint: "fleet-turn-table-hint", query: "turnTables", pick: "pickTurnTables", follow: "followTurnTables",
     summary: "2 public tables (42 bytes)", priorText: "2 public CSV tables", refused: "Table review failed",
@@ -202,6 +211,111 @@ describe.each(families)("$label", (family) => {
     expect(actions("dismissTurnFile")).toHaveLength(1);
     expect(actions(follow)).toHaveLength(0);
   });
+
+  it.each(["subscription", "permission", "vault", "task"])("invalidates an open decision across a temporary %s change", async (cause) => {
+    await open("pick");
+    await review();
+    permissions.forEach(click);
+    click(consent);
+    click(submit);
+    const former = await screen.findByTestId(final);
+    const state = fleet.getState();
+    const before = vault.getState();
+    act(() => {
+      if (cause === "subscription") fleet.setState({ subscriptionId: "replacement" });
+      if (cause === "permission") fleet.setState({ capabilities: state.capabilities.filter((cap) => cap !== "acp." + family.query) });
+      if (cause === "task") fleet.setState({ selectedTaskId: null });
+      if (cause === "vault") vault.setState({ transitionPending: true });
+      fleet.setState(state, true);
+      vault.setState(before, true);
+    });
+    await waitFor(() => absent(final));
+    fireEvent.click(former);
+    absent(files);
+    absent(consent);
+    expect(actions(follow)).toHaveLength(0);
+    expect(actions("dismissTurnFile")).toHaveLength(1);
+    expect(el("fleet-output-read")).toBeEnabled();
+  });
+
+  if (family.query === "turnTsv") {
+    it("keeps past CSV permission separate from a new TSV group", async () => {
+      await open("pick", "acp-text", "&turnTables=prior");
+      expect(el("fleet-turn-file-prior")).toHaveTextContent("2 public CSV tables");
+      await review();
+      click("fleet-turn-file-retain");
+      permissions.forEach(click);
+      click(consent);
+      expect(el(submit)).toBeDisabled();
+      click("fleet-turn-table-consent");
+      click(submit);
+      const message = await screen.findByTestId("confirm-dialog-message");
+      expect(message).toHaveTextContent("all table values are public");
+      expect(message).toHaveTextContent("all TSV values are public");
+      await act(async () => { click(final); });
+      expect(actions("followTurnTables")).toHaveLength(0);
+      expect(actions(follow)).toHaveLength(1);
+      expect(actions(follow)[0]).toMatchObject({
+        reviewedTsv: true, reviewedRecords: false, reviewedTables: true, reviewedSources: false,
+        approval: { known: [{ tables: true, files: 2 }], added: { tsv: true, files: 2 } },
+      });
+    });
+  }
+  if (family.query === "turnTsv") {
+    it.each(["retained", "withdrawn"])("tracks an in-flight delivery when control is %s", async (mode) => {
+      await open("pick");
+      await review();
+      permissions.forEach(click);
+      click(consent);
+      click(submit);
+      await screen.findByTestId(final);
+      let complete!: () => void;
+      invoke.mockImplementation((command, args) => {
+        if (command !== "orchestration_acp_background" || args?.request?.action?.type !== follow) {
+          return invokeOrchestration(command, args);
+        }
+        return new Promise((resolve) => {
+          const { action, ...target } = args.request;
+          complete = () => resolve({ ...target, review: action.review, turn: 2, status: "followQueued",
+            added: action.approval.added, original: action.original, expiresAtMs: Date.now() + 15_000 });
+        });
+      });
+      await act(async () => { click(final); });
+      await waitFor(() => expect(actions(follow)).toHaveLength(1));
+      if (mode === "withdrawn") {
+        const before = fleet.getState();
+        act(() => {
+          fleet.setState({ subscriptionId: "replaced" });
+          fleet.setState(before, true);
+        });
+        expect(el("fleet-output-status")).toHaveTextContent("File delivery could not be verified");
+      }
+      await act(async () => complete());
+      expect(el("fleet-output-status")).toHaveTextContent(mode === "withdrawn" ? "File delivery could not be verified" : "are queued");
+      absent("fleet-output-read");
+      absent(files);
+      expect(actions("dismissTurnFile")).toHaveLength(0);
+      expect(actions(follow)).toHaveLength(1);
+    });
+
+    it.each(["empty", "peer", "duplicate", "overlay"])("drops file review for an invalid %s state", async (cause) => {
+      await open("pick");
+      await review();
+      const old = fleet.getState();
+      const user = vault.getState();
+      act(() => {
+        if (cause === "empty") vault.setState({ state: "empty" });
+        if (cause === "peer") fleet.setState({ acpV2Peer: { ...old.acpV2Peer!, isolation: "macos-wasi-workspace-v1" } });
+        if (cause === "duplicate") fleet.setState({ runs: [...old.runs, ...old.runs] });
+        if (cause === "overlay") fleet.setState({ settingsOpen: true });
+        fleet.setState(old, true);
+        vault.setState(user, true);
+      });
+      await waitFor(() => absent(files));
+      expect(actions("dismissTurnFile")).toHaveLength(1);
+      expect(actions(follow)).toHaveLength(0);
+    });
+  }
 
   if (family.query === "turnRecords") {
     it("keeps prior CSV consent distinct from the new JSON decision", async () => {

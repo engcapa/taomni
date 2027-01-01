@@ -35,32 +35,10 @@ pub(in crate::orchestration) const PROSE_TYPES: &[&str] = &["txt", "md"];
 pub(in crate::orchestration) const RECORD_TYPES: &[&str] = &["json"];
 pub(in crate::orchestration) const TABLE_TYPES: &[&str] = &["csv"];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Prose,
-    Sources,
-    Tables,
-    Records,
-}
+pub(in crate::orchestration) const TSV_TYPES: &[&str] = &["tsv"];
 
-impl Kind {
-    fn valid_content(self, text: &str) -> bool {
-        match self {
-            Self::Records => records::valid(text),
-            Self::Tables => table::valid(text),
-            Self::Sources | Self::Prose => true,
-        }
-    }
-
-    fn extensions(self) -> &'static [&'static str] {
-        match self {
-            Self::Prose => PROSE_TYPES,
-            Self::Sources => SOURCE_TYPES,
-            Self::Tables => TABLE_TYPES,
-            Self::Records => RECORD_TYPES,
-        }
-    }
-}
+mod formats;
+use formats::Kind;
 
 fn source_marker<'de, D: serde::Deserializer<'de>>(
     d: D,
@@ -102,6 +80,12 @@ pub(in crate::orchestration) struct Known {
         deserialize_with = "source_marker"
     )]
     records: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "source_marker"
+    )]
+    tsv: Option<bool>,
 }
 
 impl Known {
@@ -117,19 +101,8 @@ impl Known {
         self.records == Some(true)
     }
 
-    fn kind(&self) -> Result<Kind> {
-        if self.has_records() {
-            if self.has_sources() || self.has_tables() || self.files.is_none() {
-                return Err(denied());
-            }
-            return Ok(Kind::Records);
-        }
-        match (self.has_sources(), self.has_tables(), self.files) {
-            (false, false, _) => Ok(Kind::Prose),
-            (true, false, Some(_)) => Ok(Kind::Sources),
-            (false, true, Some(_)) => Ok(Kind::Tables),
-            _ => Err(denied()),
-        }
+    pub(in crate::orchestration) fn has_tsv(&self) -> bool {
+        self.tsv == Some(true)
     }
 }
 
@@ -381,6 +354,7 @@ impl Permit {
             sources: (kind == Kind::Sources).then_some(true),
             tables: (kind == Kind::Tables).then_some(true),
             records: (kind == Kind::Records).then_some(true),
+            tsv: (kind == Kind::Tsv).then_some(true),
         };
         Preview {
             record: Record {

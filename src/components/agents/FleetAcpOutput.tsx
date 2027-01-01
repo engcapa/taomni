@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT, type TranslateFn } from "../../lib/i18n";
 import {
   knownFiles, outputReceipt, outputTarget, queuedFollowUp, sameOutput, validFollowUp, validOutput, type OfflineAnswer, type OutputTarget,
 } from "../../lib/orchestration/acpOutput";
 import { workspaceAvailable } from "../../lib/orchestration/acpPeer";
-import { canAttach, canExtend, canSelectRecords, canSelectSources, canSelectTables, canSelectWorkspace, turnAction, type Selection } from "../../lib/orchestration/acpTurnFile";
+import { canAttach, canExtend, canSelectTsv, canSelectRecords, canSelectSources, canSelectTables, canSelectWorkspace, turnAction, type Selection } from "../../lib/orchestration/acpTurnFile";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -47,7 +47,8 @@ function describe(t: TranslateFn, file?: Selection) {
     const lines = file.entries.map((row) => t("orchestration.turnBatchConfirm", {
       ordinal: row.ordinal, file: row.relative, bytes: row.bytes, digest: row.digest,
     }) + "\n" + row.text);
-    return "\n\n" + [t(file.added.records ? "orchestration.turnRecordsSummary"
+    return "\n\n" + [t(file.added.tsv ? "orchestration.turnTsvSummary"
+      : file.added.records ? "orchestration.turnRecordsSummary"
       : file.added.tables ? "orchestration.turnTablesSummary"
       : file.added.sources ? "orchestration.turnSourcesSummary" : "orchestration.turnBatchSummary", {
       count: file.entries.length, bytes: file.added.bytes,
@@ -64,31 +65,34 @@ function matchesMode(follow: ReturnType<typeof followMode>, answer: OfflineAnswe
 }
 
 export function FleetAcpOutput({ generation, task, epoch }: Owner) {
+  const subscription = useOrchestrationStore((s) => s.subscriptionId);
   const peer = useOrchestrationStore((s) => s.acpV2Peer);
   const allowFile = useOrchestrationStore((s) => canAttach(s.capabilities));
   const workspace = useOrchestrationStore((s) => canSelectWorkspace(s.capabilities));
+  const tsv = useOrchestrationStore((s) => canSelectTsv(s.capabilities));
   const records = useOrchestrationStore((s) => canSelectRecords(s.capabilities));
   const tables = useOrchestrationStore((s) => canSelectTables(s.capabilities));
   const sources = useOrchestrationStore((s) => canSelectSources(s.capabilities));
   const series = useOrchestrationStore((s) => canExtend(s.capabilities));
   const follow = useOrchestrationStore((s) => followMode(s.capabilities, s.acpV2Peer?.isolation));
-  const allowed = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
+  const allowed = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && s.page === "feed"
+    && !s.error && !s.newRunOpen && !s.settingsOpen && task.id === s.selectedTaskId
     && workspaceAvailable(s.acpV2Peer, s.capabilities)
     && s.generation === generation && s.capabilities.includes("acp.textOutput")
     && s.runs.some((run) => run.id === task.runId && run.state === "active"));
   const unlocked = useVaultStore((s) => s.securityEpoch === epoch
-    && !s.requiresUnlock && s.state !== "locked" && !s.transitionPending);
+    && !s.requiresUnlock && s.state === "unlocked" && !s.transitionPending);
   const target = outputTarget(generation, task, peer);
-  return allowed && unlocked && target && peer
-    ? <OutputReview key={JSON.stringify([target, epoch, peer, follow, allowFile, series, workspace, sources, tables, records])}
-      records={records} tables={tables} sources={sources} workspace={workspace} follow={follow} allowFile={allowFile} series={series} target={target} epoch={epoch}
+  return allowed && unlocked && subscription && target && peer
+    ? <OutputReview key={JSON.stringify([target, epoch, peer, subscription, follow, allowFile, series, workspace, sources, tables, records, tsv])}
+      subscription={subscription} isolation={peer.isolation} tsv={tsv} records={records} tables={tables} sources={sources} workspace={workspace} follow={follow} allowFile={allowFile} series={series} target={target} epoch={epoch}
         name={peer.name} version={peer.version} />
     : null;
 }
 
-type ReviewProps = { records: boolean; tables: boolean; sources: boolean; workspace: boolean; allowFile: boolean; series: boolean; follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
+type ReviewProps = { subscription: string; isolation?: string; tsv: boolean; records: boolean; tables: boolean; sources: boolean; workspace: boolean; allowFile: boolean; series: boolean; follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
 
-function OutputReview({ target, epoch, name, version, follow, allowFile, series, workspace, sources, tables, records }: ReviewProps) {
+function OutputReview({ subscription, isolation, target, epoch, name, version, follow, allowFile, series, workspace, sources, tables, records, tsv }: ReviewProps) {
   const t = useT();
   const [answer, setAnswer] = useState<OfflineAnswer>();
   const original = answer?.conversation?.original;
@@ -96,8 +100,9 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
     ? t(allowFile ? "orchestration.turnFileSnapshot" : "orchestration.followSnapshot", { count: original.files })
     : original ? t(allowFile ? "orchestration.turnFileOriginal" : "orchestration.followDocument") : "";
   const prior = knownFiles(answer);
-  const priorNotice = prior.map(({ turn, bytes, files, sources: code, tables: measurements, records: data }) => files
-    ? t(data ? "orchestration.turnRecordsPrior"
+  const priorNotice = prior.map(({ turn, bytes, files, sources: code, tables: measurements, records: data, tsv: delimited }) => files
+    ? t(delimited ? "orchestration.turnTsvPrior"
+      : data ? "orchestration.turnRecordsPrior"
       : measurements ? "orchestration.turnTablesPrior" : code ? "orchestration.turnSourcesPrior" : "orchestration.turnBatchPrior", { turn, bytes, files })
     : t(series ? "orchestration.turnSeriesPrior" : "orchestration.turnFilePrior", { turn, bytes })).join("\n");
   const sendingFile = useRef(false);
@@ -107,6 +112,7 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
   const dialog = useRef<AbortController | null>(null);
   const read = useRef<HTMLButtonElement>(null);
   const active = useRef(false);
+  const reviewing = useRef(false);
   const sequence = useRef(0);
   const pending = useRef<"reading" | "reporting" | "following" | null>(null);
   const refresh = useOrchestrationStore((s) => s.refresh);
@@ -117,12 +123,17 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
   function current(id: number) {
     const vault = useVaultStore.getState();
     const fleet = useOrchestrationStore.getState();
-    const selected = fleet.tasks.find((task) => task.id === target.taskId && task.id === fleet.selectedTaskId);
+    if (fleet.subscriptionId !== subscription || fleet.page !== "feed" || fleet.error
+      || fleet.settingsOpen || fleet.newRunOpen || target.taskId !== fleet.selectedTaskId) return false;
+    const matchingRuns = fleet.runs.filter((run) => run.id === target.runId);
+    const matches = fleet.tasks.filter((task) => task.id === target.taskId);
+    const selected = matches.length === 1 ? matches[0] : undefined;
     const actual = outputTarget(fleet.generation, selected, fleet.acpV2Peer);
     return active.current && id === sequence.current && !vault.requiresUnlock && !vault.transitionPending
-      && vault.state !== "locked" && vault.securityEpoch === epoch && fleet.connected && fleet.windowLabel === "main"
+      && vault.state === "unlocked" && vault.securityEpoch === epoch && fleet.connected && fleet.windowLabel === "main"
       && workspaceAvailable(fleet.acpV2Peer, fleet.capabilities)
       && workspace === canSelectWorkspace(fleet.capabilities)
+      && tsv === canSelectTsv(fleet.capabilities)
       && records === canSelectRecords(fleet.capabilities)
       && tables === canSelectTables(fleet.capabilities)
       && sources === canSelectSources(fleet.capabilities)
@@ -130,28 +141,42 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
       && follow === followMode(fleet.capabilities, fleet.acpV2Peer?.isolation)
       && fleet.capabilities.includes("acp.textOutput") && fleet.acpV2Peer?.name === name
       && fleet.acpV2Peer.version === version && JSON.stringify(actual) === JSON.stringify(target)
-      && fleet.runs.some((run) => run.id === target.runId && run.state === "active");
+      && fleet.acpV2Peer.isolation === isolation && matchingRuns.length === 1 && matchingRuns[0].state === "active";
   }
 
-  function discard(reason?: "expired" | "unavailable") {
-    if (pending.current === "reporting" || pending.current === "following") return;
+  function discard(reason?: "unavailable" | "expired", withdrawn = false) {
+    const outcome = pending.current === "following" ? (sendingFile.current ? "fileUnknown" : "unknown")
+      : pending.current === "reporting" ? "uncertain" : undefined;
+    if (outcome && !withdrawn) return;
+    reviewing.current = false;
     sequence.current++;
     dialog.current?.abort();
     dialog.current = null;
     pending.current = null;
     setAnswer(undefined);
     setBusy(false);
-    setStatus(reason);
+    setStatus(outcome ?? reason);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     active.current = true;
-    const hide = () => {
-      if (document.hidden && !reported) discard();
+    // A revoke and restore can happen in one render. Cancel the original
+    // ticket and its dialog at the first change, even when the next state
+    // has the same IDs. An action already submitted is never retried.
+    const withdraw = () => {
+      if (!reviewing.current || reported) return;
+      discard(undefined, true);
     };
+    const check = () => { if (reviewing.current && !current(sequence.current)) withdraw(); };
+    const hide = () => { if (document.hidden) withdraw(); };
+    const stopFleet = useOrchestrationStore.subscribe(check);
+    const stopVault = useVaultStore.subscribe(check);
     document.addEventListener("visibilitychange", hide);
     return () => {
       active.current = false;
+      reviewing.current = false;
+      stopFleet();
+      stopVault();
       sequence.current++;
       dialog.current?.abort();
       document.removeEventListener("visibilitychange", hide);
@@ -222,6 +247,7 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
   async function show() {
     if (answer || reported || document.hidden || pending.current || !current(sequence.current)) return;
     const id = ++sequence.current;
+    reviewing.current = true;
     pending.current = "reading";
     setStatus(undefined);
     setBusy(true);
@@ -231,6 +257,7 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
       if (validOutput(reply, target) && (allowFile || !reply.conversation?.added)
         && (series || !reply.conversation?.documents)
         && (workspace || !knownFiles(reply).some((item) => item.files))
+        && (tsv || !knownFiles(reply).some((item) => item.tsv))
         && (records || !knownFiles(reply).some((item) => item.records))
         && (tables || !knownFiles(reply).some((item) => item.tables))
         && (sources || !knownFiles(reply).some((item) => item.sources))
@@ -269,6 +296,7 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
           name, version, task: target.taskId, turn: answer.conversation!.turn + 1,
         }) + (originalNotice ? "\n\n" + originalNotice : "") + (priorNotice ? "\n\n" + priorNotice : "")
           + "\n\n" + draft.text + describe(t, draft.file)
+          + (draft.reviewedTsv ? "\n\n" + t("orchestration.turnTsvConsent") : "")
           + (draft.reviewedRecords ? "\n\n" + t("orchestration.turnRecordsConsent") : "")
           + (draft.reviewedTables ? "\n\n" + t("orchestration.turnTablesConsent") : "")
           + (draft.reviewedSources ? "\n\n" + t("orchestration.turnSourcesConsent") : "") : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
@@ -276,7 +304,8 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
       if (!confirmed || controller.signal.aborted || !current(id) || document.hidden) return;
       if (Date.now() >= answer.expiresAtMs) { discard("expired"); return; }
       if (draft && !canFollow(draft)) return;
-      const action = draft ? turnAction(answer, draft.text, draft.file, series, workspace, draft.reviewedSources, draft.reviewedTables, draft.reviewedRecords)
+      const action = draft ? turnAction(answer, draft.text, draft.file, series, workspace,
+        draft.reviewedSources, draft.reviewedTables, draft.reviewedRecords, draft.reviewedTsv)
         : { type: "reportText", review: answer.review, confirmed: true, accepted };
       if (draft && !draft.submit()) return;
       sendingFile.current = !!draft?.file;
@@ -345,7 +374,7 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
       </div>
       {follow && answer.conversation && (answer.conversation.canFollow
         ? <FleetAcpFollowUp key={answer.review} decide={decide} answer={answer} allowFile={allowFile} series={series}
-          records={records && follow === "snapshot"}
+          tsv={tsv && follow === "snapshot"} records={records && follow === "snapshot"}
           tables={tables && follow === "snapshot"} sources={sources && follow === "snapshot"} workspace={workspace && follow === "snapshot"}
             cancel={() => dialog.current?.abort()} />
         : <p data-testid="fleet-follow-limit">{t("orchestration.followLimit")}</p>)}

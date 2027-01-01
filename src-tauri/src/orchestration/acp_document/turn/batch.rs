@@ -98,6 +98,14 @@ impl Permit {
         self.capture_group(owner, paths, Kind::Sources)
     }
 
+    pub(in crate::orchestration) fn capture_tsv(
+        &self,
+        owner: &OrchestrationService,
+        paths: &[PathBuf],
+    ) -> Result<Preview> {
+        self.capture_group(owner, paths, Kind::Tsv)
+    }
+
     pub(in crate::orchestration) fn capture_tables(
         &self,
         owner: &OrchestrationService,
@@ -230,7 +238,9 @@ impl Record {
             v["relative"] = json!(one.source.relative);
             v["text"] = json!(text.as_str());
         } else {
-            v["status"] = json!(if self.known.has_records() {
+            v["status"] = json!(if self.known.has_tsv() {
+                "turnTsvReady"
+            } else if self.known.has_records() {
                 "turnRecordsReady"
             } else if self.known.has_tables() {
                 "turnTablesReady"

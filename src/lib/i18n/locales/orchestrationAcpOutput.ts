@@ -1,4 +1,10 @@
 export const acpOutputEN = {
+  turnTsvPick: "Choose public TSV files",
+  turnTsvHint: "Choose 2–8 public .tsv files from this project. Use a header and 1–128 rows, up to 4 KiB per file and 16 KiB total. Separate 2–16 distinct columns with tabs. Name them x, y, z, sample, count, value, min, max, mean, total, ratio, ok, valid or c1–c16. Use only plain decimals or only true and false in each column. Exclude private values.",
+  turnTsvSummary: "Review all {count} public TSV files ({bytes} bytes). The offline program receives numbered file contents without names or paths.",
+  turnTsvPrior: "Turn {turn} shared {files} public TSV files ({bytes} bytes). The program may still retain those values.",
+  turnTsvConsent: "I checked that all TSV values are public and approve their use in this question.",
+  turnTsvRefused: "TSV review failed. Check file access, sizes, tab separators and column types, then choose all files again.",
   turnRecordsPick: "Choose public JSON records",
   turnRecordsHint: "Choose 2–8 public .json files from this project. Each must be an array of 1–128 objects (4 KiB per file, 16 KiB in total). Use 2–16 distinct keys from x, y, z, sample, count, value, min, max, mean, total, ratio, ok, valid or c1–c16. Keep the same keys and types in each object. Use plain decimals or true and false. No strings, nested data or private values.",
   turnRecordsSummary: "Review all {count} public JSON files ({bytes} bytes). The offline program receives numbered file contents without names or paths.",
@@ -84,6 +90,12 @@ export const acpOutputEN = {
 };
 
 export const acpOutputZHCN: typeof acpOutputEN = {
+  turnTsvPick: "选择公开 TSV 文件",
+  turnTsvHint: "从本项目选择 2 至 8 份公开 .tsv 文件。每份含表头和 1 至 128 行数据，最多 4 KiB，合计最多 16 KiB。用制表符分隔 2 至 16 列。列名从 x、y、z、sample、count、value、min、max、mean、total、ratio、ok、valid 或 c1 至 c16 中选择，不可重复。每列仅填普通十进制数，或仅填 true 和 false。请排除私密值。",
+  turnTsvSummary: "请核对全部 {count} 份公开 TSV 文件，共 {bytes} 字节。离线程序只收到编号和内容，收不到文件名或路径。",
+  turnTsvPrior: "第 {turn} 轮共享了 {files} 份公开 TSV 文件，共 {bytes} 字节。程序可能仍保留这些值。",
+  turnTsvConsent: "我已核实全部 TSV 数据均可公开，同意本次提问使用这些数据。",
+  turnTsvRefused: "TSV 核对失败。请检查读取权限、文件大小、制表符和每列的类型，然后重新选择全部文件。",
   turnRecordsPick: "选择公开 JSON 记录",
   turnRecordsHint: "从本项目选择 2 至 8 个公开 .json 文件，每份最多 4 KiB，合计最多 16 KiB。每份须为含 1 至 128 个对象的数组。从 x、y、z、sample、count、value、min、max、mean、total、ratio、ok、valid 或 c1 至 c16 中选 2 至 16 个不同字段。每个对象的字段和类型须一致。只填普通十进制数或 true 和 false。不能含字符串、嵌套数据或私密值。",
   turnRecordsSummary: "请核对全部 {count} 份公开 JSON 文件，共 {bytes} 字节。离线程序仅收到编号和内容，收不到文件名或路径。",

@@ -37,6 +37,9 @@ pub(super) fn complete(
             "other-name-qa",
             "first-metric-qa",
             "next-metric-qa",
+            "first-grid-qa",
+            "next-grid-qa",
+            "Received approved TSV files",
             "first-record-qa",
             "next-record-qa",
             "Received approved JSON records",
@@ -85,7 +88,14 @@ pub(super) fn complete(
         }
         let tables = input.contains("sample,value,ok") || input.contains("count,ratio");
         let records = input.contains("-17.0050") || input.contains("12.625");
-        let reply = if records {
+        let tsv = input.contains("-73.0010") || input.contains("0.742");
+        let reply = if tsv {
+            assert_eq!(id, 7);
+            assert!(!records && !tables);
+            assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
+            assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"x\\tvalid\\r\\n-73.0010\\ttrue\\r\\n\"},{\"ordinal\":2,\"text\":\"count\\tratio\\n5\\t0.742\"}]}"#));
+            "Received approved TSV files"
+        } else if records {
             assert_eq!(id, 7);
             assert!(!tables);
             assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
@@ -101,7 +111,7 @@ pub(super) fn complete(
             reply
         };
 
-        if id == 7 && !tables && !records {
+        if id == 7 && !tables && !records && !tsv {
             assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
             assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"Revised excerpt 第五轮\"},{\"ordinal\":2,\"text\":\"New pair of headings\"}]}"#));
         } else {
