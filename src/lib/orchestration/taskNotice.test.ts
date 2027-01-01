@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { OrchestrationTask } from "./ipc";
 import {
-  cancelNotice, checkNotice, noticeBody, noticeTarget, reviewNotice, submitNotice,
+  cancelNotice, checkNotice, matchesNoticeRecord, noticeBody, noticeTarget, reviewNotice, submitNotice,
   type NoticeOwner, type NoticeReview,
 } from "./taskNotice";
 
@@ -172,4 +172,37 @@ it("keeps rate-limit reads separate from reviews and rejects unbounded retry tim
     await expect(checkNotice(owner)).rejects.toThrow();
   }
   expect(invoke.mock.calls.every(([, p]) => p.request.command.type === "status")).toBe(true);
+});
+
+it("rejects earlier attempts as the result of a new notice submission", async () => {
+  reply({ ...accepted, attemptedAtMs: now - 1 });
+  await expect(submitNotice(owner, preview, true)).rejects.toThrow();
+  reply({ ...accepted, attemptedAtMs: now - 1 });
+  await expect(checkNotice(owner)).resolves.toMatchObject({ attemptedAtMs: now - 1 });
+});
+
+it("only resolves an uncertain attempt without reopening or replacing its recorded identity", () => {
+  const row = { status: "accepted", language: "en", attemptedAtMs: now, deliveryConfirmed: false } as const;
+  expect(matchesNoticeRecord(row, { ...row })).toBe(true);
+  expect(matchesNoticeRecord({ ...row, status: "uncertain" }, row)).toBe(true);
+  expect(matchesNoticeRecord({ ...row, status: "uncertain" }, { ...row, status: "notAccepted" })).toBe(true);
+  expect(matchesNoticeRecord(row, { ...row, status: "uncertain" })).toBe(false);
+  expect(matchesNoticeRecord(row, { ...row, status: "notAccepted" })).toBe(false);
+  expect(matchesNoticeRecord(row, { ...row, language: "zh-CN" })).toBe(false);
+  expect(matchesNoticeRecord(row, { ...row, attemptedAtMs: now - 1 })).toBe(false);
+  expect(matchesNoticeRecord(row, { status: "available" })).toBe(false);
+  expect(matchesNoticeRecord(row, { status: "rateLimited", retryAtMs: now + 1 })).toBe(false);
+});
+
+it("accepts a delayed reply only when its attempted time was inside the review window", async () => {
+  for (const at of [preview.expiresAtMs, preview.expiresAtMs - 1]) {
+    vi.mocked(Date.now).mockReturnValue(now);
+    invoke.mockImplementationOnce(async () => {
+      vi.mocked(Date.now).mockReturnValue(preview.expiresAtMs + 5000);
+      return { binding: owner, result: { ...accepted, attemptedAtMs: at } };
+    });
+    const result = submitNotice(owner, preview, true);
+    if (at === preview.expiresAtMs) await expect(result).rejects.toThrow();
+    else await expect(result).resolves.toMatchObject({ attemptedAtMs: at });
+  }
 });

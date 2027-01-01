@@ -1,7 +1,7 @@
 id: TC-AGENT-290
 title: Review and submit one fixed task status to a desktop service
-description: Use the original task detail in the main window. Browser samples exercise the renderer and issue no system notification.
-  The Linux backend and desktop require separate authorized evidence.
+description: Use the original task detail in the main window. Browser samples exercise the renderer and issue no
+  system notification. The Linux backend and desktop require separate authorized evidence.
 modes:
 - browser
 covers:
@@ -14,7 +14,7 @@ tags:
 - regression
 timeout_sec: 300
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=task-notice&outcome=normal
+- open: ${cfg.app.base_url}/?fleetFixture=task-notice&outcome=recheck
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
@@ -249,6 +249,21 @@ steps:
 - assert_not_visible: '[data-testid="fleet-notice-submit"]'
 - assert_not_visible: '[data-testid="fleet-notice-language"]'
 - assert_not_visible: '[data-testid="fleet-notice-confirm"]'
+- click: '[data-testid="fleet-notice-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: does not match the previous attempt
+- assert_not_visible: '[data-testid="fleet-notice-record"]'
+- assert_not_visible: '[data-testid="fleet-notice-language"]'
+- assert_not_visible: '[data-testid="fleet-notice-review"]'
+- assert_not_visible: '[data-testid="fleet-notice-submit"]'
+- click: '[data-testid="fleet-notice-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: accepted the request
+- assert_text:
+    selector: '[data-testid="fleet-notice-record"]'
+    contains: Taomni · A task completed.
 - assert_no_runtime_errors: null
 - click: '[data-testid="fleet-task-item-T-142"]'
 - click: '[data-testid="fleet-notice-check"]'
@@ -299,8 +314,8 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Open only the selected completed task. Explicitly check the local record and read the privacy boundary without
-      a default language or submission.
+    requirement: Open only the selected completed task. Explicitly check the local record and read the privacy boundary
+      without a default language or submission.
     ui_standard:
     - UI-PAT-06
     - UI-BTN-01
@@ -392,8 +407,8 @@ verification:
     - 33
     - 34
   - id: R2
-    requirement: Review one translated message, clear consent, cancel the exact review and require a fresh language choice.
-      Switching to another task never transfers approval.
+    requirement: Review one translated message, clear consent, cancel the exact review and require a fresh language
+      choice. Switching to another task never transfers approval.
     ui_standard:
     - UI-PAT-06
     - UI-SEL-01
@@ -541,8 +556,8 @@ verification:
     - 86
     - 87
   - id: R3
-    requirement: Use only focused keyboard controls for the new review. Cancel using Escape, then submit one independent notice
-      and review the unconfirmed delivery status.
+    requirement: Use only focused keyboard controls for the new review. Cancel using Escape, then submit one independent
+      notice and review the unconfirmed delivery status. Reject a missing attempt and recheck without resubmitting.
     ui_standard:
     - UI-PAT-15
     - UI-KEY-01
@@ -574,6 +589,8 @@ verification:
     - 123
     - 125
     - 127
+    - 138
+    - 144
     checkpoints:
     - step: 89
       expectation: The original task is independently available.
@@ -645,7 +662,21 @@ verification:
       expectation: The language surface is absent.
     - step: 137
       expectation: The confirm surface is absent.
-    - step: 138
+    - step: 139
+      expectation: A contradictory status is identified.
+    - step: 140
+      expectation: The conflicting record is withheld.
+    - step: 141
+      expectation: A fresh offer is unavailable.
+    - step: 142
+      expectation: There is no new approval.
+    - step: 143
+      expectation: The original attempt cannot be sent again.
+    - step: 145
+      expectation: A new local read confirms the first result.
+    - step: 146
+      expectation: The original language and message match.
+    - step: 147
       expectation: No unhandled renderer errors occurred.
     results:
     - 89
@@ -683,10 +714,17 @@ verification:
     - 135
     - 136
     - 137
-    - 138
+    - 139
+    - 140
+    - 141
+    - 142
+    - 143
+    - 145
+    - 146
+    - 147
   - id: R4
-    requirement: Read the original outcome after changing selection. Keep the second task independently selectable without
-      a reused decision.
+    requirement: Read the original outcome after changing selection. Keep the second task independently selectable
+      without a reused decision.
     ui_standard:
     - UI-PAT-06
     - UI-FOC-02
@@ -694,62 +732,63 @@ verification:
     - UI-BTN-03
     - UI-I18N-03
     actions:
-    - 139
-    - 140
-    - 145
-    - 146
-    checkpoints:
-    - step: 141
-      expectation: A local check allows a new review for this exact attempt.
-    - step: 142
-      expectation: A language must be selected.
-    - step: 143
-      expectation: The other attempt is still available.
-    - step: 144
-      expectation: The record surface is absent.
-    - step: 147
-      expectation: The recorded outcome remains on the original task.
-    - step: 148
-      expectation: Only local readback remains available.
-    - step: 149
-      expectation: The review surface is absent.
-    - step: 150
-      expectation: The submit surface is absent.
-    - step: 151
-      expectation: The language surface is absent.
-    - step: 152
-      expectation: The confirm surface is absent.
-    - step: 153
-      expectation: The task switch did not substitute a different status.
-    - step: 154
-      expectation: No unhandled renderer errors occurred.
-    results:
-    - 141
-    - 142
-    - 143
-    - 144
-    - 147
     - 148
     - 149
+    - 154
+    - 155
+    checkpoints:
+    - step: 150
+      expectation: A local check allows a new review for this exact attempt.
+    - step: 151
+      expectation: A language must be selected.
+    - step: 152
+      expectation: The other attempt is still available.
+    - step: 153
+      expectation: The record surface is absent.
+    - step: 156
+      expectation: The recorded outcome remains on the original task.
+    - step: 157
+      expectation: Only local readback remains available.
+    - step: 158
+      expectation: The review surface is absent.
+    - step: 159
+      expectation: The submit surface is absent.
+    - step: 160
+      expectation: The language surface is absent.
+    - step: 161
+      expectation: The confirm surface is absent.
+    - step: 162
+      expectation: The task switch did not substitute a different status.
+    - step: 163
+      expectation: No unhandled renderer errors occurred.
+    results:
     - 150
     - 151
     - 152
     - 153
-    - 154
+    - 156
+    - 157
+    - 158
+    - 159
+    - 160
+    - 161
+    - 162
+    - 163
   visual:
   - check: Inspect the task notice at both font-size endpoints
     method: manual
-    reason: Verify English and Chinese, both light and dark themes at 10 and 18 px. Check wrapping of the lock screen warning,
-      exact translated text, keyboard focus, IME, inactive controls, the busy state and the original result.
+    reason: Verify English and Chinese, both light and dark themes at 10 and 18 px. Check wrapping of the lock screen
+      warning, exact translated text, keyboard focus, IME, inactive controls, the busy state and the original result.
   native:
   - check: Verify the original owner and daemon acceptance on Linux
     method: external
-    reason: Only after explicit authorization, on an isolated com.taomni.app.qa desktop with forwarding disabled, run orchestration_native_owner_task_notice_confirms_only_daemon_acceptance.
-      Separately capture the real main WebView and Vault, daemon rejection, unavailable owner, service replacement, timeouts,
-      restart and the permanent attempt fence. No other task data may appear. Record observed display separately from API
-      acceptance.
+    reason: Only after explicit authorization, on an isolated com.taomni.app.qa desktop with forwarding disabled,
+      run orchestration_native_owner_task_notice_confirms_only_daemon_acceptance. Separately capture the real main
+      WebView and Vault, daemon rejection, unavailable owner, service replacement, timeouts, restart and the permanent
+      attempt fence. No other task data may appear. Record observed display separately from API acceptance.
   - check: Distinguish native OS keys from renderer events and check ownership
     method: external
-    reason: Check Tab, Shift+Tab, Enter, Escape and Space on Linux. Escape cancels only an active review with focus inside
-      and no IME, modifiers or repeat. No menu accelerators are added. Verify the Linux capability is absent on Windows and
-      macOS and in detached windows. Test keyboard and IME on those operating systems with the renderer sample only.
+    reason: Check Tab, Shift+Tab, Enter, Escape and Space on Linux. Escape cancels only an active review with focus
+      inside and no IME, modifiers or repeat. No menu accelerators are added. Verify the Linux capability is absent
+      on Windows and macOS and in detached windows. Test keyboard and IME on those operating systems with the renderer
+      sample only.

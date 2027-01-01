@@ -8,6 +8,7 @@ type Sample = {
   subscription: string;
   records: Map<string, NoticeRecord>;
   release?: () => void;
+  inconsistentRead?: boolean;
   pending?: { key: string; preview: NoticeReview };
   targets: NoticeOwner["target"][];
 };
@@ -58,6 +59,10 @@ export function taskNoticeFixture(args: Record<string, unknown>, root: Root) {
   if (command.type === "status") {
     session.release?.();
     const result = mode === "limited" ? { status: "rateLimited", retryAtMs: now + 60000 } : { status: "available" };
+    if (existing && mode === "recheck" && !session.inconsistentRead) {
+      session.inconsistentRead = true;
+      return { binding, result: { status: "available" } };
+    }
     return { binding, result: existing ?? result };
   }
   if (existing || mode === "limited") throw new Error();

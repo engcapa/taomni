@@ -3,24 +3,25 @@ import { getLocale, useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
   cancelNotice, checkNotice, noticeBody, noticeLanguage, noticeTarget, reviewNotice, submitNotice, taskStatusCapability,
-  type NoticeLanguage, type NoticeOwner, type NoticeReview, type NoticeStatus,
+  matchesNoticeRecord, type NoticeLanguage, type NoticeOwner, type NoticeRecord, type NoticeReview, type NoticeStatus,
 } from "../../lib/orchestration/taskNotice";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { useObservedOwner } from "./useObservedOwner";
 
 type Fleet = ReturnType<typeof fleet.getState>;
 type Security = ReturnType<typeof vault.getState>;
 type Step = "status" | "review" | "cancel" | "submit";
 type Screen = NoticeStatus | NoticeReview | {
-  status: "idle" | "unavailable" | "unverified" | "interrupted" | "expired" | "cancelled" | "lost";
+  status: "idle" | "unavailable" | "unverified" | "interrupted" | "expired" | "cancelled" | "lost" | "conflict";
 };
 const date = (ms: number) => new Date(ms).toLocaleString(getLocale());
 const epoch = (s: Security) => s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending
   ? s.securityEpoch : null;
 
 function current(s: Fleet, shown: OrchestrationTask) {
-  if (s.loading || !s.connected || !s.subscriptionId || !s.generation || s.windowLabel !== "main"
+  if (s.loading || s.error || s.newRunOpen || s.settingsOpen || !s.connected || !s.subscriptionId || !s.generation || s.windowLabel !== "main"
     || s.page !== "feed" || s.selectedTaskId !== shown.id || !s.capabilities.includes(taskStatusCapability)) return;
   const runs = s.runs.filter((r) => r.id === shown.runId);
   const tasks = s.tasks.filter((t) => t.id === shown.id);
@@ -31,19 +32,28 @@ function current(s: Fleet, shown: OrchestrationTask) {
     tasks[0].agentId, tasks[0].createdAtMs, target]);
 }
 
+function noticeSession(s: Fleet, taskId: string) {
+  const security = epoch(vault.getState());
+  const shown = s.tasks.find((task) => task.id === taskId);
+  const pin = shown && current(s, shown);
+  return pin && security !== null ? JSON.stringify([pin, security]) : null;
+}
+
 export function FleetTaskNotice({ task }: { task: OrchestrationTask }) {
+  const session = useObservedOwner(task.id, noticeSession);
   const pin = fleet((s) => current(s, task));
   const generation = fleet((s) => s.generation);
   const subscriptionId = fleet((s) => s.subscriptionId);
   const securityEpoch = vault(epoch);
   const target = noticeTarget(task);
-  if (!pin || !subscriptionId || securityEpoch === null || !target) return null;
-  const live = () => securityEpoch === epoch(vault.getState()) && current(fleet.getState(), task) === pin;
-  return <Panel key={JSON.stringify([pin, securityEpoch])} subject={{ generation, subscriptionId, target }} live={live} />;
+  if (!session.binding || !pin || !subscriptionId || securityEpoch === null || !target) return null;
+  const live = () => session.current() && securityEpoch === epoch(vault.getState()) && current(fleet.getState(), task) === pin;
+  return <Panel key={session.binding} subject={{ generation, subscriptionId, target }} live={live} />;
 }
 
 const keys = {
   accepted: "orchestration.taskNoticeAccepted",
+  conflict: "orchestration.taskNoticeConflict",
   notAccepted: "orchestration.taskNoticeRejected",
   uncertain: "orchestration.taskNoticeUncertain",
   cancelled: "orchestration.taskNoticeCancelled",
@@ -68,6 +78,7 @@ function Panel({ subject, live }: { subject: Omit<NoticeOwner, "context">; live:
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState<Step>();
   const serial = useRef(0);
+  const observed = useRef<NoticeRecord | undefined>(undefined);
   const mounted = useRef(false);
   const pending = useRef<Step | undefined>(undefined);
   const held = useRef<string | undefined>(undefined);
@@ -147,7 +158,9 @@ function Panel({ subject, live }: { subject: Omit<NoticeOwner, "context">; live:
       let result: Screen;
       if (step === "status") {
         setLanguage("");
-        result = await checkNotice(owner);
+        const reading = await checkNotice(owner);
+        result = observed.current && !matchesNoticeRecord(observed.current, reading)
+          ? { status: "conflict" } : reading;
       } else if (step === "review" && language) {
         result = await reviewNotice(owner, language);
         if (result.status === "review") {
@@ -174,7 +187,10 @@ function Panel({ subject, live }: { subject: Omit<NoticeOwner, "context">; live:
       } else {
         throw new Error();
       }
-      if (original()) setView(result);
+      if (original()) {
+        if ("attemptedAtMs" in result) observed.current = { ...result };
+        setView(result);
+      }
     } catch {
       if (original()) setView({ status: step === "submit" ? "lost" : "unverified" });
     } finally {

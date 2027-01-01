@@ -104,6 +104,13 @@ function record(owner: NoticeOwner, reply: Reply, language?: NoticeLanguage) {
   throw new Error();
 }
 
+// A missing outcome row can resolve after a later local read. A recorded
+// attempt cannot disappear or be replaced by a different attempt or result.
+export function matchesNoticeRecord(previous: NoticeRecord, result: NoticeStatus) {
+  return "attemptedAtMs" in result && previous.attemptedAtMs === result.attemptedAtMs
+    && previous.language === result.language && (previous.status === "uncertain" || previous.status === result.status);
+}
+
 // Status is a local read. No transport discovery, new ticket or automatic retry.
 export async function checkNotice(owner: NoticeOwner): Promise<NoticeStatus> {
   const result = await request(owner, { type: "status" });
@@ -137,6 +144,9 @@ export async function cancelNotice(owner: NoticeOwner, review: string) {
 export async function submitNotice(owner: NoticeOwner, preview: NoticeReview, confirmed: boolean) {
   if (confirmed !== true || !validPreview(owner, preview)) throw new Error();
   const { language, review } = preview;
+  const notBefore = Date.now();
   const result = await request(owner, { type: "submit", language, review, confirmed });
-  return record(owner, result, language);
+  const receipt = record(owner, result, language);
+  if (receipt.attemptedAtMs < notBefore || receipt.attemptedAtMs >= preview.expiresAtMs) throw new Error();
+  return receipt;
 }

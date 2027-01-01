@@ -27402,6 +27402,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
 
+R2321–R2325 的 TC-AGENT-290 核对本机通知尝试从受理到刷新出现矛盾时的停用和查回，不能自动重发或恢复先前勾选。
+
 R2316–R2320 的 TC-AGENT-131、141、143 识别 ACP v1、Codex 和 Claude Code 的原始派发，区分当前交付和重试前的只读历史。
 
 R2311–R2315 的 TC-AGENT-MARIADB-01、TC-AGENT-SCORES-01、TC-AGENT-OBJECT-PATHS-02 核对已撤回记录离开页面后重新出现时的处理。原操作不能回退到可领取状态。

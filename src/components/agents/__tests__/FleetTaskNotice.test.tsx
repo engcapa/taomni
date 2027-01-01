@@ -345,3 +345,70 @@ it("respects IME and native select handling and consumes only an unmodified Esca
   expect(commands("submit")).toHaveLength(0);
   expect(get("check")).toHaveFocus();
 });
+
+it.each(["capability", "subscription", "vault", "revision", "settings", "error"])(
+  "retires notice consent on transient %s loss before React renders again", async (reason) => {
+    await open();
+    await preview();
+    click("confirm");
+    const button = get("submit");
+    const state = fleet.getState();
+    act(() => {
+      if (reason === "vault") {
+        vault.setState({ transitionPending: true });
+        vault.setState({ transitionPending: false });
+      } else {
+        const patch = reason === "capability" ? { capabilities: [] }
+          : reason === "subscription" ? { subscriptionId: "other" }
+          : reason === "settings" ? { settingsOpen: true }
+          : reason === "error" ? { error: "not available" }
+          : { tasks: state.tasks.map((row) => row.id === "T-141" ? { ...row, revision: "9" } : row) };
+        fleet.setState(patch);
+        fleet.setState(state);
+      }
+      button.click();
+    });
+    expect(commands("submit")).toHaveLength(0);
+    expect(commands("cancel")).toHaveLength(1);
+    expect(present("confirm")).toBeNull();
+    await ready("check");
+    await preview();
+    expect(commands("review")[0].binding.context).not.toBe(commands("review")[1].binding.context);
+  },
+);
+
+it("drops the late local notice receipt after transient authority loss and allows manual readback", async () => {
+  await open();
+  await preview();
+  const finish = pause("submit");
+  submit();
+  const state = fleet.getState();
+  act(() => {
+    fleet.setState({ capabilities: [] });
+    fleet.setState({ capabilities: state.capabilities });
+  });
+  await finish();
+  await ready("check");
+  expect(present("record")).toBeNull();
+  expect(commands("cancel")).toHaveLength(0);
+  click("check");
+  await result("accepted the request");
+  expect(commands("submit")).toHaveLength(1);
+});
+
+it("prevents a second review after a contradictory readback of an observed notice attempt", async () => {
+  await open("recheck");
+  await preview();
+  submit();
+  await result("accepted the request");
+  click("check");
+  await result("does not match the previous attempt");
+  expect(present("record")).toBeNull();
+  expect(present("language")).toBeNull();
+  expect(present("review")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(get("result")).toHaveTextContent("与上次核实的尝试不符");
+  click("check");
+  await waitFor(() => expect(get("record")).toHaveTextContent("A task completed."));
+  expect(commands("submit")).toHaveLength(1);
+});
