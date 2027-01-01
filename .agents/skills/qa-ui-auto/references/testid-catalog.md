@@ -5127,6 +5127,7 @@
 - `[data-testid="fleet-retention-mode"]` — interactive [optional] — F-WS-6.fleet-retention-mode
 - `[data-testid="fleet-retention-cancel"]` — interactive [optional] — F-WS-6.fleet-retention-cancel
 - `[data-testid="fleet-retention-confirm"]` — interactive [optional] — F-WS-6.fleet-retention-confirm
+- `[data-testid="fleet-retention-next"]` — interactive [optional] — F-WS-6.fleet-retention-next
 - `[data-testid="fleet-retention-apply"]` — interactive [optional] — F-WS-6.fleet-retention-apply
 - `[data-testid="fleet-retention-status"]` — display [optional] — F-WS-6.fleet-retention-status
 - `[data-testid="fleet-retention-modal"]` — display [optional] — F-WS-6.fleet-retention-modal

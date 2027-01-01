@@ -153,6 +153,39 @@ steps:
 - click: '[data-testid="fleet-retention-cancel"]'
 - assert_not_visible: '[data-testid="fleet-retention-modal"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&managedHistory=skipped
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-retention-preview"]'
+- wait_for: '[data-testid="fleet-retention-next"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-retention-modal"]'
+    contains: 'Unverified transcripts skipped in this review: 100'
+- assert_disabled: '[data-testid="fleet-retention-confirm"]'
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- assert_focus_on: '[data-testid="fleet-retention-cancel"]'
+- press:
+    selector: '[data-testid="fleet-retention-next"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-retention-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-impact"]'
+    contains: 'Eligible items: 1'
+- assert_text:
+    selector: '[data-testid="fleet-retention-modal"]'
+    contains: Managed transcript and its usage scan cursor
+- assert_focus_on: '[data-testid="fleet-retention-cancel"]'
+- assert_enabled: '[data-testid="fleet-retention-confirm"]'
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- assert_not_visible: '[data-testid="fleet-retention-status"]'
+- press:
+    selector: '[data-testid="fleet-retention-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-retention-modal"]'
+- assert_focus_on: '[data-testid="fleet-retention-preview"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -277,11 +310,61 @@ verification:
     - {step: 107, expectation: The archive review is closed.}
     - {step: 108, expectation: No runtime errors occurred.}
     results: [95, 97, 99, 101, 103, 104, 105, 107, 108]
+  - id: R8
+    requirement: Establish each independent task state and retain the original review evidence.
+    ui_standard: [UI-LST-06, UI-KEY-01, UI-PAT-06]
+    actions: [1, 2, 4, 5, 7, 27, 29, 40, 49, 58, 82]
+    checkpoints:
+    - {step: 3, expectation: Vault setup reaches the disposable welcome screen.}
+    - {step: 6, expectation: The platform shortcut exposes the Agents entry.}
+    - {step: 8, expectation: The Agents view is ready.}
+    - {step: 9, expectation: The original task is listed.}
+    - {step: 13, expectation: The stopped task exposes its retry control.}
+    - {step: 20, expectation: The intended task is listed after retry.}
+    - {step: 30, expectation: The settled task example starts at Home.}
+    - {step: 32, expectation: The settled task is available.}
+    - {step: 41, expectation: The archived example starts at Home.}
+    - {step: 43, expectation: The archived task is available.}
+    - {step: 50, expectation: The cancelled plan starts at Home.}
+    - {step: 52, expectation: The cancelled plan task is available.}
+    - {step: 59, expectation: The independent retention example starts at Home.}
+    - {step: 61, expectation: The archived task is ready for a retention decision.}
+    - {step: 83, expectation: The managed transcript example starts at Home.}
+    - {step: 85, expectation: The managed transcript task is available.}
+    results: [3, 6, 8, 9, 13, 20, 30, 32, 41, 43, 50, 52, 59, 61, 83, 85]
+  - id: R9
+    requirement: Skip an unverifiable batch without deleting anything or transferring consent.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-A11Y-01]
+    actions: [109, 111, 113, 114, 120, 128]
+    checkpoints:
+    - {step: 110, expectation: A fresh archive example is ready.}
+    - {step: 112, expectation: The archived task is available.}
+    - {step: 115, expectation: An explicit read-only next action is enabled.}
+    - {step: 116, expectation: The first page shows 100 unverified transcripts.}
+    - {step: 117, expectation: The empty page cannot receive deletion consent.}
+    - {step: 118, expectation: The destructive action is disabled.}
+    - {step: 119, expectation: Initial focus is on cancel.}
+    - {step: 121, expectation: The new page ends the skipped segment.}
+    - {step: 122, expectation: Exactly one eligible record is listed.}
+    - {step: 123, expectation: The record identifies the transcript and its scan cursor.}
+    - {step: 124, expectation: Focus returns to cancel for the new review.}
+    - {step: 125, expectation: Consent can be given separately.}
+    - {step: 126, expectation: No consent was inherited.}
+    - {step: 127, expectation: Reading a new batch produced no deletion receipt.}
+    - {step: 129, expectation: Escape dismissed the review.}
+    - {step: 130, expectation: Focus returned to the archived task preview control.}
+    - {step: 131, expectation: No uncaught errors occurred.}
+    results: [110, 112, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 129, 130, 131]
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: Review an entirely unverifiable page before a later verified transcript on hosted Linux
+    method: external
+    reason: Use a disposable profile. Confirm the writer controls the cursor. Record a page cut by the size limit
+      and a full page cut by count. Verify no deletion, policy mutation or cursor retirement on preview or Escape.
+      Replace a preview, lose permission while a page is pending and check a fresh confirmation is always required.
   - check: Owner changes during profile retention review
     method: external
     reason: On a disposable archived run, hide the window or revoke the Vault after inspection. Verify old confirmations
@@ -311,3 +394,7 @@ ui_standard:
 - UI-CHK-05
 - UI-SEL-01
 - UI-DLG-04
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-A11Y-01

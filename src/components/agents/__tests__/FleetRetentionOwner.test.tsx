@@ -171,3 +171,125 @@ it.each([true, false])("binds one history receipt to the reviewed deadline (%s)"
   await act(async () => { id("apply").click(); });
   expect(id("status")).toHaveTextContent(exact ? "Items removed" : "could not be confirmed");
 });
+
+const skipped = () => ({ ...preview(), unverifiedHistory: 100, items: [], more: true });
+
+it("advances past unverifiable pages only on demand and never carries consent or a cursor", async () => {
+  response(skipped());
+  await open();
+  expect(id("confirm")).toBeDisabled();
+  expect(id("apply")).toBeDisabled();
+  expect(id("next")).toHaveTextContent("Review next batch");
+  expect(requests()).toHaveLength(1);
+  fireEvent.change(id("mode"), { target: { value: "annual" } });
+  absent("next");
+  fireEvent.click(id("confirm"));
+  fireEvent.change(id("mode"), { target: { value: "apply" } });
+  const secondPage = { ...skipped(), previewId: crypto.randomUUID(), unverifiedHistory: 3 };
+  response(secondPage);
+  await act(async () => { id("next").click(); id("next").click(); });
+  expect(requests()).toHaveLength(2);
+  expect(id("apply")).toBeDisabled();
+  expect(id("cancel")).toHaveFocus();
+  const reviewed = { ...preview(), previewId: crypto.randomUUID(), items: [{ ...row, kind: "history" }] };
+  response(reviewed);
+  await act(async () => { id("next").click(); });
+  absent("next");
+  expect(id("confirm")).not.toBeChecked();
+  expect(id("apply")).toBeDisabled();
+  expect(id("cancel")).toHaveFocus();
+  for (const req of requests()) expect(req.params).toEqual({ runId, generation, mode: "preview" });
+  fireEvent.click(id("confirm"));
+  response({ ...receipt, historyIntent: history, executeBefore: reviewed.expiresAtMs, historyAfter: "" });
+  await act(async () => { id("apply").click(); });
+  expect(requests()[3].params).toEqual({ runId, generation, mode: "apply", previewId: reviewed.previewId, confirm: true });
+  expect(id("status")).toHaveTextContent("Items removed");
+});
+
+it("retains a frozen copy of the preview even if the returned object is reused", async () => {
+  const original = { ...preview(), items: [{ ...row }] };
+  response(original);
+  await open();
+  original.previewId = crypto.randomUUID();
+  original.items[0].id = "c".repeat(64);
+  fireEvent.click(id("confirm"));
+  expect(id("modal")).toHaveTextContent(row.id);
+  response(receipt);
+  await act(async () => { id("apply").click(); });
+  expect(requests()[1].params.previewId).toBe(token);
+});
+
+it.each([
+  { unverifiedHistory: 1 }, { unverifiedHistory: 101, items: [] }, { more: true, items: [] },
+  { items: [{ ...row, kind: "history" }], unverifiedHistory: 100 },
+  { items: [row, { ...row, kind: "message" }] },
+])("rejects an impossible batch of retained records %#", async (patch) => {
+  response({ ...preview(), ...patch });
+  await open();
+  absent("modal");
+  expect(id("status")).toHaveTextContent("Review unavailable");
+});
+
+it.each(["same", "error", "cursor", "hidden", "expired"])("refuses a stale or conflicting next preview on %s", async (fault) => {
+  const first = skipped();
+  response(first);
+  await open();
+  const now = Date.now();
+  invoke.mockImplementationOnce(async (_cmd, { request }) => {
+    if (fault === "hidden") revoke("visibility");
+    return { ok: true, requestId: request.requestId, seq: "12",
+      result: { ...preview(), previewId: fault === "same" ? first.previewId : crypto.randomUUID() },
+      ...(fault === "error" ? { error: { code: "denied" } } : {}),
+      ...(fault === "cursor" ? { next: "untrusted" } : {}) };
+  });
+  if (fault === "expired") vi.spyOn(Date, "now").mockReturnValue(now + 300001);
+  await act(async () => { id("next").click(); });
+  absent("modal");
+  expect(requests()).toHaveLength(fault === "expired" ? 1 : 2);
+  if (fault === "hidden") absent("status");
+  else expect(id("status")).toHaveTextContent("Review unavailable");
+});
+
+it("never renders an ambiguous success after deletion", async () => {
+  await ready();
+  invoke.mockImplementationOnce(async (_cmd, { request }) => ({
+    ok: true, requestId: request.requestId, result: receipt, error: { messageKey: "unavailable" },
+  }));
+  await act(async () => { id("apply").click(); });
+  expect(id("status")).toHaveTextContent("could not be confirmed");
+  expect(requests()).toHaveLength(2);
+});
+
+it("can dismiss a pending page and ignores its reply after a new review", async () => {
+  response(skipped());
+  await open();
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementationOnce(async (_cmd, { request }) => {
+    await pending;
+    return { ok: true, requestId: request.requestId, result: { ...preview(), previewId: crypto.randomUUID() } };
+  });
+  fireEvent.click(id("next"));
+  expect(id("next")).toBeDisabled();
+  fireEvent.click(id("cancel"));
+  absent("modal");
+  response({ ...skipped(), previewId: crypto.randomUUID() });
+  await act(async () => { id("preview").click(); });
+  await act(async () => { release(); await pending; });
+  expect(id("next")).toBeEnabled();
+  expect(id("confirm")).toBeDisabled();
+  expect(requests().map(({ params }) => params.mode)).toEqual(["preview", "preview", "preview"]);
+});
+
+it("shows a separate history review in Chinese after a page of skipped transcripts", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=archived-run&managedHistory=skipped");
+  setLocale("zh-CN");
+  await open();
+  expect(id("next")).toHaveTextContent("查看下一批");
+  expect(id("modal")).toHaveTextContent("100");
+  await act(async () => { id("next").click(); });
+  absent("next");
+  expect(id("confirm")).toBeEnabled();
+  expect(id("apply")).toBeDisabled();
+  expect(requests()).toHaveLength(2);
+});

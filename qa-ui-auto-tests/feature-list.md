@@ -21294,6 +21294,10 @@ controls:
   selector: '[data-testid="fleet-retention-confirm"]'
   kind: interactive
   optional: true
+- id: fleet-retention-next
+  selector: '[data-testid="fleet-retention-next"]'
+  kind: interactive
+  optional: true
 - id: fleet-retention-apply
   selector: '[data-testid="fleet-retention-apply"]'
   kind: interactive
@@ -27336,6 +27340,8 @@ R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐�
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
 
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
+
+R2211–R2215 的 TC-AGENT-015 增加整页记录均未能核验后的下一批预览，分别核对空批、取消、重新确认及实际影响数。
 
 R2206–R2210 的 TC-AGENT-154、315 覆盖同页当前版本及保留副本的创建来源。短暂失权或窗口隐藏后须重开并重新授权，未加载的旧版仍由 Core 核实。
 

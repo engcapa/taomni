@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
+import { singleResult } from "../../lib/orchestration/singleResult";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
@@ -22,13 +23,20 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const pending = useRef(false);
+  const pending = useRef<"preview" | "write" | null>(null);
+  const serial = useRef(0);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const nextBatch = view?.more && !view.items.length && view.unverifiedHistory > 0 && mode === "apply";
+  const loadingNext = busy && pending.current === "preview" && !!view;
   const live = useRef(false);
   const owned = () => live.current && current();
   useLayoutEffect(() => {
     live.current = true;
     return () => { live.current = false; };
   }, []);
+  useLayoutEffect(() => {
+    if (view && !busy) cancelButton.current?.focus();
+  }, [view, busy]);
   useEffect(() => {
     if (!view || busy) return;
     const timer = window.setTimeout(() => {
@@ -40,20 +48,26 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
   }, [view, busy, t]);
 
   async function dispatch(review: boolean) {
-    if (!owned() || pending.current || (review && view) || (!review && (!view || !confirmed))) return;
+    if (!owned() || pending.current || (review && view && !nextBatch) || (!review && (!view || !confirmed))) return;
+    const token = ++serial.current;
+    const active = () => token === serial.current && owned();
     let submitted = false;
-    pending.current = true;
+    pending.current = review ? "preview" : "write";
     setBusy(true);
     setNote("");
     setConfirmed(false);
     try {
       const requestId = "retention-" + crypto.randomUUID();
       if (review) {
+        if (view && !validPreview(view, runId)) throw new Error();
+        // The writer alone owns the skip cursor. Never send a local offset,
+        // a previous preview ID or any selection when asking for another page.
         const reply = await orchestrationRequest<Preview>("run.retention", { runId, generation, mode: "preview" }, requestId);
-        if (!owned()) return;
-        if (reply?.ok !== true || reply.requestId !== requestId || !validPreview(reply.result, runId)) throw new Error();
+        if (!active()) return;
+        if (!singleResult(reply, requestId) || !validPreview(reply.result, runId)
+          || reply.result.previewId === view?.previewId) throw new Error();
         setMode("apply");
-        setView(reply.result);
+        setView(structuredClone(reply.result));
         return;
       }
       if (!validPreview(view, runId) || !["apply", "annual", "default"].includes(mode)
@@ -64,22 +78,31 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
         runId, generation, mode: policy ? "policy" : "apply", previewId: view.previewId, confirm: true,
         ...(policy ? { policy } : {}),
       }, requestId);
-      if (!owned()) return;
-      if (reply?.ok !== true || reply.requestId !== requestId || !validReceipt(reply.result, view, policy)) throw new Error();
+      if (!active()) return;
+      if (!singleResult(reply, requestId) || !validReceipt(reply.result, view, policy)) throw new Error();
       setView(undefined);
       setNote(policy ? t("orchestration.retentionSaved") : t("orchestration.retentionDone", { count: view.items.length }));
     } catch {
-      if (owned()) {
+      if (active()) {
         setView(undefined);
         setNote(t(submitted ? "orchestration.retentionUnknown" : "orchestration.retentionFailed"));
       }
     } finally {
-      pending.current = false;
-      if (owned()) setBusy(false);
+      if (active()) {
+        pending.current = null;
+        setBusy(false);
+      }
     }
   }
 
-  const cancel = () => { if (!pending.current) { setView(undefined); setConfirmed(false); } };
+  const cancel = () => {
+    if (pending.current === "write") return;
+    serial.current++;
+    pending.current = null;
+    setBusy(false);
+    setView(undefined);
+    setConfirmed(false);
+  };
   return <>
     <Button data-testid="fleet-retention-preview" busy={busy && !view}
       onClick={() => void dispatch(true)}>{t("orchestration.retentionReview")}</Button>
@@ -87,9 +110,12 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
     {view && <Modal title={t("orchestration.retentionReview")} testId="fleet-retention-modal"
       initialFocus='[data-testid="fleet-retention-cancel"]' onCancel={cancel} closeLabel={t("orchestration.settingsClose")}
       footer={<div className="flex flex-wrap gap-2">
-        <Button data-testid="fleet-retention-cancel" disabled={busy} onClick={cancel}>{t("orchestration.newRunCancel")}</Button>
-        <Button data-testid="fleet-retention-apply" variant={mode === "apply" ? "danger" : "primary"} busy={busy}
-          disabled={!confirmed || (mode === "apply" && !view.items.length)} onClick={() => void dispatch(false)}>
+        <Button ref={cancelButton} data-testid="fleet-retention-cancel" disabled={busy && !loadingNext}
+          onClick={cancel}>{t("orchestration.newRunCancel")}</Button>
+        {nextBatch && <Button data-testid="fleet-retention-next" busy={loadingNext} disabled={busy}
+          onClick={() => void dispatch(true)}>{t("orchestration.retentionNext")}</Button>}
+        <Button data-testid="fleet-retention-apply" variant={mode === "apply" ? "danger" : "primary"} busy={busy && !loadingNext}
+          disabled={busy || !confirmed || (mode === "apply" && !view.items.length)} onClick={() => void dispatch(false)}>
           {t(mode === "apply" ? "orchestration.retentionDelete" : "orchestration.retentionChange")}
         </Button>
       </div>}>
@@ -105,7 +131,7 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
         <ul className="max-h-40 overflow-y-auto break-all">
           {view.items.map(({ id, kind }) => <li key={kind + id}>{t(`orchestration.${kinds[kind]}`)} · {id}</li>)}
         </ul>
-        {view.more && <p>{t("orchestration.retentionMore")}</p>}
+        {view.more && <p role="status">{t(nextBatch ? "orchestration.retentionSkippedPage" : "orchestration.retentionMore")}</p>}
         <label className="block">{t("orchestration.retentionAction")}
           <select className="taomni-input w-full" data-testid="fleet-retention-mode" disabled={busy}
             value={mode} onChange={(event) => { setMode(event.target.value); setConfirmed(false); }}>

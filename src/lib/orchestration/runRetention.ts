@@ -51,10 +51,21 @@ export function validPreview(view: RetentionPreview | undefined, runId: string):
     || !count(view.protectedSnapshots) || !count(view.protectedUsage) || !count(view.unverifiedHistory)
     || !Array.isArray(view.items) || view.items.length > 100 || !Array.isArray(view.protectedWorktrees)
     || view.protectedWorktrees.length > 100) return false;
+  // Core visits regular rows first, then at most 100 managed transcripts
+  // on a separate page. A full page of skips can precede the first item.
+  const history = view.items[0]?.kind === "history";
+  if (view.unverifiedHistory > 100 - Number(history)
+    || (view.unverifiedHistory > 0 && view.items.length > 0 && !history)
+    || (view.more && !view.items.length && !view.unverifiedHistory)) return false;
+  const order = ["message", "audit", "usage", "snapshot", "history"];
+  let rank = 0;
   const seen = new Set<string>();
   for (const item of view.items) {
     if (!fields(item, 2) || typeof item.kind !== "string" || !Object.hasOwn(kinds, item.kind)
       || !digest(item.id) || (item.kind === "history" && view.items.length !== 1)) return false;
+    const next = order.indexOf(item.kind);
+    if (next < rank) return false;
+    rank = next;
     const key = item.kind + item.id;
     if (seen.has(key)) return false;
     seen.add(key);
