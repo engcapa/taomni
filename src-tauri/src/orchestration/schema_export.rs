@@ -29,6 +29,7 @@ pub const COMMANDS: &[&str] = &[
     "mail.ack",
     "question.ask",
     "question.answer",
+    "gate.create",
     "gate.resolve",
     "approval.decide",
     "approval.transfer",

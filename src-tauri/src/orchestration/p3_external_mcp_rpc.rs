@@ -135,6 +135,7 @@ fn is_forbidden_internal_tool(tool: &str) -> bool {
             | "run.plan"
             | "run.create"
             | "task.create"
+            | "gate.create"
             | "gate.resolve"
             | "approval.decide"
             | "approval.transfer"

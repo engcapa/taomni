@@ -115,6 +115,14 @@ verification:
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: An owner hold is independent of question and operation approval
+    method: external
+    reason: In a hosted main window, pause an unclaimed dependent task while another task has an open
+      question. Answer that question and finish its task. Verify the held task cannot take a slot. Deny
+      release from a coordinator, another window and a pre-lock review. Restart and verify the open gate
+      survives while a stale writer cannot authorize release. Confirm the fresh review once. Verify at most
+      one first dispatch under the original slot budget, the other dependencies and ordinary gates. No approval
+      for a tool action or restart of a finished attempt is implied. Observe the task and gate revisions independently.
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.

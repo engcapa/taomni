@@ -112,6 +112,18 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<(String, u64), OrchestrationError> {
         let gate_id = format!("gate-{}", Uuid::new_v4().simple());
+        let seq = self.insert_gate(&gate_id, run_id, target_id, expires_at, now)?;
+        Ok((gate_id, seq))
+    }
+
+    pub(super) fn insert_gate(
+        &mut self,
+        gate_id: &str,
+        run_id: &str,
+        target_id: &str,
+        expires_at: Option<i64>,
+        now: i64,
+    ) -> Result<u64, OrchestrationError> {
         self.conn
             .execute(
                 "INSERT INTO gates(id, run_id, target_id, version, state, expires_at, created_at)
@@ -119,17 +131,15 @@ impl OrchestrationStore {
                 params![gate_id, run_id, target_id, expires_at, now],
             )
             .map_err(|e| store_err("create gate failed", e))?;
-        let seq = self
-            .append_event(
-                Some(run_id),
-                &gate_id,
-                1,
-                "gate.opened",
-                &json!({ "gateId": gate_id, "targetId": target_id, "state": "open" }),
-                now,
-            )
-            .map_err(|e| store_msg_err(&e))?;
-        Ok((gate_id, seq))
+        self.append_event(
+            Some(run_id),
+            gate_id,
+            1,
+            "gate.opened",
+            &json!({ "gateId": gate_id, "targetId": target_id, "state": "open" }),
+            now,
+        )
+        .map_err(|e| store_msg_err(&e))
     }
 
     pub fn resolve_gate(

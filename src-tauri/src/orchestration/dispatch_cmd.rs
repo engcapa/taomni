@@ -13,6 +13,9 @@ use serde_json::{Value, json};
 #[path = "slot_settings.rs"]
 mod slot_settings;
 
+#[path = "task_gate.rs"]
+pub(super) mod task_gate;
+
 #[derive(Clone)]
 pub(super) struct DispatchHostContext {
     pub diagnostic_read: Option<super::worker_sessions::diagnosis::Evidence>,
@@ -85,6 +88,7 @@ pub(super) fn dispatch_command(
     }
     // Domain authority is mutable even within one authenticated dispatch. Do
     // not let a committed request ID bypass revocation or a narrowed scope.
+    task_gate::authorize(store, principal, req, &host.instance_id, host.vault_epoch)?;
     let origin = super::plan_continuation::validate(store, principal, req)?;
     let domain_binding = if req.command == "domain.execute" {
         Some(super::domain_replay::current_binding(
@@ -620,38 +624,22 @@ pub(super) fn dispatch_command(
                 input.approval_id,
             )
         }
-        "gate.resolve" => {
-            let gate_id = req_str(&req.params, "gateId")?;
-            super::authority::verify_actor_controls_gate(store, principal, &gate_id)?;
-            let expected_version = req
-                .params
-                .get("revision")
-                .and_then(Value::as_str)
-                .and_then(|s| s.parse::<i64>().ok())
-                .ok_or_else(|| {
-                    OrchestrationError::new(
-                        ErrorCode::InvalidInput,
-                        false,
-                        "orch.error.invalidRevision",
-                    )
-                })?;
-            let decision = req_str(&req.params, "decision")?;
-            let reason = req.params.get("reason").and_then(Value::as_str);
-            let seq = store.resolve_gate(
-                &gate_id,
-                expected_version,
-                &decision,
-                &principal.subject,
-                reason,
-                now,
-            )?;
-            (
-                seq,
-                json!({ "gateId": gate_id, "decision": decision }),
-                None,
-                gate_id,
-            )
-        }
+        "gate.create" => task_gate::execute(
+            store,
+            principal,
+            req,
+            &host.instance_id,
+            host.vault_epoch,
+            now,
+        )?,
+        "gate.resolve" => task_gate::resolve(
+            store,
+            principal,
+            req,
+            &host.instance_id,
+            host.vault_epoch,
+            now,
+        )?,
         "agent.catalog" => {
             let seq = store.watermark_seq().unwrap_or(0);
             let catalog = super::adapters::agent_catalog();

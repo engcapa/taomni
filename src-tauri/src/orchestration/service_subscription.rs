@@ -161,6 +161,16 @@ impl OrchestrationService {
             && self.vault_epoch() == slot_epoch
         {
             // A corrupt optional setting must not hide the stop and recovery controls.
+            if crate::orchestration::dispatch_cmd::task_gate::project(
+                &store,
+                &mut snapshot.tasks,
+                self.instance_id(),
+                slot_epoch,
+            )
+            .is_ok()
+            {
+                snapshot.capabilities.push("gate.create".into());
+            }
             if let Ok(review) = store.slot_review(self.instance_id(), slot_epoch) {
                 snapshot.settings["slotReview"] = review;
             }
