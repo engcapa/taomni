@@ -11,7 +11,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup() {
+function setup(extra: Partial<Api> = {}) {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     clearRect: vi.fn(),
   } as unknown as CanvasRenderingContext2D);
@@ -30,6 +30,7 @@ function setup() {
   };
   const channels: ReturnType<typeof channel>[] = [];
   const api: Api = {
+    ...extra,
     invoke: vi.fn(async (method, params) => {
       if (method === "browser/state") return state;
       if (method !== "browser/resolve") throw Error("unexpected edit");
@@ -276,4 +277,47 @@ it("retires a pending source read on a same-origin document change and honors la
   page.notify(7, 19, "", 2, 0);
   expect(screen.queryByTestId("bv2-source-tab")).toBeNull();
   expect(page.stream.dispose).not.toHaveBeenCalled();
+});
+
+it("discards the entire reader, owner and pending draft on lock and never replays navigation on reopen", async () => {
+  let revoke!: () => void;
+  const { go, api, channels } = setup({ onBrowserRevocation: (fn) => { revoke = fn; return vi.fn(); } });
+  const page = await go("https://test.example/private");
+  page.notify(6, 3, "", 1, 1);
+  fireEvent.click(screen.getByTestId("bv2-more"));
+  fireEvent.click(await screen.findByTestId("bv2-view-source"));
+  expect(await screen.findByTestId("bv2-source-tab")).toBeTruthy();
+  act(revoke);
+  expect(screen.getByTestId("bv2-locked")).toBeTruthy();
+  expect(screen.queryByTestId("bv2-source-tab")).toBeNull();
+  expect(screen.queryByTestId("bv2-control")).toBeNull();
+  await waitFor(() => expect(page.stream.dispose).toHaveBeenCalled());
+  fireEvent.click(screen.getByTestId("bv2-reopen"));
+  expect((await screen.findByTestId("bv2-address") as HTMLInputElement).value).toBe("");
+  expect(screen.queryByTestId("bv2-surface")).toBeNull();
+  expect(channels).toHaveLength(1);
+  expect(api.openPage).toHaveBeenCalledTimes(1);
+});
+
+it("drops a lost parent's source and pending copy without relaying a late receipt to the adjacent page", async () => {
+  const { go } = setup();
+  const first = await go("https://same.example/");
+  first.notify(6, 3, "", 1, 1);
+  fireEvent.click(screen.getByTestId("bv2-new-tab"));
+  const second = await go("https://same.example/");
+  second.notify(6, 3, "", 1, 1);
+  fireEvent.click(screen.getByTestId("bv2-more"));
+  fireEvent.click(await screen.findByTestId("bv2-view-source"));
+  second.notify(7, 10, "", 1, 1);
+  fireEvent.click(screen.getByTestId("bv2-source-copy"));
+  expect(screen.getByTestId("confirm-dialog-cancel")).toBeTruthy();
+  second.notify(3, 0);
+  expect(screen.queryByTestId("confirm-dialog-cancel")).toBeNull();
+  expect(screen.queryByTestId("bv2-source-tab")).toBeNull();
+  expect(screen.getByTestId("bv2-reconnect")).toBeTruthy();
+  second.notify(7, 11, "", 1, 1);
+  fireEvent.click(screen.getByTestId("bv2-close-tab"));
+  expect(screen.getByTestId("bv2-surface").dataset.devtools).toBe("closed");
+  expect(first.stream.dispose).not.toHaveBeenCalled();
+  expect(first.writes.some((w) => w.action === "copy")).toBe(false);
 });

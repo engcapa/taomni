@@ -3,6 +3,9 @@
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 #include <utility>
+#if defined(TAO_QA_DEVTOOLS_PROBE)
+#include <filesystem>
+#endif
 
 namespace tao_browser {
 namespace {
@@ -144,6 +147,22 @@ void DevTools::Run(CefRefPtr<CefBrowser> page, const ToolRequest& request, CefRe
   CefBrowserSettings settings;
   settings.javascript_access_clipboard = STATE_DISABLED;
   settings.javascript_dom_paste = STATE_DISABLED;
+#if defined(TAO_QA_DEVTOOLS_PROBE)
+  // A disposable, signed QA engine can exercise the platform refusal
+  // path. No web preference, URL, command-line option or IPC can arm it.
+  if (!popup_ && !private_) {
+    const auto cache = host->GetRequestContext()->GetCachePath();
+    std::error_code ec;
+#if defined(_WIN32)
+    const std::filesystem::path path(cache.ToWString());
+#else
+    const std::filesystem::path path(cache.ToString());
+#endif
+    if (path.is_absolute() && std::filesystem::is_regular_file(
+            std::filesystem::symlink_status(path / ".qa-decline-tool", ec)) && !ec)
+      return Finish(ToolState::Unavailable);
+  }
+#endif
   host->ShowDevTools(info, new Client(shared_from_this(), pending_), settings,
                      request.action == Tool::Inspect ? request.point : CefPoint());
   if (!host->HasDevTools() && !popup_) return Finish(ToolState::Unavailable);

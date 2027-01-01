@@ -187,6 +187,7 @@
         "browser_windows_host",
         "browser_windows_workbench",
         "browser_compat_h3",
+        "browser_compat_h3",
         "browser_compat_desktop",
         "browser_compat_devices",
         "browser_compat_diagnostic",
@@ -3554,28 +3555,32 @@
         },
         "assert_browser_compat": {
           "enum": [
-            "baseline", "before-close", "cache-hit", "closed", "cold-cache",
-            "direct-closed", "discarded", "dismissed", "elements", "first",
-            "forbidden", "identity-closed", "installed-a", "invalidated", "isolated",
-            "joined", "legacy-text", "limited", "loaded-cached", "loaded-chunked",
+            "adjacent", "after-lock", "agent", "atlas", "baseline",
+            "before-close", "cache-hit", "closed", "cold-cache", "delay-started",
+            "detached", "direct-closed", "disabled", "discarded", "dismissed",
+            "elements", "first", "forbidden", "fresh", "identity-closed",
+            "installed-a", "invalidated", "isolated", "joined", "late-discarded",
+            "legacy-text", "lilac", "limited", "loaded-cached", "loaded-chunked",
             "loaded-gzip", "loaded-legacy", "loaded-moving", "loaded-no-store", "loaded-oversize",
-            "loaded-post-target", "loaded-proxy-source", "loaded-source", "logged", "lost",
-            "original", "other", "painted", "post-once", "private",
-            "private-closed", "reader-closed", "receipts", "reconnected", "refused-downgrade",
-            "refused-rollback", "repainted", "replaced", "request", "restart",
-            "restarted-a", "restarted-b", "restored", "retained-a", "retained-uninstall",
-            "returned", "rolled-back", "second", "selected", "separator",
-            "shared", "snapshot", "stopped", "through-proxy", "uncompressed",
-            "unique", "upgraded-b"
+            "loaded-post-target", "loaded-proxy-source", "loaded-source", "locked", "logged",
+            "lost", "magnolia", "main", "original", "original-reader",
+            "other", "painted", "post-once", "private", "private-closed",
+            "private-retired", "private-window", "reader-closed", "receipts", "reconnected",
+            "refused-downgrade", "refused-rollback", "repainted", "replaced", "request",
+            "restart", "restarted-a", "restarted-b", "restored", "retained-a",
+            "retained-uninstall", "retried", "returned", "rolled-back", "route-retired",
+            "second", "selected", "separator", "shared", "snapshot",
+            "stopped", "through-proxy", "two-readers", "unavailable", "uncompressed",
+            "unique", "unlocked", "untouched", "upgraded-b"
           ],
           "description": "Match an ordered observation to the authenticated signed desktop and this disposable case."
         },
         "browser_compat_action": {
           "enum": [
-            "close-window", "composition", "console", "damage-previous", "inspect",
-            "interrupt", "network", "open-key", "post", "redirect",
-            "repeat", "restore-previous", "scroll-zoom", "select-text", "source-key",
-            "toggle"
+            "close-window", "composition", "console", "damage-previous", "decline",
+            "inspect", "interrupt", "network", "open-key", "post",
+            "redirect", "repeat", "restore-previous", "scroll-zoom", "select-text",
+            "source-key", "toggle"
           ],
           "description": "Perform an ordered, case-specific native interaction in the owned QA environment."
         },

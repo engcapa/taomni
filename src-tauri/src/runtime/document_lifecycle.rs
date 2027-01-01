@@ -76,6 +76,11 @@ pub(crate) fn shutdown(state: &AppState) {
 pub(crate) fn vault_locked(state: &AppState, app: &AppHandle) {
     state.core.proxy_editor.lock_application();
     let labels = state.core.local_html.suspend_for_vault();
+    // Remove in-memory views in all owners, including inactive panels.
+    // Only confirmed host shutdown establishes the native lock boundary.
+    if app.emit("browser-owner-revoked", ()).is_err() {
+        tracing::warn!("Unable to notify browser windows of Vault lock");
+    }
     // No document locks are held across window operations. The renderer
     // confirms its redacted tree before it can be shown again.
     for label in &labels {

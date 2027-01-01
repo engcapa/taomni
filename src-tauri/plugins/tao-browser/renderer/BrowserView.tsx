@@ -11,9 +11,28 @@ import { Workbench } from "./Workbench";
 import styles from "./browser.css?inline";
 import chrome from "./chrome.css?inline";
 
-export default function BrowserView({ api, active, settingsSection }: {
-  api: Api; active: boolean; settingsSection?: string;
-}) {
+type Props = { api: Api; active: boolean; settingsSection?: string };
+
+export default function BrowserView(props: Props) {
+  const [revoked, setRevoked] = useState(false);
+  const t = useTranslator();
+  // The owning host also stops. Drop every draft, reader and pending
+  // request even in a background window. Unlock never restores a page.
+  useEffect(() => props.api.onBrowserRevocation?.(() => setRevoked(true)), [props.api]);
+  if (!revoked) return <SessionView {...props} />;
+  return <div hidden={!props.active} className="tb-control tb-settings">
+    <style>{selectStyles + styles + chrome}</style>
+    <div className="tb-notice" role="status" data-testid="bv2-locked">
+      {t("Vault locked. Browser pages were closed. Unlock before reopening.",
+        "保险库已锁定，浏览器页面已关闭。请解锁后重新打开。")}
+      <Button disabled={!props.active} data-testid="bv2-reopen" onClick={() => setRevoked(false)}>
+        {t("Reopen browser", "重新打开浏览器")}
+      </Button>
+    </div>
+  </div>;
+}
+
+function SessionView({ api, active, settingsSection }: Props) {
   const t = useTranslator();
   const sections = groups(t);
   const [group, setGroup] = useState(settingsSection && Object.hasOwn(sections, settingsSection)

@@ -232,20 +232,21 @@ def run_fixture(stage: Path, upgrade: bool) -> None:
 
 
 def build(stage: Path, scratch: Path, cache: Path, target: Path,
-          *, dock: bool, upgrade: bool, ports: dict | None, assemble_only: bool) -> None:
+          *, dock: bool, upgrade: bool, ports: dict | None, assemble_only: bool, probe: bool = False) -> None:
     require(stage.name.startswith("bv3-") and len(stage.name) == 36 and not stage.exists()
             and stage.resolve() == stage and not scratch.exists(), "expected new isolated directories")
     source = clean_source()
     stage.mkdir(mode=0o700, parents=True)
     scratch.mkdir(mode=0o700, parents=True)
-    raw, files = prepare(cache, scratch / "engine", dock)
+    require(not probe or (not ports and not dock), "Do not mix the tool probe with workbench or dock builds")
+    raw, files = prepare(cache, scratch / "engine", dock, probe)
     raw, pin = inventory(raw, files, ports)
     (stage / "cef-index.json").write_bytes(raw)
     subprocess.run(["pnpm.cmd" if os.name == "nt" else "pnpm", "exec", "vite", "build",
                     "--config", "src-tauri/plugins/tao-browser/vite.config.ts"], cwd=ROOT, check=True)
     host = compile_host(CORE, target, pin, workbench=ports is not None)
     signer = Signer()
-    record = {"schema": 3, "platform": current(), "source": source, "dock": dock,
+    record = {"schema": 3, "platform": current(), "source": source, "dock": dock, "toolProbe": probe,
               "current": package(stage / "current", signer, host, raw, files, BASE)}
     if upgrade:
         host = compile_host(workspace(scratch / "next"), target, pin, workbench=ports is not None)
@@ -270,6 +271,7 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--target", type=Path, required=True)
     parser.add_argument("--upgrade", action="store_true")
+    parser.add_argument("--tool-probe", action="store_true")
     parser.add_argument("--dock", action="store_true")
     parser.add_argument("--assemble-only", action="store_true")
     parser.add_argument("--windows-workbench", action="store_true",
@@ -280,4 +282,4 @@ if __name__ == "__main__":
         require(os.name == "nt" and not options.upgrade, "invalid workbench target")
         settings = dict(zip(("site", "tls", "reject", "proxy"), range(39187, 39191)))
     build(options.stage.resolve(), options.scratch.resolve(), options.cache.resolve(), options.target.resolve(),
-          dock=options.dock, upgrade=options.upgrade, ports=settings, assemble_only=options.assemble_only)
+          dock=options.dock, probe=options.tool_probe, upgrade=options.upgrade, ports=settings, assemble_only=options.assemble_only)

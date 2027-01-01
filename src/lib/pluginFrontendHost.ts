@@ -38,6 +38,7 @@ export interface PluginFrontendApi {
   downloads?: ReturnType<typeof browserDownloads>;
   requestDiagnostics?: ReturnType<typeof browserDiagnostics>;
   watchBrowserState?: (callback: () => void) => () => void;
+  onBrowserRevocation?: (callback: () => void) => () => void;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
   deferCleanup?: (command: string, payload?: unknown) => () => void;
   transfer?: PluginBinaryTransfer;
@@ -124,6 +125,16 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
     calculatorRateUpdates: slug === "calculator",
     ...(slug === "tao-browser" ? {
       receiveBrowserLinks,
+      onBrowserRevocation: (callback: () => void) => {
+        let stopped = false;
+        const revoke = () => { if (!stopped && !disposed && isCurrent()) callback(); };
+        const listener = native ? import("@tauri-apps/api/event")
+          .then(({ listen }) => listen("browser-owner-revoked", revoke)).catch(() => undefined) : undefined;
+        return () => {
+          stopped = true;
+          void listener?.then((remove) => remove?.());
+        };
+      },
       watchBrowserState: (callback: () => void) => {
         let stopped = false;
         const changed = () => { if (!stopped && !disposed && isCurrent()) callback(); };

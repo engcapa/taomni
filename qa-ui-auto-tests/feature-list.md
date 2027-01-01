@@ -22304,6 +22304,12 @@ controls:
   - id: bv2-host-version
     selector: '[data-testid="bv2-host-version"]'
     kind: display
+  - id: bv2-locked
+    selector: '[data-testid="bv2-locked"]'
+    kind: display
+  - id: bv2-reopen
+    selector: '[data-testid="bv2-reopen"]'
+    kind: interactive
   - id: bv2-reconnect
     selector: '[data-testid="bv2-reconnect"]'
     kind: interactive
@@ -24389,6 +24395,8 @@ TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draf
 TC-BV2-COMPAT-008 (F-BROWSER-1, F-Modules-1) exercises the installed multi-identity browser with physical input, a real Chinese composition, private profile removal and explicit host recovery after interruption.
 TC-BV2-COMPAT-009 (F-BROWSER-1, F-Modules-1) observes the separate native DevTools window, real panel contents, zoomed hit testing, OS focus, menu targeting and closure without attaching a remote debugger.
 TC-BV2-COMPAT-010 (F-BROWSER-1, F-Modules-1) reads a controlled original and snapshot over both routes, checks framing, encoding, cache and POST counts, and exercises size limits, no-store, invalidation and clipboard confirmation.
+
+TC-BV2-COMPAT-011 (F-BROWSER-1, F-Modules-1, F-Detach-1) matches distinct native logs and reader decisions in two windows. It retires the private owner, refuses one new QA debugger, retries in place and checks route revocation, Vault lock, manual recovery and Agent denial.
 
 TC-BV2-COMPAT-012 (F-BROWSER-1, F-Modules-1) installs a pinned signed browser package and interrupts the verified host after an approved public page paints. Reopen explicitly. Require new ownership and a bounded orderly close before stopping the replacement host.
 

@@ -210,6 +210,8 @@ class Lab:
                 "cross": self.access.origin(IP, secure=self.access.secure),
                 "base": f"/{self.token}/"}
         args.update(self.options.get(key, {}))
+        if key == "duet":
+            args["entry"] = ("magnolia", "lilac")[self.count(key)-1]
         if self.service:
             args.update(self.service.config(key))
         html = (Path(__file__).with_name("document.html").read_text(encoding="utf-8")

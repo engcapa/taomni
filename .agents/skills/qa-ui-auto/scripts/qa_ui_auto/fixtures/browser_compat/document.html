@@ -74,6 +74,7 @@ if (task.startsWith("tool-")) {
   addEventListener("resize", placement);
   addEventListener("scroll", placement);
 }
+if (p.entry) console.log(p.entry);
 if (p.redirect) fetch(p.base + "hold").then(() => location.replace(p.base + "replacement"));
 if (task === "source") frame(p.base + "child-source");
 if (task === "cross-media") frame(p.cross + p.base + "camera", "camera; microphone");

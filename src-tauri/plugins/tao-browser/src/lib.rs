@@ -142,6 +142,18 @@ impl Session {
                 }
                 Ok(self.state())
             }
+            // Reserved for Core. Generic module dispatch cannot call
+            // browser/openPage, and the public window endpoint parses
+            // only its own typed launch, cancellation and download requests.
+            "browser/openPage" if params == json!({"intent":"retireVault"}) => {
+                check()?;
+                self.launches.clear();
+                self.inbox = Default::default();
+                self.routes = Default::default();
+                self.host_instance = Uuid::new_v4().to_string();
+                self.pages.revoke();
+                Ok(json!({"retired":true}))
+            }
             "browser/openPage" if params.get("intent").is_some() => {
                 use downloads::live::Service;
                 let request: Service = serde_json::from_value(params).map_err(invalid)?;

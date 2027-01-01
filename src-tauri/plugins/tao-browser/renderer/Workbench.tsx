@@ -434,7 +434,14 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       onVisit={(origin) => visit(tab, origin)} onRevoked={() => {
         if (pages.current.get(tab.id) !== tab.port) return;
         pages.current.delete(tab.id);
-        setTabs((all) => all.map((item) => item.port === tab.port
+        const bound = (item: Tab) => item.source?.parent === tab.id && item.source.owner === tab.port?.owner;
+        const snapshot = latest.current;
+        if (snapshot.tabs.some((item) => bound(item) && item.id === snapshot.selected)) {
+          cancel();
+          setCopyRequest(undefined);
+          select(tab.id);
+        }
+        setTabs((all) => all.filter((item) => !bound(item)).map((item) => item.port === tab.port
           ? { ...item, port: undefined, status: undefined, tools: undefined, media: undefined, preview: undefined, error: true } : item));
       }} />)}
   </section>;

@@ -111,11 +111,12 @@ class Package:
               and identity["source_sha256"] == source_identity(ROOT)
               and record["schema"] == 3 and record["platform"] == target()
               and record["source"] == head and not env.get("TAOMNI_CEF_WORKBENCH_PIN")
-              and ("ports" in record) == workbench and not (release and workbench),
+              and ("ports" in record) == workbench and not (release and workbench)
+              and (not record.get("toolProbe") or not (workbench or release or record["dock"])),
               "QA source, desktop or platform does not match this comparison")
         self.descriptor = dict(source=head, platform=target(), coreSha256=identity["binary_sha256"],
                                coreVersion=json.loads((ROOT / "package.json").read_bytes())["version"],
-                               dock=record["dock"], input="archive" if release else "installed",
+                               dock=record["dock"], toolProbe=record.get("toolProbe", False), input="archive" if release else "installed",
                                signature="ephemeral comparison", versions={})
         self.versions = ["current", "upgrade"] if release or require_pair else ["current"]
         for name in self.versions:

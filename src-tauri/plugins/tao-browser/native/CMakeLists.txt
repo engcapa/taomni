@@ -16,6 +16,10 @@ add_library(tao_browser_page OBJECT
   page.cc context.cc channel.cc downloads.cc download_range.cc transport.cc session.cc engine.cc
   devtools.cc views_dock.cc source_capture.cc source_text.cc source_view.cc page_source.cc
   media_access.cc stop_capture.cc web_policy.cc diagnostic_window.cc)
+option(TAO_QA_DEVTOOLS_PROBE "Inject a local creation refusal in a disposable comparison profile" OFF)
+if(TAO_QA_DEVTOOLS_PROBE)
+  target_compile_definitions(tao_browser_page PRIVATE TAO_QA_DEVTOOLS_PROBE)
+endif()
 option(TAO_VIEWS_DOCK_PROTOTYPE "Use a native Views opener in the dock qualification build" OFF)
 if(TAO_VIEWS_DOCK_PROTOTYPE)
   target_compile_definitions(tao_browser_page PRIVATE TAO_VIEWS_DOCK_PROTOTYPE)

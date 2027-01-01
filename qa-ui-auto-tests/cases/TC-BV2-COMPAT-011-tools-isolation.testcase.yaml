@@ -1,0 +1,401 @@
+id: TC-BV2-COMPAT-011
+title: Isolate real browsers and native tools across windows, private sessions and revocations
+description: >-
+  V-C12. Run the same address with different responses in main and detached owners. Compare native
+  debugger contents and trigger delayed work, a local creation refusal, privacy boundaries, route
+  changes, Vault lock, host loss and module shutdown. Preserve the original Agent rejection.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_tools, browser_compat_desktop]
+covers: [F-BROWSER-1, F-Modules-1, F-Detach-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 780
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04, UI-WIN-02]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-11-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- click: '[data-testid="vault-init-button"]'
+- fill: {selector: '[data-testid="vault-setup-pw1"]', value: qa-only-bv3-11-discard}
+- fill: {selector: '[data-testid="vault-setup-pw2"]', value: qa-only-bv3-11-discard}
+- click: '[data-testid="vault-setup-confirm"]'
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="bv2-browser-identities"]'
+- fill: {selector: '[data-testid="bv2-new-identity"]', value: Atlas}
+- click: '[data-testid="bv2-create"]'
+- wait_for: '[data-testid="bv2-new-identity"][value=""]'
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-identity"]', contains: Atlas}
+- press: {selector: '[data-testid="bv2-identity"]', key: Home}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- click: '[data-testid="plugin-tab-detach"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_duet}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: detached
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: magnolia
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- switch_window: {selector: '[data-testid="status-bar"]', timeout_sec: 30}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_duet}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: main
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: lilac
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- click: '[data-testid="bv2-source-copy"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_browser_compat: two-readers
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- assert_count: {selector: '[data-testid="confirm-dialog-confirm"]', equal: 0}
+- assert_browser_compat: original-reader
+- click: '[data-testid="bv2-source-close"]'
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_delayed}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_compat: delay-started
+- click: '[data-testid="bv2-close-tab"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: late-discarded
+- switch_window: {selector: '[data-testid="status-bar"]', timeout_sec: 30}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="bv2-source-close"]'
+- click: '[data-testid="bv2-private"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_secret}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: private
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: private-window
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="12"]'
+- click: '[data-testid="bv2-snapshot"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="11"]'
+- click: '[data-testid="bv2-source-close"]'
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: private-retired
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_atlas}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: atlas
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_adjacent}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: adjacent
+- browser_compat_action: decline
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- assert_text: {selector: '[data-testid="bv2-tool-error"]', contains: Unable to open developer tools}
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- assert_browser_compat: unavailable
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_not_visible: '[data-testid="bv2-tool-error"]'
+- assert_browser_compat: retried
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- click: '[data-testid="bv2-workbench"] [data-kind=web][data-current=false]:nth-last-child(2) [role=tab]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-network"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Home}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: ArrowDown}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="app"]'
+- click: '[data-testid="bv2-pages"]'
+- assert_not_visible: '[data-testid="bv2-source-tab"]'
+- assert_count: {selector: '[data-testid="bv2-workbench"] [data-kind=source]', equal: 0}
+- assert_browser_compat: route-retired
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: untouched
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- switch_window: {selector: '[data-testid="status-bar"]', timeout_sec: 30}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: vault}
+- click: '[data-testid="vault-lock-button"]:enabled'
+- wait_for: '[data-testid="vault-unlock-button"]:enabled'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- wait_for: '[data-testid="bv2-locked"]'
+- assert_count: {selector: '[data-testid="bv2-source-tab"]', equal: 0}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- assert_browser_compat: locked
+- switch_window: {selector: '[data-testid="status-bar"]', timeout_sec: 30}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="vault-unlock-button"]:enabled'
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: qa-only-bv3-11-discard}
+- click: '[data-testid="vault-unlock-confirm"]'
+- wait_for: '[data-testid="vault-lock-button"]:enabled'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- assert_visible: '[data-testid="bv2-reopen"]'
+- assert_browser_compat: unlocked
+- click: '[data-testid="bv2-reopen"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_after_lock}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: '[data-testid="bv2-surface"][aria-busy=false][data-devtools=closed]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: after-lock
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- browser_compat_action: interrupt
+- wait_for: '[data-testid="bv2-reconnect"]'
+- assert_browser_compat: lost
+- click: '[data-testid="bv2-reconnect"]'
+- assert_browser_compat: reconnected
+- assert_count: {selector: '[data-testid="bv2-source-tab"]', equal: 0}
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_fresh}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: '[data-testid="bv2-surface"][aria-busy=false][data-devtools=closed]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: fresh
+- switch_window: {selector: '[data-testid="status-bar"]', timeout_sec: 30}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="rail-chat-button"]'
+- wait_for: '[data-testid="ai-chat-drawer"]'
+- seed_storage: {key: qa.agentApproval.threadId, value: '"qa-bv3-unavailable"'}
+- seed_storage: {key: qa.agentApproval.mode, value: '"browser-off"'}
+- press: Control+Alt+Shift+F9
+- wait_for: '[data-testid="agent-browser-unavailable"][role=alert]'
+- assert_text: {selector: '[data-testid="agent-browser-unavailable"]', contains: Browser control is unavailable to the Agent.}
+- assert_localstorage: {key: qa.agentApproval.lastResult, equals: '{"mode":"browser-off","windowLabel":"main","outcome":"unavailable","before":{"modules":1,"approvals":0},"after":{"modules":1,"approvals":0}}'}
+- press: {selector: '[data-testid="agent-browser-unavailable-close"]', key: Escape}
+- assert_browser_compat: agent
+- click: '[data-testid="rail-chat-button"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-enable-tao-browser"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- assert_not_visible: '[data-testid="bv2-workbench"]'
+- assert_browser_compat: disabled
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C12-detached
+    requirement: Use a real independent module window and inspect the first response before opening the second.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SEL-01, UI-FRM-04, UI-SRF-04, UI-A11Y-01, UI-WIN-02]
+    actions: [1, 2, 4, 5, 6, 11, 12, 13, 14, 15, 17, 18, 19, 20, 22, 23, 25, 26, 27, 29, 30, 33, 34, 38, 42, 43, 46, 47]
+    checkpoints:
+    - {step: 8, expectation: The installed host admits the Chrome transport policy.}
+    - {step: 9, expectation: The idle identity has no active worker.}
+    - {step: 10, expectation: A fresh identity requires its own first-use review.}
+    - {step: 16, expectation: The disposable profile has an initialized and unlocked Vault.}
+    - {step: 21, expectation: Successful creation clears the new identity field.}
+    - {step: 24, expectation: The second identity is selectable through the signed renderer.}
+    - {step: 31, expectation: Use the independently owned module window.}
+    - {step: 32, expectation: The detached module has its own workbench.}
+    - {step: 35, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 36, expectation: The dialog discloses the independent real-time route.}
+    - {step: 37, expectation: The dialog rules out direct web fallback.}
+    - {step: 39, expectation: Confirmation is consumed before page admission.}
+    - {step: 40, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 41, expectation: The original detached owner receives the first of two same-address documents.}
+    - {step: 44, expectation: The bound page reports a visible debugger.}
+    - {step: 45, expectation: Only the detached debugger has MAGNOLIA and no other page log.}
+    - {step: 48, expectation: The first reader is bound to the detached page.}
+    results: [8, 9, 10, 16, 21, 24, 31, 32, 35, 36, 37, 39, 40, 41, 44, 45, 48]
+  - id: V-C12-window
+    requirement: Tool targets and copy consent cannot cross WebViews.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-WIN-02]
+    actions: [49, 51, 52, 53, 55, 56, 59, 60, 63, 64, 66, 69]
+    checkpoints:
+    - {step: 50, expectation: The active context is back in the main application.}
+    - {step: 57, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 58, expectation: The main owner receives a distinct document over the same origin and shared identity lease.}
+    - {step: 61, expectation: The bound page reports a visible debugger.}
+    - {step: 62, expectation: Two distinct native windows exist. The main tool displays LILAC without MAGNOLIA.}
+    - {step: 65, expectation: The main workbench has its own reader.}
+    - {step: 67, expectation: Only the requesting window owns its unconfirmed clipboard decision.}
+    - {step: 68, expectation: The clipboard is still empty and both native owners remain live.}
+    - {step: 70, expectation: Use the independently owned module window.}
+    - {step: 71, expectation: The detached reader was not replaced.}
+    - {step: 72, expectation: The detached owner cannot confirm or reuse the other copy request.}
+    - {step: 73, expectation: Returning to the first owner preserves the exact two tool handles and unchanged request count.}
+    results: [50, 57, 58, 61, 62, 65, 67, 68, 70, 71, 72, 73]
+  - id: V-C12-delay
+    requirement: Closing an unresolved navigation does not redirect a late tool or page result.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [74, 75, 76, 77, 79]
+    checkpoints:
+    - {step: 78, expectation: The request has reached the origin and is still pending.}
+    - {step: 80, expectation: The original page remains the active inspected target.}
+    - {step: 81, expectation: 'No completion was accepted after closure, and the original mount and native owners survive the delay.'}
+    results: [78, 80, 81]
+  - id: V-C12-private
+    requirement: A private debugger and snapshot use their own temporary owner. Closing it retains the two regular ones.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
+    actions: [82, 84, 85, 86, 87, 88, 92, 96, 97, 100, 101, 103, 105, 106]
+    checkpoints:
+    - {step: 83, expectation: The active context is back in the main application.}
+    - {step: 89, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 90, expectation: The dialog discloses the independent real-time route.}
+    - {step: 91, expectation: The dialog rules out direct web fallback.}
+    - {step: 93, expectation: Confirmation is consumed before page admission.}
+    - {step: 94, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 95, expectation: The private tab attaches to a new isolated profile and verified execution tree.}
+    - {step: 98, expectation: The bound page reports a visible debugger.}
+    - {step: 99, expectation: The third tool belongs to the private engine and visibly marks private mode.}
+    - {step: 102, expectation: No private response has been retained.}
+    - {step: 104, expectation: The explicit private snapshot is scoped to this document.}
+    - {step: 107, expectation: 'Closing the private tab removes its native tools, workers and temporary directory without disturbing either normal debugger.'}
+    results: [83, 89, 90, 91, 93, 94, 95, 98, 99, 102, 104, 107]
+  - id: V-C12-failure
+    requirement: Refuse one platform tool creation in a disposable QA engine. Retrying should target the original document.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-SEL-01, UI-FRM-04]
+    actions: [108, 109, 110, 111, 115, 119, 120, 121, 124, 125, 126, 130, 131]
+    checkpoints:
+    - {step: 112, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 113, expectation: The dialog discloses the independent real-time route.}
+    - {step: 114, expectation: The dialog rules out direct web fallback.}
+    - {step: 116, expectation: Confirmation is consumed before page admission.}
+    - {step: 117, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 118, expectation: The second persistent identity has a different profile from both earlier windows.}
+    - {step: 122, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 123, expectation: Two Atlas pages are mounted and ready before attempting the new debugger.}
+    - {step: 127, expectation: The CEF failure returns an actionable tool error.}
+    - {step: 128, expectation: No debugger is attributed to the failed creation.}
+    - {step: 129, expectation: No native window was created. The adjacent pages and the two original tools remain live.}
+    - {step: 132, expectation: The bound page reports a visible debugger.}
+    - {step: 133, expectation: Retry clears the refusal.}
+    - {step: 134, expectation: 'The same page and adjacent tab survive, and the correct owner now has a native debugger.'}
+    results: [112, 113, 114, 116, 117, 118, 122, 123, 127, 128, 129, 132, 133, 134]
+  - id: V-C12-route
+    requirement: Retire only the changed identity when reviewing a replacement network route.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
+    actions: [135, 136, 138, 139, 140, 141, 142, 143, 144, 145, 147, 151]
+    checkpoints:
+    - {step: 137, expectation: Atlas has a live reader before revocation.}
+    - {step: 146, expectation: The saved route changes only after review.}
+    - {step: 148, expectation: No reader for the revoked owner remains active.}
+    - {step: 149, expectation: The revoked owner has no inactive source tab either.}
+    - {step: 150, expectation: The Atlas execution tree and debugger disappeared. Both unrelated debugger handles survived.}
+    - {step: 152, expectation: Use the independently owned module window.}
+    - {step: 153, expectation: The unmodified route still owns its debugger.}
+    - {step: 154, expectation: The original detached target is still supervised and has no debug socket.}
+    results: [137, 146, 148, 149, 150, 152, 153, 154]
+  - id: V-C12-lock
+    requirement: Locking in the main window revokes all readable surfaces and tool windows until an explicit reopen.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01, UI-WIN-02]
+    actions: [155, 156, 158, 160, 161, 162, 164, 170, 172, 173, 174, 176]
+    checkpoints:
+    - {step: 157, expectation: The detached reader is visible immediately before locking.}
+    - {step: 159, expectation: The active context is back in the main application.}
+    - {step: 163, expectation: The desktop reports a completed lock after retiring browser owners.}
+    - {step: 165, expectation: Use the independently owned module window.}
+    - {step: 166, expectation: The lock redacts the detached browser.}
+    - {step: 167, expectation: The previous source is gone.}
+    - {step: 168, expectation: The locked view retains no page surface.}
+    - {step: 169, expectation: The original host and every debugger have exited. No profile is leased.}
+    - {step: 171, expectation: The active context is back in the main application.}
+    - {step: 175, expectation: The same disposable Vault was reopened using the native gate.}
+    - {step: 177, expectation: Use the independently owned module window.}
+    - {step: 178, expectation: The reader stays closed until a deliberate reopen.}
+    - {step: 179, expectation: Unlock creates no tools or network traffic.}
+    results: [157, 159, 163, 165, 166, 167, 168, 169, 171, 175, 177, 178, 179]
+  - id: V-C12-interruption
+    requirement: Host loss cancels both the debugger and reader and requires a fresh explicit navigation.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [180, 182, 183, 186, 187, 190, 191, 193, 196, 199, 200, 203, 204]
+    checkpoints:
+    - {step: 181, expectation: A newly opened workbench is usable.}
+    - {step: 184, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 188, expectation: The bound page reports a visible debugger.}
+    - {step: 189, expectation: A new host owns the explicit post-lock document and its visible debugger.}
+    - {step: 192, expectation: The reopened page also has a live source binding.}
+    - {step: 195, expectation: The owning page reports loss. The tree and lease retire without replaying the document.}
+    - {step: 197, expectation: Explicit reconnect gives a new host session with no page and unchanged identity preferences.}
+    - {step: 198, expectation: No interrupted reader was restored.}
+    - {step: 201, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 205, expectation: The bound page reports a visible debugger.}
+    - {step: 206, expectation: 'The new host, lease and execution tree differ from the interrupted owner. No extra request or listener appears.'}
+    results: [181, 184, 188, 189, 192, 195, 197, 198, 201, 205, 206]
+  - id: V-C12-disable
+    requirement: The Agent cannot gain browser permissions. Disabling from Settings removes every native tool.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04, UI-WIN-02]
+    actions: [207, 209, 211, 212, 213, 217, 219, 220, 221, 223]
+    checkpoints:
+    - {step: 208, expectation: The active context is back in the main application.}
+    - {step: 215, expectation: The real Agent command remains unavailable while a debugger is open.}
+    - {step: 216, expectation: The rejected Agent action creates no approval.}
+    - {step: 218, expectation: The requested web action does not run and the signed permission list and debugger owners are unchanged.}
+    - {step: 222, expectation: The module is disabled while the desktop remains active.}
+    - {step: 224, expectation: Use the independently owned module window.}
+    - {step: 225, expectation: The detached browser cannot survive disable.}
+    - {step: 226, expectation: 'No engine, debugger, clipboard write or additional navigation survives disable.'}
+    - {step: 227, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [208, 215, 216, 218, 222, 224, 225, 226, 227]
+  native:
+  - {check: Desktop ownership and process evidence, method: automated, reason: 'Use OS-level window to PID matching, independent Console markers, verified execution paths, lease identities and a controlled endpoint. The comparison-only CEF build rejects tool creation while one explicit marker exists in the disposable Atlas cache.'}
+  visual:
+  - {check: Platform appearance and usability, method: manual, reason: 'Review retained screenshots, including platform decorations and input focus.'}

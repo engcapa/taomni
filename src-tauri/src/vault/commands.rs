@@ -76,7 +76,21 @@ pub async fn vault_lock(app: tauri::AppHandle, state: State<'_, AppState>) -> Re
     // Hosts can take time to drain or reject the transition. In either case
     // local documents must stay covered until an explicit verified unlock.
     crate::runtime::document_lifecycle::vault_locked(&state, &app);
-    transition(&state, |plugins, vault| plugins.lock_vault(vault)).await?;
+    transition(&state, |plugins, vault| {
+        // Drain approved pages and their short-lived profiles while the
+        // local epoch already vetoes new admissions. A failed or absent
+        // reply never substitutes for confirmed shutdown in lock_vault.
+        let _routes = crate::links::page::route_guard().ok();
+        if plugins.browser_host_running() && plugins.browser_policy_supported() {
+            let _ = plugins.invoke(
+                "tao-browser",
+                "browser/openPage",
+                serde_json::json!({"intent":"retireVault"}),
+            );
+        }
+        plugins.lock_vault(vault)
+    })
+    .await?;
     crate::deepseek_app::cancel_all();
     rebuild_router(&state).await
 }
