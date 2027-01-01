@@ -22280,6 +22280,24 @@ controls:
   - id: bv2-resolved-route
     selector: '[data-testid="bv2-resolved-route"]'
     kind: display
+  - id: bv2-resume-open
+    selector: '[data-testid="bv2-resume-open"]'
+    kind: interactive
+  - id: bv2-resume-forget
+    selector: '[data-testid="bv2-resume-forget"]'
+    kind: interactive
+  - id: bv2-review-saved-route
+    selector: '[data-testid="bv2-review-saved-route"]'
+    kind: interactive
+  - id: bv2-startup-mode
+    selector: '[data-testid="bv2-startup-mode"]'
+    kind: interactive
+  - id: bv2-resume
+    selector: '[data-testid="bv2-resume"]'
+    kind: display
+  - id: bv2-startup-note
+    selector: '[data-testid="bv2-startup-note"]'
+    kind: display
   - id: bv2-route-accept
     selector: '[data-testid="bv2-route-accept"]'
     kind: interactive
@@ -24404,6 +24422,8 @@ TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draf
 TC-BV2-COMPAT-006 (F-BROWSER-1, F-Modules-1, F-Detach-1) requires a separate diagnostic authorization and a foreground OS prompt owned by the issuing window. It compares default, per-launch, cancelled and expired choices, active roles and temporary stores. TC-BV2-COMPAT-007 (F-BROWSER-1, F-Modules-1) tests signed-package rejection, an injected startup refusal, real child interruption, quarantined files, safe retry and upgrade and rollback in that environment.
 TC-BV2-COMPAT-005 (F-BROWSER-1, F-Modules-1) runs an isolated signed build with controlled Chromium sources and real permission callbacks. It checks site blocking while the RTC channel stays usable, identity and embedded-origin consent, screen cancellation, stop receipts and private cleanup. Physical media and OS privacy outcomes require their own device evidence.
 TC-BV2-COMPAT-003 (F-BROWSER-1, F-Modules-1) observes HTTP/3, ALPN, secure WebTransport streams, ordinary Alt-Svc requests, invalid certificates and blocked UDP against a separate Google Chrome 158 profile. TC-BV2-COMPAT-004 (F-BROWSER-1, F-Modules-1) compares real data-channel pairs with the same Chrome, controlled STUN and TURN endpoints and a second ICE peer before and after route retirement.
+TC-BV2-COMPAT-001 (F-BROWSER-1, F-Modules-1, F-EXPLORER-1, F-FILEOPEN-1) checks a Windows V2 signed migration or a fresh comparison pair with a recorded platform gap. It compares the local policy and profile generation across real backup and restore, corruption repair, pending GET cancellation, application restart, private access and a Markdown link that stays at its origin until review and explicit retry. Controls include `bv2-startup-mode`, `bv2-startup-note`, `bv2-resume`, `bv2-resume-open`, `bv2-resume-forget`, `bv2-policy-repair` and `bv2-review-saved-route`. The exercise includes independent origin, ICE, process, lease and HTTP proxy observations.
+
 TC-BV2-COMPAT-002 (F-BROWSER-1, F-Modules-1, F12.1) checks real IPv4, IPv6, redirect, Worker, WebSocket, system proxy lures, SOCKS5 refusal, Vault-backed application proxy rotation and verified transfer prefixes including a deliberately incorrect Content-Range.
 TC-BV2-COMPAT-008 (F-BROWSER-1, F-Modules-1) exercises the installed multi-identity browser with physical input, a real Chinese composition, private profile removal and explicit host recovery after interruption.
 TC-BV2-COMPAT-009 (F-BROWSER-1, F-Modules-1) observes the separate native DevTools window, real panel contents, zoomed hit testing, OS focus, menu targeting and closure without attaching a remote debugger.

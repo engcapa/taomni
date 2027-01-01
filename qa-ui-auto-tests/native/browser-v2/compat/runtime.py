@@ -76,7 +76,8 @@ def sign_adhoc(app: Path) -> None:
                         str(path)], check=True)
 
 
-def windows(cache: Path, root: Path, dock: bool, probe: bool = False, media: bool = False) -> tuple[bytes, dict]:
+def windows(cache: Path, root: Path, dock: bool, probe: bool = False, media: bool = False,
+            module: Path = MODULE) -> tuple[bytes, dict]:
     spec = importlib.util.spec_from_file_location("tao_runtime",
         ROOT / ".github/actions/tao-browser-runtime/build.py")
     action = importlib.util.module_from_spec(spec)
@@ -91,9 +92,9 @@ def windows(cache: Path, root: Path, dock: bool, probe: bool = False, media: boo
     ]
     env = os.environ.copy()
     env["_CL_"] = (rf'/experimental:deterministic "/pathmap:{sdk}=X:\cef" '
-                   rf'"/pathmap:{MODULE / "native"}=X:\tao-browser" '
+                   rf'"/pathmap:{module / "native"}=X:\tao-browser" '
                    rf'"/pathmap:{objects}=X:\build"')
-    compile_client(sdk, objects, args, dock, env, probe, media)
+    compile_client(sdk, objects, args, dock, env, probe, media, module)
     client = runtime / "taomni_browser.dll"
     shutil.copyfile(objects / client.name, client)
     files, index = {}, {}
@@ -119,9 +120,10 @@ def windows(cache: Path, root: Path, dock: bool, probe: bool = False, media: boo
     return raw, files
 
 
-def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: dict, probe: bool, media: bool) -> None:
+def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: dict, probe: bool, media: bool,
+                   module: Path = MODULE) -> None:
     subprocess.run([
-        "cmake", "-G", "Ninja", "-S", str(MODULE / "native"), "-B", str(objects),
+        "cmake", "-G", "Ninja", "-S", str(module / "native"), "-B", str(objects),
         f"-DCEF_ROOT={sdk}", "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON",
         "-DTAO_QA_MEDIA_SOURCE=" + ("ON" if media else "OFF"),
         "-DTAO_QA_FAILURE_PROBES=" + ("ON" if probe else "OFF"),

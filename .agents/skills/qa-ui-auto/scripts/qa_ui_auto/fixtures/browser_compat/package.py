@@ -25,8 +25,10 @@ from ..backup_policy import isolated_data_root
 
 NAME = "taomni-plugin-tao-browser"
 HOST = NAME + (".exe" if os.name == "nt" else "")
-VERSION = {"current": "0.2.0", "upgrade": "0.2.1"}
-PINS = {"current": "TAOMNI_CEF_COMPAT_PIN", "upgrade": "TAOMNI_CEF_COMPAT_UPGRADE_PIN"}
+VERSION = {"current": "0.2.0", "upgrade": "0.2.1", "legacy": "0.1.0"}
+V2 = "09d56900f503533c19b44feb0efe2f4d77de9b02"
+PINS = {"current": "TAOMNI_CEF_COMPAT_PIN", "upgrade": "TAOMNI_CEF_COMPAT_UPGRADE_PIN",
+        "legacy": "TAOMNI_CEF_COMPAT_LEGACY_PIN"}
 ARCHIVE = "browser.taomni-plugin"
 
 
@@ -120,16 +122,34 @@ class Package:
                                mediaSource=record.get("mediaSource", False),
                                dock=record["dock"], failureProbes=record.get("failureProbes", False), input="archive" if release else "installed",
                                signature="ephemeral comparison", versions={})
+        migration = owner.case_id == "TC-BV2-COMPAT-001"
+        self.active = "current"
         self.versions = ["current", "upgrade"] if release or require_pair else ["current"]
+        if migration:
+            self.descriptor["input"] = "archive"
+            check(require_pair, "The migration fixture needs both new engine versions")
+            if os.name == "nt":
+                check(record.get("legacy", {}).get("source") == V2,
+                      "A Windows migration requires the frozen 0.1.0 baseline")
+                check(all(record["legacy"][k] != record["current"][k]
+                          for k in ("host", "frontend", "index", "sha256")),
+                      "The legacy and current package are not distinct")
+                self.descriptor["migrationSource"] = V2
+                self.versions.append("legacy")
+            else:
+                check("legacy" not in record and not env.get(PINS["legacy"]),
+                      "No unreviewed migration package is accepted on this platform")
+                self.descriptor["migrationGap"] = "no-v2-package-for-" + target()
         for name in self.versions:
             entry = record[name]
+            index_path = self.stage / ("legacy-index.json" if name == "legacy" else "cef-index.json")
             directory = self.stage / name
             pin = read(directory / "pin", 2048).decode("ascii").strip()
             parts = pin.split(":")
             check(len(parts) == 6 and pin == entry["pin"] == env.get(PINS[name])
                   and entry["version"] == VERSION[name]
                   and parts[:4] == [target(), VERSION[name], entry["sha256"], entry["index"]]
-                  and digest_file(self.stage / "cef-index.json") == entry["index"],
+                  and digest_file(index_path) == entry["index"],
                   "The desktop is not pinned to this exact CEF inventory")
             archive = directory / ARCHIVE
             signature = read(directory / "browser.minisig", 4096).decode("ascii").strip()
@@ -148,11 +168,11 @@ class Package:
             pair = obj(self.stage / "verify_upgrade_and_retained_uninstall.json")
             check(pair["source"] == head and pair["platform"] == target()
                   and pair["case"] == "plugin::verify::compat::qa::verify_upgrade_and_retained_uninstall"
-                  and pair["versions"] == [record[key]["sha256"] for key in self.versions]
+                  and pair["versions"] == [record[key]["sha256"] for key in ("current", "upgrade")]
                   and record["current"]["host"] != record["upgrade"]["host"]
                   and re.fullmatch("[a-f0-9]{64}", pair["stdoutSha256"]),
                   "Missing independent Core version-pair verification")
-        if not release:
+        if not (release or migration):
             self.copy()
         self.marker = self.home / "data/.cef-owner"
         owner.workbench_marker = self.marker

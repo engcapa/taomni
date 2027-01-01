@@ -262,6 +262,12 @@
 - `[data-testid="bv2-proxy-error"]` — display — F-BROWSER-1.bv2-proxy-error
 - `[data-testid="bv2-proxy-kind"]` — interactive — F-BROWSER-1.bv2-proxy-kind
 - `[data-testid="bv2-resolved-route"]` — display — F-BROWSER-1.bv2-resolved-route
+- `[data-testid="bv2-resume-open"]` — interactive — F-BROWSER-1.bv2-resume-open
+- `[data-testid="bv2-resume-forget"]` — interactive — F-BROWSER-1.bv2-resume-forget
+- `[data-testid="bv2-review-saved-route"]` — interactive — F-BROWSER-1.bv2-review-saved-route
+- `[data-testid="bv2-startup-mode"]` — interactive — F-BROWSER-1.bv2-startup-mode
+- `[data-testid="bv2-resume"]` — display — F-BROWSER-1.bv2-resume
+- `[data-testid="bv2-startup-note"]` — display — F-BROWSER-1.bv2-startup-note
 - `[data-testid="bv2-route-accept"]` — interactive — F-BROWSER-1.bv2-route-accept
 - `[data-testid="bv2-route-cancel"]` — interactive — F-BROWSER-1.bv2-route-cancel
 - `[data-testid="bv2-route-retry"]` — interactive — F-BROWSER-1.bv2-route-retry

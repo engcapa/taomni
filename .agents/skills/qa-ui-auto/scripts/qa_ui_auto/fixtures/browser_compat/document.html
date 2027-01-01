@@ -142,6 +142,12 @@ if (p.localState) {
   emit(same ? "same" : "different");
   localStorage.setItem("identity", p.token);
 }
+if (p.gather) {
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: p.gather }] });
+  pc.createDataChannel("comparison");
+  pc.onicecandidate = event => { if (!event.candidate) pc.close(); };
+  pc.createOffer().then(offer => pc.setLocalDescription(offer)).catch(() => emit("rtc-failure"));
+}
 if (p.transport || p.rtc) {
   const script = document.createElement("script");
   script.src = p.base + "transport-js";

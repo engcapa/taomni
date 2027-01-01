@@ -42,6 +42,10 @@ fn hex(raw: &str) -> bool {
 
 impl Pin {
     pub fn parse(raw: &str) -> Result<Self, TrustError> {
+        Self::decode(raw, false)
+    }
+
+    fn decode(raw: &str, migration: bool) -> Result<Self, TrustError> {
         let mut parts = raw.split(':');
         let [
             Some(platform),
@@ -60,7 +64,11 @@ impl Pin {
                 platform,
                 "linux-x86_64" | "darwin-x86_64" | "darwin-aarch64" | "windows-x86_64"
             )
-            || version != declaration()?.version && version != "0.2.1"
+            || if migration {
+                platform != "windows-x86_64" || version != "0.1.0"
+            } else {
+                version != declaration()?.version && version != "0.2.1"
+            }
             || ![digest, index, runtime].into_iter().all(hex)
             || public.is_empty()
             || public.len() > 1024
@@ -87,6 +95,12 @@ impl Pin {
         let mut expected = declaration()?;
         expected.name = "Tao Browser (isolated QA)".into();
         expected.version.clone_from(&self.version);
+        if self.version == "0.1.0" {
+            if self.platform != "windows-x86_64" {
+                return Err(invalid());
+            }
+            expected.min_core_version = Some("0.6.15".into());
+        }
         expected.platforms = [self.platform.clone()].into();
         let host = if self.platform == "windows-x86_64" {
             WINDOWS_HOST
@@ -180,6 +194,26 @@ fn candidates(current: &str, next: Option<&str>) -> Result<Vec<Pin>, TrustError>
     Ok(vec![first, update])
 }
 
+fn with_migration(mut pins: Vec<Pin>, legacy: Option<&str>) -> Result<Vec<Pin>, TrustError> {
+    let Some(raw) = legacy else {
+        return Ok(pins);
+    };
+    let old = Pin::decode(raw, true)?;
+    if pins.len() != 2
+        || pins.iter().any(|pin| {
+            pin.platform != old.platform
+                || pin.public != old.public
+                || pin.runtime == old.runtime
+                || pin.index == old.index
+                || pin.digest == old.digest
+        })
+    {
+        return Err(invalid());
+    }
+    pins.push(old);
+    Ok(pins)
+}
+
 fn compiled() -> Result<Vec<Pin>, TrustError> {
     if !cfg!(debug_assertions) || !crate::qa_profile_active() {
         return Ok(Vec::new());
@@ -190,7 +224,10 @@ fn compiled() -> Result<Vec<Pin>, TrustError> {
     if option_env!("TAOMNI_CEF_WORKBENCH_PIN").is_some() {
         return Err(invalid());
     }
-    candidates(raw, option_env!("TAOMNI_CEF_COMPAT_UPGRADE_PIN"))
+    with_migration(
+        candidates(raw, option_env!("TAOMNI_CEF_COMPAT_UPGRADE_PIN"))?,
+        option_env!("TAOMNI_CEF_COMPAT_LEGACY_PIN"),
+    )
 }
 
 // Apply the same QA-only pin check to external link offers. An old V2
@@ -215,7 +252,9 @@ pub(super) fn installed(path: &Path) -> Result<Option<SignatureVerifier>, TrustE
 }
 
 fn select(pins: Vec<Pin>, detached: &str) -> Result<Option<Pin>, TrustError> {
-    if pins.len() != 2 {
+    if pins.len() != 2
+        && !(pins.len() == 3 && pins[2].platform == "windows-x86_64" && pins[2].version == "0.1.0")
+    {
         return Ok(None);
     }
     // This unverified text can only nominate a compiled candidate. The normal
@@ -263,6 +302,17 @@ mod tests {
             "2".repeat(64)
         );
         let pair = || candidates(&a, Some(&b)).unwrap();
+        let old = entry("0.1.0", &"3".repeat(64))
+            .replace(&"b".repeat(64), &"4".repeat(64))
+            .replace(&"c".repeat(64), &"5".repeat(64));
+        assert!(with_migration(pair(), Some(&a)).is_err());
+        assert!(with_migration(candidates(&a, None).unwrap(), Some(&old)).is_err());
+        assert!(with_migration(pair(), Some(&old.replace("key", "other"))).is_err());
+        assert!(with_migration(pair(), Some(&entry("0.1.0", &"3".repeat(64)))).is_err());
+        assert_eq!(
+            with_migration(pair(), Some(&old)).is_ok(),
+            host_platform() == "windows-x86_64"
+        );
         assert!(
             select(candidates(&a, None).unwrap(), &request)
                 .unwrap()

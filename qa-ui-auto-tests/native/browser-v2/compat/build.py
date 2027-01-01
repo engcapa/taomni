@@ -25,7 +25,7 @@ import zipfile
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from runtime import (
-    ROOT, MODULE, current, prepare, inventory, canonical, digest, ordinary, require,
+    ROOT, MODULE, current, prepare, windows, inventory, canonical, digest, ordinary, require,
 )
 
 CORE = ROOT / "src-tauri"
@@ -36,6 +36,9 @@ SUFFIX = ".exe" if os.name == "nt" else ""
 HOST = NAME + SUFFIX
 BASE = json.loads((MODULE / "module.json").read_bytes())["version"]
 UPDATE = "0.2.1"
+LEGACY = "0.1.0"
+V2 = "09d56900f503533c19b44feb0efe2f4d77de9b02"
+LOOPBACK = dict(zip(("site", "tls", "reject", "proxy"), range(39187, 39191)))
 
 
 def encode(raw: bytes) -> str:
@@ -50,7 +53,7 @@ class Signer:
         self.public = encode(f"untrusted comment: comparison QA only\n{key}\n".encode())
 
     def envelope(self, archive: Path, sha: str, version: str) -> bytes:
-        require(version in (BASE, UPDATE) and archive.name == "browser.taomni-plugin",
+        require((version in (BASE, UPDATE) or version == LEGACY and current() == "windows-x86_64") and archive.name == "browser.taomni-plugin",
                 "unrecognized comparison archive")
         comment = (f"id={NAME} version={version} platform={current()} "
                    f"coreApiVersion=1 sha256={sha}").encode("ascii")
@@ -91,7 +94,7 @@ def workspace(scratch: Path) -> Path:
 def compile_host(core: Path, target: Path, pin: str, *, workbench: bool) -> Path:
     env = dict(os.environ, TAOMNI_CEF_RUNTIME_SHA256=pin, CARGO_TARGET_DIR=str(target))
     require(not any(env.get(key) for key in ("TAOMNI_CEF_WORKBENCH_PIN", "TAOMNI_CEF_COMPAT_PIN",
-                                                "TAOMNI_CEF_COMPAT_UPGRADE_PIN")),
+                                                "TAOMNI_CEF_COMPAT_UPGRADE_PIN", "TAOMNI_CEF_COMPAT_LEGACY_PIN")),
             "do not reuse a desktop pin while constructing a new host")
     if os.name == "nt":
         feature = "windows-cef-candidate" if workbench else "windows-cef-comparison"
@@ -132,12 +135,14 @@ def append(archive: zipfile.ZipFile, name: str, source: bytes | Path, execute=Fa
 
 
 def package(folder: Path, signer: Signer, host: Path, raw: bytes, files: dict,
-            version: str) -> dict:
+            version: str, module: Path | None = None) -> dict:
     folder.mkdir(mode=0o700)
-    frontend = MODULE / "dist/frontend/index.js"
+    module = module or MODULE
+    frontend = module / "dist/frontend/index.js"
     require(set(frontend.parent.iterdir()) == {frontend}, "unexpected renderer assets")
-    manifest = json.loads((MODULE / "module.json").read_bytes())
-    require(manifest["version"] == BASE and manifest["permissions"] == ["fs.dataDir", "network.egress"]
+    manifest = json.loads((module / "module.json").read_bytes())
+    expected = LEGACY if version == LEGACY else BASE
+    require(manifest["version"] == expected and manifest["permissions"] == ["fs.dataDir", "network.egress"]
             and manifest["entry"]["host"] == NAME, "browser declaration changed")
     manifest.update(name="Tao Browser (isolated QA)", platforms=[current()], version=version)
     manifest["entry"]["host"] = HOST
@@ -178,6 +183,45 @@ def package(folder: Path, signer: Signer, host: Path, raw: bytes, files: dict,
             "frontend": hashes["frontend/index.js"], "index": hashes["cef-index.json"]}
 
 
+def migration(stage: Path, scratch: Path, cache: Path, target: Path, signer: Signer) -> dict:
+    """Build the actual Windows-only V2 frontend, SDK host and DLL from the frozen tree."""
+    require(current() == "windows-x86_64", "No V2 migration baseline exists for this platform")
+    checkout = scratch / "v2"
+    checkout.mkdir()
+    with tempfile.TemporaryFile() as contents:
+        subprocess.run(["git", "archive", "--format=tar", V2, "src-tauri", "package.json", "pnpm-lock.yaml"],
+                       cwd=ROOT, stdout=contents, check=True)
+        contents.seek(0)
+        with tarfile.open(fileobj=contents) as archive:
+            archive.extractall(checkout, filter="data")
+    core = checkout / "src-tauri"
+    module = core / "plugins/tao-browser"
+    expected = json.loads((MODULE / "module.json").read_bytes())
+    expected.update(version=LEGACY, minCoreVersion="0.6.15")
+    require(json.loads((module / "module.json").read_bytes()) == expected
+            and expected["platforms"] == ["windows-x86_64"]
+            and (checkout / "pnpm-lock.yaml").read_text(encoding="utf-8") ==
+            (ROOT / "pnpm-lock.yaml").read_text(encoding="utf-8"),
+            "The migration package is not the frozen 0.1.0 Windows baseline")
+    modules = checkout / "node_modules"
+    subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(modules), str(ROOT / "node_modules")], check=True)
+    try:
+        require(modules.resolve(strict=True) == (ROOT / "node_modules").resolve(strict=True),
+                "Cannot verify the frozen renderer dependencies")
+        subprocess.run(["pnpm.cmd", "exec", "vite", "build", "--config",
+                        str(module / "vite.config.ts")], cwd=checkout, check=True)
+    finally:
+        modules.rmdir()  # remove only the junction
+    objects = scratch / "legacy-engine"
+    objects.mkdir()
+    raw, files = windows(cache, objects, False, module=module)
+    raw, pin = inventory(raw, files, LOOPBACK)
+    (stage / "legacy-index.json").write_bytes(raw)
+    host = compile_host(core, target, pin, workbench=True)
+    result = package(stage / "legacy", signer, host, raw, files, LEGACY, module)
+    return dict(result, source=V2)
+
+
 def clean_source() -> str:
     roots = ["src-tauri", "src", "qa-ui-auto-tests/native/browser-v2",
              ".github/actions/tao-browser-runtime", "scripts/browser-v2",
@@ -212,6 +256,7 @@ def run_fixture(stage: Path, upgrade: bool) -> None:
     env = dict(os.environ, TAOMNI_CEF_COMPAT_STAGE=str(stage))
     env.pop("TAOMNI_CEF_COMPAT_PIN", None)
     env.pop("TAOMNI_CEF_COMPAT_UPGRADE_PIN", None)
+    env.pop("TAOMNI_CEF_COMPAT_LEGACY_PIN", None)
     env.pop("TAOMNI_CEF_WORKBENCH_PIN", None)
     run = subprocess.run(["cargo", "test", "--lib", "--locked", FIXTURE + test,
                           "--", "--exact", "--ignored", "--nocapture", "--test-threads", "1"],
@@ -233,7 +278,7 @@ def run_fixture(stage: Path, upgrade: bool) -> None:
 
 def build(stage: Path, scratch: Path, cache: Path, target: Path,
           *, dock: bool, upgrade: bool, ports: dict | None, assemble_only: bool, probe: bool = False,
-          media: bool = False) -> None:
+          media: bool = False, legacy: bool = False) -> None:
     require(stage.name.startswith("bv3-") and len(stage.name) == 36 and not stage.exists()
             and stage.resolve() == stage and not scratch.exists(), "expected new isolated directories")
     source = clean_source()
@@ -241,6 +286,8 @@ def build(stage: Path, scratch: Path, cache: Path, target: Path,
     scratch.mkdir(mode=0o700, parents=True)
     require(not probe or (not ports and not dock), "Do not mix the failure probes with workbench or dock builds")
     require(not media or not (ports or probe or dock or upgrade), "Isolate the synthetic media package")
+    require(not legacy or (current() == "windows-x86_64" and upgrade and not ports and not dock),
+            "The V2 migration rehearsal requires an isolated Windows comparison pair")
     raw, files = prepare(cache, scratch / "engine", dock, probe, media)
     raw, pin = inventory(raw, files, ports)
     (stage / "cef-index.json").write_bytes(raw)
@@ -254,6 +301,10 @@ def build(stage: Path, scratch: Path, cache: Path, target: Path,
         host = compile_host(workspace(scratch / "next"), target, pin, workbench=ports is not None)
         record["upgrade"] = package(stage / "upgrade", signer, host, raw, files, UPDATE)
         require(record["upgrade"]["host"] != record["current"]["host"], "identical SDK hosts")
+    if legacy:
+        record["legacy"] = migration(stage, scratch, cache, target, signer)
+        require(all(record["legacy"][key] != record["current"][key]
+                    for key in ("host", "frontend", "index", "sha256")), "Duplicate V2 candidate")
     if ports:
         record["ports"] = ports
     require(source == clean_source(),
@@ -273,6 +324,7 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--target", type=Path, required=True)
     parser.add_argument("--upgrade", action="store_true")
+    parser.add_argument("--legacy", action="store_true", help="also build the pinned V2 Windows migration baseline")
     parser.add_argument("--media-source", action="store_true")
     parser.add_argument("--failure-probes", action="store_true")
     parser.add_argument("--dock", action="store_true")
@@ -283,7 +335,7 @@ if __name__ == "__main__":
     settings = None
     if options.windows_workbench:
         require(os.name == "nt" and not options.upgrade, "invalid workbench target")
-        settings = dict(zip(("site", "tls", "reject", "proxy"), range(39187, 39191)))
+        settings = LOOPBACK
     build(options.stage.resolve(), options.scratch.resolve(), options.cache.resolve(), options.target.resolve(),
           dock=options.dock, probe=options.failure_probes, media=options.media_source,
-          upgrade=options.upgrade, ports=settings, assemble_only=options.assemble_only)
+          upgrade=options.upgrade, legacy=options.legacy, ports=settings, assemble_only=options.assemble_only)

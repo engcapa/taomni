@@ -62,7 +62,8 @@ def process_key(proc):
     return proc.pid, proc.create_time()
 
 
-def discover(bundle, version="current"):
+def discover(bundle, version=None):
+    version = version or bundle.active
     import psutil
     target = bundle.directory(version) / HOST
     matches = []
