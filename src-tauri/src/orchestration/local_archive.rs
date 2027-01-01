@@ -6,10 +6,13 @@ use super::local_document::regular_file;
 use super::local_document::{denied, file_identity};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
+
+#[path = "archive_inventory.rs"]
+mod inventory;
+pub(super) use inventory::requested_member;
 
 const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
@@ -42,19 +45,12 @@ fn entry_path(raw: &str) -> Result<PathBuf, OrchestrationError> {
     let trimmed = raw.strip_suffix('/').unwrap_or(raw);
     let mut out = PathBuf::new();
     for part in trimmed.split('/') {
-        let upper = part.split('.').next().unwrap_or("").to_ascii_uppercase();
-        let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-            || ["COM", "LPT"].iter().any(|prefix| {
-                upper
-                    .strip_prefix(prefix)
-                    .is_some_and(|n| n.len() == 1 && matches!(n.as_bytes()[0], b'1'..=b'9'))
-            });
         if part.is_empty()
             || matches!(part, "." | "..")
             || part.ends_with(['.', ' '])
             || part.chars().any(char::is_control)
             || part.contains(['<', '>', '"', '|', '?', '*'])
-            || reserved
+            || inventory::device(part)
         {
             return Err(denied("orch.error.archiveSlipDenied"));
         }
@@ -93,30 +89,16 @@ fn snapshot_file(
         return Err(denied("orch.error.fileIdentityUnverified"));
     }
     let digest = hex::encode(Sha256::digest(&bytes));
-    let archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid())?;
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid())?;
     if archive.len() > MAX_ENTRIES {
         return Err(denied("orch.error.outputTooLarge"));
     }
+    // Index-based enumeration alone cannot see duplicate raw central names.
+    // Check all local headers before either listing or extracting a subset.
+    archive
+        .validate_header_consistency()
+        .map_err(|_| invalid())?;
     Ok((archive, digest))
-}
-
-fn checked_entry<R: Read>(
-    entry: &zip::read::ZipFile<'_, R>,
-    seen: &mut HashSet<String>,
-) -> Result<(String, PathBuf), OrchestrationError> {
-    let raw = entry.name().map_err(|_| invalid())?.into_owned();
-    let rel = entry_path(&raw)?;
-    if !seen.insert(rel.to_string_lossy().to_lowercase()) || entry.is_symlink() || entry.encrypted()
-    {
-        return Err(denied("orch.error.archiveSlipDenied"));
-    }
-    if let Some(mode) = entry.unix_mode() {
-        let kind = mode & 0o170000;
-        if kind != 0 && kind != if entry.is_dir() { 0o040000 } else { 0o100000 } {
-            return Err(denied("orch.error.archiveSlipDenied"));
-        }
-    }
-    Ok((raw, rel))
 }
 
 type ArchiveSnapshot = (zip::ZipArchive<Cursor<Vec<u8>>>, String);
@@ -174,24 +156,11 @@ fn list_snapshot(
     (mut archive, digest): ArchiveSnapshot,
     vault_epoch: u64,
 ) -> Result<Value, OrchestrationError> {
-    let mut seen = HashSet::new();
-    let mut entries = Vec::new();
-    let mut total = 0_u64;
-    let mut filter = super::executor::EphemeralSecretFilter::new(vault_epoch, vec![]);
-    for i in 0..archive.len() {
-        let entry = archive.by_index(i).map_err(|_| invalid())?;
-        let (name, _) = checked_entry(&entry, &mut seen)?;
-        filter.inspect_chunk(&name)?;
-        let bytes = entry.size();
-        if bytes > MAX_FILE_BYTES {
-            return Err(denied("orch.error.outputTooLarge"));
-        }
-        total = total
-            .checked_add(bytes)
-            .filter(|n| *n <= MAX_ARCHIVE_BYTES)
-            .ok_or_else(|| denied("orch.error.outputTooLarge"))?;
-        entries.push(json!({"path":name,"directory":entry.is_dir(),"bytes":bytes}));
-    }
+    let (members, total) = inventory::inspect(&mut archive, vault_epoch)?;
+    let entries: Vec<_> = members
+        .into_iter()
+        .map(|m| json!({"path":m.name,"directory":m.directory,"bytes":m.bytes}))
+        .collect();
     let result = json!({"archiveSha256":digest,"entries":entries,"totalBytes":total});
     if result.to_string().len() > 256 * 1024 {
         return Err(denied("orch.error.outputTooLarge"));
@@ -310,7 +279,7 @@ fn extract_snapshot(
     vault_epoch: u64,
     publish: impl FnOnce(&Path) -> Result<(), OrchestrationError>,
 ) -> Result<Value, OrchestrationError> {
-    let selected = selected.map(entry_path).transpose()?;
+    let selected = selected.map(inventory::selected_file).transpose()?;
     match dest.symlink_metadata() {
         Ok(_) => return Err(collision()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -323,41 +292,36 @@ fn extract_snapshot(
             "orch.error.previewStale",
         ));
     }
+    // Validate the entire immutable archive before staging any member.
+    let (members, _) = inventory::inspect(&mut archive, vault_epoch)?;
+    if let Some(wanted) = selected
+        && !members.iter().any(|m| !m.directory && m.name == wanted)
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::NotFound,
+            false,
+            "orch.error.archiveEntryNotFound",
+        ));
+    }
     let tmp = tempfile::Builder::new()
         .prefix(".taomni-archive-")
         .tempdir_in(stage_dir)
         .map_err(|_| failed())?;
     let stage = tmp.path().join("payload");
     std::fs::create_dir(&stage).map_err(|_| failed())?;
-    let mut seen = HashSet::new();
     let mut files = Vec::new();
     let mut total = 0u64;
-    let mut matched = false;
-    let mut filter = super::executor::EphemeralSecretFilter::new(vault_epoch, vec![]);
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|_| invalid())?;
-        let (raw, rel) = checked_entry(&entry, &mut seen)?;
-        filter.inspect_chunk(&raw)?;
-        if selected.as_ref().is_some_and(|s| s != &rel) {
+    for (i, member) in members.into_iter().enumerate() {
+        if selected.is_some_and(|wanted| wanted != member.name) {
             continue;
         }
-        matched = true;
-        let target = stage.join(&rel);
-        if entry.is_dir() {
-            if selected.is_some() {
-                return Err(invalid());
-            }
+        let target = stage.join(&member.relative);
+        if member.directory {
             std::fs::create_dir_all(&target).map_err(|_| failed())?;
             continue;
         }
-        let size = entry.size();
-        if size > MAX_FILE_BYTES
-            || total
-                .checked_add(size)
-                .is_none_or(|n| n > MAX_ARCHIVE_BYTES)
-        {
-            return Err(denied("orch.error.outputTooLarge"));
-        }
+        let mut entry = archive.by_index(i).map_err(|_| invalid())?;
+        let size = member.bytes;
         std::fs::create_dir_all(target.parent().ok_or_else(failed)?).map_err(|_| failed())?;
         let mut out = std::fs::OpenOptions::new()
             .write(true)
@@ -371,24 +335,21 @@ fn extract_snapshot(
         }
         out.sync_all().map_err(|_| failed())?;
         total += copied;
-        files.push(raw);
-    }
-    if selected.is_some() && !matched {
-        return Err(OrchestrationError::new(
-            ErrorCode::NotFound,
-            false,
-            "orch.error.archiveEntryNotFound",
-        ));
+        files.push(member.name);
     }
     publish(&stage)?;
     Ok(json!({"extractedFiles":files,"totalBytes":total,"destDir":dest.to_string_lossy()}))
 }
 
 #[cfg(test)]
+#[path = "archive_inventory_tests.rs"]
+mod inventory_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
-    fn fixture(path: &Path, names: &[&str]) {
+    pub(super) fn fixture(path: &Path, names: &[&str]) {
         let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
         for name in names {
             zip.start_file(*name, zip::write::SimpleFileOptions::default())

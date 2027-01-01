@@ -536,6 +536,26 @@ fn r5_03_domain_dispatch_unified_auth_blocks_missing_action_and_self_reported_gr
     })).ok);
     let mut params = canonical;
     params["approvalId"] = json!(aid);
+    // Invalid or misspelled single-member requests cannot consume a
+    // valid approval for the complete snapshot, even with its exact digest.
+    for (key, field, value) in [
+        ("null", "entryPath", Value::Null),
+        ("list", "entryPath", json!(["inside.txt"])),
+        ("case", "EntryPath", json!("inside.txt")),
+        ("dir", "entryPath", json!("inside.txt/")),
+    ] {
+        let mut malformed = params.clone();
+        malformed[field] = value;
+        let result = exec(
+            &svc,
+            &worker,
+            &format!("r2015-archive-{key}"),
+            "domain.execute",
+            malformed,
+        );
+        assert_eq!(result.error.unwrap().code, ErrorCode::InvalidInput);
+        assert!(!extract_dest.exists());
+    }
     let mut wrong = params.clone();
     wrong["destDir"] = json!(outside_dir.join("denied"));
     assert!(

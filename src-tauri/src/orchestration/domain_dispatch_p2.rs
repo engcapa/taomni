@@ -236,6 +236,11 @@ pub(super) fn execute_p2_domain_command(
                 host.vault_epoch,
                 now,
             )?;
+            let selected = if action == "archive.extract" {
+                super::local_archive::requested_member(&req.params)?
+            } else {
+                None
+            };
             let mut sanitized_params = req.params.clone();
             if let Some(obj) = sanitized_params.as_object_mut() {
                 obj.remove("approvalId");
@@ -424,7 +429,6 @@ pub(super) fn execute_p2_domain_command(
                 let archive_path = req_str(&sanitized_params, "archivePath")?;
                 let dest = req_str(&sanitized_params, "destDir")?;
                 let digest = req_str(&sanitized_params, "expectedArchiveSha256")?;
-                let selected = sanitized_params.get("entryPath").and_then(Value::as_str);
                 recheck_before_effect(store, principal, grant, approval_id, now)?;
                 return super::local_archive::extract_scoped(
                     Path::new(root),

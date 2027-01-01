@@ -63,6 +63,12 @@ steps:
 - select_option:
     selector: '[data-testid="fleet-request-job"]'
     value: archive.list_public
+- assert_count:
+    selector: '[data-testid="fleet-request-job"] option[value="archive.list"]'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-request-job"] option[value="archive.extract"]'
+    equal: 0
 - assert_disabled: '[data-testid="fleet-request-workbook"]'
 - assert_text:
     selector: '[data-testid="fleet-plan-scope"]'
@@ -244,10 +250,10 @@ verification:
     - 27
     - 29
     - 30
-    - 34
-    - 37
+    - 36
     - 39
     - 41
+    - 43
     checkpoints:
     - step: 2
       expectation: The isolated profile is ready.
@@ -274,22 +280,26 @@ verification:
     - step: 28
       expectation: The XLSX plan excludes this operation.
     - step: 31
-      expectation: No public Office plan can be combined.
+      expectation: The public task selector has no archive.list option.
     - step: 32
-      expectation: Only the separate ZIP permission is requested.
+      expectation: The public task selector has no archive.extract option.
     - step: 33
-      expectation: The plan stays read-only.
+      expectation: No public Office plan can be combined.
+    - step: 34
+      expectation: Only the separate ZIP permission is requested.
     - step: 35
+      expectation: The plan stays read-only.
+    - step: 37
       expectation: The task requests plan approval.
-    - step: 36
-      expectation: Plan approval is explicit.
     - step: 38
-      expectation: Only the plan could be approved now.
+      expectation: Plan approval is explicit.
     - step: 40
-      expectation: No live disclosure was created.
+      expectation: Only the plan could be approved now.
     - step: 42
+      expectation: No live disclosure was created.
+    - step: 44
       expectation: The active Worker can receive one new review.
-    - step: 43
+    - step: 45
       expectation: No runtime errors or unhandled stale replies.
     results:
     - 2
@@ -307,12 +317,14 @@ verification:
     - 31
     - 32
     - 33
+    - 34
     - 35
-    - 36
+    - 37
     - 38
     - 40
     - 42
-    - 43
+    - 44
+    - 45
   - id: R2
     requirement: Review the original source and control an explicit selection with the keyboard, then discard.
     ui_standard:
@@ -328,28 +340,24 @@ verification:
     - UI-I18N-01
     - UI-INP-06
     actions:
-    - 44
-    - 58
+    - 46
     - 60
     - 62
-    - 63
-    - 67
-    - 68
+    - 64
+    - 65
+    - 69
+    - 70
     checkpoints:
-    - step: 45
-      expectation: The selected source is visible.
-    - step: 46
-      expectation: The archive summary uses a basename.
     - step: 47
-      expectation: The public example matches the documented inventory.
+      expectation: The selected source is visible.
     - step: 48
-      expectation: The inventory shows expanded sizes.
+      expectation: The archive summary uses a basename.
     - step: 49
-      expectation: The inventory or preview has exactly the intended rows.
+      expectation: The public example matches the documented inventory.
     - step: 50
-      expectation: The logical name and exact size stay together.
+      expectation: The inventory shows expanded sizes.
     - step: 51
-      expectation: The logical name and exact size stay together.
+      expectation: The inventory or preview has exactly the intended rows.
     - step: 52
       expectation: The logical name and exact size stay together.
     - step: 53
@@ -359,28 +367,30 @@ verification:
     - step: 55
       expectation: The logical name and exact size stay together.
     - step: 56
-      expectation: The first ordinary entry has focus.
+      expectation: The logical name and exact size stay together.
     - step: 57
-      expectation: The list starts empty.
+      expectation: The logical name and exact size stay together.
+    - step: 58
+      expectation: The first ordinary entry has focus.
     - step: 59
-      expectation: Space selects exactly one entry.
+      expectation: The list starts empty.
     - step: 61
+      expectation: Space selects exactly one entry.
+    - step: 63
       expectation: A second Space removes that entry.
-    - step: 64
-      expectation: The selected destination appears.
-    - step: 65
-      expectation: The inventory or preview has exactly the intended rows.
     - step: 66
+      expectation: The selected destination appears.
+    - step: 67
+      expectation: The inventory or preview has exactly the intended rows.
+    - step: 68
       expectation: Focus returns to a safe action.
-    - step: 69
-      expectation: The projection clears on Escape.
-    - step: 70
-      expectation: The original picker control regains focus.
     - step: 71
+      expectation: The projection clears on Escape.
+    - step: 72
+      expectation: The original picker control regains focus.
+    - step: 73
       expectation: No runtime errors or unhandled stale replies.
     results:
-    - 45
-    - 46
     - 47
     - 48
     - 49
@@ -392,14 +402,16 @@ verification:
     - 55
     - 56
     - 57
+    - 58
     - 59
     - 61
-    - 64
-    - 65
+    - 63
     - 66
-    - 69
-    - 70
+    - 67
+    - 68
     - 71
+    - 72
+    - 73
   - id: R3
     requirement: Check exact names and sizes, bind the original Worker, then withdraw only the unread operation.
     ui_standard:
@@ -416,69 +428,67 @@ verification:
     - UI-BTN-04
     - UI-PAT-11
     actions:
-    - 72
     - 74
-    - 75
+    - 76
     - 77
-    - 88
+    - 79
     - 90
     - 92
-    - 98
+    - 94
     - 100
+    - 102
     checkpoints:
-    - step: 73
+    - step: 75
       expectation: The picker target is present.
-    - step: 76
-      expectation: Two entries are eligible for review.
     - step: 78
-      expectation: The Worker identity and ordered projection are visible.
-    - step: 79
-      expectation: The original recipient and dispatch are clear.
+      expectation: Two entries are eligible for review.
     - step: 80
-      expectation: Collection is irreversible.
+      expectation: The Worker identity and ordered projection are visible.
     - step: 81
-      expectation: No unselected entry is included.
+      expectation: The original recipient and dispatch are clear.
     - step: 82
-      expectation: The inventory or preview has exactly the intended rows.
+      expectation: Collection is irreversible.
     - step: 83
-      expectation: The logical name and exact size stay together.
+      expectation: No unselected entry is included.
     - step: 84
-      expectation: The logical name and exact size stay together.
+      expectation: The inventory or preview has exactly the intended rows.
     - step: 85
       expectation: The logical name and exact size stay together.
     - step: 86
       expectation: The logical name and exact size stay together.
     - step: 87
-      expectation: Both decisions start unchecked.
+      expectation: The logical name and exact size stay together.
+    - step: 88
+      expectation: The logical name and exact size stay together.
     - step: 89
-      expectation: A recipient alone cannot authorize sharing.
+      expectation: Both decisions start unchecked.
     - step: 91
-      expectation: Both decisions enable one retrieval.
+      expectation: A recipient alone cannot authorize sharing.
     - step: 93
-      expectation: The projection is awaiting collection.
-    - step: 94
-      expectation: The approved list is still pending.
+      expectation: Both decisions enable one retrieval.
     - step: 95
-      expectation: The reviewed names clear after approval.
+      expectation: The projection is awaiting collection.
     - step: 96
-      expectation: No file name remains in the panel.
+      expectation: The approved list is still pending.
     - step: 97
-      expectation: The operation cannot be submitted twice.
+      expectation: The reviewed names clear after approval.
+    - step: 98
+      expectation: No file name remains in the panel.
     - step: 99
-      expectation: An exact withdrawal remains available.
+      expectation: The operation cannot be submitted twice.
     - step: 101
-      expectation: The receipt confirms withdrawal.
-    - step: 102
-      expectation: Withdrawal is final.
+      expectation: An exact withdrawal remains available.
     - step: 103
-      expectation: The active Worker can receive one new review.
+      expectation: The receipt confirms withdrawal.
     - step: 104
+      expectation: Withdrawal is final.
+    - step: 105
+      expectation: The active Worker can receive one new review.
+    - step: 106
       expectation: No runtime errors or unhandled stale replies.
     results:
-    - 73
-    - 76
+    - 75
     - 78
-    - 79
     - 80
     - 81
     - 82
@@ -487,18 +497,20 @@ verification:
     - 85
     - 86
     - 87
+    - 88
     - 89
     - 91
     - 93
-    - 94
     - 95
     - 96
     - 97
+    - 98
     - 99
     - 101
-    - 102
     - 103
     - 104
+    - 105
+    - 106
   visual:
   - check: Check the existing plan and inline owner panel in English and Chinese
     method: manual
@@ -519,6 +531,15 @@ verification:
       receipts for all branches. Inspect real preview, changed grants, revocation, lost replies, expiry, interrupted reader,
       backup and restart. Confirm only the approved relative names and uncompressed sizes are returned once. Never archive
       source values, paths or credentials. The transport fixture cannot verify the OS dialog.
+  - check: Verify private ZIP listing and extraction separately from the public Worker picker
+    method: external
+    reason: On an isolated native QA build with a disposable bound worktree, use domain.execute and independent owner approvals.
+      Compare exact single-file selection with an omitted selector for the complete approved snapshot. Reject null, non-string,
+      unknown and directory selectors before consuming approval. Repeat list, single and full requests with a late unselected
+      alias, a file shadowing a directory, canonically equivalent Unicode parents, device names, duplicate names and a mismatched
+      local header. Confirm no publication or staged residue, and verify denial after revocation or Vault lock. Record only
+      redacted receipts, build and platform. Check filesystem semantics on each supported platform and fail closed where isolation
+      is unavailable.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

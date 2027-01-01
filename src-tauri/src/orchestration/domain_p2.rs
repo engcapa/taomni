@@ -197,16 +197,7 @@ pub(super) fn execute_p2_infra_action_scoped(
                     "orch.error.approvalRequired",
                 ));
             }
-            let selected = params.get("entryPath").and_then(Value::as_str);
-            // Reject an unsafe requested entry even when required file parameters
-            // are absent (the existing hard denial is preserved).
-            if selected.is_some_and(|p| p.contains("..") || Path::new(p).is_absolute()) {
-                return Err(OrchestrationError::new(
-                    ErrorCode::ScopeDenied,
-                    false,
-                    "orch.error.archiveSlipDenied",
-                ));
-            }
+            let selected = super::local_archive::requested_member(params)?;
             let raw = params
                 .get("archivePath")
                 .and_then(Value::as_str)
@@ -257,7 +248,7 @@ pub(super) fn execute_p2_infra_action_scoped(
             );
             #[cfg(not(test))]
             {
-                let _ = (raw, dest, vault_epoch);
+                let _ = (raw, dest, selected, vault_epoch);
                 // The real dispatcher must bind a host-derived worktree and
                 // private profile stage. No path-only production fallback.
                 Err(OrchestrationError::new(
