@@ -6,6 +6,8 @@
 
 ## Evidence scope
 
+2027-01-01 · The [Windows host and cleanup retest](windows-installed-workbench.md#2027-01-01-宿主直连与异常清理复核) at `000efbd2c` confirmed all six TCP peers in WIN-006, including direct HTTP. The updated observer associated all seven IPv6 selections with the six verified network service containers. Kernel-Network was unavailable in that run. The raw veto and the earlier failure records remain in force. A failure injected into a live workspace released the lease and the temporary installation. Abrupt process death still requires separate evidence.
+
 2027-01-01 · [Windows installed workbench](windows-installed-workbench.md#2027-01-01-受控-https-复核) at `b21e0472b` exercised signed QA module installation, upgrade, rollback, exact system input, HTTPS and both worker types on a Windows 11 x64 host. The test found and then eliminated six loopback UDP transmissions during the controlled WebTransport challenge. The strict ETW check remains blocked. The evidence covers only the pinned local origins. No public navigation, Windows 10 qualification, production signature or remote run is inferred.
 
 2026-12-31 · The [Windows signed runs](windows-signed-qualification.md) cover hardware D3D11 startup, offline OSR, exact Windows IME text in the QA workbench and separate direct and proxy sessions on local origins. At `2bb11de84` both GPU launches used a 93-unit canonical UTF-16 directory without selecting an 8.3 alias. Both required the pinned CEF 158 standard AppContainer policy and verified installation rights. The LPAC failure remains open. The offline workbench and local network tests used separate sessions. General browsing, a production installer and Windows 10 remain unverified.
