@@ -89,8 +89,9 @@ function comparisonFixture(state: object, current: Balance, operation: Record<st
     if (!report) throw new Error();
     const target = { cycleRef: report.cycleRef, revision: report.revision, limit: 1024 };
     if (report === current && fixture === "limit") return { ...target, status: "limit", turns: 1025 };
+    const short = new URLSearchParams(window.location.search).get("comparisonWindow") === "short";
     scan = { ...target, turns: report === current ? 257 : 0, checked: 0,
-      ticket: crypto.randomUUID(), expiresAtMs: Date.now() + 300000 };
+      ticket: crypto.randomUUID(), expiresAtMs: Date.now() + (short ? 5000 : 300000) };
     comparisons.set(state, scan);
   } else {
     if (!scan || operation.ticket !== scan.ticket) throw new Error();

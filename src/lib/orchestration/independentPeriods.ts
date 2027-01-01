@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { billingIdentifier } from "./billingTerms";
 import { accountProvider, validReport, type LocalAccount } from "./periodRollover";
-import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
+import { advancePeriod, checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
 import { validWindowComparison, type BillingWindow, type WindowComparison } from "./periodWindows";
 import { fields, uuid } from "./workerOperation";
 
@@ -288,9 +288,7 @@ export async function inspectIndependent(generation: string, target: Independent
   const end = account?.reports.at(-1)?.endMs;
   if (choice && (!anchor || !uuid(anchor.ticket) || anchor.expiresAtMs <= Date.now()
     || account?.state !== "eligible" || !end || end <= Date.now() || !digest(account.reference))) throw new Error();
-  const view = await request<Reply>(generation, previous ? {
-    type: "advance", ticket: previous.ticket, checked: previous.checked,
-  } : anchor && account ? {
+  const view = await request<Reply>(generation, previous ? advancePeriod(previous) : anchor && account ? {
     type: "select", ticket: anchor.ticket, accountAlias: account.accountAlias, reference: account.reference, confirmed: true,
   } : group ? { type: roster ? "recheckExpiredRoster" : retiring === "paidExpiry" ? "recheckExpiredPayers" : retiring === "lapsed" ? "recheckLapsed"
     : retiring === "inactive" ? "recheckInactive" : retiring ? "recheckUnused" : "recheckGroup", runId, scopeKey, renewalReview, previousFunding, previousAccounts,

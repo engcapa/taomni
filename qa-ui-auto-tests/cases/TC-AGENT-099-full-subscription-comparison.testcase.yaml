@@ -162,6 +162,34 @@ steps:
 - assert_disabled: '[data-testid="usage-balance-review"]'
 - assert_not_visible: '[data-testid="usage-balance-apply"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=subscription-balance&reportCompare=bulk&comparisonWindow=short
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-balance-open"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- click: '[data-testid="usage-balance-compare"]'
+- assert_text:
+    selector: '[data-testid="usage-comparison-progress"]'
+    contains: Checked 0 of 257 matching invoices
+- wait_for: '[data-testid="usage-comparison-error"]'
+- assert_not_visible: '[data-testid="usage-comparison-continue"]'
+- assert_not_visible: '[data-testid="usage-comparison-progress"]'
+- assert_not_visible: '[data-testid="usage-balance-comparison"]'
+- assert_enabled: '[data-testid="usage-balance-compare"]'
+- press:
+    selector: '[data-testid="usage-balance-compare"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="usage-comparison-progress"]'
+    contains: Checked 0 of 257 matching invoices
+- click: '[data-testid="usage-comparison-stop"]'
+- assert_not_visible: '[data-testid="usage-comparison-progress"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -438,6 +466,69 @@ verification:
     - 85
     - 86
     - 87
+  - id: R6
+    requirement: Let the paused comparison expire. Remove the old progress, show no partial total and allow a new comparison
+      from zero.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 88
+    - 90
+    - 92
+    - 94
+    - 96
+    - 103
+    - 105
+    checkpoints:
+    - step: 89
+      expectation: The isolated browser profile is ready.
+    - step: 91
+      expectation: The Agent workspace is available.
+    - step: 93
+      expectation: The usage view opens in the active window.
+    - step: 95
+      expectation: Read the signed remaining credit independently of local invoices.
+    - step: 97
+      expectation: The original 256-invoice threshold can be exceeded explicitly.
+    - step: 98
+      expectation: The paused comparison expires before a continuation.
+    - step: 99
+      expectation: The old ticket cannot be advanced.
+    - step: 100
+      expectation: The expired progress is gone.
+    - step: 101
+      expectation: No expired page or partial sum is shown as a final total.
+    - step: 102
+      expectation: The original balance can be inspected again.
+    - step: 104
+      expectation: The new comparison starts with zero checked invoices.
+    - step: 106
+      expectation: The new ticket can still be cancelled.
+    - step: 107
+      expectation: No runtime error occurs during expiry and recovery.
+    results:
+    - 89
+    - 91
+    - 93
+    - 95
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 104
+    - 106
+    - 107
   visual:
   - check: Inspect the source, signed balance, comparison progress and full-period result
     method: manual
@@ -447,10 +538,10 @@ verification:
   native:
   - check: Verify the lifetime of a subscription report decision in its original window
     method: external
-    reason: In the isolated QA profile, withdraw and restore ledger access, the original subscription, visibility or
-      the Vault during inspection and immediately before approval. Verify dismissal only for an unused original review,
-      no reapplication or inherited draft and no late summary. Independently remove the inbox and full-comparison grants.
-      Verify no reused report or scan, no automatic legacy comparison and no loss of an unrelated manual draft.
+    reason: In the isolated QA profile, withdraw and restore ledger access, the original subscription, visibility or the Vault
+      during inspection and immediately before approval. Verify dismissal only for an unused original review, no reapplication
+      or inherited draft and no late summary. Independently remove the inbox and full-comparison grants. Verify no reused
+      report or scan, no automatic legacy comparison and no loss of an unrelated manual draft.
   - check: Compare signed reports with actual native invoices and preserve the ledger
     method: external
     reason: Use a matching primary writer with authorized accounts, credential proofs, sessions, final receipts and distinct
@@ -467,6 +558,12 @@ verification:
     method: external
     reason: On macOS, Windows and Linux use physical keyboard input for Escape, Space and Tab with IME and menu accelerators
       active. Verify progress range announcements, focus return and no duplicate command.
+  - check: Resume the original invoice comparison only inside its issued time window.
+    method: external
+    reason: On an authorized signed QA build, pause a real scan before the next page. Suspend the owner until expiry or
+      move the test clock before issuance. Check that the renderer sends no advance and no partial result is published.
+      Restore the clock, restart explicitly and check page positions and the final short page against the original records.
+      Retain redacted counts only.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

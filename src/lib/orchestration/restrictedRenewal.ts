@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { depthFields, validDepth, validReturnHistory, type ReductionPoint, type ReturnDepth } from "./returnPeriods";
 import { billingIdentifier } from "./billingTerms";
 import { departures, originalPayers, requiredExits, validIndependentEvidence, validPriorBalance, type UnusedAccount, type IndependentEvidence, type IndependentTarget } from "./independentPeriods";
-import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
+import { advancePeriod, checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
 import { fields, uuid } from "./workerOperation";
 
 type Terms = { limitNano: string; resetAtMs: number };
@@ -250,7 +250,7 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   const ended = evidence.endedPayers ? { includeEndedSubscriptions: true } : {};
   const mixed = !!(exits && departures(evidence));
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
-    ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    ? advancePeriod(previous)
     : source.replacePayer ? {
       type: "replacePayer", runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: evidence.accounts.length, exitingAccounts: exits, readmit: source.readmitInactive ? "inactive" : "unused",

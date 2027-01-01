@@ -2,7 +2,7 @@ import { billingProvider, type BillingProvider } from "./billingProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { billingCurrency, billingIdentifier } from "./billingTerms";
 import { validNano } from "./nanoUsd";
-import { checkedProgress, PERIOD_LIMIT, type PeriodProgress } from "./periodScan";
+import { advancePeriod, checkedProgress, PERIOD_LIMIT, type PeriodProgress } from "./periodScan";
 import { fields, uuid } from "./workerOperation";
 
 export type Balance = {
@@ -263,7 +263,7 @@ type ComparisonStep = { status: "limit"; turns: number }
 export async function comparisonStep(generation: string, balance: Balance, prior?: PeriodProgress): Promise<ComparisonStep> {
   if (!valid(balance)) throw new Error();
   const result = await request<ComparisonReply>(generation, { type: "comparisonScan", operation: prior
-    ? { type: "advance", checked: prior.checked, ticket: prior.ticket }
+    ? advancePeriod(prior)
     : { type: "begin", cycleRef: balance.cycleRef, revision: balance.revision } });
   if (!result || result.cycleRef !== balance.cycleRef || result.revision !== balance.revision
     || result.limit !== PERIOD_LIMIT || !Number.isSafeInteger(result.turns)) throw new Error();

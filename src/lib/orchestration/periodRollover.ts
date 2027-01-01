@@ -1,7 +1,7 @@
 import { billingProvider } from "./billingProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { validNano } from "./nanoUsd";
-import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress, type PeriodRequest } from "./periodScan";
+import { advancePeriod, checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress, type PeriodRequest } from "./periodScan";
 import { validWindowComparison, type BillingWindow, type WindowComparison } from "./periodWindows";
 import { fields } from "./workerOperation";
 import { billingIdentifier } from "./billingTerms";
@@ -205,7 +205,7 @@ export async function inspectRollover(generation: string, target: PeriodRequest,
   const extra = Number(!!provider) + Number(!!shared) + Number(acrossProjects) + Number(rotations) + Number(split) + Number(idle);
   const minimum = provider && !shared ? 1 : 2;
   const operation = previous
-    ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    ? advancePeriod(previous)
     : { type: idle ? "beginAccountIdleWindows" : split ? "beginAccountSharedCycles" : rotations ? "beginAccountProjectRotations" : acrossProjects ? "beginAccountProjects" : shared ? "beginAccountRuns" : provider ? "beginAccount" : "beginLocal",
       ...(acrossProjects ? { allProjects: true } : {}),
       ...(rotations ? { allRotations: true } : {}),

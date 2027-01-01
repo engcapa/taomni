@@ -197,3 +197,23 @@ it("allows a delivered report to be recorded even when its immediate comparison 
   click("comparison-continue");
   expect(await ready("balance-comparison")).toHaveTextContent("257 turns · EUR 2.57");
 });
+
+it.each([301000, -1000])("refuses out-of-window progress before sending another page at offset %i", async (offset) => {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    await inspect();
+    clock.mockReturnValue(now + offset);
+    await act(async () => { click("comparison-continue"); });
+    expect(scans().map((op) => op.type)).toEqual(["begin", "cancel"]);
+    expect(el("comparison-error")).toHaveTextContent("Refresh balances");
+    expect(absent("comparison-progress")).toBeNull();
+    expect(absent("balance-comparison")).toBeNull();
+    clock.mockReturnValue(now);
+    click("balance-compare");
+    await ready("comparison-continue");
+    expect(scans().map((op) => op.type)).toEqual(["begin", "cancel", "begin"]);
+  } finally {
+    clock.mockRestore();
+  }
+});

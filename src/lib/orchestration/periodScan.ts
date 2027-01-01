@@ -15,6 +15,24 @@ type Reply<T> = PeriodProgress & {
 
 export const PERIOD_LIMIT = 1024;
 const PAGE = 16;
+const SCAN_LIFETIME_MS = 300_000;
+
+// Match the Core lease's half-open wall-clock interval. A suspended
+// renderer can deliver a button click before its expiry timer fires.
+function openLease({ ticket, turns, expiresAtMs }: PeriodProgress) {
+  const now = Date.now();
+  return uuid(ticket) && Number.isSafeInteger(turns) && turns >= 0 && turns <= PERIOD_LIMIT
+    && Number.isSafeInteger(expiresAtMs) && expiresAtMs > now && expiresAtMs <= now + SCAN_LIFETIME_MS;
+}
+
+export function advancePeriod(progress: PeriodProgress) {
+  const { ticket, checked, turns } = progress;
+  // Only a nonterminal page has a next request. The final short page
+  // and a completed full page are both receipts, never resume positions.
+  if (!openLease(progress) || !Number.isSafeInteger(checked) || checked < 0
+    || checked >= turns || checked % PAGE !== 0) throw new Error();
+  return { type: "advance", ticket, checked } as const;
+}
 
 export function samePeriodTarget(target: Target, selected: PeriodRequest) {
   if (!fields(target, 1)) return false;
@@ -39,9 +57,7 @@ export async function cancelPeriod(generation: string, ticket: string) {
 
 export function checkedProgress(value: PeriodProgress, previous?: PeriodProgress) {
   const { ticket, turns, checked, expiresAtMs } = value;
-  const now = Date.now();
-  if (!Number.isSafeInteger(turns) || turns < 0 || turns > PERIOD_LIMIT || !uuid(ticket)
-    || !Number.isSafeInteger(expiresAtMs) || expiresAtMs <= now || expiresAtMs > now + 300000
+  if (!openLease(value)
     || (previous && (previous.ticket !== ticket || previous.expiresAtMs !== expiresAtMs || previous.turns !== turns))
     || checked !== (previous ? Math.min(turns, previous.checked + PAGE) : 0)) throw new Error();
   return { ticket, turns, checked, expiresAtMs };
@@ -53,7 +69,7 @@ export async function scanPeriod<T>(generation: string, selected: PeriodRequest,
   const { scopeKey, renewalReview } = selected;
   const target = "runId" in selected ? { runId: selected.runId } : { trigger: selected.trigger };
   const result = await request<Reply<T>>(generation, previous
-    ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    ? advancePeriod(previous)
     : { type: separate ? "beginSources" : "begin", target, scopeKey, renewalReview });
   if (!result || result.scopeKey !== scopeKey || result.renewalReview !== renewalReview || !samePeriodTarget(result.target, selected)
     || (separate ? result.separateSources !== true : "separateSources" in result)

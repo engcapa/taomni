@@ -754,6 +754,12 @@ verification:
       Resume immediately before confirmation with a delayed renderer timer. Check that no confirmation was sent, the newer
       ticket is discarded once and restoring an earlier wall time cannot restore old approvals. Compare the ledger and original
       audit IDs and retain no account details or tokens.
+  - check: Resume the original restricted renewal only inside its issued time window.
+    method: external
+    reason: On an authorized signed QA build, pause a real scan before the next page. Suspend the owner until expiry or
+      move the test clock before issuance. Check that the renderer sends no advance and no partial result is published.
+      Restore the clock, restart explicitly and check page positions and the final short page against the original records.
+      Retain redacted counts only.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

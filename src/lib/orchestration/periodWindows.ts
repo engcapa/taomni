@@ -2,7 +2,7 @@ import { billingProvider, type BillingProvider } from "./billingProvider";
 import { invoke } from "@tauri-apps/api/core";
 import { billingCurrency, billingIdentifier } from "./billingTerms";
 import { validNano } from "./nanoUsd";
-import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress, type PeriodRequest } from "./periodScan";
+import { advancePeriod, checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress, type PeriodRequest } from "./periodScan";
 import { fields, uuid } from "./workerOperation";
 
 export type BillingWindow = {
@@ -116,7 +116,7 @@ export async function compareWindows(generation: string, selected: WindowRequest
   const { resetAtMs, scopeKey, renewalReview } = selected;
   const target = "runId" in selected ? { runId: selected.runId } : { trigger: selected.trigger };
   const view = await request<Reply>(generation, previous
-    ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    ? advancePeriod(previous)
     : { type: "begin", target, scopeKey, renewalReview });
   if (!view || view.scopeKey !== scopeKey || view.renewalReview !== renewalReview || view.resetAtMs !== resetAtMs
     || !date(resetAtMs) || !resetAtMs || resetAtMs > Date.now() || !samePeriodTarget(view.target, selected)

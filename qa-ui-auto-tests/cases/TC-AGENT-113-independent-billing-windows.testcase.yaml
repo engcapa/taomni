@@ -631,6 +631,12 @@ verification:
       corrections, cancellation during verification, issuer revocation, vault relock, changed generation and an unrelated
       write. Check invalid markers cannot replace an approval. Reject a foreign window and wrong trigger, then query again
       under current authorization. Collect same-commit platform receipts and verify no partial totals or leaked IDs.
+  - check: Resume the original billing window comparison only inside its issued time window.
+    method: external
+    reason: On an authorized signed QA build, pause a real scan before the next page. Suspend the owner until expiry or
+      move the test clock before issuance. Check that the renderer sends no advance and no partial result is published.
+      Restore the clock, restart explicitly and check page positions and the final short page against the original records.
+      Retain redacted counts only.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

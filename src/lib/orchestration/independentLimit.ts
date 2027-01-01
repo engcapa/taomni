@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { IndependentAccount, IndependentTarget } from "./independentPeriods";
-import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
+import { advancePeriod, checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
 import { fields, uuid } from "./workerOperation";
 
 export type Participant = Pick<IndependentAccount, "accountAlias" | "issuerAlias" | "provider" | "planId">
@@ -85,7 +85,7 @@ export async function reviewLimit(generation: string, source: PersonalTarget, pr
   const { runId, scopeKey, renewalReview, participant, change } = source;
   if (!generation || scopeKey !== "run:" + runId || participant.endMs <= Date.now()) throw new Error();
   const reply = await request<Page | Review>(generation, previous
-    ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    ? advancePeriod(previous)
     : { type: "begin", runId, scopeKey, renewalReview, participant, change });
   if (!reply || !samePeriodTarget(reply.target, source) || reply.scopeKey !== scopeKey || reply.renewalReview !== renewalReview
     || reply.turns !== source.turns || reply.turns < 2) throw new Error();
