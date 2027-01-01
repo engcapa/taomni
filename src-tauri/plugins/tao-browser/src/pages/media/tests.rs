@@ -89,10 +89,19 @@ fn start_and_stop_receipts_manage_session_permissions_and_private_denial_never_t
     assert_eq!(issue(&mut other, 1), 1);
     first.event(&mut packet(9, 2, 1)).unwrap();
     assert_eq!(issue(&mut other, 2), 513);
+    decide(&mut other, 2, "allowSession");
+    other.event(&mut packet(9, 8, 2)).unwrap();
+    assert_eq!(issue(&mut other, 5), 1);
+    decide(&mut other, 5, "allowSession");
+    other.event(&mut packet(9, 2, 5)).unwrap();
+    assert_eq!(issue(&mut other, 6), 513);
     decide(&mut first, 1, "revoke");
     assert_eq!(issue(&mut other, 3), 1);
     decide(&mut other, 3, "block");
     other.event(&mut packet(9, 0, 3)).unwrap();
     assert_eq!(issue(&mut other, 4), 257);
+    // An older OS denial must not clear a later explicit private block.
+    other.event(&mut packet(9, 8, 5)).unwrap();
+    assert_eq!(issue(&mut other, 7), 257);
     assert!(!app.store.data_path().join(FILE).exists());
 }

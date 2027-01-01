@@ -1,5 +1,6 @@
 #pragma once
 #include "include/cef_browser.h"
+#include "system_capture.h"
 #include "include/cef_permission_handler.h"
 #include <functional>
 #include <map>
@@ -22,6 +23,7 @@ class MediaAccess final : public std::enable_shared_from_this<MediaAccess> {
   bool Owns(bool video, bool audio) const;
   void Changed(bool video, bool audio);
   void Cancel(CefRefPtr<CefFrame> replacing = nullptr);
+  void Navigated(CefRefPtr<CefFrame> frame);
   void Retire();
 
  private:
@@ -30,19 +32,23 @@ class MediaAccess final : public std::enable_shared_from_this<MediaAccess> {
     CefRefPtr<CefFrame> frame;
     std::string origin, top;
     bool started = false, stopping = false;
+    int stopped_code = 3;
   };
   struct Batch {
     CefRefPtr<CefMediaAccessCallback> callback;
     Track next;
     int grant = 0;
     int remaining = 0;
+    int checking = 0;
   };
   bool Current(const Track& track) const;
   void Ask();
+  void CheckSystem(int remaining);
+  void Watch(int bit, int request);
   void Stop(int bit);
   void Expire(int bit, int request);
   void Announce(const Track& track, int code) const;
-  void Reject(int code);
+  void Reject(int code, int denied_bit = 0);
 
   MediaEvent emit_;
   std::optional<Batch> batch_;

@@ -187,9 +187,10 @@ export async function open(request: BrowserPageRequest, signal: AbortSignal, lif
       emit(9, action === "revoke" ? 3 : 0, target, key);
     } else {
       emit(9, 1, target, key);
-      if (scenario()?.[track.device]) {
+      const capability = scenario()?.[track.device];
+      if (capability) {
         devices.delete(key);
-        emit(9, 5, target, key);
+        emit(9, capability === "denied" ? 8 : track.device === "screen" ? 9 : 5, target, key);
       } else emit(9, 2, target, key);
     }
   }

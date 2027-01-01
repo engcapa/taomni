@@ -99,8 +99,10 @@ impl Requests {
     pub(super) fn outcome(&mut self, request: u32, document: u32, code: u32) -> io::Result<()> {
         let prompt = self.prompts.get(&request).ok_or_else(invalid)?;
         if prompt.document != document
-            || code > 6
-            || matches!(code, 1 | 2 | 3 | 6) && !prompt.answered
+            // 7 is reserved for the host's local rule persistence error.
+            || !matches!(code, 0..=6 | 8 | 9)
+            || code == 9 && prompt.bit != 8
+            || matches!(code, 1..=3 | 6 | 8 | 9) && !prompt.answered
         {
             return Err(invalid());
         }
@@ -133,6 +135,8 @@ mod tests {
         assert!(flow.command(answer(Action::AllowOnce), true).is_err());
         assert!(flow.command(answer(Action::ShareDesktop), false).is_err());
         assert!(flow.outcome(1, 4, 2).is_err());
+        assert!(flow.outcome(1, 4, 8).is_err());
+        assert!(flow.outcome(1, 4, 9).is_err());
         assert!(
             flow.command(
                 Answer {
@@ -153,6 +157,22 @@ mod tests {
         flow.issue(5, 2, 1, text).unwrap();
         flow.command(answer(Action::AllowOnce), true).unwrap();
         assert!(flow.outcome(2, 5, 1).is_err());
+        assert!(flow.outcome(2, 5, 7).is_err());
+        assert!(flow.outcome(2, 5, 9).is_err());
+        assert!(flow.outcome(2, 5, 10).is_err());
+        assert!(flow.outcome(2, 5, 8).is_err());
+        flow.command(
+            Answer {
+                request: 2,
+                document: 5,
+                action: Action::AllowOnce,
+            },
+            true,
+        )
+        .unwrap();
+        assert!(flow.outcome(2, 5, 9).is_err());
+        flow.outcome(2, 5, 8).unwrap();
+        assert!(flow.outcome(2, 5, 2).is_err());
         assert!(
             serde_json::from_str::<Answer>(
                 r#"{"request":1,"document":4,"action":"shareDesktop","source":"other"}"#

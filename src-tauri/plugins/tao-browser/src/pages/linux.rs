@@ -124,12 +124,14 @@ impl Display {
                 variables.push((key, value));
             }
         }
-        if name == "wayland" {
-            variables.push((
-                "WAYLAND_DISPLAY",
-                env::var_os("WAYLAND_DISPLAY").ok_or("wayland-unavailable")?,
-            ));
-        } else {
+        if name != "x11"
+            && let Some(socket) = env::var_os("WAYLAND_DISPLAY").filter(|s| !s.is_empty())
+        {
+            // Chromium needs both variables for the ScreenCast portal, even
+            // when Ozone is explicitly presenting its windows through XWayland.
+            variables.push(("WAYLAND_DISPLAY", socket));
+        }
+        if name != "wayland" {
             variables.push(("DISPLAY", env::var_os("DISPLAY").ok_or("x11-unavailable")?));
             let auth = env::var_os("XAUTHORITY")
                 .map(PathBuf::from)
@@ -150,6 +152,10 @@ impl Display {
         for (key, value) in &self.variables {
             command.env(key, value);
         }
+        command.env(
+            "XDG_SESSION_TYPE",
+            if self.name == "x11" { "x11" } else { "wayland" },
+        );
         command.env(
             "GDK_BACKEND",
             if self.name == "wayland" {

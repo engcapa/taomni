@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { DeviceBar } from "./Devices";
 import { DeviceAccess, type MediaState, type Track } from "./media";
 import type { PagePort } from "./PageSurface";
+
+afterEach(cleanup);
 
 const names = "https://mic.example.org\nhttps://top.example.org";
 
@@ -83,4 +85,28 @@ it("denies invisible requests and rejects insecure or forged origins and duplica
   expect(send.mock.calls[0][0].action).toBe("deny");
   flow.outcome(1, 1, 0);
   expect(() => flow.outcome(1, 1, 2)).toThrow();
+});
+
+it("separates system privacy denial and portal failure from a saved site block", () => {
+  const { flow, status } = setup();
+  flow.request(1, 1, 2, names, true);
+  expect(() => flow.outcome(1, 1, 8)).toThrow();
+  flow.choose(status().tracks[0], "allowSession", true);
+  flow.outcome(1, 1, 1);
+  expect(() => flow.outcome(1, 1, 9)).toThrow();
+  flow.outcome(1, 1, 8);
+  const tab = { id: 4, draft: "", media: status() };
+  const view = render(<DeviceBar selected={tab} tabs={[tab]} t={(s) => s} />);
+  expect(screen.getByTestId("bv2-media-result").textContent).toContain("operating system blocked");
+  expect(screen.queryByTestId("bv2-media-indicator")).toBeNull();
+  expect(() => flow.outcome(1, 1, 2)).toThrow();
+
+  flow.request(2, 1, 8, names, true);
+  flow.choose(status().tracks[0], "shareDesktop", true);
+  flow.outcome(2, 1, 1);
+  flow.outcome(2, 1, 9);
+  tab.media = status();
+  view.rerender(<DeviceBar selected={tab} tabs={[tab]} t={(s) => s} />);
+  expect(screen.getByTestId("bv2-media-result").textContent).toContain("PipeWire");
+  expect(tab.media.tracks).toEqual([]);
 });

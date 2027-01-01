@@ -343,6 +343,7 @@ class Client final : public Page,
   }
   void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
+    if (media_) media_->Navigated(frame);
     if (frame->IsMain() && Current() && !warming_) {
       if (services_->checkpoint) services_->checkpoint(0);
       auto url = frame->GetURL().ToString();

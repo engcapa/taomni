@@ -64,6 +64,12 @@ export function DeviceBar({ tabs, selected, t }: { tabs: Tab[]; selected: Tab; t
       reply={selected.port.media} t={t} privateTab={!!selected.ephemeral} />}
     {message && <div className="tb-notice" role="status" data-testid="bv2-media-result">{message === "unavailable"
       ? t("Capture did not start. Check devices and system privacy settings.", "未开始采集，请检查设备和系统隐私设置。")
+      : message === "privacy" ? t(
+        "Your operating system blocked capture. Review system privacy settings, then request access again.",
+        "系统已阻止采集。请检查系统隐私设置，然后重新申请。")
+      : message === "portal" ? t(
+        "Screen sharing did not start. Check the Wayland screen picker and PipeWire, then try again.",
+        "未能开始共享屏幕，请检查 Wayland 屏幕选择器和 PipeWire 后重试。")
       : message === "save" ? t("Blocked this time. Could not save the site rule.", "本次已阻止，未能保存站点规则。")
         : t("Capture blocked. Review site permissions in Privacy.", "已阻止采集，可在隐私设置中查看站点权限。")}</div>}
     {!!active.length && <div className="tb-devices" aria-live="polite">

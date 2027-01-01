@@ -115,6 +115,9 @@ impl Session {
             self.allowed.insert(target);
         }
     }
+    pub fn revoke_grant(&mut self, target: &Target) {
+        self.allowed.remove(target);
+    }
     pub fn forget(&mut self, target: &Target) {
         self.allowed.remove(target);
         self.denied.remove(target);

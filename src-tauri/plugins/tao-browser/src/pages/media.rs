@@ -235,6 +235,14 @@ impl Binding {
                         .block(target.clone());
                 }
             }
+            (5 | 8 | 9, _) => {
+                // A local veto must not become a durable site block. Drop
+                // only the grant, preserving any concurrent private denial.
+                self.session
+                    .lock()
+                    .map_err(|_| invalid())?
+                    .revoke_grant(target);
+            }
             (2, Some(Action::AllowSession)) => {
                 self.session
                     .lock()
@@ -273,7 +281,7 @@ impl Binding {
             self.session
                 .lock()
                 .map_err(|_| invalid())?
-                .forget(&entry.target);
+                .revoke_grant(&entry.target);
         } else if self.decision(&entry.target)? == Decision::Deny {
             message["action"] = "deny".into();
             action = Action::Deny;

@@ -4,7 +4,7 @@ export type Track = {
   request: number; document: number; origin: string; top: string; device: Device;
   phase: "ask" | "sending" | "starting" | "active" | "stopping";
 };
-export type MediaState = { tracks: Track[]; issue?: "blocked" | "unavailable" | "save" };
+export type MediaState = { tracks: Track[]; issue?: "blocked" | "unavailable" | "save" | "privacy" | "portal" };
 export type Reply = (track: Track, action: Decision) => void;
 
 export class DeviceAccess {
@@ -56,12 +56,15 @@ export class DeviceAccess {
 
   outcome(id: number, document: number, code: number) {
     const track = this.tracks.get(id);
-    if (!this.enabled || !track || track.document !== document || code > 7) throw Error("media-outcome");
+    if (!this.enabled || !track || track.document !== document ||
+      !Number.isInteger(code) || code < 0 || code > 9 || (code === 9 && track.device !== "screen") ||
+      (code >= 8 && track.phase === "ask")) throw Error("media-outcome");
     if (code === 1 || code === 2 || code === 6) {
       if (track.phase === "ask") throw Error("media-unapproved");
       this.tracks.set(id, { ...track, phase: code === 6 || track.phase === "stopping"
         ? "stopping" : code === 2 ? "active" : "starting" });
     } else this.tracks.delete(id);
-    this.update(code === 0 ? "blocked" : code === 5 ? "unavailable" : code === 7 ? "save" : undefined);
+    this.update(code === 0 ? "blocked" : code === 5 ? "unavailable" : code === 7 ? "save"
+      : code === 8 ? "privacy" : code === 9 ? "portal" : undefined);
   }
 }

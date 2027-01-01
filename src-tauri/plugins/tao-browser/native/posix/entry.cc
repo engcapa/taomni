@@ -82,8 +82,11 @@ class Native final {
     EngineLease lease;
 #ifdef __linux__
     if (config_.restricted || !linux_host::Enter(kControl, config_.diagnostic)) return 84;
-    if (std::getenv("WAYLAND_DISPLAY")) lease.display = EngineLease::Display::Wayland;
-    else if (std::getenv("DISPLAY")) lease.display = EngineLease::Display::X11;
+    const auto* backend = std::getenv("GDK_BACKEND");
+    if (backend && std::string_view(backend) == "wayland" && std::getenv("WAYLAND_DISPLAY"))
+      lease.display = EngineLease::Display::Wayland;
+    else if (backend && std::string_view(backend) == "x11" && std::getenv("DISPLAY"))
+      lease.display = EngineLease::Display::X11;
     else return 85;
     lease.route.relay_host = "10.0.2.2";
 #elif defined(__APPLE__)

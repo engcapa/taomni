@@ -13,8 +13,15 @@ constexpr int kMic = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE;
 constexpr int kCamera = CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
 constexpr int kScreen = CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE;
 constexpr int kDesktopAudio = CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE;
-constexpr int kDenied = 0, kApproved = 1, kStarted = 2, kEnded = 3,
-              kCancelled = 4, kUnavailable = 5, kStopping = 6;
+constexpr int kDenied = 0, kApproved = 1, kStarted = 2,
+              kCancelled = 4, kUnavailable = 5, kStopping = 6,
+              kPrivacyDenied = 8, kPortalUnavailable = 9;
+
+int Failure(CaptureCheck result) {
+  if (result == CaptureCheck::PrivacyDenied) return kPrivacyDenied;
+  if (result == CaptureCheck::PortalUnavailable) return kPortalUnavailable;
+  return 0;
+}
 
 std::string Secure(const CefString& url) {
   CefURLParts parts;
@@ -97,17 +104,21 @@ void MediaAccess::Announce(const Track& track, int code) const {
   if (!retired_) emit_(9, track.request, track.document, code, {});
 }
 
-void MediaAccess::Reject(int code) {
+void MediaAccess::Reject(int code, int denied_bit) {
   if (!batch_) return;
   auto batch = std::move(*batch_);
   batch_.reset();
-  Announce(batch.next, code);
+  // During OS review the last item is already in granted_. Emit exactly
+  // one result per request, with the actionable failure after cancellations.
+  Track failed = batch.next;
   for (int bit : {kMic, kCamera, kScreen}) {
-    if (batch.grant & bit) {
-      auto track = granted_.extract(bit);
-      if (track) Announce(track.mapped(), kCancelled);
-    }
+    if (!(batch.grant & bit)) continue;
+    auto track = granted_.extract(bit);
+    if (!track) continue;
+    if (bit == (denied_bit ? denied_bit : failed.bit)) failed = track.mapped();
+    else Announce(track.mapped(), kCancelled);
   }
+  Announce(failed, code);
   batch.callback->Cancel();
 }
 
@@ -122,7 +133,8 @@ void MediaAccess::Decide(int id, int document, MediaChoice choice, bool interact
     }
     return;
   }
-  if (!batch_ || batch_->next.request != id || batch_->next.document != document) return;
+  if (!batch_ || batch_->checking || batch_->next.request != id ||
+      batch_->next.document != document) return;
   auto track = batch_->next;
   if (!interactive || !Current(track)) return Reject(kCancelled);
   if (choice == MediaChoice::Deny || choice == MediaChoice::Block) return Reject(kDenied);
@@ -132,6 +144,28 @@ void MediaAccess::Decide(int id, int document, MediaChoice choice, bool interact
   batch_->grant |= track.bit;
   Announce(track, kApproved);
   if (batch_->remaining) return Ask();
+  CheckSystem(batch_->grant);
+}
+
+void MediaAccess::CheckSystem(int remaining) {
+  if (!batch_) return;
+  if (!Current(batch_->next)) return Reject(kCancelled);
+  if (remaining) {
+    const int bit = remaining & -remaining;
+    batch_->checking = bit;
+    const int id = batch_->next.request;
+    return RequestCapture(bit, [weak = weak_from_this(), bit, remaining, id](CaptureCheck result) {
+      auto self = weak.lock();
+      if (!self || !self->batch_ || self->batch_->checking != bit ||
+          self->batch_->next.request != id) return;
+      if (int failure = Failure(result)) return self->Reject(failure, bit);
+      self->CheckSystem(remaining & ~bit);
+    });
+  }
+  for (const auto& [bit, member] : granted_) {
+    if (!(batch_->grant & bit)) continue;
+    if (int failure = Failure(CapturePrivacy(bit))) return Reject(failure, bit);
+  }
   auto completed = std::move(*batch_);
   batch_.reset();
   for (const auto& [bit, member] : granted_) {
@@ -140,8 +174,6 @@ void MediaAccess::Decide(int id, int document, MediaChoice choice, bool interact
             if (auto self = weak.lock()) self->Expire(bit, request);
           }), 30000)) {
       batch_.emplace(std::move(completed));
-      batch_->grant &= ~track.bit;
-      granted_.erase(track.bit);
       return Reject(kCancelled);
     }
   }
@@ -155,8 +187,23 @@ void MediaAccess::Expire(int bit, int request) {
   if (it == granted_.end() || it->second.request != request || it->second.started) return;
   // Some OS denials do not produce a stream callback. A late start after
   // retirement would be unowned and must never be displayed as a grant.
-  Announce(it->second, kUnavailable);
+  const int failure = Failure(CapturePrivacy(bit));
+  Announce(it->second, failure ? failure : PortalRequired(bit) ? kPortalUnavailable : kUnavailable);
   granted_.erase(it);
+}
+
+void MediaAccess::Watch(int bit, int request) {
+  auto it = granted_.find(bit);
+  if (retired_ || it == granted_.end() || it->second.request != request || it->second.stopping) return;
+  auto& track = it->second;
+  const int failure = Failure(CapturePrivacy(bit));
+  if (failure || !Current(track)) {
+    if (failure) track.stopped_code = failure;
+    return Stop(bit);
+  }
+  if (!CefPostDelayedTask(TID_UI, new UiAction([weak = weak_from_this(), bit, request] {
+        if (auto self = weak.lock()) self->Watch(bit, request);
+      }), 2000)) Stop(bit);
 }
 
 bool MediaAccess::Owns(bool video, bool audio) const {
@@ -174,8 +221,10 @@ void MediaAccess::Changed(bool video, bool audio) {
       if (!Current(track)) { Stop(bit); ++it; continue; }
       track.started = true;
       Announce(track, kStarted);
+      Watch(bit, track.request);
     } else if (!active && (track.started || track.stopping)) {
-      Announce(track, kEnded);
+      const int failure = Failure(CapturePrivacy(bit));
+      Announce(track, failure ? failure : track.stopped_code);
       it = granted_.erase(it);
       continue;
     }
@@ -204,6 +253,13 @@ void MediaAccess::Stop(int bit) {
 
 void MediaAccess::Cancel(CefRefPtr<CefFrame> replacing) {
   if (batch_ && Includes(replacing, batch_->next.frame)) Reject(kCancelled);
+}
+
+void MediaAccess::Navigated(CefRefPtr<CefFrame> frame) {
+  Cancel(frame);
+  for (auto& [bit, track] : granted_) {
+    if (Includes(frame, track.frame)) Stop(bit);
+  }
 }
 
 void MediaAccess::Retire() {

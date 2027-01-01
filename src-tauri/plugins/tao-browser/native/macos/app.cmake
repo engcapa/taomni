@@ -5,10 +5,11 @@ if(NOT CMAKE_OSX_ARCHITECTURES MATCHES "^(arm64|x86_64)$")
 endif()
 set(CEF_APP "${CEF_TARGET_OUT_DIR}/${CEF_TARGET}.app")
 set(BUNDLE_ID "com.taomni.app.qa.browserengine")
-add_executable(${CEF_TARGET} MACOSX_BUNDLE macos/main.mm posix/entry.cc
+add_executable(${CEF_TARGET} MACOSX_BUNDLE macos/main.mm macos/system_capture.mm posix/entry.cc
   $<TARGET_OBJECTS:tao_browser_page>)
 SET_EXECUTABLE_TARGET_PROPERTIES(${CEF_TARGET})
-target_link_libraries(${CEF_TARGET} libcef_dll_wrapper ${CEF_STANDARD_LIBS} iconv)
+target_link_libraries(${CEF_TARGET} libcef_dll_wrapper ${CEF_STANDARD_LIBS} iconv
+  "-framework AVFoundation" "-framework CoreGraphics")
 set_target_properties(${CEF_TARGET} PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/macos/browser.plist.in"
   MACOSX_BUNDLE_GUI_IDENTIFIER "${BUNDLE_ID}"
