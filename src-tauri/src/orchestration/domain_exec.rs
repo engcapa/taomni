@@ -76,16 +76,70 @@ impl DomainExecutionContext {
     }
 }
 
-/// Sliding-window per-dispatch notification rate limiter (TASK-17c).
+#[cfg(target_os = "linux")]
+#[path = "clipboard_selection.rs"]
+mod clipboard_selection;
+
+/// Original public name retained for clients that only call allow().
+pub type NotificationRateLimiter = DesktopActions;
+
+/// Lifetime of desktop-only effects is scoped to this orchestration service.
 #[derive(Default)]
-pub struct NotificationRateLimiter {
+pub struct DesktopActions {
+    #[cfg(target_os = "linux")]
+    selection: clipboard_selection::Selection<arboard::Clipboard>,
     // Fixed desktop status requests have separate one-use reviews and a durable
     // profile-wide limit. Generic notification.send can only append a bus event.
-    pub(super) owner: super::local_notice::Manager,
+    pub(super) notifications: super::local_notice::Manager,
     windows: Mutex<HashMap<String, VecDeque<i64>>>,
 }
 
-impl NotificationRateLimiter {
+impl DesktopActions {
+    pub(super) fn shutdown(&self) {
+        self.notifications.revoke();
+        #[cfg(target_os = "linux")]
+        self.selection.close();
+    }
+
+    fn publish(&self, text: &str) -> Result<(), OrchestrationError> {
+        let unavailable = || {
+            OrchestrationError::new(
+                ErrorCode::ToolUnavailable,
+                false,
+                "orch.error.clipboardUnavailable",
+            )
+        };
+        let failed = || {
+            OrchestrationError::new(
+                ErrorCode::RuntimeUnavailable,
+                false,
+                "orch.error.clipboardWriteFailed",
+            )
+        };
+        #[cfg(target_os = "linux")]
+        {
+            // X11 and Wayland may discard a selection when the final owner
+            // goes away. Keep the handle, never a separate copy of the text.
+            self.selection
+                .publish(
+                    || arboard::Clipboard::new().ok(),
+                    |board| board.set_text(text).is_ok(),
+                )
+                .map_err(|err| match err {
+                    clipboard_selection::Failure::Unavailable => unavailable(),
+                    clipboard_selection::Failure::Write => failed(),
+                })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            arboard::Clipboard::new()
+                .map_err(|_| unavailable())?
+                .set_text(text)
+                .map_err(|_| failed())
+        }
+    }
+
+    /// Sliding-window per-dispatch notification rate limit (TASK-17c).
     pub fn allow(&self, dispatch_id: &str, now_ms: i64) -> Result<usize, OrchestrationError> {
         let mut guard = self.windows.lock().unwrap_or_else(|e| e.into_inner());
         let q = guard.entry(dispatch_id.to_string()).or_default();
@@ -253,7 +307,7 @@ pub fn execute_utility_domain_action(
     action: &str,
     params: &Value,
     search_corpus: &[(&str, &str)],
-    limiter: &NotificationRateLimiter,
+    desktop: &DesktopActions,
     filter: &EphemeralSecretFilter,
     cursors: &CaptureCursorRegistry,
     now_ms: i64,
@@ -280,7 +334,7 @@ pub fn execute_utility_domain_action(
             Ok(result)
         }
         "notification.send" => {
-            let count = limiter.allow(&ctx.dispatch_id, now_ms)?;
+            let count = desktop.allow(&ctx.dispatch_id, now_ms)?;
             let title = filter.redact(params["title"].as_str().unwrap_or("Taomni"));
             let body = filter.redact(params["body"].as_str().unwrap_or(""));
             Ok(json!({
@@ -306,20 +360,7 @@ pub fn execute_utility_domain_action(
                 ));
             }
             let sanitized = filter.redact(text);
-            let mut board = arboard::Clipboard::new().map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::ToolUnavailable,
-                    false,
-                    "orch.error.clipboardUnavailable",
-                )
-            })?;
-            board.set_text(sanitized.clone()).map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    "orch.error.clipboardWriteFailed",
-                )
-            })?;
+            desktop.publish(&sanitized)?;
             Ok(json!({
                 "written": true,
                 "bytes": sanitized.len(),

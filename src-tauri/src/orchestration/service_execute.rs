@@ -109,7 +109,7 @@ impl OrchestrationService {
                 instance_id: self.instance_id().to_owned(),
                 data_dir: self.data_dir.clone(),
                 resolved_settings_proxy: resolved_settings_proxy.clone(),
-                notification_limiter: self.notification_limiter.clone(),
+                desktop_actions: self.desktop_actions.clone(),
                 core_plugins: self.plugin_registry.clone(),
                 live_plugins: self.live_plugin_registry(),
                 #[cfg(target_os = "linux")]
@@ -335,7 +335,7 @@ impl OrchestrationService {
             instance_id: self.instance_id().to_owned(),
             data_dir: self.data_dir.clone(),
             resolved_settings_proxy,
-            notification_limiter: self.notification_limiter.clone(),
+            desktop_actions: self.desktop_actions.clone(),
             core_plugins: self.plugin_registry.clone(),
             live_plugins: self.live_plugin_registry(),
             #[cfg(target_os = "linux")]

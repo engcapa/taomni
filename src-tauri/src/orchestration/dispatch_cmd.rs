@@ -26,7 +26,7 @@ pub(super) struct DispatchHostContext {
     pub instance_id: String,
     pub data_dir: Option<std::path::PathBuf>,
     pub resolved_settings_proxy: Result<Option<String>, String>,
-    pub notification_limiter: std::sync::Arc<super::domain_exec::NotificationRateLimiter>,
+    pub desktop_actions: std::sync::Arc<super::domain_exec::DesktopActions>,
     pub core_plugins:
         std::sync::Arc<std::sync::Mutex<super::domain_gates::CorePluginCommandRegistry>>,
     pub previews: std::sync::Arc<super::preview_server::Previews>,

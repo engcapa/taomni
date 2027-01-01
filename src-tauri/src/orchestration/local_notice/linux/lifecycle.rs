@@ -4,7 +4,7 @@ use super::*;
 
 impl Client {
     fn manager(&self) -> &Manager {
-        &self.service.notification_limiter.owner
+        &self.service.desktop_actions.notifications
     }
     fn binding(&self) -> &Binding {
         &self.original.binding

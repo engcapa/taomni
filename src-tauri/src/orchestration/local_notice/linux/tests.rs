@@ -384,7 +384,13 @@ fn r1296_generation_context_and_target_cannot_be_inferred_from_a_snapshot() {
 fn r1296_review_uses_two_clocks_and_never_outlives_the_original_deadline() {
     let (_dir, c) = fixture(StatusKind::Completed);
     let token = review(&c, Language::English);
-    let mut pending = c.service.notification_limiter.owner.pending.lock().unwrap();
+    let mut pending = c
+        .service
+        .desktop_actions
+        .notifications
+        .pending
+        .lock()
+        .unwrap();
     let t = Arc::get_mut(&mut pending.as_mut().unwrap().ticket).unwrap();
     assert!(!t.live(t.started - 1));
     assert!(t.live(t.started));

@@ -84,7 +84,7 @@ pub struct OrchestrationService {
     live_plugin_registry: Mutex<Option<Arc<crate::plugin::PluginRegistry>>>,
     ssh_transport: Mutex<Arc<dyn super::p3_ssh_transport::SshRemoteTransport>>,
     external_mcp_addr: Mutex<Option<std::net::SocketAddr>>,
-    pub(super) notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
+    pub(super) desktop_actions: Arc<super::domain_exec::DesktopActions>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
     subscriptions: Mutex<HashMap<String, subscription::Active>>,
 }
@@ -147,7 +147,7 @@ impl OrchestrationService {
                 super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
             )),
             external_mcp_addr: Mutex::new(None),
-            notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
+            desktop_actions: Arc::new(super::domain_exec::DesktopActions::default()),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -211,7 +211,7 @@ impl OrchestrationService {
                 super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
             )),
             external_mcp_addr: Mutex::new(None),
-            notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
+            desktop_actions: Arc::new(super::domain_exec::DesktopActions::default()),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -272,7 +272,7 @@ impl OrchestrationService {
                 super::p3_ssh_transport::RusshRemoteTransport::unconfigured(),
             )),
             external_mcp_addr: Mutex::new(None),
-            notification_limiter: Arc::new(super::domain_exec::NotificationRateLimiter::default()),
+            desktop_actions: Arc::new(super::domain_exec::DesktopActions::default()),
             events_tx,
             subscriptions: Mutex::new(HashMap::new()),
         })
@@ -502,7 +502,7 @@ impl OrchestrationService {
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         self.local_voice.revoke();
-        self.notification_limiter.owner.revoke();
+        self.desktop_actions.notifications.revoke();
         self.local_workbook.revoke();
         self.history_groups.revoke();
         self.cline_probe.revoke();
@@ -655,7 +655,7 @@ impl OrchestrationService {
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         self.local_voice.revoke();
-        self.notification_limiter.owner.revoke();
+        self.desktop_actions.shutdown();
         self.local_workbook.revoke();
         self.history_groups.revoke();
         self.cline_probe.revoke();

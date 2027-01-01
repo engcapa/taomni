@@ -199,6 +199,15 @@ verification:
     reason: Check narrow windows, enlarged fonts, keyboard and screen reader operation. Confirm that cancellation is the default
       and that status messages are announced once.
   native:
+  - check: Verify Linux selection ownership after the write action has returned.
+    method: external
+    reason: In fresh isolated X11 and supported Wayland sessions without a clipboard manager,
+      start the primary desktop profile without opening other clipboard tools. Confirm one disposable
+      ID, close its detail and paste into a separate local editor after a delay. Paste again after
+      changing the task without copying. Confirm a second ID and verify only this new value appears.
+      Have another application replace it and verify Taomni never restores the old selection.
+      Exercise shutdown during a pending write and restart without a new confirmation. Confirm the
+      original handle is released and no write is replayed. Record unsupported backends separately.
   - check: Verify clipboard writes in isolated Windows, macOS and Linux sessions with a disposable clipboard.
     method: external
     reason: Use a dedicated profile and a harmless sentinel. Confirm only the reviewed ID replaces it, with the exact byte count.

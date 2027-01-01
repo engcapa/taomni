@@ -270,8 +270,8 @@ fn r1296_renderer_replacement_and_cancellation_before_submission_reject_effects(
     assert!(c.enqueue(&t, &a, || panic!("old renderer")).is_err());
     let same = same_window(&c);
     same.service
-        .notification_limiter
-        .owner
+        .desktop_actions
+        .notifications
         .cancel(&same.original, &t.token)
         .unwrap();
     assert!(same.enqueue(&t, &a, || panic!("cancelled")).is_err());

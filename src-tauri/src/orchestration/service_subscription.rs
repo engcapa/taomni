@@ -264,7 +264,7 @@ impl OrchestrationService {
             drop(subs);
             self.history_groups.unsubscribe(id);
             self.plugin_rates.unsubscribe(id);
-            self.notification_limiter.owner.unsubscribe(id);
+            self.desktop_actions.notifications.unsubscribe(id);
             self.cline_probe.unsubscribe(id);
             #[cfg(unix)]
             self.worker_sessions.unsubscribe_public_copy(id);
@@ -285,7 +285,9 @@ impl OrchestrationService {
         if removed {
             self.history_groups.unsubscribe(subscription_id);
             self.plugin_rates.unsubscribe(subscription_id);
-            self.notification_limiter.owner.unsubscribe(subscription_id);
+            self.desktop_actions
+                .notifications
+                .unsubscribe(subscription_id);
             self.cline_probe.unsubscribe(subscription_id);
             #[cfg(unix)]
             self.worker_sessions
