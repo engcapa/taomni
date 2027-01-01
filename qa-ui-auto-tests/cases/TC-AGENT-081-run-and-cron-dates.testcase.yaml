@@ -1,6 +1,6 @@
 id: TC-AGENT-081
-title: Bind Run and schedule renewal dates to all signed turns without transferring consent
-description: Renderer-only invoice and carry example. Real signature, session and period evidence must be checked on the primary
+title: Verify signed and manual renewal dates for Runs and schedules without transferring consent
+description: Renderer-only invoice, carry and manual date examples. Real signature, session and period evidence must be checked on the primary
   writer.
 modes:
 - browser
@@ -172,6 +172,80 @@ steps:
     selector: '[data-testid="fleet-automation-budget"]'
     contains: Limit 5 · Settled 1
 - click: '[data-testid="fleet-automation-close"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-reset-date"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2020-06-21T12:00'
+- assert_attribute:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_disabled: '[data-testid="fleet-budget-set"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2098-06-21T12:00'
+- assert_text:
+    selector: '[data-testid="fleet-tools-modal"]'
+    contains: Selected end in UTC
+- assert_enabled: '[data-testid="fleet-budget-set"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2020-06-21T12:00'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: '2098-06-21T12:00'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- wait_for: '[data-testid="fleet-tools-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-modal"]'
+    contains: Current period ends in UTC
+- assert_disabled: '[data-testid="fleet-budget-reset-date"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-archived-history
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-automation-reset-date"]'
+    value: '2098-06-21T12:00'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Selected end in UTC
+- fill:
+    selector: '[data-testid="fleet-automation-reset-date"]'
+    value: '2020-06-21T12:00'
+- assert_disabled: '[data-testid="fleet-automation-budget-save"]'
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: 'Current period ends in UTC · 2099-01-01T00:00:00.000Z'
+- assert_disabled: '[data-testid="fleet-automation-reset-date"]'
+- assert_enabled: '[data-testid="fleet-automation-budget-save"]'
+- click: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -426,11 +500,73 @@ verification:
     - 99
     - 101
     - 103
+  - id: R4
+    requirement: Verify a future local end in UTC, retire obsolete consent and keep a schedule's current cutoff fixed.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-DLG-04, UI-I18N-01, UI-INP-01, UI-INP-02, UI-SEL-01]
+    actions: [104, 106, 108, 109, 111, 112, 115, 118, 120, 122, 125, 127, 128, 132, 134, 136, 137, 138, 140, 142, 146]
+    results: [105, 107, 110, 113, 114, 116, 117, 119, 121, 123, 124, 126, 129, 130, 131, 133, 135, 139, 141, 143, 144, 145, 147, 148]
+    checkpoints:
+    - step: 105
+      expectation: Start a clean local budget example.
+    - step: 107
+      expectation: Identify the budget task.
+    - step: 110
+      expectation: Allow a local date in the Run budget.
+    - step: 113
+      expectation: Expose the invalid time to assistive technology.
+    - step: 114
+      expectation: Do not silently omit an expired date on initial save.
+    - step: 116
+      expectation: Show the selected instant in UTC before any approval.
+    - step: 117
+      expectation: Allow a future unambiguous time.
+    - step: 119
+      expectation: Require consent when the existing budget has ended.
+    - step: 121
+      expectation: Accept the reviewed proposal.
+    - step: 123
+      expectation: Block consent for an expired date.
+    - step: 124
+      expectation: Prevent submission after changing the time.
+    - step: 126
+      expectation: Restoring the earlier time must not restore approval.
+    - step: 129
+      expectation: Show the renewed ledger after new consent.
+    - step: 130
+      expectation: Identify the fixed end in the acknowledged budget.
+    - step: 131
+      expectation: Ordinary edits cannot move the current period.
+    - step: 133
+      expectation: Leave the Run budget.
+    - step: 135
+      expectation: Allow a separate schedule choice.
+    - step: 139
+      expectation: Preview the selected local time in UTC for this schedule.
+    - step: 141
+      expectation: Reject an expired local time on the schedule.
+    - step: 143
+      expectation: Discard the draft and show the exact end read from the selected schedule.
+    - step: 144
+      expectation: Keep the existing date fixed.
+    - step: 145
+      expectation: An obsolete draft cannot block an amount-only edit.
+    - step: 147
+      expectation: Close without applying any schedule change.
+    - step: 148
+      expectation: Both budget forms complete without runtime errors.
   visual:
   - check: Review UTC dates, totals and the separate budget choice
     method: manual
     reason: Inspect both languages, light and dark themes, both font sizes, focus return, keyboard controls and input method composition.
   native:
+  - check: Inspect local times across daylight saving transitions and a change of time zone
+    method: external
+    reason: In an isolated test profile, choose both a skipped and a repeated local minute in New York and Lord Howe.
+      Verify that neither form submits either time. Check an adjacent valid minute and its UTC preview. Change the zone
+      or let the proposal expire while focus is elsewhere. Require a fresh choice. Compare the saved UTC milliseconds
+      with a new budget read. With a signed end selected, let the hidden manual date expire or change its local zone.
+      Check the same source approval and exact signed milliseconds. On a separate review cancel the signed choice,
+      then verify that the earlier local draft needs a valid time and fresh consent before use.
   - check: Verify the ledger after lost confirmations for a composite period and a schedule change
     method: external
     reason: Use a disposable account on the matched QA writer. Interrupt the acknowledgement after commit and read each scope again.

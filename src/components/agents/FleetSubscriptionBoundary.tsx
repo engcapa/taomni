@@ -192,7 +192,7 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   }, [paged, busy, expired, progress, item?.state, item?.separate, offer]);
 
   const local = usePeriodRollover({
-    generation, epoch, budget, limitNano, resetAtMs: manualEnd, disabled: busy || selected || pending,
+    generation, epoch, budget, limitNano, resetAtMs: selected || pending ? NaN : manualEnd, disabled: busy || selected || pending,
     target: key && (paged || accountScope) && scopeKey && renewalReview
       ? { ...(direct ? { trigger: direct } : { runId }), scopeKey, renewalReview } : undefined,
     onChange,

@@ -1,4 +1,5 @@
 import { useSubscriptionBoundary } from "./FleetSubscriptionBoundary";
+import { FleetManualBudgetEnd, useManualBudgetEnd, validBudgetEnd } from "./FleetManualBudgetEnd";
 import { FleetHistorySearch } from "./FleetHistorySearch";
 import { budgetRejection, budgetRequest } from "../../lib/orchestration/budgetRequest";
 import { captureError } from "../../lib/orchestration/checkpoint";
@@ -49,7 +50,6 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const readLimit = useRef<HTMLButtonElement>(null);
   const runTarget = useRef<HTMLSelectElement>(null);
   const [budgetSnapshot, setBudgetSnapshot] = useState<{ key: string; budget: Budget }>();
-  const [budgetReset, setBudgetReset] = useState("");
   const [renewConfirmed, setRenewConfirmed] = useState(false);
   const [session, setSession] = useState("");
   const [grant, setGrant] = useState<GrantStatus>();
@@ -98,7 +98,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     setBudgetSnapshot(undefined);
     setAmount("");
     setTurn("");
-    setBudgetReset("");
+    manual.clear();
     setRenewConfirmed(false);
     setMessage("");
     setError("");
@@ -116,7 +116,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       setBudgetTarget("run");
       setAmount("");
       setTurn("");
-      setBudgetReset("");
+      manual.clear();
       setRenewConfirmed(false);
     }
   }, [bound, independent]);
@@ -130,20 +130,19 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   currentBudgetKey.current = budgetKey;
   const observedBudget = budgetSnapshot?.key === budgetKey ? budgetSnapshot.budget : undefined;
   const oldReset = observedBudget?.resetAtMs;
-  const expiredBudget = typeof oldReset === "number" && oldReset <= Date.now();
-  const fixedBoundary = typeof oldReset === "number" && !expiredBudget;
+  const manual = useManualBudgetEnd(oldReset, () => setRenewConfirmed(false));
+  const { expired: expiredBudget, fixed: fixedBoundary } = manual;
   const restrictedActive = fixedBoundary && !!observedBudget?.restrictedFunding;
   const canEditPeriod = !locked && windowLabel === "main" && (budgetTarget === "trigger" || run.state === "active");
   const renewalKnown = !!observedBudget && completeBudgetPeriod(observedBudget, scopeKey);
   const boundary = useSubscriptionBoundary({
     runId: run.state === "active" ? runId : "", generation, epoch, onChange: () => setRenewConfirmed(false),
-    limitNano, manualEnd: budgetReset ? Date.parse(budgetReset) : NaN,
+    limitNano, manualEnd: manual.end,
     trigger: budgetTarget === "trigger" ? { id: trigger, kind: "cron", projectId: repoRoot } : undefined,
     budget: canEditPeriod && connected && renewalKnown && expiredBudget ? observedBudget : undefined,
   });
-  const nextReset = boundary.end ?? (budgetReset ? Date.parse(budgetReset) : NaN);
-  const validNextReset = Number.isSafeInteger(nextReset) && nextReset > Date.now()
-    && nextReset <= 8_640_000_000_000_000;
+  const nextReset = boundary.end ?? manual.end;
+  const validNextReset = validBudgetEnd(nextReset);
   const carry = renewalKnown && expiredBudget && !!observedBudget.carryReview;
   const accountDecision = boundary.decision && "accountConsents" in boundary.decision ? boundary.decision : undefined;
   const independentApproved = !independent || (observedBudget?.renewalReview === independent.route.renewalReview
@@ -163,7 +162,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       : !independentApproved ? "orchestration.independentNewApproval" : undefined;
   useEffect(() => {
     setBudgetSnapshot(independent ? { key: budgetKey, budget: independent.budget } : undefined);
-    setBudgetReset("");
+    manual.clear();
     setRenewConfirmed(false);
     if (independent) accountHeading.current?.focus();
   }, [budgetKey, independent]);
@@ -266,14 +265,14 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     setSelection({ context, key, independent });
     setAmount("");
     setTurn("");
-    setBudgetReset("");
+    manual.clear();
     invalidateBudget();
   };
   const currentBudget = () => currentBudgetKey.current === budgetKey && useVaultStore.getState().securityEpoch === epoch
     && (!composite || policy.current()) && (!bound || (routeActive && !!funding?.current()));
   const submitRestricted = useRestrictedSubmission({
     generation, owner: funding, prior: observedBudget, pending, current: currentBudget, setBusy, readLimit, setError,
-    clear: () => { invalidateBudget(); setBudgetReset(""); setAmount(""); setTurn(""); },
+    clear: () => { invalidateBudget(); manual.clear(); setAmount(""); setTurn(""); },
     setBudget: (budget) => setBudgetSnapshot({ key: budgetKey, budget }),
     setMessage: (value) => { setMessageScope(budgetKey); setMessage(value); },
   });
@@ -283,7 +282,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     void submit<Budget>("budget.status", { scopeKey }, (r) => {
       if (!readableBudget(r, scopeKey)) throw new Error("Invalid budget status");
       setBudgetSnapshot({ key: budgetKey, budget: r });
-      if (typeof r.resetAtMs === "number" && r.resetAtMs > Date.now()) setBudgetReset("");
+      if (typeof r.resetAtMs === "number" && r.resetAtMs > Date.now()) manual.clear();
       setMessageScope(budgetKey);
       return t("orchestration.balance", { limit: usd(r.limitNano), spent: usd(r.settledNano),
         reserved: usd(r.reservedNano), unknown: usd(r.unknownNano) }) + (r.resetAtMs != null
@@ -299,7 +298,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const renewBudget = () => {
     if (independent && independent.route.endMs <= Date.now()) return;
     if (!currentBudget() || pending.current || !canEditPeriod || !expiredBudget || renewalBlocked || !renewConfirmed
-      || !observedBudget || typeof oldReset !== "number" || nextReset <= Date.now()) return;
+      || !observedBudget || typeof oldReset !== "number" || !manual.current(boundary.end) || nextReset <= Date.now()) return;
     // Hand the active ticket to budget.set before resetting the form.
     if (boundary.decision && !boundary.submitted()) return;
     invalidateBudget();
@@ -312,7 +311,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         throw new Error("Invalid budget renewal receipt");
       }
       setBudgetSnapshot({ key: budgetKey, budget: r });
-      setBudgetReset("");
+      manual.clear();
       setMessageScope(budgetKey);
       return t(carry ? "orchestration.budgetCarried" : "orchestration.budgetRenewed");
     }, currentBudget).finally(boundary.finished);
@@ -359,7 +358,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           <p tabIndex={-1} ref={accountHeading} data-testid="fleet-independent-destination">
             {t(fixedBoundary ? "orchestration.independentSaved" : "orchestration.independentDestination", {
               provider: independent.route.provider,
-              account: independent.route.accountAlias, until: new Date(fixedBoundary ? oldReset : independent.route.endMs).toISOString() })}
+              account: independent.route.accountAlias, until: new Date(manual.fixedAt ?? independent.route.endMs).toISOString() })}
           </p>
           <p data-testid="fleet-independent-warning">{t("orchestration.independentRunLimit")}</p>
           <Button data-testid="fleet-independent-return" onClick={() => {
@@ -386,13 +385,14 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         </select>
         <p>{t(turnMode === "reserve" ? "orchestration.reserveCap" : "orchestration.unbounded")}</p>
         <div className="flex flex-wrap gap-2">
-          <Button data-testid="fleet-budget-set" disabled={composite || !!observedBudget?.restrictedFunding || !limitNano || expiredBudget || (budgetReset !== "" && !validNextReset) || Boolean(turn && (!turnNano || BigInt(turnNano) > BigInt(limitNano))) || (budgetTarget === "run" && !turn && turnMode === "reserve")}
+          <Button data-testid="fleet-budget-set" disabled={composite || !!observedBudget?.restrictedFunding || !limitNano || expiredBudget || (manual.entered && (!canEditPeriod || !validNextReset)) || Boolean(turn && (!turnNano || BigInt(turnNano) > BigInt(limitNano))) || (budgetTarget === "run" && !turn && turnMode === "reserve")}
             onClick={() => {
+              if (!manual.current() || (manual.entered && !canEditPeriod)) return;
               invalidateBudget();
               void submit<{ scopeKey: string; limitNano: string }>("budget.set", { scopeKey, limitNano, ...(budgetTarget === "run" && turnNano ? { turnNano, turnMode } : {}),
                 ...(canEditPeriod && !fixedBoundary && validNextReset ? { resetAtMs: nextReset } : {}) }, (r) => {
                 if (r.scopeKey !== scopeKey || r.limitNano !== limitNano) throw new Error("Invalid budget limit receipt");
-                setBudgetReset("");
+                manual.clear();
                 setMessageScope(budgetKey);
                 return receipt("$" + usd(r.limitNano));
               }, currentBudget);
@@ -414,7 +414,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             && observedBudget.renewalReview && typeof oldReset === "number" && !busy && !boundary.busy
             && !boundary.selected && !boundary.pending && !boundary.localPending && !boundary.decision
             && <FleetIndependentPeriods generation={generation} owner={funding}
-              key={JSON.stringify([budgetKey, funding.key, observedBudget.renewalReview, amount, turn, turnMode, budgetReset, renewConfirmed])}
+              key={JSON.stringify([budgetKey, funding.key, observedBudget.renewalReview, amount, turn, turnMode, manual.text, renewConfirmed])}
               target={{ runId, scopeKey, renewalReview: observedBudget.renewalReview, resetAtMs: oldReset }}
               budget={observedBudget}
               submitRestricted={submitRestricted}
@@ -425,10 +425,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
                 setBudgetTarget("composite");
                 choosePolicy(next.route.scopeKey, next);
               }} />}
-          <label className="block">{t("orchestration.budgetPeriodEnd")}
-            <input type="datetime-local" className="taomni-input w-full" data-testid="fleet-budget-reset-date"
-              disabled={fixedBoundary || boundary.selected || boundary.pending} value={boundary.selected || boundary.pending ? "" : budgetReset} onChange={(e) => { setBudgetReset(e.target.value); setRenewConfirmed(false); }} />
-          </label>
+          <FleetManualBudgetEnd data-testid="fleet-budget-reset-date" manual={manual}
+            suppressed={boundary.selected || boundary.pending} />
           {boundary.localControl}
           {boundary.selected && !boundary.expired && <p>{t("orchestration.periodFixed")}</p>}
           {fixedBoundary && <p>{t("orchestration.budgetBoundaryFixed")}</p>}
@@ -452,7 +450,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             <p data-testid="fleet-budget-renew-status" role="status">{t(renewalBlocked ?? (renewConfirmed ? "orchestration.budgetRenewalReady" : "orchestration.budgetConsentRequired"))}</p>
             <label className="flex min-h-6 items-start gap-2">
               <input className="taomni-checkbox" type="checkbox" data-testid="fleet-budget-renew-confirm"
-                disabled={!!renewalBlocked} checked={renewConfirmed} onChange={(e) => setRenewConfirmed(e.target.checked)} />
+                disabled={!!renewalBlocked} checked={renewConfirmed && validNextReset} onChange={(e) => setRenewConfirmed(e.target.checked)} />
               {t(carry ? "orchestration.budgetCarryConsent" : "orchestration.budgetPeriodConsent")}
             </label>
             <Button data-testid="fleet-budget-renew" disabled={!!renewalBlocked || !renewConfirmed} onClick={renewBudget}>{t(carry ? "orchestration.budgetCarryOpen" : "orchestration.budgetRenew")}</Button>
