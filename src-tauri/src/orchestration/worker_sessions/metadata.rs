@@ -114,6 +114,10 @@ impl Projection {
                 Self::RemoteMatch(result),
                 Scope::SshTree | Scope::SshRevision | Scope::SftpVerify,
             ) => result.response(t, id),
+            #[cfg(target_os = "linux")]
+            (Self::Release(value), Scope::SftpRelease) => value.response(t, id),
+            #[cfg(target_os = "linux")]
+            (Self::PublicText(text), Scope::SftpPublicText) => text.response(t, id),
             (
                 Self::ObjectInspection(value),
                 Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList,

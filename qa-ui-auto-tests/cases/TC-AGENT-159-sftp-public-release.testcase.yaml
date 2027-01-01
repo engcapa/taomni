@@ -683,6 +683,9 @@ verification:
       Tab order, Space on the checkbox, Escape on each dialog and visible return focus. Exercise IME while editing proxy fields.
       Verify actual AppKit focus and shortcut delivery separately.
   native:
+  - check: Use the hosted read-only SFTP account to complete a release read. Try a file-comparison or storage action before the original worker asks for its release summary.
+    method: external
+    reason: A denied cross-action attempt cannot consume the release. The original claim returns only its own operation ID, action, version, channel and status once. Replays, stale approvals and changed host keys fail.
   - check: Interrupt release consent or the host decision by hiding the main window and briefly replacing its subscription.
     method: external
     reason: Discard the old release checkbox, file metadata and dialog. Inspect a fresh publication before allowing disclosure.

@@ -717,6 +717,9 @@ verification:
       both themes and locales, font-size endpoints, keyboard traversal, Space, Escape, return focus and IME during proxy edits.
       Check AppKit and native shortcut delivery separately.
   native:
+  - check: Use the original worker after a fresh preview, independent owner decision and matching second SFTP read. Attempt a comparison and a release claim before collecting the public text.
+    method: external
+    reason: Only the approved public-text action may receive the original operation ID, byte count, digest and untrusted public text once. Withdrawn or replaced data and subsequent claims disclose no body.
   - check: Interrupt the second read or public text decision by hiding the main window and briefly replacing its subscription.
     method: external
     reason: Remove the body and decision immediately. Withdraw the original operation from history after loss of the read grant.
