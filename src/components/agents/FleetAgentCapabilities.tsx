@@ -41,6 +41,7 @@ export function FleetAgentCapabilities({ selected, programs, leads = [], held }:
   const [report, setReport] = useState<IsolationReport>();
   const probe = report?.probe;
   const helper = report?.helper;
+  const mounts = report?.mounts;
   const apple = helper?.kind === "macos.app-sandbox.v1";
   const [failed, setFailed] = useState(false);
   const version = useRef(0);
@@ -142,6 +143,21 @@ export function FleetAgentCapabilities({ selected, programs, leads = [], held }:
         <dt>{t("orchestration.sandbox")}</dt><dd>{level(probe.filesystemSandbox)}</dd>
         <dt>{t("orchestration.networkIsolation")}</dt><dd>{level(probe.networkIsolation)}</dd>
       </dl>}
+      {mounts && <section data-testid="fleet-linux-mounts" role="status"
+        className="space-y-1 break-words rounded border border-[var(--taomni-card-border)] p-2">
+        <p className="font-medium">{t("orchestration.catalogLinuxMounts")}</p>
+        <dl className="grid grid-cols-[1fr_auto] gap-x-2">
+          {([
+            ["orchestration.catalogLinuxWritable", mounts.worktree],
+            ["orchestration.catalogLinuxHidden", mounts.hidden],
+            ["orchestration.catalogLinuxReadOnly", mounts.readOnly],
+            ["orchestration.catalogLinuxCleanup", mounts.cleaned],
+          ] as const).map(([label, ok]) => <div key={label} className="contents">
+            <dt>{t(label)}</dt><dd>{t(ok ? "orchestration.lpacVerified" : "orchestration.unverified")}</dd>
+          </div>)}
+        </dl>
+        <p>{t("orchestration.catalogLinuxScope")}</p>
+      </section>}
       {helper && <section data-testid="fleet-container-check" role="status"
         className="space-y-1 break-words rounded border border-[var(--taomni-card-border)] p-2">
         <p className="font-medium">{t(apple

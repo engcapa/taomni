@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import type { OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
-import { validIsolation, type Probe } from "../../../lib/orchestration/isolationReport";
+import { validIsolation, type Probe, type IsolationReport } from "../../../lib/orchestration/isolationReport";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
@@ -266,7 +266,7 @@ describe("the Linux host check and separate offline session", () => {
     setLocale(lang);
   });
 
-  async function show(probe: Probe, options: { conflict?: string; legacy?: boolean } = {}) {
+  async function show(probe: Probe, options: { conflict?: string; legacy?: boolean; mounts?: IsolationReport["mounts"] } = {}) {
     setLocale("en");
     window.history.replaceState({}, "", "/?fleetFixture=cline-acp&cline=ok");
     vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
@@ -280,13 +280,48 @@ describe("the Linux host check and separate offline session", () => {
         { id: "cline", name: "Cline", transport: "pty", tier: "tier3", support: "unverified" },
       ] } };
       if (req?.command !== "platform.probe") return reply;
-      if (!step(req)) return { ...reply, result: { probe } };
+      if (!step(req)) return { ...reply, result: { probe, ...(options.mounts ? { mounts: options.mounts } : {}) } };
       return step(req) === options.conflict ? { ...reply, error: { code: "denied", messageKey: "private reason" } } : reply;
     });
     render(<FleetAgentCapabilities selected="Codex" />);
     click("catalog-check");
     expect(await find("catalog-rows")).toHaveTextContent("Cline");
   }
+
+  const active = { ...linux, evidenceVersion: "probe.linux-bwrap.v4" };
+  const complete = { worktree: true, hidden: true, readOnly: true, cleaned: true };
+
+  it("R2454 reports the four mount results separately and clears them on close", async () => {
+    await show(active, { mounts: complete });
+    const panel = get("linux-mounts");
+    expect(panel).toHaveTextContent("Read the source and block changes and new files");
+    expect([...panel.querySelectorAll("dd")].map((row) => row.textContent)).toEqual(Array(4).fill("Verified"));
+    expect(get("cline-check")).toBeEnabled();
+    act(() => setLocale("zh-CN"));
+    expect(panel).toHaveTextContent("源文件可读，禁止修改和新建文件");
+    expect(panel).toHaveTextContent("每个 Agent 仍需单独核对权限和隔离条件");
+    click("catalog-check");
+    missing("linux-mounts");
+    expect(actions()).toEqual([]);
+  });
+
+  it("R2454 preserves file inspection but withholds the offline session without a read-only source", async () => {
+    await show({ ...active, filesystemSandbox: "unverified" }, { mounts: { ...complete, readOnly: false } });
+    expect([...get("linux-mounts").querySelectorAll("dd")].map((row) => row.textContent))
+      .toEqual(["Verified", "Verified", "Unverified", "Verified"]);
+    click("cline-check");
+    await find("cline-review");
+    expect(get("cline-plan")).toBeDisabled();
+    expect(get("cline-open")).toBeDisabled();
+    expect(actions()).not.toContain("open");
+  });
+
+  it("R2454 rejects mismatched mount evidence before offering file inspection", async () => {
+    await show(active, { mounts: { ...complete, cleaned: false } });
+    missing("linux-mounts");
+    missing("cline-check");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not verify host isolation");
+  });
 
   it.each(["probe.v2", "probe.linux-bwrap.v4", "unrelated"])(
     "will not turn a positive %s claim into an active session", async (evidenceVersion) => {

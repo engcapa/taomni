@@ -4231,6 +4231,7 @@
 - `[data-testid="fleet-catalog-rows"]` — display [optional] — F-WS-6.fleet-catalog-rows
 - `[data-testid="fleet-catalog-check"]` — interactive — F-WS-6.fleet-catalog-check
 - `[data-testid="fleet-catalog"]` — display — F-WS-6.fleet-catalog
+- `[data-testid="fleet-linux-mounts"]` — display [optional] — F-WS-6.fleet-linux-mounts
 - `[data-testid="fleet-container-check"]` — display — F-WS-6.fleet-container-check
 - `[data-testid="fleet-new-run-scope"]` — interactive — F-WS-6.fleet-new-run-scope
 - `[data-testid="fleet-request-redis-version"]` — interactive — F-WS-6.fleet-request-redis-version

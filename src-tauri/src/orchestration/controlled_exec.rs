@@ -20,7 +20,7 @@ pub const DEFAULT_OUTPUT_BUDGET_BYTES: usize = 65_536;
 #[path = "linux_probe.rs"]
 mod linux_probe;
 #[cfg(target_os = "linux")]
-pub(super) use linux_probe::check_linux_isolation;
+pub(super) use linux_probe::{check_linux_isolation, measure_linux};
 
 #[cfg(target_os = "linux")]
 pub fn probe_linux_bwrap_enforcement() -> PlatformIsolationProbe {

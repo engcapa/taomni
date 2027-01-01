@@ -148,3 +148,42 @@ it("keeps a browser example outside the native isolation boundary", () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("R2454 requires exact Linux mount results and their summary independently of networking", () => {
+  for (let bits = 0; bits < 16; bits++) {
+    const mounts = { worktree: !!(bits & 1), hidden: !!(bits & 2), readOnly: !!(bits & 4), cleaned: !!(bits & 8) };
+    for (const filesystemSandbox of ["supported", "unverified"] as const) {
+      for (const networkIsolation of ["supported", "unverified"] as const) {
+        const probe = { ...linux, evidenceVersion: "probe.linux-bwrap.v4", filesystemSandbox, networkIsolation };
+        const valid = (mounts.worktree || (!mounts.hidden && !mounts.readOnly))
+          && (filesystemSandbox === "supported") === (bits === 15);
+        expect(validIsolation({ probe, mounts })).toBe(valid);
+        expect(validIsolation({ probe: { ...probe, platform: "linux-aarch64" }, mounts })).toBe(valid);
+        expect(validIsolation({ probe })).toBe(false);
+        expect(validIsolation({ probe: { ...probe, platform: "windows-x86_64" }, mounts })).toBe(false);
+        expect(validIsolation({ probe: { ...probe, processTreeControl: "supported" }, mounts })).toBe(false);
+        expect(validIsolation({ probe: linux, mounts })).toBe(false);
+      }
+    }
+  }
+});
+
+it("R2454 rejects partial, malformed, mixed and native example receipts", () => {
+  const probe = { ...linux, evidenceVersion: "probe.linux-bwrap.v4" };
+  const mounts = { worktree: true, hidden: true, readOnly: true, cleaned: true };
+  for (const wrong of [null, {}, [], { ...mounts, cleaned: 1 }, { ...mounts, hidden: undefined },
+    { ...mounts, source: "path" }, { worktree: true, hidden: true, readOnly: true }]) {
+    expect(validIsolation({ probe, mounts: wrong as typeof mounts })).toBe(false);
+  }
+  const mixed = { probe, mounts, helper: {} };
+  expect(validIsolation(mixed as unknown as Parameters<typeof validIsolation>[0])).toBe(false);
+  const example = { probe: { ...linux, evidenceVersion: "example-only" }, mounts };
+  expect(validIsolation(example)).toBe(true);
+  vi.stubGlobal("__TAURI_INTERNALS__", {});
+  try {
+    expect(validIsolation(example)).toBe(false);
+    expect(validIsolation({ probe, mounts })).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

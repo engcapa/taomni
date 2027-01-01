@@ -23,7 +23,14 @@ type Helper = Controls & (
   { kind: "windows.lpac.v1"; job: boolean; restrictedToken: boolean } |
   { kind: "macos.app-sandbox.v1"; processGroup: boolean; sandbox: boolean }
 );
-export interface IsolationReport { probe: Probe; helper?: Helper }
+interface Mounts {
+  worktree: boolean;
+  hidden: boolean;
+  readOnly: boolean;
+  cleaned: boolean;
+}
+
+export interface IsolationReport { probe: Probe; helper?: Helper; mounts?: Mounts }
 
 // This is the OS of the running Core build, including under emulation.
 // Execution still requires the executor's independent capabilities.
@@ -47,6 +54,21 @@ export function validIsolation(report?: IsolationReport): report is IsolationRep
       .every((level) => ["supported", "unsupported", "unverified"].includes(level))) return false;
   const { platform, evidenceVersion, filesystemSandbox, networkIsolation, processTreeControl } = probe;
   const levels = [filesystemSandbox, networkIsolation, processTreeControl];
+  const mounts = report?.mounts;
+  if (evidenceVersion === "probe.linux-bwrap.v4" || mounts !== undefined) {
+    const linux = evidenceVersion === "probe.linux-bwrap.v4"
+      ? isolationTargetOS(platform) === "linux"
+      : evidenceVersion === "example-only" && !isTauriRuntime() && platform === "linux-x86_64";
+    if (!linux || !exact(report, ["probe", "mounts"]) || !mounts
+      || !exact(mounts, ["worktree", "hidden", "readOnly", "cleaned"])
+      || processTreeControl !== "unverified" || levels.includes("unsupported")) return false;
+    const checks = [mounts.worktree, mounts.hidden, mounts.readOnly, mounts.cleaned];
+    // Without the receipt written on the worktree the other two
+    // namespace results are unavailable. Cleanup is checked on the host.
+    return checks.every((ok) => typeof ok === "boolean")
+      && (mounts.worktree || (!mounts.hidden && !mounts.readOnly))
+      && (filesystemSandbox === "supported") === checks.every(Boolean);
+  }
   if (evidenceVersion !== "windows.lpac.v1" && evidenceVersion !== "macos.app-sandbox.v1") {
     if (report?.helper !== undefined || !exact(report, ["probe"])) return false;
     // The passive host description cannot establish isolation. Only the

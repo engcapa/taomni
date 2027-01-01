@@ -319,6 +319,59 @@ steps:
 - assert_not_visible: '[data-testid="fleet-cline-open"]'
 - assert_disabled: '[data-testid="fleet-new-run-submit"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=readonly
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-linux-mounts"]'
+- assert_text:
+    selector: '[data-testid="fleet-linux-mounts"]'
+    contains: Write to the test worktree
+- assert_text:
+    selector: '[data-testid="fleet-linux-mounts"]'
+    contains: Read the source and block changes and new files
+- assert_text:
+    selector: '[data-testid="fleet-linux-mounts"]'
+    contains: Unverified
+- assert_text:
+    selector: '[data-testid="fleet-linux-mounts"]'
+    contains: Remove temporary test files
+- assert_text:
+    selector: '[data-testid="fleet-cline-probe"]'
+    contains: You can still inspect the file
+- click: '[data-testid="fleet-cline-check"]'
+- wait_for: '[data-testid="fleet-cline-review"]'
+- assert_disabled: '[data-testid="fleet-cline-plan"]'
+- assert_disabled: '[data-testid="fleet-cline-open"]'
+- click: '[data-testid="fleet-cline-cancel"]'
+- assert_not_visible: '[data-testid="fleet-cline-review"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_not_visible: '[data-testid="fleet-linux-mounts"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=mounts
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-linux-mounts"]'
+- assert_text:
+    selector: '[data-testid="fleet-linux-mounts"]'
+    contains: Block access to files outside the worktree
+- assert_text:
+    selector: '[data-testid="fleet-linux-mounts"]'
+    contains: Each Agent still requires its own permissions
+- click: '[data-testid="fleet-cline-check"]'
+- wait_for: '[data-testid="fleet-cline-review"]'
+- assert_enabled: '[data-testid="fleet-cline-plan"]'
+- assert_disabled: '[data-testid="fleet-cline-open"]'
+- click: '[data-testid="fleet-cline-cancel"]'
+- assert_not_visible: '[data-testid="fleet-cline-review"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -803,6 +856,38 @@ verification:
     - {step: 192, expectation: Reopening the catalog never restores a previous approval.}
     - {step: 193, expectation: A read-only check keeps plan submission unavailable.}
     - {step: 194, expectation: No renderer errors were reported.}
+  - id: R10
+    requirement: Report Linux mount controls separately and withhold a session when a read-only bind is unverified.
+    ui_standard: [UI-A11Y-02, UI-BTN-03, UI-I18N-01, UI-CHK-01]
+    actions: [195, 197, 199, 201, 208, 212, 214, 217, 219, 221, 223, 227, 231]
+    results: [196, 198, 200, 202, 203, 204, 205, 206, 207, 209, 210, 211, 213, 215, 216, 218, 220, 222, 224, 225, 226, 228, 229, 230, 232, 233]
+    checkpoints:
+    - {step: 196, expectation: The home panel is ready.}
+    - {step: 198, expectation: The example task is present.}
+    - {step: 200, expectation: The editor is open.}
+    - {step: 202, expectation: The catalog includes separate file checks.}
+    - {step: 203, expectation: The writable worktree check has a label.}
+    - {step: 204, expectation: The read-only check covers both changes and creation.}
+    - {step: 205, expectation: Incomplete proof is visible.}
+    - {step: 206, expectation: Cleanup has its own result.}
+    - {step: 207, expectation: Only file inspection is available.}
+    - {step: 209, expectation: The user can inspect the binary.}
+    - {step: 210, expectation: Plan mode stays unavailable.}
+    - {step: 211, expectation: The session cannot be opened.}
+    - {step: 213, expectation: The file review has closed.}
+    - {step: 215, expectation: Closing the catalog removes its evidence.}
+    - {step: 216, expectation: The partial check caused no runtime errors.}
+    - {step: 218, expectation: The complete example starts at home.}
+    - {step: 220, expectation: The example Fleet panel is ready.}
+    - {step: 222, expectation: A new plan is open.}
+    - {step: 224, expectation: The new catalog has file checks.}
+    - {step: 225, expectation: The hidden file check is identified.}
+    - {step: 226, expectation: The panel explains the separate permission requirement.}
+    - {step: 228, expectation: The original file still needs inspection.}
+    - {step: 229, expectation: With both checks the plan option is available.}
+    - {step: 230, expectation: Opening still requires fresh approval.}
+    - {step: 232, expectation: Cancellation removed the current review.}
+    - {step: 233, expectation: The example emitted no runtime errors.}
   visual:
   - check: Inspect the inline approval within an existing dialog
     method: manual
@@ -822,7 +907,7 @@ verification:
       Windows.
   - check: Recheck the original visible approval
     method: external
-    reason: On an isolated Linux x64 desktop require both checks from probe.linux-bwrap.v3. Withhold each separately and verify that only the file can be inspected. Hide and restore the window while a review is pending. Confirm that it is cancelled and a new file review and explicit approval are required. Reject combined success and error replies.
+    reason: On an isolated Linux x64 desktop require probe.linux-bwrap.v4 with both filesystem and network checks. Verify a disposable writable worktree, hidden sibling, readable source with both overwrite and creation returning EROFS, unchanged source and successful cleanup. Repeat the file checks on Linux ARM64 without requesting Cline. Withhold each separately and verify that only the file can be inspected. Hide and restore the window while a review is pending. Confirm that it is cancelled and a new file review and explicit approval are required. Reject combined success and error replies.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

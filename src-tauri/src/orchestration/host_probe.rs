@@ -73,7 +73,11 @@ fn checked(
 
 #[cfg(target_os = "linux")]
 fn measure(live: &dyn Fn() -> bool) -> Value {
-    json!({"probe":super::controlled_exec::check_linux_isolation(live)})
+    let (probe, mounts) = super::controlled_exec::measure_linux(live);
+    match mounts {
+        Some(mounts) => json!({"probe":probe, "mounts":mounts}),
+        None => json!({"probe":probe}),
+    }
 }
 
 #[cfg(target_os = "macos")]

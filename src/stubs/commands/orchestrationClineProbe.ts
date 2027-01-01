@@ -51,8 +51,11 @@ export function clineProbeExample(
   if (!Object.hasOwn(params, "clineAcp")) {
     return ok({ probe: {
       platform: "linux-x86_64", evidenceVersion: "example-only", processTreeControl: "unverified",
-      filesystemSandbox: "supported", networkIsolation: mode === "isolation" ? "unverified" : "supported",
-    } });
+      filesystemSandbox: mode === "readonly" ? "unverified" : "supported",
+      networkIsolation: mode === "isolation" ? "unverified" : "supported",
+    }, ...(mode === "mounts" || mode === "readonly" ? {
+      mounts: { worktree: true, hidden: true, readOnly: mode === "mounts", cleaned: true },
+    } : {}) });
   }
 
   const denied = { ok: false, requestId };
