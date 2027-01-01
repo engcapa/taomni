@@ -1,6 +1,9 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
 import { revealRun, runKey, useFeedQuery, useFeedView } from "./feedView";
+import { linkMatch, noLinks } from "../../lib/orchestration/feedLinks";
+import { visibleRegistry } from "../../stores/feedLinkOwner";
+import { FleetFeedLinks } from "./FleetFeedLinks";
 import { FleetRunTree, type FeedRow } from "./FleetRunTree";
 import { Button } from "../ui/Button";
 import { AlertTriangle, CheckCircle2, Clock, GitBranch, HelpCircle, Play, Search, ShieldAlert } from "lucide-react";
@@ -69,6 +72,8 @@ export function FleetFeedList({
   const [composing, setComposing] = useState<"query" | "run" | null>(null);
   const exact = useFeedView((s) => s.exact);
   const folded = useFeedView((s) => s.folded);
+  const links = useFeedView((s) => s.links);
+  const registry = useOrchestrationStore(visibleRegistry);
   const runId = useFeedQuery(exact, composing === "run").trim();
   const normalizedQuery = useFeedQuery(searchQuery, composing === "query").trim().toLowerCase();
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
@@ -88,6 +93,7 @@ export function FleetFeedList({
   const groups = new Map<string, OrchestrationTask[]>();
   const matches = tasks.filter((task) => {
     if (runId && task.runId !== runId) return false;
+    if (registry && !linkMatch(registry, links, task.id)) return false;
     if (filter === "action" && !taskNeedsAction(task)) return false;
     if (filter === "running" && task.state !== "running" && task.state !== "ready") return false;
     if (filter === "blocked" && !["pending", "blocked_dependency", "circuit_broken"].includes(task.state) && task.uiKind !== "unknown") return false;
@@ -182,7 +188,7 @@ export function FleetFeedList({
       data-testid="fleet-feed-list"
       className={`flex h-full ${docked ? "w-full" : "w-80 max-[1151px]:w-60 max-[701px]:w-full"} shrink-0 flex-col border-r border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)]`}
     >
-      <div className="border-b border-[var(--taomni-card-border)] p-3 space-y-2">
+      <div className="max-h-[68%] shrink-0 space-y-2 overflow-y-auto border-b border-[var(--taomni-card-border)] p-3">
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2.5 size-3.5 text-[var(--taomni-text-muted)]" />
           <input ref={input} type="search" autoComplete="off"
@@ -212,6 +218,7 @@ export function FleetFeedList({
             {t("orchestration.feedCurrent")}
           </Button>
         </div>
+        {!locked && registry && <FleetFeedLinks index={registry} />}
         {selected && rows.length > 0 && !matches.includes(selected) &&
           <p role="status" className="text-xs text-[var(--taomni-text-muted)]">{t("orchestration.feedOutside")}</p>}
 
@@ -246,10 +253,10 @@ export function FleetFeedList({
           <p role="status" data-testid="fleet-feed-empty" className="text-xs text-[var(--taomni-text-muted)]">
             {t("orchestration.emptyTasks")}
           </p>
-          {(searchQuery || exact || filter !== "all") && <Button data-testid="fleet-feed-reset" onClick={() => {
+          {(searchQuery || exact || links.worktree || links.pullRequest || filter !== "all") && <Button data-testid="fleet-feed-reset" onClick={() => {
             onSearchChange("");
             onFilterChange("all");
-            useFeedView.setState({ exact: "" });
+            useFeedView.setState({ exact: "", links: noLinks, linksChanged: false });
             input.current?.focus();
           }}>{t("orchestration.feedReset")}</Button>}
         </div>

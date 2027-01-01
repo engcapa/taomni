@@ -4,6 +4,8 @@ import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecisi
 import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
 import { watchResidentSnapshots } from "./residentSnapshot";
+import { watchFeedLinks } from "./feedLinkOwner";
+import { withoutFeedLinks, type FeedRegistry } from "../lib/orchestration/feedLinks";
 import { approveModelPlan, reconcileModelPlans, type ModelPlanChecks } from "./modelPlanOwner";
 import { approveBranchPlan } from "./branchPlanOwner";
 import { checkpointCursor } from "./checkpointOwner";
@@ -84,6 +86,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
   filter: FeedFilter;
   page: FleetPage;
   searchQuery: string;
+  feedRegistry: FeedRegistry | null;
   newRunOpen: boolean;
   settingsOpen: boolean;
   annotations: DiffAnnotation[];
@@ -171,6 +174,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   filter: "all",
   page: "feed",
   searchQuery: "",
+  feedRegistry: null,
   newRunOpen: false,
   settingsOpen: false,
   annotations: [],
@@ -189,6 +193,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   refresh: async () => {
     const version = ++refreshVersion;
     const residentTasks = residentSnapshots.begin();
+    const readLinks = feedLinks.begin();
     const checks = get().modelPlanChecks;
     set({ loading: true, error: null });
     try {
@@ -218,14 +223,17 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         prevSelected && snap.tasks.some((t) => t.id === prevSelected)
           ? prevSelected
           : (snap.tasks[0]?.id ?? null);
+      const feedRegistry = readLinks(snap);
+      const capabilities = feedRegistry ? snap.capabilities : snap.capabilities?.filter((c) => c !== "feed.links");
       set({
         loading: false,
         connected: true,
+        feedRegistry,
         ...((snap.windowLabel !== "main" || !snap.capabilities?.includes("usage.dispatchAttribution")
           || !snap.capabilities.includes("usage.calendar")) ? clearPrivateUsage(previous) : {}),
         syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
-        capabilities: localCapabilities(databaseCapabilities(reviewCapabilities(snap, snap.capabilities), snap.windowLabel, snap.settings),
+        capabilities: localCapabilities(databaseCapabilities(reviewCapabilities(snap, capabilities), snap.windowLabel, snap.settings),
           snap.windowLabel, snap.settings),
         ptyPresets: snap.windowLabel === "main" ? readPtyPresets(snap.settings.ptyPresets) : [],
         acpV2Peer: snap.windowLabel === "main" ? readAcpPeer(snap.settings.acpV2Peer) : null,
@@ -237,7 +245,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         tasks: residentTasks(snap, snap.tasks.map((task) => {
           const open = snap.approvals.some((a) => a.taskId === task.id && a.dispatchId === task.activeDispatchId && a.state === "open");
           const ask = snap.questions.some((q) => q.dispatchId === task.activeDispatchId && q.status === "open");
-          return { ...task, uiKind: open ? "approve" : ask ? "ask" :
+          return { ...withoutFeedLinks(task), uiKind: open ? "approve" : ask ? "ask" :
             task.operationId || task.failureReason === "EFFECT_UNKNOWN" ? "unknown" : task.uiKind };
         })),
         modelPlanChecks: reconcileModelPlans(checks, get().modelPlanChecks, snap),
@@ -747,3 +755,5 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
 
 const residentSnapshots = watchResidentSnapshots(useOrchestrationStore);
 import.meta.hot?.dispose(residentSnapshots.dispose);
+const feedLinks = watchFeedLinks(useOrchestrationStore);
+import.meta.hot?.dispose(feedLinks.dispose);

@@ -114,6 +114,7 @@ export interface OrchestrationTask {
   openRaceId?: string | null;
   handoffSource?: boolean;
   handoffTarget?: boolean;
+  feedLinks?: import("./feedLinks").FeedLinks;
   handoff?: {
     handoffId?: string;
     sourceTaskId?: string;

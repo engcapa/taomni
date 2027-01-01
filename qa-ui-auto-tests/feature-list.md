@@ -19942,6 +19942,42 @@ controls:
 - id: fleet-feed-empty
   selector: '[data-testid="fleet-feed-empty"]'
   kind: display
+- id: fleet-feed-links-toggle
+  selector: '[data-testid="fleet-feed-links-toggle"]'
+  kind: interactive
+  optional: true
+- id: fleet-feed-worktree
+  selector: '[data-testid="fleet-feed-worktree"]'
+  kind: interactive
+  optional: true
+- id: fleet-feed-pr
+  selector: '[data-testid="fleet-feed-pr"]'
+  kind: interactive
+  optional: true
+- id: fleet-feed-links-clear
+  selector: '[data-testid="fleet-feed-links-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-feed-worktree-range
+  selector: '[data-testid="fleet-feed-worktree-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-feed-pr-range
+  selector: '[data-testid="fleet-feed-pr-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-feed-links-more
+  selector: '[data-testid="fleet-feed-links-more"]'
+  kind: display
+  optional: true
+- id: fleet-feed-pr-options
+  selector: '[data-testid="fleet-feed-pr-options"]'
+  kind: display
+  optional: true
+- id: fleet-feed-worktree-options
+  selector: '[data-testid="fleet-feed-worktree-options"]'
+  kind: display
+  optional: true
 - id: fleet-feed-search
   selector: '[data-testid="fleet-feed-search"]'
   kind: interactive
@@ -27708,6 +27744,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2541–R2545 的 TC-AGENT-003 增加按已登记工作树和 PR 组合定位、分页、来源失效与清除，明确截断范围。
 
 R2536–R2540 的 TC-AGENT-025 增加实际工作树分配、GitHub 登记和只读窗口退出后的原生证据。
 

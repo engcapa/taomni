@@ -1,3 +1,4 @@
+import { subscribeFeedLinks } from "./orchestrationFeedLinks";
 import { subscribeReadHandoff } from "./orchestrationHandoff";
 import { stubSlotReview } from "./orchestrationSlots";
 import { sampleTask } from "./orchestrationSampleInput";
@@ -567,6 +568,7 @@ export function subscriptionFixture(
       activeSlots,
     },
   };
+  if (fixture === "feed-links") subscribeFeedLinks(snapshot);
   if (fixture === "history-index") subscribeComparisonFixture(state, snapshot);
   if (fixture === "gemini-plan") subscribeGeminiPlan(snapshot);
   if (fixture === "calculator-rates") subscribeCalculatorExample(snapshot);

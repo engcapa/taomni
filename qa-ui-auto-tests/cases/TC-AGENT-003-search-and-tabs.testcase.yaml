@@ -11,7 +11,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 100
+timeout_sec: 190
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-agent-003
@@ -184,6 +184,176 @@ steps:
     - fleet-task-item-T-146
     - fleet-task-item-T-147
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=feed-links
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-feed-links-toggle"]'
+    key: Enter
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-links-toggle"]'
+    name: aria-expanded
+    equals: 'true'
+- click: '[data-testid="fleet-feed-run-current"]'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-143
+- select_option:
+    selector: '[data-testid="fleet-feed-pr"]'
+    value: 'Demo/billing#71'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-142
+- select_option:
+    selector: '[data-testid="fleet-feed-pr"]'
+    value: 'Demo/Billing#71'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+- select_option:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    value: 'wt-disp-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+- assert_attribute:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    name: aria-selected
+    equals: 'true'
+- select_option:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    value: 'wt-disp-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+- assert_visible: '[data-testid="fleet-feed-empty"]'
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- click: '[data-testid="fleet-feed-links-clear"]'
+- assert_focus_on: '[data-testid="fleet-feed-links-toggle"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-run-id"]'
+    name: value
+    equals: 'run-billing-1'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-143
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=feed-links&feedLinks=limits
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-feed-links-toggle"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-feed-links-more"]'
+    contains: '16 most recent worktrees'
+- assert_text:
+    selector: '[data-testid="fleet-feed-links-more"]'
+    contains: '16 most recent pull requests'
+- press:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    key: ArrowDown
+- press:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    key: End
+- press:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    key: Enter
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-143
+- assert_focus_on: '[data-testid="fleet-feed-worktree"]'
+- press:
+    selector: '[data-testid="fleet-feed-pr"]'
+    key: End
+- press:
+    selector: '[data-testid="fleet-feed-pr"]'
+    key: Escape
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-pr"]'
+    name: aria-expanded
+    equals: 'false'
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-pr"]'
+    name: data-value
+    equals: ''
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-143
+- screenshot: tc-agent-003-links.png
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=feed-links&feedLinks=ranges
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-feed-links-toggle"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-feed-pr"]'
+    key: End
+- press:
+    selector: '[data-testid="fleet-feed-pr"]'
+    key: Enter
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-pr"]'
+    name: data-value
+    equals: 'Demo/Project099#1'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-extra
+- press:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    key: Tab
+- assert_focus_on: '[data-testid="fleet-feed-pr-range"]'
+- select_option:
+    selector: '[data-testid="fleet-feed-pr-range"]'
+    value: '100'
+- assert_focus_on: '[data-testid="fleet-feed-pr-range"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-pr"]'
+    name: data-value
+    equals: ''
+- click: '[data-testid="fleet-feed-pr"]'
+- assert_text:
+    selector: '[data-testid="fleet-feed-pr-options"]'
+    contains: 'Demo/Project111#1'
+- press:
+    selector: '[data-testid="fleet-feed-pr"]'
+    key: Escape
+- select_option:
+    selector: '[data-testid="fleet-feed-worktree-range"]'
+    value: '100'
+- press:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    key: End
+- press:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    key: Enter
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-worktree"]'
+    name: data-value
+    equals: 'wt-disp-00000000000000000000000000000111'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-extra
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -346,6 +516,143 @@ verification:
     - 64
     - 65
     - 66
+  - id: R5
+    requirement: Match registered keys exactly within a Run and preserve the current task.
+    ui_standard:
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-LST-07
+    actions:
+    - 69
+    - 71
+    - 73
+    - 75
+    - 77
+    - 79
+    - 81
+    - 84
+    checkpoints:
+    - step: 72
+      expectation: Enter expands the registered key controls.
+    - step: 74
+      expectation: The current Run contains only the billing tasks.
+    - step: 76
+      expectation: The lower-case repository spelling matches only the question.
+    - step: 78
+      expectation: The original repository spelling matches only the approval.
+    - step: 80
+      expectation: The worktree and PR belong to the selected task.
+    - step: 82
+      expectation: Different owners give an empty intersection.
+    - step: 83
+      expectation: The approval remains open in task details.
+    - step: 85
+      expectation: Clearing the links returns focus to the toggle.
+    - step: 86
+      expectation: The exact Run selection survives.
+    - step: 87
+      expectation: The three billing tasks return.
+    - step: 88
+      expectation: Combining registered keys produced no runtime errors.
+    results:
+    - 72
+    - 74
+    - 76
+    - 78
+    - 80
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+  - id: R6
+    requirement: Identify partial projections and browse longer lists with the keyboard.
+    ui_standard:
+    - UI-SEL-01
+    - UI-SEL-02
+    - UI-A11Y-03
+    actions:
+    - 91
+    - 93
+    - 96
+    - 97
+    - 98
+    - 101
+    - 102
+    checkpoints:
+    - step: 94
+      expectation: The worktree limit is explained.
+    - step: 95
+      expectation: The PR limit is explained independently.
+    - step: 99
+      expectation: The last worktree identifies the verification task.
+    - step: 100
+      expectation: The combobox keeps focus after Enter.
+    - step: 103
+      expectation: Escape closes the PR options.
+    - step: 104
+      expectation: Browsing without selecting keeps the prior PR filter.
+    - step: 105
+      expectation: The worktree still determines the result.
+    - step: 107
+      expectation: Keyboard selection produced no runtime errors.
+    results:
+    - 94
+    - 95
+    - 99
+    - 100
+    - 103
+    - 104
+    - 105
+    - 107
+  - id: R7
+    requirement: Navigate ranges of more than a hundred registrations and clear an abandoned choice.
+    ui_standard:
+    - UI-SEL-02
+    - UI-INP-01
+    - UI-KEY-01
+    actions:
+    - 110
+    - 112
+    - 113
+    - 114
+    - 117
+    - 119
+    - 122
+    - 124
+    - 125
+    - 126
+    - 127
+    checkpoints:
+    - step: 115
+      expectation: The first range ends after one hundred PRs.
+    - step: 116
+      expectation: This registration belongs to the extra task.
+    - step: 118
+      expectation: Tab reaches the PR range before the PR picker.
+    - step: 120
+      expectation: Changing range keeps keyboard focus.
+    - step: 121
+      expectation: The first range no longer filters task rows.
+    - step: 123
+      expectation: The last registration is reachable on the second page.
+    - step: 128
+      expectation: The last worktree is selectable on its own second page.
+    - step: 129
+      expectation: The last worktree belongs to the same task.
+    - step: 130
+      expectation: Switching ranges raised no runtime errors.
+    results:
+    - 115
+    - 116
+    - 118
+    - 120
+    - 121
+    - 123
+    - 128
+    - 129
+    - 130
   visual:
   - check: Layout, contrast and clipping
     method: manual
@@ -364,3 +671,7 @@ ui_standard:
 - UI-LST-07
 - UI-KEY-01
 - UI-INP-03
+- UI-SEL-01
+- UI-SEL-02
+- UI-INP-01
+- UI-A11Y-03

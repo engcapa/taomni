@@ -4765,6 +4765,15 @@
 - `[data-testid="fleet-sqlite-withdraw"]` — interactive [optional] — F-WS-6.fleet-sqlite-withdraw
 - `[data-testid="fleet-approval-status"]` — display — F-WS-6.fleet-approval-status
 - `[data-testid="fleet-feed-empty"]` — display — F-WS-6.fleet-feed-empty
+- `[data-testid="fleet-feed-links-toggle"]` — interactive [optional] — F-WS-6.fleet-feed-links-toggle
+- `[data-testid="fleet-feed-worktree"]` — interactive [optional] — F-WS-6.fleet-feed-worktree
+- `[data-testid="fleet-feed-pr"]` — interactive [optional] — F-WS-6.fleet-feed-pr
+- `[data-testid="fleet-feed-links-clear"]` — interactive [optional] — F-WS-6.fleet-feed-links-clear
+- `[data-testid="fleet-feed-worktree-range"]` — interactive [optional] — F-WS-6.fleet-feed-worktree-range
+- `[data-testid="fleet-feed-pr-range"]` — interactive [optional] — F-WS-6.fleet-feed-pr-range
+- `[data-testid="fleet-feed-links-more"]` — display [optional] — F-WS-6.fleet-feed-links-more
+- `[data-testid="fleet-feed-pr-options"]` — display [optional] — F-WS-6.fleet-feed-pr-options
+- `[data-testid="fleet-feed-worktree-options"]` — display [optional] — F-WS-6.fleet-feed-worktree-options
 - `[data-testid="fleet-feed-search"]` — interactive — F-WS-6.fleet-feed-search
 - `[data-testid="fleet-filter-action"]` — interactive — F-WS-6.fleet-filter-action
 - `[data-testid="fleet-filter-all"]` — interactive — F-WS-6.fleet-filter-all

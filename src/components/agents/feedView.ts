@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { create } from "zustand";
 import type { OrchestrationRun } from "../../lib/orchestration/ipc";
+import { linkMatch, noLinks, retainedLinks, type LinkFilter, type FeedRegistry } from "../../lib/orchestration/feedLinks";
+import { visibleRegistry } from "../../stores/feedLinkOwner";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useWorkspacePlatformStore as workspace } from "../../stores/workspacePlatformStore";
@@ -9,13 +11,18 @@ import { useWorkspacePlatformStore as workspace } from "../../stores/workspacePl
 // these controls across layout and Usage switches, never in profile storage.
 interface FeedView {
   exact: string;
+  links: LinkFilter;
+  linksOpen: boolean;
+  linksChanged: boolean;
   folded: ReadonlySet<string>;
   scrollTop: number;
   owner: number;
   reveal: number;
 }
 
-const empty = (owner: number): FeedView => ({ exact: "", folded: new Set(), scrollTop: 0, owner, reveal: 0 });
+const empty = (owner: number): FeedView => ({
+  exact: "", links: noLinks, linksOpen: false, linksChanged: false, folded: new Set(), scrollTop: 0, owner, reveal: 0,
+});
 export const useFeedView = create<FeedView>(() => empty(0));
 
 export function runKey(id: string, run?: OrchestrationRun) {
@@ -30,12 +37,22 @@ export function toggleRun(key: string) {
   });
 }
 
+export function chooseLink(index: FeedRegistry, field: keyof LinkFilter, value: string) {
+  const state = fleet.getState();
+  if (state.loading || visibleRegistry(state) !== index) return;
+  if (value && !(field === "worktree" ? index.worktrees : index.pullRequests).has(value)) return;
+  useFeedView.setState((current) => ({ links: { ...current.links, [field]: value }, linksChanged: false }));
+}
+
 export function revealRun(id: string, exact = "") {
   const key = runKey(id, fleet.getState().runs.find((row) => row.id === id));
   useFeedView.setState((state) => {
     const folded = new Set(state.folded);
     folded.delete(key);
-    return { exact, folded, scrollTop: 0, reveal: state.reveal + 1 };
+    // The current Run shortcut composes with the other filters. An explicit
+    // jump from another surface must reveal the requested task.
+    return { exact, folded, scrollTop: 0, reveal: state.reveal + 1,
+      ...(!exact && { links: noLinks, linksChanged: false }) };
   });
 }
 
@@ -60,6 +77,14 @@ export function useFeedLifetime() {
         return;
       }
       const view = useFeedView.getState();
+      if (next.feedRegistry !== prev.feedRegistry) {
+        const index = visibleRegistry(fleet.getState());
+        const links = retainedLinks(view.links, prev.feedRegistry, index);
+        if (!index) useFeedView.setState({ links: noLinks, linksChanged: false, linksOpen: false });
+        else if (links.worktree !== view.links.worktree || links.pullRequest !== view.links.pullRequest) {
+          useFeedView.setState({ links, linksChanged: true });
+        }
+      }
       if (next.runs !== prev.runs && (view.folded.size || view.exact)) {
         const live = new Set(next.runs.map((run) => runKey(run.id, run)));
         const folded = new Set([...view.folded].filter((key) => live.has(key)));
@@ -72,7 +97,8 @@ export function useFeedLifetime() {
       if (next.tasks === prev.tasks && next.selectedTaskId !== prev.selectedTaskId &&
         next.page === "feed" && next.filter === "all" && !next.searchQuery && !next.newRunOpen) {
         const task = next.tasks.find((row) => row.id === next.selectedTaskId);
-        if (task && ((view.exact && view.exact.trim() !== task.runId) || prev.newRunOpen)) revealRun(task.runId);
+        if (task && ((view.exact && view.exact.trim() !== task.runId) || prev.newRunOpen ||
+          !linkMatch(next.feedRegistry, view.links, task.id))) revealRun(task.runId);
       }
     });
     return () => {
