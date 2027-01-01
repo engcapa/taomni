@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import {
   clineCapability, requestCline, type ClineObservation, type ClineOperation, type ClineReview, type ClineSignal,
@@ -89,7 +89,7 @@ const unlocked = (v: ReturnType<typeof vault.getState>) =>
 function current(owner: Owner) {
   const store = fleet.getState();
   const auth = vault.getState();
-  return eligible(store) && unlocked(auth) && auth.securityEpoch === owner.epoch
+  return !document.hidden && eligible(store) && unlocked(auth) && auth.securityEpoch === owner.epoch
     && store.generation === owner.generation && store.subscriptionId === owner.subscriptionId;
 }
 
@@ -111,6 +111,7 @@ function Review({ owner, isolated }: { owner: Owner; isolated: boolean }) {
   const active = useRef<Operation | null>(null);
   const inspectButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
+  const isolationReason = useId();
   const moveFocus = useRef(false);
   const { phase, review, result, notice } = panel;
   const { generation, subscriptionId, epoch } = owner;
@@ -135,12 +136,16 @@ function Review({ owner, isolated }: { owner: Owner; isolated: boolean }) {
     };
     const off = fleet.subscribe(invalidate);
     const unwatch = vault.subscribe(invalidate);
+    // The parent closes the catalog on hide. Retire the operation here as
+    // well, before a queued confirmation can reach the next visible frame.
+    document.addEventListener("visibilitychange", invalidate);
     const moved = () => { moveFocus.current = false; };
     document.addEventListener("focusin", moved, true);
     window.addEventListener("blur", moved);
     return () => {
       off();
       unwatch();
+      document.removeEventListener("visibilitychange", invalidate);
       document.removeEventListener("focusin", moved, true);
       window.removeEventListener("blur", moved);
       dispose();
@@ -264,8 +269,11 @@ function Review({ owner, isolated }: { owner: Owner; isolated: boolean }) {
     <h4 className="font-medium">{t("orchestration.clineTitle")}</h4>
     {!isTauriRuntime() && <p data-testid="fleet-cline-example">{t("orchestration.clineExample")}</p>}
     <p data-testid="fleet-cline-policy">{t("orchestration.clinePolicy")}</p>
-    {!isolated && <p role="alert">{t("orchestration.clineIsolation")}</p>}
+    {!isolated && <p id={isolationReason} role="alert">
+      {t("orchestration.clineIsolation")} {t("orchestration.clineInspectOnly")}
+    </p>}
     <Button ref={inspectButton} data-testid="fleet-cline-check" onClick={() => void inspect()}
+      aria-describedby={isolated ? undefined : isolationReason}
       busy={phase === "inspecting"} disabled={!!phase || fenced}>
       {t("orchestration.clineCheck")}
     </Button>
@@ -276,6 +284,7 @@ function Review({ owner, isolated }: { owner: Owner; isolated: boolean }) {
       <p className="break-all" data-testid="fleet-cline-digest">{t("orchestration.clineDigest", { digest: review.sha256 })}</p>
       <label className="flex min-h-6 items-center gap-2">
         <input className="taomni-checkbox" type="checkbox" disabled={!isolated || phase !== "review"} checked={plan} data-testid="fleet-cline-plan"
+          aria-describedby={isolated ? undefined : isolationReason}
           onChange={(event) => setPlan(event.target.checked)} />
         {t("orchestration.clineTryPlan")}
       </label>
@@ -289,6 +298,7 @@ function Review({ owner, isolated }: { owner: Owner; isolated: boolean }) {
         {t(phase === "review" ? "orchestration.clineDiscard" : "orchestration.clineCancel")}
       </Button>
       {review && <Button data-testid="fleet-cline-open" disabled={!isolated} busy={phase === "opening"}
+        aria-describedby={isolated ? undefined : isolationReason}
         onClick={() => void open()}>
         {t(plan ? "orchestration.clineAllowPlan" : "orchestration.clineAllow")}
       </Button>}

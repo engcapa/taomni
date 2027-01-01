@@ -1,3 +1,5 @@
+import { isTauriRuntime } from "../runtime";
+
 type Level = "supported" | "unsupported" | "unverified";
 
 export interface Probe {
@@ -6,6 +8,7 @@ export interface Probe {
   filesystemSandbox: Level;
   networkIsolation: Level;
   evidenceVersion: string;
+  notes?: string[];
 }
 
 type Controls = {
@@ -22,22 +25,46 @@ type Helper = Controls & (
 );
 export interface IsolationReport { probe: Probe; helper?: Helper }
 
+function exact(value: unknown, keys: string[]) {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+    && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+}
+
 export function validIsolation(report?: IsolationReport): report is IsolationReport {
   const probe = report?.probe;
-  if (!probe || ![probe.platform, probe.evidenceVersion].every((s) =>
+  if (!probe || !exact(probe, ["platform", "evidenceVersion", "processTreeControl", "filesystemSandbox",
+    "networkIsolation", ...(probe.notes === undefined ? [] : ["notes"])])
+    || (probe.notes !== undefined && (!Array.isArray(probe.notes) || !probe.notes.every((s) => typeof s === "string")))
+    || ![probe.platform, probe.evidenceVersion].every((s) =>
     typeof s === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(s))
     || ![probe.filesystemSandbox, probe.processTreeControl, probe.networkIsolation]
       .every((level) => ["supported", "unsupported", "unverified"].includes(level))) return false;
-  if (!["windows.lpac.v1", "macos.app-sandbox.v1"].includes(probe.evidenceVersion)) return report?.helper === undefined;
+  const { platform, evidenceVersion, filesystemSandbox, networkIsolation, processTreeControl } = probe;
+  const levels = [filesystemSandbox, networkIsolation, processTreeControl];
+  if (evidenceVersion !== "windows.lpac.v1" && evidenceVersion !== "macos.app-sandbox.v1") {
+    if (report?.helper !== undefined || !exact(report, ["probe"])) return false;
+    // The passive host description cannot establish isolation. Only the
+    // active bwrap controls may independently confirm mounts and networking.
+    if (evidenceVersion === "probe.v2") return levels.every((value) => value === "unverified");
+    if (evidenceVersion === "probe.linux-bwrap.v3" || evidenceVersion === "example-only") {
+      const platformMatches = evidenceVersion === "example-only" ? !isTauriRuntime() && platform === "linux-x86_64"
+        : /^linux-[a-z0-9_]+$/.test(platform);
+      return platformMatches && processTreeControl === "unverified" && !levels.includes("unsupported");
+    }
+    return !levels.includes("supported");
+  }
   const helper = report?.helper;
-  if (!helper || helper.kind !== probe.evidenceVersion || probe.processTreeControl !== "unverified"
-    || probe.filesystemSandbox !== "unverified" || probe.networkIsolation !== "unverified") return false;
+  if (!exact(report, ["probe", "helper"]) || !helper || helper.kind !== evidenceVersion
+    || !levels.every((value) => value === "unverified")) return false;
+  const controls = helper.kind === "windows.lpac.v1" ? ["job", "restrictedToken"] : ["processGroup", "sandbox"];
+  if (!exact(helper, ["kind", "allowedRead", "deniedRead", "deniedWrite", "deniedLoopback",
+    "cleaned", "complete", ...controls])) return false;
   const checks = [helper.allowedRead, helper.deniedRead, helper.deniedWrite, helper.deniedLoopback, helper.cleaned];
   if (helper.kind === "windows.lpac.v1") {
-    if (probe.platform !== "windows-x86_64" || "sandbox" in helper || "processGroup" in helper) return false;
+    if (platform !== "windows-x86_64" || "sandbox" in helper || "processGroup" in helper) return false;
     checks.push(helper.job, helper.restrictedToken);
   } else {
-    if (probe.platform !== "macos" || "job" in helper || "restrictedToken" in helper) return false;
+    if (platform !== "macos" || "job" in helper || "restrictedToken" in helper) return false;
     checks.push(helper.processGroup, helper.sandbox);
   }
   return checks.every((ok) => typeof ok === "boolean") && helper.complete === checks.every(Boolean);

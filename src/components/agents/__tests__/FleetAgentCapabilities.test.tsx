@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { validIsolation } from "../../../lib/orchestration/isolationReport";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import type { OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
+import { validIsolation, type Probe } from "../../../lib/orchestration/isolationReport";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { FleetAgentCapabilities } from "../FleetAgentCapabilities";
 
@@ -97,6 +100,7 @@ it("separates LPAC helper evidence from external provider admission and rejects 
   for (const invalid of [
     { probe, helper: { ...proof, deniedRead: false } },
     { probe, helper: { ...proof, deniedLoopback: false } },
+    { probe, helper: { ...proof, approved: true } },
     { probe, helper: { ...proof, cleaned: false } },
     { probe: { ...probe, filesystemSandbox: "supported" }, helper: proof },
   ]) {
@@ -143,6 +147,8 @@ it("does not mix a signed macOS helper, Windows checks or general provider suppo
   expect(validIsolation({ probe: { ...probe, platform: "windows-x86_64" }, helper })).toBe(false);
   const mixed = { ...helper, job: true };
   expect(validIsolation({ probe, helper: mixed })).toBe(false);
+  const extra = { ...helper, providerReady: true };
+  expect(validIsolation({ probe, helper: extra })).toBe(false);
   const previous = window.location.href;
   try {
     window.history.replaceState({}, "", "/?fleetFixture=sandbox-review");
@@ -156,4 +162,119 @@ it("does not mix a signed macOS helper, Windows checks or general provider suppo
   } finally {
     window.history.replaceState({}, "", previous);
   }
+});
+
+describe("the Linux host check and separate offline session", () => {
+  const lang = getLocale();
+  const url = location.href;
+  const prior = vault.getState();
+  const get = (id: string) => screen.getByTestId("fleet-" + id);
+  const find = (id: string) => screen.findByTestId("fleet-" + id);
+  const missing = (id: string) => expect(screen.queryByTestId("fleet-" + id)).toBeNull();
+  const click = (id: string) => fireEvent.click(get(id));
+  const linux: Probe = { platform: "linux-x86_64", evidenceVersion: "probe.linux-bwrap.v3",
+    filesystemSandbox: "supported", networkIsolation: "supported", processTreeControl: "unverified" };
+  const step = (req?: Request) => (req?.params?.clineAcp as { action: string } | undefined)?.action;
+  const actions = () => invoke.mock.calls.map(([, args]) => step(args?.request as Request)).filter(Boolean);
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vault.setState(prior, true);
+    window.history.replaceState({}, "", url);
+    setLocale(lang);
+  });
+
+  async function show(probe: Probe, options: { conflict?: string; legacy?: boolean } = {}) {
+    setLocale("en");
+    window.history.replaceState({}, "", "/?fleetFixture=cline-acp&cline=ok");
+    vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+    const snap = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+    fleet.setState({ generation: snap.generation, subscriptionId: snap.subscriptionId, capabilities: snap.capabilities,
+      connected: true, newRunOpen: true, windowLabel: "main" });
+    invoke.mockImplementation(async (cmd, args) => {
+      const req = args?.request as Request | undefined;
+      const reply = await invokeOrchestration<Record<string, unknown>>(cmd, args);
+      if (req?.command === "agent.catalog" && options.legacy) return { ...reply, result: { agents: [
+        { id: "cline", name: "Cline", transport: "pty", tier: "tier3", support: "unverified" },
+      ] } };
+      if (req?.command !== "platform.probe") return reply;
+      if (!step(req)) return { ...reply, result: { probe } };
+      return step(req) === options.conflict ? { ...reply, error: { code: "denied", messageKey: "private reason" } } : reply;
+    });
+    render(<FleetAgentCapabilities selected="Codex" />);
+    click("catalog-check");
+    expect(await find("catalog-rows")).toHaveTextContent("Cline");
+  }
+
+  it.each(["probe.v2", "probe.linux-bwrap.v4", "unrelated"])(
+    "will not turn a positive %s claim into an active session", async (evidenceVersion) => {
+      await show({ ...linux, evidenceVersion });
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not verify host isolation");
+      missing("cline-check");
+      expect(actions()).toEqual([]);
+    });
+
+  it("cannot replace a missing Cline execution limit with a valid active host report", async () => {
+    await show(linux, { legacy: true });
+    expect(get("catalog")).toHaveTextContent(linux.evidenceVersion);
+    expect(get("catalog-rows")).toHaveTextContent("Execution limit not declared");
+    missing("cline-check");
+    expect(actions()).toEqual([]);
+  });
+
+  it.each(["filesystemSandbox", "networkIsolation", "both"])("keeps inspection available without %s", async (field) => {
+    if (field === "both") {
+      await show({ ...linux, evidenceVersion: "probe.v2", filesystemSandbox: "unverified", networkIsolation: "unverified" });
+    } else {
+      await show({ ...linux, [field]: "unverified" });
+    }
+    expect(get("cline-check")).toBeEnabled();
+    expect(get("cline-check")).toHaveAccessibleDescription(/You can still inspect the file/);
+    click("cline-check");
+    expect(await find("cline-open")).toBeDisabled();
+    expect(get("cline-plan")).toBeDisabled();
+    expect(get("cline-open")).toHaveAccessibleDescription(/filesystem and network isolation/);
+    act(() => setLocale("zh-CN"));
+    expect(get("cline-check")).toHaveAccessibleDescription(/仍可检查程序文件/);
+    expect(get("cline-plan")).toHaveAccessibleDescription(/文件系统和网络隔离/);
+    click("cline-open");
+    click("cline-cancel");
+    await waitFor(() => expect(get("cline-check")).toBeEnabled());
+    expect(actions()).toEqual(["review", "cancel"]);
+  });
+
+  it("drops an outstanding confirmation synchronously across a hide and return", async () => {
+    await show(linux);
+    click("cline-check");
+    const old = await find("cline-open");
+    click("cline-plan");
+    act(() => {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      hidden.mockRestore();
+      document.dispatchEvent(new Event("visibilitychange"));
+      old.click();
+    });
+    missing("cline-review");
+    expect(actions()).toEqual(["review", "cancel"]);
+    click("catalog-check");
+    fireEvent.click(await find("cline-check"));
+    expect(await find("cline-plan")).not.toBeChecked();
+    click("cline-open");
+    expect(await find("cline-exit")).toHaveTextContent("exited normally");
+    expect(actions()).toEqual(["review", "cancel", "review", "open"]);
+  });
+
+  it.each(["review", "open"])("rejects a conflicting success and error on %s", async (phase) => {
+    await show(linux, { conflict: phase });
+    click("cline-check");
+    if (phase === "open") fireEvent.click(await find("cline-open"));
+    await waitFor(() => expect(get("cline-status")).toHaveTextContent(
+      phase === "open" ? "No matching receipt" : "could not be verified",
+    ));
+    expect(get("cline-probe")).not.toHaveTextContent("private reason");
+    for (const name of ["open", "mode", "load", "digest", "exit"]) missing("cline-" + name);
+    expect(actions()).toEqual(phase === "open" ? ["review", "open", "cancel"] : ["review", "cancel"]);
+  });
 });

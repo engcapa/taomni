@@ -117,21 +117,22 @@ export function clineReceipt(value: unknown, scope: ClineOperation, action: Clin
   if (action.action === "review") {
     if (exact(value, common) && oneOf(availability, value.status)) return { status: value.status };
     return exact(value, [...common, "review"]) && value.status === "review" && validReview(value.review)
-      ? { status: "review", review: value.review } : null;
+      ? { status: "review", review: { ...value.review } } : null;
   }
   if (!exact(value, [...common, "receipt"]) || value.status !== "completed") return null;
   const confirm = value.receipt;
   if (!exact(confirm, ["reviewId", "programRef", "checkPlan", "observation"])
     || confirm.reviewId !== action.reviewId || confirm.programRef !== action.programRef
     || confirm.checkPlan !== action.checkPlan || !validObservation(confirm.observation, action.checkPlan)) return null;
-  return { status: "completed", observation: confirm.observation };
+  return { status: "completed", observation: { ...confirm.observation } };
 }
 
 export async function requestCline(scope: ClineOperation, action: ClineAction): Promise<ClineReply | null> {
   try {
     const requestId = "cline-" + crypto.randomUUID();
     const reply = await orchestrationRequest<unknown>("platform.probe", { ...scope, clineAcp: action }, requestId);
-    return reply.ok === true && reply.requestId === requestId ? clineReceipt(reply.result, scope, action) : null;
+    return reply.ok === true && reply.error == null && reply.requestId === requestId
+      ? clineReceipt(reply.result, scope, action) : null;
   } catch {
     // IPC failures can contain local paths or text supplied by the provider.
     return null;

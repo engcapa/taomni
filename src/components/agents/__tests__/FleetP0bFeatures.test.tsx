@@ -547,8 +547,8 @@ it("shows the native catalog and host probe without dispatching unverified adapt
       { id: "builtin-llm", name: "Taomni Built-in", tier: "tier1", transport: "builtin", support: "supported", executionBoundary: "local_inspection" },
     ] } };
     if (request?.command === "platform.probe") return { ok: true, requestId: request.requestId, result: { probe: {
-      platform: "linux", evidenceVersion: "probe.test", processTreeControl: "supported",
-      filesystemSandbox: "unverified", networkIsolation: "unsupported",
+      platform: "linux-x86_64", evidenceVersion: "probe.linux-bwrap.v3", processTreeControl: "unverified",
+      filesystemSandbox: "supported", networkIsolation: "unverified",
     } } };
     return invokeOrchestration(cmd, args);
   });
@@ -560,7 +560,7 @@ it("shows the native catalog and host probe without dispatching unverified adapt
   expect(catalog).toHaveTextContent("Not dispatchable");
   expect(catalog).toHaveTextContent("Requires managed isolation and credentials");
   expect(catalog).toHaveTextContent("Local inspection only");
-  expect(catalog).toHaveTextContent("probe.test");
+  expect(catalog).toHaveTextContent("probe.linux-bwrap.v3");
   expect(requests("agent.catalog")).toHaveLength(1);
   expect(requests("platform.probe")).toHaveLength(1);
   expect(screen.getByTestId("fleet-new-run-agent")).not.toHaveTextContent("Preview only");

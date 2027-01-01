@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { clineReceipt, type ClineAction, type ClineOperation } from "./clineProbe";
+import { validIsolation, type Probe } from "./isolationReport";
 
 const scope: ClineOperation = { generation: "profile", subscriptionId: "sub", operationId: "job" };
 const candidate = {
@@ -87,5 +88,63 @@ it("never lets review, cancellation or partial responses act as execution eviden
   }
   for (const bad of [null, [], 1, false, "{}", { ...scope, status: "ok" }]) {
     expect(clineReceipt(bad, scope, begin)).toBeNull();
+  }
+});
+
+it("keeps the reviewed program and observed result independent of a reused IPC object", () => {
+  const raw = structuredClone(ready);
+  const decision = clineReceipt(raw, scope, begin);
+  raw.review.programRef = "8".repeat(64);
+  raw.review.sha256 = "0".repeat(64);
+  expect(decision).toEqual({ status: "review", review: candidate });
+  const answer = structuredClone(confirmed);
+  const result = clineReceipt(answer, scope, approve);
+  answer.receipt.observation.stage = "isolationFailed";
+  answer.receipt.observation.loadSession = false;
+  expect(result).toEqual({ status: "completed", observation });
+});
+
+const linux: Probe = {
+  platform: "linux-x86_64", processTreeControl: "unverified", filesystemSandbox: "supported",
+  networkIsolation: "supported", evidenceVersion: "probe.linux-bwrap.v3",
+};
+
+it("accepts both independent bwrap checks, partial readings and the passive fallback", () => {
+  for (const filesystemSandbox of ["unverified", "supported"] as const) {
+    for (const networkIsolation of ["unverified", "supported"] as const) {
+      const probe = { ...linux, filesystemSandbox, networkIsolation, notes: ["local diagnostics"] };
+      expect(validIsolation({ probe })).toBe(true);
+      expect(validIsolation({ probe: { ...probe, platform: "linux-aarch64" } })).toBe(true);
+    }
+  }
+  const base = { ...linux, filesystemSandbox: "unverified", networkIsolation: "unverified" } as const;
+  for (const evidenceVersion of ["probe.v2", "earlier.probe"]) {
+    expect(validIsolation({ probe: { ...base, evidenceVersion } })).toBe(true);
+  }
+});
+
+it("rejects positive signals from passive, unknown, cross-platform and mixed reports", () => {
+  const old = { platform: "linux", evidenceVersion: "probe.test", processTreeControl: "supported",
+    filesystemSandbox: "unverified", networkIsolation: "unsupported" } as const;
+  expect(validIsolation({ probe: old })).toBe(false);
+  for (const patch of [
+    { evidenceVersion: "probe.v2" }, { evidenceVersion: "probe.linux-bwrap.v2" },
+    { evidenceVersion: "probe.linux-bwrap.v4" }, { evidenceVersion: "other" },
+    { processTreeControl: "supported" }, { platform: "windows-x86_64" }, { platform: "macos" },
+    { notes: ["checked", false] }, { providerAdmitted: true },
+  ]) expect(validIsolation({ probe: { ...linux, ...patch } as Probe })).toBe(false);
+  const mixed = { probe: linux, provider: "enabled" };
+  expect(validIsolation(mixed)).toBe(false);
+});
+
+it("keeps a browser example outside the native isolation boundary", () => {
+  const probe = { ...linux, evidenceVersion: "example-only" };
+  expect(validIsolation({ probe })).toBe(true);
+  try {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    expect(validIsolation({ probe })).toBe(false);
+    expect(validIsolation({ probe: linux })).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });

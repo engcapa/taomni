@@ -1,7 +1,8 @@
 export const clineProbeEN = {
   clineTitle: "Cline 3.0.65 · Offline ACP v1 check",
   clineExample: "Browser example. No program or isolation check runs here.",
-  clinePolicy: "Inspect a separately configured Linux x64 application. You can then approve one temporary empty session. No login, network, project, prompt or model access. This does not change your selected agent or enable dispatch.",
+  clinePolicy: "Inspect a separately configured Linux x64 application. After isolation checks pass, you can approve one temporary empty session. No login, network, project, prompt or model access. This does not change your selected agent or enable dispatch.",
+  clineInspectOnly: "You can still inspect the file. Session and plan mode checks require both filesystem and network isolation.",
   clineCheck: "Inspect Cline installation",
   clineInspecting: "Reading the approved executable and comparing its identity…",
   clineImage: "{name} {version} · {bytes} bytes · Expected ACP name “{peer}”",
@@ -51,7 +52,8 @@ export const clineProbeEN = {
 export const clineProbeZHCN: typeof clineProbeEN = {
   clineTitle: "Cline 3.0.65 · 离线 ACP v1 检查",
   clineExample: "浏览器示例。此处不会启动程序或验证本机隔离。",
-  clinePolicy: "先检查单独配置的 Linux x64 原生程序，再按需批准一个空白临时会话。检查不登录、不联网，不接触项目、提示词或模型。当前 Agent 选择和派发权限保持不变。",
+  clinePolicy: "检查单独配置的 Linux x64 原生程序。隔离检查通过后，可按需批准一个空白临时会话。检查不登录、不联网，不接触项目、提示词或模型。当前 Agent 选择和派发权限保持不变。",
+  clineInspectOnly: "仍可检查程序文件。会话和计划模式检查需同时核实文件系统和网络隔离。",
   clineCheck: "检查 Cline 安装",
   clineInspecting: "正在读取已登记的程序并核对身份…",
   clineImage: "{name} {version} · {bytes} 字节 · 预期 ACP 名称“{peer}”",
