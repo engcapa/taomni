@@ -36,8 +36,14 @@ def digest(file):
         return file_digest(source, "sha256").hexdigest()
 
 
+def unique_fields(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "Repeated ETW field")
+    return result
+
+
 def counters(lines, *, diagnostic=False):
-    rows = [json.loads(line) for line in lines if line.startswith("{")]
+    rows = [json.loads(line, object_pairs_hook=unique_fields) for line in lines if line.startswith("{")]
     require(len(rows) == 1, "Missing or ambiguous ETW counters")
     row, = rows
     # Keep old failed observations readable. Never infer payload ownership
@@ -69,6 +75,7 @@ def counters(lines, *, diagnostic=False):
 
 
 def observation(text, number, *, diagnostic=False):
+    """Check one pair of reports. Only watch() verifies the enclosing session."""
     lines = text.splitlines()
     require(lines.count("control 0") == 1, "Expected one successful observer calibration")
     calibration = lines.index("control 0")
@@ -105,6 +112,99 @@ def observation(text, number, *, diagnostic=False):
     _, _, host_status, engine_status = lines[end].split()
     require(host_status in {"0", "5"} and engine_status in {"0", "5"}, "Observer did not finish")
     return module, engine, [int(host_status), int(engine_status)]
+
+
+class WatchLog:
+    """Consume the operator pipe output in order, including both exit receipts."""
+
+    def __init__(self, text):
+        self.lines = iter(text.splitlines())
+        self.line = next(self.lines, None)
+
+    def take(self, pattern):
+        match = re.fullmatch(pattern, self.line or "")
+        require(match, f"Incomplete or unexpected observer output, expected {pattern}")
+        self.line = next(self.lines, None)
+        return match
+
+    def providers(self, kernel):
+        for provider in ("1c95126e", "bde46aea", "e53c6823", "7dd42a49", "2f07e2ee"):
+            if provider == "7dd42a49" and not kernel:
+                self.take(r"provider unavailable id=7dd42a49 code=[1-9][0-9]*")
+            else:
+                self.take("provider enabled id=" + provider)
+
+    def report(self, row, status=None):
+        emitters = set()
+        while self.line and self.line.startswith("emitter="):
+            pid = int(self.take(r"emitter=([1-9][0-9]*)")[1])
+            require(pid not in emitters, "Duplicate ETW emitter")
+            emitters.add(pid)
+        require(len(emitters) <= row["observedProcesses"], "Unexpected ETW emitter count")
+        raw = self.take(r"datagrams=([0-9]+) connects=([0-9]+) sends=([0-9]+)")
+        datagrams, connects, sends = map(int, raw.groups())
+        require(emitters or not (connects or sends), "Missing socket emitter")
+        require(datagrams == row["datagramEvents"] and datagrams >= row["connectedDatagrams"]
+                + row["kernelDatagrams"], "Inconsistent datagram counters")
+        if "socketConnects" in row:
+            require((connects, sends) == (row["socketConnects"], row["socketSends"]),
+                    "Inconsistent socket counters")
+        # observation() already validated the JSON for this exact role.
+        self.take(r"\{.*\}")
+        if status is None:
+            require(len(emitters) == 1 and row["tcp"] and row["udp"] and connects and sends
+                    and datagrams > row["connectedDatagrams"], "Incomplete raw positive controls")
+        else:
+            # Mirror Report() after the mandatory trace/retirement checks.
+            passed = (row["tcp"] and connects and sends and row["tcpPosted"]
+                      and row["kernelNetwork"] and row["kernelConnects"] and row["kernelSends"]
+                      and not any((row["outside"], row["dns"], datagrams, row["udpMessages"])))
+            require(status == (0 if passed else 5), "Observer status contradicts the counters")
+        return emitters
+
+
+def watch(text, number, *, diagnostic=False):
+    """Validate *every* run before using one result from a shared observer."""
+    lines = text.splitlines()
+    require(lines.count("control 0") == 1, "Missing observer calibration")
+    baseline = counters(lines[:lines.index("control 0")], diagnostic=diagnostic)
+    log = WatchLog(text)
+    kernel = baseline["kernelNetwork"]
+    log.providers(kernel)
+    log.report(baseline)
+    log.take("control 0")
+    runs, code = {}, 0
+    while log.line and log.line.startswith("provider "):
+        log.providers(kernel)
+        log.providers(kernel)
+        current = int(log.take(r"ready ([1-9][0-9]{0,3})")[1])
+        require(current not in runs and len(runs) < 8, "Unexpected observer run")
+        pair = observation(text, current, diagnostic=diagnostic)
+        module, engine, statuses = pair
+        outside = []
+        while log.line and log.line.startswith("nonloopback "):
+            event = log.take(r"nonloopback pid=([1-9][0-9]*) family=([0-9]+) port=([0-9]+) datagramSocket=([01])")
+            outside.append(tuple(map(int, event.groups())))
+        log.take("module")
+        host_pids = log.report(module, statuses[0])
+        log.take("engine")
+        engine_pids = log.report(engine, statuses[1])
+        require(host_pids.isdisjoint(engine_pids) and all(
+            pid in host_pids or pid in engine_pids for pid, *_ in outside), "Ambiguous endpoint emitter")
+        for row, pids in ((module, host_pids), (engine, engine_pids)):
+            events = [data for pid, *data in outside if pid in pids]
+            # Kernel events may increment outside without an AFD line. Only
+            # AFD can classify a route, and every such connect must be logged.
+            require(row["ipv6RouteChecks"] <= events.count([23, 443, 1])
+                    and len(events) <= row["outside"], "Inconsistent non-loopback events")
+        log.take(f"completed {current} {statuses[0]} {statuses[1]}")
+        runs[current] = pair
+        code = max(code, *statuses)
+    require(number in runs, "Requested run missing from watch")
+    log.take(f"WATCH_EXIT {code}")
+    log.take(rf"EXITCODE={code} *")
+    require(log.line is None, "Trailing observer output")
+    return runs[number], {"runs": list(runs), "exitCode": code, "kernelNetwork": kernel}
 
 
 def https_evidence(directory, files):
@@ -177,7 +277,7 @@ def connection_evidence(directory, files, case):
     return seen[-1]
 
 
-def run_record(directory, plan):
+def run_record(directory, plan, *, desktop=None):
     summary = directory / "summary.json"
     receipt = directory / "runner_receipt.json"
     s, r = json.loads(summary.read_bytes()), json.loads(receipt.read_bytes())
@@ -206,6 +306,11 @@ def run_record(directory, plan):
     require(summary in files, "Summary not covered by runner receipt")
     record = {"case": name, "desktop": binary["binary_sha256"], "caseDigest": case["case_sha256"],
               "summary": digest(summary), "receipt": digest(receipt), "artifacts": len(files)}
+    if desktop is not None:
+        from endpoint_install import installation
+        record["installation"] = installation(directory, desktop, binary)
+    else:
+        record["installation"] = None
     record["connections"] = connection_evidence(directory / name, files, name)
     if name.endswith("007"):
         record["secureWorkers"] = https_evidence(directory / name, files)
@@ -215,6 +320,8 @@ def run_record(directory, plan):
 def describe(record, module, engine, statuses):
     hosts, launches = TOTALS[record["case"]]
     reasons = []
+    if "installation" in record and not record["installation"]:
+        reasons.append("missing-installed-proof")
     if "connections" in record and not record["connections"]:
         reasons.append("missing-socket-owners")
     if record.get("connections"):
@@ -271,17 +378,21 @@ def main():
     parser.add_argument("run", type=Path)
     parser.add_argument("trace", type=Path)
     parser.add_argument("selection", type=Path)
+    parser.add_argument("--desktop", type=Path,
+                        help="QA Release executable to verify against both retained versions")
     parser.add_argument("--diagnostic", action="store_true",
                         help="Report unprivileged traces as incomplete (exit 5), never as passing")
     args = parser.parse_args()
     run = args.run.resolve(strict=True)
     number = re.fullmatch(r"w([1-9][0-9]{0,3})", run.parent.name)
     require(number and run.name.startswith("run-"), "Expected a numbered isolated desktop run")
-    record = run_record(run, json.loads(args.selection.read_bytes()))
+    record = run_record(run, json.loads(args.selection.read_bytes()),
+                        desktop=args.desktop.resolve(strict=True) if args.desktop else None)
     data = args.trace.read_bytes()
     record["trace"] = sha256(data).hexdigest()
-    evidence = describe(record, *observation(data.decode("utf-8-sig"), int(number[1]),
-                                              diagnostic=args.diagnostic))
+    pair, record["watch"] = watch(data.decode("utf-8-sig"), int(number[1]),
+                                  diagnostic=args.diagnostic)
+    evidence = describe(record, *pair)
     print(json.dumps(evidence, sort_keys=True, indent=2))
     return 0 if evidence["strict"] else 5
 
