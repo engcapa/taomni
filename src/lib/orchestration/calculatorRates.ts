@@ -6,7 +6,8 @@ import { fields, time, uuid } from "./workerOperation";
 export const calculatorBinding = {
   moduleId: "taomni-plugin-calculator",
   pluginSlug: "calculator",
-  version: "0.1.1",
+  // Review the native mapping and signed package before changing this pin.
+  version: "0.1.2",
   command: "calculator/rates/read",
   operationKind: "read_data",
 } as const;

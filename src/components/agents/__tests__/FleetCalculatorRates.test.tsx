@@ -79,7 +79,7 @@ function defer(phase: string) {
 
 it("verifies the signed target before a separate one-use read from the real Fleet entry", async () => {
   await open();
-  expect(item("scope")).toHaveTextContent("0.1.1");
+  expect(item("scope")).toHaveTextContent("0.1.2");
   expect(item("example")).toHaveTextContent("Browser example");
   await verify();
   expect(phases()).toEqual(["review"]);
@@ -349,7 +349,7 @@ it("never steals focus the owner moved while waiting for a package verification"
 it("keeps the same single-use operation in Chinese without changing the host method", async () => {
   setLocale("zh-CN");
   await open("empty");
-  expect(item("scope")).toHaveTextContent("需要已签名的计算器 0.1.1");
+  expect(item("scope")).toHaveTextContent("需要已签名的计算器 0.1.2");
   await verify();
   expect(item("confirm")).toHaveTextContent("读取一次缓存摘要");
   click("confirm");

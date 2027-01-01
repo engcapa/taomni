@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 pub(crate) const SLUG: &str = "calculator";
 pub(crate) const ID: &str = "taomni-plugin-calculator";
-pub(crate) const VERSION: &str = "0.1.1";
+pub(crate) const VERSION: &str = "0.1.2";
 pub(crate) const COMMAND: &str = "calculator/rates/read";
 pub(crate) const PERMISSION: &str = "fs.dataDir";
 pub(crate) const OPERATION: OperationKind = OperationKind::ReadData;

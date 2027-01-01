@@ -67,7 +67,7 @@ steps:
 - assert_not_visible: '[data-testid="fleet-rate-example"]'
 - assert_text:
     selector: '[data-testid="fleet-rate-scope"]'
-    contains: signed Calculator 0.1.1
+    contains: signed Calculator 0.1.2
 - assert_text:
     selector: '[data-testid="fleet-rate-scope"]'
     contains: will not fetch rates
@@ -83,7 +83,7 @@ steps:
     contains: taomni-plugin-calculator
 - assert_text:
     selector: '[data-testid="fleet-rate-binding"]'
-    contains: 0.1.1
+    contains: 0.1.2
 - assert_text:
     selector: '[data-testid="fleet-rate-binding"]'
     contains: calculator/rates/read
@@ -122,7 +122,7 @@ steps:
     contains: taomni-plugin-calculator
 - assert_text:
     selector: '[data-testid="fleet-rate-binding"]'
-    contains: 0.1.1
+    contains: 0.1.2
 - assert_text:
     selector: '[data-testid="fleet-rate-binding"]'
     contains: calculator/rates/read
@@ -175,7 +175,7 @@ steps:
     contains: taomni-plugin-calculator
 - assert_text:
     selector: '[data-testid="fleet-rate-binding"]'
-    contains: 0.1.1
+    contains: 0.1.2
 - assert_text:
     selector: '[data-testid="fleet-rate-binding"]'
     contains: calculator/rates/read
@@ -228,7 +228,7 @@ steps:
     contains: taomni-plugin-calculator
 - assert_text:
     selector: '[data-testid="fleet-rate-binding"]'
-    contains: 0.1.1
+    contains: 0.1.2
 - assert_text:
     selector: '[data-testid="fleet-rate-binding"]'
     contains: calculator/rates/read
@@ -632,6 +632,12 @@ verification:
       Space and focus after withdrawal or delayed completion. Only a focused unmodified Escape during review cancels it.
       Verify that IME, repeated Escape and shortcuts in other controls do not withdraw it or close another surface.
   native:
+  - check: Recheck the package and cancel history across the reviewed Calculator upgrade.
+    method: external
+    reason: With signed isolated profiles, verify that the reviewed 0.1.2 package reads only its local cache.
+      Keep an original 0.1.1 review and a separate cancellation. Neither operation may restart or confirm after
+      upgrade. A new owner decision must use a new operation. Reject old or future versions, reinstalls during
+      confirmation, a changed host or an untrusted package. Keep only redacted decisions and release evidence.
   - check: Read one real synthetic cache with the signed package
     method: automated
     reason: Use only the matching signed-calculator artifact. The dedicated probe creates an exclusive fixture in the isolated

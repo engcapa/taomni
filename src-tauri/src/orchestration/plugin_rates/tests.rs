@@ -116,7 +116,9 @@ fn r1186_rates_rejects_every_caller_route_payload_or_ambiguous_approval() {
     for (key, value) in [
         ("action", json!("plugin.list")),
         ("pluginSlug", json!("other")),
-        ("version", json!("0.1.2")),
+        ("version", json!("0.1.1")),
+        ("version", json!("0.1.3")),
+        ("version", json!("0.1.2+dev")),
         ("moduleId", json!("other")),
         ("command", json!("calculator/rates/accept")),
         ("operationKind", json!("write_data")),
@@ -366,12 +368,13 @@ fn r1186_rates_live_mapping_denies_disabled_ambiguous_or_newer_manifests() {
         crate::plugin::current_platform() != "unsupported"
     );
     assert!(!accepts(&[record.clone(), record.clone()]));
-    for edit in 0..5 {
+    for edit in 0..6 {
         let mut altered = record.clone();
         match edit {
             0 => altered.state = crate::plugin::LifecycleState::Disabled,
             1 => altered.reason = Some("quarantine".into()),
-            2 => altered.manifest.version = "0.1.2".into(),
+            2 => altered.manifest.version = "0.1.3".into(),
+            5 => altered.manifest.version = "0.1.1".into(),
             3 => {
                 altered.manifest.permissions.remove(PERMISSION);
             }
@@ -382,4 +385,31 @@ fn r1186_rates_live_mapping_denies_disabled_ambiguous_or_newer_manifests() {
         assert!(!accepts(&[altered]));
     }
     assert!(!accepts(&[]));
+}
+
+#[test]
+fn r2156_rates_upgrade_rejects_old_reviews_and_retains_cancellation_fences() {
+    let actor = main_user();
+    let record = |store: &mut Store, r: &Request| {
+        store.atomic(|s| audit::record(s, &actor, r, &parse(&actor, r)?, 1, now_ms()))
+    };
+    for prior in ["review", "cancel"] {
+        let mut store = Store::open_in_memory("test").unwrap();
+        let subscriber = sub();
+        let original = request(&subscriber);
+        record(&mut store, &step(&original, prior)).unwrap();
+        // The exact same subscriber and operation have an old-version row.
+        // A new request ID or a freshly installed binary cannot erase it.
+        let updated = store.conn.execute(
+            "UPDATE audit_log SET policy='plugin.calculator.rates.0.1.1.read_data' WHERE policy=?1",
+            [format!("plugin.calculator.rates.{VERSION}.read_data")],
+        ).unwrap();
+        assert_eq!(updated, 1);
+        for phase in ["review", "confirm", "cancel"] {
+            assert!(record(&mut store, &step(&original, phase)).is_err());
+        }
+        let fresh = request(&subscriber);
+        record(&mut store, &fresh).unwrap();
+        record(&mut store, &step(&fresh, "confirm")).unwrap();
+    }
 }

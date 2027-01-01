@@ -10,6 +10,18 @@ from .steps import StepError
 
 
 class CalculatorRateFixtureTest(TestCase):
+    def test_current_release_and_product_key_are_required_before_touching_any_cache(self):
+        proof = dict(id="taomni-plugin-calculator", slug="calculator", version="0.1.2",
+                     trust="plugins.updater.pubkey")
+        fixture.check_package(proof)
+        for change in [{"id": "other"}, {"slug": "calculator-alt"}, {"trust": "qa"},
+                       {"version": "0.1.1"}, {"version": "0.1.3"}, {"version": "0.1.2+dev"}]:
+            with self.subTest(change=change), self.assertRaises(StepError):
+                fixture.check_package({**proof, **change})
+        for invalid in [None, [], {}]:
+            with self.subTest(invalid=invalid), self.assertRaises(StepError):
+                fixture.check_package(invalid)
+
     def test_only_the_fixed_case_with_reset_and_signed_fixture_can_proceed(self):
         for name, fixtures in [
                 ("other", ["reset_db", "calculator_signed", "calculator_rates_file"]),

@@ -3,6 +3,19 @@ import {
   calculatorBinding, cancelRates, newRatesOperation, readRates, reviewRates, type RatesOperation,
 } from "./calculatorRates";
 
+import manifest from "../../../src-tauri/plugins/calculator/module.json";
+
+it("pins the reviewed Calculator manifest without accepting arbitrary new releases", () => {
+  expect(manifest.version).toBe("0.1.2");
+  expect(calculatorBinding).toEqual({
+    moduleId: manifest.id, pluginSlug: manifest.slug, version: manifest.version,
+    command: "calculator/rates/read", operationKind: "read_data",
+  });
+  expect(manifest.commands).toContain(calculatorBinding.command);
+  expect(manifest.permissions).toEqual(["fs.dataDir", "network.egress"]);
+  expect(manifest.vaultFixedKeys).toEqual([]);
+});
+
 const request = vi.hoisted(() => vi.fn());
 vi.mock("./ipc", () => ({ orchestrationRequest: request }));
 const owner = "sub-1234567890ab4def8899001122334455";
@@ -61,7 +74,7 @@ it("rejects bad owner IDs, copied operation IDs and expired permission before in
 
 it("will not accept stale generations of the same module or widen a signed operation", async () => {
   for (const change of [
-    { moduleId: "different" }, { pluginSlug: "other" }, { version: "0.1.2" }, { operationKind: "write_data" },
+    { moduleId: "different" }, { pluginSlug: "other" }, { version: "0.1.1" }, { version: "0.1.3" }, { operationKind: "write_data" },
     { command: "calculator/rates/accept" }, { phase: "checked" }, { operationId: "stale" },
     { expiresAtMs: Date.now() + 45_001 }, { expiresAtMs: Date.now() }, { confirmationId: "wrong" },
     { confirmationId: op.operationId }, { snapshot: summary }, { path: "secret" },

@@ -4,7 +4,7 @@ import type { OrchestrationResponse, OrchestrationSubscriptionSnapshot } from ".
 const binding = {
   moduleId: "taomni-plugin-calculator",
   pluginSlug: "calculator",
-  version: "0.1.1",
+  version: "0.1.2",
   command: "calculator/rates/read",
   operationKind: "read_data",
 } as const;
@@ -66,7 +66,7 @@ export function calculatorExample(
   if (mode === "empty" || (mode === "cycle" && read === 1)) return response("checked", { snapshot: null });
   const snapshot = { base: "EUR", date: "2026-11-30", currencyCount: 8 };
   if (mode === "changed" || (mode === "cycle" && read === 2)) {
-    return response("checked", { snapshot, version: "0.1.2" });
+    return response("checked", { snapshot, version: "0.1.1" });
   }
   return response("checked", { snapshot });
 }

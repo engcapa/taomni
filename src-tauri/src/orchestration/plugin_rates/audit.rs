@@ -12,7 +12,7 @@ use rusqlite::params;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-const POLICY: &str = "plugin.calculator.rates.0.1.1.read_data";
+const POLICY: &str = "plugin.calculator.rates.0.1.2.read_data";
 const REQUESTED: &str = "review-requested";
 const APPROVED: &str = "approved-once";
 const OBSERVED: &str = "verified-local-read";
@@ -106,15 +106,25 @@ fn append(
     let mut stmt = store
         .conn
         .prepare(
-            "SELECT decision FROM audit_log
-            WHERE operation_id=?1 AND actor='desktop-human' AND policy=?2 ORDER BY id LIMIT 4",
+            "SELECT decision,policy FROM audit_log
+            WHERE operation_id=?1 AND actor='desktop-human' ORDER BY id LIMIT 4",
         )
         .map_err(|_| lost())?;
-    let history = stmt
-        .query_map(params![id, POLICY], |r| r.get::<_, String>(0))
-        .map_err(|_| lost())?
-        .collect::<Result<Vec<_>, _>>()
+    // A version change must not make an earlier cancellation disappear.
+    // An old review cannot approve, resume or start the same operation.
+    let rows = stmt
+        .query_map(params![id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
         .map_err(|_| lost())?;
+    let mut history = Vec::new();
+    for row in rows {
+        let (step, policy) = row.map_err(|_| lost())?;
+        if policy != POLICY {
+            return Err(lost());
+        }
+        history.push(step);
+    }
     let allowed = match decision {
         REQUESTED => history.is_empty(),
         APPROVED => history == [REQUESTED],

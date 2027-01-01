@@ -27,6 +27,8 @@ impl Reader {
 #[test]
 fn r1186_rates_map_matches_the_current_release_and_read_data_only() {
     let value = signed_shape();
+    assert_eq!(value.version, VERSION);
+    assert_eq!(VERSION, "0.1.2");
     assert_eq!(supports(&value), current_platform() != "unsupported");
     assert_eq!(OPERATION, OperationKind::ReadData);
     assert_eq!(COMMAND, "calculator/rates/read");
@@ -35,10 +37,12 @@ fn r1186_rates_map_matches_the_current_release_and_read_data_only() {
 
 #[test]
 fn r1186_rates_rejects_manifest_shape_and_unaudited_release_drift() {
-    let edits: [fn(&mut ModuleManifest); 16] = [
+    let edits: [fn(&mut ModuleManifest); 18] = [
         |m| m.slug = "calc".into(),
         |m| m.id = "calculator".into(),
-        |m| m.version = "0.1.2".into(),
+        |m| m.version = "0.1.1".into(),
+        |m| m.version = "0.1.3".into(),
+        |m| m.version = "0.1.2+dev".into(),
         |m| m.core_api_version = "2".into(),
         |m| m.entry.host = None,
         |m| m.entry.frontend = None,

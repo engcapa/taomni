@@ -147,14 +147,21 @@ class Sample:
                 setattr(self, attr, None)
 
 
+def check_package(proof):
+    # The signed archive fixture verifies provenance. Bind its result to
+    # this reviewed release before looking at the isolated data directory.
+    require(isinstance(proof, dict) and proof.get("id") == "taomni-plugin-calculator"
+            and proof.get("slug") == "calculator" and proof.get("version") == "0.1.2"
+            and proof.get("trust") == "plugins.updater.pubkey",
+            "an unsupported Calculator package")
+
+
 def setup(ctx):
     require(ctx.case_id == CASE and {"reset_db", "calculator_signed", "calculator_rates_file"} <= set(ctx.fixtures)
             and "calculator_archive" in ctx.values and "calculator_signature" in ctx.values,
             "missing signed Calculator provenance")
     proof = json.loads((Path(ctx.case_dir) / "calculator-package.json").read_text(encoding="utf-8"))
-    require(proof["id"] == "taomni-plugin-calculator" and proof["slug"] == "calculator"
-            and proof["version"] == "0.1.1" and proof["trust"] == "plugins.updater.pubkey",
-            "an unsupported Calculator package")
+    check_package(proof)
     root = isolated_data_root(ctx)
     sample = Sample(root, identity(observe(root, True)))
     sample.profile(ctx)
