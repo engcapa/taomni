@@ -12,3 +12,12 @@ test "$(grep -Fc 'The original workspace actor received both JSON records once a
 test "$(grep -Fc 'The original workspace actor received both TSV files once and required independent TSV and source consent.' "$log")" = 1
 test "$(grep -Fc 'The original workspace actor received both JSON Lines files once and required independent JSON Lines and source consent.' "$log")" = 1
 test "$(grep -Fc 'The original workspace actor received both NDJSON files once and required independent NDJSON and source consent.' "$log")" = 1
+
+# The mixed CSV history is a separate ignored test with two complete
+# trials. Count whole lines so a substring or a duplicate cannot pass.
+require_once() {
+    test "$(awk -v expected="$1" '{sub(/\r$/, ""); if ($0 == expected) n++} END {print n + 0}' "$log")" = 1
+}
+require_once 'test orchestration::acp_actor::text_hosted::turn_file::orchestration_native_offline_csv_dialects_keep_independent_history ... ok'
+require_once 'Offline ACP confirmed quoted CSV before plain CSV with fresh approvals and exact bytes for both groups.'
+require_once 'Offline ACP confirmed plain CSV before quoted CSV with fresh approvals and exact bytes for both groups.'

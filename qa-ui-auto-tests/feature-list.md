@@ -27394,6 +27394,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
 
+R2296–R2300 的 TC-AGENT-294、TC-AGENT-CSV-01 分列两种 CSV 先后顺序的托管取证。原六组回合与新增双向回执分别核对。
+
 R2291–R2295 的 TC-AGENT-MODULE-04、05、06 分开核验 Word 与 PowerPoint 的签名包、权限和状态。浏览器样例仅演练取消 Word 后另批 PowerPoint，不证明原生安装。
 
 R2286–R2290 的 TC-AGENT-106、TC-AGENT-108 核对单页和相邻章节的领取期限、原派发、历史顺序及撤回，拒绝旧回复恢复权限。

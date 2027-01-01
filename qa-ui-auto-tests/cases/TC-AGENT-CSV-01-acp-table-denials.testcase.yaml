@@ -522,6 +522,12 @@ verification:
   - check: Reject partial quoting in the native picker
     method: external
     reason: In the main window of a supported offline workspace try a formula in quotes, embedded newlines, a text cell and a pair of mixed CSV dialects. Verify no partial disclosure. Revoke the quoted capability during final approval and restore it. Reject the old decision and require a fresh selection. Confirm that the legacy CSV picker still rejects quoted input.
+  - check: Withdraw and replace a pending CSV selection
+    method: external
+    reason: Require orchestration_native_offline_csv_dialects_keep_independent_history on Windows LPAC, macOS WASI
+      and Linux offline workspaces. A cancelled or mixed pair has no delivery. After dismissal choose the same
+      two files again and verify the earlier submission and dismissal cannot control the new selection.
+      A legacy CSV decision must fail for any quoted history. Only the new complete decision can advance a turn.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

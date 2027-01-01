@@ -2,11 +2,15 @@
 //! third question gets a fresh version. The fourth must receive no file.
 //! Workspace-only sessions also get a separately reviewed group followed
 //! by a question after local deletion. No paths or old bytes may reappear.
+#[path = "acp-follow-csv.rs"]
+mod csv;
+
 pub(super) fn complete(
     workspace: bool,
     receive: impl Fn(&str, u32) -> String,
     send: impl Fn(&str),
 ) {
+    let mut csv_order = None;
     for (id, user, agent, reply) in [
         (5, "three", "version3", "New version received"),
         (6, "four", "both4", "Kept both versions"),
@@ -21,6 +25,16 @@ pub(super) fn complete(
         let input = receive("session/prompt", id);
         assert!(input.contains(&format!(r#""id":{id}"#)));
         assert!(input.contains(r#""sessionId":"root""#));
+        if workspace && id == 7 {
+            csv_order = csv::Order::identify(&input);
+        }
+        if let Some(order) = csv_order {
+            let message = order
+                .reply(id, &input)
+                .expect("unexpected CSV workspace packet");
+            respond(&send, id, user, agent, message);
+            continue;
+        }
         assert!(input.contains(r#""text":"Now compare the headings""#));
         assert_eq!(
             input.matches(r#""text":"#).count(),
@@ -140,28 +154,32 @@ pub(super) fn complete(
             }
         }
 
-        let update = |event: &str| {
-            send(&format!(
-                r#"{{"jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"root","update":{event}}}}}"#
-            ));
-        };
-        update(&format!(
-            r#"{{"sessionUpdate":"user_message","messageId":"{user}"}}"#
-        ));
-        update(r#"{"sessionUpdate":"state_update","state":"running","background":[]}"#);
-        send(&format!(
-            r#"{{"jsonrpc":"2.0","id":{id},"result":{{"messageId":"{user}"}}}}"#
-        ));
-        update(&format!(
-            r#"{{"sessionUpdate":"agent_message","messageId":"{agent}","content":[{{"type":"text","text":"{reply}"}}]}}"#
-        ));
-        update(
-            r#"{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}"#,
-        );
+        respond(&send, id, user, agent, reply);
     }
     let close = if workspace { 11 } else { 7 };
     assert!(receive("session/close", close).contains(&format!(r#""id":{close}"#)));
     send(&format!(
         r#"{{"jsonrpc":"2.0","id":{close},"result":{{}}}}"#
     ));
+}
+
+fn respond(send: &impl Fn(&str), id: u32, user: &str, agent: &str, reply: &str) {
+    let update = |event: &str| {
+        send(&format!(
+            r#"{{"jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"root","update":{event}}}}}"#
+        ));
+    };
+    update(&format!(
+        r#"{{"sessionUpdate":"user_message","messageId":"{user}"}}"#
+    ));
+    update(r#"{"sessionUpdate":"state_update","state":"running","background":[]}"#);
+    send(&format!(
+        r#"{{"jsonrpc":"2.0","id":{id},"result":{{"messageId":"{user}"}}}}"#
+    ));
+    update(&format!(
+        r#"{{"sessionUpdate":"agent_message","messageId":"{agent}","content":[{{"type":"text","text":"{reply}"}}]}}"#
+    ));
+    update(
+        r#"{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}"#,
+    );
 }

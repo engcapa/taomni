@@ -20,6 +20,7 @@ WORKSPACE_CASES = (
     "orchestration_native_linux_offline_workspace_locks_the_original_process",
     "orchestration_native_offline_snapshot_context_preserves_the_original_turn",
     "turn_file::orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged",
+    "turn_file::orchestration_native_offline_csv_dialects_keep_independent_history",
 )
 
 

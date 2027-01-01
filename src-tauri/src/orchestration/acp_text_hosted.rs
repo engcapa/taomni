@@ -120,6 +120,8 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
     trial(name, with_document, revoke, report, false, false, None).await;
 }
 
+#[path = "acp_text_csv_hosted.rs"]
+mod csv;
 #[path = "acp_text_turn_hosted.rs"]
 mod turn_file;
 
@@ -498,30 +500,53 @@ async fn trial(
             } else {
                 2
             };
+            let paired = match batch {
+                Some(turn_file::Batch::CsvPair(order)) => Some(order),
+                _ => None,
+            };
             for epoch in 2_i64..=last {
                 let mut action = action.clone();
                 action["review"] = result["review"].clone();
-                let selection = if matches!(epoch, 5 | 7) {
-                    Some(turn_file::workspace(
-                        &owner,
-                        &runtime,
-                        &project,
-                        &result,
-                        epoch == 7,
-                        batch.filter(|_| epoch == 5),
-                    ))
+                let (action, selection) = if let Some(order) = paired.filter(|_| epoch >= 5) {
+                    csv::Step {
+                        order,
+                        epoch,
+                        owner: &owner,
+                        runtime: &runtime,
+                        project: &project,
+                        view: &result,
+                    }
+                    .submit(&review, action, &mut materials)
                 } else {
-                    (add_file && epoch < 4)
-                        .then(|| turn_file::selected(&owner, &runtime, &project, &result))
+                    let selection = if matches!(epoch, 5 | 7) {
+                        Some(turn_file::workspace(
+                            &owner,
+                            &runtime,
+                            &project,
+                            &result,
+                            epoch == 7,
+                            batch.filter(|_| epoch == 5),
+                        ))
+                    } else {
+                        (add_file && epoch < 4)
+                            .then(|| turn_file::selected(&owner, &runtime, &project, &result))
+                    };
+                    if matches!(epoch, 6 | 8) {
+                        turn_file::retire(&project, epoch == 8, batch.filter(|_| epoch == 6));
+                    }
+                    if epoch == 4 {
+                        std::fs::remove_file(project.join("approved-later-qa.md")).unwrap();
+                    }
+                    let action = turn_file::submit(
+                        &owner,
+                        &review,
+                        action,
+                        epoch,
+                        &selection,
+                        &mut materials,
+                    );
+                    (action, selection)
                 };
-                if matches!(epoch, 6 | 8) {
-                    turn_file::retire(&project, epoch == 8, batch.filter(|_| epoch == 6));
-                }
-                if epoch == 4 {
-                    std::fs::remove_file(project.join("approved-later-qa.md")).unwrap();
-                }
-                let action =
-                    turn_file::submit(&owner, &review, action, epoch, &selection, &mut materials);
                 let next = runtime.tick_claim_and_launch().await.unwrap().unwrap();
                 assert_eq!(next.dispatch_id, dispatch.dispatch_id);
                 assert_eq!(next.epoch, epoch);
@@ -600,37 +625,14 @@ async fn trial(
                         expected["added"] = file["added"].clone();
                     }
                     turn_file::assert_private(&owner, &view, file);
-                    let mut bypass = action.clone();
-                    bypass.as_object_mut().unwrap().remove("approval");
-                    bypass["type"] = json!("followContext");
-                    bypass["review"] = view["review"].clone();
+                    let bypass = turn_file::context_only(&view, &action["text"]);
                     assert!(review("main", bypass).is_err());
                 }
                 if epoch > 2 {
                     expected["documents"] = json!(materials);
                 }
                 assert_eq!(view["conversation"], expected);
-                let reply = match epoch {
-                    2 => "Only the new answer",
-                    3 => "New version received",
-                    4 => "Kept both versions",
-                    5 if batch == Some(turn_file::Batch::Jsonl) => {
-                        "Received approved JSON Lines files"
-                    }
-                    5 if batch == Some(turn_file::Batch::Ndjson) => {
-                        "Received approved NDJSON files"
-                    }
-                    5 if batch == Some(turn_file::Batch::Tsv) => "Received approved TSV files",
-                    5 if batch == Some(turn_file::Batch::Tables) => "Received both approved tables",
-                    5 if batch == Some(turn_file::Batch::Records) => {
-                        "Received approved JSON records"
-                    }
-                    5 => "Received the new group",
-                    6 => "Kept every version",
-                    7 => "Received the approved sources",
-                    8 => "Retained the approved sources",
-                    _ => unreachable!(),
-                };
+                let reply = turn_file::reply(epoch, batch);
                 assert_eq!(view["messages"], json!([reply]));
                 assert_ne!(view["review"], result["review"]);
                 assert!(review("main", action).is_err());
@@ -652,9 +654,13 @@ async fn trial(
             }
             if group {
                 assert_eq!(result["conversation"]["canFollow"], false);
-                turn_file::check_history(&materials, batch);
+                if let Some(order) = paired {
+                    order.history(&materials);
+                } else {
+                    turn_file::check_history(&materials, batch);
+                }
             }
-            if add_file {
+            if add_file && paired.is_none() {
                 println!(
                     "Offline ACP reviewed two independent file grants and reused both without resending."
                 );

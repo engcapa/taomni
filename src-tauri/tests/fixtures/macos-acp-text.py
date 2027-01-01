@@ -15,6 +15,7 @@ CASE = "orchestration_native_macos_signed_wasi_text_release_and_cleanup"
 WORKSPACE_CASE = "orchestration_native_macos_signed_wasi_workspace_review_and_teardown"
 TURN_FILE = "orchestration_native_offline_turn_file_flows_only_to_the_original_program"
 TURN_WORKSPACE = "orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged"
+CSV_HISTORY = "orchestration::acp_actor::text_hosted::turn_file::orchestration_native_offline_csv_dialects_keep_independent_history"
 DOCUMENT_FOLLOW = "orchestration_native_offline_document_context_preserves_the_original_turn"
 SNAPSHOT_FOLLOW = "orchestration_native_offline_snapshot_context_preserves_the_original_turn"
 FOLLOW_CASE = "orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_turn"
@@ -110,9 +111,10 @@ def verify(root, artifacts):
     workspace = dict(pin, isolation="macos-wasi-workspace-v1")
     for case, profile in [(CASE, pin), (FOLLOW_CASE, pin), (DOCUMENT_FOLLOW, pin), (TURN_FILE, pin),
                           (WORKSPACE_CASE, workspace), (OUTPUT_CASE, workspace), (SNAPSHOT_FOLLOW, workspace),
-                          (TURN_WORKSPACE, workspace)]:
+                          (TURN_WORKSPACE, workspace), (CSV_HISTORY, workspace)]:
         print(json.dumps(dict(report, pin=profile, case=case)), flush=True)
-        run(test, case, "--ignored", "--test-threads=1", "--show-output", timeout=180, env={
+        selection = ["--exact", case] if case == CSV_HISTORY else [case]
+        run(test, *selection, "--ignored", "--test-threads=1", "--show-output", timeout=180, env={
             "HOME": os.environ["HOME"], "TMPDIR": str(root), "GITHUB_ACTIONS": "true",
             "PATH": "/usr/bin:/usr/sbin:/bin", "TAOMNI_ORCH_ACP_BIN": str(worker),
             "TAOMNI_ORCH_ACP_V2_PIN": json.dumps(profile),

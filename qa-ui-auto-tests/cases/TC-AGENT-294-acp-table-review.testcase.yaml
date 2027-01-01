@@ -802,6 +802,13 @@ verification:
   - check: Approve two CSV dialects on the same offline workspace
     method: external
     reason: On Windows LPAC, macOS WASI and Linux offline workspace peers verify the native picker with public fully quoted exports using LF and CRLF. Compare numbered bytes against the reviewed originals without file names or paths. In a later turn add ordinary CSV and repeat in reverse. Require both decisions and never send earlier bytes again. Check cancellation, keyboard focus and both languages.
+  - check: Independent CSV decisions on the original program
+    method: external
+    reason: Require orchestration_native_offline_csv_dialects_keep_independent_history to pass once per supported host.
+      Check both orders in separate eight-turn trials. Turns five and seven deliver only the new numbered pair
+      with original quotes, decimal spelling, line endings and final newline state. In turns six and eight remove
+      the previous files locally and verify that no bytes return. Check both receipts after process cleanup.
+      The scripted selection callback leaves the physical picker and keyboard checks above outstanding.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

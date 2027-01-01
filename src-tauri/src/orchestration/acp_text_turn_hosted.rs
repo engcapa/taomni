@@ -32,6 +32,43 @@ async fn orchestration_native_offline_turn_file_keeps_the_original_snapshot_unch
     }
 }
 
+#[tokio::test]
+#[ignore = "Hosted only. Requires paired offline workspace, exact CSV approvals and physical teardown"]
+async fn orchestration_native_offline_csv_dialects_keep_independent_history() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let pin = Pin::configured().unwrap();
+    assert!(pin.workspace_snapshot());
+    for (order, receipt) in [
+        (
+            csv::Order::QuotedFirst,
+            "Offline ACP confirmed quoted CSV before plain CSV with fresh approvals and exact bytes for both groups.",
+        ),
+        (
+            csv::Order::PlainFirst,
+            "Offline ACP confirmed plain CSV before quoted CSV with fresh approvals and exact bytes for both groups.",
+        ),
+    ] {
+        trial(
+            &pin.name,
+            true,
+            false,
+            Some(true),
+            true,
+            true,
+            Some(Batch::CsvPair(order)),
+        )
+        .await;
+        println!("{receipt}");
+    }
+}
+
+// Send a valid context-only request to reach the history check. Reusing
+// the richer action would leave format decisions forbidden by serde.
+pub(super) fn context_only(view: &Value, text: &Value) -> Value {
+    json!({"type":"followContext","text":text,"confirmed":true,"useOriginal":true,
+        "original":view["conversation"]["original"],"review":view["review"]})
+}
+
 pub(super) fn selected(
     owner: &Arc<OrchestrationService>,
     runtime: &OrchestrationSupervisor,
@@ -101,6 +138,14 @@ pub(super) fn assert_private(owner: &OrchestrationService, view: &Value, preview
         HEADER_BODY,
         TABLE_ONE,
         TABLE_TWO,
+        "quoted-1-qa.csv",
+        "quoted-2-qa.csv",
+        "plain-1-qa.csv",
+        "plain-2-qa.csv",
+        "-91.00400",
+        "-81.00400",
+        "0.92400",
+        "0.82400",
         RECORD_ONE,
         RECORD_TWO,
         "first-stream-qa",
@@ -333,6 +378,7 @@ const RECORD_TWO: &str = "next-record-qa.json";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Batch {
+    CsvPair(csv::Order),
     Tsv,
     Jsonl,
     Ndjson,
@@ -340,7 +386,7 @@ pub(super) enum Batch {
     Records,
 }
 
-fn samples(sources: bool, batch: Option<Batch>) -> [(&'static str, &'static str); 2] {
+pub(super) fn samples(sources: bool, batch: Option<Batch>) -> [(&'static str, &'static str); 2] {
     assert!(!sources || batch.is_none());
     if batch == Some(Batch::Ndjson) {
         [
@@ -468,6 +514,25 @@ pub(super) fn retire(project: &Path, sources: bool, batch: Option<Batch>) {
     }
 }
 
+pub(super) fn reply(epoch: i64, batch: Option<Batch>) -> &'static str {
+    match (epoch, batch) {
+        (2, _) => "Only the new answer",
+        (3, _) => "New version received",
+        (4, _) => "Kept both versions",
+        (5..=8, Some(Batch::CsvPair(order))) => order.reply(epoch),
+        (5, Some(Batch::Jsonl)) => "Received approved JSON Lines files",
+        (5, Some(Batch::Ndjson)) => "Received approved NDJSON files",
+        (5, Some(Batch::Tsv)) => "Received approved TSV files",
+        (5, Some(Batch::Tables)) => "Received both approved tables",
+        (5, Some(Batch::Records)) => "Received approved JSON records",
+        (5, None) => "Received the new group",
+        (6, _) => "Kept every version",
+        (7, _) => "Received the approved sources",
+        (8, _) => "Retained the approved sources",
+        _ => unreachable!(),
+    }
+}
+
 pub(super) fn check_history(materials: &[Value], batch: Option<Batch>) {
     assert_eq!(materials.len(), 4);
     assert_eq!(materials[3]["sources"], true);
@@ -492,6 +557,7 @@ pub(super) fn check_history(materials: &[Value], batch: Option<Batch>) {
         batch == Some(Batch::Ndjson)
     );
     match batch {
+        Some(Batch::CsvPair(_)) => unreachable!("CSV pairs keep their own history"),
         Some(Batch::Jsonl) => {
             assert_eq!(materials[2]["jsonl"], true);
             println!(

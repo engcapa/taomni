@@ -74,6 +74,10 @@ def main():
                             "orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged",
                             "--", "--ignored", "--test-threads=1", "--show-output"],
                            check=True, env=env, timeout=300)
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration::acp_actor::text_hosted::turn_file::orchestration_native_offline_csv_dialects_keep_independent_history",
+                            "--", "--exact", "--ignored", "--test-threads=1", "--show-output"],
+                           check=True, env=env, timeout=300)
         finally:
             if os.path.samestat(original, sibling.stat(follow_symlinks=False)):
                 sibling.unlink()
