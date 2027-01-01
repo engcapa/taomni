@@ -90,12 +90,17 @@ def damage(case):
         bundle.installed("upgrade", "current")
     else:
         bundle.installed("current", None)
-    file = bundle.directory("current") / "cef-index.json"
+    target = ".taomni-trust/signature.minisig" if case.number == 7 else "cef-index.json"
+    file = bundle.directory("current") / target
     info = ordinary(file)
     key = info.st_dev, info.st_ino
     raw = read(file)
-    check(raw == read(bundle.stage / "cef-index.json"), "Unexpected comparison target")
-    changed = b"!" + raw[1:]
+    expected = bundle.stage / ("current/browser.minisig" if case.number == 7 else target)
+    check(raw.strip() == read(expected).strip(), "Unexpected comparison target")
+    # One byte of the detached signature, or the retained index in the
+    # independent rollback case. Always restore the exact same inode.
+    offset = raw.index(b"\n") + 24 if case.number == 7 else 0
+    changed = raw[:offset] + (b"A" if raw[offset] != 65 else b"B") + raw[offset+1:]
     exchange(file, raw, changed, key)
     case.mutation = file, raw, changed, key
     case.stack.callback(restore, case)

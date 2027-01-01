@@ -49,8 +49,8 @@ def scoped_aliases(stack: ExitStack, name):
               and not command("ip", "-6", "route", "show", "default"),
               "A controlled Linux origin requires the lab's route-free private network namespace")
     else:
-        check(hosted() and not os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC"),
-              "Aliases are restricted to a disposable hosted image outside a diagnostic")
+        check(hosted() and not os.getenv("TAOMNI_QA_BROWSER_PUBLIC"),
+              "The controlled aliases require a dedicated, disposable hosted image")
         if SYSTEM_NAME == "Darwin":
             for version, address in [("inet", IP), ("inet6", V6)]:
                 command("sudo", "-n", "ifconfig", "lo0", version, address,

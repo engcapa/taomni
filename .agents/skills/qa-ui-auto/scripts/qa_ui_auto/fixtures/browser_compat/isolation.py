@@ -22,7 +22,7 @@ def plan(_):
 
 
 def prepare(case):
-    check(case.package.record.get("toolProbe") is True, "Expected a QA build with the local refusal probe")
+    check(case.package.record.get("failureProbes") is True, "Expected a QA build with the local refusal probe")
     Lab(case, secure=False, paths=("duet", "delayed", "secret", "atlas", "adjacent", "after-lock", "fresh"))
     Input(case)
     check(not case.input.port.clipboard(), "An empty disposable clipboard is required")

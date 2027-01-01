@@ -271,6 +271,7 @@
 - `[data-testid="bv2-sandbox-scope"]` — display — F-BROWSER-1.bv2-sandbox-scope
 - `[data-testid="bv2-host-version"]` — display — F-BROWSER-1.bv2-host-version
 - `[data-testid="bv2-locked"]` — display — F-BROWSER-1.bv2-locked
+- `[data-testid="bv2-remove-identity"]` — interactive — F-BROWSER-1.bv2-remove-identity
 - `[data-testid="bv2-reopen"]` — interactive — F-BROWSER-1.bv2-reopen
 - `[data-testid="bv2-reconnect"]` — interactive — F-BROWSER-1.bv2-reconnect
 - `[data-testid="bv2-settings-error"]` — display — F-BROWSER-1.bv2-settings-error

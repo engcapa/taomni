@@ -124,7 +124,7 @@ def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: d
         "cmake", "-G", "Ninja", "-S", str(MODULE / "native"), "-B", str(objects),
         f"-DCEF_ROOT={sdk}", "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON",
         "-DTAO_QA_MEDIA_SOURCE=" + ("ON" if media else "OFF"),
-        "-DTAO_QA_DEVTOOLS_PROBE=" + ("ON" if probe else "OFF"),
+        "-DTAO_QA_FAILURE_PROBES=" + ("ON" if probe else "OFF"),
         "-DTAO_VIEWS_DOCK_PROTOTYPE=" + ("ON" if dock else "OFF"), *args,
     ], check=True)
     subprocess.run(["cmake", "--build", str(objects), "--parallel", str(min(8, os.cpu_count() or 2))],

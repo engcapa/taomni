@@ -3,7 +3,7 @@
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 #include <utility>
-#if defined(TAO_QA_DEVTOOLS_PROBE)
+#if defined(TAO_QA_FAILURE_PROBES)
 #include <filesystem>
 #endif
 
@@ -147,7 +147,7 @@ void DevTools::Run(CefRefPtr<CefBrowser> page, const ToolRequest& request, CefRe
   CefBrowserSettings settings;
   settings.javascript_access_clipboard = STATE_DISABLED;
   settings.javascript_dom_paste = STATE_DISABLED;
-#if defined(TAO_QA_DEVTOOLS_PROBE)
+#if defined(TAO_QA_FAILURE_PROBES)
   // A disposable, signed QA engine can exercise the platform refusal
   // path. No web preference, URL, command-line option or IPC can arm it.
   if (!popup_ && !private_) {

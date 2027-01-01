@@ -1,0 +1,244 @@
+id: TC-BV2-COMPAT-007
+title: Refuse unsafe launch, quarantine occupied temporary profiles and restore signed versions
+description: >-
+  V-C07. Use the separate isolated diagnostic session. Refuse normal sandbox admission, reject an
+  invalid detached package signature, interrupt the verified diagnostic renderer, occupy and release
+  one temporary directory, then upgrade, roll back and reopen. Confirm every temporary launch.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_diagnostic, browser_compat_upgrade]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-diagnostic]
+timeout_sec: 900
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-WIN-02]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-7-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- click: '[data-testid="bv2-browser-identities"]'
+- fill: {selector: '[data-testid="bv2-new-identity"]', value: Atlas}
+- click: '[data-testid="bv2-create"]'
+- wait_for: '[data-testid="bv2-new-identity"][value=""]'
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-identity"]', contains: Atlas}
+- press: {selector: '[data-testid="bv2-identity"]', key: Home}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- assert_browser_compat: initial
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: End}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- assert_browser_compat: retained
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- browser_compat_action: refuse-sandbox
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_failed}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- browser_compat_action: ordinary
+- wait_for: '[data-page-failure]'
+- assert_browser_compat: sandbox-failed
+- click: '[data-testid="bv2-close-tab"]'
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_ordinary}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- browser_compat_action: ordinary
+- assert_browser_compat: seeded
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: released
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-enable-tao-browser"]'
+- assert_browser_compat: disabled
+- browser_compat_action: bad-signature
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- assert_visible: '[data-testid="module-store-error"]'
+- assert_browser_compat: signature-refused
+- browser_compat_action: restore-signature
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="settings-browser-open"]'
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-control"][data-version="0.2.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.0}
+- assert_browser_compat: restored
+- browser_compat_action: bind
+- click: '[data-testid="bv2-diagnostic-start"]:enabled'
+- wait_for: '[data-testid="bv2-diagnostic-pending"]'
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- browser_compat_action: confirm-off
+- assert_browser_compat: blank
+- assert_text: {selector: '[data-testid="bv2-diagnostic-window"]', contains: Sandbox off}
+- browser_compat_action: interrupt-child
+- assert_browser_compat: interrupted
+- assert_text: {selector: '[data-testid="bv2-diagnostic-window"]', contains: failed}
+- click: '[data-testid="bv2-diagnostic-stop"]'
+- assert_not_visible: '[data-testid="bv2-diagnostic-window"]'
+- browser_compat_action: bind
+- click: '[data-testid="bv2-diagnostic-start"]:enabled'
+- wait_for: '[data-testid="bv2-diagnostic-pending"]'
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- browser_compat_action: confirm-off
+- assert_browser_compat: blank
+- assert_text: {selector: '[data-testid="bv2-diagnostic-window"]', contains: Sandbox off}
+- browser_compat_action: occupy
+- click: '[data-testid="bv2-diagnostic-stop"]'
+- wait_for: '[data-testid="bv2-cleanup-retry"]'
+- assert_browser_compat: quarantined
+- click: '[data-testid="bv2-cleanup-retry"]'
+- wait_for: '[data-testid="bv2-settings-error"]'
+- assert_browser_compat: still-quarantined
+- browser_compat_action: release-directory
+- click: '[data-testid="bv2-cleanup-retry"]'
+- assert_not_visible: '[data-testid="bv2-cleanup-retry"]'
+- assert_browser_compat: cleaned
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.compat_upgrade}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.compat_upgrade_signature}'}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 110}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-control"][data-version="0.2.1"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.1}
+- assert_browser_compat: new-version
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- click: '[data-testid="module-action-rollback-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-rollback-tao-browser"]:enabled'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-control"][data-version="0.2.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.0}
+- assert_browser_compat: rolled-back
+- assert_no_runtime_errors: null
+- native_restart_app: {expect_exit_confirmation: {title: Exit, message: 'There are 2 open tabs. Exit Taomni and close them?', confirm_label: Exit}}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-control"][data-version="0.2.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.0}
+- assert_browser_compat: restarted
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- assert_browser_compat: retained
+- browser_compat_action: bind
+- click: '[data-testid="bv2-diagnostic-start"]:enabled'
+- wait_for: '[data-testid="bv2-diagnostic-pending"]'
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- browser_compat_action: confirm-off
+- assert_browser_compat: blank
+- assert_text: {selector: '[data-testid="bv2-diagnostic-window"]', contains: Sandbox off}
+- browser_compat_action: visit-local
+- assert_browser_compat: recovered
+- click: '[data-testid="bv2-diagnostic-stop"]'
+- assert_browser_compat: retired
+- assert_browser_compat: original-intact
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C07-failure
+    requirement: A signed isolated candidate must fail closed on ordinary sandbox initialization error and succeed only on a fresh manual retry.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [1, 2, 4, 5, 6, 10, 11, 12, 14, 15, 17, 18, 19, 22, 23, 26, 28, 29, 30, 31, 35, 37, 40, 41, 42, 43, 44, 46]
+    checkpoints:
+    - {step: 8, expectation: The idle identity has no active worker.}
+    - {step: 9, expectation: A fresh identity requires its own first-use review.}
+    - {step: 13, expectation: Successful creation clears the new identity field.}
+    - {step: 16, expectation: The second identity is selectable through the signed renderer.}
+    - {step: 20, expectation: This owner displays the saved machine preference.}
+    - {step: 21, expectation: The product defaults to a sandbox and reports the actual platform capability even before a worker exists.}
+    - {step: 24, expectation: This owner displays the saved machine preference.}
+    - {step: 25, expectation: The one local preference is durable and contains no launch token.}
+    - {step: 32, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 33, expectation: The dialog discloses the independent real-time route.}
+    - {step: 34, expectation: The dialog rules out direct web fallback.}
+    - {step: 36, expectation: Confirmation is consumed before page admission.}
+    - {step: 38, expectation: The sandbox failure is visible. No diagnostic appeared as a fallback.}
+    - {step: 39, expectation: 'Only the signed test executable consumed the refusal marker. No engine, profile, request or new confirmation remains.'}
+    - {step: 45, expectation: Fresh ordinary consent starts a verified sandboxed page. Its retained identity is recorded for comparison.}
+    - {step: 47, expectation: The previous execution tree and lease are gone before the next engine decision.}
+    results: [8, 9, 13, 16, 20, 21, 24, 25, 32, 33, 34, 36, 38, 39, 45, 47]
+  - id: V-C07-signature
+    requirement: After disable, damage exactly one retained signature byte. Refuse reactivation until that exact proof is restored.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SEL-01, UI-FRM-04]
+    actions: [48, 49, 50, 53, 54, 57, 58, 60]
+    checkpoints:
+    - {step: 51, expectation: The browser module is disabled.}
+    - {step: 52, expectation: The installed host is stopped before the scoped signature change.}
+    - {step: 55, expectation: The desktop reports an invalid module activation.}
+    - {step: 56, expectation: The modified signature is still present. No signed host or fallback page started.}
+    - {step: 62, expectation: The running module reports 0.2.0 in its About panel.}
+    - {step: 63, expectation: 'The original approved host is verified again, and the persistent identity remains byte-identical.'}
+    results: [51, 52, 55, 56, 62, 63]
+  - id: V-C07-crash
+    requirement: Interrupt only the live diagnostic renderer. Verify denial of automatic recovery, fresh consent, tree exit and cleanup quarantine.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-WIN-02]
+    actions: [64, 65, 68, 71, 74, 76, 77, 80, 83, 84, 87, 90, 91]
+    checkpoints:
+    - {step: 66, expectation: A risk decision is pending.}
+    - {step: 67, expectation: A second start cannot enter the pending request.}
+    - {step: 69, expectation: Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state.}
+    - {step: 70, expectation: The verified diagnostic status is independent of the ordinary identity.}
+    - {step: 72, expectation: The crashed diagnostic stopped. Its root and owner retired without changing the normal profile.}
+    - {step: 73, expectation: Diagnostic failure can be dismissed and has no ordinary fallback.}
+    - {step: 75, expectation: The stale failure is removed.}
+    - {step: 78, expectation: A risk decision is pending.}
+    - {step: 79, expectation: A second start cannot enter the pending request.}
+    - {step: 81, expectation: Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state.}
+    - {step: 82, expectation: The verified diagnostic status is independent of the ordinary identity.}
+    - {step: 85, expectation: The profile with an unexpected occupant stays quarantined.}
+    - {step: 86, expectation: The temporary owner proof is retired and all process handles closed. The held file and original data remain.}
+    - {step: 88, expectation: The application reports that the temporary record still cannot be verified.}
+    - {step: 89, expectation: A blocked retry cannot erase a held or unrecognized file.}
+    - {step: 92, expectation: Only after release is the old profile eligible for cleanup.}
+    - {step: 93, expectation: The exact root is absent and no active engine remained.}
+    results: [66, 67, 69, 70, 72, 73, 75, 78, 79, 81, 82, 85, 86, 88, 89, 92, 93]
+  - id: V-C07-upgrade
+    requirement: Use the offline installer to upgrade and roll back. Keep the normal identity and sandbox preference across restart.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [94, 95, 96, 97, 99, 100, 104, 105, 107, 108, 113, 115, 116, 117]
+    checkpoints:
+    - {step: 98, expectation: The desktop installer accepted and verified this exact package.}
+    - {step: 102, expectation: The running module reports 0.2.1 in its About panel.}
+    - {step: 103, expectation: 'The signed replacement is active, the original is previous and all profile bytes match.'}
+    - {step: 106, expectation: Rollback remains available for the verified pair.}
+    - {step: 110, expectation: The running module reports 0.2.0 in its About panel.}
+    - {step: 111, expectation: The old signed package and host are active again. A and B never shared a launch grant.}
+    - {step: 112, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 119, expectation: The running module reports 0.2.0 in its About panel.}
+    - {step: 120, expectation: The cold desktop still verifies the original package.}
+    - {step: 121, expectation: This owner displays the saved machine preference.}
+    - {step: 122, expectation: Neither rollback nor restart cleared the shared preference.}
+    results: [98, 102, 103, 106, 110, 111, 112, 119, 120, 121, 122]
+  - id: V-C07-final
+    requirement: After rollback and recovery, request an independent diagnostic session and verify final teardown.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-WIN-02]
+    actions: [123, 124, 127, 130, 132]
+    checkpoints:
+    - {step: 125, expectation: A risk decision is pending.}
+    - {step: 126, expectation: A second start cannot enter the pending request.}
+    - {step: 128, expectation: Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state.}
+    - {step: 129, expectation: The verified diagnostic status is independent of the ordinary identity.}
+    - {step: 131, expectation: 'An address entered in the native window reached only the controlled origin. The prior cookie and storage were absent, and the warning is still visible.'}
+    - {step: 133, expectation: The diagnostic window and all children have exited. Only that temporary directory is removed.}
+    - {step: 134, expectation: The three launches used unique roots and separate native confirmations. Both identity settings and local policy remain intact.}
+    - {step: 135, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [125, 126, 128, 129, 131, 133, 134, 135]
+  native:
+  - {check: Desktop ownership and process evidence, method: automated, reason: 'Require an isolated QA failure build, exact desktop and host identities, the consumed ordinary-only refusal marker, process tree retirement, proof-preserving cleanup refusal, and independently verified signed A and B. Use native foreground consent for every temporary session and no public URL.'}
+  visual:
+  - {check: Platform appearance and usability, method: manual, reason: 'Review retained screenshots, including platform decorations and input focus.'}

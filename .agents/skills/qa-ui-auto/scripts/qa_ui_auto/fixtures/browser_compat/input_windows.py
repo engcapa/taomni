@@ -56,7 +56,15 @@ class Backend:
         return origin.x, origin.y, box.right, box.bottom
 
     def key(self, combo):
-        keys = [KEYS[k] if k in KEYS else ord(k.upper()) for k in combo]
+        self.send_keys([KEYS[k] if k in KEYS else ord(k.upper()) for k in combo])
+
+    def characters(self, window, letter):
+        check(self.foreground() == window.handle and len(letter) == 1, "Diagnostic text field lost focus")
+        code = self.api.VkKeyScanW(ord(letter))
+        check(code >= 0 and (code >> 8) in (0, 1), "Expected the controlled US input layout")
+        self.send_keys(([KEYS["Shift"]] if code >> 8 else []) + [code & 255])
+
+    def send_keys(self, keys):
         count = 2 * len(keys)
         records = (NativeInput * count)()
         for i, code in enumerate(keys + list(reversed(keys))):

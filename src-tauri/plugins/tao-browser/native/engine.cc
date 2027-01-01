@@ -1,4 +1,7 @@
 #include "engine.h"
+#if defined(TAO_QA_FAILURE_PROBES)
+#include <filesystem>
+#endif
 #include "diagnostic_window.h"
 #include "child_policy.h"
 #ifdef _WIN32
@@ -366,6 +369,28 @@ int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
                      verified = std::move(lease.network_verified)] {
     return authorized() && verified(policy);
   };
+#endif
+#if defined(TAO_QA_FAILURE_PROBES)
+  // Refuse a real, authenticated ordinary launch before CEF starts. A
+  // one-use file in this disposable profile lets the observer distinguish
+  // the injected failure from unrelated preflight failures. This branch
+  // has no path to a less restricted engine or to another profile.
+  if (!lease.diagnostic && !lease.route.ephemeral && lease.route.Chrome()) {
+#ifdef _WIN32
+    const std::filesystem::path base(lease.root_cache.ToWString());
+#else
+    const std::filesystem::path base(lease.root_cache.ToString());
+#endif
+    const auto marker = base / ".qa-refuse-sandbox";
+    std::error_code ec;
+    if (base.is_absolute() && std::filesystem::is_regular_file(
+            std::filesystem::symlink_status(marker, ec)) && !ec) {
+      const auto consumed = base / ".qa-refused-sandbox";
+      if (!std::filesystem::exists(consumed, ec) && !ec)
+        std::filesystem::rename(marker, consumed, ec);
+      return 73;
+    }
+  }
 #endif
   CefSettings settings;
   settings.command_line_args_disabled = true;

@@ -42,7 +42,7 @@ class LabIsolationTests(unittest.TestCase):
 
 class LabTunnelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.lab = SimpleNamespace(access=SimpleNamespace(name="owned.example.org"), errors=[])
+        self.lab = SimpleNamespace(access=SimpleNamespace(name="owned.example.org", secure=True), errors=[])
         self.control = Proxies(self.lab)
 
     async def send(self, first, kind="http", auth=b""):

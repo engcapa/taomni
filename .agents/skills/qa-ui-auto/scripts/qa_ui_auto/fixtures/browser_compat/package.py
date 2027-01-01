@@ -113,12 +113,12 @@ class Package:
               and record["source"] == head and not env.get("TAOMNI_CEF_WORKBENCH_PIN")
               and record.get("mediaSource", False) is (owner.case_id == "TC-BV2-COMPAT-005")
               and ("ports" in record) == workbench and not (release and workbench)
-              and (not record.get("toolProbe") or not (workbench or release or record["dock"])),
+              and (not record.get("failureProbes") or not (workbench or release or record["dock"])),
               "QA source, desktop or platform does not match this comparison")
         self.descriptor = dict(source=head, platform=target(), coreSha256=identity["binary_sha256"],
                                coreVersion=json.loads((ROOT / "package.json").read_bytes())["version"],
                                mediaSource=record.get("mediaSource", False),
-                               dock=record["dock"], toolProbe=record.get("toolProbe", False), input="archive" if release else "installed",
+                               dock=record["dock"], failureProbes=record.get("failureProbes", False), input="archive" if release else "installed",
                                signature="ephemeral comparison", versions={})
         self.versions = ["current", "upgrade"] if release or require_pair else ["current"]
         for name in self.versions:
@@ -135,7 +135,7 @@ class Package:
             signature = read(directory / "browser.minisig", 4096).decode("ascii").strip()
             authenticate(archive, signature, parts[-1], entry["sha256"], entry["version"])
             self.descriptor["versions"][name] = {k: entry[k] for k in ("version", "sha256", "index", "host", "frontend")}
-            if release:
+            if release or require_pair:
                 owner.values["compat_" + name] = str(archive)
                 owner.values["compat_" + name + "_signature"] = signature
         proof = obj(self.stage / "install_signed_engine.json")

@@ -88,7 +88,7 @@ function Identities(props: Panel) {
       <Button disabled={primary} onClick={() => void save({ action: "enable", enabled: !identity.enabled })}>
         {identity.enabled ? t("Disable", "停用") : t("Enable", "启用")}
       </Button>
-      <Button variant="danger" disabled={primary} onClick={() => setRemove(true)}>{t("Remove", "移除")}</Button>
+      <Button data-testid="bv2-remove-identity" variant="danger" disabled={primary} onClick={() => setRemove(true)}>{t("Remove", "移除")}</Button>
     </div>
     {remove && <ConfirmDialog title={t("Remove identity", "移除身份")} danger
       message={identity.name + t(" will lose its settings and bookmarks. Rules requiring a new identity: ",

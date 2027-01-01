@@ -124,6 +124,19 @@ if (p.media) {
     }
   };
 }
+if (p.checkProfile) {
+  const previous = document.cookie.split("; ").includes("trial=" + p.token);
+  const shared = localStorage.getItem("trial") === p.token;
+  const transient = sessionStorage.getItem("trial") === p.token;
+  if (previous || shared || transient) emit("same");
+  else emit("different");
+  document.cookie = "trial=" + p.token + "; Path=/; SameSite=Strict";
+  localStorage.setItem("trial", p.token);
+  sessionStorage.setItem("trial", p.token);
+  if (document.cookie.split("; ").includes("trial=" + p.token)
+      && localStorage.getItem("trial") === p.token && sessionStorage.getItem("trial") === p.token)
+    emit("loaded");
+}
 if (p.localState) {
   const same = localStorage.getItem("identity") === p.token;
   emit(same ? "same" : "different");

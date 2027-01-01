@@ -1,0 +1,357 @@
+id: TC-BV2-COMPAT-006
+title: Bind ordinary and one-shot diagnostic decisions to real native windows
+description: >-
+  V-C06. Require separate permission for an isolated diagnostic run. Select a shared local preference
+  from a detached window, use direct and fixed proxy identities and a private tab, cancel and expire
+  native choices, deny forged or external decisions, observe sandboxed reuse and two fresh diagnostic
+  launches, then restore always enabled across restart.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_diagnostic]
+covers: [F-BROWSER-1, F-Modules-1, F-Detach-1]
+tags: [p0, regression, browser, browser-compat, native, browser-diagnostic]
+timeout_sec: 900
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04, UI-WIN-02]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-6-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- click: '[data-testid="bv2-browser-identities"]'
+- fill: {selector: '[data-testid="bv2-new-identity"]', value: Atlas}
+- click: '[data-testid="bv2-create"]'
+- wait_for: '[data-testid="bv2-new-identity"][value=""]'
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-identity"]', contains: Atlas}
+- click: '[data-testid="bv2-browser-network"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
+- click: '[data-testid="bv2-proxy-edit"]'
+- fill: {selector: '[data-testid="bv2-proxy-host"]', value: 127.0.0.1}
+- fill: {selector: '[data-testid="bv2-proxy-port"]', value: '${fixture.compat_socks_port}'}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: Enter}
+- click: '[data-testid="bv2-proxy-save"]'
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-proxy-editor"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: SOCKS5 · 127.0.0.1}
+- press: {selector: '[data-testid="bv2-identity"]', key: Home}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- assert_browser_compat: initial
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- click: '[data-testid="plugin-tab-detach"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: End}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- assert_browser_compat: detached
+- switch_window: {selector: '[data-testid="status-bar"]', timeout_sec: 30}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- assert_browser_compat: synchronized
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_normal}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- browser_compat_action: decline
+- assert_browser_compat: cancelled
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_normal}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- browser_compat_action: ordinary
+- assert_browser_compat: normal
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_reused}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: reused
+- click: '[data-testid="bv2-close-tab"]'
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: released
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- click: '[data-testid="bv2-pages"]'
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_partner}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- browser_compat_action: proxy-ordinary
+- assert_browser_compat: partner
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: released
+- click: '[data-testid="bv2-private"]'
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_private}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- browser_compat_action: cancel-start
+- assert_browser_compat: cancelled
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_private}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- browser_compat_action: ordinary
+- assert_browser_compat: private
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: released
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- press: {selector: '[data-testid="bv2-identity"]', key: Home}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- switch_window: {selector: '[data-testid="status-bar"]', timeout_sec: 30}
+- wait_for: '[data-testid="status-bar"]'
+- assert_browser_compat: unauthorized
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_forbidden}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- browser_compat_action: choose-off
+- browser_compat_action: cancel-final
+- assert_browser_compat: cancelled
+- browser_compat_action: bind
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_forbidden}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- browser_compat_action: choose-off
+- browser_compat_action: confirm-off
+- assert_browser_compat: blank
+- browser_compat_action: visit-local
+- assert_browser_compat: diagnostic
+- browser_compat_action: end-window
+- assert_browser_compat: retired
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- browser_compat_action: bind
+- click: '[data-testid="bv2-diagnostic-start"]:enabled'
+- wait_for: '[data-testid="bv2-diagnostic-pending"]'
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- browser_compat_action: expire
+- assert_not_visible: '[data-testid="bv2-diagnostic-pending"]'
+- assert_browser_compat: cancelled
+- browser_compat_action: bind
+- click: '[data-testid="bv2-diagnostic-start"]:enabled'
+- wait_for: '[data-testid="bv2-diagnostic-pending"]'
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- browser_compat_action: confirm-off
+- assert_browser_compat: blank
+- assert_text: {selector: '[data-testid="bv2-diagnostic-window"]', contains: Sandbox off}
+- browser_compat_action: visit-local
+- assert_browser_compat: reopened
+- click: '[data-testid="bv2-diagnostic-stop"]'
+- assert_browser_compat: retired
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="plugin-detached-window"]'
+- browser_compat_action: bind
+- click: '[data-testid="bv2-diagnostic-start"]:enabled'
+- wait_for: '[data-testid="bv2-diagnostic-pending"]'
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- browser_compat_action: close-parent
+- switch_window: {selector: '[data-testid="status-bar"]', timeout_sec: 30}
+- wait_for: '[data-testid="status-bar"]'
+- assert_browser_compat: orphan-cancelled
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- click: '[data-testid="bv2-browser-network"]'
+- click: '[data-testid="bv2-proxy-reset"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- click: '[data-testid="bv2-browser-identities"]'
+- click: '[data-testid="bv2-remove-identity"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="bv2-remove-identity"]:disabled'
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- assert_no_runtime_errors: null
+- native_restart_app: {expect_exit_confirmation: {title: Exit, message: 'There are 2 open tabs. Exit Taomni and close them?', confirm_label: Exit}}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- assert_browser_compat: retained
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Home}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- assert_browser_compat: always
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_automatic}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: automatic
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: released
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C06-scope
+    requirement: Configure a second proxy identity. Change the default from its own detached application surface.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-WIN-02]
+    actions: [1, 2, 4, 5, 6, 10, 11, 12, 14, 15, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27, 29, 32, 33, 34, 37, 39, 40, 43, 44, 45, 47, 48, 51, 53, 54, 55]
+    checkpoints:
+    - {step: 8, expectation: The idle identity has no active worker.}
+    - {step: 9, expectation: A fresh identity requires its own first-use review.}
+    - {step: 13, expectation: Successful creation clears the new identity field.}
+    - {step: 16, expectation: The second identity is selectable through the signed renderer.}
+    - {step: 21, expectation: The saved route changes only after review.}
+    - {step: 28, expectation: The route-specific confirmation defaults to Cancel.}
+    - {step: 30, expectation: The manual proxy was persisted and verified before closing.}
+    - {step: 31, expectation: The saved endpoint is the selected local comparison proxy.}
+    - {step: 35, expectation: This owner displays the saved machine preference.}
+    - {step: 36, expectation: The product defaults to a sandbox and reports the actual platform capability even before a worker exists.}
+    - {step: 41, expectation: Use the independently owned module window.}
+    - {step: 42, expectation: The detached module has its own workbench.}
+    - {step: 46, expectation: This owner displays the saved machine preference.}
+    - {step: 49, expectation: This owner displays the saved machine preference.}
+    - {step: 50, expectation: A single shared preference is stored by the detached owner without saving a decision.}
+    - {step: 52, expectation: The active context is back in the main application.}
+    - {step: 56, expectation: This owner displays the saved machine preference.}
+    - {step: 57, expectation: The main and detached top-level windows see the same on-disk preference.}
+    results: [8, 9, 13, 16, 21, 28, 30, 31, 35, 36, 41, 42, 46, 49, 50, 52, 56, 57]
+  - id: V-C06-normal
+    requirement: Cancel by default and explicitly start the direct engine. A second tab in that engine does not grant the next launch.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01, UI-WIN-02]
+    actions: [58, 60, 61, 62, 66, 68, 70, 71, 72, 76, 78, 80, 81, 82, 85, 86]
+    checkpoints:
+    - {step: 63, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 64, expectation: The dialog discloses the independent real-time route.}
+    - {step: 65, expectation: The dialog rules out direct web fallback.}
+    - {step: 67, expectation: Confirmation is consumed before page admission.}
+    - {step: 69, expectation: 'Cancellation created no process, profile, request, site review or grant.'}
+    - {step: 73, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 74, expectation: The dialog discloses the independent real-time route.}
+    - {step: 75, expectation: The dialog rules out direct web fallback.}
+    - {step: 77, expectation: Confirmation is consumed before page admission.}
+    - {step: 79, expectation: The desktop owns the reviewed route. A real sandboxed process painted the expected controlled page.}
+    - {step: 83, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 84, expectation: 'Both real tabs retain the same live verified engine, identity storage and lease without an extra launch.'}
+    - {step: 87, expectation: The previous execution tree and lease are gone before the next engine decision.}
+    results: [63, 64, 65, 67, 69, 73, 74, 75, 77, 79, 83, 84, 87]
+  - id: V-C06-distinct
+    requirement: The other window must choose for its fixed proxy and for each new private launch.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SEL-01, UI-FRM-04, UI-SRF-04, UI-A11Y-01, UI-WIN-02]
+    actions: [88, 90, 91, 93, 94, 95, 96, 97, 99, 101, 102, 103, 104, 108, 110, 112, 113, 114, 118, 120, 122, 124, 125, 126, 127, 128]
+    checkpoints:
+    - {step: 89, expectation: Use the independently owned module window.}
+    - {step: 92, expectation: This owner displays the saved machine preference.}
+    - {step: 98, expectation: The desktop owns the reviewed route. A real sandboxed process painted the expected controlled page.}
+    - {step: 100, expectation: The previous execution tree and lease are gone before the next engine decision.}
+    - {step: 105, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 106, expectation: The dialog discloses the independent real-time route.}
+    - {step: 107, expectation: The dialog rules out direct web fallback.}
+    - {step: 109, expectation: Confirmation is consumed before page admission.}
+    - {step: 111, expectation: 'Cancellation created no process, profile, request, site review or grant.'}
+    - {step: 115, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 116, expectation: The dialog discloses the independent real-time route.}
+    - {step: 117, expectation: The dialog rules out direct web fallback.}
+    - {step: 119, expectation: Confirmation is consumed before page admission.}
+    - {step: 121, expectation: The desktop owns the reviewed route. A real sandboxed process painted the expected controlled page.}
+    - {step: 123, expectation: The previous execution tree and lease are gone before the next engine decision.}
+    - {step: 129, expectation: This owner displays the saved machine preference.}
+    results: [89, 92, 98, 100, 105, 106, 107, 109, 111, 115, 116, 117, 119, 121, 123, 129]
+  - id: V-C06-final
+    requirement: Check rejection at the public IPC boundaries. Decline the last warning, then explicitly authorize a fresh separate window.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01, UI-WIN-02]
+    actions: [130, 133, 134, 135, 136, 137, 139, 140, 141, 142, 143, 145, 147]
+    checkpoints:
+    - {step: 131, expectation: The active context is back in the main application.}
+    - {step: 132, expectation: External-link and page requests carrying unauthorized launch or confirmation fields are rejected without a process.}
+    - {step: 138, expectation: 'Cancellation created no process, profile, request, site review or grant.'}
+    - {step: 144, expectation: Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state.}
+    - {step: 146, expectation: 'An address entered in the native window reached only the controlled origin. The prior cookie and storage were absent, and the warning is still visible.'}
+    - {step: 148, expectation: The diagnostic window and all children have exited. Only that temporary directory is removed.}
+    results: [131, 132, 138, 144, 146, 148]
+  - id: V-C06-expire
+    requirement: An immediate user request still needs a final decision. Let the first expire and retry with a new one.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-WIN-02]
+    actions: [149, 150, 151, 152, 153, 156, 159, 160, 163, 166, 168]
+    checkpoints:
+    - {step: 154, expectation: A risk decision is pending.}
+    - {step: 155, expectation: A second start cannot enter the pending request.}
+    - {step: 157, expectation: After the full timeout the old request no longer accepts an answer.}
+    - {step: 158, expectation: 'Cancellation created no process, profile, request, site review or grant.'}
+    - {step: 161, expectation: A risk decision is pending.}
+    - {step: 162, expectation: A second start cannot enter the pending request.}
+    - {step: 164, expectation: Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state.}
+    - {step: 165, expectation: The verified diagnostic status is independent of the ordinary identity.}
+    - {step: 167, expectation: 'An address entered in the native window reached only the controlled origin. The prior cookie and storage were absent, and the warning is still visible.'}
+    - {step: 169, expectation: The diagnostic window and all children have exited. Only that temporary directory is removed.}
+    results: [154, 155, 157, 158, 161, 162, 164, 165, 167, 169]
+  - id: V-C06-lifetime
+    requirement: Withdraw a pending trusted prompt by closing the original detached owner. Reset and remove a proxy identity without changing the preference.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SEL-01, UI-FRM-04, UI-WIN-02]
+    actions: [170, 172, 173, 176, 177, 180, 181, 182, 183, 184, 185, 187, 188, 189, 191]
+    checkpoints:
+    - {step: 171, expectation: Use the independently owned module window.}
+    - {step: 174, expectation: A risk decision is pending.}
+    - {step: 175, expectation: A second start cannot enter the pending request.}
+    - {step: 178, expectation: The active context is back in the main application.}
+    - {step: 179, expectation: 'The real parent is gone. No decision survives, and no new process or request appeared.'}
+    - {step: 186, expectation: Reset returns just the secondary identity to direct.}
+    - {step: 190, expectation: After removal only the protected default identity remains.}
+    - {step: 192, expectation: This owner displays the saved machine preference.}
+    results: [171, 174, 175, 178, 179, 186, 190, 192]
+  - id: V-C06-restart
+    requirement: Restart the desktop. Explicitly select always enabled and start the next ordinary sandboxed engine.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04]
+    actions: [194, 196, 197, 198, 201, 202, 205, 207, 208, 211]
+    checkpoints:
+    - {step: 193, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 199, expectation: This owner displays the saved machine preference.}
+    - {step: 200, expectation: Restart preserved only the preference and reviewed route. All previous launch grants expired.}
+    - {step: 203, expectation: This owner displays the saved machine preference.}
+    - {step: 204, expectation: The last explicit edit applies to future launches.}
+    - {step: 209, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 210, expectation: No prompt is needed now. Normal persistent storage is intact and every required child is still sandboxed.}
+    - {step: 212, expectation: The previous execution tree and lease are gone before the next engine decision.}
+    - {step: 213, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [193, 199, 200, 203, 204, 209, 210, 212, 213]
+  native:
+  - {check: Desktop ownership and process evidence, method: automated, reason: 'Use native window hierarchy and foreground input. Match the title, route warning, exact parent, signed host, actual child sandbox state and lease proof. Observe CSS-independent warning pixels, the initial blank page and controlled storage. Never visit a public target or import trust in this case.'}
+  visual:
+  - {check: Platform appearance and usability, method: manual, reason: 'Review retained screenshots, including platform decorations and input focus.'}

@@ -12,7 +12,7 @@ import ipaddress
 import secrets
 from urllib.parse import urlsplit
 
-from .lab_access import AUTH, IP, INVALID, PROXY, SOCKS, SYSTEM, TLS, V6
+from .lab_access import AUTH, HTTP, IP, INVALID, PROXY, SOCKS, SYSTEM, TLS, V6
 from .package import check
 
 
@@ -107,7 +107,8 @@ class Proxies:
                 if not dest:
                     return
                 name, port = dest
-                if name not in (self.lab.access.name, IP, V6) or port not in (TLS, INVALID) or self.refuse:
+                ports = (HTTP,) if kind == "socks" and not self.lab.access.secure else (TLS, INVALID)
+                if name not in (self.lab.access.name, IP, V6) or port not in ports or self.refuse:
                     self.connects.append("refused" if self.refuse else "unrelated")
                     writer.write(b"\x05\x02\x00\x01" + bytes(6) if kind == "socks" else
                                  b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
