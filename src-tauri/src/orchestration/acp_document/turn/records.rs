@@ -1,4 +1,4 @@
-//! Read a flat array of public measurements without normalizing the text.
+//! Read public measurements without normalizing the selected text.
 //! A map collected by serde_json::Value would drop duplicate field names.
 //! Borrow each token so that escaped names and rounded numbers cannot hide
 //! differences between what the owner reviews and what the session sees.
@@ -65,6 +65,15 @@ pub(super) fn valid(text: &str) -> bool {
     (1..=128).contains(&rows.len()) && rows.windows(2).all(|pair| pair[0] == pair[1])
 }
 
+/// One standalone .json measurement may span lines. Do not wrap it in
+/// an array or reinterpret line-oriented data as a single record.
+pub(super) fn valid_object(text: &str) -> bool {
+    text.len() <= super::LIMIT
+        && text.is_ascii()
+        && text.split('\r').skip(1).all(|rest| rest.starts_with('\n'))
+        && serde_json::from_str::<Shape<'_>>(text).is_ok()
+}
+
 /// Each physical line must be exactly one object. Reuse the borrowing
 /// visitor, including its duplicate-field and raw-number checks. Never
 /// join lines into a JSON array or parse and reserialize the public text.
@@ -100,6 +109,51 @@ pub(super) fn valid_ndjson(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r2431_json_object_preserves_a_single_measurement_across_physical_lines() {
+        let row = "{\r\n  \"ratio\": -0.4000,\r\n  \"ok\": true\r\n}\r\n";
+        assert!(valid_object(row));
+        assert!(!valid(row) && !valid_lines(row) && !valid_ndjson(row));
+        assert!(valid_object(
+            " \t{\n\"c16\":-0, \"count\":999999999.000001 } "
+        ));
+        assert!(valid_object(&format!("{row: <4096}")));
+        assert!(!valid_object(&format!("{row: <4097}")));
+        let fields = (1..=16)
+            .map(|i| format!(r#""c{i}":true"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(valid_object(&format!("{{{fields}}}")));
+        assert!(!valid_object(&format!("{{{fields},\"ok\":false}}")));
+    }
+
+    #[test]
+    fn r2431_json_object_rejects_arrays_extra_records_and_ambiguous_fields() {
+        let row = r#"{"sample":1,"valid":true}"#;
+        assert!(valid(&format!("[{row}]")));
+        assert!(!valid_object(&format!("[{row}]")));
+        assert!(!valid_object(&format!("{row}\n{row}\n")));
+        assert!(!valid_object(&format!("{row}\r")));
+        for invalid in [
+            "",
+            "{}",
+            r#"{"sample":1}"#,
+            r#"{"sample":1,"valid":true,"sample":2}"#,
+            r#"{"sample":1,"\u0078":1}"#,
+            r#"{"sample":1,"name":"abc"}"#,
+            r#"{"x":1,"token":false}"#,
+            r#"{"x":1,"y":[1]}"#,
+            r#"{"x":1,"y":{"z":2}}"#,
+            r#"{"x":1,"y":1e2}"#,
+            r#"{"x":1,"y":"2"}"#,
+            r#"{"x":1,"y":null}"#,
+            r#"{"x":1,"y":1.0000001}"#,
+            r#"{"x":1000000000,"y":true}"#,
+        ] {
+            assert!(!valid_object(invalid), "{invalid}");
+        }
+    }
 
     #[test]
     fn r1971_ndjson_requires_every_record_to_terminate_with_the_same_newline() {

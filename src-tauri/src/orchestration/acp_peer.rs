@@ -451,6 +451,7 @@ mod tests {
             "acp.turnTables",
             "acp.turnQuotedTables",
             "acp.turnRecords",
+            "acp.turnObjects",
             "acp.turnJsonl",
             "acp.turnNdjson",
             "acp.turnTsv",
@@ -522,6 +523,7 @@ mod tests {
             assert!(!caps.iter().any(|v| v == "acp.turnJsonl"));
             assert!(!caps.iter().any(|v| v == "acp.turnNdjson"));
             assert!(!caps.iter().any(|v| v == "acp.turnQuotedTables"));
+            assert!(!caps.iter().any(|v| v == "acp.turnObjects"));
             assert!(!caps.iter().any(|v| v == "acp.turnTsv"));
             assert_eq!(
                 caps.iter().any(|v| v == "acp.turnDocumentSeries"),

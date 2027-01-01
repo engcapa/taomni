@@ -14,12 +14,14 @@ pub(super) enum Kind {
     Tables,
     QuotedTables,
     Records,
+    Objects,
 }
 
 impl Kind {
     pub(super) fn valid_content(self, text: &str) -> bool {
         match self {
             Self::Records => records::valid(text),
+            Self::Objects => records::valid_object(text),
             Self::Tsv => table::valid_tsv(text),
             Self::Jsonl => records::valid_lines(text),
             Self::Ndjson => records::valid_ndjson(text),
@@ -37,7 +39,7 @@ impl Kind {
             Self::Jsonl => JSONL_TYPES,
             Self::Ndjson => NDJSON_TYPES,
             Self::Tables | Self::QuotedTables => TABLE_TYPES,
-            Self::Records => RECORD_TYPES,
+            Self::Records | Self::Objects => RECORD_TYPES,
         }
     }
 }
@@ -49,6 +51,10 @@ impl Known {
 
     pub(in crate::orchestration) fn has_tables(&self) -> bool {
         self.tables == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_objects(&self) -> bool {
+        self.objects == Some(true)
     }
 
     pub(in crate::orchestration) fn has_records(&self) -> bool {
@@ -77,6 +83,7 @@ impl Known {
             (self.has_tables(), Kind::Tables),
             (self.has_quoted_tables(), Kind::QuotedTables),
             (self.has_records(), Kind::Records),
+            (self.has_objects(), Kind::Objects),
             (self.has_tsv(), Kind::Tsv),
             (self.has_jsonl(), Kind::Jsonl),
             (self.has_ndjson(), Kind::Ndjson),

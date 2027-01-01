@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { addedInput, disclosureMarker, knownFiles, sameOutput, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
-import { validTurnRecords, validTurnJsonl, validTurnNdjson } from "./acpTurnRecords";
+import { validTurnRecords, validTurnObject, validTurnJsonl, validTurnNdjson } from "./acpTurnRecords";
 import { validTurnQuotedTable, validTurnTable, validTurnTsv } from "./acpTurnTable";
 import { safeModelText } from "./plainModelText";
 
@@ -61,6 +61,10 @@ export function canSelectTsv(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnTsv");
 }
 
+export function canSelectObjects(capabilities: string[]) {
+  return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnObjects");
+}
+
 export function canSelectRecords(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnRecords");
 }
@@ -85,6 +89,7 @@ const formats = {
   source: { type: "pickTurnSources", status: "turnSourcesReady", marker: "sources", path: /\.(rs|py|ts|tsx|js|go|c|h|cpp)$/ },
   table: { type: "pickTurnTables", status: "turnTablesReady", marker: "tables", path: /\.csv$/, check: validTurnTable },
   quotedTable: { type: "pickTurnQuotedTables", status: "turnQuotedTablesReady", marker: "quotedTables", path: /\.csv$/, check: validTurnQuotedTable },
+  object: { type: "pickTurnObjects", status: "turnObjectsReady", marker: "objects", path: /\.json$/, check: validTurnObject },
   record: { type: "pickTurnRecords", status: "turnRecordsReady", marker: "records", path: /\.json$/, check: validTurnRecords },
   tsv: { type: "pickTurnTsv", status: "turnTsvReady", marker: "tsv", path: /\.tsv$/, check: validTurnTsv },
   jsonl: { type: "pickTurnJsonl", status: "turnJsonlReady", marker: "jsonl", path: /\.jsonl$/, check: validTurnJsonl },
@@ -174,19 +179,21 @@ function approvals(preview: Selection, prior: AddedInput[], answer: OfflineAnswe
 
 export function turnAction(answer: OfflineAnswer, text: string, preview?: Selection, series = false, workspace = false,
   reviewedSources = false, reviewedTables = false, reviewedRecords = false, reviewedTsv = false, reviewedJsonl = false,
-  reviewedNdjson = false, reviewedQuotedTables = false) {
+  reviewedNdjson = false, reviewedQuotedTables = false, reviewedObjects = false) {
   const original = answer.conversation?.original;
   const prior = knownFiles(answer);
   if (!validOutput(answer, answer) || !answer.conversation?.canFollow || !validFollowUp(text) || answer.expiresAtMs <= Date.now()) throw new Error();
   const sources = !!preview?.added.sources || prior.some((item) => item.sources);
   const quotedTables = !!preview?.added.quotedTables || prior.some((item) => item.quotedTables);
   const tables = !!preview?.added.tables || prior.some((item) => item.tables);
+  const objects = !!preview?.added.objects || prior.some((item) => item.objects);
   const records = !!preview?.added.records || prior.some((item) => item.records);
   const jsonl = !!preview?.added.jsonl || prior.some((item) => item.jsonl);
   const ndjson = !!preview?.added.ndjson || prior.some((item) => item.ndjson);
   const tsv = !!preview?.added.tsv || prior.some((item) => item.tsv);
   if (reviewedSources !== sources || reviewedTables !== tables || reviewedRecords !== records || reviewedTsv !== tsv
-    || reviewedJsonl !== jsonl || reviewedNdjson !== ndjson || reviewedQuotedTables !== quotedTables) throw new Error();
+    || reviewedJsonl !== jsonl || reviewedNdjson !== ndjson || reviewedQuotedTables !== quotedTables
+    || reviewedObjects !== objects) throw new Error();
   if (preview || prior.length) {
     if (!series && (prior.length > 1 || (preview && prior.length))) throw new Error();
     if (preview && (!active(answer, series) || preview.expiresAtMs <= Date.now()
@@ -199,8 +206,10 @@ export function turnAction(answer: OfflineAnswer, text: string, preview?: Select
       ? approvals(preview, prior, answer)
       : prior.length > 1 ? { kind: "reuseAll", known: prior, confirmed: true }
         : { kind: "reuse", added: prior[0], confirmed: true };
-    const consent = quotedTables
-      ? { type: "followTurnQuotedTables", reviewedQuotedTables: true, reviewedNdjson: ndjson, reviewedJsonl: jsonl,
+    const consent = objects
+      ? { type: "followTurnObjects", reviewedObjects: true, reviewedQuotedTables: quotedTables, reviewedNdjson: ndjson,
+        reviewedJsonl: jsonl, reviewedTsv: tsv, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
+      : quotedTables ? { type: "followTurnQuotedTables", reviewedQuotedTables: true, reviewedNdjson: ndjson, reviewedJsonl: jsonl,
         reviewedTsv: tsv, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
       : ndjson ? { type: "followTurnNdjson", reviewedNdjson: true, reviewedJsonl: jsonl, reviewedTsv: tsv,
         reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
@@ -240,7 +249,7 @@ async function verifyExcerpt(raw: unknown, ordinal: number, kind: GroupKind): Pr
 
 // Mirror Core's workspace_block. The numbered entries are serialized
 // once as JSON and again as the string embedded in the request.
-function fitsQuotedWorkspace(entries: readonly Excerpt[]) {
+function fitsWorkspaceBlock(entries: readonly Excerpt[]) {
   const body = JSON.stringify({ untrustedPublicWorkspace: entries.map(({ ordinal, text }) => ({ ordinal, text })) });
   return encoder.encode(JSON.stringify(body)).byteLength <= 24 * 1024;
 }
@@ -279,7 +288,7 @@ export async function pickTurnGroup(answer: OfflineAnswer, kind: GroupKind): Pro
     const verified = await Promise.all(Array.from(entries, (entry, i) => verifyExcerpt(entry, i + 1, kind)));
     const names = new Set(verified.map((entry) => entry.relative.toLowerCase()));
     if (names.size !== verified.length || verified.reduce((sum, entry) => sum + entry.bytes, 0) !== pinned.bytes
-      || (kind === "quotedTable" && !fitsQuotedWorkspace(verified))
+      || ((kind === "object" || kind === "quotedTable") && !fitsWorkspaceBlock(verified))
       || expiresAtMs <= Date.now() || !sameOutput(answer, reviewed)) throw new Error();
     const snapshot = Object.freeze({ added: pinned, entries: Object.freeze(verified), expiresAtMs });
     snapshots.set(snapshot, { owner: answer, reviewed });

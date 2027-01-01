@@ -93,6 +93,12 @@ pub(in crate::orchestration) struct Known {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "source_marker"
     )]
+    objects: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "source_marker"
+    )]
     tsv: Option<bool>,
     #[serde(
         default,
@@ -357,6 +363,7 @@ impl Permit {
             tables: (kind == Kind::Tables).then_some(true),
             quoted_tables: (kind == Kind::QuotedTables).then_some(true),
             records: (kind == Kind::Records).then_some(true),
+            objects: (kind == Kind::Objects).then_some(true),
             jsonl: (kind == Kind::Jsonl).then_some(true),
             ndjson: (kind == Kind::Ndjson).then_some(true),
             tsv: (kind == Kind::Tsv).then_some(true),

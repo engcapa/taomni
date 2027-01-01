@@ -3,18 +3,23 @@ import { measurementDecimal, measurementName } from "./acpTurnTable";
 // Keep the byte spelling and reject duplicate keys. JSON.parse would overwrite
 // a repeated field and coerce the reviewed decimal to a floating point number.
 export function validTurnRecords(text: string): boolean {
-  return measurements(text, false);
+  return measurements(text, "array");
+}
+
+export function validTurnObject(text: string): boolean {
+  return measurements(text, "object");
 }
 
 export function validTurnJsonl(text: string): boolean {
-  return measurements(text, true);
+  return measurements(text, "lines");
 }
 
 export function validTurnNdjson(text: string): boolean {
   return text.endsWith("\n") && validTurnJsonl(text);
 }
 
-function measurements(text: string, lines: boolean): boolean {
+function measurements(text: string, format: "array" | "object" | "lines"): boolean {
+  const lines = format === "lines";
   if (text.length > 4096 || /[^\x20-\x7e\r\n\t]|\r(?!\n)/.test(text)) return false;
   const spacing = lines ? /[ \t]*/y : /[ \t\r\n]*/y;
   const newline = text.includes("\r") ? "\r\n" : "\n";
@@ -42,7 +47,7 @@ function measurements(text: string, lines: boolean): boolean {
   }
 
   function another() {
-    if (!lines) return consume(",");
+    if (!lines) return format === "array" && consume(",");
     skip();
     if (!text.startsWith(newline, offset)) return false;
     offset += newline.length;
@@ -50,7 +55,7 @@ function measurements(text: string, lines: boolean): boolean {
     return offset < text.length;
   }
 
-  if (!lines && !consume("[")) return false;
+  if (format === "array" && !consume("[")) return false;
   let shape: Map<string, boolean> | undefined;
   let count = 0;
   do {
@@ -68,7 +73,7 @@ function measurements(text: string, lines: boolean): boolean {
     if (!consume("}") || row.size < 2 || (shape && shape.size !== row.size)) return false;
     shape = row;
   } while (another());
-  if (!lines && !consume("]")) return false;
+  if (format === "array" && !consume("]")) return false;
   skip();
   return offset === text.length;
 }

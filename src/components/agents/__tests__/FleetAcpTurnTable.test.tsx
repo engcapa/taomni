@@ -61,6 +61,14 @@ it("reports an unterminated last JSON Lines record without labeling other format
   expect(recordLayout(t, { ...added, jsonl: true }, row + "\n" + row)).toBe("2 条记录 · LF · 末行未换行");
 });
 
+it("counts fields separately from the physical lines of a single JSON measurement", () => {
+  const added = { turn: 2, release: "b".repeat(64), bytes: 73, files: 2, objects: true as const };
+  expect(recordLayout(t, added, '{"x":1,"ok":true}')).toBe("1 object · 2 fields · No line break");
+  expect(recordLayout(t, added, '{\n "x":1,\r\n "y":2, "ok":true\n}')).toBe(
+    "1 object · 3 fields · Lines 4 · LF + CRLF · No final newline",
+  );
+});
+
 const families = [
   {
     label: "JSON Lines measurements", picker: "fleet-turn-jsonl-pick", consent: "fleet-turn-jsonl-consent",
@@ -109,6 +117,19 @@ const families = [
     decisions: { reviewedQuotedTables: true, reviewedNdjson: false, reviewedJsonl: false, reviewedTsv: false, reviewedRecords: false, reviewedTables: false },
   },
   {
+    label: "Standalone JSON objects", picker: "fleet-turn-object-pick", consent: "fleet-turn-object-consent",
+    hint: "fleet-turn-object-hint", query: "turnObjects", pick: "pickTurnObjects", follow: "followTurnObjects",
+    summary: "2 public JSON objects (73 bytes)", priorText: "2 public JSON objects", refused: "JSON object review failed",
+    contents: ["data/before.json", "after.json", '"ratio": -0.4000', '"valid": false',
+      "1 object · 2 fields · Lines 4 · CRLF · Final newline included", "1 object · 2 fields · Lines 3 · LF · No final newline"],
+    review: ["data/before.json", '"count": 12', '"ratio": -0.4000', "all standalone JSON object values are public",
+      "1 object · 2 fields · Lines 4 · CRLF · Final newline included", "1 object · 2 fields · Lines 3 · LF · No final newline"],
+    hidden: /before\.json|after\.json|-0\.4000|valid": false/, invalid: "duplicate", sizes: [41, 32],
+    marker: { objects: true }, total: 73,
+    decisions: { reviewedObjects: true, reviewedQuotedTables: false, reviewedNdjson: false,
+      reviewedJsonl: false, reviewedTsv: false, reviewedRecords: false, reviewedTables: false },
+  },
+  {
     label: "JSON records", picker: "fleet-turn-record-pick", consent: "fleet-turn-record-consent",
     hint: "fleet-turn-record-hint", query: "turnRecords", pick: "pickTurnRecords", follow: "followTurnRecords",
     summary: "2 public JSON files (60 bytes)", priorText: "2 public JSON files", refused: "Record review failed",
@@ -143,7 +164,8 @@ describe.each(families)("$label", (family) => {
   }
 
   async function review() {
-    expect(el(family.hint)).toHaveTextContent("128");
+    if (family.query === "turnObjects") expect(el(family.hint)).toHaveTextContent("one flat object");
+    else expect(el(family.hint)).toHaveTextContent("128");
     if (family.query === "turnNdjson") expect(el(family.hint)).toHaveTextContent("including the last");
     el(picker).focus();
     const preview = await selectGroup();
@@ -413,7 +435,7 @@ describe.each(families)("$label", (family) => {
       });
     });
   }
-  if (family.query === "turnTsv" || family.query === "turnJsonl" || family.query === "turnNdjson" || family.query === "turnQuotedTables") {
+  if (family.query === "turnTsv" || family.query === "turnJsonl" || family.query === "turnNdjson" || family.query === "turnQuotedTables" || family.query === "turnObjects") {
     it.each(["retained", "withdrawn"])("tracks an in-flight delivery when control is %s", async (mode) => {
       await open("pick");
       await review();

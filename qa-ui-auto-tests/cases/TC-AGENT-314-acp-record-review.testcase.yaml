@@ -292,6 +292,64 @@ steps:
     key: Escape
 - assert_focus_on: '[data-testid="fleet-follow-review"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=known&turnObjects=pick&turnRecords=prior
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: "Enter"}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: "Enter"}
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-prior"]', contains: "each containing an array"}
+- assert_text: {selector: '[data-testid="fleet-turn-record-pick"]', contains: "Choose public JSON arrays"}
+- assert_text: {selector: '[data-testid="fleet-turn-object-pick"]', contains: "Choose public JSON objects"}
+- assert_text: {selector: '[data-testid="fleet-turn-object-hint"]', contains: "one flat object"}
+- assert_text: {selector: '[data-testid="fleet-turn-object-hint"]', contains: "24 KiB after encoding"}
+- press: {selector: '[data-testid="fleet-turn-object-pick"]', key: "Enter"}
+- wait_for: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-batch-contents"]'
+- assert_text: {selector: '[data-testid="fleet-turn-batch-summary"]', contains: "2 public JSON objects (73 bytes)"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "data/before.json"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "ed164c578dd32442a2c777e95419f3e37ef6f2af50b13142355c161e12ab0c9b"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "1 object · 2 fields · Lines 4 · CRLF · Final newline included"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "\"ratio\": -0.4000"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "after.json"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "d8533af4249859cdf84135eb87c34c33f30bed9d838a9d584e668f1e519baeed"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "1 object · 2 fields · Lines 3 · LF · No final newline"}
+- fill: {selector: '[data-testid="fleet-follow-text"]', value: "Compare the array and standalone measurements"}
+- assert_disabled: '[data-testid="fleet-turn-object-consent"]'
+- press: {selector: '[data-testid="fleet-turn-batch-approve-1"]', key: "Space"}
+- assert_disabled: '[data-testid="fleet-turn-file-agree"]'
+- press: {selector: '[data-testid="fleet-turn-batch-approve-2"]', key: "Space"}
+- press: {selector: '[data-testid="fleet-turn-file-agree"]', key: "Space"}
+- assert_disabled: '[data-testid="fleet-turn-record-consent"]'
+- assert_disabled: '[data-testid="fleet-turn-object-consent"]'
+- press: {selector: '[data-testid="fleet-turn-file-retain"]', key: "Space"}
+- press: {selector: '[data-testid="fleet-follow-reuse"]', key: "Space"}
+- press: {selector: '[data-testid="fleet-follow-consent"]', key: "Space"}
+- press: {selector: '[data-testid="fleet-turn-object-consent"]', key: "Space"}
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-record-consent"]', key: "Space"}
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-object-consent"]', key: "Space"}
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-object-consent"]', key: "Space"}
+- press: {selector: '[data-testid="fleet-follow-review"]', key: "Enter"}
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "all JSON records are public"}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "all standalone JSON object values are public"}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "1 object · 2 fields · Lines 4 · CRLF · Final newline included"}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "1 object · 2 fields · Lines 3 · LF · No final newline"}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "\"ratio\": -0.4000"}
+- press: {selector: '[data-testid="confirm-dialog-confirm"]', key: "Escape"}
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-batch-remove"]', key: "Enter"}
+- assert_text: {selector: '[data-testid="fleet-turn-file-status"]', contains: "The group was removed"}
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-object-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-object-pick"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-prior"]', contains: "each containing an array"}
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -624,6 +682,51 @@ verification:
     - 121
     - 123
     - 124
+  - id: R4
+    requirement: Verify standalone measurements byte for byte and separately approve reuse of earlier JSON arrays.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-CHK-01, UI-DLG-06, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [125, 126, 128, 130, 137, 148, 150, 152, 153, 156, 157, 158, 159, 161, 163, 165, 166, 173, 175]
+    results: [127, 129, 131, 132, 133, 134, 135, 136, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 149, 151, 154, 155, 160, 162, 164, 167, 168, 169, 170, 171, 172, 174, 176, 177, 178, 179, 180, 181, 182]
+    checkpoints:
+    - {step: 127, expectation: The original offline task is available.}
+    - {step: 129, expectation: A fresh review can be requested.}
+    - {step: 131, expectation: The original answer is ready.}
+    - {step: 132, expectation: History identifies the earlier JSON array files.}
+    - {step: 133, expectation: The original picker is still specific to arrays.}
+    - {step: 134, expectation: Standalone files have their own picker.}
+    - {step: 135, expectation: Each file contains exactly one public measurement.}
+    - {step: 136, expectation: The owner sees the separate transport limit.}
+    - {step: 138, expectation: Both digests and object grammars have been checked.}
+    - {step: 139, expectation: The preview receives keyboard focus.}
+    - {step: 140, expectation: The summary counts original bytes across the two files.}
+    - {step: 141, expectation: The first relative name is visible to the owner.}
+    - {step: 142, expectation: The first digest covers every original byte.}
+    - {step: 143, expectation: Four physical lines remain one record.}
+    - {step: 144, expectation: The original decimal spelling and trailing zeroes are retained.}
+    - {step: 145, expectation: The second source remains distinct.}
+    - {step: 146, expectation: The second digest covers different whitespace.}
+    - {step: 147, expectation: The last line was not terminated.}
+    - {step: 149, expectation: Selecting the files grants no approval.}
+    - {step: 151, expectation: Each file needs approval.}
+    - {step: 154, expectation: Earlier arrays cannot be reused implicitly.}
+    - {step: 155, expectation: The earlier group still requires its retention decision.}
+    - {step: 160, expectation: Object approval alone cannot acknowledge earlier arrays.}
+    - {step: 162, expectation: Independent approvals allow final review.}
+    - {step: 164, expectation: Withdrawing one approval immediately blocks submission.}
+    - {step: 167, expectation: The owner can verify the final question.}
+    - {step: 168, expectation: The original array decision is visible.}
+    - {step: 169, expectation: The standalone decision is independently visible.}
+    - {step: 170, expectation: The dialog preserves the first line layout.}
+    - {step: 171, expectation: The dialog preserves the second line layout.}
+    - {step: 172, expectation: The reviewed value was not reformatted.}
+    - {step: 174, expectation: Closing the confirmation restores focus without sending.}
+    - {step: 176, expectation: Only the pending group was removed.}
+    - {step: 177, expectation: Removal withdraws the preview.}
+    - {step: 178, expectation: Removal drops the standalone approval.}
+    - {step: 179, expectation: Focus returns to the original standalone picker.}
+    - {step: 180, expectation: Previously shared arrays remain visible.}
+    - {step: 181, expectation: The earlier approvals cannot be reused.}
+    - {step: 182, expectation: The two-format review finishes without errors.}
   visual:
   - check: Check each JSON file, original name, full digest and the original program in both languages.
     method: manual
@@ -644,6 +747,13 @@ verification:
     reason: Briefly switch the subscription, revoke the format capability, change tasks or lock the Vault during
       review. Restoring the previous state must not restore the decision. Verify a fresh read is required and
       the original program did not receive a new prompt. A previously submitted prompt must never be retried.
+  - check: Verify standalone objects separately from arrays on each supported offline workspace
+    method: external
+    reason: >-
+      In a fresh isolated native session on each supported platform approve two multiline JSON objects.
+      Check their exact bytes, field counts, line endings and final newlines. Reverse the order with an array
+      batch and require separate decisions. Compare the input at the original process, exclude all paths and
+      prior contents, and remove the old files before asking again. Existing hosted array runs do not cover this.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

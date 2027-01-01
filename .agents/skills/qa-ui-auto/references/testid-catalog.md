@@ -5228,6 +5228,9 @@
 - `[data-testid="fleet-turn-record-hint"]` — display [optional] — F-WS-6.fleet-turn-record-hint
 - `[data-testid="fleet-turn-record-pick"]` — interactive [optional] — F-WS-6.fleet-turn-record-pick
 - `[data-testid="fleet-turn-record-consent"]` — interactive [optional] — F-WS-6.fleet-turn-record-consent
+- `[data-testid="fleet-turn-object-hint"]` — display [optional] — F-WS-6.fleet-turn-object-hint
+- `[data-testid="fleet-turn-object-pick"]` — interactive [optional] — F-WS-6.fleet-turn-object-pick
+- `[data-testid="fleet-turn-object-consent"]` — interactive [optional] — F-WS-6.fleet-turn-object-consent
 - `[data-testid="fleet-turn-jsonl-hint"]` — display [optional] — F-WS-6.fleet-turn-jsonl-hint
 - `[data-testid="fleet-turn-jsonl-pick"]` — interactive [optional] — F-WS-6.fleet-turn-jsonl-pick
 - `[data-testid="fleet-turn-jsonl-consent"]` — interactive [optional] — F-WS-6.fleet-turn-jsonl-consent

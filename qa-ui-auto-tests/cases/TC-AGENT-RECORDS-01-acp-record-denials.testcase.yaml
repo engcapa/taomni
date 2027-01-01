@@ -147,6 +147,87 @@ steps:
 - assert_not_visible: '[data-testid="fleet-turn-record-pick"]'
 - assert_enabled: '[data-testid="fleet-turn-batch-pick"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnRecords=pick
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- assert_enabled: '[data-testid="fleet-turn-record-pick"]'
+- assert_not_visible: '[data-testid="fleet-turn-object-pick"]'
+- assert_not_visible: '[data-testid="fleet-turn-object-consent"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnObjects=duplicate
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- press:
+    selector: '[data-testid="fleet-turn-object-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: JSON object review failed
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-object-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-object-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnObjects=mixed
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- press:
+    selector: '[data-testid="fleet-turn-object-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: JSON object review failed
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-object-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-object-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnObjects=cancel
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-text"]'
+- press:
+    selector: '[data-testid="fleet-turn-object-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: Selection cancelled
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-object-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-object-pick"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -367,6 +448,46 @@ verification:
     - 75
     - 76
     - 77
+  - id: R3
+    requirement: Keep standalone .json access separate from arrays and reject mixed or duplicate measurements.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-CHK-01, UI-DLG-06, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [78, 79, 81, 83, 89, 90, 92, 94, 96, 103, 104, 106, 108, 110, 117, 118, 120, 122, 124]
+    results: [80, 82, 84, 85, 86, 87, 88, 91, 93, 95, 97, 98, 99, 100, 101, 102, 105, 107, 109, 111, 112, 113, 114, 115, 116, 119, 121, 123, 125, 126, 127, 128, 129, 130]
+    checkpoints:
+    - {step: 80, expectation: The original offline task is available.}
+    - {step: 82, expectation: A fresh review can be requested.}
+    - {step: 84, expectation: The original answer is ready.}
+    - {step: 85, expectation: An older workspace still offers public arrays.}
+    - {step: 86, expectation: A JSON array grant cannot open standalone objects.}
+    - {step: 87, expectation: An array-only preview has no standalone approval.}
+    - {step: 88, expectation: The legacy case finishes without errors.}
+    - {step: 91, expectation: The original offline task is available.}
+    - {step: 93, expectation: A fresh review can be requested.}
+    - {step: 95, expectation: The original answer is ready.}
+    - {step: 97, expectation: The selected batch has a definite review outcome.}
+    - {step: 98, expectation: A duplicate key fails even with a matching digest.}
+    - {step: 99, expectation: No partial preview is exposed.}
+    - {step: 100, expectation: An incomplete selection offers no approval.}
+    - {step: 101, expectation: Focus returns to the original object picker.}
+    - {step: 102, expectation: The cancelled or rejected batch finishes without errors.}
+    - {step: 105, expectation: The original offline task is available.}
+    - {step: 107, expectation: A fresh review can be requested.}
+    - {step: 109, expectation: The original answer is ready.}
+    - {step: 111, expectation: The selected batch has a definite review outcome.}
+    - {step: 112, expectation: A valid JSON array cannot join a standalone group.}
+    - {step: 113, expectation: No partial preview is exposed.}
+    - {step: 114, expectation: An incomplete selection offers no approval.}
+    - {step: 115, expectation: Focus returns to the original object picker.}
+    - {step: 116, expectation: The cancelled or rejected batch finishes without errors.}
+    - {step: 119, expectation: The original offline task is available.}
+    - {step: 121, expectation: A fresh review can be requested.}
+    - {step: 123, expectation: The original answer is ready.}
+    - {step: 125, expectation: The selected batch has a definite review outcome.}
+    - {step: 126, expectation: The native picker stub reports cancellation.}
+    - {step: 127, expectation: No partial preview is exposed.}
+    - {step: 128, expectation: An incomplete selection offers no approval.}
+    - {step: 129, expectation: Focus returns to the original object picker.}
+    - {step: 130, expectation: The cancelled or rejected batch finishes without errors.}
   visual:
   - check: Check each JSON file, original name, full digest and the original program in both languages.
     method: manual
@@ -387,6 +508,12 @@ verification:
     reason: Briefly switch the subscription, revoke the format capability, change tasks or lock the Vault during
       review. Restoring the previous state must not restore the decision. Verify a fresh read is required and
       the original program did not receive a new prompt. A previously submitted prompt must never be retried.
+  - check: Revoke access to a standalone measurement at each native review boundary
+    method: external
+    reason: >-
+      In an isolated profile reject an alias, duplicate key, changed ancestor, array and a group over the
+      encoded size limit. Withdraw the standalone grant or replace the subscription before confirmation.
+      Require fresh review after restoring access. Verify no extra prompt reaches the original process.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

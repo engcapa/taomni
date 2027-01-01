@@ -299,3 +299,95 @@ it("discards a quoted CSV decision if the last check replaces it with an ordinar
   expect(screen.getByTestId(quotedConsent)).not.toBeChecked();
   expect(writes()).toHaveLength(0);
 });
+
+it.each([true, false])("keeps approvals for each .json shape separate, standalone object first = %s", async (objectFirst) => {
+  setLocale("zh-CN");
+  await open(objectFirst ? "&turnObjects=prior&turnRecords=pick" : "&turnRecords=prior&turnObjects=pick");
+  const previous = objectFirst ? "单对象" : "数组";
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 份公开 JSON " + previous + "文件");
+  expect(screen.getByTestId("fleet-turn-object-hint")).toHaveTextContent("每份只能含一个扁平对象，可分多行");
+  expect(screen.getByTestId("fleet-turn-object-hint")).toHaveTextContent("整组编码后最多 24 KiB");
+  expect(screen.getByTestId("fleet-turn-record-pick")).toHaveTextContent("选择公开 JSON 数组文件");
+  click(objectFirst ? "fleet-turn-record-pick" : "fleet-turn-object-pick");
+  const contents = await screen.findByTestId(files, {}, { timeout: 6000 });
+  if (!objectFirst) {
+    expect(contents).toHaveTextContent("1 个对象 · 2 个字段 · 共 4 行 · CRLF · 末行已换行");
+    expect(contents).toHaveTextContent("1 个对象 · 2 个字段 · 共 3 行 · LF · 末行未换行");
+  }
+  fireEvent.change(screen.getByTestId("fleet-follow-text"), { target: { value: "Compare the public samples" } });
+  for (const id of ["fleet-turn-batch-approve-1", "fleet-turn-batch-approve-2", "fleet-turn-file-agree",
+    "fleet-follow-reuse", "fleet-follow-consent"]) click(id);
+  const arrayCheck = "fleet-turn-record-consent";
+  const objectCheck = "fleet-turn-object-consent";
+  expect(screen.getByTestId(arrayCheck)).toBeDisabled();
+  expect(screen.getByTestId(objectCheck)).toBeDisabled();
+  click("fleet-turn-file-retain");
+  for (const id of ["fleet-follow-reuse", "fleet-follow-consent"]) {
+    expect(screen.getByTestId(id)).not.toBeChecked();
+    click(id);
+  }
+  click(objectFirst ? arrayCheck : objectCheck);
+  expect(screen.getByTestId("fleet-follow-review")).toBeDisabled();
+  click(objectFirst ? objectCheck : arrayCheck);
+  expect(screen.getByTestId("fleet-follow-review")).toBeEnabled();
+  click("fleet-follow-review");
+  const message = await screen.findByTestId("confirm-dialog-message");
+  expect(message).toHaveTextContent("我已核实 JSON 单对象文件中所有值均可公开");
+  expect(message).toHaveTextContent("我已核实全部 JSON 数组记录均为公开信息");
+  if (!objectFirst) expect(message).toHaveTextContent("1 个对象 · 2 个字段 · 共 3 行 · LF · 末行未换行");
+  invoke.mockClear();
+  await act(async () => { click(submit); });
+  expect(actions().map(({ type }) => type)).toEqual(["readText", "followTurnObjects"]);
+  expect(writes()[0]).toMatchObject({ reviewedObjects: true, reviewedRecords: true, reviewedSources: false,
+    reviewedTables: false, reviewedQuotedTables: false, reviewedTsv: false, reviewedJsonl: false, reviewedNdjson: false,
+    approval: { kind: "workspace", known: [{ [objectFirst ? "objects" : "records"]: true, turn: 2 }],
+      added: { [objectFirst ? "records" : "objects"]: true, turn: 3 } } });
+  expect(JSON.stringify(writes())).not.toMatch(/\.json|-0\.4000|"sample":1|"ratio":/);
+});
+
+it("rejects object history on an array-only host and keeps standalone selection unavailable", async () => {
+  await open("&turnRecords=prior");
+  expect(await screen.findByTestId(prior)).toHaveTextContent("each containing an array");
+  absent("fleet-turn-object-pick");
+  absent("fleet-turn-object-consent");
+  const before = fleet.getState();
+  act(() => {
+    fleet.setState({ subscriptionId: "changed" });
+    fleet.setState(before, true);
+  });
+  await waitFor(() => absent(prior));
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration<OfflineAnswer>(cmd, args);
+    reply.conversation!.added = { turn: 2, files: 2, bytes: 51, release: "f".repeat(64), objects: true };
+    return reply;
+  });
+  click(read);
+  expect(await screen.findByTestId(status)).toHaveTextContent("No verified answer is available");
+  absent("fleet-output-text");
+  absent("fleet-follow-review");
+  expect(writes()).toHaveLength(0);
+});
+
+it("discards a standalone JSON decision if the final check reports an array with the same release", async () => {
+  await open("&turnObjects=prior&turnRecords=pick");
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 public JSON objects");
+  fireEvent.change(screen.getByTestId("fleet-follow-text"), { target: { value: "Check the public records" } });
+  for (const id of ["fleet-turn-file-agree", "fleet-turn-object-consent", "fleet-follow-reuse", "fleet-follow-consent",
+    "fleet-follow-review"]) click(id);
+  await screen.findByTestId(submit);
+  invoke.mockClear();
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration<OfflineAnswer>(cmd, args);
+    reply.conversation!.added = { turn: 2, files: 2, bytes: 51, release: "f".repeat(64), records: true };
+    return reply;
+  });
+  await act(async () => { click(submit); });
+  expect(await screen.findByTestId(status)).toHaveTextContent("Nothing was sent");
+  expect(actions()).toEqual([{ type: "readText" }]);
+  absent(prior);
+  absent("fleet-turn-object-consent");
+  click(read);
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 public JSON objects");
+  expect(screen.getByTestId("fleet-turn-object-consent")).not.toBeChecked();
+  expect(writes()).toHaveLength(0);
+});

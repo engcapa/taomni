@@ -40,6 +40,7 @@ pub(crate) fn execute(
             | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
             | Action::PickTurnQuotedTables { .. }
+            | Action::PickTurnObjects { .. }
             | Action::PickTurnRecords { .. }
     ) {
         let types = match request.action {
@@ -50,7 +51,7 @@ pub(crate) fn execute(
             Action::PickTurnTables { .. } | Action::PickTurnQuotedTables { .. } => {
                 turn::TABLE_TYPES
             }
-            Action::PickTurnRecords { .. } => turn::RECORD_TYPES,
+            Action::PickTurnRecords { .. } | Action::PickTurnObjects { .. } => turn::RECORD_TYPES,
             _ => turn::PROSE_TYPES,
         };
         pick_workspace_live(owner, &runtime, window.label(), request, |root| {
@@ -128,6 +129,7 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
         Action::PickTurnTables { .. } => turn::Permit::capture_tables,
         Action::PickTurnQuotedTables { .. } => turn::Permit::capture_quoted_tables,
         Action::PickTurnRecords { .. } => turn::Permit::capture_records,
+        Action::PickTurnObjects { .. } => turn::Permit::capture_objects,
         _ => return Err(denied()),
     };
     pick_checked(
@@ -298,6 +300,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
             | Action::PickTurnQuotedTables { .. }
+            | Action::PickTurnObjects { .. }
             | Action::PickTurnRecords { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
                 let store = owner.store_guard()?;
@@ -318,6 +321,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::FollowTurnTsv { .. }
             | Action::FollowTurnTables { .. }
             | Action::FollowTurnQuotedTables { .. }
+            | Action::FollowTurnObjects { .. }
             | Action::FollowTurnRecords { .. } => {
                 let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
                     check()?;

@@ -83,6 +83,10 @@ enum Action {
         review: String,
         known: turn::Prior<true>,
     },
+    PickTurnObjects {
+        review: String,
+        known: turn::Prior<true>,
+    },
     PickTurnRecords {
         review: String,
         known: turn::Prior<true>,
@@ -128,6 +132,31 @@ enum Action {
         #[serde(rename = "useOriginal")]
         use_original: bool,
         original: crate::orchestration::acp_document::Evidence,
+        #[serde(rename = "reviewedJsonl")]
+        reviewed_jsonl: bool,
+        #[serde(rename = "reviewedTsv")]
+        reviewed_tsv: bool,
+        #[serde(rename = "reviewedRecords")]
+        reviewed_records: bool,
+        #[serde(rename = "reviewedTables")]
+        reviewed_tables: bool,
+        #[serde(rename = "reviewedSources")]
+        reviewed_sources: bool,
+        approval: turn::Consent,
+    },
+    FollowTurnObjects {
+        review: String,
+        text: String,
+        confirmed: bool,
+        #[serde(rename = "useOriginal")]
+        use_original: bool,
+        original: crate::orchestration::acp_document::Evidence,
+        #[serde(rename = "reviewedObjects")]
+        reviewed_objects: bool,
+        #[serde(rename = "reviewedQuotedTables")]
+        reviewed_quoted_tables: bool,
+        #[serde(rename = "reviewedNdjson")]
+        reviewed_ndjson: bool,
         #[serde(rename = "reviewedJsonl")]
         reviewed_jsonl: bool,
         #[serde(rename = "reviewedTsv")]
@@ -245,6 +274,147 @@ enum Action {
         accepted: bool,
         confirmed: bool,
     },
+}
+
+impl Action {
+    // Compare approvals with every format actually shared with this process.
+    // A legacy action cannot acknowledge a newer disclosure.
+    fn reviewed_formats(&self) -> [bool; 8] {
+        match self {
+            Self::FollowTurnObjects {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                reviewed_tsv,
+                reviewed_jsonl,
+                reviewed_ndjson,
+                reviewed_quoted_tables,
+                reviewed_objects,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                *reviewed_tsv,
+                *reviewed_jsonl,
+                *reviewed_ndjson,
+                *reviewed_quoted_tables,
+                *reviewed_objects,
+            ],
+            Self::FollowTurnQuotedTables {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                reviewed_tsv,
+                reviewed_jsonl,
+                reviewed_ndjson,
+                reviewed_quoted_tables,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                *reviewed_tsv,
+                *reviewed_jsonl,
+                *reviewed_ndjson,
+                *reviewed_quoted_tables,
+                false,
+            ],
+            Self::FollowTurnNdjson {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                reviewed_tsv,
+                reviewed_jsonl,
+                reviewed_ndjson,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                *reviewed_tsv,
+                *reviewed_jsonl,
+                *reviewed_ndjson,
+                false,
+                false,
+            ],
+            Self::FollowTurnJsonl {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                reviewed_tsv,
+                reviewed_jsonl,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                *reviewed_tsv,
+                *reviewed_jsonl,
+                false,
+                false,
+                false,
+            ],
+            Self::FollowTurnTsv {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                reviewed_tsv,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                *reviewed_tsv,
+                false,
+                false,
+                false,
+                false,
+            ],
+            Self::FollowTurnRecords {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                false,
+                false,
+                false,
+                false,
+                false,
+            ],
+            Self::FollowTurnTables {
+                reviewed_sources,
+                reviewed_tables,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+            ],
+            Self::FollowTurnSources {
+                reviewed_sources, ..
+            } => [
+                *reviewed_sources,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+            ],
+            _ => [false; 8],
+        }
+    }
 }
 
 pub(super) struct Source<'a> {
@@ -377,6 +547,7 @@ impl Source<'_> {
             | Action::PickTurnJsonl { review, known }
             | Action::PickTurnNdjson { review, known }
             | Action::PickTurnTsv { review, known }
+            | Action::PickTurnObjects { review, known }
             | Action::PickTurnRecords { review, known }
                 if self.pin.workspace_snapshot()
                     && self.original.is_some()
