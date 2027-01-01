@@ -19,6 +19,7 @@ POLICY_PATH = Path("qa-ui-auto-tests/ci/policy.yaml")
 PRODUCT_PREFIXES = ("src/", "src-tauri/src/", "vite-plugins/", "src-tauri/plugins/",
                     "src-tauri/crates/taomni-plugin-api/frontend/")
 UNIT_TEST_PREFIXES = ("src/", "src-tauri/tests/", ".agents/skills/qa-ui-auto/scripts/")
+VITEST_SUFFIXES = (".test.ts", ".test.tsx", ".test.js", ".test.jsx")
 
 
 def changed_paths(base: str, head: str) -> list[str]:
@@ -36,10 +37,11 @@ def is_case_path(path: str) -> bool:
 
 
 def is_unit_test_path(path: str) -> bool:
-    return (
-        path.endswith((".test.ts", ".test.tsx", ".test.js", ".test.jsx", "_test.rs"))
-        and path.startswith(UNIT_TEST_PREFIXES)
-    )
+    # Plugin renderers colocate Vitest files with the desktop components.
+    parts = Path(path).parts
+    if len(parts) >= 5 and parts[:2] == ("src-tauri", "plugins") and parts[3] == "renderer":
+        return path.endswith(VITEST_SUFFIXES)
+    return path.endswith((*VITEST_SUFFIXES, "_test.rs")) and path.startswith(UNIT_TEST_PREFIXES)
 
 
 def is_product_path(path: str) -> bool:

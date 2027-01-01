@@ -43,6 +43,33 @@ class DevelopmentContractTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("new=['TC-NEW']", result["errors"][0])
 
+    def test_plugin_renderer_unit_files_are_classified_separately(self):
+        tests = [
+            "src-tauri/plugins/tao-browser/renderer/Workbench.test.tsx",
+            "src-tauri/plugins/tao-browser/renderer/channel.test.ts",
+            "src-tauri/plugins/mail/renderer/client/inbox.test.jsx",
+            "src-tauri/plugins/mail/renderer/client/folders.test.js",
+        ]
+        result = evaluate(tests, case_ids={"TC-001"}, policy_ids={"TC-001"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["unit_paths"], tests)
+        self.assertEqual(result["product_paths"], [])
+
+    def test_renderer_unit_does_not_exempt_a_desktop_change_or_catalog_drift(self):
+        path = "src-tauri/plugins/tao-browser/renderer/Workbench.test.tsx"
+        for product in ("src-tauri/plugins/tao-browser/renderer/Workbench.tsx",
+                        "src-tauri/plugins/mail/renderer/client/mail.css",
+                        "src-tauri/plugins/mail/renderer/client/test.tsx",
+                        "src-tauri/plugins/mail/assets/fixture.test.tsx"):
+            with self.subTest(product=product):
+                result = evaluate([path, product], case_ids={"TC-001"}, policy_ids={"TC-001"})
+                self.assertFalse(result["ok"])
+                self.assertIn("UI-STANDARD", result["errors"][0])
+                self.assertEqual(result["product_paths"], [product])
+        drift = evaluate([path], case_ids={"TC-001"}, policy_ids=set())
+        self.assertFalse(drift["ok"])
+        self.assertIn("catalog", drift["errors"][0])
+
     def test_tests_are_not_product_files(self):
         self.assertFalse(is_product_path("src/components/editor/CodeWorkspaceTab.test.tsx"))
         self.assertTrue(is_unit_test_path("src/components/editor/CodeWorkspaceTab.test.tsx"))
