@@ -112,12 +112,12 @@ impl Roster {
         let expected = self
             .0
             .iter()
-            .map(|row| 1 + usize::from(!row.summary["leaf"].is_null()))
-            .sum::<usize>();
+            .map(|row| 1 + i64::from(!row.summary["leaf"].is_null()))
+            .sum::<i64>();
         // All subordinate grants, including the ceiling of a queued
         // assignment, must still cover the snapshot. Bound its lifetime
         // to the earliest expiration, not only the root's deadline.
-        let (total, ceilings, expires, status): (usize, usize, i64, bool) = s
+        let (total, ceilings, expires, status): (i64, i64, i64, bool) = s
             .conn
             .query_row(
                 "SELECT (SELECT count(*) FROM tasks WHERE run_id=?1),
