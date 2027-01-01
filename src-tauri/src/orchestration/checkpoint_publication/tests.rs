@@ -240,3 +240,145 @@ fn r150_cancel_consumes_only_the_exact_snapshot_without_touching_git() {
     assert!(read(&s, PENDING).unwrap().is_none());
     assert!(prepare(&mut s, &actor, &req, 5, 4).is_err());
 }
+
+#[test]
+fn r1796_checkpoint_events_keep_private_trees_and_aborted_intents_in_the_main_window() {
+    use crate::orchestration::contract::ORCHESTRATION_PROTOCOL_V1;
+
+    let service = OrchestrationService::open_in_memory("checkpoint-history").unwrap();
+    let mut capture = cp("private-turn", 'c');
+    capture.skipped_files = vec!["operator/hidden.txt".into()];
+    capture.completeness = CheckpointCompleteness::Partial;
+    capture.pruned_refs = vec![name("thread", "retired").unwrap()];
+    let published = json!(capture);
+    let abandoned = json!({"intent":"private-transaction"});
+    let ordinary = json!({"phase":"running"});
+    service
+        .commit(|store| {
+            for (event, entity, payload) in [
+                ("checkpoint.captured", "thread", &published),
+                ("task.updated", "another-task", &ordinary),
+                ("checkpoint.publication_aborted", "thread", &abandoned),
+            ] {
+                store
+                    .append_event(None, entity, 1, event, payload, now_ms())
+                    .unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+
+    let read = |actor: &AuthenticatedPrincipal, request: &str| {
+        let reply = service.execute(
+            actor,
+            OrchestrationRequest {
+                protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+                request_id: request.into(),
+                command: "events.since".into(),
+                params: json!({"generation":"checkpoint-history","afterSeq":"0"}),
+            },
+        );
+        assert!(reply.ok, "{reply:?}");
+        reply.result.unwrap()["events"].as_array().unwrap().clone()
+    };
+    let main = AuthenticatedPrincipal::desktop_human("main", now_ms());
+    let events = read(&main, "original");
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0]["projection"], published);
+    assert_eq!(events[1]["projection"], ordinary);
+    assert_eq!(events[2]["projection"], abandoned);
+    let check_private = |rows: Vec<Value>| {
+        for index in [0, 2] {
+            let event = &rows[index];
+            assert_eq!(event["seq"], events[index]["seq"]);
+            assert_eq!(event["generation"], events[index]["generation"]);
+            assert_eq!(event["eventType"], "projection.invalidated");
+            assert_eq!(event["entityId"], "");
+            assert_eq!(event["revision"], "0");
+            assert!(event["runId"].is_null());
+            assert!(event["projection"].is_null());
+        }
+        assert_eq!(rows[1], events[1]);
+    };
+    let detached = AuthenticatedPrincipal::desktop_human("detached-1", now_ms());
+    check_private(read(&detached, "secondary"));
+    let mut changed = main.clone();
+    changed.audience = "different".into();
+    check_private(read(&changed, "changed-audience"));
+    let mut mobile = main.clone();
+    mobile.subject = "mobile:paired".into();
+    mobile.channel = "mobile:paired".into();
+    mobile.device_id = Some("paired".into());
+    mobile.audience = "mobile".into();
+    check_private(read(&mobile, "paired"));
+    service.on_vault_locked(now_ms()).unwrap();
+    check_private(read(&main, "locked"));
+    service.on_vault_unlocked();
+    let restored = read(&main, "unlocked");
+    assert_eq!(&restored[..3], events.as_slice());
+}
+
+#[test]
+fn r1797_checkpoint_restore_rechecks_main_identity_before_returning_a_prior_path() {
+    use crate::orchestration::contract::ORCHESTRATION_PROTOCOL_V1;
+
+    let service = OrchestrationService::open_in_memory("checkpoint-owner").unwrap();
+    let main = AuthenticatedPrincipal::desktop_human("main", now_ms());
+    let detached = AuthenticatedPrincipal::desktop_human("detached-1", now_ms());
+    let restore = OrchestrationRequest {
+        protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+        request_id: "retained-receipt".into(),
+        command: "checkpoint.restore".into(),
+        params: json!({"treeOid":"a".repeat(40),"mode":"new_worktree"}),
+    };
+    // Seed the two pre-upgrade cache entries. No repository or Git process
+    // is needed to verify who may read a durable receipt.
+    let receipt = json!({"restoredPath":"private/worktree"});
+    service
+        .commit(|store| {
+            for actor in [&main, &detached] {
+                let key = format!("{}:{}", actor.channel, actor.subject);
+                store.idempotency_check(
+                    &key,
+                    &restore.command,
+                    &restore.request_id,
+                    &restore.params,
+                    now_ms(),
+                )?;
+                store.idempotency_commit(
+                    &key,
+                    &restore.command,
+                    &restore.request_id,
+                    "tree",
+                    &receipt,
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let mut other_device = main.clone();
+    other_device.device_id = Some("another-device".into());
+    let mut changed_role = main.clone();
+    changed_role.run_id = Some("other-run".into());
+    for actor in [&detached, &other_device, &changed_role] {
+        let cached = service.execute(actor, restore.clone());
+        assert!(cached.result.is_none());
+        assert_eq!(cached.error.unwrap().code, ErrorCode::Unauthorized);
+        for command in ["checkpoint.capture", "checkpoint.restore"] {
+            let denied = service.execute(
+                actor,
+                OrchestrationRequest {
+                    command: command.into(),
+                    request_id: "unissued".into(),
+                    params: json!({"dryRun":true}),
+                    ..restore.clone()
+                },
+            );
+            assert!(denied.result.is_none());
+            assert_eq!(denied.error.unwrap().code, ErrorCode::Unauthorized);
+        }
+    }
+    let valid = service.execute(&main, restore);
+    assert_eq!(valid.next.as_deref(), Some("idempotent_replay"));
+    assert_eq!(valid.result, Some(receipt));
+}

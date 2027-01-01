@@ -42,9 +42,14 @@ pub(super) fn dispatch_command(
     host: &DispatchHostContext,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
     let mutating = !is_read_only_command(&req.command);
-    if matches!(req.command.as_str(), "handoff.prepare" | "handoff.confirm")
-        && principal
-            != &AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms)
+    // Check the entire transport identity before idempotency lookup. A
+    // cached restore may include a private worktree path.
+    let main_owner =
+        principal == &AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms);
+    if matches!(
+        req.command.as_str(),
+        "handoff.prepare" | "handoff.confirm" | "checkpoint.capture" | "checkpoint.restore"
+    ) && !main_owner
     {
         return Err(OrchestrationError::new(
             ErrorCode::Unauthorized,
@@ -667,11 +672,7 @@ pub(super) fn dispatch_command(
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0);
             let mut events = store.events_since(&generation, after_seq, 200)?;
-            if !super::domain_auth::is_desktop_human(principal)
-                || principal.channel != "desktop:main"
-                || host.vault_locked
-                || store.conn.is_readonly("main").unwrap_or(true)
-            {
+            if !main_owner || host.vault_locked || store.conn.is_readonly("main").unwrap_or(true) {
                 store.redact_main_only_events(&mut events)?;
             }
             if principal.audience == "mobile" {

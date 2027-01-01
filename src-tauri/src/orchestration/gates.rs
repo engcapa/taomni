@@ -12,6 +12,8 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
     matches!(
         event.event_type.as_str(),
         "domain.sqlite_metadata_read"
+            | "checkpoint.captured"
+            | "checkpoint.publication_aborted"
             | "usage.bill_verified"
             | "document.recovered"
             | "provider.account_selected"

@@ -78,6 +78,35 @@ fn orchestration_native_managed_checkpoint_review_and_transaction() {
     verify_tree(&repo, &first.ref_name, &first.tree_oid).unwrap();
     let fresh = capture(&service, &repo, "sample", "b-third", 2);
     assert_eq!(fresh.pruned_refs, vec![first.ref_name.clone()]);
+    let history = |label: &str| {
+        let reply = service.execute(
+            &AuthenticatedPrincipal::desktop_human(label, now_ms()),
+            OrchestrationRequest {
+                protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+                command: "events.since".into(),
+                request_id: Uuid::new_v4().to_string(),
+                params: json!({"generation":"qa","afterSeq":"0"}),
+            },
+        );
+        assert!(reply.ok, "{reply:?}");
+        reply.result.unwrap()["events"].as_array().unwrap().clone()
+    };
+    let main = history("main");
+    let detached = history("detached-1");
+    assert_eq!(main.len(), detached.len());
+    let mut latest = 0;
+    for (original, hidden) in main.iter().zip(&detached) {
+        assert_eq!(original["seq"], hidden["seq"]);
+        if original["eventType"] == "checkpoint.captured" {
+            if original["projection"] == json!(fresh) {
+                latest += 1;
+            }
+            assert_eq!(hidden["eventType"], "projection.invalidated");
+            assert_eq!(hidden["entityId"], "");
+            assert!(hidden["projection"].is_null());
+        }
+    }
+    assert_eq!(latest, 1);
     let live = Repo::open(&repo).unwrap().inventory().unwrap();
     assert_eq!(live.len(), 2);
     assert!(!live.contains_key(&first.ref_name));

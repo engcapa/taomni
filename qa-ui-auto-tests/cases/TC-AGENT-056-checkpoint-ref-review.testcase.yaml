@@ -277,6 +277,13 @@ verification:
     method: manual
     reason: Check wrapping, focus, scrolling, keyboard cancellation, IME, both languages and font and theme endpoints.
   native:
+  - check: Checkpoint event visibility and restore ownership
+    method: external
+    reason: In the hosted Git transaction compare the real captured tree event on main and a detached window.
+      Only the original main window may receive the tree, skipped names and removed refs. Repeat with an aborted
+      publication, a mobile reader and a locked Vault. Require a redacted notification and matching sequence positions
+      with no entity, payload or action disclosure. Attempt preview and restore from a detached window, including a
+      retained request ID, and verify no path or additional checkout. Recheck an ordinary event and the main receipt.
   - check: Git reference transaction and SQLite publication
     method: external
     reason: On a disposable checkout require orchestration_native_managed_checkpoint_review_and_transaction and temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards.
