@@ -661,6 +661,18 @@ verification:
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+  - check: Direct dependency counts and gate outcomes in the owner subscription
+    method: external
+    reason: >-
+      Use an isolated hosted profile with a three-task plan, a second waiting branch
+      and existing task gates. Compare the unlocked main subscription to the original
+      dependency rows before and after one predecessor completes. Count direct waiters
+      once each, exclude parent-only links and grandchildren, and include failed
+      predecessors in the waiting total. Verify that expiry at the snapshot time,
+      denial and an open gate still block the next claim. An approved gate alone
+      must not issue a command. Verify that a conflicting run leaves the counts
+      unavailable. Check that ordinary task lists, locked and detached subscriptions
+      omit the owner summary. Retain only redacted counts and outcomes.
 ui_standard:
 - UI-PAT-05
 - UI-TAB-02
