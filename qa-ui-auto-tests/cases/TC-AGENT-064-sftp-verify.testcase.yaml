@@ -272,6 +272,18 @@ verification:
     reason: Check complete fingerprints, wrapped text, both languages, font endpoints, both themes, keyboard focus, dialog stacking,
       IME and Vault transition.
   native:
+  - check: Check desktop sftp.read separately on an already connected, approved test session.
+    method: external
+    reason: From the confirmed main window, preview an empty file, a UTF-8 file and a file of exactly 16 KiB directly under
+      the original home. Keep the session open and verify that each file handle closes. Reject an oversized file, invalid UTF-8,
+      embedded NUL, missing modification time, a short read and extra bytes beyond the declared length. No shell, SCP, reconnect,
+      Worker release or cached preview is authorized by this action.
+  - check: Change the connected SFTP target during a desktop preview without changing the visible session name.
+    method: external
+    reason: In an isolated service change the resolved home or file path, or vary the file type, mode, size, modification time
+      or ownership attributes between path and handle observations. Repeat with a failed close, a detached session, a timeout
+      and a Vault lock. Require no returned text on failure. Record that identical SFTP v3 attributes cannot prove file identity.
+      Keep the desktop preview separate from the Worker comparison below.
   - check: Approve two independent SFTP comparisons against the same regular file. After consuming the first, try its ID and a revision claim while the second read is ready.
     method: external
     reason: Only the second file action with the original current ID may return one boolean once. No exit code, path, digest, approval or bytes may reach the worker.

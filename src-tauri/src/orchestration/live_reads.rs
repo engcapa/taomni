@@ -12,7 +12,9 @@ use std::{
     sync::{Arc, Weak},
     time::Duration,
 };
-use tokio::{io::AsyncReadExt, sync::RwLock};
+use tokio::sync::RwLock;
+
+mod sftp;
 
 type Sessions<T> = Weak<RwLock<HashMap<String, Arc<T>>>>;
 
@@ -397,27 +399,17 @@ impl LiveReads {
                 }
                 let path = format!("{}/{}", client.home.trim_end_matches('/'), leaf);
                 let guard = client.sftp.lock().await;
-                let sftp = guard.as_ref().ok_or_else(unavailable)?;
-                let attrs = sftp
-                    .symlink_metadata(path.clone())
-                    .await
-                    .map_err(|_| unavailable())?;
-                if !attrs.is_regular() || attrs.size.unwrap_or(u64::MAX) > 16384 {
-                    return Err(denied());
-                }
-                let file = sftp.open(path).await.map_err(|_| unavailable())?;
-                let mut text = String::new();
-                file.take(16385)
-                    .read_to_string(&mut text)
-                    .await
-                    .map_err(|_| unavailable())?;
-                if text.len() > 16384 || text.contains('\0') {
-                    return Err(denied());
-                }
-                drop(guard);
+                let channel = guard.as_ref().ok_or_else(unavailable)?;
+                // A reconnect can swap the channel inside the same ActiveSftp.
+                // Hold that slot until the final session identity check.
                 if !session_is_current(&self.sftp, &id, &client).await {
                     return Err(denied());
                 }
+                let text = sftp::preview(channel, &client.home, &path).await?;
+                if !session_is_current(&self.sftp, &id, &client).await {
+                    return Err(denied());
+                }
+                drop(guard);
                 Ok(
                     json!({"content":super::executor::EphemeralSecretFilter::new(0,vec![]).redact(&text)}),
                 )
