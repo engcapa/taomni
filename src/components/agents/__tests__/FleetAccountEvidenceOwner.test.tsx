@@ -36,9 +36,9 @@ afterEach(() => {
 const calls = () => invoke.mock.calls.filter(([cmd, args]) => cmd === "orchestration_provider_accounts"
   && args.request.evidence).map(([, args]) => args.request.evidence);
 
-async function launch() {
+async function launch(pages = "") {
   window.history.replaceState({}, "", "/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1"
-    + "&responsesCache=split&responsesService=mixed&responseComparison=none&responseEstimate=windows");
+    + "&responsesCache=split&responsesService=mixed&responseComparison=none&responseEstimate=windows" + pages);
   resetOrchestrationStub();
   render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
   await screen.findByTestId("fleet-task-item-T-141");
@@ -134,4 +134,41 @@ it("accepts only one click before the loading render and drops its cursor after 
   openEvidence();
   await ready("response-estimate");
   expect(calls()[1].cursor).toBeNull();
+});
+
+it.each(["repeat", "cursor"])("clears the Codex estimate on nonadjacent %s reuse and requires page one", async (mode) => {
+  await launch("&evidencePages=" + mode);
+  openEvidence();
+  expect(await ready("response-estimate")).toHaveTextContent("The budget hold stays in place");
+  expect(select("evidence-count")).toHaveTextContent("1–8 of 25");
+  fireEvent.click(select("evidence-next"));
+  expect(await ready("evidence-count")).toHaveTextContent("9–16 of 25");
+  expect(absent("response-estimate")).toBeNull();
+  fireEvent.click(select("evidence-next"));
+  expect(await ready("evidence-error")).toHaveTextContent("Could not verify the complete page");
+  for (const name of ["evidence-list", "evidence-count", "evidence-next", "response-estimate", "response-windows"]) {
+    expect(absent(name)).toBeNull();
+  }
+  openEvidence();
+  expect(await ready("evidence-count")).toHaveTextContent("1–8 of 25");
+  expect(select("response-estimate")).toBeVisible();
+  expect(calls().map(({ cursor }) => cursor?.offset ?? null)).toEqual([null, 8, 16, null]);
+});
+
+it("allows four distinct pages without resending old usage, and starts a fresh history after dismissal", async () => {
+  await launch("&evidencePages=complete");
+  openEvidence();
+  await ready("response-estimate");
+  for (const range of ["9–16", "17–24", "25–25"]) {
+    fireEvent.click(select("evidence-next"));
+    expect(await ready("evidence-count")).toHaveTextContent(range + " of 25");
+    expect(absent("response-estimate")).toBeNull();
+  }
+  expect(absent("evidence-next")).toBeNull();
+  fireEvent.click(select("evidence-close"));
+  openEvidence();
+  expect(await ready("evidence-count")).toHaveTextContent("1–8 of 25");
+  expect(select("response-estimate")).toBeVisible();
+  expect(calls().map(({ cursor }) => cursor?.offset ?? null)).toEqual([null, 8, 16, 24, null]);
+  expect(JSON.stringify(calls())).not.toMatch(/turnRef|gatewayUsage|invoice|Nano/);
 });

@@ -11,7 +11,8 @@ function row(target: Slot, index: number): AccountTurn {
   const cancelled = index === 8;
   const foreign = index === 1 || index === 9;
   return {
-    turnRef: index.toString(16).repeat(64), instanceAlias: target.instanceAlias,
+    turnRef: index < 16 ? index.toString(16).repeat(64) : index.toString(16).padStart(64, "0"),
+    instanceAlias: target.instanceAlias,
     credentialGeneration,
     sameCredential: credentialGeneration === target.credentialGeneration, bound: index !== 2,
     records: index === 3 ? 2 : index > 3 && index < 8 ? 1 : 0,
@@ -35,12 +36,15 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
   const selected = sample.items.find((item) => item.slotRef === evidence?.slotRef);
   if (!selected || (mode !== "1" && mode !== "stale") || evidence.review !== sample.review
     || Object.keys(request).length !== 3 || Object.keys(evidence).length !== 3) throw new Error();
-  const total = selected.accountAlias === "a".repeat(16) ? 9 : 0;
-  const checkpoint = "e".repeat(64);
+  const pages = query.get("evidencePages");
+  const long = request.provider === "codex" && (pages === "complete" || pages === "repeat" || pages === "cursor");
+  const total = selected.accountAlias === "a".repeat(16) ? (long ? 25 : 9) : 0;
+  const checkpoint = (start: number) => (start === 8 ? "e" : start === 16 ? "f" : "d").repeat(64);
   const offset = evidence.cursor?.offset ?? 0;
-  if (evidence.cursor !== null && (mode === "stale" || !total || offset !== 8
-    || evidence.cursor?.checkpoint !== checkpoint)) throw new Error();
+  if (evidence.cursor !== null && (mode === "stale" || offset >= total || ![8, 16, 24].includes(offset)
+    || evidence.cursor?.checkpoint !== checkpoint(offset))) throw new Error();
   const items = Array.from({ length: Math.min(8, total - offset) }, (_, i) => row(selected, offset + i + 1));
+  if (offset === 16 && pages === "repeat") items[7].turnRef = row(selected, 1).turnRef;
   const usage = query.get("responseUsage");
   if (!offset && items.length === 8 && (usage === "1" || usage === "invalid")) {
     const claude = request.provider === "claude-code";
@@ -138,6 +142,8 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
     generation: sample.generation, provider: request.provider as Provider, slotRef: selected.slotRef,
     review: sample.review, accountAlias: selected.accountAlias, total, offset,
     items,
-    next: offset || !total ? null : { offset: 8, checkpoint },
+    next: offset + items.length >= total ? null : {
+      offset: offset + 8, checkpoint: checkpoint(offset === 16 && pages === "cursor" ? 8 : offset + 8),
+    },
   };
 }

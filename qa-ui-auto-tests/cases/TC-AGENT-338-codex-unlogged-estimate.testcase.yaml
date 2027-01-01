@@ -156,6 +156,53 @@ steps:
 - assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
 - assert_not_visible: '[data-testid="fleet-login-evidence-next"]'
 - *id001
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=windows&evidencePages=repeat
+- vault_first_run: qa-agent-338
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-evidence-active"]'
+- click: '[data-testid="fleet-login-evidence-active"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-count"]'
+    contains: 1–8 of 25
+- assert_text:
+    selector: '[data-testid="fleet-login-response-estimate"]'
+    contains: The budget hold stays in place
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-count"]'
+    contains: 9–16 of 25
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-error"]'
+    contains: Could not verify the complete page
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- assert_not_visible: '[data-testid="fleet-login-evidence-next"]'
+- assert_not_visible: '[data-testid="fleet-login-evidence-count"]'
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-evidence-active"]'
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-evidence-active"]'
+- click: '[data-testid="fleet-login-evidence-active"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-count"]'
+    contains: 1–8 of 25
+- assert_text:
+    selector: '[data-testid="fleet-login-response-estimate"]'
+    contains: The budget hold stays in place
+- *id001
 verification:
   review: reviewed
   requirements:
@@ -397,11 +444,88 @@ verification:
       expectation: The last cursor is unavailable.
     - step: 89
       expectation: The renderer reports no runtime errors.
+  - id: R5
+    requirement: Reject a nonadjacent repeated turn and require a fresh read without retaining earlier estimates or cursors.
+    ui_standard: *id002
+    actions:
+    - 90
+    - 91
+    - 93
+    - 95
+    - 96
+    - 98
+    - 99
+    - 101
+    - 104
+    - 107
+    - 113
+    - 115
+    - 117
+    results:
+    - 92
+    - 94
+    - 97
+    - 100
+    - 102
+    - 103
+    - 105
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 114
+    - 116
+    - 118
+    - 119
+    - 120
+    checkpoints:
+    - step: 92
+      expectation: Wait for the unlocked main window.
+    - step: 94
+      expectation: Locate the original task.
+    - step: 97
+      expectation: The account review is available in Settings.
+    - step: 100
+      expectation: The selected provider has an active login.
+    - step: 102
+      expectation: Read the first eight original turns.
+    - step: 103
+      expectation: The unlogged turn retains its entire hold.
+    - step: 105
+      expectation: Advance only to the next eight turns.
+    - step: 106
+      expectation: The earlier estimate is absent.
+    - step: 108
+      expectation: The third page repeats a turn from the first. Reject the complete reply.
+    - step: 109
+      expectation: Never mix a rejected turn with usable rows.
+    - step: 110
+      expectation: No cursor remains after rejection.
+    - step: 111
+      expectation: Clear the old position.
+    - step: 112
+      expectation: Do not revive the original held estimate.
+    - step: 114
+      expectation: Restore focus to the account that opened the review.
+    - step: 116
+      expectation: Obtain a fresh signed account review.
+    - step: 118
+      expectation: Restart the list at the first page.
+    - step: 119
+      expectation: The estimate is visible again only after a new read.
+    - step: 120
+      expectation: No runtime error occurs during recovery.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Follow an approved account across at least four pages, then allow a late provider statement to change the original ledger.
+    method: external
+    reason: Check each turn once, verify the stale continuation is refused and restart at the first turn.
+      Confirm the verified amount applies only to the original dispatch and the earlier estimate remains provisional.
   - check: Check real gateway and ledger timings using an authorized Codex account.
     method: external
     reason: Verify a dispatch-time signed window, revocation, an unlogged hold through exit, an independent late log,

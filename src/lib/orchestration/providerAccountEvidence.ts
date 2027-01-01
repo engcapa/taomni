@@ -239,33 +239,70 @@ function validTurn(row: AccountTurn, target: Identity, provider: Provider) {
   return row.status === "mixed" && row.scopes > 1;
 }
 
-function validPage(page: AccountPage, catalog: Catalog, target: Identity, previous?: AccountPage) {
+// Only a page issued to this reader may advance its cursor. Retain opaque
+// references for the open review, never earlier pages, usage rows or invoices.
+type Review = {
+  owner: string;
+  turns: Set<string>;
+  checkpoints: Set<string>;
+  total?: number;
+  cursor?: Cursor;
+};
+const continuations = new WeakMap<AccountPage, Review>();
+
+function evidenceOwner(catalog: Catalog, target: Identity) {
+  const slots = catalog.items.filter((row) => row.slotRef === target.slotRef);
+  const selected = slots[0];
+  if (slots.length !== 1 || selected.accountAlias !== target.accountAlias
+    || selected.instanceAlias !== target.instanceAlias || selected.credentialGeneration !== target.credentialGeneration
+    || selected.active !== target.active) throw new Error();
+  return JSON.stringify([catalog.generation, catalog.provider, catalog.review, selected.slotRef, selected.accountAlias,
+    selected.instanceAlias, selected.credentialGeneration, selected.active]);
+}
+
+function takeReview(owner: string, previous?: AccountPage): Review {
+  if (!previous) return { owner, turns: new Set(), checkpoints: new Set() };
+  const review = continuations.get(previous);
+  if (!review?.cursor || review.owner !== owner || review.total !== previous.total
+    || review.cursor.offset !== previous.next?.offset || review.cursor.checkpoint !== previous.next.checkpoint
+    || previous.offset + size !== review.cursor.offset) throw new Error();
+  // Consume before invoking Core. A failed read must restart on page one.
+  continuations.delete(previous);
+  return review;
+}
+
+function validPage(page: AccountPage, catalog: Catalog, target: Identity, review: Review) {
   if (!fields(page, 9) || page.generation !== catalog.generation || page.provider !== catalog.provider
     || page.review !== catalog.review || page.slotRef !== target.slotRef || page.accountAlias !== target.accountAlias
-    || page.offset !== (previous?.next?.offset ?? 0) || !count(page.total)
-    || (previous && (previous.total !== page.total || page.offset >= page.total))
+    || page.offset !== (review.cursor?.offset ?? 0) || !count(page.total)
+    || (review.cursor && (review.total !== page.total || page.offset >= page.total))
     || !Array.isArray(page.items) || page.items.length !== Math.min(size, page.total - page.offset)) return false;
-  const known = new Set(previous?.items.map((row) => row.turnRef));
   for (const item of page.items) {
-    if (!validTurn(item, target, catalog.provider) || known.has(item.turnRef)) return false;
-    known.add(item.turnRef);
+    if (!validTurn(item, target, catalog.provider) || review.turns.has(item.turnRef)) return false;
+    review.turns.add(item.turnRef);
   }
   if (page.offset + page.items.length === page.total) return page.next === null;
   return !!page.next && fields(page.next, 2) && page.next.offset === page.offset + size
-    && digest(page.next.checkpoint) && page.next.checkpoint !== previous?.next?.checkpoint;
+    && digest(page.next.checkpoint) && !review.checkpoints.has(page.next.checkpoint);
 }
 
 export async function readAccountEvidence(catalog: Catalog, target: Identity, previous?: AccountPage): Promise<AccountPage> {
-  if (!catalog.items.some((row) => row.slotRef === target.slotRef && row.accountAlias === target.accountAlias
-    && row.instanceAlias === target.instanceAlias && row.credentialGeneration === target.credentialGeneration)
-    || (previous && (!previous.next || previous.generation !== catalog.generation || previous.review !== catalog.review
-      || previous.slotRef !== target.slotRef || previous.provider !== catalog.provider))) throw new Error();
+  if (previous && (previous.generation !== catalog.generation || previous.review !== catalog.review
+    || previous.slotRef !== target.slotRef || previous.provider !== catalog.provider
+    || previous.accountAlias !== target.accountAlias || !previous.next || !fields(previous.next, 2))) throw new Error();
+  const review = takeReview(evidenceOwner(catalog, target), previous);
   const page = await invoke<AccountPage>("orchestration_provider_accounts", {
     request: {
       generation: catalog.generation, provider: catalog.provider,
-      evidence: { slotRef: target.slotRef, review: catalog.review, cursor: previous?.next ?? null },
+      evidence: { slotRef: target.slotRef, review: catalog.review, cursor: review.cursor ? { ...review.cursor } : null },
     },
   });
-  if (!validPage(page, catalog, target, previous)) throw new Error();
+  if (review.owner !== evidenceOwner(catalog, target) || !validPage(page, catalog, target, review)) throw new Error();
+  if (page.next) {
+    review.total = page.total;
+    review.cursor = { ...page.next };
+    review.checkpoints.add(page.next.checkpoint);
+    continuations.set(page, review);
+  }
   return page;
 }
