@@ -31,9 +31,13 @@ struct Entry {
 pub(super) struct Inventory {
     cef: String,
     files: BTreeMap<String, Entry>,
+    #[serde(default)]
     pub(super) site: u16,
+    #[serde(default)]
     pub(super) proxy: u16,
+    #[serde(default)]
     pub(super) tls: u16,
+    #[serde(default)]
     pub(super) reject: u16,
 }
 
@@ -94,6 +98,23 @@ fn names(base: &Path) -> io::Result<BTreeSet<String>> {
     Ok(result)
 }
 
+fn ports_allowed(ports: [u16; 4]) -> bool {
+    if cfg!(feature = "windows-cef-release") {
+        ports == [0; 4]
+    } else {
+        BTreeSet::from(ports).len() == 4 && ports.iter().all(|p| *p >= 1024)
+    }
+}
+
+#[test]
+fn fixture_endpoints_cannot_change_the_compiled_host_mode() {
+    let release = cfg!(feature = "windows-cef-release");
+    assert_eq!(ports_allowed([0; 4]), release);
+    assert_eq!(ports_allowed([39181, 39182, 39183, 39184]), !release);
+    assert!(!ports_allowed([39181, 39181, 39183, 39184]));
+    assert!(!ports_allowed([0, 39182, 39183, 39184]));
+}
+
 impl Inventory {
     pub(super) fn load(install: &Path, pin: &str) -> io::Result<Self> {
         directory(install)?;
@@ -106,10 +127,9 @@ impl Inventory {
         }
         let index: Self = serde_json::from_slice(&raw).map_err(io::Error::other)?;
         let keys = index.files.keys().cloned().collect::<Vec<_>>().join("\n");
-        let ports = BTreeSet::from([index.site, index.proxy, index.tls, index.reject]);
+        let ports = [index.site, index.proxy, index.tls, index.reject];
         if index.cef != "158.0.7"
-            || ports.len() != 4
-            || ports.iter().any(|port| *port < 1024)
+            || !ports_allowed(ports)
             || index.files.len() != 236
             || format!("{:x}", Sha256::digest(keys.as_bytes())) != NAMES
             || index.files[EXECUTABLE].sha256

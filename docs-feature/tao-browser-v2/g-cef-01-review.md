@@ -6,6 +6,8 @@
 
 ## Evidence scope
 
+2027-01-01 · The [Windows public release rehearsal](windows-release-candidate.md) covers the production host, pinned runtime, package admission and a disposable signing identity. The [compact workbench](compact-workbench.md) has separate native evidence from the isolated QA build. Production signing, performance acceptance and platform qualification remain open.
+
 2027-01-01 · [Windows public browsing](public-workbench.md) on `9400a57b8` used the signed Windows x64 candidate inside the isolated QA Release desktop. One native run verified 20 public HTTPS homepages. Fresh runs on Amap and Alibaba Cloud passed after earlier V8 failures. Controlled HTTPS direct and tunneled tests rejected all six WebTransport attempts from secure subframes and workers. The local UDP listener received no unexpected datagrams. No new ETW, other-platform, production archive or release clearance is inferred.
 
 2027-01-01 · The [Windows kernel retest](windows-installed-workbench.md#2027-01-01-windows-内核联合复核) with `2c209353f` covered WIN-007, WIN-006 and WIN-005 in one watch. All three passed on the same installed QA desktop. The observer recorded 14 outbound host TCP connections and attributed all 13 IPv6 selections to 10 verified network services. All 13 sockets closed without sending. The local selection review passed. The raw non-loopback veto remains recorded for every engine. This evidence covers the controlled loopback sites only.

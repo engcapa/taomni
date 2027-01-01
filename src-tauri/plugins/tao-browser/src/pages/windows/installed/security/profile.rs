@@ -82,7 +82,12 @@ impl Profile {
             return Err(failed());
         }
         let name: Vec<_> = id.encode_utf16().chain([0]).collect();
-        let label: Vec<_> = "Taomni isolated QA".encode_utf16().chain([0]).collect();
+        let label = if cfg!(feature = "windows-cef-release") {
+            "Tao Browser network service"
+        } else {
+            "Taomni isolated QA"
+        };
+        let label: Vec<_> = label.encode_utf16().chain([0]).collect();
         let mut sid = null_mut();
         // SAFETY: terminated names, zero capabilities, one owned SID on success.
         let result = unsafe {

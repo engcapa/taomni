@@ -14,6 +14,16 @@ fn main() {
 
 fn run() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "--inspect-browser") {
+        args.next();
+        let payload = args.next().context("expected --inspect-browser PAYLOAD")?;
+        ensure!(args.next().is_none(), "expected only the staged payload");
+        println!(
+            "{}",
+            taomni_plugin_package::inspect_browser(Path::new(&payload))?
+        );
+        return Ok(());
+    }
     if args
         .peek()
         .is_some_and(|argument| argument == "--qa-first-release-roster")

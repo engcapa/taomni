@@ -2,7 +2,7 @@
 
 fn main() -> std::io::Result<()> {
     #[cfg(all(windows, target_arch = "x86_64", feature = "windows-cef-candidate"))]
-    if option_env!("TAOMNI_CEF_RUNTIME_SHA256").is_some() {
+    if cfg!(feature = "windows-cef-release") || option_env!("TAOMNI_CEF_RUNTIME_SHA256").is_some() {
         return taomni_plugin_tao_browser::windows::serve_installed();
     }
     taomni_plugin_tao_browser::serve_stdio()

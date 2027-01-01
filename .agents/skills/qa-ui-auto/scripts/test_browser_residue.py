@@ -1,5 +1,6 @@
 """Unit tests for the native same-name directory observer."""
 from copy import deepcopy
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -37,6 +38,16 @@ class ResidueTests(TestCase):
             with self.assertRaises(FileExistsError):
                 fixture.setup(self.owner)
         self.assertEqual(fixture.inventory(self.root), self.owner.browser_residue)
+
+    def test_untrusted_browser_requests_egress_but_cannot_get_it(self):
+        manifest = json.loads((self.root / "versions/0.0.7/module.json").read_bytes())
+        self.assertEqual(manifest["status"], "stable")
+        self.assertIn("network.egress", manifest["permissions"])
+        self.assertIn("browser/openPage", manifest["commands"])
+        rows = disabled()
+        rows[0]["manifest"]["permissions"] = ["network.egress"]
+        with self.assertRaises(StepError):
+            check(rows)
 
     def test_inventory_rejects_new_artifacts_changed_bytes_and_removed_data(self):
         marker = self.root / "data/previous.txt"

@@ -6,7 +6,7 @@
 
 ## 当前能到达的路径
 
-- [候选清单](../../src-tauri/plugins/tao-browser/module.json) 使用 provisional、schema 1、Core API 1、最低 Core 0.6.14。只申请 `fs.dataDir`。Core 安装校验限制命令、权限、入口和备份范围。正式打包工具拒绝签发该 slug。未加入发行目录或 Core 安装包。
+- [候选清单](../../src-tauri/plugins/tao-browser/module.json) 使用 provisional、schema 1、Core API 1、最低 Core 0.6.14。只申请 `fs.dataDir`。Core 安装校验限制命令、权限、入口和备份范围。正式打包工具拒绝签发这份候选清单。[Windows 公网发行路径](windows-release-candidate.md)单独验证正式声明、联网权限与 CEF 运行文件。浏览器尚未加入发行目录或 Core 安装包。
 - [SDK host](../../src-tauri/plugins/tao-browser/src/lib.rs) 以独占数据根处理状态、修改、地址预览和 Core 专用链接交接。保存核对宿主实例和修订号，取消及写入失败保留原设置。备份只含 preferences.json。默认直连，应用代理或自定义出口解析失败即停止。代理保存不代表已对 CEF 生效。
 - 受信任的插件视图可从工作台及设置进入。六组包括常规、身份、网络代理、隐私与权限、下载、关于。标签与草稿按身份保留，无痕预览不写书签或历史。未安装、停用或失去授权时保留 Core 提示。开发预览只由显式浏览器夹具开启。
 - [Core 链接入口](../../src-tauri/src/links/browser.rs) 仍设置 `QUALIFIED = false`。通用保存及决定命令不接受插件选项。独立操作要核对窗口、激活实例、时效和原提议。事件只传操作 ID，领取一次即失效。交接只能填入地址，不能绕过页面准入。

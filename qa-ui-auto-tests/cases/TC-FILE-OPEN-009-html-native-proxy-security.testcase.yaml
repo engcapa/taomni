@@ -9,6 +9,8 @@ description: >-
   bytes, back and forward and a fresh reopen. Check the loaded route, owner, pixels and
   request ledger before reading navigation controls after each asynchronous frame change.
   No network review dialog or permission is used.
+  On macOS, confirm the shell proxy is quiet before directory entry. Retain every startup
+  denial and reject any new listener event after the pre-entry marker.
 modes:
 - native
 covers:

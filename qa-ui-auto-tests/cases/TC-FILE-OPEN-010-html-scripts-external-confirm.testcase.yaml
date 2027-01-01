@@ -7,6 +7,10 @@ description: >-
   preference, re-open a fresh document with it on and off and check the effective policy.
   Browser observes the VFS. Native requires the actual file, isolated receiver, boundary and
   painted resource controls.
+  The fixture checks all three listener routes and keeps the unused proxy port bound.
+  If the OS rejects SO_ACCEPTCONN, nonblocking accept must explicitly report a non-listener.
+  On native macOS, wait for startup proxy activity to settle after reload while the address
+  stays focused. Keep every denial and require zero new events from directory entry onward.
 modes:
 - browser
 - native

@@ -2,7 +2,8 @@ id: TC-BV2-001
 title: Native discovery rejects unverified tao-browser residue and preserves the original data after restart
 description: >-
   TASK-00A / V-00 name collision boundary. A disposable profile contains an inert
-  unsigned manifest, an old version pointer, a stale enabled preference and a data file.
+  unsigned manifest claiming stable status, network.egress and browser/openPage,
+  an old version pointer, a stale enabled preference and a data file.
   Require a disabled placeholder with no frontend, host, actions or grants on two starts.
   This covers only the synthetic name collision, not an installed legacy upgrade.
 modes: [native]
@@ -27,7 +28,7 @@ verification:
     actions: [1, 5]
     checkpoints:
     - {step: 2, expectation: 'The isolated application opens with the conflicting directory present.'}
-    - {step: 3, expectation: 'Production plugin_list returns only a disabled placeholder without entries or grants. The exact tree and all three file digests match the seed.'}
+    - {step: 3, expectation: 'Production plugin_list returns only a disabled placeholder without entries, browser/openPage or network.egress. The exact tree and all three file digests match the seed.'}
     - {step: 4, expectation: 'Initial discovery produces no renderer errors.'}
     - {step: 6, expectation: 'The restarted application reaches its normal shell.'}
     - {step: 7, expectation: 'The registry still refuses the unsigned version and all original file bytes remain unchanged without new code or runtime artifacts.'}
