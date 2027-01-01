@@ -19809,6 +19809,62 @@ controls:
 - id: fleet-diff-send-batch
   selector: '[data-testid="fleet-diff-send-batch"]'
   kind: interactive
+- id: fleet-diff-reanchor-open
+  selector: '[data-testid="fleet-diff-reanchor-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-diff-reanchor-old
+  selector: '[data-testid="fleet-diff-reanchor-old"]'
+  kind: display
+  optional: true
+- id: fleet-diff-reanchor-current
+  selector: '[data-testid="fleet-diff-reanchor-current"]'
+  kind: display
+  optional: true
+- id: fleet-diff-reanchor-start
+  selector: '[data-testid="fleet-diff-reanchor-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-diff-reanchor-end
+  selector: '[data-testid="fleet-diff-reanchor-end"]'
+  kind: interactive
+  optional: true
+- id: fleet-diff-reanchor-range
+  selector: '[data-testid="fleet-diff-reanchor-range"]'
+  kind: display
+  optional: true
+- id: fleet-diff-reanchor-status
+  selector: '[data-testid="fleet-diff-reanchor-status"]'
+  kind: display
+  optional: true
+- id: fleet-diff-reanchor-save
+  selector: '[data-testid="fleet-diff-reanchor-save"]'
+  kind: interactive
+  optional: true
+- id: fleet-diff-reanchor-cancel
+  selector: '[data-testid="fleet-diff-reanchor-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-diff-outdated-compare
+  selector: '[data-testid="fleet-diff-outdated-compare"]'
+  kind: display
+  optional: true
+- id: fleet-diff-annotation-outdated
+  selector: '[data-testid="fleet-diff-annotation-outdated"]'
+  kind: display
+  optional: true
+- id: fleet-diff-renamed
+  selector: '[data-testid="fleet-diff-renamed"]'
+  kind: display
+  optional: true
+- id: fleet-diff-reanchor-start-options
+  selector: '[data-testid="fleet-diff-reanchor-start-options"]'
+  kind: display
+  optional: true
+- id: fleet-diff-reanchor-end-options
+  selector: '[data-testid="fleet-diff-reanchor-end-options"]'
+  kind: display
+  optional: true
 - id: fleet-diff-resolve-note
   selector: '[data-testid="fleet-diff-resolve-note"]'
   kind: interactive
@@ -27652,6 +27708,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2531–R2535 的 TC-AGENT-031 补逐条核对原片段与当前范围、取消、明确重挂、单独关闭及从新快照核对草稿。
 
 R2526–R2530 的 TC-AGENT-007 补充桌面实际保全与重开历史批注的取证要求。不同文件、未经核实的工作树与过期主体不得改动原批次。
 

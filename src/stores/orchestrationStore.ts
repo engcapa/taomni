@@ -1,3 +1,4 @@
+import { reviewCapabilities } from "../lib/orchestration/reanchor";
 import { slotLimitActions, slotSnapshot, type SlotLimitActions } from "./slotLimitActions";
 import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecision } from "../lib/orchestration/worktreeInput";
 import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
@@ -224,7 +225,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
           || !snap.capabilities.includes("usage.calendar")) ? clearPrivateUsage(previous) : {}),
         syncedAt: Date.now(),
         subscriptionId: snap.subscriptionId,
-        capabilities: localCapabilities(databaseCapabilities(snap.capabilities ?? [], snap.windowLabel, snap.settings),
+        capabilities: localCapabilities(databaseCapabilities(reviewCapabilities(snap, snap.capabilities), snap.windowLabel, snap.settings),
           snap.windowLabel, snap.settings),
         ptyPresets: snap.windowLabel === "main" ? readPtyPresets(snap.settings.ptyPresets) : [],
         acpV2Peer: snap.windowLabel === "main" ? readAcpPeer(snap.settings.acpV2Peer) : null,

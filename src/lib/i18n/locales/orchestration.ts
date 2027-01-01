@@ -1,3 +1,4 @@
+import { reanchorEN, reanchorZHCN } from "./orchestrationReanchor";
 import { localInspectionEN, localInspectionZHCN } from "./orchestrationLocalInspection";
 import { automationEN, automationZHCN } from "./orchestrationAutomation";
 import { feedEN, feedZHCN } from "./orchestrationFeed";
@@ -291,8 +292,7 @@ const en = {
   usageCostColumn: "Est. Cost",
   diffMarkViewed: "Mark viewed",
   diffViewed: "Viewed",
-  diffOutdatedCompare: "Outdated anchor (original snapshot)",
-  diffOriginalSnippet: "Original anchored code",
+  ...reanchorEN,
   diffRenamedFrom: "Renamed from {oldPath}",
   diffFollowupNotice: "Task settled — sending review creates a follow-up revision task.",
   approvalTransferHere: "Transfer ownership here",
@@ -681,8 +681,7 @@ const zhCN: typeof en = {
   usageCostColumn: "估算费用",
   diffMarkViewed: "标记已读",
   diffViewed: "已读",
-  diffOutdatedCompare: "锚点已过时（原快照对照）",
-  diffOriginalSnippet: "原锚定代码",
+  ...reanchorZHCN,
   diffRenamedFrom: "重命名自 {oldPath}",
   diffFollowupNotice: "任务已完结 — 发回评审将创建关联修订任务。",
   approvalTransferHere: "转移审批归属到此窗口",

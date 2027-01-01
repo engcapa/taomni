@@ -4,6 +4,8 @@ import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import type { DiffAnnotation } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
+import { useDiffReanchor } from "./useDiffReanchor";
+import { FleetOutdatedReview } from "./FleetOutdatedReview";
 
 interface FleetDiffReviewProps {
   task: OrchestrationTask;
@@ -47,16 +49,15 @@ export function FleetDiffReview({
   const t = useT();
   const draftCount = annotations.filter((a) => a.status === "draft").length;
   const outdatedAnnotations = allTaskAnnotations.filter((a) => a.status === "outdated");
-  const visibleAnnotations = [
-    ...annotations,
-    ...outdatedAnnotations.filter((o) => !annotations.some((a) => a.id === o.id)),
-  ];
+  const visibleAnnotations = annotations.filter((a) => a.status !== "outdated");
+  const repair = useDiffReanchor(task, review, connected && !busyAction);
 
   return (
     <section
       data-testid="fleet-diff-review"
       className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] overflow-hidden"
     >
+      <fieldset disabled={repair.blocked || !!repair.editing} className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--taomni-card-border)] px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="inline-flex items-center gap-1.5 font-medium text-[var(--taomni-text)]">
@@ -211,9 +212,7 @@ export function FleetDiffReview({
                                 ? "orchestration.draftQueued"
                                 : "orchestration.diffSent",
                             )
-                          : ann.status === "outdated"
-                            ? t("orchestration.diffOutdated")
-                            : t("orchestration.diffResolved")}
+                          : t("orchestration.diffResolved")}
                     </span>
                     {ann.status === "draft" ? (
                       <Button data-testid="fleet-diff-discard" onClick={() => onDiscard(ann.id)}>
@@ -233,27 +232,13 @@ export function FleetDiffReview({
                     )}
                   </div>
                 </div>
-                {ann.status === "outdated" && (
-                  <div
-                    data-testid="fleet-diff-outdated-compare"
-                    className="rounded border border-[var(--taomni-warning-border)] bg-[var(--taomni-warning-bg)] p-2 text-ui-small text-[var(--taomni-warning-text)] space-y-1"
-                  >
-                    <div className="font-medium">
-                      {t("orchestration.diffOutdatedCompare")} · {ann.filePath}
-                      {ann.snapshotId ? ` (${ann.snapshotId})` : ""}
-                    </div>
-                    {ann.originalSnippet && (
-                      <pre className="overflow-x-auto rounded bg-[var(--taomni-bg)] p-1.5 font-mono text-[var(--taomni-text)]">
-                        {ann.originalSnippet}
-                      </pre>
-                    )}
-                  </div>
-                )}
               </div>
             ))}
           </div>
         )}
       </div>
+      </fieldset>
+      <FleetOutdatedReview actions={repair} notes={outdatedAnnotations} review={review} resolveCurrent={onResolve} />
     </section>
   );
 }

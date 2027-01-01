@@ -44,6 +44,7 @@ import { createSeedState, type StubState } from "./orchestrationSeed";
 import { phoneInvitationFixture } from "./orchestrationPhoneInvitation";
 import { handoffFixture } from "./orchestrationHandoff";
 import { prChecksFixture, refreshFixture, resetPrChecksFixture } from "./orchestrationPrChecks";
+import { reviewFixture, withReviewFixture } from "./orchestrationReanchor";
 import { branchesFixture } from "./orchestrationBranches";
 import { directoryFixture, subscriptionFixture, SAMPLE_DIFF_LINES } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
@@ -81,7 +82,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     } as T;
   }
   if (cmd === "orchestration_subscribe") {
-    return withClineProbe(subscriptionFixture(state, SAMPLE_DIFF_LINES)) as T;
+    return withClineProbe(withReviewFixture(state, subscriptionFixture(state, SAMPLE_DIFF_LINES))) as T;
   }
   if (cmd === "orchestration_acp_background") {
     return (offlineOutputFixture(args, state) ?? acpControlFixture(args, state.generation)) as T;
@@ -146,6 +147,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const params = req.params ?? {};
     state.seq += 1;
     const now = Date.now();
+    const reviewAction = reviewFixture(state, command, params, requestId);
+    if (reviewAction) return reviewAction as T;
     if (command === "pr.watch" && params.mode === "checks") return prChecksFixture(params, requestId) as T;
     if (command === "pr.watch" && params.mode === "manual") return refreshFixture(params, requestId) as T;
     const cline = clineProbeExample(command, params, requestId, state.seq);
