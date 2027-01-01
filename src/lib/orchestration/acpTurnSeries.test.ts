@@ -60,10 +60,15 @@ it("keeps the original approval, every earlier release and the latest approval s
   await expect(pickTurnFile(v)).rejects.toThrow();
   expect(invoke).not.toHaveBeenCalled();
   expect(() => turnAction(v, text)).toThrow();
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
   const ready = selected();
+  expect(() => turnAction(v, text, ready, true)).toThrow();
+  invoke.mockResolvedValueOnce(ready);
+  const approved = (await pickTurnFile(v, true))!;
   expect(turnAction(v, text, undefined, true)).toEqual({ type: "followTurnFile", review, text, confirmed: true,
     useOriginal: true, original, approval: { kind: "reuseAll", known: documents, confirmed: true } });
-  expect(turnAction(v, text, ready, true)).toEqual({ type: "followTurnFile", review, text, confirmed: true,
+  expect(turnAction(v, text, approved, true)).toEqual({ type: "followTurnFile", review, text, confirmed: true,
     useOriginal: true, original, approval: { kind: "extend", known: documents, added: third, digest, confirmed: true } });
   for (const added of [first, second, { ...third, turn: 7 }, { ...third, release: second.release }]) {
     expect(() => turnAction(v, text, { ...ready, added }, true)).toThrow();
@@ -183,4 +188,48 @@ it("withdraws a matching group if any entry, byte count, path or SHA-256 is inva
     });
   }
   expect(invoke).toHaveBeenCalledTimes(2 * bad.length);
+});
+
+it.each(["single file", "group"])("pins the %s to an unchanged prior history during and after selection", async (kind) => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+  const make = () => structuredClone(answer());
+  const choose = (issued: OfflineAnswer) => kind === "group" ? pickTurnWorkspace(issued) : pickTurnFile(issued, true);
+  const preview = () => structuredClone(kind === "group" ? pair() : selected());
+  const issued = make();
+  invoke.mockResolvedValueOnce(preview());
+  const pending = choose(issued);
+  issued.conversation!.documents![1].release = "9".repeat(64);
+  issued.dispatchId = "replacement";
+  await expect(pending).rejects.toThrow();
+  expect(invoke.mock.calls.at(-1)?.[1].request).toEqual({ ...target,
+    action: { type: "dismissTurnFile", review, release: third.release },
+  });
+
+  const current = make();
+  const supplied = preview();
+  invoke.mockResolvedValueOnce(supplied);
+  const choice = (await choose(current))!;
+  const action = (owner = current) => turnAction(owner, text, choice, true, true);
+  supplied.added.bytes--;
+  expect(choice.added.bytes).toBe(kind === "group" ? 102 : 51);
+  expect(action()).toMatchObject({ approval: { known: documents } });
+  expect(() => action(structuredClone(current))).toThrow();
+  current.conversation!.documents![1].bytes++;
+  expect(() => action()).toThrow();
+});
+
+it("does not treat the review ticket as an original, earlier or newly queued release", () => {
+  const current = answer();
+  const changed = { ...second, release: review };
+  const revised = { ...current.conversation!, documents: [first, changed] };
+  expect(validOutput({ ...current, conversation: revised }, target)).toBe(false);
+  expect(validOutput({ ...current, conversation: { turn: 3, canFollow: true, original,
+    added: { ...first, release: review } } }, target)).toBe(false);
+  expect(validOutput({ ...current, conversation: { ...current.conversation!, original: { ...original, release: review } } }, target)).toBe(false);
+  const now = Date.now();
+  const selection = { ...selected(), added: { ...third, release: review } };
+  const ack = { ...target, status: "followQueued", turn: 6, review, original, expiresAtMs: now + 5000,
+    documents: [...documents, selection.added] };
+  expect(queuedFollowUp(ack, current, now, selection)).toBe(false);
 });

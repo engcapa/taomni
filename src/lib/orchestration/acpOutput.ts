@@ -131,9 +131,9 @@ export function validFollowUp(value: string) {
 
 export function queuedFollowUp(value: unknown, answer: OfflineAnswer, now = Date.now(),
   selection?: { added: AddedInput; expiresAtMs: number }) {
-  if (!conversation(answer.conversation)) return false;
+  if (!validOutput(answer, answer, now) || !answer.conversation) return false;
   const seen = knownFiles(answer);
-  if (selection && (!answer.conversation || !addedInput(selection.added, answer.conversation.turn + 1)
+  if (selection && (!addedInput(selection.added, answer.conversation.turn + 1) || selection.added.release === answer.review
     || (!!selection.added.files && answer.conversation.original?.kind !== "snapshot")
     || seen.some((item) => item.release === selection.added.release)
     || selection.added.turn !== answer.conversation.turn + 1 || selection.added.release === answer.conversation.original?.release
@@ -156,7 +156,9 @@ export function queuedFollowUp(value: unknown, answer: OfflineAnswer, now = Date
 export function validOutput(value: unknown, target: OutputTarget, now = Date.now()): value is OfflineAnswer {
   const extra = ["status", "messages", "review", "expiresAtMs"];
   if (value && typeof value === "object" && Object.hasOwn(value, "conversation")) {
-    if (!conversation((value as OfflineAnswer).conversation)) return false;
+    const answer = value as OfflineAnswer;
+    if (!conversation(answer.conversation) || answer.conversation?.original?.release === answer.review
+      || knownFiles(answer).some((item) => item.release === answer.review)) return false;
     extra.push("conversation");
   }
   if (!matches(value, target, extra) || value.status !== "textReady"

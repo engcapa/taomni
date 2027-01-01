@@ -82,6 +82,8 @@ orchestration::acp_document::turn::table::tests::r1316_table_accepts_consistent_
 orchestration::acp_document::turn::table::tests::r1316_table_rejects_private_headings_formula_text_and_ambiguous_numbers
 orchestration::acp_document::turn::table::tests::r1316_table_rejects_ragged_rows_mixed_endings_and_type_drift
 orchestration::acp_document::turn::table::tests::r1741_tsv_admits_only_exact_tabs_and_consistent_public_column_types
+orchestration::acp_document::turn::transfer::tests::r2006_workspace_delivery_checks_ordered_file_identities_and_the_approved_scope
+orchestration::acp_document::turn::transfer::tests::r2007_pending_workspace_receipts_require_the_same_plan_and_physical_process
 orchestration::acp_peer::offline_grants::tests::r1968_unknown_and_inconsistent_modes_never_gain_workspace_access
 orchestration::acp_peer::offline_grants::tests::r1969_text_and_workspace_grants_are_distinct_and_never_repeated
 orchestration::acp_peer::workspace_capability_tests::r1966_workspace_formats_belong_only_to_the_selected_native_snapshot_mode

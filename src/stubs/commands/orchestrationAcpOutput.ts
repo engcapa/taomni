@@ -35,7 +35,8 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const jsonl = group ? query.get("turnJsonl") : null;
   const ndjson = group ? query.get("turnNdjson") : null;
   const tsv = group ? query.get("turnTsv") : null;
-  const priorFile = ndjson === "prior" ? { ...first, files: 2, ndjson: true }
+  const priorFile = ndjson === "reviewAlias" ? { ...first, files: 2, ndjson: true, release: "b".repeat(64) }
+    : ndjson === "prior" ? { ...first, files: 2, ndjson: true }
     : jsonl === "prior" ? { ...first, files: 2, jsonl: true }
     : tsv === "prior" ? { ...first, files: 2, tsv: true }
     : records === "prior" ? { ...first, files: 2, records: true }

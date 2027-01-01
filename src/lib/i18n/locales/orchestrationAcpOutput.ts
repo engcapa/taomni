@@ -101,6 +101,7 @@ export const acpOutputEN = {
   outputAccepted: "Success report received. Waiting for the worker to exit.",
   outputFailed: "Failure report received. Waiting for the worker to exit.",
   outputExpired: "This answer expired. Check the task and stop it if it is still running.",
+  followReviewLost: "The original answer or shared files could not be verified. Nothing was sent. Read the answer again and review your selections.",
   outputUnavailable: "No verified answer is available. Check the original session. If it no longer responds, stop the task.",
   outputUncertain: "The report could not be verified. Check the task and worker status before taking further action.",
 };
@@ -208,6 +209,7 @@ export const acpOutputZHCN: typeof acpOutputEN = {
   outputAccepted: "已收到成功报告，正在等待程序退出。",
   outputFailed: "已收到失败报告，正在等待程序退出。",
   outputExpired: "回答已过期。请检查任务，并停止仍在运行的任务。",
+  followReviewLost: "无法核实原回答或已共享的文件。本轮问题和新文件均未发送。请重新读取回答并核对所选文件。",
   outputUnavailable: "当前没有可核实的回答。请检查原会话，若已无响应请停止任务。",
   outputUncertain: "无法核实报告。请先检查任务和程序状态，再决定后续操作。",
 };

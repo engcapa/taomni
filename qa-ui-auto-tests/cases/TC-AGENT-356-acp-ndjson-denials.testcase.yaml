@@ -1,6 +1,6 @@
 id: TC-AGENT-356
 title: Reject incomplete public NDJSON input and restore selection focus
-description: Check a missing terminal newline, field type drift with a matching digest, a forged digest, mixed formats, missing scope, cancellation and a legacy
+description: Check a missing terminal newline, field type drift with a matching digest, a forged digest, mixed formats, missing scope, a reused review ID, cancellation and a legacy
   host.
 modes:
 - browser
@@ -190,6 +190,25 @@ steps:
 - assert_not_visible: '[data-testid="fleet-turn-ndjson-consent"]'
 - assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
 - assert_focus_on: '[data-testid="fleet-turn-ndjson-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=known&turnWorkspace=choose&turnNdjson=reviewAlias
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: No verified answer is available
+- assert_not_visible: '[data-testid="fleet-output-text"]'
+- assert_not_visible: '[data-testid="fleet-turn-file-prior"]'
+- assert_not_visible: '[data-testid="fleet-turn-ndjson-consent"]'
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- assert_enabled: '[data-testid="fleet-output-read"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -523,11 +542,58 @@ verification:
     - 103
     - 104
     - 105
+  - id: R5
+    requirement: Reject an NDJSON history that presents the answer review as its earlier file release.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-BTN-01
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 106
+    - 107
+    - 109
+    - 111
+    checkpoints:
+    - step: 108
+      expectation: Inspect the original task.
+    - step: 110
+      expectation: The main window may request an independent read.
+    - step: 112
+      expectation: Reject the conflicting review and file identifiers.
+    - step: 113
+      expectation: Withhold the answer.
+    - step: 114
+      expectation: Do not display the invalid history as an earlier disclosure.
+    - step: 115
+      expectation: Do not accept the substituted file approval.
+    - step: 116
+      expectation: Do not offer a follow-up.
+    - step: 117
+      expectation: Keep the read action available for recovery.
+    - step: 118
+      expectation: The refusal produced no runtime errors.
+    results:
+    - 108
+    - 110
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
   visual:
   - check: Check each NDJSON file, original name, full digest and the original program in both languages.
     method: manual
     reason: Use both themes, font endpoints, a narrow pane, keyboard completion, IME, focus return and actual dialog ownership.
   native:
+  - check: Compare the final read with the exact approval before queueing a workspace question.
+    method: external
+    reason: Change an earlier file receipt or the original answer during confirmation. Check that the draft closes
+      before any follow-up write, the pending selection is dismissed and the original question can be reviewed again.
+      In a separate trial after enqueueing, replace an approved file with an equal-size copy. Check the write guard
+      against the approved file order, prior review, process and plan. Do not retry an unconfirmed write.
   - check: Verify line boundaries, signed decimals, original field order and retained approvals for every disclosure.
     method: external
     reason: In a disposable approved workspace choose two .ndjson files. Use CRLF in one and LF in the other.

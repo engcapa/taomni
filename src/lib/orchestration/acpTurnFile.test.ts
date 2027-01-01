@@ -44,9 +44,12 @@ it("matches the exact owner, preview bytes, SHA-256, opaque release and deadline
   expect(invoke.mock.calls.every(([, args]) => ["pickTurnFile", "dismissTurnFile"].includes(args.request.action.type))).toBe(true);
   const expected = preview();
   invoke.mockResolvedValueOnce(expected);
-  const file = (await pickTurnFile(answer()))!;
+  const issued = answer();
+  const file = (await pickTurnFile(issued))!;
   expect(file.text).toBe(expected.text);
-  expect(turnAction(answer(), question, file)).toEqual({ type: "followTurnFile", original,
+  expect(() => turnAction(structuredClone(issued), question, file)).toThrow();
+  expect(() => turnAction(issued, question, { ...file })).toThrow();
+  expect(turnAction(issued, question, file)).toEqual({ type: "followTurnFile", original,
     useOriginal: true, confirmed: true, text: question, review, approval: { kind: "add", added, digest: file.digest, confirmed: true } });
 });
 

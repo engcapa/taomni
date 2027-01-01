@@ -1,7 +1,7 @@
 id: TC-AGENT-355
 title: Review exact public NDJSON measurements in a single offline ACP workspace
 description: Confirm each file and each format separately. Check the original data, retained permissions,
-  cancellation, question changes and an uncertain receipt. Do not repeat an unverified delivery.
+  cancellation, replacement with a single file, question changes and an uncertain receipt. Do not repeat an unverified delivery.
 modes:
 - browser
 covers:
@@ -303,6 +303,55 @@ steps:
     selector: '[data-testid="confirm-dialog-confirm"]'
     key: Escape
 - assert_focus_on: '[data-testid="fleet-follow-review"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-turn-batch-remove"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-turn-ndjson-consent"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: 2 public JSON Lines files
+- press:
+    selector: '[data-testid="fleet-turn-file-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-preview"]'
+    contains: Public example
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare the earlier figures with this public note
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-file-retain"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-jsonl-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: examples/summary.md
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: all JSON Lines values are public
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: File delivery could not be verified
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -648,6 +697,54 @@ verification:
     - 125
     - 127
     - 128
+  - id: R4
+    requirement: Replace the cancelled NDJSON group with one text file and require fresh consent for the retained JSON Lines history.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-PAT-06
+    actions:
+    - 129
+    - 132
+    - 134
+    - 135
+    - 136
+    - 137
+    - 138
+    - 140
+    - 141
+    - 144
+    checkpoints:
+    - step: 130
+      expectation: Drop the NDJSON decision since this group was never sent.
+    - step: 131
+      expectation: Keep the original JSON Lines history visible.
+    - step: 133
+      expectation: Review only the new text file.
+    - step: 139
+      expectation: Consent to the new text does not include JSON Lines.
+    - step: 142
+      expectation: Identify the replacement note.
+    - step: 143
+      expectation: Confirm the retained format explicitly.
+    - step: 145
+      expectation: An unverified write remains uncertain after the final read.
+    - step: 146
+      expectation: Do not offer a second submission.
+    - step: 147
+      expectation: The replacement produced no runtime errors.
+    results:
+    - 130
+    - 131
+    - 133
+    - 139
+    - 142
+    - 143
+    - 145
+    - 146
+    - 147
   visual:
   - check: Check each NDJSON file, original name, full digest and the original program in both languages.
     method: manual

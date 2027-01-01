@@ -68,10 +68,21 @@ async function open(mode = "acp-text&turnFile=pick", turn = "1") {
   await screen.findByTestId("fleet-output-text");
 }
 
+async function verifiedPreview(picker: string, expected: string) {
+  const trigger = el(picker);
+  expect(trigger).toBeEnabled();
+  missing(expected);
+  trigger.focus();
+  fireEvent.click(trigger);
+  expect(trigger).toBeDisabled();
+  // Wait for the actual digest-checked content, just as for measurement groups.
+  const preview = await screen.findByTestId(expected, {}, { timeout: 6000 });
+  await waitFor(() => expect(preview).toHaveFocus());
+  return preview;
+}
+
 async function select() {
-  el(pick).focus();
-  click(pick);
-  const preview = await screen.findByTestId(body);
+  const preview = await verifiedPreview(pick, body);
   expect(preview.textContent).toBe(excerpt);
   expect(preview.querySelector("b")).toBeNull();
   expect(el(file + "name")).toHaveTextContent(label);
@@ -321,10 +332,7 @@ const checkTwo = group + "approve-2";
 const groupPreset = "acp-macos&workspace=1&original=1&turnSeries=1&turnFile=pick&turnWorkspace=";
 
 async function selectGroup() {
-  el(groupPick).focus();
-  click(groupPick);
-  const contents = await screen.findByTestId(groupContents);
-  await waitFor(() => expect(contents).toHaveFocus());
+  const contents = await verifiedPreview(groupPick, groupContents);
   expect(contents).toHaveTextContent("docs/current.md");
   expect(contents).toHaveTextContent("Selected public text <b>one</b>");
   expect(contents).toHaveTextContent("changes/next.txt");
@@ -473,10 +481,7 @@ const sourceMode = groupPreset + "choose&turnSources=";
 async function codeReview(fixture: string) {
   await open(sourceMode.replace("acp-macos", fixture) + "pick");
   expect(el("fleet-turn-source-hint")).toHaveTextContent(".tsx");
-  el(codePick).focus();
-  click(codePick);
-  const preview = await screen.findByTestId(groupContents);
-  await waitFor(() => expect(preview).toHaveFocus());
+  const preview = await verifiedPreview(codePick, groupContents);
   expect(preview).toHaveTextContent("include/size.h");
   expect(preview).toHaveTextContent("pub const SIZE: u32 = 23;");
   expect(el(group + "summary")).toHaveTextContent("2 source files (40 bytes)");

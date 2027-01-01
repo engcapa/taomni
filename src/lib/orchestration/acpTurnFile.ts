@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { addedInput, disclosureMarker, knownFiles, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
+import { addedInput, disclosureMarker, knownFiles, sameOutput, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
 import { validTurnRecords, validTurnJsonl, validTurnNdjson } from "./acpTurnRecords";
 import { validTurnTable, validTurnTsv } from "./acpTurnTable";
 import { safeModelText } from "./plainModelText";
@@ -22,7 +22,9 @@ export type Excerpt = Pick<TurnPreview, "relative" | "text" | "digest"> & {
 
 export type TurnWorkspace = Pick<TurnPreview, "added" | "expiresAtMs"> & { entries: readonly Excerpt[] };
 export type Selection = TurnPreview | TurnWorkspace;
-const snapshots = new WeakMap<TurnWorkspace, OfflineAnswer>();
+// A selection belongs to the exact answer that opened the picker. Keep its
+// reviewed values separately so a changed object cannot carry an old grant.
+const snapshots = new WeakMap<Selection, { owner: OfflineAnswer; reviewed: OfflineAnswer }>();
 
 export function canAttach(capabilities: string[]) {
   return ["acp.textOutput", "acp.textFollowup", "acp.document", "acp.contextFollowup", "acp.turnDocument"]
@@ -102,10 +104,11 @@ function safeText(text: unknown): text is string {
 
 export async function pickTurnFile(answer: OfflineAnswer, series = false): Promise<TurnPreview | null> {
   if (!active(answer, series)) throw new Error();
-  const scope = target(answer);
-  const known = knownFiles(answer);
-  const action = known.length ? { type: "pickFollowingFile", review: answer.review, known }
-    : { type: "pickTurnFile", review: answer.review };
+  const reviewed = structuredClone(answer);
+  const scope = target(reviewed);
+  const known = knownFiles(reviewed);
+  const action = known.length ? { type: "pickFollowingFile", review: reviewed.review, known }
+    : { type: "pickTurnFile", review: reviewed.review };
   const reply = await invoke<Record<string, unknown> | null>(command, {
     request: { ...scope, action },
   });
@@ -114,23 +117,26 @@ export async function pickTurnFile(answer: OfflineAnswer, series = false): Promi
     || Object.keys(reply).length !== 13
     || !Object.entries(scope).every(([key, value]) => Object.hasOwn(reply, key) && reply[key] === value)
     || !["status", "review", "relative", "text", "added", "digest", "expiresAtMs"].every((key) => Object.hasOwn(reply, key))
-    || reply.status !== "turnFileReady" || reply.review !== answer.review) throw new Error();
+    || reply.status !== "turnFileReady" || reply.review !== reviewed.review) throw new Error();
   const { text, digest, relative: name, expiresAtMs, added } = reply;
-  if (!addedInput(added, answer.conversation!.turn + 1) || added.turn !== answer.conversation!.turn + 1
-    || added.release === answer.conversation?.original?.release || added.release === answer.review
+  if (!addedInput(added, reviewed.conversation!.turn + 1) || added.turn !== reviewed.conversation!.turn + 1
+    || added.release === reviewed.conversation?.original?.release || added.release === reviewed.review
     || known.some((item) => item.release === added.release)) throw new Error();
+  const pinned = Object.freeze({ ...added });
   try {
-    if (added.files !== undefined || !safeText(text) || !relative(name) || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)
+    if (pinned.files !== undefined || !safeText(text) || !relative(name) || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)
       || typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)
-      || expiresAtMs > Math.min(answer.expiresAtMs, Date.now() + 120_000)) throw new Error();
+      || expiresAtMs > Math.min(reviewed.expiresAtMs, Date.now() + 120_000)) throw new Error();
     const data = encoder.encode(text);
-    if (added.bytes !== data.length) throw new Error();
+    if (pinned.bytes !== data.length) throw new Error();
     const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
     if (Array.from(sum, (b) => b.toString(16).padStart(2, "0")).join("") !== digest
-      || expiresAtMs <= Date.now() || !active(answer, series)) throw new Error();
-    return { relative: name, text, digest, added, expiresAtMs };
+      || expiresAtMs <= Date.now() || !sameOutput(answer, reviewed)) throw new Error();
+    const snapshot = Object.freeze({ relative: name, text, digest, added: pinned, expiresAtMs });
+    snapshots.set(snapshot, { owner: answer, reviewed });
+    return snapshot;
   } catch {
-    void dismissTurnFile(answer, added.release);
+    void dismissTurnFile(reviewed, pinned.release);
     throw new Error();
   }
 }
@@ -149,8 +155,10 @@ export async function dismissTurnFile(answer: OfflineAnswer, release: string) {
 }
 
 function approvals(preview: Selection, prior: AddedInput[], answer: OfflineAnswer) {
+  const saved = snapshots.get(preview);
+  if (!saved || saved.owner !== answer || !sameOutput(answer, saved.reviewed)) throw new Error();
   if ("entries" in preview) {
-    if (snapshots.get(preview) !== answer || preview.added.files !== preview.entries.length) throw new Error();
+    if (preview.added.files !== preview.entries.length) throw new Error();
     return { kind: "workspace", known: prior, added: preview.added, confirmed: true,
       entries: preview.entries.map(({ ordinal, bytes, digest }) => ({ ordinal, bytes, digest, confirmed: true })) };
   }
@@ -230,38 +238,38 @@ export async function pickTurnWorkspace(answer: OfflineAnswer, sources = false, 
 export async function pickTurnGroup(answer: OfflineAnswer, kind: GroupKind): Promise<TurnWorkspace | null> {
   if (!Object.hasOwn(formats, kind)) throw new Error();
   const { type, status, marker } = formats[kind];
-  const original = answer.conversation?.original;
-  if (original?.kind !== "snapshot" || !active(answer, true)) throw new Error();
-  const scope = target(answer);
-  const known = knownFiles(answer);
+  if (answer.conversation?.original?.kind !== "snapshot" || !active(answer, true)) throw new Error();
+  const reviewed = structuredClone(answer);
+  const scope = target(reviewed);
+  const known = knownFiles(reviewed);
   const reply = await invoke<unknown>(command, {
     request: { ...scope, action: {
-      type, review: answer.review, known,
+      type, review: reviewed.review, known,
     } },
   });
   if (reply === null) return null;
   if (!exactFields(reply, [...Object.keys(scope), "status", "review", "entries", "added", "expiresAtMs"])
     || !Object.entries(scope).every(([key, value]) => reply[key] === value)
-    || reply.status !== status || reply.review !== answer.review) throw new Error();
+    || reply.status !== status || reply.review !== reviewed.review) throw new Error();
   const { entries, added, expiresAtMs } = reply;
-  const next = answer.conversation!.turn + 1;
-  if (!addedInput(added, next) || added.turn !== next || !added.files || added.release === original.release
-    || added.release === answer.review || known.some((entry) => entry.release === added.release)) throw new Error();
+  const next = reviewed.conversation!.turn + 1;
+  if (!addedInput(added, next) || added.turn !== next || !added.files || added.release === reviewed.conversation!.original!.release
+    || added.release === reviewed.review || known.some((entry) => entry.release === added.release)) throw new Error();
   const pinned = Object.freeze({ ...added });
   try {
     if (disclosureMarker(pinned) !== marker
       || !Array.isArray(entries) || entries.length !== pinned.files
       || typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)
-      || expiresAtMs <= Date.now() || expiresAtMs > Math.min(answer.expiresAtMs, Date.now() + 120_000)) throw new Error();
+      || expiresAtMs <= Date.now() || expiresAtMs > Math.min(reviewed.expiresAtMs, Date.now() + 120_000)) throw new Error();
     const verified = await Promise.all(Array.from(entries, (entry, i) => verifyExcerpt(entry, i + 1, kind)));
     const names = new Set(verified.map((entry) => entry.relative.toLowerCase()));
     if (names.size !== verified.length || verified.reduce((sum, entry) => sum + entry.bytes, 0) !== pinned.bytes
-      || expiresAtMs <= Date.now() || !active(answer, true)) throw new Error();
+      || expiresAtMs <= Date.now() || !sameOutput(answer, reviewed)) throw new Error();
     const snapshot = Object.freeze({ added: pinned, entries: Object.freeze(verified), expiresAtMs });
-    snapshots.set(snapshot, answer);
+    snapshots.set(snapshot, { owner: answer, reviewed });
     return snapshot;
   } catch {
-    void dismissTurnFile(answer, pinned.release);
+    void dismissTurnFile(reviewed, pinned.release);
     throw new Error();
   }
 }

@@ -18,6 +18,7 @@ import { useDeadline } from "./FleetApproval";
 const command = "orchestration_acp_background";
 const messages = {
   unavailable: "orchestration.outputUnavailable",
+  reviewLost: "orchestration.followReviewLost",
   expired: "orchestration.outputExpired",
   accepted: "orchestration.outputAccepted",
   failed: "orchestration.outputFailed",
@@ -30,6 +31,7 @@ const messages = {
 } as const;
 
 type Owner = { generation: string; task: OrchestrationTask; epoch: number };
+type Pending = "reading" | "checking" | "reporting" | "following" | null;
 
 function followMode(capabilities: string[], isolation?: string) {
   if (!capabilities.includes("acp.textFollowup")) return undefined;
@@ -112,18 +114,24 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
     : t(series ? "orchestration.turnSeriesPrior" : "orchestration.turnFilePrior", { turn, bytes })).join("\n");
   const sendingFile = useRef(false);
   const [status, setStatus] = useState<keyof typeof messages>();
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<Pending>(null);
+  const busy = phase !== null;
   const expired = useDeadline(answer?.expiresAtMs);
   const dialog = useRef<AbortController | null>(null);
   const read = useRef<HTMLButtonElement>(null);
   const active = useRef(false);
   const reviewing = useRef(false);
   const sequence = useRef(0);
-  const pending = useRef<"reading" | "reporting" | "following" | null>(null);
+  const pending = useRef<Pending>(null);
   const refresh = useOrchestrationStore((s) => s.refresh);
   const loading = useOrchestrationStore((s) => s.loading);
   const followResult = status === "workspaceQueued" || status === "unknown" || status === "queued" || status === "fileUnknown" || status === "fileQueued";
   const reported = followResult || status === "accepted" || status === "failed" || status === "uncertain";
+
+  function setPending(next: Pending) {
+    pending.current = next;
+    setPhase(next);
+  }
 
   function current(id: number) {
     const vault = useVaultStore.getState();
@@ -151,7 +159,7 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
       && fleet.acpV2Peer.isolation === isolation && matchingRuns.length === 1 && matchingRuns[0].state === "active";
   }
 
-  function discard(reason?: "unavailable" | "expired", withdrawn = false) {
+  function discard(reason?: "unavailable" | "expired" | "reviewLost", withdrawn = false) {
     const outcome = pending.current === "following" ? (sendingFile.current ? "fileUnknown" : "unknown")
       : pending.current === "reporting" ? "uncertain" : undefined;
     if (outcome && !withdrawn) return;
@@ -159,9 +167,8 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
     sequence.current++;
     dialog.current?.abort();
     dialog.current = null;
-    pending.current = null;
+    setPending(null);
     setAnswer(undefined);
-    setBusy(false);
     setStatus(outcome ?? reason);
   }
 
@@ -195,23 +202,22 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
   }, [status]);
 
   useEffect(() => {
-    if (!busy) return;
+    if (!phase) return;
     const id = sequence.current;
     const timer = window.setTimeout(() => {
-      if (!current(id)) return;
-      if (pending.current === "reading") {
-        discard("unavailable");
+      if (!current(id) || pending.current !== phase) return;
+      if (phase === "reading" || phase === "checking") {
+        discard(phase === "checking" ? "reviewLost" : "unavailable");
         return;
       }
       // A timed out write may already have committed. Never send it again.
       sequence.current++;
       const outcome = pending.current === "following" ? (sendingFile.current ? "fileUnknown" : "unknown") : "uncertain";
-      pending.current = null;
-      setBusy(false);
+      setPending(null);
       setStatus(outcome);
-    }, 15_000);
+    }, phase === "checking" ? 3000 : 15_000);
     return () => window.clearTimeout(timer);
-  }, [busy]);
+  }, [phase]);
 
   const request = () => invoke(command, { request: { ...target, action: { type: "readText" } } });
 
@@ -255,9 +261,8 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
     if (answer || reported || document.hidden || pending.current || !current(sequence.current)) return;
     const id = ++sequence.current;
     reviewing.current = true;
-    pending.current = "reading";
+    setPending("reading");
     setStatus(undefined);
-    setBusy(true);
     try {
       const reply = await request();
       if (!current(id)) return;
@@ -270,15 +275,12 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
         && (records || !knownFiles(reply).some((item) => item.records))
         && (tables || !knownFiles(reply).some((item) => item.tables))
         && (sources || !knownFiles(reply).some((item) => item.sources))
-        && (!reply.conversation || matchesMode(follow, reply))) setAnswer(reply);
+        && (!reply.conversation || matchesMode(follow, reply))) setAnswer(structuredClone(reply));
       else setStatus("unavailable");
     } catch {
       if (current(id)) setStatus("unavailable");
     } finally {
-      if (current(id)) {
-        pending.current = null;
-        setBusy(false);
-      }
+      if (current(id)) setPending(null);
     }
   }
 
@@ -315,15 +317,26 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
       if (!confirmed || controller.signal.aborted || !current(id) || document.hidden) return;
       if (Date.now() >= answer.expiresAtMs) { discard("expired"); return; }
       if (draft && !canFollow(draft)) return;
+      if (draft && original?.kind === "snapshot" && (draft.file || prior.length)) {
+        // The last periodic read may predate the confirmation. A discrepancy
+        // here is a withdrawn review, never an uncertain write or a retry.
+        id = ++sequence.current;
+        setPending("checking");
+        const latest = await request();
+        if (!current(id)) return;
+        if (controller.signal.aborted || document.hidden || !sameOutput(latest, answer) || !canFollow(draft)) {
+          discard("reviewLost");
+          return;
+        }
+      }
       const action = draft ? turnAction(answer, draft.text, draft.file, series, workspace,
         draft.reviewedSources, draft.reviewedTables, draft.reviewedRecords, draft.reviewedTsv, draft.reviewedJsonl, draft.reviewedNdjson)
         : { type: "reportText", review: answer.review, confirmed: true, accepted };
-      if (draft && !draft.submit()) return;
+      if (draft && !draft.submit()) { discard("reviewLost"); return; }
       sendingFile.current = !!draft?.file;
       // Invalidate a pending read poll before consuming this decision.
       id = ++sequence.current;
-      pending.current = draft ? "following" : "reporting";
-      setBusy(true);
+      setPending(draft ? "following" : "reporting");
       setAnswer(undefined);
       const reply = await invoke(command, { request: { ...target, action } });
       if (!current(id)) return;
@@ -333,16 +346,14 @@ function OutputReview({ subscription, isolation, target, epoch, name, version, f
         setStatus(accepted.file ? (queued ? sent : "fileUnknown") : (queued ? "queued" : "unknown"));
       } else setStatus(outputReceipt(reply, answer, accepted) ? (accepted ? "accepted" : "failed") : "uncertain");
     } catch {
-      if (current(id)) {
+      if (current(id) && pending.current === "checking") discard("reviewLost");
+      else if (current(id)) {
         setAnswer(undefined);
         setStatus(pending.current === "following" ? (sendingFile.current ? "fileUnknown" : "unknown") : pending.current === "reporting" ? "uncertain" : "unavailable");
       }
     } finally {
       if (dialog.current === controller) dialog.current = null;
-      if (current(id)) {
-        pending.current = null;
-        setBusy(false);
-      }
+      if (current(id)) setPending(null);
     }
   }
 

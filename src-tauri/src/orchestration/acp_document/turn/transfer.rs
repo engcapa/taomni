@@ -55,6 +55,8 @@ impl Received {
         self.added.turn == epoch
             && self.added == other.added
             && self.binding == other.binding
+            && self.plan_id == other.plan_id
+            && self.process.ptr_eq(&other.process)
             && !self.flushed.load(Ordering::Acquire)
             && Arc::ptr_eq(&self.flushed, &other.flushed)
             && self.process.ptr_eq(&Arc::downgrade(process))
@@ -112,19 +114,7 @@ impl Permit {
         };
         // Once consumed, failure and rollback never return a usable grant.
         // No plaintext hash is emitted to the audit log.
-        let binding = record.binding();
-        let delivery = Delivery {
-            reviews: Arc::downgrade(reviews),
-            receipt: Received {
-                added: added.clone(),
-                binding,
-                plan_id: plan_id(&record.scope.plan),
-                process: record.scope.process.clone(),
-                flushed: Arc::new(AtomicBool::new(false)),
-            },
-            deadline: record.scope.deadline,
-            expires: record.scope.expires,
-        };
+        let delivery = Delivery::from_approval(reviews, &record);
         record.read(owner)?;
         if !record.scope.matches(self, owner) {
             return Err(stale());
@@ -134,6 +124,34 @@ impl Permit {
 }
 
 impl Delivery {
+    fn from_approval(reviews: &Arc<Reviews>, record: &Record) -> Self {
+        Self {
+            reviews: Arc::downgrade(reviews),
+            receipt: Received {
+                added: record.known.clone(),
+                binding: record.binding(),
+                plan_id: plan_id(&record.scope.plan),
+                process: record.scope.process.clone(),
+                flushed: Arc::new(AtomicBool::new(false)),
+            },
+            deadline: record.scope.deadline,
+            expires: record.scope.expires,
+        }
+    }
+
+    // The public receipt contains aggregate sizes, not the ordered files
+    // approved by the owner. Match the private proof on both sides of a
+    // reread, including writer retries, without retaining a second file list.
+    fn matches_approval(&self, record: &Record) -> bool {
+        record.queued
+            && record.known == self.receipt.added
+            && record.scope.process.ptr_eq(&self.receipt.process)
+            && record.scope.expires == self.expires
+            && record.scope.deadline == self.deadline
+            && record.binding() == self.receipt.binding
+            && plan_id(&record.scope.plan) == self.receipt.plan_id
+    }
+
     fn load(
         &self,
         owner: &OrchestrationService,
@@ -156,8 +174,7 @@ impl Delivery {
             .lock()
             .map_err(|_| denied())?;
         let r = slots.get(&self.receipt.added.release).ok_or_else(stale)?;
-        if !r.queued
-            || r.known != self.receipt.added
+        if !self.matches_approval(r)
             || !r.scope.valid(owner)
             || r.scope.plan.run != claim.run_id
             || r.scope.plan.task != claim.task_id
@@ -237,3 +254,7 @@ impl Frame {
             .is_ok()
     }
 }
+
+#[cfg(test)]
+#[path = "transfer_tests.rs"]
+mod tests;
