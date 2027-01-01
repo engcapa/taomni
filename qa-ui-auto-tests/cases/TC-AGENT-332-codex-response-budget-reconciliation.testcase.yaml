@@ -297,6 +297,20 @@ steps:
 - *successorDebit
 - click: '[data-testid="fleet-login-evidence-close"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-login-evidence-target"]'
+- assert_text: { selector: '[data-testid="fleet-login-response-summary"]', contains: '1 of 2 settled turns with signed statements · Requests 2' }
+- assert_text: { selector: '[data-testid="fleet-login-response-summary"]', contains: 'Reference USD 0.000001311 · Budget debit USD 0.000001312' }
+- assert_text: { selector: '[data-testid="fleet-login-response-summary"]', contains: 'Net difference (debit minus reference) · USD +0.000000001' }
+- select_option: { selector: '[data-testid="fleet-login-page-filter"]', value: compared }
+- assert_count: { selector: '[data-testid="fleet-login-evidence-list"] > li', equal: 1 }
+- assert_text: { selector: '[data-testid="fleet-login-evidence-list"]', contains: 'Signed invoice v1' }
+- select_option: { selector: '[data-testid="fleet-login-page-filter"]', value: variance }
+- assert_count: { selector: '[data-testid="fleet-login-evidence-list"] > li', equal: 1 }
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text: { selector: '[data-testid="fleet-login-evidence-error"]', contains: 'Could not verify the complete page' }
+- assert_not_visible: '[data-testid="fleet-login-response-summary"]'
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -736,6 +750,21 @@ verification:
       expectation: A fresh first page restores the verified successor subtotal.
     - step: 169
       expectation: No runtime errors occurred.
+  - id: R7
+    requirement: Compare only fully matched signed turns on this page and inspect the turns with differences.
+    ui_standard: [UI-BTN-01, UI-SEL-01, UI-PAT-06, UI-I18N-01]
+    actions: [170, 174, 177, 179, 182]
+    results: [171, 172, 173, 175, 176, 178, 180, 181, 183]
+    checkpoints:
+    - { step: 171, expectation: Only one signed turn has complete priced logs for two requests. }
+    - { step: 172, expectation: The reference and USD debit use that same turn. }
+    - { step: 173, expectation: A one-nanodollar excess is visible with a positive sign. }
+    - { step: 175, expectation: The comparison filter returns exactly one turn. }
+    - { step: 176, expectation: The late statement belongs to the first signed revision. }
+    - { step: 178, expectation: The turn has a nonzero difference. }
+    - { step: 180, expectation: The invalid next page fails the original statement check. }
+    - { step: 181, expectation: No previous amounts survive the failure. }
+    - { step: 183, expectation: No runtime errors occur. }
   visual:
   - check: Compare matched, above, below, held and unavailable states in both languages at both font endpoints and themes.
     method: manual

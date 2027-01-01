@@ -191,7 +191,7 @@ function editPage(edit: (page: AccountPage) => void) {
 async function denied() {
   expect(await ready("evidence-error")).toHaveTextContent("Refresh signed accounts");
   for (const name of ["evidence-list", "evidence-count", "evidence-next", "page-debits", "response-estimate",
-    "response-windows", "response-comparison", "response-budget"]) expect(absent(name)).toBeNull();
+    "response-windows", "response-comparison", "response-budget", "response-summary"]) expect(absent(name)).toBeNull();
 }
 
 function attachLogs(comparison = "windows") {
@@ -322,6 +322,83 @@ it("does not register a late origin from a read dismissed before the response", 
 });
 
 const firstBill = { meteredAtMs: 1, currency: "EUR", revision: "2", totalNano: "1080", budgetNano: "1312" };
+
+it("R2251 separates provisional totals from complete signed turns and reveals cancelling differences", async () => {
+  await launch();
+  editPage(({ items }) => {
+    const { responsesEstimate, ...usage } = items[0].gatewayUsage!;
+    items[1] = { ...items[0], turnRef: items[1].turnRef, gatewayUsage: {
+      ...usage, responsesEstimate: { referenceNanoUsd: "300" },
+    } };
+    for (const [i, amount] of ["1563", "1561", "1562", "1562", "1562"].entries()) {
+      const invoice = { ...firstBill, budgetNano: amount };
+      items[3 + i] = {
+        ...items[2], turnRef: items[3 + i].turnRef, records: i === 3 ? 3 : 2, unassignedOnDispatch: i === 4,
+        settledNano: amount, invoice: i ? { ...invoice, currency: "USD", totalNano: amount } : invoice,
+        gatewayUsage: { ...usage, responsesComparison: {
+          agree: 2, different: 0, partial: 0, service: usage.responsesService, ...responsesEstimate,
+        } },
+      };
+    }
+  });
+  openEvidence();
+  const list = await ready("evidence-list");
+  const summary = select("response-summary");
+  expect(summary).toHaveTextContent("Without local logs · Turns 2 · Requests 4 · Provisional USD 0.000001862");
+  expect(summary).toHaveTextContent("Matched logs and prices · 3 of 6 settled turns with signed statements · Requests 6");
+  expect(summary).toHaveTextContent("Reference USD 0.000004686 · Budget debit USD 0.000004686");
+  expect(summary).toHaveTextContent("Net difference (debit minus reference) · USD 0");
+  expect(summary).toHaveTextContent("Above 1 · Below 1 · Equal 1");
+  expect(summary).not.toHaveTextContent(/EUR|0\.008/);
+  expect(select("page-debits")).toHaveTextContent("Turns 6 · USD 0.00800781");
+  const filter = (value: string) => {
+    fireEvent.change(select("page-filter"), { target: { value } });
+    return [...list.children].map((row) => row.getAttribute("value"));
+  };
+  expect(filter("compared")).toEqual(["4", "5", "6"]);
+  expect(list).toHaveTextContent("EUR 0.00000108");
+  expect(filter("variance")).toEqual(["4", "5"]);
+  expect(filter("unlogged")).toEqual(["1", "2"]);
+  act(() => setLocale("zh-CN"));
+  expect(summary).toHaveTextContent("本页 Codex 响应核对");
+  expect(summary).toHaveTextContent("高于参考价 1 轮 · 低于 1 轮 · 相同 1 轮");
+  expect(calls()).toHaveLength(1);
+  fireEvent.click(select("evidence-next"));
+  await ready("evidence-count");
+  expect(absent("response-summary")).toBeNull();
+  expect(absent("page-filter")).toBeNull();
+});
+
+it("R2251 replaces an estimate with a successor's signed debit and its later correction to zero", async () => {
+  await launch("", "account-rotation");
+  editPage(({ items }) => {
+    items[0].gatewayUsage!.responsesEstimate = { referenceNanoUsd: "1311" };
+  });
+  openEvidence();
+  await ready("response-estimate");
+  expect(select("response-summary")).toHaveTextContent("Provisional USD 0.000001311");
+  attachLogs("higher");
+  inspectCandidate();
+  await ready("response-budget");
+  expect(absent("response-summary")).toBeNull();
+  editPage(({ items }) => { items[0].invoice = { ...firstBill }; });
+  inspectCandidate();
+  await ready("response-budget");
+  expect(select("response-summary")).toHaveTextContent("Net difference (debit minus reference) · USD +0.000000001");
+  expect(select("response-summary")).toHaveTextContent("Reference USD 0.000001311 · Budget debit USD 0.000001312");
+  expect(select("response-summary")).not.toHaveTextContent("Provisional");
+  editPage(({ items }) => {
+    items[0].invoice = { ...firstBill, revision: "3", totalNano: "0", budgetNano: "0" };
+    items[0].settledNano = "0";
+  });
+  openEvidence();
+  await ready("response-budget");
+  expect(select("response-summary")).toHaveTextContent("Budget debit USD 0");
+  expect(select("response-summary")).toHaveTextContent("Net difference (debit minus reference) · USD -0.000001311");
+  act(() => withdraw("grant"));
+  expect(absent("response-summary")).toBeNull();
+});
+
 it("accepts the successor's added statement but rejects a lost invoice from page two", async () => {
   await launch("&evidenceOrigin=missingStatement", "account-rotation");
   attachLogs("higher");

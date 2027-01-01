@@ -181,6 +181,8 @@ function Row({ turn, position }: { turn: AccountTurn; position: number }) {
 const filterLabels = {
   all: "orchestration.pageAllTurns",
   statement: "orchestration.pageStatement",
+  compared: "orchestration.pageCompared",
+  variance: "orchestration.pageVariance",
   local: "orchestration.pageLocal",
   pending: "orchestration.pagePending",
   mixed: "orchestration.pageMixed",
@@ -188,6 +190,39 @@ const filterLabels = {
   unlogged: "orchestration.pageUnlogged",
   previous: "orchestration.pagePrevious",
 } as const;
+
+function signedDelta(debit: string, reference: string) {
+  const delta = BigInt(debit) - BigInt(reference);
+  if (delta === 0n) return "0";
+  return delta > 0n ? "+" + decimal(delta.toString()) : "-" + decimal((-delta).toString());
+}
+
+function ResponseSummary({ summary }: { summary: NonNullable<ReturnType<typeof pageDebits>> }) {
+  const t = useT();
+  const { counts, estimate, comparison } = summary;
+  if (!estimate && !comparison) return null;
+  return <div data-testid="fleet-login-response-summary" className="space-y-1 break-words tabular-nums">
+    <p className="font-medium">{t("orchestration.pageResponses")}</p>
+    {estimate && <p>{t("orchestration.pageProvisional", {
+      count: counts.unlogged, requests: estimate.requests, amount: decimal(estimate.reference),
+    })}</p>}
+    {comparison && <>
+      <p>{t("orchestration.pagePriced", {
+        count: counts.compared, total: counts.statement, requests: comparison.requests,
+      })}</p>
+      <p>{t("orchestration.pageComparedAmounts", {
+        reference: decimal(comparison.reference), debit: decimal(comparison.debit),
+      })}</p>
+      <p>{t("orchestration.pageNetDifference", {
+        difference: signedDelta(comparison.debit, comparison.reference),
+      })}</p>
+      <p>{t("orchestration.pageDifferences", {
+        above: comparison.above, below: comparison.below, equal: counts.compared - counts.variance,
+      })}</p>
+      <p className="text-[var(--taomni-text-muted)]">{t("orchestration.pageComparedNote")}</p>
+    </>}
+  </div>;
+}
 
 function PageLedger({ page }: { page: AccountPage }) {
   const t = useT();
@@ -210,6 +245,7 @@ function PageLedger({ page }: { page: AccountPage }) {
         held: counts.pending, mixed: counts.mixed, released: counts.released,
       })}</p>
     </div>
+    <ResponseSummary summary={summary} />
     {options.length > 2 && <label className="block">
       <span>{t("orchestration.pageFilter")}</span>
       <select data-testid="fleet-login-page-filter" value={filter} className="taomni-input w-full"

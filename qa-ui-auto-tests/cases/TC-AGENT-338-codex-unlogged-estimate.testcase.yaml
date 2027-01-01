@@ -299,6 +299,18 @@ steps:
 - click: '[data-testid="fleet-login-evidence-close"]'
 - assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-login-evidence-active"]'
+- &provisionalPage
+  assert_text: { selector: '[data-testid="fleet-login-response-summary"]', contains: 'Without local logs · Turns 1 · Requests 2 · Provisional USD 0.000001562' }
+- select_option: { selector: '[data-testid="fleet-login-page-filter"]', value: statement }
+- assert_count: { selector: '[data-testid="fleet-login-evidence-list"] > li', equal: 1 }
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- *provisionalPage
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text: { selector: '[data-testid="fleet-login-evidence-list"]', contains: 'Signed invoice v6' }
+- assert_not_visible: '[data-testid="fleet-login-response-summary"]'
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -735,6 +747,19 @@ verification:
       expectation: Closing the evidence clears the provisional amount.
     - step: 172
       expectation: No runtime errors occur.
+  - id: R8
+    requirement: Keep provisional totals separate from signed debits and retire them when paging.
+    ui_standard: [UI-BTN-01, UI-SEL-01, UI-PAT-06, UI-I18N-01]
+    actions: [173, 175, 179, 182]
+    results: [174, 176, 177, 178, 180, 181, 183]
+    checkpoints:
+    - { step: 174, expectation: Both windows contribute to one provisional turn for two requests. }
+    - { step: 176, expectation: The signed filter shows only the settled turn. }
+    - { step: 177, expectation: No provisional row appears as a signed debit. }
+    - { step: 178, expectation: The entire page still has the same provisional subtotal. }
+    - { step: 180, expectation: The next page displays a different signed turn. }
+    - { step: 181, expectation: No provisional subtotal survives the page change. }
+    - { step: 183, expectation: No runtime errors occur. }
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
