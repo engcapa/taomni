@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCircle2, Info } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
@@ -27,9 +27,10 @@ export function BackupRestoreDialog({
   const verifyOnly = kind === "verify";
   const stale = phase === "stale";
   const verified = phase === "verified";
-  const submitted = phase === "invalid" && (error === "orchestration.agentRestoreUnconfirmed"
-    || error === "orchestration.agentRestoreStagedInterrupted" || error === "orchestration.agentRestoreRestartIssued");
   const retry = phase === "restart-failed";
+  const agentRetry = retry && !!review.agentOwner;
+  const submitted = agentRetry || phase === "invalid" && (error === "orchestration.agentRestoreUnconfirmed"
+    || error === "orchestration.agentRestoreStagedInterrupted" || error === "orchestration.agentRestoreRestartIssued");
   const submitting = phase === "submitting";
   const waiting = phase === "staged" || phase === "restarting";
   const locked = submitting || waiting;
@@ -42,15 +43,17 @@ export function BackupRestoreDialog({
     verifyOnly ? "backupReview.notice" : kind === "mixed" ? "coreDocuments.mixedRestore" : null
   );
 
-  useEffect(() => {
-    if (phase === "invalid") {
+  // Inspection removes the password field. Restore focus when the returned
+  // challenge or terminal action is mounted, before the alert is visible.
+  useLayoutEffect(() => {
+    if (phase === "invalid" || agentRetry) {
       setConfirmation("");
       setAccepted(undefined);
     }
     if (verified || stale || phase === "invalid") cancel.current?.focus();
     else if (retry) restart.current?.focus();
     else if (phase === "password" || (phase === "ready" && error)) password.current?.focus();
-  }, [phase, verified, stale, retry, error]);
+  }, [phase, verified, stale, retry, agentRetry, error]);
 
   function verifyOnEnter(event: KeyboardEvent<HTMLInputElement>) {
     // Destructive restoration still requires an explicit button activation.
@@ -69,7 +72,8 @@ export function BackupRestoreDialog({
         aria-describedby={stale || submitted ? errorId : verified ? noticeId : undefined} onClick={dismiss}>
         {t(verified || submitted ? "backupReview.close" : "common.cancel")}
       </Button>
-      {retry && <Button ref={restart} onClick={() => void retryRestart()}>{t("update.restartNow")}</Button>}
+      {retry && <Button ref={restart} aria-describedby={agentRetry ? errorId : undefined}
+        onClick={() => void retryRestart()}>{t("update.restartNow")}</Button>}
       {manifest && !verified && <Button variant={verifyOnly ? "primary" : "danger"}
         data-testid="backup-restore-confirm" busy={submitting} disabled={!canConfirm}
         aria-describedby={stale ? errorId : notice ? `${hintId} ${noticeId}` : hintId}
@@ -81,7 +85,7 @@ export function BackupRestoreDialog({
       {manifest && !verifyOnly && !stale && <p className="rounded border border-ui-warning-border bg-ui-warning-surface p-3 text-ui-warning">
         {t("backupSettings.restoreModalWarning")}
       </p>}
-      {error && !retry &&
+      {error && (!retry || agentRetry) &&
         <p id={errorId} role="alert" data-testid="backup-restore-error" className="rounded border border-ui-danger-border bg-ui-danger-surface p-2 text-ui-danger">
           {/^(backupSettings|coreDocuments|backupReview|orchestration)\./.test(error) ? t(error) : error}
         </p>}
@@ -177,7 +181,7 @@ export function BackupRestoreDialog({
         </label>
         <Button type="submit" data-testid="backup-restore-unlock" disabled={!archivePassword}>{t("backupSettings.unlockAndVerify")}</Button>
       </form>}
-      {retry && <p role="alert" className="text-ui-danger">{t("backupSettings.restartError", { reason: error ?? "" })}</p>}
+      {retry && !agentRetry && <p role="alert" className="text-ui-danger">{t("backupSettings.restartError", { reason: error ?? "" })}</p>}
       {waiting && <p role="status" data-testid="backup-restore-staged" className="rounded border border-ui-success-border bg-ui-success-surface p-2 text-ui-success">
         {t("backupSettings.restoreStagedSuccess")}
       </p>}

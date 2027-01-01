@@ -175,6 +175,14 @@ steps:
 - assert_text:
     selector: '[data-testid="backup-restore-cancel"]'
     contains: Close
+- press:
+    selector: '[data-testid="backup-restore-cancel"]'
+    key: Tab
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- press:
+    selector: '[data-testid="backup-restore-cancel"]'
+    key: Shift+Tab
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
 - press: Escape
 - assert_not_visible: '[data-testid="backup-restore-dialog"]'
 - assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
@@ -351,7 +359,7 @@ verification:
   - id: R3
     requirement: A missing receipt containing a password code cannot authorize a second submission or a restart.
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-KEY-01, UI-KEY-06, UI-FOC-02, UI-CHK-01, UI-DST-01, UI-I18N-01, UI-A11Y-03]
-    actions: [60, 61, 63, 64, 66, 67, 69, 72, 73, 74, 76, 87]
+    actions: [60, 61, 63, 64, 66, 67, 69, 72, 73, 74, 76, 87, 89, 91]
     checkpoints:
     - step: 62
       expectation: Open a fresh desktop session with the original Vault.
@@ -386,12 +394,16 @@ verification:
     - step: 86
       expectation: Closing the review carries no promise to cancel the submitted restore.
     - step: 88
-      expectation: Escape dismisses the restore dialog.
-    - step: 89
-      expectation: Focus returns to the selected backup.
+      expectation: Tab remains on Close. A restart action cannot receive focus.
     - step: 90
+      expectation: Reverse navigation also leaves Close as the only available action.
+    - step: 92
+      expectation: Escape dismisses the restore dialog.
+    - step: 93
+      expectation: Focus returns to the selected backup.
+    - step: 94
       expectation: No runtime errors occurred.
-    results: [62, 65, 68, 70, 71, 75, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 88, 89, 90]
+    results: [62, 65, 68, 70, 71, 75, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 88, 90, 92, 93, 94]
   visual:
   - check: Consent, name entry, password and mismatch
     method: manual
@@ -409,6 +421,16 @@ verification:
       fresh consent. Hide the window during inspection, during submission and after the receipt. Distinguish unconfirmed
       staging from verified staging and an already requested restart. Check that the OS picker can return to the original
       visible window after a cancellation. Retain redacted inventory counts and the actual restart outcome.
+  - check: Stop an obsolete Agent restart at the document approval boundary
+    method: external
+    reason: On Windows use a disposable private profile and an unsaved document that needs an exit decision. Exercise
+      local backup history and file import separately. Try an incorrect archive password once on an encrypted copy.
+      As soon as the alert appears verify that the empty archive password field has focus. Then use the correct password.
+      After staging, cancel the document decision. Check that an explicit
+      restart rechecks the documents and never stages the archive again. On fresh runs hide the window or change Vault
+      sessions while a document decision is pending. Verify that a late decision releases its hold without another restart
+      request. For a lost reply after a request, check that only Close is available and that no path or raw error is shown.
+      Record only the request counts, hold outcome and restart status.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03

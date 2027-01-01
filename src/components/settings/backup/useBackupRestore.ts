@@ -195,11 +195,30 @@ export function useBackupRestore(directory: string) {
   async function restart(target: Review) {
     if (!current(target) || (target.phase !== "staged" && target.phase !== "restart-failed")) return;
     if (target.agentOwner && target.agentOwner !== agentOwner()) return interruptAgent(target);
-    const task = publish({ ...target, phase: "restarting", error: null });
+    let task = publish({ ...target, phase: target.agentOwner ? "staged" : "restarting", error: null });
+    let reviewing = false;
+    // The first request can be refused before shutdown while documents are
+    // reviewed. Each dispatch and the intervening review need the same owner.
+    const guard = (step: "dispatch" | "review") => {
+      if (!current(task) || task.agentOwner !== agentOwner()) return false;
+      reviewing = step === "review";
+      task = publish({ ...task, phase: reviewing ? "staged" : "restarting" });
+      return true;
+    };
     try {
-      await relaunchApp();
+      if (task.agentOwner) await relaunchApp(guard);
+      else await relaunchApp();
     } catch (error) {
-      if (current(task)) publish({ ...task, phase: "restart-failed", error: message(error) });
+      if (!current(task)) return;
+      if (!task.agentOwner) {
+        publish({ ...task, phase: "restart-failed", error: message(error) });
+        return;
+      }
+      // Finalization and release may fail after a successful restart request.
+      // Only a document decision cancelled before dispatch permits a retry.
+      if (!reviewing || task.agentOwner !== agentOwner() || !(error instanceof Error)
+        || error.message !== "browser-exit-cancelled") return interruptAgent(task);
+      publish({ ...task, manifest: null, phase: "restart-failed", error: "orchestration.agentRestoreStagedInterrupted" });
     }
   }
 

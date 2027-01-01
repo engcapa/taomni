@@ -276,11 +276,27 @@ export async function downloadAndInstall(
 }
 
 /** Restart into the freshly installed version (confirmation gate #2). */
-export async function relaunchApp(): Promise<void> {
+export async function relaunchApp(guard?: (step: "dispatch" | "review") => boolean): Promise<void> {
   if (!isTauriRuntime()) return;
   // Core repeats the installation cleanup after approving the document
   // roster. A cancelled relaunch must leave active capture untouched.
   const { invoke } = await import("@tauri-apps/api/core");
   const { withRestartApproval } = await import("./openFile/restartApproval");
-  await withRestartApproval((id) => id ? invoke("restart_app", { operationId: id }) : invoke("restart_app"));
+  const send = (id?: string) => id ? invoke<void>("restart_app", { operationId: id }) : invoke<void>("restart_app");
+  if (!guard) return withRestartApproval(send);
+  await withRestartApproval(async (id) => {
+    if (!guard("dispatch")) throw new Error("browser-exit-stale");
+    try {
+      await send(id);
+    } catch (error) {
+      // Only the exact pre-mutation refusal can open a document review.
+      // A late response must not start one on behalf of a withdrawn owner.
+      const reason = error instanceof Error ? error.message : error;
+      if (typeof reason !== "string") throw new Error("restart-unconfirmed");
+      if (!id && reason === "browser-exit-approval-required" && !guard("review")) {
+        throw new Error("browser-exit-stale");
+      }
+      throw error;
+    }
+  });
 }

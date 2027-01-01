@@ -169,7 +169,10 @@ it("does not coerce an unexpected failure payload to a password code", async () 
 it("keeps the exact preflight password refusal retryable and distinguishes an issued restart", async () => {
   const handoff = deferred<void>();
   controls.stage.mockRejectedValueOnce("VAULT_BAD_PASSWORD");
-  controls.relaunch.mockReturnValueOnce(handoff.promise);
+  controls.relaunch.mockImplementationOnce(guard => {
+    expect(guard("dispatch")).toBe(true);
+    return handoff.promise;
+  });
   await approve();
   fireEvent.click(by("confirm"));
   expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent("Incorrect vault master password");
