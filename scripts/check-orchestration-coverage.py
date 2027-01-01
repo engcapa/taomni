@@ -200,6 +200,9 @@ def check_catalog(catalog, preset_rows, audit, reviewed, compare, errors):
     compare("复核预设编号、身份、名称与传输",
             [(str(n), p.key, p.name, p.transport) for n, p in enumerate(catalog, 1)],
             [tuple(x.strip() for x in row.split("|")[1:5]) for row in reviewed])
+    for row in preset_rows:
+        if len(row.split("|")) != 9 or not row.split("|")[-2].strip():
+            errors.append("缺少预设独立检查 " + row.split()[1])
     for row in reviewed:
         if not re.search(r"\[\d{3}\]\([^)]+/TC-AGENT-", row):
             errors.append("预设缺少代表用例 " + row.split()[1])
@@ -265,6 +268,22 @@ def delivery_cases(root, read, errors):
     return cases
 
 
+def pending_work(text):
+    """Read only the pending column. An inline hosted source begins with H and a backtick."""
+    categories = {"D": "development", "H": "hosted", "X": "external"}
+    # Require a label at a clause boundary, not the H in SSH or an action
+    # marker inside the note. Keep repeated entries in their original order.
+    pieces = re.split(r"(?:^|[。，])\s*([DHX])(?=\s|`|$)", text.strip())
+    if pieces[0] or len(pieces) == 1:
+        raise ValueError("缺少开发、受控运行或外部验收标记 " + text[:40])
+    result = {}
+    for label, note in zip(pieces[1::2], pieces[2::2], strict=True):
+        if not note.strip():
+            raise ValueError("待办标记缺少说明 " + label)
+        result.setdefault(categories[label], []).append(note.strip())
+    return result
+
+
 def review_index(review, draft, entries, evidence, catalog, read):
     """Keep the two sources distinct. A case reference carries no execution status."""
     review_lines = {line: n for n, line in enumerate(review.splitlines(), 1)}
@@ -285,7 +304,8 @@ def review_index(review, draft, entries, evidence, catalog, read):
             "queue": None if preset else entry.split("|")[5].strip(),
             "review": {"line": review_lines[entry], "cases": dict(case_header(read(p)) for p in paths)},
             "evidence": {"line": evidence_lines[row], "cases": dict(CASE.findall(row))},
-            **({"preset": preset._asdict()} if preset else {}),
+            **({"preset": preset._asdict(), "independentCheck": row.split("|")[-2].strip()}
+               if preset else {"pending": pending_work(row.split("|")[-2])}),
         })
     return result
 
@@ -372,6 +392,10 @@ def check(root, document, inspect_plan=None, case_ids=None, index=None):
             if not found or not re.search(r'#\[(?:(?:tokio|async_std)::)?test\b',
                                           code[max(0, found.start()-280):found.start()]):
                 errors.append("测试声明需复核 " + symbol)
+    for row in task_rows + ac_rows + domains:
+        if len(row.split("|")) != 6:
+            raise ValueError("证据表字段数量变化 " + row.split()[1])
+        pending_work(row.split("|")[-2])
     expected = agent_catalog(read(ORCH + "/adapters.rs"))
     preset_rows = groups(draft, r"^\| P\d\d ")
     items = (["TASK-" + key for key in tasks] + ["AC-" + key for key in ac]

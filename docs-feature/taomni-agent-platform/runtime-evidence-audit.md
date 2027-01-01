@@ -4,6 +4,13 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
+## 复核索引与待办分类
+
+从 `c69a20ad7` 续开发至 `7a8dd3fc9` 后复核本表。运行 `python3 -B scripts/check-orchestration-coverage.py --review-index` 可按原行定位 43 个子任务、19 个 AC、19 个业务域和 42 项预设。前 81 条中有 40 条明确列出开发工作，33 条涉及受控环境，55 条涉及外部条件。这些数字来自本表的 D、H、X 标记，分类会重叠，不能据此计算完成率。
+
+- `pending.development` 保留待开发功能与现有范围限制。`pending.hosted` 和 `pending.external` 分别保留受控环境场景与外部条件。多次列出的要求按原顺序导出，如 D19 的三项外部核对。空白、缺首项标记或列错位时停止导出。
+- `independentCheck` 单独保留每项预设的限制。37 个 PTY 的受控入口与裸名调度仍需分开检查。未按版本完成独立核对前不能升级支持等级。索引不生成测试执行状态。
+
 ## 1　优先核对的生产差距
 
 1. **TASK-18、20c 与 AC-12 需要补生产诊断结果的逐项来源和独立后续执行。** R1176–R1180 的 `A/FleetHandoff.tsx#FleetHandoff` 和 `L/taskHandoff.ts#handoffSelection` 允许从空移交状态显式选择字段、收件任务和用途。`O/handoff_review.rs#prepare` 读取原任务，`O/handoff_review.rs#recheck` 在确认阶段核对两端修订、能力和信箱。U`O/handoff_review_tests.rs#r1176_changes_to_either_task_capability_or_mailbox_invalidate_delivery` 与 TC-AGENT-266(B) 覆盖这条链的不同部分。真实消费必须走 `O/mailbox.rs#complete_consumed_handoff`，本人不能代签。R1276–R1280 的 `W/diagnosis.rs#lookup` 和 `O/handoff_review.rs#recheck` 在 PostgreSQL 列检查失败后复核原权限或路由分类。U`W/diagnosis_tests.rs#r1276_diagnostic_issue_is_a_fixed_code_with_owner_only_provenance` 检查本机信箱，H`W/hosted.rs#orchestration_native_postgres_denies_additional_application_grants` 在托管临时库拒绝额外权限后继续核对独立收件任务。R1651–R1655 在 `W/diagnosis.rs#category` 区分 PostgreSQL 与 MySQL 列检查，H`W/hosted.rs#orchestration_native_mysql_column_rejection_hands_off_only_the_permission_category` 要求验证 MySQL 多授一列后的拒绝与消费，待托管实跑。R1841–R1845 在 `L/taskHandoff.ts#matchesTaskFact` 对照原快照复算四种任务分类，在 `A/handoffOwner.ts#matchingDelivery` 核对批准字段和同一运行的收件人。R1891–R1895 `L/taskHandoff.ts#validRead` 限制读取起点，`A/handoffOwner.ts#matchingDelivery` 在没有本地确认时重查数据库引擎和原收件人。R1896–R1900 `O/handoff_review.rs#recheck` 在提交前复核原任务创建时间，信箱不带该字段。仍需证明其他生产字段出自哪次获准读取，撤权后不得交付，开发树测试和 PR 的接收与结果必须独立可查。

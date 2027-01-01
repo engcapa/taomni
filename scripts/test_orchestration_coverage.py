@@ -123,6 +123,21 @@ class SelectionContract(unittest.TestCase):
         self.assertEqual({k for k, r in items.items() if r["queue"] is None},
                          {f"P{i:02}" for i in range(1, 43)})
         self.assertEqual(items["P02"]["preset"]["key"], "codex")
+        for key, row in items.items():
+            if key.startswith("P"):
+                self.assertNotIn("pending", row)
+                self.assertTrue(row["independentCheck"])
+            else:
+                self.assertTrue(row["pending"])
+                self.assertLessEqual(set(row["pending"]), {"development", "hosted", "external"})
+                self.assertTrue(all(item.strip() for items in row["pending"].values() for item in items))
+        self.assertIn("pty:custom-pty", items["P42"]["independentCheck"])
+        self.assertEqual(set(items["TASK-11"]["pending"]), {"hosted", "external"})
+        self.assertEqual(set(items["TASK-22d"]["pending"]), {"development", "external"})
+        self.assertEqual(set(items["AC-16"]["pending"]), {"external"})
+        self.assertEqual(set(items["D17"]["pending"]), {"development", "hosted", "external"})
+        self.assertEqual(len(items["D19"]["pending"]["external"]), 3)
+        self.assertIn("ssh.exec", items["D02"]["pending"]["development"][0])
         self.assertEqual(items["P42"]["preset"]["transport"], "pty")
         self.assertEqual(items["P42"]["preset"]["boundary"], "not_dispatchable")
         self.assertEqual(items["P02"]["review"]["cases"]["TC-AGENT-338"], "B")
@@ -138,12 +153,23 @@ class SelectionContract(unittest.TestCase):
                 if source == "review":
                     self.assertTrue(item[source]["cases"])
 
+    def test_unclassified_work_does_not_become_an_empty_result(self):
+        for source in ["", "no evidence", "D ", "D task。X ", "H host，D 。X device"]:
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                COVERAGE.pending_work(source)
+        self.assertEqual(COVERAGE.pending_work("X SSH 无连接。D 任务。H`O/example.rs#case`"),
+                         {"external": ["SSH 无连接"], "development": ["任务"],
+                          "hosted": ["`O/example.rs#case`"]})
+
     def test_broken_catalog_never_prints_a_partial_review_index(self):
         for change in [
             ("policy.yaml", "- TC-AGENT-338", "- TC-AGENT-338x"),
             ("runtime-evidence-audit.md", "TC-AGENT-266(B)", "TC-AGENT-266(N)"),
             ("review-1531-1575.md", "| P3 |", "| 6 |"),
             ("review-1531-1575.md", "| 42 | custom-pty", "| 41 | custom-pty"),
+            ("runtime-evidence-audit.md", "| X 三套独立环境", "| 三套独立环境"),
+            ("runtime-evidence-audit.md", "| X 三套独立环境", "| D misaligned | X 三套独立环境"),
+            ("runtime-evidence-audit.md", "Taomni Built-in，本地检查，不计作真实外部提供方 TC-AGENT-023(N)", ""),
         ]:
             with self.subTest(change=change):
                 status, payload, err = self.selection(change, "--review-index")
