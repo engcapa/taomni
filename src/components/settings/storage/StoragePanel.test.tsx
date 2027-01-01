@@ -264,19 +264,20 @@ it("keeps the displayed list offline and waits for the active operation before f
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
 });
 
-it("accepts a toggle during a short background probe and retries only a rejected admission", async () => {
+it("accepts a toggle during a short background probe and issues one command", async () => {
   const data: StorageStatus = {
     ...await storage.status(), active: null, spaces: [],
     connections: [{ id: "account", registered: true, label: "Feishu", account: "QA" }],
     datasets: [{ id: "notes", kind: "notes", confirmed: true, automatic: false, connection: "account", available: true }],
   };
+  const admission = deferred<void>();
   let attempts = 0;
   vi.spyOn(storage, "status").mockImplementation(async () => ({ ...data }));
   mocks.invoke.mockImplementation(async (cmd, args) => {
     if (cmd !== "storage_run") return harness.invoke(cmd, args);
     expect(args.request.action).toEqual({ op: "automatic", id: "notes", enabled: true });
     attempts++;
-    if (attempts === 1) throw "STORAGE_BUSY";
+    await admission.promise;
     data.datasets![0].automatic = true;
   });
   render(<StoragePanel />);
@@ -286,13 +287,15 @@ it("accepts a toggle during a short background probe and retries only a rejected
   expect(toggle).not.toHaveAttribute("aria-busy", "true");
   fireEvent.click(toggle);
   data.active = null;
+  admission.resolve();
   await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
-  expect(attempts).toBe(2);
+  expect(attempts).toBe(1);
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("never replays a completed or ambiguous request", async () => {
-  mocks.invoke.mockRejectedValueOnce("RESULT_UNKNOWN");
-  await expect(storage.automatic("notes", false)).rejects.toBe("RESULT_UNKNOWN");
-  expect(mocks.invoke).toHaveBeenCalledTimes(1);
+it.each(["STORAGE_BUSY", "RESULT_UNKNOWN"])("does not replay a file dialog or approval after %s", async (error) => {
+  mocks.invoke.mockRejectedValue(error);
+  await expect(storage.file("space", { kind: "export", object: "file", version: "v1" })).rejects.toBe(error);
+  await expect(storage.review("notes", { proof: "proof", choices: {} })).rejects.toBe(error);
+  expect(mocks.invoke).toHaveBeenCalledTimes(2);
 });

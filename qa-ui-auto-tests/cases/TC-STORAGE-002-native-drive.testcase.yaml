@@ -60,6 +60,7 @@ steps:
 - click: '[data-testid="confirm-dialog-confirm"]'
 - wait_for: '[data-testid="storage-browse"]:enabled'
 - assert_count: {selector: '[data-testid="storage-files"]', equal: 0}
+- assert_not_visible: '[data-testid="storage-panel"] [role="alert"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -103,5 +104,6 @@ verification:
     - {step: 44, expectation: The second source is intact}
     - {step: 47, expectation: History now has three revisions}
     - {step: 51, expectation: Leaving detaches the space}
-    - {step: 52, expectation: No runtime errors}
-    results: [30, 35, 39, 42, 43, 44, 47, 51, 52]
+    - {step: 52, expectation: No active task error after native export and detach}
+    - {step: 53, expectation: No runtime errors}
+    results: [30, 35, 39, 42, 43, 44, 47, 51, 52, 53]

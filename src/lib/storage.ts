@@ -71,21 +71,6 @@ export type EditorQuery =
   | { kind: "readText"; task: string; object: string; version: string }
   | { kind: "saveText"; task: string; object: string | null; base: string | null; path: string; text: string };
 type Query = FileAction | EditorQuery | { kind: "downloads" } | { kind: "list" | "pending" } | { kind: "history"; object: string; offset: number } | { kind: "probe"; multipart: boolean };
-// STORAGE_BUSY is returned at native admission, before executing the command.
-// Retry only the idempotent switch assignment, pinned to its original dataset.
-// Explicit approvals, file actions and uncertain outcomes are never replayed.
-async function setAutomatic(value: Record<string, unknown>): Promise<void> {
-  for (let delay = 50; ; delay *= 2) {
-    try {
-      await invoke<void>("storage_run", { request: value });
-      return;
-    } catch (error) {
-      if (error !== "STORAGE_BUSY" || delay > 400) throw error;
-      await new Promise<void>((resolve) => window.setTimeout(resolve, delay));
-    }
-  }
-}
-
 function request<T>(value: Record<string, unknown>) {
   const action = value.action as { kind?: string; op?: string; approval?: unknown } | undefined;
   const wake = value.kind === "space"
@@ -109,11 +94,7 @@ export const storage = {
   saveText: (id: string, path: string, text: string, version: Revision | null, task: string) =>
     space<Revision>(id, { kind: "saveText", object: version?.object ?? null, base: version?.id ?? null, path, text, task }),
   wake: (changed?: DatasetKind) => request<void>({ kind: "wake", changed }),
-  automatic: (id: string, enabled: boolean) => {
-    storageActivity(false);
-    return setAutomatic({ kind: "dataset", action: { op: "automatic", id, enabled } })
-      .finally(() => storageActivity(true));
-  },
+  automatic: (id: string, enabled: boolean) => dataset<void>({ op: "automatic", id, enabled }),
   downloads: (id: string) => space<{ id: string; version: string }[]>(id, { kind: "downloads" }),
   syncCode: (kind: DatasetKind) => dataset<string>({ op: "code", dataset: kind }),
   pair: (options: Extract<SyncAction, { op: "bind" }>) => dataset<SyncPlan>(options),

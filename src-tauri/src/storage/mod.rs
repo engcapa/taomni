@@ -225,6 +225,10 @@ pub(crate) async fn storage_run(
         } => Some(*task),
         _ => None,
     };
+    // Admission happens before reading any binding, opening a native dialog or
+    // applying an approval. Never retry a command whose effects may have begun.
+    let jobs = app.state::<StorageJobs>();
+    let _foreground = jobs.worker().foreground().await?;
     let lease = StorageJobs::acquire_for(&app, task)?;
     let ctx = &lease.ctx;
     let mut settings = Settings::load(&app)?;

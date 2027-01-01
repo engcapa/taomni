@@ -12,7 +12,7 @@ use std::{
 };
 use taomni_storage::{Context, Error, VersionedStore};
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, RwLock, RwLockReadGuard};
 use uuid::Uuid;
 
 #[derive(Default, Clone, Serialize, PartialEq)]
@@ -59,12 +59,22 @@ impl Reports {
 
 #[derive(Default)]
 pub(super) struct Worker {
+    // Only the worker takes the exclusive side. Foreground requests can
+    // wait briefly for a probe, then compete for the usual profile lease.
+    // The worker never queues ahead of a user operation.
+    admission: RwLock<()>,
     started: AtomicBool,
     wake: Notify,
     reports: Mutex<Reports>,
 }
 
 impl Worker {
+    pub(super) async fn foreground(&self) -> Result<RwLockReadGuard<'_, ()>, String> {
+        tokio::time::timeout(Duration::from_secs(3), self.admission.read())
+            .await
+            .map_err(|_| "STORAGE_BUSY".into())
+    }
+
     pub(super) fn snapshot(&self) -> BTreeMap<Uuid, Health> {
         self.reports
             .lock()
@@ -146,7 +156,13 @@ impl Worker {
                     .ok()
                     .and_then(|r| r.dirty.get(&id).copied());
                 let mut health = Health::default();
-                let result = process(&app, id, &mut health).await;
+                let result = {
+                    let Ok(_pass) = self.admission.try_write() else {
+                        retry = true;
+                        continue;
+                    };
+                    process(&app, id, &mut health).await
+                };
                 if let Err(code) = result {
                     if code == "STORAGE_BUSY" {
                         retry = true;
@@ -303,4 +319,26 @@ fn only_successful_matching_passes_acknowledge_changes() {
     assert_eq!(reports.snapshot()[&id].pending, 1);
     reports.finish(id, reports.dirty.get(&id).copied(), Health::default());
     assert_eq!(reports.snapshot()[&id].pending, 0);
+}
+
+#[tokio::test]
+async fn a_foreground_request_waits_for_a_short_probe_and_prevents_the_next_one() {
+    let worker = Worker::default();
+    let probe = worker.admission.try_write().unwrap();
+    let acquire = worker.foreground();
+    tokio::pin!(acquire);
+    tokio::select! {
+        biased;
+        _ = &mut acquire => panic!("foreground must wait for the active probe"),
+        _ = tokio::task::yield_now() => {}
+    }
+    drop(probe);
+    // The waiting reader has precedence even before the next executor tick.
+    assert!(worker.admission.try_write().is_err());
+    let foreground = acquire.await.unwrap();
+    assert!(worker.admission.try_write().is_err());
+    // Other foreground commands still reach the cross-process profile lock.
+    assert!(worker.admission.try_read().is_ok());
+    drop(foreground);
+    assert!(worker.admission.try_write().is_ok());
 }
