@@ -3,11 +3,21 @@ use super::super::contract::SendMailParams;
 use super::{OrchestrationError, OrchestrationStore, cross_run_denied, denied, store_err};
 use unicode_normalization::UnicodeNormalization;
 
-pub(crate) fn verify_agent_kind(kind: &str) -> Result<(), OrchestrationError> {
-    // Only the reviewed send paths in plans and handoff_rt own these durable types.
+fn reserved_kind(kind: &str) -> Option<&'static str> {
     let normalized: String = kind.nfkc().collect();
     let name = normalized.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
-    if name.eq_ignore_ascii_case("plan.review") || name.eq_ignore_ascii_case("handoff.summary") {
+    ["plan.review", "handoff.summary"]
+        .into_iter()
+        .find(|&candidate| name.eq_ignore_ascii_case(candidate))
+}
+
+pub(crate) fn is_handoff(kind: &str) -> bool {
+    reserved_kind(kind) == Some("handoff.summary")
+}
+
+pub(crate) fn verify_agent_kind(kind: &str) -> Result<(), OrchestrationError> {
+    // Only the reviewed send paths in plans and handoff_rt own these durable types.
+    if reserved_kind(kind).is_some() {
         return Err(denied());
     }
     Ok(())

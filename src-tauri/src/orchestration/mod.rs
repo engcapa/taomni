@@ -86,6 +86,7 @@ mod git_branch_read;
 pub mod github_pr;
 mod grant_lineage;
 pub mod handoff;
+mod handoff_release;
 pub mod handoff_rt;
 pub(crate) mod history_index;
 mod host_probe;

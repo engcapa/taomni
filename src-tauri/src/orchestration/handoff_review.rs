@@ -241,6 +241,15 @@ impl Selection {
         let mut proof = json!({"owner":owner.reference(store,subject),"selection":self,"targetAgent":agent,
             "sourceState":facts.state,"sourceUpdatedAt":end,
             "targetEpoch":epoch.to_string(),"consumer":consumer.to_string(),"createdAtMs":created,"expiresAtMs":expires});
+        proof["sender"] = json!(subject);
+        proof["targetAuthority"] = crate::orchestration::handoff_release::target_authority(
+            store,
+            &self.run_id,
+            &self.target_thread,
+            &dispatch,
+            now,
+        )
+        .map_err(|_| changed())?;
         if let Some(read) = diagnostic {
             // A changed creation timestamp may still precede this read.
             // Bind the original value without copying it to the recipient.

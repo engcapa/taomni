@@ -224,7 +224,9 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
             .code,
         ErrorCode::Conflict
     );
-    let checked = store.check_mail(&target_task_id, 30_000, 1_137).unwrap();
+    let checked = store
+        .check_mail_for(&recipient_principal, &target_task_id, 30_000, 1_137)
+        .unwrap();
     assert_eq!(checked.len(), 1);
     store
         .ack_mail(

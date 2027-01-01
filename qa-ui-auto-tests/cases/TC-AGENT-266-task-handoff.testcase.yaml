@@ -604,4 +604,13 @@ verification:
       Repeat with a foreign parent message. Compare the original local directive and its single delivery on replay.
       Use isolated upgrade fixtures for misrouted mail and stale read receipts. Neither a new lease, an acknowledgment
       nor the old request ID may disclose a foreign payload. Collect counters and scoped error categories only.
+  - check: Reauthorize the exact handoff when the real receiving worker resumes or is retried.
+    method: external
+    reason: Use both a ready task and an active task, a separate worker process, and the same isolated build.
+      Lease once. Revoke the grant or replace it with an equivalent grant during that lease. Neither a cached read
+      nor an acknowledgment may succeed. Resume the original dispatch or explicitly retry a failed attempt with
+      full history. Check the new generation can lease the same delivery once and acknowledge it. Old requests
+      cannot read the new body or acknowledge for the successor. Mix an old unverified summary with ordinary mail
+      and verify only the ordinary item proceeds. Check restart and rollback without duplicate delivery, exposing
+      only the original receipt identifiers and terminal states. No recipient consumption proves model execution.
 ui_standard: *id001

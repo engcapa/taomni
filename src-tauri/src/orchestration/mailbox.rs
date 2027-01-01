@@ -445,12 +445,36 @@ impl OrchestrationStore {
         Ok((msg_id, delivery_ids, seq))
     }
 
-    /// Lease unacked deliveries in FIFO order. Expired leases are redelivered with `redelivered: true`.
+    pub(super) fn check_mail_for(
+        &mut self,
+        principal: &super::contract::AuthenticatedPrincipal,
+        mailbox_id: &str,
+        lease_ms: i64,
+        now: i64,
+    ) -> Result<Vec<MailDeliveryView>, OrchestrationError> {
+        self.lease_mail(mailbox_id, lease_ms, now, |store, view| {
+            super::handoff_release::can_lease(store, principal, mailbox_id, view, now)
+        })
+    }
+
+    #[cfg(test)]
     pub fn check_mail(
         &mut self,
         mailbox_id: &str,
         lease_ms: i64,
         now: i64,
+    ) -> Result<Vec<MailDeliveryView>, OrchestrationError> {
+        self.lease_mail(mailbox_id, lease_ms, now, |_, _| Ok(true))
+    }
+
+    /// Lease authorized deliveries in FIFO order. A withheld item stays pending,
+    /// without starting a lease or consuming an attempt on the new generation.
+    fn lease_mail(
+        &mut self,
+        mailbox_id: &str,
+        lease_ms: i64,
+        now: i64,
+        can_lease: impl Fn(&Self, &MailDeliveryView) -> Result<bool, OrchestrationError>,
     ) -> Result<Vec<MailDeliveryView>, OrchestrationError> {
         let consumer_gen: i64 = self
             .conn
@@ -494,13 +518,7 @@ impl OrchestrationStore {
         for (delivery_id, message_id, mailbox_seq, message_type, sender, payload, prev_attempt) in
             rows
         {
-            self.conn
-                .execute(
-                    "UPDATE deliveries SET attempt = attempt + 1, consumer_generation = ?2, lease_until = ?3 WHERE id = ?1",
-                    params![delivery_id, consumer_gen, lease_until],
-                )
-                .map_err(|e| store_err("lease delivery failed", e))?;
-            out.push(MailDeliveryView {
+            let view = MailDeliveryView {
                 delivery_id,
                 message_id,
                 mailbox_seq,
@@ -509,7 +527,28 @@ impl OrchestrationStore {
                 payload,
                 consumer_generation: consumer_gen as u64,
                 redelivered: prev_attempt > 0,
-            });
+            };
+            if !can_lease(self, &view)? {
+                continue;
+            }
+            let leased = self.conn
+                .execute(
+                    "UPDATE deliveries SET attempt = attempt + 1, consumer_generation = ?2, lease_until = ?3
+                     WHERE id = ?1 AND mailbox_id = ?4 AND message_id = ?5 AND attempt = ?6
+                       AND acked_at IS NULL AND (lease_until IS NULL OR lease_until <= ?7)
+                       AND EXISTS (SELECT 1 FROM mailboxes WHERE id = ?4 AND consumer_generation = ?2)",
+                    params![view.delivery_id, consumer_gen, lease_until, mailbox_id, view.message_id, prev_attempt, now],
+                )
+                .map_err(|e| store_err("lease delivery failed", e))?;
+            if leased != 1 {
+                // Roll back the proof binding and every earlier lease in this transaction.
+                return Err(OrchestrationError::new(
+                    ErrorCode::StaleRevision,
+                    false,
+                    "orch.error.staleConsumerGeneration",
+                ));
+            }
+            out.push(view);
         }
         Ok(out)
     }

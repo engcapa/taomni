@@ -55,7 +55,7 @@ fn contains_prompt_injection(text: &str) -> bool {
     INJECTION_MARKERS.iter().any(|m| lower.contains(m))
 }
 
-fn compute_handoff_hash(
+pub(super) fn compute_handoff_hash(
     id: &str,
     source_task_id: &str,
     source_revision: u64,
@@ -369,15 +369,7 @@ impl OrchestrationStore {
             ));
         }
 
-        let envelope = json!({
-            "handoffId": handoff_id,
-            "sourceTaskId": source_task_id,
-            "deliveryMode": delivery_mode,
-            "deliveryState": next_state,
-            "purpose":payload["review"]["selection"]["purpose"],
-            "untrustedData":true,
-            "items": payload["selectedItems"]
-        });
+        let envelope = super::handoff_release::envelope(handoff_id, &source_task_id, &payload);
         let (msg_id, delivery_ids, _) = self.send_mail(
             subject,
             &SendMailParams {
@@ -531,6 +523,15 @@ impl OrchestrationStore {
                 "orch.error.handoffDeliveryNotConsumed",
             ));
         }
+        super::handoff_release::confirm_consumption(
+            self,
+            principal,
+            handoff_id,
+            recipient_thread,
+            delivery_id,
+            consumer_generation,
+            now,
+        )?;
         if state == "injected" {
             return self.watermark_seq().map_err(|e| store_msg_err(&e));
         }

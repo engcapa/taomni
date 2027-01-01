@@ -124,6 +124,7 @@ pub(super) fn dispatch_command(
                         &val,
                     )?;
                 }
+                super::handoff_release::validate_replay(store, principal, req, &val, now)?;
                 if req.command == "settings.update" {
                     slot_settings::replay(store, principal, &req.params, host, &val)?;
                 }
@@ -564,13 +565,14 @@ pub(super) fn dispatch_command(
                 .and_then(Value::as_i64)
                 .unwrap_or(30_000)
                 .clamp(1000, 300_000);
-            let deliveries = store.check_mail(&mailbox_id, lease_ms, now)?;
+            let deliveries = store.check_mail_for(principal, &mailbox_id, lease_ms, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             (seq, json!({ "deliveries": deliveries }), None, mailbox_id)
         }
         "mail.ack" => {
             let p: AckMailParams = parse_params(&req.params)?;
             let acked = store.ack_mail(&p, now)?;
+            super::handoff_release::validate_ack(store, principal, &p, now)?;
             store.complete_consumed_handoff(principal, &p, now)?;
             let seq = store.watermark_seq().unwrap_or(0);
             (
