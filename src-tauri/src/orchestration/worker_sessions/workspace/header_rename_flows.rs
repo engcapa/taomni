@@ -256,5 +256,8 @@ async fn r1026_rename_receipt_preserves_private_ownership_and_cannot_survive_res
     }
 }
 
+#[path = "rename_discovery_flows.rs"]
+mod discovery_preview;
+
 #[path = "header_rename_hosted.rs"]
 mod hosted;

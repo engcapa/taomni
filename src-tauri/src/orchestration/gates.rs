@@ -536,6 +536,7 @@ impl OrchestrationStore {
                     "publicHeaders": header,
                     "headerNavigation": header,
                     "headerDiscovery": header,
+                    "renameDiscovery": header,
                     "publicRename": header,
                     "debugCStep": debug,
                     "debugCSteps": debug,

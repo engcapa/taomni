@@ -76,6 +76,17 @@ impl Query {
         ]))
     }
 
+    pub(super) fn reject_existing_replacement(&self, text: &str) -> Result<()> {
+        let replacement = self.replacement.as_deref().ok_or_else(denied)?;
+        if body_lines(text).any(|(_, line)| {
+            line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .any(|word| word == replacement)
+        }) {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
     pub(in crate::orchestration::worker_sessions::workspace) fn verify_group(
         &self,
         recipe: Recipe,
@@ -90,14 +101,8 @@ impl Query {
         }
         self.rename_selection()?;
         let parents = self.verified_tree(recipe, source, files)?;
-        let replacement = self.replacement.as_deref().ok_or_else(denied)?;
         for file in std::iter::once(source).chain(files.iter().map(|(_, data)| data.as_slice())) {
-            if body_lines(bounded(file)?).any(|(_, line)| {
-                line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                    .any(|word| word == replacement)
-            }) {
-                return Err(denied());
-            }
+            self.reject_existing_replacement(bounded(file)?)?;
         }
         Ok(parents)
     }

@@ -35,8 +35,20 @@ fn translation_unit(n: usize) -> (Fixture, String, Vec<(String, String)>) {
     (f, sub, originals)
 }
 
-async fn launch(f: &Fixture, sub: &str, n: usize) -> (String, Value) {
-    let review = command(f, preview(sub, select(n))).await;
+async fn launch(f: &Fixture, sub: &str, n: usize, discover: bool) -> (String, Value) {
+    let review = if discover {
+        let mut row = command(f, discovery_preview::begin_review(sub, n)).await;
+        for i in 0..n {
+            assert_eq!(row["status"], "dependencies");
+            assert_eq!(row["target"]["discovery"]["next"]["ordinal"], i + 1);
+            assert_eq!(history(f), json!([]));
+            row = command(f, discovery_preview::read_next(sub, &row)).await;
+        }
+        assert_eq!(row["target"]["discovery"]["next"], Value::Null);
+        command(f, discovery_preview::finish_review(sub, &row)).await
+    } else {
+        command(f, preview(sub, select(n))).await
+    };
     assert_eq!(
         review["target"]["headerSet"]["members"]
             .as_array()
@@ -80,10 +92,17 @@ async fn orchestration_native_clangd_rename_previews_preserve_all_files_and_allo
  {
     require_host();
     let cli = std::env::var_os("TAOMNI_QA_CLI").unwrap();
-    for n in [1, 2, 8] {
+    for (n, discover) in [
+        (1, false),
+        (2, false),
+        (8, false),
+        (1, true),
+        (2, true),
+        (8, true),
+    ] {
         let (f, sub, originals) = translation_unit(n);
         let socket = Listener::start(&f.owner).unwrap();
-        let (id, body) = launch(&f, &sub, n).await;
+        let (id, body) = launch(&f, &sub, n, discover).await;
         assert_eq!(body["action"], "lsp.rename");
         assert_eq!(body["query"]["dryRun"], true);
         assert_eq!(body["headerDefinition"]["ordinal"], n);
@@ -175,7 +194,7 @@ async fn orchestration_native_clangd_rename_discards_a_ready_preview_when_the_ap
         "withdraw",
     ] {
         let (f, sub, originals) = translation_unit(2);
-        let (id, _) = launch(&f, &sub, 2).await;
+        let (id, _) = launch(&f, &sub, 2, false).await;
         let original = f.tree.join(SECOND);
         match mode {
             "permissions" => {

@@ -11,6 +11,7 @@ export const debugSeries = "dap.debugSteps";
 export const headerNavigation = "lsp.headerNavigation";
 export const headerDiscovery = "lsp.headerDiscovery";
 export const headerRename = "lsp.publicRename";
+export const renameDiscovery = "lsp.renameDiscovery";
 export const chat = "llm.chat";
 export const publicDirectory = "session.read_public_directory";
 export const publicProfiles = "session.read_public_profiles";
@@ -96,7 +97,7 @@ export function localCapabilities(
     && item !== "viewer.ownerCsvRange"
     && item !== "fs.ownerFilePair"
     && item !== "voice.ownerTranscribe" && item !== "lsp.publicHeader" && item !== "lsp.publicHeaders" && item !== headerNavigation
-    && item !== headerDiscovery && item !== headerRename
+    && item !== headerDiscovery && item !== headerRename && item !== renameDiscovery
     && item !== "personal.calendar" && item !== "wsl.list" && item !== "serial.list"
     && item !== "nettools.interface_summary" && item !== "ocr.recognize"
     && item !== "capture.screenshot"), label, settings.workspaceActions);
@@ -111,6 +112,7 @@ export function localCapabilities(
     list.push("lsp.publicHeaders");
   }
   if (label === "main" && settings.publicRename === true && list.includes(rename)) list.push(headerRename);
+  if (label === "main" && settings.renameDiscovery === true && list.includes(headerRename)) list.push(renameDiscovery);
   if (label === "main" && settings.headerNavigation === true
     && (list.includes("lsp.publicHeaders") || list.includes("lsp.publicHeader"))) list.push(headerNavigation);
   if (label === "main" && settings.headerDiscovery === true

@@ -463,3 +463,8 @@ orchestration::usage_pricing_cmd::route_input::tests::r1711_pricing_addresses_re
 orchestration::usage_pricing_cmd::route_input::tests::r1712_pricing_bad_edits_preserve_the_original_route_and_pending_receipt
 orchestration::usage_pricing_cmd::route_input::tests::r1713_unsafe_legacy_price_addresses_require_an_explicit_replacement
 orchestration::usage_pricing_cmd::route_input::tests::r1714_settings_proxy_stays_out_of_persisted_price_routes_on_retry_and_clear
+orchestration::worker_sessions::header_discovery::tests::r1731_discovery_requires_the_exact_preview_mode_at_every_transition
+orchestration::worker_sessions::workspace::source::header::set::discovery::tests::r1731_preview_binds_the_original_selection_and_replacement_before_proposing_names
+orchestration::worker_sessions::workspace::source::header::set::discovery::tests::r1732_discovery_rejects_colliding_identifiers_before_proposing_the_next_dependency
+orchestration::worker_sessions::workspace::tests::header_flows::tree::rename::discovery_preview::r1732_preview_requires_a_separate_consent_for_each_header_and_the_final_read_only_set
+orchestration::worker_sessions::workspace::tests::header_flows::tree::rename::discovery_preview::r1733_interrupted_or_altered_input_never_produces_a_rename_review

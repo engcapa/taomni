@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationUiState } from "../../stores/orchestrationStore";
-import { headerDiscovery } from "../../lib/orchestration/localPlan";
+import { headerDiscovery, renameDiscovery } from "../../lib/orchestration/localPlan";
+import { rename } from "../../lib/orchestration/languageJob";
+import { eligibleRename } from "./FleetHeaderRenamePreview";
 import type { OperationBinding } from "../../lib/orchestration/workerOperation";
 import { canApproveJob, decideJob, recipeNames, type WorkspaceAction } from "../../lib/orchestration/workspaceJob";
 import { headerAction } from "../../lib/orchestration/languageHeader";
@@ -21,6 +23,8 @@ interface Props {
 }
 
 export function eligibleDiscovery(s: OrchestrationUiState, b: OperationBinding, action: WorkspaceAction, sub: string | null) {
+  if (action === rename) return !s.settingsOpen && !s.newRunOpen
+    && s.capabilities.includes(renameDiscovery) && eligibleRename(s, b, sub);
   if (!b.dispatchId || !sub || !headerAction(action) || s.subscriptionId !== sub || s.generation !== b.generation
     || s.windowLabel !== "main" || !s.connected || s.loading || s.error || s.page !== "feed" || s.selectedTaskId !== b.taskId
     || !s.capabilities.includes(headerDiscovery) || !s.capabilities.includes("lsp.publicHeader")
@@ -199,6 +203,9 @@ export function FleetHeaderDiscovery({ source, current, busy, hold, confirm }: P
       path: source.relativePath, recipe: t(recipeNames[source.recipe.recipe]), identifier: source.query.identifier,
       line: source.query.position.line + 1, column: source.query.position.character + 1,
     })}</p>
+    {source.recipe.action === rename && <p data-testid="fleet-discover-rename" className="break-all font-medium">
+      {t("orchestration.headerRenameProposal", { original: source.query.identifier, replacement: source.query.replacement ?? "" })}
+    </p>}
     <label className="block">{t("orchestration.discoverLimit")}
       <select data-testid="fleet-discover-limit" disabled={busy || !!pending || !!review}
         className="taomni-input w-full" value={limit} onChange={(e) => {
@@ -229,7 +236,8 @@ export function FleetHeaderDiscovery({ source, current, busy, hold, confirm }: P
       <input type="checkbox" data-testid="fleet-discover-public" className="taomni-checkbox" ref={accept}
         checked={checked} disabled={busy || !!pending || expired} onChange={(e) => setChecked(e.target.checked)} />
       {t(!index ? "orchestration.discoverConsentEntry" : next ? "orchestration.discoverConsentRead"
-        : "orchestration.discoverConsentFinish", { name: next?.name ?? source.relativePath, agent: source.agentId })}
+        : source.recipe.action === rename ? "orchestration.discoverRenameConsent"
+          : "orchestration.discoverConsentFinish", { name: next?.name ?? source.relativePath, agent: source.agentId })}
     </label>
     <div className="flex flex-wrap gap-2">
       <Button variant="primary" busy={!!pending && pending !== "discard"} data-testid="fleet-discover-continue"

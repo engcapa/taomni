@@ -1,14 +1,16 @@
 // Browser fixture for the published src/example.cpp examples. No filesystem,
 // worktree, broker or language process is accessed by the renderer fixture.
 import { discoveryDigest, type DiscoveryReview, type DependencyPreview } from "../../lib/orchestration/headerDiscovery";
-import { languageRecipes, sameQuery } from "../../lib/orchestration/languageJob";
+import { languageRecipes, rename, sameQuery } from "../../lib/orchestration/languageJob";
 import type { OperationBinding } from "../../lib/orchestration/workerOperation";
+import { renameExample, renameInputs } from "./orchestrationHeaderRename";
 import { publicHeaderExample } from "./orchestrationHeader";
 import { publicHeadersExample } from "./orchestrationHeaders";
 
 interface DemoCommand {
   type: string;
   discovery?: {
+    previewOnly?: boolean;
     subscriptionId: string;
     command: {
       type: string; review?: string; indexDigest?: string; limit?: number;
@@ -27,13 +29,17 @@ const single = [{ name: "math.hpp", ordinal: 1, parent: 0, bytes: 46, sha256: "e
 export async function discoverExample(state: object, binding: OperationBinding, request: DemoCommand) {
   const flags = new URLSearchParams(window.location.search);
   const definition = binding.taskId === "T-143" && binding.dispatchId === "disp-143";
+  const renaming = binding.taskId === "T-141" && binding.dispatchId === "disp-141";
+  const required = renaming ? ["renameHeaders", "discoverRename"] : ["header", "headers", "discover"];
   if (!request.discovery?.subscriptionId || flags.get("fleetFixture") !== "language-job"
-    || !["header", "headers", "discover"].every((flag) => flags.get(flag) === "1")
-    || (!definition && !(binding.taskId === "T-142" && binding.dispatchId === "disp-142"))) throw new Error();
+    || !required.every((flag) => flags.get(flag) === "1")
+    || (renaming ? request.discovery.previewOnly !== true : Object.hasOwn(request.discovery, "previewOnly"))
+    || (!renaming && !definition && !(binding.taskId === "T-142" && binding.dispatchId === "disp-142"))) throw new Error();
   const { command: cmd, subscriptionId } = request.discovery;
-  const action = definition ? "lsp.definition" : "lsp.references";
+  const action = renaming ? rename : definition ? "lsp.definition" : "lsp.references";
   const recipe = languageRecipes.find((r) => r.action === action)!;
-  const query = { identifier: "total", dryRun: false, position: { line: 1, character: 20 } };
+  const query = { identifier: "total", dryRun: renaming, position: { line: 1, character: 20 },
+    ...(renaming ? { replacement: "amount" } : {}) };
   const now = Date.now();
   const records = states.get(state) ?? new Map<string, DiscoveryReview>();
   states.set(state, records);
@@ -59,6 +65,8 @@ export async function discoverExample(state: object, binding: OperationBinding, 
     if (cmd.type === "finish" && !index.next && cmd.confirmedIndex) {
       if (flags.has("replacedIndex")) throw new Error();
       const common = { type: "inspect", recipe: recipe.recipe, relativePath: path, query };
+      if (renaming) return renameExample(state, binding, { type: "publicRename", previewOnly: true,
+        preview: { subscriptionId, command: { ...common, headerNames: index.reviewed.map((m) => m.name) } } });
       return definition ? publicHeaderExample(state, binding, { type: "publicHeader",
         pair: { subscriptionId, command: { ...common, headerName: index.reviewed[0].name } } })
         : publicHeadersExample(state, binding, { type: "publicHeaders",
@@ -70,19 +78,20 @@ export async function discoverExample(state: object, binding: OperationBinding, 
     deadline = index.deadline;
     count = index.reviewed.length + 1;
   }
-  const files = definition ? single : tree;
+  const entry = renaming ? renameInputs(flags.has("singleRename")) : undefined;
+  const files = entry?.files ?? (definition ? single : tree);
   const next = files[count];
   if (next && count >= limit) throw new Error();
   const target: DependencyPreview = {
     ...structuredClone(recipe), query, head: "a".repeat(40), base: "b".repeat(40), relativePath: path,
-    bytes: definition ? 61 : 63, timeoutMs: 30000,
-    sha256: definition ? "d".repeat(64) : "be1050ea2257de0d4f6ef21b0b32a207d5cad860c895c7ded99b44767480fd2b",
+    bytes: entry?.bytes ?? (definition ? 61 : 63), timeoutMs: 30000,
+    sha256: entry?.sha256 ?? (definition ? "d".repeat(64) : "be1050ea2257de0d4f6ef21b0b32a207d5cad860c895c7ded99b44767480fd2b"),
     discovery: { limit, deadline, reviewed: structuredClone(files.slice(0, count)), indexDigest: "",
       next: next ? { name: next.name, ordinal: next.ordinal, parent: next.parent } : null },
   };
   target.discovery.indexDigest = await discoveryDigest(subscriptionId, target);
   const row: DiscoveryReview = { ...binding, target, review: crypto.randomUUID(), subscriptionId, status: "dependencies",
-    agentId: definition ? "ACP · Gemini" : "Codex", runId: "run-billing-1", expiresAtMs: Math.min(deadline, now + 60000) };
+    agentId: renaming ? "Claude Code" : definition ? "ACP · Gemini" : "Codex", runId: "run-billing-1", expiresAtMs: Math.min(deadline, now + 60000) };
   records.set(key, row);
   if (flags.has("lostIndex") && count) throw new Error();
   return structuredClone(row);

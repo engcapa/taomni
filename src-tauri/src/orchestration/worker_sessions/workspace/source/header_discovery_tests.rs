@@ -206,3 +206,68 @@ fn r1016_preflight_identity_and_size_are_checked_before_reading_an_approved_memb
     assert!(read_checked(&root, name, 0, Some(&initial)).is_err());
     assert_eq!(&*read_file(&root, name, 0).unwrap().1, b"int main();");
 }
+
+fn rename_query(name: &str, dry: bool) -> Query {
+    serde_json::from_value(json!({
+        "identifier":"total","position":{"line":1,"character":11},
+        "replacement":name,"dryRun":dry
+    }))
+    .unwrap()
+}
+
+#[test]
+fn r1731_preview_binds_the_original_selection_and_replacement_before_proposing_names() {
+    let source = b"#include \"math.hpp\"\ninline int total();\n";
+    let q = rename_query("amount", true);
+    assert_eq!(
+        q.rename_selection().unwrap(),
+        json!(["total", 1, 11, "amount", true])
+    );
+    assert_eq!(
+        q.dependency_names(Recipe::CppRenamePreview, source, false)
+            .unwrap(),
+        ["math.hpp"]
+    );
+    for recipe in [
+        Recipe::CppDefinition,
+        Recipe::CppReferences,
+        Recipe::CHeaders,
+    ] {
+        assert!(q.dependency_names(recipe, source, false).is_err());
+    }
+    for (new, dry) in [
+        ("total", true),
+        ("amount", false),
+        ("class", true),
+        ("privateKey", true),
+        ("a/b", true),
+    ] {
+        let bad = rename_query(new, dry);
+        assert!(
+            bad.dependency_names(Recipe::CppRenamePreview, source, false)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn r1732_discovery_rejects_colliding_identifiers_before_proposing_the_next_dependency() {
+    let q = rename_query("amount", true);
+    let recipe = Recipe::CppRenamePreview;
+    let header = |bytes: &[u8]| q.dependency_names(recipe, bytes, true);
+    assert_eq!(
+        header(b"#pragma once\n#include \"next.h\"\ninline int amounts();\n").unwrap(),
+        ["next.h"]
+    );
+    assert!(header(b"#include \"next.h\"\ninline int amount();\n").is_err());
+    assert!(header(b"#include \"../next.h\"\n").is_err());
+    assert!(header(b"#include <next.h>\n").is_err());
+    assert!(
+        q.dependency_names(
+            recipe,
+            b"#include \"next.h\"\ninline int total();\nint amount;\n",
+            false
+        )
+        .is_err()
+    );
+}

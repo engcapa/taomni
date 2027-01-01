@@ -25184,6 +25184,9 @@ controls:
   selector: '[data-testid="fleet-discover-source"]'
   kind: display
   optional: true
+- id: fleet-discover-rename
+  selector: '[data-testid="fleet-discover-rename"]'
+  kind: display
 - id: fleet-discover-limit
   selector: '[data-testid="fleet-discover-limit"]'
   kind: interactive
@@ -26687,6 +26690,8 @@ R1041–R1045 的 TC-AGENT-239 先核对已结束协调员及子任务的两笔�
 R1036–R1040 的 TC-AGENT-238 验证 Linux 本人独立批准后，原 Worker 仅能领取公开 DOCX 一张正文表格中经核对的区域一次。TC-AGENT-WORD-01 验证更换任务、取消、失效、原件变化、回执不明和精确撤回。原生选择器、权限、真实 CLI 和跨进程交付另验。
 
 R1031–R1035 的 TC-AGENT-237 核实 Gemini 项目配额提示、最早检查时间、读回执期间禁用、取消及回执不明。原有请求不重发。真实 429 与恢复、一次性手动许可另需托管。
+
+R1731–R1735 的 TC-AGENT-348 核对 Linux 原 Worker 的 C++ 改名预览。本人从固定入口逐份确认同目录头文件后，还须核对新旧名称、完整清单和结果接收人。明确放弃、旧凭据、清单变化与撤回均不得授予执行或写入权限。独立语言服务、原件不变与一次领取待原生验收。
 
 R1026–R1030 的 TC-AGENT-236 核对 Linux 原 Worker 的 C++ 跨文件只读重命名预览。本人选择 1 至 8 份同目录公开头文件，逐项确认接收者和清单，按编号核对改名位置与前后内容摘要，检查未改成员、取消、回执缺项及撤回。不会写入项目。真实 clangd、权限、IPC 和一次领取另需托管证据。
 

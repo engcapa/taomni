@@ -468,6 +468,7 @@ export function subscriptionFixture(
         headerNavigation: navigateHeaders,
         headerDiscovery: discoverHeaders,
         publicRename: new URLSearchParams(window.location.search).get("renameHeaders") === "1",
+        renameDiscovery: fixture === "language-job" && new URLSearchParams(location.search).get("discoverRename") === "1",
         workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
         : sessionDirectory ? { publicProfile: true, publicProfiles: true, publicDirectory: true }

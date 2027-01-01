@@ -7,7 +7,29 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Request {
     subscription_id: String,
+    #[serde(default, deserialize_with = "affirmative")]
+    preview_only: bool,
     command: Command,
+}
+
+// A query never accepts the preview flag, including null or false. A
+// rename must explicitly opt in on every transition, including discard.
+fn affirmative<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<bool, D::Error> {
+    if bool::deserialize(d)? {
+        Ok(true)
+    } else {
+        Err(serde::de::Error::custom("expected a read-only preview"))
+    }
+}
+
+impl Request {
+    fn permits(&self, scope: Scope) -> bool {
+        match scope {
+            Scope::Rename => self.preview_only,
+            Scope::Definition | Scope::References => !self.preview_only,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -104,10 +126,11 @@ fn checked(owner: &OrchestrationService, access: &Access, sub: &str, source: boo
         access.verify(owner, store)?;
         owner.with_owner_subscription(sub, || {
             let id = format!("headers.{}", Uuid::new_v4().simple());
-            let policy = if source {
-                "worker.language.discovery.source.v1"
-            } else {
-                "worker.language.discovery.header.v1"
+            let policy = match (access.scope, source) {
+                (Scope::Rename, true) => "worker.language.discovery.rename.source.v1",
+                (Scope::Rename, false) => "worker.language.discovery.rename.header.v1",
+                (_, true) => "worker.language.discovery.source.v1",
+                (_, false) => "worker.language.discovery.header.v1",
             };
             let count = store
                 .conn
@@ -137,7 +160,7 @@ impl Request {
         if owner.is_read_only()
             || sub.is_empty()
             || sub.len() > 128
-            || !matches!(access.scope, Scope::Definition | Scope::References)
+            || !self.permits(access.scope)
             || manager.find(&access.dispatch)?.is_some()
         {
             return Err(denied());
@@ -264,6 +287,38 @@ mod tests {
     fn valid(command: Value) -> bool {
         serde_json::from_value::<Request>(json!({"subscriptionId":"main","command":command}))
             .is_ok()
+    }
+
+    #[test]
+    fn r1731_discovery_requires_the_exact_preview_mode_at_every_transition() {
+        let lookup = Scope::Definition;
+        for kind in [
+            json!({"type":"begin","recipe":"cpp-definition","relativePath":"source.cpp","limit":1,
+                "query":{"identifier":"total","position":{"line":1,"character":5},"dryRun":false},
+                "publicSource":true}),
+            json!({"type":"read","ordinal":1,"parent":0,"name":"sum.hpp",
+                "review":"ticket","indexDigest":"proof","publicHeader":true}),
+            json!({"type":"finish","review":"ticket","indexDigest":"proof","confirmedIndex":true}),
+            json!({"type":"discard","review":"ticket","indexDigest":"proof"}),
+        ] {
+            let mut wire = json!({"subscriptionId":"main","command":kind});
+            let plain: Request = serde_json::from_value(wire.clone()).unwrap();
+            assert!(plain.permits(lookup) && plain.permits(Scope::References));
+            assert!(!plain.permits(Scope::Rename));
+            for bad in [Value::Null, json!(false), json!(1), json!("true")] {
+                wire["previewOnly"] = bad;
+                assert!(serde_json::from_value::<Request>(wire.clone()).is_err());
+            }
+            wire["previewOnly"] = json!(true);
+            let flagged: Request = serde_json::from_value(wire.clone()).unwrap();
+            assert!(flagged.permits(Scope::Rename));
+            assert!(!flagged.permits(lookup) && !flagged.permits(Scope::References));
+            for k in ["write", "apply", "autoApprove", "headerNames"] {
+                let mut forged = wire.clone();
+                forged[k] = json!(true);
+                assert!(serde_json::from_value::<Request>(forged).is_err());
+            }
+        }
     }
 
     #[test]

@@ -5971,6 +5971,7 @@
 - `[data-testid="fleet-discover-hint"]` — display [optional] — F-WS-6.fleet-discover-hint
 - `[data-testid="fleet-discover"]` — display [optional] — F-WS-6.fleet-discover
 - `[data-testid="fleet-discover-source"]` — display [optional] — F-WS-6.fleet-discover-source
+- `[data-testid="fleet-discover-rename"]` — display — F-WS-6.fleet-discover-rename
 - `[data-testid="fleet-discover-limit"]` — interactive [optional] — F-WS-6.fleet-discover-limit
 - `[data-testid="fleet-discover-public"]` — interactive [optional] — F-WS-6.fleet-discover-public
 - `[data-testid="fleet-discover-continue"]` — interactive [optional] — F-WS-6.fleet-discover-continue

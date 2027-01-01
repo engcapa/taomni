@@ -1,0 +1,784 @@
+id: TC-AGENT-348
+title: Review each include before starting a separate C++ rename preview
+description: Start from a public source file on the original task. Verify each proposed name, cancel a partial review and
+  recheck the completed list. A separate decision controls release of proposed positions. This browser case cannot start a
+  language service or write files.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&renameHeaders=1&discoverRename=1
+- vault_setup_from_settings: qa-agent-348
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-rename-preview
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- fill:
+    selector: '[data-testid="fleet-language-replacement"]'
+    value: amount
+- click: '[data-testid="fleet-discover-select"]'
+- wait_for: '[data-testid="fleet-discover"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-source"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-discover-rename"]'
+    contains: total → amount
+- assert_text:
+    selector: '[data-testid="fleet-discover-rename"]'
+    contains: No files will change
+- fill:
+    selector: '[data-testid="fleet-language-replacement"]'
+    value: class
+- assert_text:
+    selector: '[data-testid="fleet-discover-hint"]'
+    contains: reserved
+- assert_not_visible: '[data-testid="fleet-discover-public"]'
+- fill:
+    selector: '[data-testid="fleet-language-replacement"]'
+    value: amount
+- assert_not_visible: '[data-testid="fleet-job-review"]'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- select_option:
+    selector: '[data-testid="fleet-discover-limit"]'
+    value: '2'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: bridge.hpp
+- assert_text:
+    selector: '[data-testid="fleet-discover-index"]'
+    contains: be1050ea
+- assert_disabled: '[data-testid="fleet-job-path"]'
+- assert_disabled: '[data-testid="fleet-discover-limit"]'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- assert_focus_on: '[data-testid="fleet-discover-public"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-discover-notice"]'
+    contains: discarded
+- assert_focus_on: '[data-testid="fleet-discover-public"]'
+- assert_not_visible: '[data-testid="fleet-discover-index"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: math.hpp
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: '#1 bridge.hpp'
+- assert_text:
+    selector: '[data-testid="fleet-discover-members"]'
+    contains: f578379f
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-complete"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-members"]'
+    contains: 24ddf2b4
+- assert_text:
+    selector: '[data-testid="fleet-discover-index"]'
+    contains: 142 bytes
+- assert_not_visible: '[data-testid="fleet-discover-next"]'
+- assert_not_visible: '[data-testid="fleet-headers-review"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-headers-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-rename-proposal"]'
+    contains: total → amount
+- assert_text:
+    selector: '[data-testid="fleet-rename-proposal"]'
+    contains: No files will change
+- assert_text:
+    selector: '[data-testid="fleet-headers-review"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-headers-review"]'
+    contains: up to 128 edit positions
+- assert_text:
+    selector: '[data-testid="fleet-headers-member"]'
+    contains: f578379f
+- assert_focus_on: '[data-testid="fleet-headers-review-cancel"]'
+- assert_disabled: '[data-testid="fleet-headers-share"]'
+- press:
+    selector: '[data-testid="fleet-headers-ack"]'
+    key: Space
+- click: '[data-testid="fleet-headers-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-headers-member"]'
+    contains: 24ddf2b4
+- assert_text:
+    selector: '[data-testid="fleet-headers-member"]'
+    contains: Included by header 1
+- assert_focus_on: '[data-testid="fleet-headers-ack"]'
+- press:
+    selector: '[data-testid="fleet-headers-ack"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-headers-review-confirm"]'
+- press:
+    selector: '[data-testid="fleet-headers-share"]'
+    key: Space
+- click: '[data-testid="fleet-headers-review-confirm"]'
+- wait_for: '[data-testid="fleet-rename-preview"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: No files changed
+- assert_not_visible: '[data-testid="fleet-rename-summary"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-rename-preview"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-rename-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-rename-summary"]'
+    contains: 3 proposed edits in 2 of 3 files
+- assert_text:
+    selector: '[data-testid="fleet-rename-edit"]'
+    contains: be1050ea
+- select_option:
+    selector: '[data-testid="fleet-rename-file"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="fleet-rename-edit"]'
+    contains: No edit
+- assert_text:
+    selector: '[data-testid="fleet-rename-edit"]'
+    contains: f578379f
+- assert_disabled: '[data-testid="fleet-rename-next"]'
+- select_option:
+    selector: '[data-testid="fleet-rename-file"]'
+    value: '2'
+- assert_text:
+    selector: '[data-testid="fleet-rename-edit"]'
+    contains: Verified definition
+- assert_text:
+    selector: '[data-testid="fleet-rename-edit"]'
+    contains: columns 12–16
+- assert_text:
+    selector: '[data-testid="fleet-rename-edit"]'
+    contains: 474595f1
+- press:
+    selector: '[data-testid="fleet-rename-file"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-rename-summary"]'
+- assert_focus_on: '[data-testid="fleet-rename-preview"]'
+- click: '[data-testid="fleet-job-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: Permission withdrawn
+- assert_not_visible: '[data-testid="fleet-rename-summary"]'
+- assert_not_visible: '[data-testid="fleet-rename-preview"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&renameHeaders=1&discoverRename=1&renameStale=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-rename-preview
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- fill:
+    selector: '[data-testid="fleet-language-replacement"]'
+    value: amount
+- click: '[data-testid="fleet-discover-select"]'
+- wait_for: '[data-testid="fleet-discover"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-source"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-discover-rename"]'
+    contains: total → amount
+- assert_text:
+    selector: '[data-testid="fleet-discover-rename"]'
+    contains: No files will change
+- assert_not_visible: '[data-testid="fleet-job-review"]'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- select_option:
+    selector: '[data-testid="fleet-discover-limit"]'
+    value: '2'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: math.hpp
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-complete"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-discover-notice"]'
+    contains: Cannot confirm this selection
+- assert_not_visible: '[data-testid="fleet-discover-pending"]'
+- assert_not_visible: '[data-testid="fleet-headers-review"]'
+- assert_not_visible: '[data-testid="fleet-rename-preview"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Bind the rename preview, source position, recipient and include limit to an explicit main-window choice.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-CHK-05
+    - UI-CTL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 21
+    - 24
+    - 27
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The pre-authorized task is available.
+    - step: 7
+      expectation: The original worker can receive a preview.
+    - step: 9
+      expectation: The fixed recipe can be selected.
+    - step: 17
+      expectation: Only the owner sees the new review.
+    - step: 18
+      expectation: Keep the original worker visible before any file review.
+    - step: 19
+      expectation: Name both sides of the proposed rename.
+    - step: 20
+      expectation: Make the read-only nature explicit.
+    - step: 22
+      expectation: Explain why the keyword blocks discovery.
+    - step: 23
+      expectation: Do not accept public-source consent for an invalid name.
+    - step: 25
+      expectation: The single-source review cannot bypass this mode.
+    - step: 26
+      expectation: A source decision is required.
+    - step: 28
+      expectation: No earlier permission was reused.
+    - step: 29
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 25
+    - 26
+    - 28
+    - 29
+  - id: R2
+    requirement: Discard a pending index by keyboard before opening a header, then require new consent at each step.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-CHK-05
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 30
+    - 31
+    - 39
+    - 43
+    - 44
+    - 46
+    - 47
+    - 52
+    - 53
+    checkpoints:
+    - step: 32
+      expectation: The first unopened dependency is offered for review.
+    - step: 33
+      expectation: Only an unopened immediate include is proposed.
+    - step: 34
+      expectation: The source fingerprint is displayed.
+    - step: 35
+      expectation: The reviewed path cannot be edited.
+    - step: 36
+      expectation: The reviewed limit cannot be edited.
+    - step: 37
+      expectation: The next file requires a new decision.
+    - step: 38
+      expectation: Focus moves to the next independent consent.
+    - step: 40
+      expectation: Escape released the incomplete review.
+    - step: 41
+      expectation: Focus returns to the entry decision.
+    - step: 42
+      expectation: Old evidence disappears.
+    - step: 45
+      expectation: The first unopened dependency is offered for review.
+    - step: 48
+      expectation: The nested file is presented only after the first grant.
+    - step: 49
+      expectation: The second name is linked to its previously checked parent.
+    - step: 50
+      expectation: The first approved header is the unchanged relay, before the definition is opened.
+    - step: 51
+      expectation: No recursive approval is implied.
+    - step: 54
+      expectation: The bounded list is complete.
+    - step: 55
+      expectation: Both read header digests are recorded.
+    - step: 56
+      expectation: Count the source, the 33-byte relay and the 46-byte definition exactly once.
+    - step: 57
+      expectation: No extra candidate remains.
+    - step: 58
+      expectation: Completing the index did not authorize a preview.
+    - step: 59
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    - 41
+    - 42
+    - 45
+    - 48
+    - 49
+    - 50
+    - 51
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+  - id: R3
+    requirement: Exchange a new complete list for an unapproved rename. Review every file and the recipient before starting.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-CHK-05
+    - UI-CTL-01
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 60
+    - 61
+    - 70
+    - 71
+    - 75
+    - 77
+    - 78
+    checkpoints:
+    - step: 62
+      expectation: The original multi-header review opens for this preview.
+    - step: 63
+      expectation: The exact replacement is visible.
+    - step: 64
+      expectation: The approval is limited to a preview.
+    - step: 65
+      expectation: The original worker is named.
+    - step: 66
+      expectation: The disclosure is bounded.
+    - step: 67
+      expectation: The first file digest is visible.
+    - step: 68
+      expectation: Focus starts on the safe choice.
+    - step: 69
+      expectation: Every header needs a check.
+    - step: 72
+      expectation: The second digest is visible.
+    - step: 73
+      expectation: The include edge is visible.
+    - step: 74
+      expectation: Focus moves to the next check.
+    - step: 76
+      expectation: Reviewing all files does not approve a recipient.
+    - step: 79
+      expectation: The original unclaimed receipt is present.
+    - step: 80
+      expectation: History distinguishes the grouped preview.
+    - step: 81
+      expectation: No position is disclosed automatically.
+    - step: 82
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 72
+    - 73
+    - 74
+    - 76
+    - 79
+    - 80
+    - 81
+    - 82
+  - id: R4
+    requirement: Check the proposed edit positions, unchanged relay and definition. Hide the result and withdraw the unclaimed
+      operation.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 83
+    - 87
+    - 91
+    - 95
+    - 98
+    checkpoints:
+    - step: 84
+      expectation: The owner projection is visible before worker collection.
+    - step: 85
+      expectation: Changed files and unchanged files are counted separately.
+    - step: 86
+      expectation: The source digest matches the reviewed file.
+    - step: 88
+      expectation: A transit header remains unchanged.
+    - step: 89
+      expectation: Its digest is retained.
+    - step: 90
+      expectation: An unchanged file offers no edit navigation.
+    - step: 92
+      expectation: The original definition is marked.
+    - step: 93
+      expectation: The header coordinates match the selected symbol.
+    - step: 94
+      expectation: The final header candidate digest is present.
+    - step: 96
+      expectation: Escape hides all digests and positions.
+    - step: 97
+      expectation: Focus returns to the button.
+    - step: 99
+      expectation: History records the withdrawal.
+    - step: 100
+      expectation: No active preview remains.
+    - step: 101
+      expectation: The withdrawn receipt cannot be reopened.
+    - step: 102
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 84
+    - 85
+    - 86
+    - 88
+    - 89
+    - 90
+    - 92
+    - 93
+    - 94
+    - 96
+    - 97
+    - 99
+    - 100
+    - 101
+    - 102
+  - id: R5
+    requirement: A different final manifest retires the inspection and cannot open a sharing dialog or publish a result.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-CHK-05
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 103
+    - 105
+    - 107
+    - 109
+    - 111
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 117
+    - 124
+    - 126
+    - 127
+    - 129
+    - 130
+    - 132
+    - 133
+    - 135
+    - 136
+    checkpoints:
+    - step: 104
+      expectation: The disposable profile is ready.
+    - step: 106
+      expectation: The pre-authorized task is available.
+    - step: 108
+      expectation: The original worker can receive a preview.
+    - step: 110
+      expectation: The fixed recipe can be selected.
+    - step: 118
+      expectation: Only the owner sees the new review.
+    - step: 119
+      expectation: Keep the original worker visible before any file review.
+    - step: 120
+      expectation: Name both sides of the proposed rename.
+    - step: 121
+      expectation: Make the read-only nature explicit.
+    - step: 122
+      expectation: The single-source review cannot bypass this mode.
+    - step: 123
+      expectation: A source decision is required.
+    - step: 125
+      expectation: No earlier permission was reused.
+    - step: 128
+      expectation: The first unopened dependency is offered for review.
+    - step: 131
+      expectation: The nested file is presented only after the first grant.
+    - step: 134
+      expectation: The bounded list is complete.
+    - step: 137
+      expectation: The changed manifest prevents execution review.
+    - step: 138
+      expectation: The failed read has stopped.
+    - step: 139
+      expectation: A changed manifest never opens an execution review.
+    - step: 140
+      expectation: Dismissal produces no public result.
+    - step: 141
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 104
+    - 106
+    - 108
+    - 110
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    - 125
+    - 128
+    - 131
+    - 134
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+  visual:
+  - check: Verify preview review, keyboard and focus in English and Chinese
+    method: manual
+    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow layouts, wrapping of names and SHA-256 values,
+      24 px targets and labels. Exercise Tab, Shift+Tab, arrows, Space, Enter, Escape and IME without duplicate decisions.
+      Check focus after dismiss, changing members and closing the preview. Keep the existing dialog, no new shortcuts.
+  native:
+  - check: Verify the exact edits with the isolated language service and the original worker
+    method: external
+    reason: Run orchestration_native_clangd_rename_previews_preserve_all_files_and_allow_one_explicit_lease_claim on a disposable
+      Linux worktree with verified clangd 18, bwrap, namespaces, broker and companion CLI. Compare real edit positions and
+      candidate digests to the reviewed names. Confirm unchanged source and headers, no path or code in the claim, no command
+      execution by source files and no second collection. Record the exact build, runner, SHA and sanitized receipts. Exercise
+      one, two and eight headers with both manual selection and rename discovery. Verify every one-time index and the separate
+      execution review. Check that no later file is opened early.
+  - check: Discard changed inputs and expired or displaced authority before any delivery
+    method: external
+    reason: Run orchestration_native_clangd_rename_discards_a_ready_preview_when_the_approved_tree_or_authority_changes and
+      verify the matching Linux com.taomni.app.qa release. Include file and tool replacement, partial edits, lock, changed
+      subscription, cancellation, expiry, lost replies, restart and duplicate claims. Verify no new capability on Windows
+      or macOS. Check real OS input and WebView separately. No automatic fallback, writes or real repositories. Repeat with
+      temporary loss of rename discovery, an old lookup ticket and a different replacement. Check that no launch occurs before
+      the original recipient is approved again.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-04
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

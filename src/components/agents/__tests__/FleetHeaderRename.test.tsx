@@ -316,3 +316,119 @@ it("drops a pending owner read on Vault suspension and never accepts the same re
   expect(absent("rename-summary")).toBeNull();
   expect(launched()).toHaveLength(1);
 });
+
+const discover = "&renameHeaders=1&discoverRename=1";
+function nextFile() {
+  expect(id("discover-public")).not.toBeChecked();
+  expect(id("discover-continue")).toBeDisabled();
+  click("discover-public");
+  click("discover-continue");
+}
+
+async function fromEntry(extra = "") {
+  await open(discover + extra);
+  click("discover-select");
+  expect(absent("headers-names")).toBeNull();
+  expect(absent("job-review")).toBeNull();
+  expect(id("discover-rename")).toHaveTextContent("total → amount");
+  set("discover-limit", "2");
+  nextFile();
+  expect(await screen.findByTestId("fleet-discover-next")).toHaveTextContent("bridge.hpp");
+  expect(id("discover-index")).not.toHaveTextContent("math.hpp");
+  nextFile();
+  await waitFor(() => expect(id("discover-next")).toHaveTextContent("math.hpp"));
+  nextFile();
+  await screen.findByTestId("fleet-discover-complete");
+  expect(launched()).toHaveLength(0);
+  nextFile();
+}
+
+it("never infers rename discovery from an ordinary lookup, raw flag or detached window", async () => {
+  const key = "lsp.renameDiscovery";
+  const settings = { maxConcurrentSlots: 3, activeSlots: 1, publicRename: true, renameDiscovery: true, workspaceActions: [rename] };
+  const raw = ["run.plan", key, headerRename];
+  expect(localCapabilities(raw, "main", settings)).toContain(key);
+  expect(localCapabilities(raw, "other", settings)).not.toContain(key);
+  for (const change of [{ publicRename: false }, { renameDiscovery: false }, { workspaceActions: [references] }]) {
+    expect(localCapabilities(raw, "main", { ...settings, ...change })).not.toContain(key);
+  }
+  await open(flags + "&header=1&headers=1&discover=1");
+  expect(absent("discover-select")).toBeNull();
+});
+
+it("shows a separate read-only decision for every file after rename discovery", async () => {
+  await fromEntry();
+  await screen.findByTestId("fleet-headers-review");
+  expect(launched()).toHaveLength(0);
+  expect(id("rename-proposal")).toHaveTextContent("total → amount");
+  expect(id("headers-review-confirm")).toBeDisabled();
+  click("headers-ack");
+  click("headers-next");
+  click("headers-ack");
+  expect(id("headers-review-confirm")).toBeDisabled();
+  click("headers-share");
+  click("headers-review-confirm");
+  fireEvent.click(await screen.findByTestId("fleet-rename-preview"));
+  expect(await screen.findByTestId("fleet-rename-summary")).toHaveTextContent("3 proposed edits in 2 of 3 files");
+  expect(launched()).toHaveLength(1);
+  expect(calls("inspect")).toHaveLength(0);
+});
+
+it.each(["&replacedIndex=1", "&renameStale=1"])("rejects a changed index or rename manifest on finish (%s)", async (flag) => {
+  await fromEntry(flag);
+  await screen.findByTestId("fleet-discover-notice");
+  expect(absent("headers-review")).toBeNull();
+  expect(launched()).toHaveLength(0);
+});
+
+it("invalidates the prepared rename after even a transient loss of discovery authority", async () => {
+  await fromEntry();
+  await screen.findByTestId("fleet-headers-review");
+  click("headers-ack");
+  click("headers-next");
+  click("headers-ack");
+  click("headers-share");
+  const stale = id("headers-review-confirm");
+  const { capabilities } = fleet.getState();
+  await act(async () => {
+    fleet.setState({ capabilities: capabilities.filter((v) => v !== "lsp.renameDiscovery") });
+    fleet.setState({ capabilities });
+    stale.click();
+  });
+  expect(absent("headers-review")).toBeNull();
+  expect(launched()).toHaveLength(0);
+  expect(absent("discover-index")).toBeNull();
+});
+
+it("resets public consent and explains a disallowed name before reading a source", async () => {
+  await open(discover);
+  click("discover-select");
+  click("discover-public");
+  set("language-replacement", "class");
+  expect(id("discover-hint")).toHaveAttribute("role", "alert");
+  expect(id("discover-hint")).toHaveTextContent("reserved");
+  expect(absent("discover-public")).toBeNull();
+  set("language-replacement", "amount");
+  expect(id("discover-public")).not.toBeChecked();
+  expect(id("discover-continue")).toBeDisabled();
+  expect(launched()).toHaveLength(0);
+});
+
+it("keeps a discovered single header on the separate rename path and can dismiss it", async () => {
+  await open(discover + "&singleRename=1");
+  click("discover-select");
+  nextFile();
+  expect(await screen.findByTestId("fleet-discover-next")).toHaveTextContent("math.hpp");
+  nextFile();
+  await screen.findByTestId("fleet-discover-complete");
+  nextFile();
+  await screen.findByTestId("fleet-headers-review");
+  expect(id("rename-proposal")).toHaveTextContent("total → amount");
+  expect(id("headers-review-cancel")).toHaveFocus();
+  expect(id("headers-review-confirm")).toBeDisabled();
+  click("headers-review-cancel");
+  await screen.findByTestId("fleet-job-notice");
+  expect(id("discover-public")).not.toBeChecked();
+  expect(launched()).toHaveLength(0);
+  expect(calls("inspect")).toHaveLength(0);
+});

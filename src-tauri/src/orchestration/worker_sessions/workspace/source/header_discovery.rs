@@ -120,8 +120,16 @@ impl Index {
             .as_ref()
             .map(|n| json!([self.opened.len() + 1, n.parent, n.name]));
         let query = input.query.as_ref().ok_or_else(denied)?;
+        let (domain, selection) = if input.recipe.scope() == Scope::Rename {
+            (
+                "taomni.clangd.rename-include-index.v1",
+                query.rename_selection()?,
+            )
+        } else {
+            ("taomni.clangd.include-index.v1", query.selection())
+        };
         let wire = json!([
-            "taomni.clangd.include-index.v1",
+            domain,
             self.subscriber,
             input.recipe.id(),
             input.target.base,
@@ -129,7 +137,7 @@ impl Index {
             input.relative,
             input.file.size,
             input.sha,
-            query.selection(),
+            selection,
             self.limit,
             self.deadline,
             reviewed,
@@ -293,14 +301,19 @@ impl Input {
         subscriber: String,
         limit: u8,
     ) -> Result<Self> {
-        if !matches!(access.scope, Scope::Definition | Scope::References)
-            || !(1..=8).contains(&limit)
+        if !matches!(
+            access.scope,
+            Scope::Definition | Scope::References | Scope::Rename
+        ) || !(1..=8).contains(&limit)
             || subscriber.is_empty()
             || subscriber.len() > 128
         {
             return Err(denied());
         }
         recipe.require(access.scope, &relative)?;
+        if access.scope == Scope::Rename {
+            query.rename_selection()?;
+        }
         let target = access.worktree.as_ref().ok_or_else(denied)?;
         let head = read_head(target)?;
         let root = &target.worktree;
@@ -372,7 +385,18 @@ impl Input {
             .iter()
             .map(|f| f.item.name.clone())
             .collect::<Vec<_>>();
-        let selected = if names.len() == 1 {
+        // Rename always uses the read-only rename manifest, including
+        // the one-header case. A pair ticket has no replacement binding.
+        let selected = if access.scope == Scope::Rename {
+            Self::capture_rename(
+                access,
+                self.recipe,
+                self.relative.clone(),
+                names,
+                query,
+                index.subscriber.clone(),
+            )?
+        } else if names.len() == 1 {
             Self::capture_header(
                 access,
                 self.recipe,

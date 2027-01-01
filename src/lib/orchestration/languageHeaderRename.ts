@@ -25,13 +25,13 @@ function allowed(word: string) {
     && !/password|passwd|secret|token|credential|private_?key|api_?key|cookie|authorization|bearer|[a-f0-9]{24}/i.test(word);
 }
 
-function selection(q?: LanguageQuery): q is LanguageQuery & { replacement: string } {
+export function validRenameQuery(q?: LanguageQuery): q is LanguageQuery & { replacement: string } {
   return validQuery(rename, q) && validHeaderSelection(q) && allowed(q.identifier)
     && typeof q.replacement === "string" && allowed(q.replacement);
 }
 
 export function validRenameSelection(path: string, names: string[], query?: LanguageQuery) {
-  return selection(query) && Array.isArray(names) && count(names.length)
+  return validRenameQuery(query) && Array.isArray(names) && count(names.length)
     && names.every((name) => typeof name === "string" && validHeader(path, name))
     && new Set(names.map((name) => name.toLowerCase())).size === names.length;
 }
@@ -54,6 +54,21 @@ export async function inspectRename(binding: OperationBinding, subscriptionId: s
   const approved = await api.request<HeadersReview>(binding, command(subscriptionId, {
     type: "inspect", recipe: recipe.recipe, relativePath, headerNames: names, query,
   }), 7);
+  if (request() !== expected) throw new Error();
+  return verifyRenameReview(binding, subscriptionId, runId, agentId, recipe, relativePath, query, names, approved);
+}
+
+// Both an explicit list and a fully discovered tree need the same independent
+// execution manifest. Neither the index digest nor its ticket can start a job.
+export async function verifyRenameReview(binding: OperationBinding, subscriptionId: string, runId: string, agentId: string,
+  recipe: Recipe, relativePath: string, query: LanguageQuery, names: string[], approved: HeadersReview) {
+  if (!fields(approved, 10) || !validSub(subscriptionId) || !binding.dispatchId || !runId || !agentId
+    || recipe.action !== rename || !languageRecipes.some((v) => matchesRecipe(v, recipe))
+    || !validJobPath(relativePath, recipe) || !validRenameSelection(relativePath, names, query)
+    || binding.generation !== approved.generation || binding.taskId !== approved.taskId
+    || binding.dispatchId !== approved.dispatchId) throw new Error();
+  const request = () => JSON.stringify([binding, recipe, query, names]);
+  const expected = request();
   const { target, review, expiresAtMs } = approved;
   const stamp = JSON.stringify(approved);
   if (approved.status !== "review" || !uuid(review) || approved.subscriptionId !== subscriptionId
@@ -139,7 +154,7 @@ export async function readRenamePreview(binding: OperationBinding, subscriptionI
     || info.recipe !== row.recipe || info.view !== "publicRename" || info.exitCode !== 0
     || !hash(info.sha256) || !Array.isArray(info.headerDigests) || !count(info.headerDigests.length)
     || !info.headerDigests.every(hash) || new Set([info.sha256, ...info.headerDigests]).size !== info.headerDigests.length + 1
-    || !selection(info.query) || !validChanges(info)
+    || !validRenameQuery(info.query) || !validChanges(info)
     || (original && (info.sha256 !== original.source || !sameQuery(rename, original.query, info.query)
       || JSON.stringify(original.members) !== JSON.stringify(info.headerDigests)))) throw new Error();
   return info;

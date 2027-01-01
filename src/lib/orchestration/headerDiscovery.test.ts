@@ -4,6 +4,7 @@ import {
   discardDiscovery, discoveryDigest, finishDiscovery, inspectEntry, readMember,
   type DiscoveryContext, type DiscoveryReview,
 } from "./headerDiscovery";
+import { renameDigest, startRename } from "./languageHeaderRename";
 import { headersDigest, proof, startHeaders, type HeadersReview } from "./languageHeaders";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -232,4 +233,98 @@ it("requires exact cancellation evidence and refuses to reuse an unknown discard
   await expect(discardDiscovery(c, row)).rejects.toThrow();
   await expect(readMember(c, row, true)).rejects.toThrow();
   expect(invoke).toHaveBeenCalledTimes(3);
+});
+
+const preview: DiscoveryContext = {
+  ...c, recipe: languageRecipes.find((r) => r.action === rename)!,
+  query: { ...query, dryRun: true, replacement: "amount" },
+};
+
+function renameRow(count: number, one = false) {
+  return proposal(count, (row) => {
+    Object.assign(row.target, preview.recipe, { query: structuredClone(preview.query) });
+    if (one && count === 1) row.target.discovery.next = null;
+  });
+}
+
+async function readTree(one = false) {
+  invoke.mockResolvedValueOnce(await renameRow(0));
+  let row = await inspectEntry(preview, true);
+  for (let n = 1; n <= (one ? 1 : 2); n++) {
+    invoke.mockResolvedValueOnce(await renameRow(n, one));
+    row = await readMember(preview, row, true);
+  }
+  return row;
+}
+
+async function execution(one: boolean, change?: (item: HeadersReview) => void) {
+  const row = await approval();
+  Object.assign(row.target, preview.recipe, { query: structuredClone(preview.query) });
+  if (one) row.target.headerSet.members.pop();
+  change?.(row);
+  row.target.headerSet.manifestDigest = await renameDigest(row.target);
+  return row;
+}
+
+it("binds a rename index to the replacement and dry-run selection with a separate wire digest", async () => {
+  deadline = 1950000000000;
+  const { target } = await renameRow(1);
+  const digest = target.discovery.indexDigest;
+  expect(digest).toBe("d67719a019db4c61f0d3290d70b872833e6d6fcde57610e8ce89f3f648e0be9c");
+  target.query.replacement = "subtotal";
+  expect(await discoveryDigest("main", target)).not.toBe(digest);
+});
+
+it.each([true, false])("requires fresh publicRename consent after discovery including a single header (%s)", async (one) => {
+  const row = await readTree(one);
+  const approved = await execution(one);
+  invoke.mockResolvedValueOnce(approved);
+  const choice = await finishDiscovery(preview, row, true);
+  if (choice.view !== "publicRename") throw new Error("wrong confirmation path");
+  const count = one ? 3 : 4;
+  expect(invoke).toHaveBeenCalledTimes(count);
+  for (let i = 0; i < count; i++) expect(wire(i).previewOnly).toBe(true);
+  expect(wire(0).command.query).toEqual(preview.query);
+  expect(wire(count - 1).command).toEqual({ type: "finish", review: row.review, confirmedIndex: true,
+    indexDigest: row.target.discovery.indexDigest });
+  const proofs = approved.target.headerSet.members.map(proof);
+  const id = crypto.randomUUID();
+  invoke.mockResolvedValueOnce({ ...binding, status: "started", review: approved.review, view: "publicRename",
+    subscriptionId: "main", expiresAtMs: Date.now() + 89000, operationId: id,
+    manifestDigest: approved.target.headerSet.manifestDigest });
+  expect(await startRename(binding, "main", choice.approval, proofs)).toBe(id);
+  expect(invoke.mock.calls[count][1].request.command).toMatchObject({ type: "publicRename", previewOnly: true,
+    preview: { command: { type: "start", reviewedHeaders: proofs } } });
+  await expect(startRename(binding, "main", choice.approval, proofs)).rejects.toThrow();
+});
+
+it("does not turn a lookup manifest, modified header, changed name or stale index into a rename", async () => {
+  for (const change of [
+    (r: HeadersReview) => { r.target.query.replacement = "subtotal"; },
+    (r: HeadersReview) => { r.target.headerSet.members[0].sha256 = "9".repeat(64); },
+    (r: HeadersReview) => { r.target.headerSet.members[1].parent = 0; },
+    (r: HeadersReview) => { r.target.head = "8".repeat(40); },
+    (r: HeadersReview) => { r.target.query.dryRun = false; },
+    (r: HeadersReview) => { r.subscriptionId = "other"; },
+  ]) {
+    const row = await readTree();
+    invoke.mockResolvedValueOnce(await execution(false, change));
+    await expect(finishDiscovery(preview, row, true)).rejects.toThrow();
+  }
+  const row = await readTree();
+  invoke.mockResolvedValueOnce(await approval());
+  await expect(finishDiscovery(preview, row, true)).rejects.toThrow();
+});
+
+it("blocks forbidden names before inspecting the entry and preserves preview mode on discard", async () => {
+  for (const replacement of ["main", "class", "secret", "total", "amount__new"]) {
+    await expect(inspectEntry({ ...preview, query: { ...preview.query, replacement } }, true)).rejects.toThrow();
+  }
+  expect(invoke).not.toHaveBeenCalled();
+  invoke.mockResolvedValueOnce(await renameRow(0));
+  const row = await inspectEntry(preview, true);
+  invoke.mockResolvedValueOnce({ ...binding, status: "discarded", review: row.review, subscriptionId: "main" });
+  await discardDiscovery(preview, row);
+  expect(wire(1).previewOnly).toBe(true);
+  await expect(readMember(preview, row, true)).rejects.toThrow();
 });

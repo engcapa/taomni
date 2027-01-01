@@ -16,7 +16,7 @@ import { localTitles } from "../../lib/orchestration/localPlan";
 import { headerAction, inspectHeader, startHeader, validHeader, validHeaderSelection } from "../../lib/orchestration/languageHeader";
 import { inspectHeaders, startHeaders, validHeaders, type HeadersReceipt } from "../../lib/orchestration/languageHeaders";
 import { FleetHeadersFields, useHeadersReview } from "./FleetHeadersReview";
-import { inspectRename, startRename, validRenameSelection } from "../../lib/orchestration/languageHeaderRename";
+import { inspectRename, startRename, validRenameQuery, validRenameSelection } from "../../lib/orchestration/languageHeaderRename";
 import { eligibleRename, FleetHeaderRenamePreview } from "./FleetHeaderRenamePreview";
 import { FleetHeaderLocations } from "./FleetHeaderLocations";
 import { FleetLanguageFields } from "./FleetLanguageFields";
@@ -51,7 +51,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const [discover, setDiscover] = useState<{ subscriber: string; revoked: boolean }>();
   const [finding, setFinding] = useState(false);
   const enabled = useOrchestrationStore((s) => eligibleDiscovery(s, binding, action, subscription));
-  const canDiscover = pairAllowed && headersAllowed && enabled;
+  const canDiscover = (renaming || pairAllowed) && headersAllowed && enabled;
   const staleDiscovery = !!discover && (!canDiscover || discover.subscriber !== subscription || discover.revoked);
   const [receipt, setReceipt] = useState<HeadersReceipt>();
   const { ask, modal } = useHeadersReview();
@@ -76,6 +76,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const active = rows?.find((r) => r.dispatchId === binding.dispatchId && activeJob(r));
   const recipe = tools.find((tool) => tool.recipe === selected);
   const pathValid = !!recipe && validJobPath(path, recipe);
+  const invalidRename = renaming && !staleDiscovery && !!token.identifier && !!token.replacement
+    && !validRenameQuery(query);
   const files = project ? additional.replace(/\n$/, "").split("\n") : undefined;
   const validFiles = !project || (!!recipe && validMembers(recipe.recipe, path, files));
   const headerValid = !!pair && validHeader(path, pair.name) && validHeaderSelection(query);
@@ -205,7 +207,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   async function perform(verb: NonNullable<typeof busy>, indexed?: DiscoveredHeaders) {
     const launch = verb === "inspect" || verb === "load";
     if ((verb === "inspect" && (composing.current || !!discover !== !!indexed)) || (finding && !indexed)
-      || (indexed && (!discover || indexed.approval.subscriptionId !== discover.subscriber || !valid || !recipe || pair || group))
+      || (indexed && (renaming !== (indexed.view === "publicRename")
+        || !discover || indexed.approval.subscriptionId !== discover.subscriber || !valid || !recipe || pair || group))
       || pending.current || !current(launch) || (launch && (!rows || !!active || issue === "invalid"))) {
       if (indexed) void decideJob(binding, indexed.approval.review, false).catch(() => undefined);
       return;
@@ -223,8 +226,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         const options = await readRecipes(binding, action);
         if (!current(true)) return;
         setTools(options);
-      } else if (verb === "inspect" && recipe && valid && (group || indexed?.view === "publicHeaders")) {
-        const checked = indexed?.view === "publicHeaders" ? indexed.approval
+      } else if (verb === "inspect" && recipe && valid && (group || (indexed && indexed.view !== "publicHeader"))) {
+        const checked = indexed && indexed.view !== "publicHeader" ? indexed.approval
           : await (renaming ? inspectRename : inspectHeaders)(
             binding, group!.subscriber, task.runId, task.agentId, recipe, path, query, names);
         const { review, expiresAtMs, target } = checked;
@@ -446,14 +449,16 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
             {t("orchestration.headerPublic", { agent: task.agentId })}
           </label>
         </>)}
-        {discover ? <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-discover-hint">
-          {t(staleDiscovery ? "orchestration.jobChanged" : "orchestration.discoverHint")}
+        {discover ? <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-discover-hint"
+          role={invalidRename ? "alert" : undefined}>
+          {t(staleDiscovery ? "orchestration.jobChanged"
+            : invalidRename ? "orchestration.discoverRenameInvalid" : "orchestration.discoverHint")}
         </p> : <Button data-testid="fleet-job-review" variant="primary" disabled={!!busy || !valid} busy={busy === "inspect"}
           onClick={() => void perform("inspect")}>{t(group && renaming ? "orchestration.headerRenameReview"
             : group ? "orchestration.headersReview" : pair ? "orchestration.headerReview" : project ? "orchestration.projectReview" : "orchestration.jobReview")}</Button>}
       </>}
     </fieldset>}
-    {discover && !staleDiscovery && query && validHeaderSelection(query) && recipe && valid && !pair && !group
+    {discover && !staleDiscovery && query && (renaming ? validRenameQuery(query) : validHeaderSelection(query)) && recipe && valid && !pair && !group
       && rows && !active && issue !== "invalid" && <FleetHeaderDiscovery
         key={JSON.stringify([generation, epoch, task.id, task.runId, task.agentId, task.revision, binding.dispatchId,
           discover.subscriber, recipe.recipe, path, token])}

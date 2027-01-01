@@ -38,6 +38,16 @@ const changed = "7c56bc9e47497e99d849aab2008c6611420b6c8e8cc98cb8a9f949d2f49d8f6
 const changedDirect = "c07fce54a586070c94b82518a9b7189a1000dab200e7460b51698b14f69680bd";
 const changedMath = "474595f1d4b739a4c738491f9f3e281bf1539be56c35a1fc23cebf5ec77724ac";
 
+export function renameInputs(one: boolean) {
+  return {
+    sha256: one ? direct : source, bytes: one ? 61 : 63,
+    files: [
+      ...one ? [] : [{ name: "bridge.hpp", ordinal: 1, parent: 0, bytes: 33, sha256: bridge }],
+      { name: "math.hpp", ordinal: one ? 1 : 2, parent: one ? 0 : 1, bytes: 46, sha256: math },
+    ],
+  };
+}
+
 export function renameExample(state: object, binding: OperationBinding, request: Request) {
   const flags = new URLSearchParams(window.location.search);
   if (flags.get("fleetFixture") !== "language-job" || flags.get("renameHeaders") !== "1"
@@ -80,16 +90,14 @@ export function renameExample(state: object, binding: OperationBinding, request:
     && query.position.line === 1 && query.position.character === 20 && query.dryRun === true
     && query.replacement === "amount" && row?.state !== "ready") {
     const review = crypto.randomUUID();
+    const entry = renameInputs(pair);
     const target: HeadersPreview = {
       ...structuredClone(recipe), query: structuredClone(query), relativePath: command.relativePath,
       head: "a".repeat(40), base: "b".repeat(40), timeoutMs: 30000,
-      sha256: pair ? direct : source, bytes: pair ? 61 : 63,
-      headerSet: { manifestDigest: "", members: [
-        ...pair ? [] : [{ ordinal: 1, parent: 0, relativePath: "src/bridge.hpp", input: "/review/bridge.hpp",
-          bytes: 33, sha256: bridge }],
-        { ordinal: pair ? 1 : 2, parent: pair ? 0 : 1, relativePath: "src/math.hpp", input: "/review/math.hpp",
-          bytes: 46, sha256: math },
-      ] },
+      sha256: entry.sha256, bytes: entry.bytes,
+      headerSet: { manifestDigest: "", members: entry.files.map(({ name, ...info }) => ({
+        ...info, relativePath: "src/" + name, input: "/review/" + name,
+      })) },
     };
     return renameDigest(target).then((digest) => {
       target.headerSet.manifestDigest = flags.has("renameStale") ? "f".repeat(64) : digest;

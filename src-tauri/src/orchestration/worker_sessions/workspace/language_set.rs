@@ -82,14 +82,18 @@ impl Query {
         bytes: &[u8],
         header: bool,
     ) -> Result<Vec<String>> {
-        if !matches!(recipe.scope(), Scope::Definition | Scope::References)
-            || forbidden_prefix(&self.identifier)
-            || self.dry_run
-            || self.replacement.is_some()
-        {
-            return Err(denied());
-        }
         let code = bounded(bytes)?;
+        match recipe.scope() {
+            Scope::Definition | Scope::References
+                if !forbidden_prefix(&self.identifier)
+                    && !self.dry_run
+                    && self.replacement.is_none() => {}
+            Scope::Rename => {
+                self.rename_selection()?;
+                self.reject_existing_replacement(code)?;
+            }
+            _ => return Err(denied()),
+        }
         let names = includes(code, header)?;
         if !header {
             self.verify(recipe, code)?;
