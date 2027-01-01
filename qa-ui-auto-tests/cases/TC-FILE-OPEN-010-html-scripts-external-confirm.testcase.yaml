@@ -8,7 +8,7 @@ description: >-
   Browser observes the VFS. Native requires the actual file, isolated receiver, boundary and
   painted resource controls.
   The fixture checks all three listener routes and keeps the unused proxy port bound.
-  If the OS rejects SO_ACCEPTCONN, a loopback connection must be explicitly refused.
+  If the OS rejects SO_ACCEPTCONN, nonblocking accept must explicitly report a non-listener.
 modes:
 - browser
 - native

@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import yaml
 
@@ -33,15 +33,21 @@ def focused():
 
 
 class OfflineObservations(unittest.TestCase):
-    def test_unsupported_acceptconn_requires_actual_loopback_refusal(self):
+    def test_unsupported_acceptconn_requires_bound_non_listening_socket(self):
         with socket.socket() as reserved:
             reserved.bind(("127.0.0.1", 0))
             unsupported = Mock(wraps=reserved)
             unsupported.getsockopt.side_effect = OSError(errno.ENOPROTOOPT, "unsupported")
             check_reserved_port(unsupported)
+            self.assertIsNone(reserved.gettimeout())
             reserved.listen()
-            with self.assertRaisesRegex(RuntimeError, "accepted a connection"):
+            with self.assertRaisesRegex(RuntimeError, "unexpectedly listens"):
                 check_reserved_port(unsupported)
+            self.assertIsNone(reserved.gettimeout())
+            with socket.create_connection(reserved.getsockname(), timeout=5):
+                with self.assertRaisesRegex(RuntimeError, "accepted a connection"):
+                    check_reserved_port(unsupported)
+            self.assertIsNone(reserved.gettimeout())
 
     def test_unavailable_endpoint_rejects_uncertain_results(self):
         endpoint = Mock()
@@ -53,11 +59,9 @@ class OfflineObservations(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "loopback"):
             check_reserved_port(endpoint)
         endpoint.getsockname.return_value = ("127.0.0.1", 30004)
-        with patch("qa_ui_auto.fixtures.html_network_test.socket.socket") as client:
-            probe = client.return_value.__enter__.return_value
-            probe.connect.side_effect = TimeoutError("no answer")
-            with self.assertRaises(TimeoutError):
-                check_reserved_port(endpoint)
+        endpoint.accept.side_effect = TimeoutError("no answer")
+        with self.assertRaises(TimeoutError):
+            check_reserved_port(endpoint)
 
     def test_control_matrix_rejects_missing_evidence_and_any_new_listener_event(self):
         with tempfile.TemporaryDirectory() as tmp:

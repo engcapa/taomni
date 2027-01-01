@@ -231,20 +231,30 @@ def check_reserved_port(reserved: socket.socket) -> None:
     try:
         listening = reserved.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
     except OSError as failure:
-        # Darwin can expose the constant while rejecting the socket option.
-        # Only a refused TCP connection proves the negative control here.
+        # Darwin exposes the constant even when getsockopt rejects it.
+        # XNU accept(2) checks SO_ACCEPTCONN before the pending queue.
+        # EINVAL means this bound TCP socket is not listening. A listening
+        # socket with an empty queue returns EWOULDBLOCK and must fail.
         if failure.errno != errno.ENOPROTOOPT:
             raise
         host, port = reserved.getsockname()
         if host != "127.0.0.1" or not port:
             raise RuntimeError("invalid loopback port reservation") from failure
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            probe.settimeout(5)
+        previous = reserved.gettimeout()
+        reserved.setblocking(False)
+        try:
             try:
-                probe.connect((host, port))
-            except ConnectionRefusedError:
-                return
-        raise RuntimeError("reserved unavailable proxy port accepted a connection") from failure
+                connection, _ = reserved.accept()
+            except BlockingIOError as error:
+                raise RuntimeError("reserved unavailable proxy port unexpectedly listens") from error
+            except OSError as error:
+                if error.errno in (errno.EINVAL, getattr(socket, "WSAEINVAL", errno.EINVAL)):
+                    return
+                raise
+            connection.close()
+            raise RuntimeError("reserved unavailable proxy port accepted a connection")
+        finally:
+            reserved.settimeout(previous)
     if listening:
         raise RuntimeError("reserved unavailable proxy port unexpectedly listens")
 
