@@ -334,3 +334,123 @@ it.each(["Escape", "hidden", "Vault", "epoch"])("removes the independent record 
   expect(retained("controls")).toHaveValue("");
   missing("generation");
 });
+
+function memberRecord() {
+  checkRecord();
+  pick("generation", "independent");
+  pick("record-result", "matched");
+}
+
+it("requires a verified journal and an independent record for the exact numbered Agent member", () => {
+  checkRecord();
+  missing("member-evidence");
+  pick("generation", "independent");
+  for (const reply of ["stream", "generation", "layout", "digest", "unknown"]) {
+    pick("record-result", reply);
+    missing("member-evidence");
+    missing("member-command");
+  }
+  pick("record-result", "matched");
+  expect(retained("member-evidence")).toHaveAccessibleName("What independent evidence exists for one numbered Agent copy?");
+  missing("member-command");
+  for (const source of ["derived", "unknown", "malformed"]) {
+    pick("member-evidence", source);
+    expect(guide()).toHaveTextContent("Never infer a digest from a name");
+    missing("member-command");
+    missing("member-result");
+  }
+  expect(guide().querySelector("code, input, button, textarea")).toBeNull();
+});
+
+it("shows a binary input template without a member digest, path, authorization or DB input", () => {
+  memberRecord();
+  pick("member-evidence", "independent");
+  const command = retained("member-command");
+  expect(command.textContent).toBe(
+    'taomni-cli orchestration profile-privacy --agent-retained-member-record --member-digest-and-journal-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --ordinal "<original-number>" --agent-file "<agent-name>" --verified-independent-record --verified-member-record --json',
+  );
+  expect(command).not.toHaveTextContent(/--member-sha256|--profile-dir|--confirm-review|[0-9a-f]{64}/);
+  expect(guide()).toHaveTextContent("PowerShell example in taomni-cli skills get orchestration");
+  expect(guide()).toHaveTextContent("exactly 64 lowercase hexadecimal ASCII bytes");
+  expect(guide()).toHaveTextContent("one LF, then the unchanged original journal");
+  expect(guide()).toHaveTextContent("Keep the member digest off the command line");
+  expect(guide()).toHaveTextContent("memberDigestMatched=true, profileChecked=false, filesChecked=false");
+  expect(guide()).toHaveTextContent("applied=false and restoreAuthorized=false");
+  expect(guide()).toHaveTextContent("member.id, member.ordinal and member.name");
+  expect(guide().querySelector("input, button, textarea")).toBeNull();
+  expect(retained("member-result")).toHaveAccessibleName("What did the independent member comparison report?");
+  pick("member-result", "matched");
+  missing("member-command");
+  const result = retained("member-outcome");
+  expect(result).toHaveAttribute("role", "status");
+  expect(result).toHaveTextContent("Only the two records agree");
+  expect(result).toHaveTextContent("cannot prove file contents, permissions or change history");
+  expect(result).toHaveTextContent("Do not restore, restart, change access or clean up");
+  act(() => setLocale("zh-CN"));
+  expect(result).toHaveTextContent("仅两份记录相符");
+  expect(result).toHaveTextContent("不能证明文件内容、权限或变更历史");
+  expect(guide()).toHaveTextContent("核对 member.id、member.ordinal 和 member.name");
+  missing("comparison");
+});
+
+it("distinguishes stream, header, journal, identity and digest failures and refuses an unknown reply", () => {
+  memberRecord();
+  pick("member-evidence", "independent");
+  for (const [key, code, message] of [
+    ["terminal", "RETAINED_MEMBER_STREAM_REQUIRED", "binary input instructions"],
+    ["header", "RETAINED_MEMBER_HEADER_INVALID", "Never paste the digest"],
+    ["journal", "RETAINED_RECORD_", "original journal could not be verified again"],
+    ["selection", "RETAINED_MEMBER_SELECTION_MISMATCH", "Never substitute another slot"],
+    ["digest", "RETAINED_MEMBER_DIGEST_MISMATCH", "cannot establish which record changed"],
+    ["unknown", "Other error", "Do not switch to a repair command"],
+    ["unsupported", "Other error", "Do not switch to a repair command"],
+  ]) {
+    expect(retained("member-result")).toHaveTextContent(code);
+    pick("member-result", key);
+    expect(retained("member-outcome")).toHaveAttribute("role", "alert");
+    expect(retained("member-outcome")).toHaveTextContent(message);
+    expect(guide().querySelector("code, input, button, textarea")).toBeNull();
+  }
+});
+
+it("forgets all member choices after any earlier record decision is withdrawn", () => {
+  memberRecord();
+  pick("member-evidence", "independent");
+  pick("member-result", "matched");
+  pick("member-evidence", "derived");
+  missing("member-outcome");
+  pick("member-evidence", "independent");
+  expect(retained("member-result")).toHaveValue("");
+  pick("record-result", "layout");
+  missing("member-command");
+  missing("member-result");
+  pick("record-result", "matched");
+  expect(retained("member-evidence")).toHaveValue("");
+  pick("member-evidence", "independent");
+  pick("generation", "derived");
+  missing("member-evidence");
+  missing("member-command");
+  pick("history", "verified");
+  expect(retained("comparison")).toHaveTextContent("--agent-retained-members");
+  missing("member-result");
+});
+
+it.each(["Vault", "Escape"])("closes the member template on %s and keeps no prior decision", (cause) => {
+  memberRecord();
+  pick("member-evidence", "independent");
+  if (cause === "Escape") {
+    fireEvent.keyDown(retained("member-result"), { key: "Escape", isComposing: true });
+    expect(retained("member-command")).toBeInTheDocument();
+    fireEvent.keyDown(retained("member-result"), { key: "Escape" });
+    expect(toggle()).toHaveFocus();
+  } else act(() => {
+    const prior = vault.getState();
+    vault.setState({ state: "locked" });
+    vault.setState(prior, true);
+  });
+  missing("member-command");
+  expect(toggle()).toHaveAttribute("aria-expanded", "false");
+  open();
+  expect(retained("controls")).toHaveValue("");
+  missing("member-evidence");
+});

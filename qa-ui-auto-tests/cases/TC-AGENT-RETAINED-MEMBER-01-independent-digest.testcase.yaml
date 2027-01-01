@@ -1,0 +1,426 @@
+id: TC-AGENT-RETAINED-MEMBER-01
+title: Compare an independently recorded Windows Agent copy digest
+description: Use only the offline guide and synthetic selections. Require a matched original record before comparing one member.
+  Never enter a digest, a journal, a database or an actual profile path.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- vault_setup_from_settings: qa-agent-retained-member-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: retained
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: absent
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: independent
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: record
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: cannot verify the current profile
+- select_option:
+    selector: '[data-testid="backup-retained-generation"]'
+    value: independent
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- assert_not_visible: '[data-testid="backup-retained-result"]'
+- assert_not_visible: '[data-testid="backup-retained-member-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: digest
+- assert_not_visible: '[data-testid="backup-retained-member-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: matched
+- assert_text:
+    selector: '[data-testid="backup-retained-record-outcome"]'
+    contains: no permission to restore
+- assert_not_visible: '[data-testid="backup-retained-member-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-evidence"]'
+    value: derived
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Never infer a digest from a name
+- assert_not_visible: '[data-testid="backup-retained-member-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-evidence"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-retained-member-result"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-evidence"]'
+    value: independent
+- assert_text:
+    selector: '[data-testid="backup-retained-member-command"]'
+    contains: --agent-retained-member-record --member-digest-and-journal-stdin
+- assert_text:
+    selector: '[data-testid="backup-retained-member-command"]'
+    contains: --commit-sha256 "<independent-commit-digest>"
+- assert_text:
+    selector: '[data-testid="backup-retained-member-command"]'
+    contains: --restore-id "<original-id>" --ordinal "<original-number>" --agent-file "<agent-name>"
+- assert_text:
+    selector: '[data-testid="backup-retained-member-command"]'
+    contains: --verified-independent-record --verified-member-record --json
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Keep gaps
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: 64 lowercase hexadecimal ASCII bytes
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: one LF, then the unchanged original journal
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Keep the member digest off the command line
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: memberDigestMatched=true, profileChecked=false, filesChecked=false
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: member.id, member.ordinal and member.name
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: matched
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: Only the two records agree
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: cannot prove file contents, permissions or change history
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: Do not restore, restart, change access or clean up
+- assert_not_visible: '[data-testid="backup-retained-member-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: terminal
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: binary input instructions
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: header
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: Never paste the digest
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: journal
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: original journal could not be verified again
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: selection
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: Never substitute another slot
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: digest
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: cannot establish which record changed
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-retained-member-outcome"]'
+    contains: Do not switch to a repair command
+- assert_not_visible: '[data-testid="backup-retained-member-command"]'
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-evidence"]'
+    value: derived
+- assert_not_visible: '[data-testid="backup-retained-member-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-evidence"]'
+    value: independent
+- assert_text:
+    selector: '[data-testid="backup-retained-member-command"]'
+    contains: --member-digest-and-journal-stdin
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: layout
+- assert_not_visible: '[data-testid="backup-retained-member-evidence"]'
+- assert_not_visible: '[data-testid="backup-retained-member-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: matched
+- assert_not_visible: '[data-testid="backup-retained-member-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-evidence"]'
+    value: independent
+- press:
+    selector: '[data-testid="backup-retained-member-result"]'
+    key: Escape
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Only a verified original journal with a separate member record may reveal the comparison template.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-03
+    - UI-SEL-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 7
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 21
+    - 23
+    - 26
+    - 29
+    checkpoints:
+    - step: 2
+      expectation: The initial window displays the dashboard.
+    - step: 6
+      expectation: The original owner can return to settings.
+    - step: 9
+      expectation: The isolated Windows fixture exposes the backup recovery guide.
+    - step: 11
+      expectation: The original stage selection has focus.
+    - step: 16
+      expectation: The operator sees the limit before answering the generation question.
+    - step: 18
+      expectation: The profile comparison cannot run from this branch.
+    - step: 19
+      expectation: A live profile reply cannot be entered here.
+    - step: 20
+      expectation: A declaration about one copy is premature before the original record matches.
+    - step: 22
+      expectation: The failed original digest check blocks the member comparison.
+    - step: 24
+      expectation: Original evidence cannot authorize recovery.
+    - step: 25
+      expectation: A separate member record is still required.
+    - step: 27
+      expectation: A digest derived from the journal cannot serve as independent evidence.
+    - step: 28
+      expectation: A derived digest never enables the template.
+    - step: 30
+      expectation: An uncertain origin does not permit reporting a result.
+    results:
+    - 2
+    - 6
+    - 9
+    - 11
+    - 16
+    - 18
+    - 19
+    - 20
+    - 22
+    - 24
+    - 25
+    - 27
+    - 28
+    - 30
+  - id: R2
+    requirement: Display only an offline template with a binary input boundary and an exact comparison receipt.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 31
+    - 42
+    checkpoints:
+    - step: 32
+      expectation: The dedicated mode reads the evidence from binary standard input.
+    - step: 33
+      expectation: The command-line digest placeholder refers to the original journal.
+    - step: 34
+      expectation: One original restore, ordinal and name identify the declaration.
+    - step: 35
+      expectation: Both independent sources must be confirmed.
+    - step: 36
+      expectation: The guide preserves skipped positions.
+    - step: 37
+      expectation: The separate member digest has a fixed encoding and length.
+    - step: 38
+      expectation: The binary input retains the complete original journal.
+    - step: 39
+      expectation: The guide protects the member digest.
+    - step: 40
+      expectation: The receipt makes no claim about live files.
+    - step: 41
+      expectation: A successful comparison must identify the original numbered copy.
+    - step: 43
+      expectation: The comparison concerns only independent records.
+    - step: 44
+      expectation: A match cannot establish file identity or prior access.
+    - step: 45
+      expectation: No write becomes available.
+    - step: 46
+      expectation: After a result, the earlier template is hidden.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 43
+    - 44
+    - 45
+    - 46
+  - id: R3
+    requirement: Stop on a bad stream, changed journal, wrong member or conflicting reply.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 47
+    - 49
+    - 51
+    - 53
+    - 55
+    - 57
+    checkpoints:
+    - step: 48
+      expectation: A terminal cannot supply the raw evidence.
+    - step: 50
+      expectation: A malformed header is rejected.
+    - step: 52
+      expectation: The full original journal remains mandatory.
+    - step: 54
+      expectation: No other numbered file can stand in for a missing row.
+    - step: 56
+      expectation: A conflict gives no basis for replacing either record.
+    - step: 58
+      expectation: An unclear result cannot trigger recovery.
+    - step: 59
+      expectation: The template remains unavailable after the error.
+    - step: 60
+      expectation: The profile comparison stays separate.
+    results:
+    - 48
+    - 50
+    - 52
+    - 54
+    - 56
+    - 58
+    - 59
+    - 60
+  - id: R4
+    requirement: Discard the dependent responses and return keyboard focus on closing the guide.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 61
+    - 63
+    - 65
+    - 68
+    - 70
+    - 71
+    checkpoints:
+    - step: 62
+      expectation: A change in the evidence source clears the last result.
+    - step: 64
+      expectation: Confirmed independent evidence permits a new comparison.
+    - step: 66
+      expectation: A withdrawn journal decision clears the independent member selection.
+    - step: 67
+      expectation: An unsupported layout cannot be inspected through the previous template.
+    - step: 69
+      expectation: The earlier declaration cannot be reused after rechecking the journal.
+    - step: 72
+      expectation: Escape closes the settings guide.
+    - step: 73
+      expectation: The opener regains focus.
+    - step: 74
+      expectation: No renderer exception occurred during the offline instructions.
+    results:
+    - 62
+    - 64
+    - 66
+    - 67
+    - 69
+    - 72
+    - 73
+    - 74
+  visual:
+  - check: Check English and Chinese labels and wrap the full placeholder command in light and dark themes at 10 and 18 px.
+    method: manual
+    reason: Verify keyboard focus, readable labels and complete command wrapping without clipping.
+  native:
+  - check: In an approved Windows environment, use artificial evidence with the packaged CLI and the binary redirection example.
+      Verify a shifted ordinal, a gap, a mismatched digest, a changed journal and a truncated input.
+    method: external
+    reason: Confirm exact receipt fields and exit codes. No profile, database, path, ACL operation or approval grant belongs
+      to this check. Retain no digest, journal, path or credential in QA evidence.
+  - check: Lock the Vault, change the security epoch and leave the primary window with the template visible.
+    method: external
+    reason: Check that the guide closes, the new owner inherits no responses and Escape respects IME composition.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-03
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

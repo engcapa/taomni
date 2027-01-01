@@ -8258,6 +8258,10 @@
 - `[data-testid="backup-retained-record"]` — display [optional] — F-BACKUP-1.backup-retained-record
 - `[data-testid="backup-retained-record-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-record-result
 - `[data-testid="backup-retained-record-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-record-outcome
+- `[data-testid="backup-retained-member-evidence"]` — interactive [optional] — F-BACKUP-1.backup-retained-member-evidence
+- `[data-testid="backup-retained-member-command"]` — display [optional] — F-BACKUP-1.backup-retained-member-command
+- `[data-testid="backup-retained-member-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-member-result
+- `[data-testid="backup-retained-member-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-member-outcome
 - `[data-testid="backup-retained-members"]` — interactive [optional] — F-BACKUP-1.backup-retained-members
 - `[data-testid="backup-retained-published"]` — interactive [optional] — F-BACKUP-1.backup-retained-published
 - `[data-testid="backup-retained-guarded"]` — interactive [optional] — F-BACKUP-1.backup-retained-guarded

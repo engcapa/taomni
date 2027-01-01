@@ -147,6 +147,7 @@ Local maintenance (no lease or connection):
 - When all three controls were already gone and a required file is missing, stop recovery. Keep the profile isolated. If independent records establish the original Windows owner, profile, generation and full read-only history for other users, the owner can check the saved record alone. Use both the independent SHA-256 and the exact lowercase UUID v4 generation saved separately at commit. Never copy either value from the journal being checked. Without these records, leave the evidence unchanged for independent review.
 - Close all instances. Under the original Windows login redirect 1–65,536 unchanged bytes of the separately retained committed journal to the matching CLI through binary standard input. Use `taomni-cli orchestration profile-privacy --agent-retained-record --original-journal-stdin --commit-sha256 "<independent-digest>" --original-generation "<independent-generation>" --verified-independent-record --json`. No profile path or approval token is accepted. This diagnostic does not open any recorded path. The operator must independently establish the origin of the evidence and access history.
 - Require exit code 0, ok=true, scope=agent-retained-record, digestMatched=true, generationMatched=true, layoutMatched=true, profileChecked=false, filesChecked=false, applied=false and restoreAuthorized=false. Compare record.id and every record.members entry by its original ordinal and name. Keep gaps in the numbering. record.otherFiles counts only the declared non-Agent copies. No current file, ACL, identity, missing control or completed restore has been verified. Preserve all records even on success. This report never permits repairs, cleanup or restart. Stop on any discrepancy. ORIGINAL_JOURNAL_STREAM_REQUIRED or RETAINED_RECORD_STREAM_INVALID indicates unusable input. RETAINED_RECORD_DIGEST_MISMATCH or RETAINED_RECORD_GENERATION_MISMATCH indicates conflicting evidence. RETAINED_RECORD_LAYOUT_UNVERIFIED indicates an unsupported or inconsistent layout. Do not reconstruct a record or replace a file.
+- After the independent journal check, see “Compare one independently recorded Agent digest on Windows” below for a comparison with a separate member record. Neither check reads any database or grants permission to alter the profile.
 - Windows stopped after removing both the Agent restore instruction and .pending_restore. Require the original committed restore_journal.json and an independently verified record. Close all instances. For the original Windows user only, run `taomni-cli orchestration profile-privacy --agent-closed-members --commit-sha256 <trusted-digest> --verified-independent-record --profile-dir "<absolute-path>" --json`. Never hash the surviving journal as its own witness.
 - Use the lowercase SHA-256 of a byte-exact committed journal saved independently at the time, or a separately preserved original backups/agent-commit-<restore-uuid>.sha256 record. Verify origin, time, user and original private profile externally. A matching filename or a file found on the current disk alone is insufficient. The record is optional, never a backup, and cannot attest past write access or the active version.
 - For one change=true Agent row only, replace `--agent-closed-members` with `--agent-closed-member <id> --ordinal <number> --moved-files <movedFiles> --published-files <publishedFiles> --guarded-files <guardedFiles> --verified-original-journal --verified-read-only-history`. Keep the verified commit hash and declaration. Insert `--confirm-review <review>` before `--json` from this exact preview. Require commitMatched, intentAbsent and stagingAbsent. Require matchedGuardedCopies=guardedFiles. Verify the original roles, owner history and changes independently. Preview again after each change or lost result. Never resume, delete or reconstruct files here.
@@ -166,3 +167,67 @@ Exit codes:
 - 4: state conflict / stale revision / fenced
 - 5: runtime unavailable / connection or version error
 - 6: external effect unknown (manual reconciliation required)
+
+## Compare one independently recorded Agent digest on Windows
+
+Use this optional check only after a successful retained journal check and a complete review of its declared rows. Require the original Windows user, profile identity, generation and verified read-only history. Close all instances. Keep all remaining files in place. If any control remains, the original source is uncertain, or the separate member digest was obtained from the journal or a current file, stop.
+
+Use the independently stored restore ID, the original ordinal including gaps, the exact listed Agent name and the SHA-256 preserved separately for that numbered copy at commit time. Use the lowercase hyphenated UUID v4 without the restore- prefix and an unpadded decimal ordinal. Never infer a number from a row position. Files outside the Agent family and absent entries are ineligible.
+
+`taomni-cli orchestration profile-privacy --agent-retained-member-record --member-digest-and-journal-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --ordinal "<original-number>" --agent-file "<agent-name>" --verified-independent-record --verified-member-record --json`
+
+Use the independent journal digest for `--commit-sha256`. The CLI requires one binary input. The first 64 bytes are the nonzero lowercase ASCII hexadecimal member digest. Byte 65 is LF. The remainder is the unchanged committed journal, 1–65,536 bytes, including any original whitespace. Keep the member digest off the command line. Do not use a text pipeline, paste a journal, send database bytes, or generate a replacement record.
+
+The following Windows PowerShell 5.1 or PowerShell 7 example uses two existing, trusted local evidence files and a verified CLI executable. Replace the placeholders outside the application. The digest file may end with one LF or CRLF. The example writes the required LF separately and never decodes the journal. Use a private console without transcription. Do not forward output.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    function Read-RetainedEvidenceBytes([string]$Path, [int]$Limit) {
+        if ($Path -cnotmatch '\A[A-Za-z]:\\') { throw 'Use a verified local evidence file.' }
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+        try {
+            $bytes = $reader.ReadBytes($Limit + 1)
+            if ($bytes.Length -lt 1 -or $bytes.Length -gt $Limit) { throw 'Unexpected evidence size.' }
+            return ,$bytes
+        } finally {
+            $reader.Dispose()
+        }
+    }
+
+    $header = Read-RetainedEvidenceBytes '<independent-member-digest-file>' 66
+    $journal = Read-RetainedEvidenceBytes '<separately-retained-original-journal>' 65536
+    if (([Text.Encoding]::ASCII).GetString($header) -cnotmatch '\A(?!0{64})[0-9a-f]{64}(?:\r?\n)?\z') {
+        throw 'The independent digest must be 64 lowercase hexadecimal characters.'
+    }
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = '<absolute-path-to-verified-taomni-cli.exe>'
+    $info.Arguments = 'orchestration profile-privacy --agent-retained-member-record --member-digest-and-journal-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --ordinal "<original-number>" --agent-file "<agent-name>" --verified-independent-record --verified-member-record --json'
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $true
+    if ($null -ne $info.PSObject.Properties['StandardInputEncoding']) {
+        $info.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
+    } elseif (([Console]::InputEncoding).GetPreamble().Length -ne 0) {
+        throw 'Use a console encoding without a preamble.'
+    }
+    $child = [Diagnostics.Process]::Start($info)
+    try {
+        try {
+            $pipe = $child.StandardInput.BaseStream
+            $pipe.Write($header, 0, 64)
+            $pipe.WriteByte(10)
+            $pipe.Write($journal, 0, $journal.Length)
+        } finally {
+            $child.StandardInput.Close()
+        }
+        $child.WaitForExit()
+        if ($child.ExitCode -ne 0) { throw 'Stop and preserve both records.' }
+    } finally {
+        $child.Dispose()
+    }
+}
+```
+
+Require exit code 0, ok=true, scope=agent-retained-member-record, digestMatched=true, generationMatched=true, layoutMatched=true, memberDigestMatched=true, profileChecked=false, filesChecked=false, applied=false and restoreAuthorized=false. Compare member.id, member.ordinal and member.name against the independently preserved selection. Stop on any conflict, missing field or approval token.
+
+RETAINED_MEMBER_STREAM_REQUIRED and RETAINED_MEMBER_HEADER_INVALID indicate an unsuitable input. `RETAINED_RECORD_*` blocks the underlying journal check. RETAINED_MEMBER_SELECTION_MISMATCH means the chosen row was not verified. RETAINED_MEMBER_DIGEST_MISMATCH means the independent digest does not match that row. Stop on any error. A match establishes agreement between records only. It cannot prove actual file contents, past changes, permissions or recovery and never authorizes writing, restoration, restart or cleanup.

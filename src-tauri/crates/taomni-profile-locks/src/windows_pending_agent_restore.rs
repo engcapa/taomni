@@ -14,6 +14,7 @@ mod copies;
 #[path = "windows_uncommitted_inputs.rs"]
 mod inputs;
 pub use crate::committed_journal::inputs::{InputMember, InputPhase, InputReview, InputSource};
+pub use crate::committed_journal::retained::member::{MemberRecordError, RetainedMemberRecord};
 pub use crate::committed_journal::retained::{RecordError, RetainedRecord};
 pub use crate::committed_journal::staged_copies::{CopyFamily, CopyMember};
 pub use copies::{
@@ -279,12 +280,38 @@ pub fn inspect_retained_record(
     commit: [u8; 32],
     generation: &str,
 ) -> Result<RetainedRecord, RecordError> {
-    use crate::committed_journal::retained::{compare_record, read_exact_record};
+    let (raw, observed) = retained_bytes(input)?;
+    crate::committed_journal::retained::compare_record(&raw, commit, observed, generation)
+}
+
+/// Compare independent evidence for one declared Agent slot. The stream is
+/// one ASCII SHA-256 line (LF), then the unmodified retained journal.
+pub fn inspect_retained_member_record(
+    mut input: impl std::io::Read,
+    commit: [u8; 32],
+    generation: &str,
+    id: &str,
+    ordinal: u32,
+    name: &str,
+) -> Result<RetainedMemberRecord, MemberRecordError> {
+    use crate::committed_journal::retained::{member, verified_plan};
+    let mut header = zeroize::Zeroizing::new([0u8; 65]);
+    let evidence = member::read_digest(&mut input, &mut header)?;
+    let (raw, observed) = retained_bytes(input).map_err(MemberRecordError::Record)?;
+    let plan =
+        verified_plan(&raw, commit, observed, generation).map_err(MemberRecordError::Record)?;
+    member::compare(plan, id, ordinal, name, evidence)
+}
+
+type JournalBytes = (zeroize::Zeroizing<Vec<u8>>, [u8; 32]);
+
+fn retained_bytes(input: impl std::io::Read) -> Result<JournalBytes, RecordError> {
+    use crate::committed_journal::retained::read_exact_record;
     use sha2::{Digest, Sha256};
     let mut raw = zeroize::Zeroizing::new(Vec::new());
     if !read_exact_record(input, &mut raw) {
         return Err(RecordError::Stream);
     }
     let observed: [u8; 32] = Sha256::digest(raw.as_slice()).into();
-    compare_record(&raw, commit, observed, generation)
+    Ok((raw, observed))
 }

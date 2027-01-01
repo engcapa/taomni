@@ -1,6 +1,7 @@
 // Instructions only. Keep the operator's evidence, profile path and actual
 // CLI output outside the settings page and outside the live comparison.
 import { useState } from "react";
+import { BackupRetainedMemberRecord } from "./BackupRetainedMemberRecord";
 import { useT } from "../../../lib/i18n";
 
 const outcomes = {
@@ -63,5 +64,6 @@ function RecordComparison() {
     </label>
     {result && <p data-testid="backup-retained-record-outcome" className="text-ui-warning"
       role={result === "matched" ? "status" : "alert"}>{t(outcomes[result])}</p>}
+    {result === "matched" && <BackupRetainedMemberRecord />}
   </>;
 }

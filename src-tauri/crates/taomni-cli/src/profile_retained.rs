@@ -2,13 +2,18 @@
 //! Accept no filename for the journal, no repair flag and no consent token.
 use super::{ExitCode, closed_member, failure};
 
+#[path = "profile_retained_member_record.rs"]
+mod member;
 #[path = "profile_retained_record.rs"]
 mod record;
 
 const MODE: &str = "--agent-retained-members";
 
 pub(super) fn handles(args: &[String]) -> bool {
-    matches!(args.first().map(String::as_str), Some(MODE | record::MODE))
+    matches!(
+        args.first().map(String::as_str),
+        Some(MODE | record::MODE | member::MODE)
+    )
 }
 
 fn option(args: &[String]) -> Option<([u8; 32], &str)> {
@@ -23,6 +28,9 @@ fn option(args: &[String]) -> Option<([u8; 32], &str)> {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|value| value == member::MODE) {
+        return member::run(args);
+    }
     if args.first().is_some_and(|value| value == record::MODE) {
         return record::run(args);
     }

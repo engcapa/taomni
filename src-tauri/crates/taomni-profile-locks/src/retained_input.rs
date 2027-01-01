@@ -3,6 +3,9 @@
 use super::CONTROL_LIMIT;
 use std::io::Read;
 
+#[path = "retained_member_record.rs"]
+pub(crate) mod member;
+
 /// Read the original byte stream before pinning the profile. Do not trim,
 /// parse and re-serialize, or accept a valid prefix of an oversized input.
 pub(crate) fn read_exact_record(input: impl Read, out: &mut Vec<u8>) -> bool {
@@ -85,13 +88,13 @@ fn recorded_base(path: &str) -> Option<String> {
     Some(base.to_owned())
 }
 
-pub(crate) fn compare_record(
+pub(crate) fn verified_plan(
     raw: &[u8],
     expected: [u8; 32],
     observed: [u8; 32],
     generation: &str,
-) -> Result<RetainedRecord, RecordError> {
-    use super::{Journal, MEMBERS, layout, valid_id};
+) -> Result<super::Plan, RecordError> {
+    use super::{Journal, layout, valid_id};
     use RecordError::{Digest, Generation, Layout, Stream};
     if !(1..=CONTROL_LIMIT).contains(&raw.len()) {
         return Err(Stream);
@@ -120,8 +123,17 @@ pub(crate) fn compare_record(
     {
         return Err(Layout);
     }
-    let plan = layout::roles(std::path::Path::new(&base), generation, journal, true, None)
-        .ok_or(Layout)?;
+    layout::roles(std::path::Path::new(&base), generation, journal, true, None).ok_or(Layout)
+}
+
+pub(crate) fn compare_record(
+    raw: &[u8],
+    expected: [u8; 32],
+    observed: [u8; 32],
+    generation: &str,
+) -> Result<RetainedRecord, RecordError> {
+    use super::MEMBERS;
+    let plan = verified_plan(raw, expected, observed, generation)?;
     let members: Vec<_> = plan
         .numbered
         .iter()
@@ -187,13 +199,13 @@ mod tests {
         ));
     }
 
-    const GENERATION: &str = "31b4436f-441e-4627-a98d-302579666d19";
-    const ID: &str = "7b1df879-a736-4c8f-b50f-6533c68960c8";
-    const BASE: &str = r"D:\Not a real profile\独立记录";
+    pub(super) const GENERATION: &str = "31b4436f-441e-4627-a98d-302579666d19";
+    pub(super) const ID: &str = "7b1df879-a736-4c8f-b50f-6533c68960c8";
+    pub(super) const BASE: &str = r"D:\Not a real profile\独立记录";
     use super::super::{MEMBERS, NOTES, SESSION};
     use serde_json::{Value, json};
 
-    fn fixture(base: &str, families: usize) -> Value {
+    pub(super) fn fixture(base: &str, families: usize) -> Value {
         let mut names: Vec<_> = [MEMBERS, SESSION, NOTES]
             .into_iter()
             .take(families)

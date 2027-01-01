@@ -35,22 +35,30 @@ pub(super) fn run(args: &[String]) -> ExitCode {
 #[cfg(windows)]
 fn inspect(digest: [u8; 32], generation: &str) -> ExitCode {
     use std::io::IsTerminal;
-    use taomni_profile_locks::windows_private_files::pending_agent_restore::{
-        RecordError, inspect_retained_record,
-    };
+    use taomni_profile_locks::windows_private_files::pending_agent_restore::inspect_retained_record;
 
     let input = std::io::stdin();
     if input.is_terminal() {
         return failure("ORIGINAL_JOURNAL_STREAM_REQUIRED", 2);
     }
     match inspect_retained_record(input.lock(), digest, generation) {
-        Err(RecordError::Stream) => failure("RETAINED_RECORD_STREAM_INVALID", 5),
-        Err(RecordError::Digest) => failure("RETAINED_RECORD_DIGEST_MISMATCH", 5),
-        Err(RecordError::Generation) => failure("RETAINED_RECORD_GENERATION_MISMATCH", 5),
-        Err(RecordError::Layout) => failure("RETAINED_RECORD_LAYOUT_UNVERIFIED", 5),
+        Err(error) => failure(record_error(error), 5),
         Ok(record) => {
             crate::emit_json_and_exit(&report(&record.id, &record.members, record.other_files), 0)
         }
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn record_error(
+    error: taomni_profile_locks::windows_private_files::pending_agent_restore::RecordError,
+) -> &'static str {
+    use taomni_profile_locks::windows_private_files::pending_agent_restore::RecordError;
+    match error {
+        RecordError::Stream => "RETAINED_RECORD_STREAM_INVALID",
+        RecordError::Digest => "RETAINED_RECORD_DIGEST_MISMATCH",
+        RecordError::Generation => "RETAINED_RECORD_GENERATION_MISMATCH",
+        RecordError::Layout => "RETAINED_RECORD_LAYOUT_UNVERIFIED",
     }
 }
 
