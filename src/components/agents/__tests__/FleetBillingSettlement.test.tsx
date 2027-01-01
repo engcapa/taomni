@@ -250,6 +250,8 @@ it("sums each verified conversion once and keeps pending amounts outside settled
   expect(panel).toHaveTextContent("Verified on this page only");
   expect(panel).toHaveTextContent("Settled (2) · KWD 0.000000002 · USD 0.000000008");
   expect(panel).toHaveTextContent("On hold (1) · KWD 1.25 · USD 4.0625");
+  expect(panel).toHaveTextContent("Gross KWD 2.500000001 · Discount KWD 0.500000001 · Subscription credit KWD 0.75");
+  expect(panel).toHaveTextContent("Gross KWD 0.000000002 · Discount KWD 0 · Subscription credit KWD 0");
   expect(panel).not.toHaveTextContent("4.062500008");
   act(() => setLocale("zh-CN"));
   expect(panel).toHaveTextContent("已入账（2 笔）");
@@ -314,4 +316,48 @@ it("recovers from a rejected conversion and an impossible next page only on manu
   fireEvent.click(await screen.findByTestId("usage-billing-next"));
   expect(await screen.findByTestId("usage-billing-page")).toHaveTextContent("Could not reverify on this page · 1");
   expect(screen.queryByTestId(subtotal)).toBeNull();
+});
+
+it("separates adjustments and historical ceiling breaches for each settlement state", async () => {
+  const page = await reviewedPage();
+  const row = { ...page.items[0], currency: "USD", settlement: null, held: false,
+    grossNano: "3000000001", discountNano: "500000001", coveredNano: "1500000000",
+    totalNano: "1000000000", budgetNano: "1000000000" };
+  const items = [
+    row, // A credit has lowered the net below the original limit. The earlier breach still counts.
+    { ...row, receiptId: "same", ceiling: { totalNanoUsd: "1000000000", breached: false } },
+    { ...row, receiptId: "none", ceiling: null },
+    { ...row, receiptId: "wait", held: true, ceiling: { totalNanoUsd: "1000000000", breached: false } },
+  ];
+  render(<FleetUsageView tasks={[]} />);
+  invoke.mockResolvedValueOnce({ ...page, items, next: null, unavailable: 1 });
+  open();
+  const panel = await screen.findByTestId(subtotal);
+  const settled = screen.getByText("Settled (3) · USD 3").parentElement;
+  const held = screen.getByText("On hold (1) · USD 1").parentElement;
+  expect(settled).toHaveTextContent("Gross USD 9.000000003 · Discount USD 1.500000003 · Subscription credit USD 4.5");
+  expect(settled).toHaveTextContent("With signed limits 2 · Ever exceeded 1");
+  expect(held).toHaveTextContent("Gross USD 3.000000001 · Discount USD 0.500000001 · Subscription credit USD 1.5");
+  expect(held).toHaveTextContent("With signed limits 1 · Ever exceeded 0");
+  expect(held).not.toHaveTextContent("USD 4.5");
+  act(() => setLocale("zh-CN"));
+  expect(panel).toHaveTextContent("毛额 USD 9.000000003 · 折扣 USD 1.500000003 · 订阅抵扣 USD 4.5");
+  expect(panel).toHaveTextContent("有签名上限 2 笔 · 曾超限 1 笔");
+});
+
+it("retains amounts above a single statement limit and omits absent plans and ceilings", async () => {
+  const page = await reviewedPage();
+  const max = ((1n << 128n) - 1n).toString();
+  const row = { ...page.items[0], currency: "USD", settlement: null, held: false, planId: null, coveredNano: null,
+    grossNano: max, discountNano: max, totalNano: "0", budgetNano: "0", ceiling: null };
+  const items = [row, { ...row, receiptId: "second" }];
+  render(<FleetUsageView tasks={[]} />);
+  invoke.mockResolvedValueOnce({ ...page, items, next: null, unavailable: 0 });
+  open();
+  const panel = await screen.findByTestId(subtotal);
+  expect(panel).toHaveTextContent("Gross USD 680564733841876926926749214863.53642291");
+  expect(panel).toHaveTextContent("Discount USD 680564733841876926926749214863.53642291");
+  expect(panel).toHaveTextContent("Settled (2) · USD 0");
+  expect(panel).not.toHaveTextContent("Subscription credit");
+  expect(panel).not.toHaveTextContent("signed limits");
 });

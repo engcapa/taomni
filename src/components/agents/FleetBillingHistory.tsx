@@ -71,7 +71,10 @@ function matches(page: Page, generation: string, cursor: Cursor | null, settleme
     && (!cursor || cursor.watermark === next.watermark);
 }
 
-type Amounts = { count: number; source: bigint; budget: bigint };
+function emptyAmounts() {
+  return { count: 0, gross: 0n, discount: 0n, credit: 0n, budget: 0n, limited: 0, breached: 0 };
+}
+type Amounts = ReturnType<typeof emptyAmounts>;
 type Summary = { first: Charge; settled: Amounts; held: Amounts };
 
 function subtotals(items: Charge[]) {
@@ -87,13 +90,20 @@ function subtotals(items: Charge[]) {
     const key = JSON.stringify([provider, accountAlias, currency, cycleStartMs, cycleEndMs, planId]);
     let group = groups.get(key);
     if (!group) {
-      group = { first: row, settled: { count: 0, source: 0n, budget: 0n }, held: { count: 0, source: 0n, budget: 0n } };
+      group = { first: row, settled: emptyAmounts(), held: emptyAmounts() };
       groups.set(key, group);
     }
     // Conversion rounding is per statement. Never convert the combined net.
     const bucket = row.held ? group.held : group.settled;
     bucket.count++;
-    bucket.source += BigInt(row.totalNano);
+    bucket.gross += BigInt(row.grossNano);
+    bucket.discount += BigInt(row.discountNano);
+    bucket.credit += BigInt(row.coveredNano ?? "0");
+    // An earlier breach survives a later credit. Do not infer it from the current net.
+    if (row.ceiling) {
+      bucket.limited++;
+      if (row.ceiling.breached) bucket.breached++;
+    }
     bucket.budget += BigInt(row.budgetNano);
   }
   return groups;
@@ -105,9 +115,22 @@ function BillingSubtotals({ items }: { items: Charge[] }) {
   if (!summary) return <p className="text-ui-warning" data-testid="usage-billing-subtotals">
     {t("orchestration.billRepeatedReceipt")}
   </p>;
-  function amount(currency: string, bucket: Amounts) {
-    const net = currency + " " + usd(bucket.source.toString());
-    return currency === "USD" ? net : net + " · USD " + usd(bucket.budget.toString());
+  function breakdown(first: Charge, bucket: Amounts, held: boolean) {
+    if (!bucket.count) return null;
+    const original = (value: bigint) => first.currency + " " + usd(value.toString());
+    const net = original(bucket.gross - bucket.discount - bucket.credit);
+    const amount = first.currency === "USD" ? net : net + " · USD " + usd(bucket.budget.toString());
+    return <div>
+      <p className="font-medium">
+        {t(held ? "orchestration.billPageHeld" : "orchestration.billPageSettled", { count: bucket.count, amount })}
+      </p>
+      <p>{t("orchestration.billGross")} {original(bucket.gross)} · {t("orchestration.billDiscount")} {original(bucket.discount)}
+        {first.planId && <> · {t("orchestration.billCovered")} {original(bucket.credit)}</>}
+      </p>
+      {bucket.limited > 0 && <p className={bucket.breached ? "text-ui-warning" : undefined}>
+        {t("orchestration.billPageLimits", { count: bucket.limited, breaches: bucket.breached })}
+      </p>}
+    </div>;
   }
   return <div className="space-y-1 break-words" data-testid="usage-billing-subtotals">
     <p className="font-medium">{t("orchestration.billPageVerified")}</p>
@@ -115,12 +138,8 @@ function BillingSubtotals({ items }: { items: Charge[] }) {
       {Array.from(summary, ([key, { first, settled, held }]) => <li key={key}>
         <p>{first.provider} · {first.accountAlias}{first.planId && " · " + first.planId}</p>
         <p className="text-[var(--taomni-text-muted)]">{t("orchestration.billCycle")} {new Date(first.cycleStartMs).toISOString()} – {new Date(first.cycleEndMs).toISOString()}</p>
-        {settled.count > 0 && <p>{t("orchestration.billPageSettled", {
-          count: settled.count, amount: amount(first.currency, settled),
-        })}</p>}
-        {held.count > 0 && <p>{t("orchestration.billPageHeld", {
-          count: held.count, amount: amount(first.currency, held),
-        })}</p>}
+        {breakdown(first, settled, false)}
+        {breakdown(first, held, true)}
       </li>)}
     </ul>
   </div>;
