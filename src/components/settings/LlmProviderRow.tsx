@@ -10,7 +10,7 @@ import {
   isWebLinkMenuKeyEvent,
   openWebLink,
   useWebLinkMenu,
-} from "../../lib/browser/openWebLink";
+} from "../../lib/webLinks/openWebLink";
 import { PROVIDER_LABELS, PROVIDER_NOTES, providerApiKeys, withProviderApiKeys } from "./llmProviderFields";
 
 const OPENCODE_CONSOLE_URL = "https://opencode.ai/console";

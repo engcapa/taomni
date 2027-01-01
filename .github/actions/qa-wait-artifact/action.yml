@@ -1,0 +1,27 @@
+name: Wait for the signed QA modules of one shard
+description: Share API snapshots across all required artifacts in the current workflow run.
+inputs:
+  platform:
+    description: Signed package target including architecture.
+    required: true
+  artifact-key:
+    description: Unique invocation key from the plan.
+    required: true
+  capabilities:
+    description: JSON array of the current shard's capabilities.
+    required: true
+  timeout-seconds:
+    description: Shared deadline including the 120 minute cold build, signing and queue time.
+    default: '10800'
+runs:
+  using: composite
+  steps:
+    - name: Wait for required artifacts and download
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        QA_ARTIFACT_KEY: ${{ inputs.artifact-key }}
+        QA_MODULE_PLATFORM: ${{ inputs.platform }}
+        QA_CAPABILITIES: ${{ inputs.capabilities }}
+        QA_ARTIFACT_TIMEOUT: ${{ inputs.timeout-seconds }}
+      run: python "$GITHUB_ACTION_PATH/wait_artifact.py"

@@ -40,6 +40,7 @@ impl IntoResponse for ApiError {
         }
         let status = match self.0.as_str() {
             "unauthorized" => StatusCode::UNAUTHORIZED,
+            "desktop_browser_unsupported" => StatusCode::GONE,
             "host_denied"
             | "origin_denied"
             | "path_denied"
@@ -83,7 +84,6 @@ impl IntoResponse for ApiError {
             | "open_request_not_found"
             | "window_not_found" => StatusCode::NOT_FOUND,
             "desktop_screen_capture_failed"
-            | "desktop_browser_open_failed"
             | "window_list_failed"
             | "window_focus_failed"
             | "window_input_failed" => StatusCode::INTERNAL_SERVER_ERROR,
@@ -202,7 +202,7 @@ pub fn router(s: Service) -> Router {
             "/api/v1/desktop/windows/{id}/input",
             post(desktop_window_input),
         )
-        .route("/api/v1/desktop/browser", post(desktop_browser_open))
+        .route("/api/v1/desktop/browser", post(retired_desktop_browser))
         .route("/api/v1/events", get(streams::events))
         .route("/api/v1/terminals/{id}/stream", get(streams::terminal))
         .route(
@@ -364,20 +364,11 @@ async fn desktop_window_input(
     let result = desktop::send_window_input(&s.core, &id, body).await?;
     Ok(Json(json!(result)))
 }
-async fn desktop_browser_open(
-    State(s): State<Service>,
-    headers: HeaderMap,
-    Json(body): Json<desktop::browser::BrowserOpenRequest>,
-) -> ApiResult {
+// Retain the authenticated route for old phones. No body extractor may
+// parse, normalize or echo the address, even for malformed requests.
+async fn retired_desktop_browser(State(s): State<Service>, headers: HeaderMap) -> ApiResult {
     authenticated(&s, &headers)?;
-    let opened = desktop::open_browser(&s.core, &body.url).await?;
-    Ok(Json(json!({
-        "ok": opened.ok,
-        "url": opened.url,
-        "window_id": opened.window_id,
-        "title": opened.title,
-        "screen_capture_enabled": s.runtime.desktop.screen_allowed(),
-    })))
+    Err("desktop_browser_unsupported".into())
 }
 async fn detail(State(s): State<Service>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult {
     authenticated(&s, &headers)?;

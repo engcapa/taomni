@@ -1,0 +1,45 @@
+name: Verify QA ARM64 build exports
+on:
+  workflow_call:
+    inputs:
+      artifact_key: {type: string, required: true}
+      host_matrix: {type: string, default: ''}
+      runtime_only: {type: boolean, default: false}
+    outputs:
+      runtime_ready:
+        value: ${{ jobs.exports.outputs.runtime_ready }}
+      hosts_ready:
+        value: ${{ jobs.exports.outputs.hosts_ready }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  exports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    outputs:
+      runtime_ready: ${{ steps.verify.outputs.runtime_ready }}
+      hosts_ready: ${{ steps.verify.outputs.hosts_ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/qa-download-artifact
+            .agents/skills/qa-ui-auto/scripts
+      - uses: ./.github/actions/qa-download-artifact
+        with:
+          name: qa-selection-${{ inputs.artifact_key }}
+          path: qa-ui-auto-report
+      - name: Verify the selected runtime and requested host exports
+        id: verify
+        env:
+          PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+          GH_TOKEN: ${{ github.token }}
+          QA_ARTIFACT_KEY: ${{ inputs.artifact_key }}
+          QA_HOST_MATRIX: ${{ inputs.host_matrix }}
+          QA_RUNTIME_ONLY: ${{ inputs.runtime_only }}
+        run: python3 -m qa_ui_auto.ci_macos_exports

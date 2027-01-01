@@ -63,23 +63,33 @@ impl Harness {
                 .expect("actual hosted MFA executable required"),
         );
         assert!(path.is_absolute() && path.is_file());
-        let manifest: Value =
+        // Match the real host's handshake, including its optional permission.
+        // This fixture only offers the fixed-key service, never screen capture.
+        let manifest: crate::plugin::ModuleManifest =
             serde_json::from_str(include_str!("../../plugins/mfa/module.json")).unwrap();
-        let commands = manifest["commands"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|value| value.as_str().unwrap().to_owned())
-            .collect::<Vec<_>>();
+        assert_eq!(manifest.id, "taomni-plugin-mfa");
+        assert_eq!(manifest.slug, "mfa");
+        assert_eq!(manifest.vault_fixed_keys, [MFA_DATA_KEY_ID]);
+        assert_eq!(
+            manifest.permissions,
+            BTreeSet::from([FIXED_KEY_SERVICE.into(), CAPTURE_SCREEN_PERMISSION.into()])
+        );
+        assert!(
+            !grants
+                .service_capabilities()
+                .supports(CAPTURE_STILL_SERVICE, SERVICE_VERSION)
+        );
+        let commands = manifest.commands.into_iter().collect::<Vec<_>>();
+        let permissions = manifest.permissions.into_iter().collect::<Vec<_>>();
         let generation = crate::runtime::generation::current(root.path()).unwrap();
         let process = HostProcess::start_profiled(
             HostProfileConfig::new(root.clone(), PluginSlug::parse("mfa").unwrap(), generation),
-            "taomni-plugin-mfa",
-            "0.1.0",
+            &manifest.id,
+            &manifest.version,
             &path,
             path.parent().unwrap(),
             &commands,
-            &[FIXED_KEY_SERVICE.into()],
+            &permissions,
             HostSupervisorConfig {
                 request_timeout: Duration::from_secs(10),
                 heartbeat_timeout: Duration::from_secs(2),

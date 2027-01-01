@@ -167,6 +167,8 @@ pub struct HostSupervisor {
     state: HostState,
     pending: HashMap<RequestId, PendingRequest>,
     last_heartbeat_ms: Option<u64>,
+    heartbeat_probe_ms: Option<u64>,
+    last_observation_ms: Option<u64>,
     restart_attempts: Vec<u64>,
 }
 
@@ -178,6 +180,8 @@ impl HostSupervisor {
             state: HostState::Starting,
             pending: HashMap::new(),
             last_heartbeat_ms: None,
+            heartbeat_probe_ms: None,
+            last_observation_ms: None,
             restart_attempts: Vec::new(),
         }
     }
@@ -216,6 +220,8 @@ impl HostSupervisor {
         }
         self.state = HostState::Running;
         self.last_heartbeat_ms = Some(now_ms);
+        self.heartbeat_probe_ms = None;
+        self.last_observation_ms = Some(now_ms);
         HandshakeResponse::accepted(self.config.heartbeat_timeout.as_millis() as u64)
     }
 
@@ -276,7 +282,16 @@ impl HostSupervisor {
         // Peer clocks are untrusted and may use a different epoch. Only our
         // monotonic receive time can extend the liveness deadline.
         self.last_heartbeat_ms = Some(now_ms);
+        self.heartbeat_probe_ms = None;
         true
+    }
+
+    /// Only a successfully queued probe can begin a heartbeat failure window.
+    /// Keep the oldest unanswered probe so repeated sends never postpone it.
+    pub(super) fn record_heartbeat_probe(&mut self, now_ms: u64) {
+        if self.state == HostState::Running {
+            self.heartbeat_probe_ms.get_or_insert(now_ms);
+        }
     }
 
     /// Emit timeout and heartbeat events that became due at `now_ms`.
@@ -295,9 +310,22 @@ impl HostSupervisor {
             )));
         }
         if self.state == HostState::Running {
-            if let Some(last) = self.last_heartbeat_ms {
-                let elapsed_ms = now_ms.saturating_sub(last);
-                if elapsed_ms >= HostSupervisorConfig::millis(self.config.heartbeat_timeout) {
+            let timeout_ms = HostSupervisorConfig::millis(self.config.heartbeat_timeout);
+            // Registry lifecycle locks, package verification, or a suspended
+            // core may prevent the monitor itself from running. A gap as long
+            // as the whole detection window is not evidence of peer failure.
+            // Retest via a fresh probe on the next send; never invent an ACK or
+            // postpone a real request deadline above.
+            if self
+                .last_observation_ms
+                .is_some_and(|last| now_ms.saturating_sub(last) >= timeout_ms)
+            {
+                self.heartbeat_probe_ms = None;
+            }
+            self.last_observation_ms = Some(now_ms);
+            if let Some(probed_at) = self.heartbeat_probe_ms {
+                let elapsed_ms = now_ms.saturating_sub(probed_at);
+                if elapsed_ms >= timeout_ms {
                     self.state = HostState::Crashed;
                     events.push(SupervisorEvent::HeartbeatTimeout { elapsed_ms });
                 }
@@ -330,6 +358,8 @@ impl HostSupervisor {
         self.state = HostState::Starting;
         self.pending.clear();
         self.last_heartbeat_ms = Some(now_ms);
+        self.heartbeat_probe_ms = None;
+        self.last_observation_ms = None;
     }
 
     pub fn config(&self) -> &HostSupervisorConfig {
@@ -341,6 +371,8 @@ impl HostSupervisor {
         self.pending.clear();
         self.state = HostState::Stopped;
         self.last_heartbeat_ms = None;
+        self.heartbeat_probe_ms = None;
+        self.last_observation_ms = None;
     }
 }
 
@@ -370,7 +402,8 @@ pub(crate) use containment::ProcessContainment as ActorProcessContainment;
 pub(crate) use containment::ProcessContainment as ManagedProcessContainment;
 pub use containment::{PLUGIN_WATCHDOG_ARG, enable_plugin_watchdog_exec, run_plugin_watchdog};
 pub use process::{
-    HostCancellation, HostProcess, HostProcessError, HostProfileConfig, HostServiceConfig, HostTick,
+    HostCancellation, HostFailure, HostFailureReason, HostProcess, HostProcessError,
+    HostProfileConfig, HostServiceConfig, HostTick,
 };
 
 #[cfg(test)]

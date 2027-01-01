@@ -1,6 +1,6 @@
 import { useDocumentStore, type ModuleDocumentDraft, type ViewerCloseRequest } from "../../stores/documentStore";
 import type { FileViewerTabInfo } from "../../types";
-import { browserOwnsExitDecision } from "./exitDecisions";
+import { documentOwnsExitDecision } from "./exitDecisions";
 import { alertAppDialog, formatUnknownError } from "../appDialogs";
 import { getLocale } from "../i18n";
 import { getCoreNotepadBackupManager } from "../notepad/persistence/backupQueue";
@@ -173,7 +173,7 @@ export function confirmViewerExit(viewers: readonly FileViewerTabInfo[] = []): P
   const targets = [...dirtyDocuments.map((document) => document.path), ...moduleDrafts.map((draft) => draft.path), ...viewers]
     .filter((target) => {
       const key = documentPathKey(typeof target === "string" ? target : target.path);
-      return store.moduleDrafts[key] || !browserOwnsExitDecision(key, store.documents[key]?.revision);
+      return store.moduleDrafts[key] || !documentOwnsExitDecision(key, store.documents[key]?.revision);
     });
   return new Promise((resolve) => guardViewerClose(targets, () => resolve(true), () => resolve(false)));
 }

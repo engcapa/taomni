@@ -144,7 +144,8 @@ class NativeSessionTransportTest(TestCase):
         session.execute.assert_called_with("return document.hasFocus();")
 
     def test_wayland_activation_verifies_desktop_even_when_document_is_focused(self):
-        session = NativeSession("http://driver.invalid", Path("/tmp/taomni"))
+        with patch.dict(os.environ, {"XDG_DATA_HOME": "/qa/isolated/data"}):
+            session = NativeSession("http://driver.invalid", Path("/tmp/taomni"))
         session.session_id = "session-1"
         session.request = Mock(side_effect=[{"title": "Taomni"}, "window-qa", None])
         session.execute = Mock(return_value=True)
@@ -157,7 +158,7 @@ class NativeSessionTransportTest(TestCase):
         connection.connect.assert_called_once_with("/qa/private/input.sock")
         request = json.loads(connection.sendall.call_args.args[0])
         self.assertEqual(request, {"command": "activate", "application": str(Path("/tmp/taomni").resolve()),
-                                   "title": "Taomni"})
+                                   "title": "Taomni", "data_home": "/qa/isolated/data"})
         session.request.assert_called_with("POST", "/session/session-1/window", {"handle": "window-qa"})
 
     def test_count_accepts_empty_but_rejects_invalid_driver_response(self):
@@ -375,7 +376,7 @@ class NativeSessionFillTest(TestCase):
         )
         self.assertFalse(any(c.args[1].endswith('/value') for c in session.request.call_args_list))
         self.assertFalse(any(c.args[1].endswith('/click') for c in session.request.call_args_list))
-        session.focus.assert_called_once_with("input[name=title]")
+        session.focus.assert_called_once_with("input[name=title]", element="element-1")
         session.press_combo.assert_has_calls([call("Mod+a"), call("Backspace")])
         session.type_text.assert_called_once_with("Taomni")
 
@@ -415,7 +416,7 @@ class NativeSessionFillTest(TestCase):
                     self.assertEqual(session.fill("input[name=title]", "Taomni"), "filled input[name=title]")
                 self.assertEqual(session.execute.call_count, 3)
                 session.type_text.assert_called_once_with("Taomni")
-                session.focus.assert_called_once_with("input[name=title]")
+                session.focus.assert_called_once_with("input[name=title]", element="element-1")
                 self.assertEqual(session.press_combo.call_args_list, [call("Mod+a"), call("Backspace")])
                 get_text.assert_not_called()
                 set_text.assert_not_called()
@@ -451,7 +452,7 @@ class NativeSessionFillTest(TestCase):
                             state["value"] = state["clipboard"]
 
                     session.execute.side_effect = execute
-                    session.focus.side_effect = lambda _selector: state.update(focused=True)
+                    session.focus.side_effect = lambda _selector, **kwargs: state.update(focused=True)
                     session.type_text.side_effect = type_text
                     session.press_combo.side_effect = press
                     with patch("tauri_webdriver.platform.system", return_value="Linux"), \
@@ -461,7 +462,7 @@ class NativeSessionFillTest(TestCase):
                         session.fill(selector, text)
                     self.assertEqual(state, {"focused": True, "value": text, "clipboard": "previous"})
                     self.assertEqual(set_text.call_args_list, [call(text), call("previous")])
-                    self.assertEqual(session.focus.call_args_list, [call(selector), call(selector)])
+                    self.assertEqual(session.focus.call_args_list, [call(selector, element="element-1"), call(selector)])
                     self.assertEqual(session.press_combo.call_args_list, [
                         call("Mod+a"), call("Backspace"), call("Mod+a"), call("Backspace"), call("Control+v")])
                     session.type_text.assert_called_once_with(text)
@@ -583,7 +584,7 @@ class NativeSessionFillTest(TestCase):
             result = session.fill('input[type="password"]', text)
         self.assertEqual(result, 'filled input[type="password"]')
         session.press_combo.assert_has_calls([call("Mod+a"), call("Backspace")])
-        session.focus.assert_called_once_with('input[type="password"]')
+        session.focus.assert_called_once_with('input[type="password"]', element="element-1")
         session.request.assert_called_once_with(
             "POST", "/session/session-1/element/element-1/value", {"text": text})
         session.type_text.assert_not_called()
@@ -639,7 +640,7 @@ class NativeSessionFillTest(TestCase):
         text = "qa-mfa-native-108"
         state = {"focused": False, "value": "", "clipboard": "previous"}
 
-        def focus(_selector):
+        def focus(_selector, **kwargs):
             state["focused"] = True
 
         def request(method, path, payload):
@@ -887,11 +888,10 @@ class NativeKeysVerbTest(TestCase):
     def test_native_keys_waits_for_readiness_and_requires_consumed_keydown(self) -> None:
         session = Mock()
         session.application = Path("/tmp/taomni")
-        session.find.return_value = "popup"
         session.execute.side_effect = [
             True,
             None,
-            True,
+            {"found": True, "visible": True},
             True,
             {"stable": True, "stableMs": 200},
             [{"type": "keydown", "key": "ArrowDown", "defaultPrevented": True}],
@@ -918,10 +918,10 @@ class NativeKeysVerbTest(TestCase):
             self.assertIn("injected 1", result)
             listener_script = session.execute.call_args_list[1].args[0]
             self.assertIn("setTimeout", listener_script)
-            session.find.assert_called_with(
-                ".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)",
-                timeout=0.5,
-            )
+            observation = session.execute.call_args_list[2].args[0]
+            self.assertIn('document.querySelector(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)")', observation)
+            self.assertIn("visible", observation)
+            session.find.assert_not_called()  # Presence and visibility must be from one document read.
             artifact = json.loads(
                 (case_dir / "native-key-observation.json").read_text(encoding="utf-8")
             )
@@ -1326,13 +1326,13 @@ class MacosDebuggerProcessTest(TestCase):
     def test_debugger_cleanup_reaps_only_owned_descendants_before_the_debugger(self):
         with TemporaryDirectory() as root, patch("tauri_webdriver.platform.system", return_value="Darwin"), \
                 patch("tauri_webdriver.subprocess.check_output", return_value="4321 1\n5000 4321\n5001 5000\n6000 1\n6001 6000\n"), \
-                patch("tauri_webdriver.os.kill") as kill:
+                patch("signal.SIGKILL", 9, create=True), patch("tauri_webdriver.os.kill") as kill:
             driver = TauriDriverProcess({"app": {"macos_lldb": True}}, Path(root))
             process = Mock(pid=4321)
             process.poll.return_value = None
             driver.proc = process
             driver.stop()
-            self.assertEqual([call.args[0] for call in kill.call_args_list], [5001, 5000])
+            self.assertEqual([call.args for call in kill.call_args_list], [(5001, 9), (5000, 9)])
             process.terminate.assert_called_once_with()
             process.wait.assert_called_once_with(timeout=5)
             self.assertIsNone(driver.proc)

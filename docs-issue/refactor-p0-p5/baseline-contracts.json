@@ -2592,6 +2592,14 @@
       "handler": "ai::commands::update_shell_audit_outcome"
     },
     {
+      "name": "updater_download_for_exit",
+      "handler": "update::exit_install::updater_download_for_exit"
+    },
+    {
+      "name": "updater_install_on_exit",
+      "handler": "update::exit_install::updater_install_on_exit"
+    },
+    {
       "name": "updater_platform",
       "handler": "update::updater_platform"
     },

@@ -227,7 +227,7 @@ export function detectDetachedRoute():
   return null;
 }
 
-function isDetachedKind(value: string): value is DetachedKind {
+export function isDetachedKind(value: string): value is DetachedKind {
   return (
     value === "sftp" ||
     value === "rdp" ||

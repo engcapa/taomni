@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { addressesThisWindow } from "../../../lib/windowLabel";
+import { isAgentBrowserTool, notifyAgentBrowserUnavailable } from "../../../lib/agentBrowserGuard";
+import { addressesThisWindow, currentWindowLabel } from "../../../lib/windowLabel";
 import type { AcpPermissionDismissed, AcpPermissionPrompt, CcPermissionResolved, PermissionPrompt, QueuedPermission } from "./types";
 
 export function sameApproval(left: QueuedPermission, right: QueuedPermission) {
@@ -21,6 +22,13 @@ export function usePendingApprovals() {
     const dismissedDuringReplay: Array<(prompt: QueuedPermission) => boolean> = [];
     const add = (prompt: QueuedPermission) => {
       if (disposed || !prompt.callId || !addressesThisWindow(prompt.windowLabel)) return;
+      const blocked = prompt.source === "cc"
+        ? isAgentBrowserTool(prompt.tool)
+        : typeof prompt.title === "string" && prompt.title.includes("__") && isAgentBrowserTool(prompt.title);
+      if (blocked) {
+        notifyAgentBrowserUnavailable();
+        return;
+      }
       setQueue((items) => items.some((item) => sameApproval(item, prompt)) ? items : [...items, prompt]);
     };
     const dismiss = (matches: (prompt: QueuedPermission) => boolean) => {
@@ -44,6 +52,11 @@ export function usePendingApprovals() {
     };
     async function connect() {
       await Promise.allSettled([
+        subscribe<{ windowLabel?: string }>("agent-browser-unavailable", notice => {
+          if (!disposed && notice?.windowLabel && notice.windowLabel === currentWindowLabel()) {
+            notifyAgentBrowserUnavailable();
+          }
+        }),
         subscribe<PermissionPrompt>("agent-cc-permission", (p) => add({ ...p, source: "cc" })),
         subscribe<AcpPermissionPrompt>("agent-acp-permission", (p) => add({ ...p, source: "acp" })),
         subscribe<CcPermissionResolved>("agent-cc-permission-resolved", ({ callId, threadId }) => {

@@ -1,0 +1,88 @@
+id: TC-BROWSER-058
+title: Review ordinary identity, category and time scope before clearing any browsing data
+modes: [browser, native]
+covers: [F-BROWSER-1]
+fixtures: [reset_db]
+tags: [p0, privacy, regression]
+ui_standard: [UI-DLG-07, UI-DLG-09, UI-DST-01, UI-FBK-04]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-tc-browser-058
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- click: '[data-testid="browser-privacy-open"]'
+- wait_for: '[data-testid="browser-privacy-dialog"]'
+- wait_for: '[data-testid="browser-privacy-category"][data-category="history"]:checked'
+- assert_visible: '[data-testid="browser-privacy-category"][data-category="cookies"]:checked'
+- assert_visible: '[data-testid="browser-privacy-category"][data-category="cache"]:checked'
+- assert_count: {selector: '[data-testid="browser-privacy-category"]:checked', equal: 3}
+- click: '[data-testid="browser-privacy-all-identities"]'
+- wait_for: '[data-testid="browser-privacy-review"]:disabled'
+- click: '[data-testid="browser-privacy-identity"]'
+- select_option: {selector: '[data-testid="browser-privacy-range"]', value: day}
+- click: '[data-testid="browser-privacy-review"]'
+- wait_for: '[data-testid="browser-privacy-summary"][data-count="3"]'
+- assert_attribute: {selector: '[data-testid="browser-privacy-summary"]', name: data-count, equals: '3'}
+- wait_for: '[data-testid="browser-privacy-apply"]:disabled'
+- click: '[data-testid="browser-privacy-wider"]'
+- wait_for: '[data-testid="browser-privacy-apply"]:enabled'
+- click: '[data-testid="browser-privacy-cancel"]'
+- assert_not_visible: '[data-testid="browser-privacy-dialog"]'
+- click: '[data-testid="browser-privacy-open"]'
+- click: '[data-testid="browser-privacy-category"][data-category="cookies"]'
+- click: '[data-testid="browser-privacy-category"][data-category="cache"]'
+- click: '[data-testid="browser-privacy-review"]'
+- wait_for: '[data-testid="browser-privacy-summary"][data-count="1"]'
+- assert_attribute: {selector: '[data-testid="browser-privacy-summary"]', name: data-count, equals: '1'}
+- assert_not_visible: '[data-testid="browser-privacy-wider"]'
+- click: '[data-testid="browser-privacy-apply"]'
+- wait_for: '[data-testid="browser-privacy-results"][data-cleared="1"]'
+- assert_attribute: {selector: '[data-testid="browser-privacy-results"]', name: data-cleared, equals: '1'}
+- assert_attribute: {selector: '[data-testid="browser-privacy-results"]', name: data-failed, equals: '0'}
+- click: '[data-testid="browser-privacy-cancel"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="browser-privacy-open"]'
+- wait_for: '[data-testid="browser-privacy-range"]:enabled'
+- select_option: {selector: '[data-testid="browser-privacy-range"]', value: all}
+- click: '[data-testid="browser-privacy-review"]'
+- assert_text: {selector: '[data-testid="browser-privacy-summary"]', contains: All time}
+- assert_not_visible: '[data-testid="browser-privacy-wider"]'
+- click: '[data-testid="browser-privacy-cancel"]'
+- assert_not_visible: '[data-testid="browser-privacy-dialog"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-10
+    requirement: Defaults cover history, cookies and cache in just the current ordinary identity; an all-time native sweep is never implicit in a narrower review. A cancelled review does not clear; history-only can be confirmed separately.
+    ui_standard: [UI-DLG-07, UI-DLG-09, UI-DST-01, UI-FBK-04]
+    actions: [3, 4, 5, 11, 13, 14, 15, 19, 21, 23, 24, 25, 26, 30, 34, 36, 38, 39, 42]
+    checkpoints:
+    - {step: 6, expectation: A local settings review opened.}
+    - {step: 10, expectation: Exactly the three default categories were selected.}
+    - {step: 12, expectation: No identity means nothing can be reviewed.}
+    - {step: 17, expectation: The frozen scope contains three identity-category pairs.}
+    - {step: 18, expectation: Wider deletion is not eligible without explicit acknowledgement.}
+    - {step: 20, expectation: Consent changes eligibility but has not executed deletion.}
+    - {step: 22, expectation: Cancellation closed the review.}
+    - {step: 28, expectation: The new selection froze only one pair.}
+    - {step: 29, expectation: Exact history cleanup does not ask for native scope expansion.}
+    - {step: 32, expectation: Exactly the reviewed pair was reported successful.}
+    - {step: 33, expectation: No hidden failure.}
+    - {step: 35, expectation: No runtime errors.}
+    - {step: 8, expectation: Cookies are selected in the real initial review.}
+    - {step: 9, expectation: Cache is selected in the real initial review.}
+    - {step: 40, expectation: The confirmation displays the all-time interval frozen for the new review.}
+    - {step: 41, expectation: The complete native range already requested does not require broader consent.}
+    - {step: 43, expectation: The all-time operation was dismissed without submitting it.}
+    - {step: 44, expectation: No runtime errors after reopening.}
+    results: [6, 8, 9, 10, 12, 17, 18, 20, 22, 28, 29, 32, 33, 35, 40, 41, 43, 44]
+  native:
+  - check: Seed a second test identity with distinguishable cookies and aged synthetic history. Explicitly approve the native scope on the first without mounting a page this launch. Verify only its actual store cleared, including on WK. Check old/recent visits on either side of each cutoff, actual final-file bytes, live downloads, bookmarks and private/remote store isolation. Change the directory before executing another review and use Start a fresh review. Do not use real login data.
+    method: manual
+    reason: Native store ownership, stale evidence, and actual retained disk objects cannot be proven by preview.
+  visual:
+  - check: Read every selected identity, category and the separate expansion acknowledgement with keyboard and at narrow width.
+    method: manual
+    reason: Requires real layout and focus.

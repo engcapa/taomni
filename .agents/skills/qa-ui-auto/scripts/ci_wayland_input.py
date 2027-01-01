@@ -23,6 +23,8 @@ WINDOW_STATE = """(() => ({
         const window = actor.meta_window;
         return {pid: window.get_pid(), title: window.get_title(),
                 wm_class: window.get_wm_class(),
+                sequence: window.get_stable_sequence(),
+                wayland: window.get_client_type() === imports.gi.Meta.WindowClientType.WAYLAND,
                 normal: window.get_window_type() === imports.gi.Meta.WindowType.NORMAL,
                 focused: window.has_focus(), minimized: window.minimized,
                 user_time: window.get_user_time(),
@@ -107,12 +109,12 @@ def focus_window(evaluate, pid: int, diagnostics: dict, *, title: str | None = N
         time.sleep(0.05)
 
 
-def move_pointer(evaluate, notify, x: int, y: int, *, absolute=False) -> list[int]:
+def move_pointer(evaluate, notify, x: int, y: int, *, absolute=False, tolerance=1) -> list[int]:
     # Mutter queues virtual motion. Observe its resulting coordinates before
     # issuing a button event or computing the next relative displacement.
     for _ in range(20):
         current = evaluate("global.get_pointer().slice(0, 2)")
-        if abs(x - current[0]) <= 1 and abs(y - current[1]) <= 1:
+        if abs(x - current[0]) <= tolerance and abs(y - current[1]) <= tolerance:
             return current
         notify(float(x if absolute else x - current[0]), float(y if absolute else y - current[1]))
         time.sleep(0.02)
@@ -160,7 +162,7 @@ def main() -> None:
                     time.sleep(0.04)
             time.sleep(0.12)
 
-    def pointer(x, y):
+    def pointer(x, y, tolerance=1):
         if args.absolute_pointer:
             # The public native-seat API positions the actual OS pointer;
             # RemoteDesktop supplies balanced button events. Shell's panel and
@@ -169,9 +171,9 @@ def main() -> None:
             def absolute_motion(px, py):
                 evaluate("(() => { global.__taomniQaSeat.warp_pointer("
                          f"{int(px)}, {int(py)}); return true; }})()")
-            return move_pointer(evaluate, absolute_motion, x, y, absolute=True)
+            return move_pointer(evaluate, absolute_motion, x, y, absolute=True, tolerance=tolerance)
         return move_pointer(evaluate, lambda dx, dy: call(
-            session, interface, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy))), x, y)
+            session, interface, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy))), x, y, tolerance=tolerance)
 
     def pointer_target():
         return evaluate("""(() => {
@@ -192,12 +194,27 @@ def main() -> None:
         state = evaluate(WINDOW_STATE)
         diagnostics["observed"] = state
         title = request.get("title")
-        pid = owned_window_pid(state["windows"], Path(request["application"]), args.socket.parent, title=title)
+        pid = owned_window_pid(state["windows"], Path(request["application"]), args.socket.parent,
+                               title=title, data_home=request.get("data_home"))
         window = next(w for w in state["windows"] if w["pid"] == pid and
                       (w.get("normal", True) if title is None else w["title"] == title))
         diagnostics["window"] = window
+        if request["command"] == "report_toplevels":
+            from native_wayland_reports import inventory
+            return inventory(state, pid)
         if request["command"] == "geometry":
             return window
+        if request["command"] == "owned_button":
+            from native_wayland_button import authorize_button
+            authorize_button(request, state, window, pointer_target(),
+                             evaluate("global.get_pointer().slice(0, 2)"))
+            number = {"right": 273, "middle": 274}[request["button"]]
+            try:
+                call(session, interface, "NotifyPointerButton", GLib.Variant("(ib)", (number, True)))
+                time.sleep(0.05)
+            finally:
+                call(session, interface, "NotifyPointerButton", GLib.Variant("(ib)", (number, False)))
+            return True
         if request["command"] == "place":
             rect = request["rect"]
             activate = "Main.activateWindow(w); " if request.get("activate", False) else ""
@@ -287,13 +304,13 @@ def main() -> None:
                         value = evaluate("imports.gi.GLib.getenv('DISPLAY')")
                     elif name == "xwayland_authority":
                         value = evaluate("imports.gi.GLib.getenv('XAUTHORITY')")
-                    elif name in {"geometry", "place"}:
+                    elif name in {"geometry", "place", "owned_button", "report_toplevels"}:
                         value = window_command(request, diagnostics)
                     elif name == "capture_grid":
                         from ci_wayland_capture import capture_grid
                         value = capture_grid(evaluate, request.get("rect"))
                     elif name == "pointer":
-                        value = pointer(request["x"], request["y"])
+                        value = pointer(request["x"], request["y"], 0 if request.get("exact") else 1)
                     elif name == "pointer_position":
                         value = evaluate("global.get_pointer().slice(0, 2)")
                     elif name == "shell_modal":

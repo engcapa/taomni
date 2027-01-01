@@ -137,6 +137,5 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
         agent_copies::check_finished(&finished)?;
         fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
     }
-    crate::browser::service::on_profile_restored(root);
     Ok(())
 }

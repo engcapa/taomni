@@ -1,4 +1,5 @@
-import { memo, useRef, useState } from "react";
+import { memo, useState } from "react";
+import { useVisibleRecentWorkspaces } from "./welcome/useVisibleRecentWorkspaces";
 import { useT } from "../lib/i18n";
 import { openLocalShellAsAdministrator, type LocalDirectoryShortcut, type SessionConfig } from "../lib/ipc";
 import { sftpLocalHome } from "../lib/sftp";
@@ -42,12 +43,7 @@ export const WelcomePanel = memo(function WelcomePanel({
   const [pendingDirectoryIds, setPendingDirectoryIds] = useState<string[]>([]);
   const [historyTab, setHistoryTab] = useState<WelcomeHistoryTab>("sessions");
   const setStatusMessage = useAppStore((state) => state.setStatusMessage);
-  // Opening a file publishes its recent workspace. Keep the hidden Home's
-  // history and controls intact without rendering them on the activation path.
-  const recentWorkspacesRef = useRef(providedRecentWorkspaces ?? useAppStore.getState().recentWorkspaces);
-  const visibleRecentWorkspaces = useAppStore((state) => active ? providedRecentWorkspaces ?? state.recentWorkspaces : null);
-  if (visibleRecentWorkspaces) recentWorkspacesRef.current = visibleRecentWorkspaces;
-  const recentWorkspaces = recentWorkspacesRef.current;
+  const recentWorkspaces = useVisibleRecentWorkspaces(active, providedRecentWorkspaces);
   const t = useT();
   const {
     selectedShell,

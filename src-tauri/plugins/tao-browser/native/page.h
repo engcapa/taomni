@@ -1,0 +1,51 @@
+#pragma once
+#include "include/cef_client.h"
+#include "context.h"
+#include "downloads.h"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+
+namespace tao_browser {
+
+// Native supervisor only. No callback is supplied by page JS, a URL or IPC
+// payload. Request and auth checks run on the IO thread and must not block.
+struct Services {
+  std::function<bool()> current;
+  std::function<bool(const std::string&, const std::string&, bool, bool)> request;
+  std::function<bool(const std::string&, int, const std::string&, const std::string&,
+                     CefRefPtr<CefAuthCallback>)> proxy_auth;
+  std::function<void(uint64_t, const std::string&, bool, bool, bool)> navigation;
+  std::function<void(uint64_t, int, int, const void*)> paint;
+  std::function<void(const std::string&)> failure;
+  std::function<void(int)> load_error;
+  std::function<void()> loaded;
+  std::function<void()> closed;
+  std::function<bool(bool)> allow_unload;
+  std::shared_ptr<const DownloadServices> downloads;
+};
+
+// All public calls are UI-thread only. One Page is bound to one native
+// surface for its whole lifetime. The host discards it after OnBeforeClose.
+class Page : public CefClient {
+ public:
+  static CefRefPtr<Page> Open(std::shared_ptr<Context> context,
+                              std::shared_ptr<const Services> services);
+  virtual bool Navigate(const std::string& url) = 0;
+  enum class Command { Back, Forward, Reload, Stop, FindNext, FindPrevious, EndFind };
+  virtual bool Execute(Command command, const CefString& text = {}) = 0;
+  virtual bool Show(int width, int height, bool focused) = 0;
+  virtual void Hide() = 0;
+  virtual void Acknowledge(uint64_t frame) = 0;
+  virtual void Key(const CefKeyEvent& event) = 0;
+  virtual void Pointer(const CefMouseEvent& event, cef_mouse_button_type_t button,
+                       bool up, int clicks) = 0;
+  virtual void Wheel(const CefMouseEvent& event, int dx, int dy) = 0;
+  virtual void Compose(const CefString& text, int from, int to, bool commit) = 0;
+  virtual bool Download(uint32_t id, Downloads::Action action) = 0;
+  virtual void Close(bool revoked) = 0;
+};
+
+}  // namespace tao_browser

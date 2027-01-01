@@ -1,11 +1,14 @@
 id: TC-FILE-OPEN-009
-title: Native local HTML resources use selected proxies, reject escapes and cancel on tab close
-description: AC16/17/22. Real packaged local HTML opens as one browser local tab; its author script requests independently
-  logged loopback resources. App/custom/no-proxy listeners distinguish actual native routes; a bound non-listening proxy proves no
-  direct fallback. A slow origin independently observes connection cancellation after the browser local tab closes. No direct
-  Rust invocation, forged product state or parent iframe-DOM inspection substitutes for WebView requests. Settings are operated
-  through Settings -> Browser -> Local HTML and the shared browser local proxy editor. Windows requires a real symlink or
-  junction; unavailable setup fails rather than skipping.
+title: Native offline HTML keeps local navigation and rejects every former network route
+description: >-
+  AC16/17/22, DEC-04 and TASK-01F. Use real Explorer files and the independent Core preview.
+  Each page declares remote styles, images and script requests. Before opening anything, the
+  harness passes a control through the loopback origin and each proxy. Each phase then allows
+  no further request. Check the former app, custom, direct, invalid and slow cases, a real out-
+  of-root style through a directory link, three visible resource samples, unchanged input
+  bytes, back and forward and a fresh reopen. Check the loaded route, owner, pixels and
+  request ledger before reading navigation controls after each asynchronous frame change.
+  No network review dialog or permission is used.
 modes:
 - native
 covers:
@@ -21,8 +24,10 @@ tags:
 - crash-regression
 fixtures:
 - reset_db
+- browser_site
 - html_network_test
-timeout_sec: 300
+ui_standard: [UI-TAB-03, UI-SRF-01, UI-FBK-04, UI-FRM-04, UI-FRM-07, UI-CHK-03]
+timeout_sec: 330
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-html-native-network
@@ -36,289 +41,272 @@ steps:
 - fill:
     selector: '[data-testid="explorer-address"]'
     value: ${fixture.html_network_root}
+- assert_html_network: {state: offline-ready}
 - press:
     selector: '[data-testid="explorer-address"]'
     key: Enter
+- wait_for: '[data-testid="explorer-file-row"][data-name="default.html"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="default.html"]'
-- wait_for: '[data-testid="browser-workspace"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="default.html"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: default.html, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
 - click: '[data-testid="html-console-toggle"]'
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: HTML_QA LOCAL rgb(12, 34, 56) 1 loaded
-    timeout_sec: 20
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: HTML_QA PARENT BLOCKED
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: HTML_QA IPC_GLOBAL undefined
-- assert_html_network:
-    state: blocked
-- click: '[data-testid="html-network-allow"]'
-- wait_for: '[data-testid="html-network-proxy"]'
-- assert_attribute:
-    selector: '[data-testid="html-network-proxy"]'
-    name: data-proxy-mode
-    equals: app
-- assert_html_network:
-    state: app
-- html_preview_click:
-    target: next
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: HTML_QA NEXT READY
+- wait_for: '[data-testid="html-console"]'
+- record_browser_tabs: {label: original}
+- eval_readonly: {expression: 'document.querySelector(".html-address input").readOnly && document.querySelector(".html-address input").value.endsWith("/default.html")', expect_truthy: true}
+- eval_readonly: {expression: 'document.querySelector(".html-frame").contentDocument === null && document.querySelector(".html-frame").referrerPolicy === "no-referrer"', expect_truthy: true}
+- assert_attribute: {selector: '[data-testid="html-read-access"]', name: data-scope, equals: 'associated'}
+- assert_html_network: {state: offline-default}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("HTML_QA")', expect_truthy: true}
+- html_preview_click: {target: next}
+- assert_html_network: {state: offline-next}
 - assert_enabled: '[data-testid="html-back"]'
+- eval_readonly: {expression: 'document.querySelector(".html-address input").readOnly && document.querySelector(".html-address input").value.endsWith("/next.html")', expect_truthy: true}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: original, same_active_as: original}
 - click: '[data-testid="html-back"]'
+- assert_html_network: {state: offline-back}
 - assert_enabled: '[data-testid="html-forward"]'
+- eval_readonly: {expression: 'document.querySelector(".html-address input").readOnly && document.querySelector(".html-address input").value.endsWith("/default.html")', expect_truthy: true}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: original, same_active_as: original}
 - click: '[data-testid="html-forward"]'
-- eval_readonly:
-    expression: document.querySelector('[data-testid\u003d"html-address"]').value.endsWith('/next.html')
-    expect_truthy: true
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
-- wait_for: '[data-testid="browser-home"]'
-- assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
-    equal: 0
+- assert_html_network: {state: offline-forward}
+- assert_enabled: '[data-testid="html-back"]'
+- eval_readonly: {expression: 'document.querySelector(".html-address input").readOnly && document.querySelector(".html-address input").value.endsWith("/next.html")', expect_truthy: true}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: original, same_active_as: original}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
-- fill:
-    selector: '[data-testid="settings-search-input"]'
-    value: local html
-- wait_for: '[data-testid="browser-local-html-proxy-mode"]'
-- select_option:
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    value: custom
-- wait_for: '[data-testid="browser-local-html-custom"]'
-- click: '[data-testid="browser-local-html-custom"]'
-- wait_for: '[data-testid="browser-local-proxy-modal"]'
-- assert_focus_on: '[data-testid="browser-local-proxy-mode-session"]'
-- fill:
-    selector: '[data-testid="browser-local-proxy-host"]'
-    value: 127.0.0.1
-- fill:
-    selector: '[data-testid="browser-local-proxy-port"]'
-    value: ${fixture.html_network_custom_port}
-- click: '[data-testid="browser-local-proxy-save"]'
-- assert_not_visible: '[data-testid="browser-local-proxy-modal"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-testid="local-document-scripts"]'
+- assert_count: {selector: '[data-testid="browser-local-html-scripts"], [data-testid="browser-local-html-proxy-mode"], [data-testid="browser-local-html-custom"]', equal: 0}
+- wait_for: '[data-testid="local-document-scripts"][aria-checked="false"]:not([aria-busy="true"])'
+- assert_attribute: {selector: '[data-testid="local-document-execution"]', name: data-allowed, equals: 'false'}
 - click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlNetwork":"ask","htmlProxyMode":"custom","htmlCustomProxy":{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":${fixture.html_network_custom_port}}}'}
 - wait_for: '[data-testid="explorer-file-row"][data-name="custom.html"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="custom.html"]'
-- wait_for: '[data-testid="browser-workspace"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="custom.html"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: custom.html, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
 - click: '[data-testid="html-console-toggle"]'
-- click: '[data-testid="html-network-allow"]'
-- wait_for: '[data-testid="html-network-proxy"]'
-- assert_attribute:
-    selector: '[data-testid="html-network-proxy"]'
-    name: data-proxy-mode
-    equals: custom
-- assert_html_network:
-    state: custom
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
-- wait_for: '[data-testid="browser-home"]'
-- click: '[data-testid="ribbon-settings"]'
-- wait_for: '[data-testid="settings-panel"]'
-- fill:
-    selector: '[data-testid="settings-search-input"]'
-    value: local html
-- wait_for: '[data-testid="browser-local-html-proxy-mode"]'
-- select_option:
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    value: none
-- eval_readonly:
-    expression: 'document.getElementById("browser-local-html-proxy-mode").value === "none" && !document.getElementById("browser-local-html-proxy-mode").disabled'
-    expect_truthy: true
-    timeout_sec: 10
-- click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="html-console"]'
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlProxyMode":"custom"'}
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"port":${fixture.html_network_custom_port}'}
+- assert_html_network: {state: offline-custom}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("HTML_QA")', expect_truthy: true}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlNetwork":"ask","htmlProxyMode":"none"}'}
 - wait_for: '[data-testid="explorer-file-row"][data-name="none.html"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="none.html"]'
-- wait_for: '[data-testid="browser-workspace"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="none.html"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: none.html, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
 - click: '[data-testid="html-console-toggle"]'
-- click: '[data-testid="html-network-allow"]'
-- wait_for: '[data-testid="html-network-proxy"]'
-- assert_attribute:
-    selector: '[data-testid="html-network-proxy"]'
-    name: data-proxy-mode
-    equals: none
-- assert_html_network:
-    state: none
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
-- wait_for: '[data-testid="browser-home"]'
-- click: '[data-testid="ribbon-settings"]'
-- wait_for: '[data-testid="settings-panel"]'
-- fill:
-    selector: '[data-testid="settings-search-input"]'
-    value: local html
-- wait_for: '[data-testid="browser-local-html-proxy-mode"]'
-- select_option:
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    value: custom
-- wait_for: '[data-testid="browser-local-html-custom"]'
-- click: '[data-testid="browser-local-html-custom"]'
-- wait_for: '[data-testid="browser-local-proxy-modal"]'
-- assert_focus_on: '[data-testid="browser-local-proxy-mode-session"]'
-- fill:
-    selector: '[data-testid="browser-local-proxy-host"]'
-    value: 127.0.0.1
-- fill:
-    selector: '[data-testid="browser-local-proxy-port"]'
-    value: ${fixture.html_network_invalid_port}
-- click: '[data-testid="browser-local-proxy-save"]'
-- assert_not_visible: '[data-testid="browser-local-proxy-modal"]'
-- click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="html-console"]'
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlProxyMode":"none"'}
+- assert_html_network: {state: offline-none}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("HTML_QA")', expect_truthy: true}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlNetwork":"ask","htmlProxyMode":"custom","htmlCustomProxy":{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":${fixture.html_network_invalid_port}}}'}
 - wait_for: '[data-testid="explorer-file-row"][data-name="invalid.html"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="invalid.html"]'
-- wait_for: '[data-testid="browser-workspace"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="invalid.html"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: invalid.html, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
 - click: '[data-testid="html-console-toggle"]'
-- click: '[data-testid="html-network-allow"]'
-- wait_for: '[data-testid="html-network-proxy"]'
-- assert_html_network:
-    state: invalid
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
-- wait_for: '[data-testid="browser-home"]'
-- click: '[data-testid="ribbon-settings"]'
-- wait_for: '[data-testid="settings-panel"]'
-- fill:
-    selector: '[data-testid="settings-search-input"]'
-    value: local html
-- wait_for: '[data-testid="browser-local-html-proxy-mode"]'
-- select_option:
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    value: none
-- eval_readonly:
-    expression: 'document.getElementById("browser-local-html-proxy-mode").value === "none" && !document.getElementById("browser-local-html-proxy-mode").disabled'
-    expect_truthy: true
-    timeout_sec: 10
-- click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="html-console"]'
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlProxyMode":"custom"'}
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"port":${fixture.html_network_invalid_port}'}
+- assert_html_network: {state: offline-invalid}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("HTML_QA")', expect_truthy: true}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
 - wait_for: '[data-testid="explorer-file-row"][data-name="security.html"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="security.html"]'
-- wait_for: '[data-testid="browser-workspace"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
-- html_preview_click:
-    target: security
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="security.html"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: security.html, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
 - click: '[data-testid="html-console-toggle"]'
-- assert_pattern:
-    selector: '[data-testid="html-console"]'
-    regex: HTML_QA TRAVERSAL (403|BLOCKED)
-- assert_pattern:
-    selector: '[data-testid="html-console"]'
-    regex: HTML_QA LAYERED (403|BLOCKED)
-- assert_pattern:
-    selector: '[data-testid="html-console"]'
-    regex: HTML_QA SYMLINK (403|BLOCKED)
-- assert_pattern:
-    selector: '[data-testid="html-console"]'
-    regex: HTML_QA CROSS_TOKEN (403|BLOCKED)
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: HTML_QA IPC BLOCKED
-- assert_text:
-    selector: '[data-testid="html-console"]'
-    contains: HTML_QA SECURITY DONE
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
-- wait_for: '[data-testid="browser-home"]'
-- click: '[data-testid="side-tab-explorer"]'
-- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="html-console"]'
+- html_preview_click: {target: security}
+- assert_html_network: {state: offline-security}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("HTML_QA")', expect_truthy: true}
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- assert_system_open: {url: 'https://qa-external.invalid/${fixture.html_network_nonce}', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_system_open: {url: 'https://qa-spoof-invalid.invalid/${fixture.html_network_nonce}', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_system_open: {url: 'https://qa-author-spoof.invalid/${fixture.html_network_nonce}', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
 - wait_for: '[data-testid="explorer-file-row"][data-name="slow.html"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="slow.html"]'
-- wait_for: '[data-testid="browser-workspace"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="slow.html"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: slow.html, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
 - click: '[data-testid="html-console-toggle"]'
-- click: '[data-testid="html-network-allow"]'
-- wait_for: '[data-testid="html-network-proxy"]'
-- html_preview_click:
-    target: slow
-- assert_html_network:
-    state: slow-started
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
-- assert_html_network:
-    state: cancelled
+- wait_for: '[data-testid="html-console"]'
+- record_browser_tabs: {label: slow}
+- html_preview_click: {target: slow}
+- assert_html_network: {state: offline-slow}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("HTML_QA")', expect_truthy: true}
+- assert_browser_tabs: {count: 1, same_ids_as: slow, same_active_as: slow, phases: [ready]}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
+- assert_html_network: {state: offline-closed}
+- wait_for: '[data-testid="explorer-file-row"][data-name="slow.html"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="slow.html"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="slow.html"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: slow.html, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
+- click: '[data-testid="html-console-toggle"]'
+- wait_for: '[data-testid="html-console"]'
+- assert_html_network: {state: offline-reopened}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("HTML_QA")', expect_truthy: true}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
 - assert_no_runtime_errors: null
 - screenshot: html-native-network-closed.png
 verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: The actual WebView resolves local assets and cannot reach parent/native IPC; default HTTP requests never reach the origin.
-    actions: [9, 12]
+    requirement: 'The native WebView renders only local presentation assets. The host owns an opaque frame without remote permissions, and the source cannot run author code.'
+    ui_standard: [UI-TAB-03, UI-SRF-01, UI-FBK-04, UI-FRM-07]
+    actions: [1, 2, 3, 6, 7, 9, 11, 17, 19]
     checkpoints:
-    - step: 11
-      expectation: The page commits in a browser local tab and the local preview is loaded.
-    - step: 13
-      expectation: Exact CSS color, PNG natural width and external local JS marker arrive through the real console bridge.
-    - step: 14
-      expectation: Parent DOM access is denied by the opaque origin.
-    - step: 15
-      expectation: No Tauri IPC object is injected into the HTML frame.
-    - step: 16
-      expectation: Author fetch rejects and independently logged origin/proxy request count stays zero for default policy.
-    results: [11, 13, 14, 15, 16]
-  - id: R2
-    requirement: Allow-once uses the selected application/custom/no-proxy route and configured proxy failure never falls back to direct.
-    actions: [17, 35, 37, 42, 47, 51, 61, 66, 70, 80, 82, 87, 92, 96]
-    checkpoints:
-    - step: 19
-      expectation: The active local tab reports the application proxy mode.
-    - step: 20
-      expectation: Origin and application proxy both log actual GET with app forwarding provenance.
-    - step: 53
-      expectation: The active local tab reports the custom proxy mode after saving the editor.
-    - step: 54
-      expectation: Origin and independent custom proxy both log actual GET with custom provenance.
-    - step: 72
-      expectation: The active local tab reports the no-proxy mode.
-    - step: 73
-      expectation: Only the origin logs direct GET, neither proxy receives this phase.
-    - step: 98
-      expectation: The bound non-listening custom proxy produces handled failure and zero direct origin requests for the invalid phase.
-    results: [20, 54, 73, 98]
+    - {step: 8, expectation: 'Before pressing Enter the focused Explorer address is the fixture path, no offline preview exists and only the positive controls or earlier refused app tunnels have been observed.'}
+    - {step: 13, expectation: 'Only the selected default.html is active in the offline workspace.'}
+    - {step: 14, expectation: 'The offline banner explicitly states that requests are blocked.'}
+    - {step: 15, expectation: 'Author scripts remain disabled on default.html.'}
+    - {step: 16, expectation: 'No origin, networking, proxy or temporary permission control is present.'}
+    - {step: 20, expectation: 'The read-only location follows default.html.'}
+    - {step: 21, expectation: 'The parent cannot access the document and the frame supplies no referrer.'}
+    - {step: 22, expectation: 'Access is limited to declared presentation dependencies of the original document.'}
+    - {step: 23, expectation: 'The native application proxy, custom proxy and direct control succeeded before page load. No preview traffic follows. The device paints the real stylesheet and a magnified single-pixel PNG.'}
+    - {step: 24, expectation: 'No author readiness, external-script, network or button marker appeared in the console.'}
+    results: [8, 13, 14, 15, 16, 20, 21, 22, 23, 24]
   - id: R3
-    requirement: Local navigation owns browser-style history while traversal, cross-token, symlink and IPC requests are denied.
-    actions: [21, 24, 26, 113]
+    requirement: 'A trusted local anchor and Back and Forward keep the same offline owner. No author code is needed to verify the real rendered child.'
+    ui_standard: [UI-FRM-07, UI-TAB-03]
+    actions: [25, 30, 35, 40]
     checkpoints:
-    - step: 22
-      expectation: Next page code executes through the same token.
-    - step: 27
-      expectation: Back then forward returns to the readable next.html address.
-    - step: 115
-      expectation: Parent traversal never returns outside bytes.
-    - step: 116
-      expectation: Layered encoded traversal never returns outside bytes.
-    - step: 117
-      expectation: Actual symlink or junction outside the canonical root is refused.
-    - step: 118
-      expectation: A different token cannot read this root.
-    - step: 119
-      expectation: IPC protocol fetch rejects in the real frame.
-    - step: 120
-      expectation: The security probe script completes.
-    results: [22, 27, 115, 116, 117, 118, 119, 120]
+    - {step: 26, expectation: 'The expected next.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 27, expectation: 'The back action is available after navigating to next.html.'}
+    - {step: 28, expectation: 'The read-only location follows next.html.'}
+    - {step: 29, expectation: 'Local navigation keeps one offline document with the exact original ID.'}
+    - {step: 31, expectation: 'The expected default.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 32, expectation: 'The forward action is available after navigating to default.html.'}
+    - {step: 33, expectation: 'The read-only location follows default.html.'}
+    - {step: 34, expectation: 'Local navigation keeps one offline document with the exact original ID.'}
+    - {step: 36, expectation: 'The expected next.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 37, expectation: 'The back action is available after navigating to next.html.'}
+    - {step: 38, expectation: 'The read-only location follows next.html.'}
+    - {step: 39, expectation: 'Local navigation keeps one offline document with the exact original ID.'}
+    - {step: 42, expectation: 'Final close returns to Explorer without a document, frame, web tab or unused rail entry.'}
+    results: [26, 27, 28, 29, 31, 32, 33, 34, 36, 37, 38, 39, 42]
+  - id: R2
+    requirement: 'Legacy proxy preferences cannot restore per-page networking. Absent direct, failed custom and live proxy routes all remain unused.'
+    ui_standard: [UI-FRM-04, UI-CHK-03, UI-FBK-04, UI-TAB-03]
+    actions: [43, 45, 50, 52, 53, 55, 61, 67, 70, 72, 78, 83, 86, 88, 94, 100]
+    checkpoints:
+    - {step: 47, expectation: 'The old per-identity script and proxy controls are absent.'}
+    - {step: 48, expectation: 'The app-profile script preference is off.'}
+    - {step: 49, expectation: 'Storing a preference cannot grant script execution without verified isolation.'}
+    - {step: 57, expectation: 'Only the selected custom.html is active in the offline workspace.'}
+    - {step: 58, expectation: 'The offline banner explicitly states that requests are blocked.'}
+    - {step: 59, expectation: 'Author scripts remain disabled on custom.html.'}
+    - {step: 60, expectation: 'No origin, networking, proxy or temporary permission control is present.'}
+    - {step: 63, expectation: 'The old custom setting remains a dormant input.'}
+    - {step: 64, expectation: 'The exact run-owned custom port is present in legacy storage.'}
+    - {step: 65, expectation: 'Fresh custom source and rendered content remain intact without a new direct, app or custom proxy request.'}
+    - {step: 66, expectation: 'No author readiness, external-script, network or button marker appeared in the console.'}
+    - {step: 69, expectation: 'Final close returns to Explorer without a document, frame, web tab or unused rail entry.'}
+    - {step: 74, expectation: 'Only the selected none.html is active in the offline workspace.'}
+    - {step: 75, expectation: 'The offline banner explicitly states that requests are blocked.'}
+    - {step: 76, expectation: 'Author scripts remain disabled on none.html.'}
+    - {step: 77, expectation: 'No origin, networking, proxy or temporary permission control is present.'}
+    - {step: 80, expectation: 'The old none setting remains a dormant input.'}
+    - {step: 81, expectation: 'Fresh none source and rendered content remain intact without a new direct, app or custom proxy request.'}
+    - {step: 82, expectation: 'No author readiness, external-script, network or button marker appeared in the console.'}
+    - {step: 85, expectation: 'Final close returns to Explorer without a document, frame, web tab or unused rail entry.'}
+    - {step: 90, expectation: 'Only the selected invalid.html is active in the offline workspace.'}
+    - {step: 91, expectation: 'The offline banner explicitly states that requests are blocked.'}
+    - {step: 92, expectation: 'Author scripts remain disabled on invalid.html.'}
+    - {step: 93, expectation: 'No origin, networking, proxy or temporary permission control is present.'}
+    - {step: 96, expectation: 'The old custom setting remains a dormant input.'}
+    - {step: 97, expectation: 'The exact run-owned invalid port is present in legacy storage.'}
+    - {step: 98, expectation: 'Fresh invalid source and rendered content remain intact without a new direct, app or custom proxy request.'}
+    - {step: 99, expectation: 'No author readiness, external-script, network or button marker appeared in the console.'}
+    - {step: 102, expectation: 'Final close returns to Explorer without a document, frame, web tab or unused rail entry.'}
+    results: [47, 48, 49, 57, 58, 59, 60, 63, 64, 65, 66, 69, 74, 75, 76, 77, 80, 81, 82, 85, 90, 91, 92, 93, 96, 97, 98, 99, 102]
+  - id: R3-BOUNDARY
+    requirement: 'A declared CSS dependency across an actual directory link cannot change the boundary sample. The security button cannot run its author script or supply an external target.'
+    ui_standard: [UI-SRF-01, UI-FBK-04, UI-TAB-03]
+    actions: [104, 110, 112, 119]
+    checkpoints:
+    - {step: 106, expectation: 'Only the selected security.html is active in the offline workspace.'}
+    - {step: 107, expectation: 'The offline banner explicitly states that requests are blocked.'}
+    - {step: 108, expectation: 'Author scripts remain disabled on security.html.'}
+    - {step: 109, expectation: 'No origin, networking, proxy or temporary permission control is present.'}
+    - {step: 113, expectation: 'A real native symlink or junction leads to the contrasting control outside the workspace. The protected patch retains its in-tree color and both local positive areas still paint.'}
+    - {step: 114, expectation: 'No author readiness, external-script, network or button marker appeared in the console.'}
+    - {step: 115, expectation: 'Untrusted controls do not initiate an external confirmation.'}
+    - {step: 116, expectation: 'The run-owned receiver has no external handoff.'}
+    - {step: 117, expectation: 'The run-owned receiver has no spoof-invalid handoff.'}
+    - {step: 118, expectation: 'The run-owned receiver has no author-spoof handoff.'}
+    - {step: 121, expectation: 'Final close returns to Explorer without a document, frame, web tab or unused rail entry.'}
+    results: [106, 107, 108, 109, 113, 114, 115, 116, 117, 118, 121]
   - id: R4
-    requirement: Closing a browser local HTML tab invalidates the token and promptly cancels its active native HTTP stream.
-    actions: [132, 134]
+    requirement: 'No slow resource may start. Final close removes the document and a deliberate reopen obtains a fresh still-offline generation.'
+    ui_standard: [UI-SRF-01, UI-FBK-04, UI-TAB-03]
+    actions: [123, 129, 131, 132, 136, 141, 147, 151]
     checkpoints:
-    - step: 133
-      expectation: The independent origin records the started real HTTP stream before closure.
-    - step: 135
-      expectation: Origin sees the peer close rather than waiting for download completion or timeout.
-    - step: 136
-      expectation: Tab lifecycle and local protocol leave the app runtime healthy.
-    results: [133, 135, 136]
+    - {step: 125, expectation: 'Only the selected slow.html is active in the offline workspace.'}
+    - {step: 126, expectation: 'The offline banner explicitly states that requests are blocked.'}
+    - {step: 127, expectation: 'Author scripts remain disabled on slow.html.'}
+    - {step: 128, expectation: 'No origin, networking, proxy or temporary permission control is present.'}
+    - {step: 133, expectation: 'No HTTP stream starts for the declarative slow image or the scripted button. Every native resource patch and source digest matches.'}
+    - {step: 134, expectation: 'No author readiness, external-script, network or button marker appeared in the console.'}
+    - {step: 135, expectation: 'A slow-resource gesture cannot replace the current document.'}
+    - {step: 138, expectation: 'Final close returns to Explorer without a document, frame, web tab or unused rail entry.'}
+    - {step: 139, expectation: 'After final close there is no frame, tab, late stream or other listener event.'}
+    - {step: 143, expectation: 'Only the selected slow.html is active in the offline workspace.'}
+    - {step: 144, expectation: 'The offline banner explicitly states that requests are blocked.'}
+    - {step: 145, expectation: 'Author scripts remain disabled on slow.html.'}
+    - {step: 146, expectation: 'No origin, networking, proxy or temporary permission control is present.'}
+    - {step: 149, expectation: 'The new owner has a later generation and exactly the same bytes. No stale or new network request reaches any listener.'}
+    - {step: 150, expectation: 'No author readiness, external-script, network or button marker appeared in the console.'}
+    - {step: 153, expectation: 'Final close returns to Explorer without a document, frame, web tab or unused rail entry.'}
+    - {step: 154, expectation: 'Two slow document lifetimes and all previous offline transitions leave the native app healthy.'}
+    results: [125, 126, 127, 128, 133, 134, 135, 138, 139, 143, 144, 145, 146, 149, 150, 153, 154]
   visual:
-  - check: Native frame and console visible
-    method: automated
-    reason: Runtime console receipts plus retained screenshot; no prototype pixel fidelity claim.
+  - {check: Native local rendering and linked out-of-scope resource denial, method: automated, reason: 'Inspect three 11 by 11 pixel regions in the isolated WebView before and after navigation, with the visible frame independently hit-tested.'}
   native:
-  - check: Real custom protocol, proxy routing, connection cancellation and symlink/junction root boundaries
-    method: automated
-    reason: Packaged WebView author code plus independent loopback origin/proxy receipts. Browser stubs cannot certify these properties.
-  - check: Native system-browser launch after explicit Open confirmation
-    method: manual
-    reason: This scope never launches external apps. TC-FILE-OPEN-010 tests parent confirmation and Cancel/no IPC instead.
+  - {check: Native protocol and network isolation, method: automated, reason: 'Use the original native file bytes, three independently logged loopback listeners and an actual directory link with a contrasting style. Every connection after the known HTTP controls is refused as a failure.'}
+  - {check: Author scripts and legacy network destinations, method: external, reason: 'DEC-04 retires the positive permission flow. Separate Rust resource tests cover path and capability rejection without relying on scripts in the viewed page.'}
+  - {check: Native external browser launch, method: manual, reason: 'This case never launches an external application. TC-FILE-OPEN-010 covers parent review and cancellation.'}

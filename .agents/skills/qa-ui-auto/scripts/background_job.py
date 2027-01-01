@@ -25,6 +25,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -127,6 +128,9 @@ def _start_windows(wrapper: Path, cwd: Path) -> int:
 
 
 def _start_posix(wrapper: Path, env: dict[str, str], pidfile: Path) -> int:
+    # A resumed monitor can reuse its log and state. Only this launch may
+    # publish the PID used by status, wait and stop.
+    pidfile.unlink(missing_ok=True)
     pid = os.fork()
     if pid == 0:
         try:
@@ -143,10 +147,23 @@ def _start_posix(wrapper: Path, env: dict[str, str], pidfile: Path) -> int:
         except BaseException:
             os._exit(127)
     os.waitpid(pid, 0)
-    deadline = time.time() + 5
-    while time.time() < deadline:
-        if pidfile.exists():
-            return int(pidfile.read_text(encoding="utf-8").strip())
+    return _await_posix_pid(pidfile)
+
+
+def _await_posix_pid(pidfile: Path) -> int:
+    # The shell creates the redirection before echo writes its line. Under
+    # build load an empty file can remain visible across a scheduling slice.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            value = pidfile.read_text(encoding="ascii")
+        except FileNotFoundError:
+            value = ""
+        if value.endswith("\n"):
+            number = value[:-1]
+            if not number.isdecimal() or int(number) <= 1:
+                raise SystemExit("background_job: invalid wrapper process ID")
+            return int(number)
         time.sleep(0.05)
     raise SystemExit("background_job: detached wrapper did not report its pid")
 
@@ -165,6 +182,15 @@ def _pid_alive(pid: int) -> bool:
             return bool(ok) and code.value == STILL_ACTIVE
         finally:
             kernel32.CloseHandle(handle)
+    if sys.platform == "linux":
+        # The cloud PID namespace may leave detached shells unreaped. kill(0)
+        # succeeds on such a shell even though its final exit status is ready.
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_bytes()
+            if stat.rsplit(b")", 1)[1].split()[0] in (b"Z", b"X"):
+                return False
+        except (OSError, IndexError):
+            pass  # An unreadable stat file does not establish process exit.
     try:
         os.kill(pid, 0)
         return True
@@ -174,9 +200,12 @@ def _pid_alive(pid: int) -> bool:
         return True
 
 
-def _read_exit_code(log: Path) -> int | None:
+def _read_exit_code(log: Path, log_start: int = 0) -> int | None:
     try:
-        tail = log.read_bytes()[-4096:].decode("utf-8", "replace")
+        with log.open("rb") as stream:
+            end = stream.seek(0, os.SEEK_END)
+            stream.seek(max(log_start, end - 4096))
+            tail = stream.read(4096).decode("utf-8", "replace")
     except OSError:
         return None
     for line in reversed(tail.splitlines()):
@@ -221,6 +250,8 @@ def _stop(pid: int, grace: float) -> None:
 
 
 def _tail(log: Path, count: int) -> list[str]:
+    if count <= 0:
+        return []
     try:
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -239,17 +270,23 @@ def _cmd_start(args: argparse.Namespace) -> int:
     if not cwd.is_dir():
         raise SystemExit(f"background_job: cwd does not exist: {cwd}")
     env = _wrapper_env(not args.no_env_inherit, _parse_env(args.env))
+    # Logs are append-only. A prior EXITCODE cannot complete this invocation.
+    log_start = log.stat().st_size if log.exists() else 0
     if os.name == "nt":
         _write_windows_wrapper(wrapper, cwd, env, args.command, log)
         pid = _start_windows(wrapper, cwd)
     else:
-        _write_posix_wrapper(wrapper, cwd, args.command, log, pidfile)
-        pid = _start_posix(wrapper, env, pidfile)
+        # A prior run with the same log name cannot answer this launch.
+        with tempfile.TemporaryDirectory(dir=state.parent, prefix=".qa-launch-") as directory:
+            handshake = Path(directory) / "pid"
+            _write_posix_wrapper(wrapper, cwd, args.command, log, handshake)
+            pid = _start_posix(wrapper, env, handshake)
     pidfile.write_text(str(pid), encoding="utf-8")
     state.write_text(json.dumps({
         "name": args.name,
         "pid": pid,
         "log": str(log),
+        "log_start": log_start,
         "wrapper": str(wrapper),
         "command": args.command,
         "cwd": str(cwd),
@@ -263,7 +300,7 @@ def _cmd_start(args: argparse.Namespace) -> int:
 def _cmd_status(args: argparse.Namespace) -> int:
     state = _load_state(Path(args.state).resolve())
     alive = _pid_alive(int(state["pid"]))
-    code = _read_exit_code(Path(state["log"]))
+    code = _read_exit_code(Path(state["log"]), state.get("log_start", 0))
     print(f"{'alive' if alive else 'dead'} name={state.get('name')} pid={state['pid']} "
           f"log={state['log']}"
           + (f" exit_code={code}" if code is not None else ""))
@@ -282,7 +319,7 @@ def _cmd_wait(args: argparse.Namespace) -> int:
                   f"(pid {state['pid']} still alive; log={log})")
             return 2
         time.sleep(args.poll)
-    code = _read_exit_code(log)
+    code = _read_exit_code(log, state.get("log_start", 0))
     if code is None:
         print(f"background_job: process ended without an exit marker (killed?); log={log}")
         return 1

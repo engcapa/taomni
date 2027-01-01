@@ -62,7 +62,13 @@ fn move_same_volume_moves_and_same_folder_cut_is_noop() {
     fs::write(&source, "bytes").unwrap();
     assert!(paths::same_volume(&source, &destination).unwrap());
     let noop = transfer(&[source.clone()], root.path(), true);
-    assert_eq!(noop.done[0].to, source.to_string_lossy());
+    assert!(noop.failed.is_empty());
+    assert_eq!(noop.done.len(), 1);
+    assert_eq!(
+        noop.done[0].to,
+        fs::canonicalize(&source).unwrap().to_string_lossy()
+    );
+    assert_eq!(fs::read(&source).unwrap(), b"bytes");
     let result = transfer(&[source.clone()], &destination, true);
     assert!(result.failed.is_empty());
     assert!(!source.exists());
@@ -344,14 +350,18 @@ fn canonical_entry_path_resolves_files_symlinks_and_directories() {
     fs::create_dir(&dir).unwrap();
     let file = dir.join("note.md");
     fs::write(&file, "# hi").unwrap();
-    assert_eq!(
-        paths::canonical_entry_path(&file).unwrap(),
-        fs::canonicalize(&file).unwrap().to_string_lossy()
-    );
-    assert_eq!(
-        paths::canonical_entry_path(&dir.join("..")).unwrap(),
-        fs::canonicalize(root.path()).unwrap().to_string_lossy()
-    );
+    for (input, expected) in [(&file, file.as_path()), (&dir.join(".."), root.path())] {
+        let displayed = paths::canonical_entry_path(input).unwrap();
+        let canonical = fs::canonicalize(expected).unwrap();
+        assert_eq!(fs::canonicalize(&displayed).unwrap(), canonical);
+        let text = canonical.to_string_lossy();
+        #[cfg(windows)]
+        let text = match text.strip_prefix(r"\\?\UNC\") {
+            Some(share) => format!(r"\\{share}"),
+            None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned(),
+        };
+        assert_eq!(displayed, text);
+    }
     #[cfg(unix)]
     {
         let alias = root.path().join("alias.md");

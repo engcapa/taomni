@@ -1,5 +1,5 @@
 import type { LspRange } from "../../../lib/editor/lsp";
-import { openWebLink } from "../../../lib/browser/openWebLink";
+import { openWebLink } from "../../../lib/webLinks/openWebLink";
 
 export interface ReferenceDocLink {
   label: string;

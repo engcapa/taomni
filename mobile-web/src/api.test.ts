@@ -53,8 +53,8 @@ it("keeps cross-origin authentication errors readable without browser cookies", 
   expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: "omit", headers: { Authorization: "Bearer t" } });
 });
 
-it("explains desktop screen opt-in, invalid browser URLs, and missing window errors clearly", () => {
+it("explains desktop screen opt-in, unsupported remote browsing, and missing window errors clearly", () => {
   expect(errorText(new ApiError("screen_capture_disabled"))).toContain("未开启远程查看屏幕");
-  expect(errorText(new ApiError("invalid_browser_url"))).toContain("http://");
+  expect(errorText(new ApiError("desktop_browser_unsupported"))).toContain("已停止支持远程打开网页");
   expect(errorText(new ApiError("window_not_found"))).toContain("窗口已关闭");
 });

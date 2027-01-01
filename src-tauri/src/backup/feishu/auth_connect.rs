@@ -39,22 +39,28 @@ fn new_connection() -> FeishuConnection {
         registration_pending: false,
     }
 }
-fn bind(app: &tauri::AppHandle, target_id: &str, conn: &FeishuConnection) -> Result<(), String> {
+fn bind(
+    app: &tauri::AppHandle,
+    target_id: Option<&str>,
+    conn: &FeishuConnection,
+) -> Result<(), String> {
     control::update(app, |config| {
-        let target = config
-            .targets
-            .iter_mut()
-            .find(|t| t.id == target_id)
-            .ok_or("Backup target was removed")?;
-        if target
-            .connection_id
-            .as_ref()
-            .is_some_and(|id| id != &conn.id)
-        {
-            target.root_token.clear();
-            target.writes_paused = true;
+        if let Some(target_id) = target_id {
+            let target = config
+                .targets
+                .iter_mut()
+                .find(|t| t.id == target_id)
+                .ok_or("Backup target was removed")?;
+            if target
+                .connection_id
+                .as_ref()
+                .is_some_and(|id| id != &conn.id)
+            {
+                target.root_token.clear();
+                target.writes_paused = true;
+            }
+            target.connection_id = Some(conn.id.clone());
         }
-        target.connection_id = Some(conn.id.clone());
         if let Some(current) = config.connections.iter_mut().find(|c| c.id == conn.id) {
             *current = conn.clone();
         } else {
@@ -64,9 +70,17 @@ fn bind(app: &tauri::AppHandle, target_id: &str, conn: &FeishuConnection) -> Res
     })
 }
 
+/// Only backup consumers bind a plan. Standalone storage keeps its own
+/// folder and identity binding outside the backup control configuration.
+pub(super) struct AuthorizationTarget {
+    pub backup_id: Option<String>,
+    pub proxy: NetworkConfig,
+    pub connection_id: Option<String>,
+}
+
 pub(super) async fn connect(
     app: &tauri::AppHandle,
-    target: &BackupTarget,
+    target: &AuthorizationTarget,
     selection: Option<&str>,
     restart_application: bool,
     session: &mut AuthorizationSession,
@@ -105,7 +119,7 @@ pub(super) async fn connect(
         conn.app_id = secrets.app_id.clone();
         conn.label = conn.app_id.clone();
         conn.registration_pending = false;
-        bind(app, &target.id, &conn)?;
+        bind(app, target.backup_id.as_deref(), &conn)?;
     }
     if conn.app_id.is_empty() {
         let issued = app
@@ -115,7 +129,14 @@ pub(super) async fn connect(
             .map_err(|_| "Cannot access pending Feishu application")?
             .remove(&conn.id);
         if let Some(issued) = issued {
-            persist_registered(app, &target.id, &profile, &mut conn, &mut secrets, issued)?;
+            persist_registered(
+                app,
+                target.backup_id.as_deref(),
+                &profile,
+                &mut conn,
+                &mut secrets,
+                issued,
+            )?;
         } else {
             publish(app, session, "resolving_app", None, None, None)?;
             let choice = selection.map(str::to_owned);
@@ -150,9 +171,9 @@ pub(super) async fn connect(
                 secrets.app_id = id;
                 secrets.app_secret = secret.to_string();
                 credentials::put_connection(&profile, &conn.id, &secrets)?;
-                bind(app, &target.id, &conn)?;
+                bind(app, target.backup_id.as_deref(), &conn)?;
             } else {
-                bind(app, &target.id, &conn)?;
+                bind(app, target.backup_id.as_deref(), &conn)?;
                 publish(app, session, "registering", None, None, None)?;
                 let challenge =
                     if conn.registration_pending || !secrets.registration_device_code.is_empty() {
@@ -165,7 +186,7 @@ pub(super) async fn connect(
                         challenge
                     };
                 conn.registration_pending = true;
-                bind(app, &target.id, &conn)?;
+                bind(app, target.backup_id.as_deref(), &conn)?;
                 publish(
                     app,
                     session,
@@ -181,12 +202,19 @@ pub(super) async fn connect(
                             conn.registration_pending = false;
                             clear_registration(&mut secrets);
                             credentials::put_connection(&profile, &conn.id, &secrets)?;
-                            bind(app, &target.id, &conn)?;
+                            bind(app, target.backup_id.as_deref(), &conn)?;
                         }
                         return Err(error);
                     }
                 };
-                persist_registered(app, &target.id, &profile, &mut conn, &mut secrets, issued)?;
+                persist_registered(
+                    app,
+                    target.backup_id.as_deref(),
+                    &profile,
+                    &mut conn,
+                    &mut secrets,
+                    issued,
+                )?;
             }
         }
     }
@@ -228,7 +256,7 @@ pub(super) async fn connect(
         && device_flow::missing_scopes(&secrets.granted_scopes).is_empty()
     {
         return commit_active(app, &session.id.clone(), cancel, || {
-            bind(app, &target.id, &conn)?;
+            bind(app, target.backup_id.as_deref(), &conn)?;
             publish(app, session, "connected", None, None, None)
         });
     }
@@ -252,6 +280,18 @@ pub(super) async fn connect(
     commit_active(app, &session.id.clone(), cancel, || {
         let changed = !conn.account_id.is_empty()
             && (conn.account_id != user.open_id || conn.tenant_key != user.tenant_key);
+        // Storage reauthorization may share this grant with active backups.
+        // Never reassign the grant or reset unrelated backup folders here.
+        if changed && target.backup_id.is_none() {
+            return Err(
+                "The selected Feishu account changed. Add another connection instead.".into(),
+            );
+        }
+        // Keep the profile lease through both credential and binding updates.
+        // A newly paired space may not inherit a different account or tenant.
+        let _reservation = changed
+            .then(|| crate::storage::guard_account_change(app, &conn.id))
+            .transpose()?;
         granted.app_id = conn.app_id.clone();
         granted.app_secret = secrets.app_secret.clone();
         granted.generation = secrets.generation + 1;
@@ -272,13 +312,13 @@ pub(super) async fn connect(
         conn.account_id = user.open_id;
         conn.account_name = user.name;
         conn.tenant_key = user.tenant_key;
-        bind(app, &target.id, &conn)?;
+        bind(app, target.backup_id.as_deref(), &conn)?;
         publish(app, session, "connected", None, None, None)
     })
 }
 fn persist_registered(
     app: &tauri::AppHandle,
-    target_id: &str,
+    target_id: Option<&str>,
     profile: &str,
     conn: &mut FeishuConnection,
     secrets: &mut ConnectionSecrets,

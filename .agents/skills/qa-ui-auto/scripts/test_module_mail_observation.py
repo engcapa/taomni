@@ -13,9 +13,10 @@ from qa_ui_auto.steps import StepError
 
 class MailOutboxObservationTests(unittest.TestCase):
     def test_retains_identity_and_rejects_duplicate_or_premature_delivery(self):
-        with tempfile.TemporaryDirectory() as root:
-            module = Path(root, "module")
-            legacy = Path(root, "legacy")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            module = root / "module"
+            legacy = root / "legacy"
             module.mkdir()
             legacy.mkdir()
             path = module / "account.db"
@@ -46,9 +47,10 @@ class MailOutboxObservationTests(unittest.TestCase):
 
 class MailAddressBookObservationTests(unittest.TestCase):
     def test_requires_the_same_contact_in_the_owned_mailbox_until_deleted(self):
-        with tempfile.TemporaryDirectory() as root:
-            module = Path(root, "module")
-            legacy = Path(root, "legacy")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            module = root / "module"
+            legacy = root / "legacy"
             module.mkdir()
             legacy.mkdir()
             path = module / "account.db"

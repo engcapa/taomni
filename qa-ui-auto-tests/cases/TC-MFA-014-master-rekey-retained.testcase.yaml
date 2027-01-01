@@ -4,6 +4,7 @@ description: TASK-025-E and AC-015/016 retained behavior. Create and advance an 
   then lock and unlock. The old password must fail; the new password must decrypt the same account at its advanced counter. Export also rejects the old
   password and reveals the original secret only with the new password. Browser verifies renderer flows; native verifies real Rust rekey and encrypted Vault/MFA
   stores in the isolated profile.
+ui_standard: [UI-DLG-07]
 covers:
 - F-MFA-1
 - F12.1
@@ -88,11 +89,11 @@ steps:
     equals: locked
     timeout_sec: 30
 - assert_count:
-    selector: '[data-testid="mfa-account-code"], [data-testid="mfa-floating-code"], [data-testid="mfa-qr-secret"], [data-testid="mfa-qr-image"]'
+    selector: '[data-testid="vault-unlock-dialog"], [data-testid="mfa-account-code"], [data-testid="mfa-floating-code"], [data-testid="mfa-qr-secret"], [data-testid="mfa-qr-image"]'
     equal: 0
 - click: '[data-testid="nav-mode-home"]'
-- click: '[data-testid="side-tab-sessions"]'
-- click: '[data-testid="tab-item"][data-tab-type="mfa"]'
+- click: '[data-testid="side-tab-tools"]'
+- assert_visible: '[data-testid="mfa-tab"]'
 - wait_for: '[data-testid="vault-unlock-dialog"]'
 - fill:
     selector: '[data-testid="vault-unlock-pw"]'
@@ -174,6 +175,7 @@ verification:
     - 18
     - 20
   - id: R2
+    ui_standard: [UI-DLG-07]
     requirement: Rekey succeeds and a subsequent lock rejects the old master password without revealing codes.
     actions:
     - 21
@@ -186,7 +188,6 @@ verification:
     - 33
     - 36
     - 37
-    - 38
     - 40
     - 41
     checkpoints:
@@ -197,7 +198,9 @@ verification:
     - step: 34
       expectation: Explicit lock transitions to locked.
     - step: 35
-      expectation: No sensitive MFA element remains after lock.
+      expectation: No background unlock dialog or sensitive MFA element remains after lock.
+    - step: 38
+      expectation: Tools restores the retained MFA manager.
     - step: 42
       expectation: The original password cannot unlock the rekeyed Vault.
     - step: 43
@@ -207,6 +210,7 @@ verification:
     - 32
     - 34
     - 35
+    - 38
     - 42
     - 43
   - id: R3

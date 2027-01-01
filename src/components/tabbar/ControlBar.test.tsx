@@ -84,7 +84,7 @@ function renderControlBar(
   onDetachActiveTab?: () => void,
   options: {
     closable?: boolean;
-    onBrowserTabStripHost?: (el: HTMLDivElement | null) => void;
+    onHtmlTabStripHost?: (el: HTMLDivElement | null) => void;
   } = {},
 ) {
   return render(
@@ -104,7 +104,7 @@ function renderControlBar(
       onDetachActiveTab={onDetachActiveTab}
       onCloseWindow={vi.fn()}
       slotRef={vi.fn()}
-      onBrowserTabStripHost={options.onBrowserTabStripHost}
+      onHtmlTabStripHost={options.onHtmlTabStripHost}
     />,
   );
 }
@@ -333,15 +333,15 @@ describe("ControlBar settings button", () => {
     expect(openTabsMocks.props.at(-1)?.onDetachActiveTab).toBe(onDetach);
   });
 
-  it("reserves a single browser tab-strip host and hides shell tab controls in Browser mode", () => {
-    useAppStore.setState({ activeSideTab: "browser", tabs: [] });
+  it("reserves a single offline document tab-strip host and hides shell tab controls in the offline workspace", () => {
+    useAppStore.setState({ activeSideTab: "html-preview", tabs: [] });
     const host = vi.fn();
-    renderControlBar(vi.fn(), {}, undefined, { closable: false, onBrowserTabStripHost: host });
-    const hostNode = screen.getByTestId("browser-tab-strip-host");
+    renderControlBar(vi.fn(), {}, undefined, { closable: false, onHtmlTabStripHost: host });
+    const hostNode = screen.getByTestId("html-document-strip-host");
     expect(hostNode).toBeInTheDocument();
     expect(host).toHaveBeenCalledWith(hostNode);
     // The tab strip, filter, More menu, sidebar toggle and session toolbar
-    // belong to other surfaces; Browser renders only its own portal host.
+    // belong to other surfaces; The offline workspace renders only its own portal host.
     expect(screen.queryByTestId("tab-bar")).not.toBeInTheDocument();
     expect(screen.queryByTestId("tab-more")).not.toBeInTheDocument();
     expect(screen.queryByTestId("toggle-left-sidebar")).not.toBeInTheDocument();
@@ -350,24 +350,22 @@ describe("ControlBar settings button", () => {
     expect(screen.getByTestId("window-controls")).toBeInTheDocument();
   });
 
-  it("adds Browser below Calculator in the Tools menu and keeps close-active enabled in Browser mode", () => {
-    useAppStore.setState({ activeSideTab: "browser", tabs: [] });
+  it("omits the old web command from Tools and disables close without an offline document", () => {
+    useAppStore.setState({ activeSideTab: "html-preview", tabs: [] });
     const onCommand = vi.fn();
     renderControlBar(onCommand, {}, undefined, { closable: false });
     fireEvent.click(screen.getByTestId("app-main-menu"));
-    // Browser mode closes the active browser tab regardless of shell tab state.
-    expect(screen.getByTestId("context-menu-item-close-active-tab")).not.toBeDisabled();
+    expect(screen.getByTestId("context-menu-item-close-active-tab")).toBeDisabled();
     fireEvent.mouseEnter(screen.getByTestId("context-menu-item-tools"));
     const calculator = screen.getByTestId("context-menu-item-calculator");
-    const browser = screen.getByTestId("context-menu-item-browser");
+    expect(screen.queryByTestId("context-menu-item-browser")).toBeNull();
     const networkTools = screen.getByTestId("context-menu-item-network-tools");
-    expect(calculator.compareDocumentPosition(browser) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(browser.compareDocumentPosition(networkTools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(browser);
-    expect(onCommand).toHaveBeenCalledWith("browser");
+    expect(calculator.compareDocumentPosition(networkTools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(networkTools);
+    expect(onCommand).toHaveBeenCalledWith("tools");
   });
 
-  it("keeps the browser tab-strip host node stable across mode switches so portal cleanup never removes a missing child", async () => {
+  it("keeps the offline document tab-strip host node stable across mode switches so portal cleanup never removes a missing child", async () => {
     function PortalHarness() {
       const [host, setHost] = useState<HTMLDivElement | null>(null);
       const mode = useAppStore((state) => state.activeSideTab);
@@ -385,36 +383,36 @@ describe("ControlBar settings button", () => {
             onOpenSessionEditor={vi.fn()}
             onCloseWindow={vi.fn()}
             slotRef={vi.fn()}
-            onBrowserTabStripHost={setHost}
+            onHtmlTabStripHost={setHost}
           />
-          {mode === "browser" && host
-            ? createPortal(<div data-testid="browser-tab-strip-portal">Browser tabs</div>, host)
+          {mode === "html-preview" && host
+            ? createPortal(<div data-testid="html-document-strip-portal">Document tabs</div>, host)
             : null}
         </>
       );
     }
-    useAppStore.setState({ activeSideTab: "browser", tabs: [], activeTabId: null });
+    useAppStore.setState({ activeSideTab: "html-preview", tabs: [], activeTabId: null });
     render(<PortalHarness />);
-    const host = screen.getByTestId("browser-tab-strip-host");
+    const host = screen.getByTestId("html-document-strip-host");
     expect(host).not.toHaveAttribute("hidden");
-    expect(await screen.findByTestId("browser-tab-strip-portal")).toBeInTheDocument();
+    expect(await screen.findByTestId("html-document-strip-portal")).toBeInTheDocument();
 
-    // Browser → tools: the portal unmounts while the host node stays mounted.
+    // HTML → tools: the portal unmounts while the host node stays mounted.
     act(() => useAppStore.getState().setActiveSideTab("tools"));
-    expect(screen.queryByTestId("browser-tab-strip-portal")).toBeNull();
-    expect(screen.getByTestId("browser-tab-strip-host")).toBe(host);
+    expect(screen.queryByTestId("html-document-strip-portal")).toBeNull();
+    expect(host.isConnected).toBe(true);
     expect(host).toHaveAttribute("hidden");
 
-    // Browser → sessions: shell tabs render normally while the host stays hidden.
+    // HTML → sessions: shell tabs render normally while the host stays hidden.
     act(() => useAppStore.getState().setActiveSideTab("sessions"));
-    expect(screen.getByTestId("browser-tab-strip-host")).toBe(host);
+    expect(host.isConnected).toBe(true);
     expect(host).toHaveAttribute("hidden");
     expect(screen.getByTestId("tab-bar")).toBeInTheDocument();
 
-    // tools/sessions → browser: the same host receives the portal again.
-    act(() => useAppStore.getState().setActiveSideTab("browser"));
-    expect(await screen.findByTestId("browser-tab-strip-portal")).toBeInTheDocument();
-    expect(screen.getByTestId("browser-tab-strip-host")).toBe(host);
+    // tools/sessions → HTML: the same host receives the portal again.
+    act(() => useAppStore.getState().setActiveSideTab("html-preview"));
+    expect(await screen.findByTestId("html-document-strip-portal")).toBeInTheDocument();
+    expect(screen.getByTestId("html-document-strip-host")).toBe(host);
     expect(host).not.toHaveAttribute("hidden");
   });
 });

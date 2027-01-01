@@ -73,6 +73,7 @@ struct Ticket {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Inspection {
+    review_id: String,
     #[serde(flatten)]
     manifest: BackupManifest,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -135,8 +136,10 @@ impl Reviews {
         fresh: &Origin,
         manifest: BackupManifest,
     ) -> Result<Inspection> {
+        let review_id = super::archive_review::fingerprint(&manifest)?;
         if !agent::included(&manifest) {
             return Ok(Inspection {
+                review_id,
                 manifest,
                 agent_restore_review: None,
                 agent_staging_recovery: None,
@@ -158,6 +161,7 @@ impl Reviews {
         };
         *self.0.lock().map_err(|_| EXPIRED)? = Some(ticket);
         Ok(Inspection {
+            review_id,
             manifest,
             agent_restore_review: Some(token),
             agent_staging_recovery: offer,
@@ -218,6 +222,7 @@ impl Reviews {
         profile: &Path,
         path: &Path,
         password: Option<&str>,
+        review_id: Option<&str>,
         confirmation: (&str, &str),
         owner: &Origin,
         current: impl Fn() -> Origin,
@@ -240,6 +245,7 @@ impl Reviews {
         }
         let (manifest, archive) = super::verified_archive(path, password).map_err(|_| EXPIRED)?;
         validate_manifest(Some(&ticket), &manifest)?;
+        super::archive_review::require_match(&manifest, review_id)?;
         drop(archive);
         recovery.publish(profile, manifest, consent, || {
             owner.require(&current())?;
@@ -258,6 +264,7 @@ impl Reviews {
         profile: &Path,
         path: &Path,
         password: Option<&str>,
+        review_id: Option<&str>,
         review: Option<&str>,
         owner: &Origin,
         current: impl Fn() -> Origin,
@@ -275,6 +282,7 @@ impl Reviews {
             }
         })?;
         validate_manifest(ticket.as_ref(), &manifest)?;
+        super::archive_review::require_match(&manifest, review_id)?;
         super::stage_verified(profile, manifest, archive, || {
             owner.require(&current())?;
             let gate = permit()?;

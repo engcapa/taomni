@@ -2,7 +2,7 @@ use serde_json::Value;
 
 mod owner_activation;
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub use super::plugin_network::PluginDownloadProxyEndpoint;
 use crate::{
@@ -252,7 +252,12 @@ pub async fn plugin_invoke(
     if slug == super::plugin_rates::CALCULATOR && super::plugin_rates::handles(&command) {
         return super::plugin_rates::invoke(&state, &command, payload).await;
     }
-    if (slug == crate::vnc::MODULE_SLUG && command.starts_with("vnc/"))
+    if (slug == "tao-browser"
+        && !matches!(
+            command.as_str(),
+            "browser/state" | "browser/edit" | "browser/resolve"
+        ))
+        || (slug == crate::vnc::MODULE_SLUG && command.starts_with("vnc/"))
         || (slug == taomni_server_process::vnc::SLUG
             && taomni_server_process::vnc::COMMANDS.contains(&command.as_str()))
         || (slug == taomni_server_process::rdp::SLUG
@@ -275,8 +280,15 @@ pub async fn plugin_invoke(
     let registry = state.plugins.clone();
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     tauri::async_runtime::spawn_blocking(move || {
+        let mut payload = payload.unwrap_or(Value::Null);
+        if slug == "tao-browser" && command == "browser/resolve" {
+            crate::links::page::route_snapshot(
+                &mut payload,
+                registry.browser_page_activation().is_ok(),
+            );
+        }
         registry
-            .invoke_with_id(&slug, &command, payload.unwrap_or(Value::Null), &request_id)
+            .invoke_with_id(&slug, &command, payload, &request_id)
             .map_err(|error| match error {
                 crate::plugin::PluginError::Rpc { code, message } => taomni_plugin_api::RpcError {
                     code,
@@ -492,11 +504,15 @@ pub fn plugin_migration_execute(
 #[tauri::command]
 pub async fn plugin_mfa_migrate_and_restart(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     archive: Option<PathBuf>,
     signature: Option<PathBuf>,
     master_password: String,
+    operation_id: Option<String>,
 ) -> Result<(), String> {
     let request = zeroize::Zeroizing::new(master_password);
+    crate::windowing::origin::require_lifecycle_owner(&app, &window)?;
+    crate::runtime::document_lifecycle::require_approval(&app, operation_id.as_deref())?;
     let owner = app.clone();
     let handoff = tauri::async_runtime::spawn_blocking(move || {
         let package = match (archive, signature) {
@@ -514,9 +530,12 @@ pub async fn plugin_mfa_migrate_and_restart(
     })
     .await
     .map_err(|error| error.to_string())??;
+    // Recheck after asynchronous package preparation, before handing off
+    // ownership. A rejected request drops the unapproved helper.
+    crate::windowing::origin::require_lifecycle_owner(&app, &window)?;
     crate::runtime::shutdown::request(
         app,
-        crate::runtime::shutdown::ExitAction::UpgradeMfa(handoff),
+        crate::runtime::shutdown::ExitAction::UpgradeMfa(handoff, operation_id),
     )
     .await
 }

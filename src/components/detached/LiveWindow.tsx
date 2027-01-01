@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { isTauriRuntime } from "../../lib/runtime";
+import { registerLinkWindow } from "../../lib/webLinks/window";
 import { createPortal } from "react-dom";
 import { LiveWindowContext, type BeforeWindowMove } from "./liveWindowContext";
 import { ExternalLink, PanelsTopLeft } from "lucide-react";
@@ -156,11 +157,13 @@ function mountWindow(child: Window, host: HTMLElement, title: string, onChildClo
   let themeObserver: MutationObserver | null = null;
   let headObserver: MutationObserver | null = null;
   let pollTimer: number | null = null;
+  let releaseLinkWindow: (() => void) | undefined;
   let stopped = false;
 
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    releaseLinkWindow?.();
     themeObserver?.disconnect();
     themeObserver = null;
     headObserver?.disconnect();
@@ -186,6 +189,7 @@ function mountWindow(child: Window, host: HTMLElement, title: string, onChildClo
     headObserver = new MutationObserver(styleSync.sync);
     headObserver.observe(document.head, { childList: true, subtree: true, attributes: true, characterData: true });
     dest.body.appendChild(host);
+    releaseLinkWindow = registerLinkWindow(child, host);
     child.addEventListener("pagehide", onChildClosed, { once: true });
     pollTimer = window.setInterval(() => {
       if (child.closed) onChildClosed();

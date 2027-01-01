@@ -1,0 +1,118 @@
+id: TC-BV2-018
+title: Browser settings use the enabled module and keep unqualified pages offline
+description: >-
+  Exercise the packaged renderer source in the browser fixture. Check the absent,
+  enabled and disabled states, both settings anchors, identity selection, keyboard
+  navigation and isolated address drafts. This fixture cannot attest a native engine.
+modes: [browser]
+fixtures: [reset_db]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, modules, browser]
+ui_standard: [UI-INP-02, UI-TAB-02, UI-TAB-05, UI-FOC-02, UI-FBK-04]
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-settings-plugin
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="settings-browser-unavailable"]'
+- assert_count: {selector: '[data-testid="bv2-control"]', equal: 0}
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 浏览器代理}
+- wait_for: '[data-testid="settings-browser-module"]'
+- assert_count: {selector: '[data-testid="settings-browser-unavailable"]', equal: 0}
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- assert_count: {selector: '[data-testid="settings-browser-module"] [role="tab"]', equal: 6}
+- assert_text: {selector: '[data-testid="bv2-gate"]', contains: G-CEF-01}
+- press: {selector: '[data-testid="bv2-browser-network"]', key: ArrowLeft}
+- assert_focus_on: '[data-testid="bv2-browser-identities"]'
+- fill: {selector: '[data-testid="bv2-new-identity"]', value: Work}
+- press: {selector: '[data-testid="bv2-create"]', key: Enter}
+- wait_for: '[data-testid="bv2-new-identity"][value=""]'
+- assert_text: {selector: '[data-testid="bv2-identity"]', contains: Default}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://example.test/path'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://example.test'}
+- click: '[data-testid="bv2-private"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: ''}
+- assert_count: {selector: '[data-testid="bv2-destination"]', equal: 0}
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-identity"]', contains: Work}
+- click: '[data-testid="bv2-browser-network"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- assert_attribute: {selector: '[data-testid="bv2-proxy-mode"]', name: data-value, equals: custom}
+- click: '[data-testid="bv2-browser-identities"]'
+- assert_attribute: {selector: '[data-testid="bv2-browser-identities"]', name: aria-selected, equals: 'true'}
+- click: '[data-testid="bv2-browser-search"]'
+- fill: {selector: '[data-testid="bv2-search-template"]', value: 'https://search.test/?q={query}'}
+- assert_attribute: {selector: '[data-testid="bv2-search-template"]', name: value, equals: 'https://search.test/?q={query}'}
+- click: '[data-testid="bv2-browser-data"]'
+- assert_attribute: {selector: '[data-testid="bv2-browser-data"]', name: aria-selected, equals: 'true'}
+- click: '[data-testid="bv2-browser-downloads"]'
+- assert_attribute: {selector: '[data-testid="bv2-browser-downloads"]', name: aria-selected, equals: 'true'}
+- click: '[data-testid="bv2-browser-about"]'
+- assert_attribute: {selector: '[data-testid="bv2-browser-about"]', name: aria-selected, equals: 'true'}
+- click: '[data-testid="bv2-pages"]'
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://next.test/'}
+- click: '[data-testid="bv2-resolve"]'
+- assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://next.test'}
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"disabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser settings}
+- wait_for: '[data-testid="settings-browser-unavailable"]'
+- assert_count: {selector: '[data-testid="bv2-control"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-05-SETTINGS
+    requirement: The enabled settings renderer replaces recovery and creates a separate identity without switching.
+    ui_standard: [UI-TAB-02, UI-TAB-05, UI-FBK-04]
+    actions: [1, 2, 3, 4, 7, 8, 9, 10, 16, 18, 19]
+    checkpoints:
+    - {step: 5, expectation: Missing module offers management.}
+    - {step: 6, expectation: No control renderer mounts when missing.}
+    - {step: 11, expectation: The compatible browser manifest enables its settings renderer.}
+    - {step: 12, expectation: The unavailability notice disappears.}
+    - {step: 13, expectation: The Chinese proxy query selects the direct route.}
+    - {step: 14, expectation: The six settings groups are available.}
+    - {step: 15, expectation: The blocked gate is visible.}
+    - {step: 17, expectation: ArrowLeft selects and focuses the identity section.}
+    - {step: 20, expectation: Saving clears the creation draft.}
+    - {step: 21, expectation: The previous identity remains selected.}
+    results: [5, 6, 11, 12, 13, 14, 15, 17, 20, 21]
+  - id: V-06-PREVIEW
+    requirement: Explicit address preview and private drafts stay isolated and disabling removes the renderer.
+    ui_standard: [UI-INP-02, UI-FOC-02]
+    actions: [22, 24, 25, 27, 31, 32, 34, 35, 36, 38, 40, 41, 43, 45, 47, 49, 50, 51, 52, 54, 55, 56, 57]
+    checkpoints:
+    - {step: 23, expectation: The workbench mounts from Settings.}
+    - {step: 26, expectation: Only the selected origin appears as a preview.}
+    - {step: 28, expectation: The new address input has focus.}
+    - {step: 29, expectation: The private draft is blank.}
+    - {step: 30, expectation: The previous destination is absent.}
+    - {step: 33, expectation: The Work identity created in Settings is available from the workbench.}
+    - {step: 37, expectation: The unconfigured custom selection persists without navigation.}
+    - {step: 39, expectation: Identity controls are active.}
+    - {step: 42, expectation: The search template editor retains its draft.}
+    - {step: 44, expectation: Privacy settings are active.}
+    - {step: 46, expectation: Download preferences are active.}
+    - {step: 48, expectation: About is active.}
+    - {step: 53, expectation: A second address can be previewed while browsing remains blocked.}
+    - {step: 58, expectation: Disabled module shows the management notice.}
+    - {step: 59, expectation: No active renderer remains.}
+    - {step: 60, expectation: The shell has no runtime errors.}
+    results: [23, 26, 28, 29, 30, 33, 37, 39, 42, 44, 46, 48, 53, 58, 59, 60]
+  native:
+  - {check: Signed browser settings and storage, method: external, reason: Real profile leases and package identity require an isolated native runner.}
+  visual:
+  - {check: Narrow settings and focus rings, method: manual, reason: Inspect the six sections at both font endpoints in light and dark themes.}

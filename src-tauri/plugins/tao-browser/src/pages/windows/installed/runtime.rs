@@ -1,0 +1,225 @@
+//! The module signature authenticates the host, the archive and its index.
+//! This second check binds the executable copy to that exact host build.
+//! No configuration file, command-line argument or page can select a key.
+use super::{failed, security};
+use crate::{
+    pages::contexts::same,
+    store::{redirected, unique},
+};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Seek, Write},
+    os::windows::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+};
+use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+const EXECUTABLE: &str = "taomni_browser.exe";
+const NAMES: &str = "7ca2d707e2876a033c4fbfb3f468790e79873529a23e7cda208ff0a1a337ddb6";
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    bytes: u64,
+    sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Inventory {
+    cef: String,
+    files: BTreeMap<String, Entry>,
+    pub(super) site: u16,
+    pub(super) proxy: u16,
+    pub(super) tls: u16,
+    pub(super) reject: u16,
+}
+
+fn directory(path: &Path) -> io::Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_dir() || redirected(&meta) || path.canonicalize()?.as_os_str() != path.as_os_str() {
+        return Err(failed());
+    }
+    Ok(())
+}
+fn open(path: &Path) -> io::Result<File> {
+    let info = fs::symlink_metadata(path)?;
+    if !info.is_file() || redirected(&info) || path.canonicalize()?.as_os_str() != path.as_os_str()
+    {
+        return Err(failed());
+    }
+    let file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(path)?;
+    if !unique(&file) {
+        return Err(failed());
+    }
+    Ok(file)
+}
+fn digest(file: &mut File) -> io::Result<String> {
+    let mut hash = Sha256::new();
+    let mut block = vec![0; 128 * 1024];
+    loop {
+        let n = file.read(&mut block)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&block[..n]);
+    }
+    file.rewind()?;
+    Ok(format!("{:x}", hash.finalize()))
+}
+fn names(base: &Path) -> io::Result<BTreeSet<String>> {
+    directory(base)?;
+    let mut result = BTreeSet::new();
+    for item in fs::read_dir(base)? {
+        let item = item?;
+        let name = item.file_name().into_string().map_err(|_| failed())?;
+        if name == "locales" {
+            directory(&item.path())?;
+            for locale in fs::read_dir(item.path())? {
+                let file = locale?;
+                let key = file.file_name().into_string().map_err(|_| failed())?;
+                if !file.file_type()?.is_file() || !result.insert(format!("locales/{key}")) {
+                    return Err(failed());
+                }
+            }
+        } else if !item.file_type()?.is_file() || !result.insert(name) {
+            return Err(failed());
+        }
+    }
+    Ok(result)
+}
+
+impl Inventory {
+    pub(super) fn load(install: &Path, pin: &str) -> io::Result<Self> {
+        directory(install)?;
+        let mut raw = Vec::new();
+        open(&install.join("cef-index.json"))?
+            .take(65537)
+            .read_to_end(&mut raw)?;
+        if raw.len() > 65536 || format!("{:x}", Sha256::digest(&raw)) != pin {
+            return Err(failed());
+        }
+        let index: Self = serde_json::from_slice(&raw).map_err(io::Error::other)?;
+        let keys = index.files.keys().cloned().collect::<Vec<_>>().join("\n");
+        let ports = BTreeSet::from([index.site, index.proxy, index.tls, index.reject]);
+        if index.cef != "158.0.7"
+            || ports.len() != 4
+            || ports.iter().any(|port| *port < 1024)
+            || index.files.len() != 236
+            || format!("{:x}", Sha256::digest(keys.as_bytes())) != NAMES
+            || index.files[EXECUTABLE].sha256
+                != "9276dd95368eec72db195b27ab28c712b89defd6801c0845ddbb6445e71ed00b"
+            || index.files["libcef.dll"].sha256
+                != "75d159c9ed66a0425742e417a9dbda917dc521f9a4275c51c6a9b1690cd23184"
+            || index
+                .files
+                .values()
+                .any(|v| v.bytes == 0 || v.bytes > 512 * 1024 * 1024 || v.sha256.len() != 64)
+        {
+            return Err(failed());
+        }
+        Ok(index)
+    }
+    fn verify(&self, base: &Path) -> io::Result<BTreeMap<String, File>> {
+        if names(base)?.iter().ne(self.files.keys()) {
+            return Err(failed());
+        }
+        let mut locked = BTreeMap::new();
+        for (name, entry) in &self.files {
+            let mut file = open(&base.join(name))?;
+            if file.metadata()?.len() != entry.bytes || digest(&mut file)? != entry.sha256 {
+                return Err(failed());
+            }
+            locked.insert(name.clone(), file);
+        }
+        Ok(locked)
+    }
+}
+
+// The locked files live until verification of the last process exit.
+// The temporary owner contains only the verified code and empty startup
+// directories, plus the disposable launch environment. No profile copy.
+pub(in crate::pages::windows) struct Runtime {
+    locked: BTreeMap<String, File>,
+    pub(super) directory: PathBuf,
+    pub(super) startup: PathBuf,
+    work: PathBuf,
+    pub(super) sid: security::PackageSid,
+    temp: tempfile::TempDir,
+}
+
+impl Runtime {
+    pub(super) fn executable(&self) -> io::Result<&File> {
+        self.locked.get(EXECUTABLE).ok_or_else(failed)
+    }
+    pub(super) fn create(index: &Inventory, install: &Path) -> io::Result<Self> {
+        let mut originals = index.verify(&install.join("runtime"))?;
+        let name = format!("TaomniCefQA-{}", uuid::Uuid::new_v4().simple());
+        let temp = tempfile::Builder::new()
+            .prefix(&name)
+            .rand_bytes(0)
+            .tempdir()?;
+        let base = temp.path().canonicalize()?;
+        directory(&base)?;
+        let directory = base.join(format!("g-{}", &index.files[EXECUTABLE].sha256[..12]));
+        let startup = base.join("network-startup");
+        let work = base.join("launch");
+        for path in [&directory, &startup, &work] {
+            fs::create_dir(path)?;
+        }
+        fs::create_dir(startup.join("Dictionaries"))?;
+        fs::create_dir(directory.join("locales"))?;
+        for (name, source) in &mut originals {
+            let mut target = File::create_new(directory.join(name))?;
+            if io::copy(source, &mut target)? != index.files[name].bytes {
+                return Err(failed());
+            }
+            target.flush()?;
+        }
+        let locked = index.verify(&directory)?;
+        let sid = security::prepare(&directory, &startup, EXECUTABLE)?;
+        let result = Self {
+            locked,
+            directory,
+            startup,
+            work,
+            sid,
+            temp,
+        };
+        result.recheck()?;
+        Ok(result)
+    }
+
+    pub(in crate::pages::windows) fn work(&self) -> &Path {
+        &self.work
+    }
+    pub(in crate::pages::windows) fn recheck(&self) -> io::Result<&File> {
+        if names(&self.directory)?.iter().ne(self.locked.keys()) {
+            return Err(failed());
+        }
+        for (name, held) in &self.locked {
+            if !same(held, &open(&self.directory.join(name))?)? {
+                return Err(failed());
+            }
+        }
+        self.locked.get(EXECUTABLE).ok_or_else(failed)
+    }
+    pub(super) fn retire(self) -> io::Result<()> {
+        let dictionaries = self.startup.join("Dictionaries");
+        directory(&self.startup)?;
+        directory(&dictionaries)?;
+        if fs::read_dir(&self.startup)?.count() != 1
+            || fs::read_dir(&dictionaries)?.next().is_some()
+        {
+            return Err(failed());
+        }
+        self.sid.retire()?;
+        drop(self.locked);
+        self.temp.close()
+    }
+}

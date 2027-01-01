@@ -1,7 +1,7 @@
 import { StateField, Transaction, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import type { Tokens } from "marked";
-import { isMailtoHref, isWebLinkHref, openWebLink } from "../../../lib/browser/openWebLink";
+import { isMailtoHref, isWebLinkHref, openWebLink } from "../../../lib/webLinks/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 import { markdownBlocks, standaloneImage, tableFromToken } from "./markdownModel";
 import { TableWidget } from "./TableWidget";

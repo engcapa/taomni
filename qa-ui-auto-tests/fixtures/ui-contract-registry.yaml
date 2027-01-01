@@ -1,4 +1,5 @@
 # Each entry reaches a private desktop control through its product UI.
+retired_browser: browser-dialogs-v1/registry.yaml
 dialogs:
   - slug: terminal-links
     title: Terminal links dialog keeps keyboard focus and returns to the original PTY
@@ -561,92 +562,276 @@ dialogs:
     - press:
         selector: '[data-testid="taoffice-project-excel-export"]'
         key: Enter
-  - slug: browser-search-template
-    title: The custom search template editor keeps keyboard focus and returns to Edit
+  - slug: bv2-proxy-editor
+    title: Browser identity proxy drafts restore focus to their own edit button
     covers: [F-BROWSER-1]
     fixtures: [reset_db]
     modes: [browser]
-    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
-    tags: [browser, settings]
-    panel: browser-search-template-modal
-    heading: Custom search template
-    first: browser-search-template
-    last: browser-search-template-save
-    return_to: browser-search-template-edit
+    native_evidence: Signed proxy and OS focus validation require the qualified browser module.
+    tags: [browser, settings, modules]
+    panel: bv2-proxy-editor
+    heading: Independent proxy · Default
+    first: bv2-proxy-host
+    last: bv2-proxy-cancel
+    return_to: bv2-proxy-edit
     open:
       - open: ${cfg.app.base_url}
-      - vault_first_run: qa-browser-settings-search
+      - vault_first_run: qa-bv2-proxy-draft
+      - seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+      - reload_window: null
       - click: '[data-testid="ribbon-settings"]'
-      - wait_for: '[data-testid="settings-group-toggle-browser"]'
-      - click: '[data-testid="settings-group-toggle-browser"]'
-      - wait_for: '[data-testid="browser-search-template-edit"]'
-      - click: '[data-testid="browser-search-template-edit"]'
-  - slug: browser-data-clear
-    title: Clearing browsing data keeps focus on Cancel first and returns to its opener
-    covers: [F-BROWSER-1]
-    fixtures: [reset_db]
-    modes: [browser]
-    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
-    tags: [browser, settings, danger]
-    panel: browser-data-clear-dialog
-    heading: Clear browsing data?
-    initial: browser-data-clear-cancel
-    first: browser-restore-list-clear-option
-    to_first: [Shift+Tab, Shift+Tab, Shift+Tab]
-    last: browser-data-clear-confirm
-    return_to: browser-data-clear
-    open:
-      - open: ${cfg.app.base_url}
-      - vault_first_run: qa-browser-settings-data
-      - click: '[data-testid="ribbon-settings"]'
-      - wait_for: '[data-testid="settings-group-toggle-browser"]'
-      - click: '[data-testid="settings-group-toggle-browser"]'
-      - wait_for: '[data-testid="browser-data-clear"]'
-      - click: '[data-testid="browser-data-clear"]'
-  - slug: browser-proxy
-    title: The browser proxy editor keeps keyboard focus and returns to Edit custom proxy
-    covers: [F-BROWSER-1]
-    fixtures: [reset_db]
-    modes: [browser]
-    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
-    tags: [browser, settings, proxy]
-    panel: browser-proxy-modal
-    heading: Browser proxy
-    first: browser-proxy-mode-session
-    last: browser-proxy-save
-    return_to: browser-proxy-custom
-    open:
-      - open: ${cfg.app.base_url}
-      - vault_first_run: qa-browser-settings-proxy
-      - click: '[data-testid="ribbon-settings"]'
-      - wait_for: '[data-testid="settings-group-toggle-browser"]'
-      - click: '[data-testid="settings-group-toggle-browser"]'
-      - wait_for: '[data-testid="browser-proxy-mode"]'
-      - select_option: {selector: '[data-testid="browser-proxy-mode"]', value: custom}
-      - wait_for: '[data-testid="browser-proxy-custom"]'
-      - click: '[data-testid="browser-proxy-custom"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+      - wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+      - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
+      - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+      - wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
+      - click: '[data-testid="bv2-proxy-edit"]'
   - slug: browser-local-proxy
-    title: The local HTML proxy editor keeps keyboard focus and returns to its Edit button
+    title: The Core local HTML preference confirmation restores focus to its switch
     covers: [F-BROWSER-1]
     fixtures: [reset_db]
     modes: [browser]
-    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
+    native_evidence: TC-BV2-008 checks the local HTML confirmation and its focus return in the packaged app.
     tags: [browser, settings, local-html]
-    panel: browser-local-proxy-modal
-    heading: Local HTML proxy
-    first: browser-local-proxy-mode-session
-    last: browser-local-proxy-save
-    return_to: browser-local-html-custom
+    panel: confirm-dialog
+    heading: Remember a preference for document scripts?
+    first: confirm-dialog-cancel
+    last: confirm-dialog-confirm
+    return_to: local-document-scripts
     open:
       - open: ${cfg.app.base_url}
-      - vault_first_run: qa-browser-settings-local-proxy
+      - vault_first_run: qa-core-document-preference
       - click: '[data-testid="ribbon-settings"]'
-      - wait_for: '[data-testid="settings-group-toggle-browser"]'
-      - click: '[data-testid="settings-group-toggle-browser"]'
-      - wait_for: '[data-testid="browser-local-html-proxy-mode"]'
-      - select_option: {selector: '[data-testid="browser-local-html-proxy-mode"]', value: custom}
-      - wait_for: '[data-testid="browser-local-html-custom"]'
-      - click: '[data-testid="browser-local-html-custom"]'
+      - wait_for: '[data-testid="settings-search-input"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: local html}
+      - wait_for: '[data-testid="local-document-scripts"][aria-checked="false"]'
+      - click: '[data-testid="local-document-scripts"]'
+  - slug: core-quick-link
+    title: A Quick Connect website stays in Core review until the user decides
+    covers: [F-BROWSER-1, F6.2, F6.3]
+    fixtures: [reset_db, browser_site]
+    modes: [browser, native]
+    tags: [links, core-only]
+    panel: web-link-dialog
+    heading: Open web link
+    first: web-link-dialog-cancel
+    last: web-link-dialog-confirm
+    return_to: qc-input
+    review: {field: web-link-dialog-url, equals: '${fixture.browser_site_origin}/uic-quick'}
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-core-quick-link
+      - click: '[data-testid="side-tab-sessions"]'
+      - activate_app_menu: {submenu: view, item: toggle-quick-connect, macos_action: toggle-quick-connect}
+      - wait_for: '[data-testid="qc-input"]'
+      - fill: {selector: '[data-testid="qc-input"]', value: '${fixture.browser_site_origin}/uic-quick'}
+      - press: {selector: '[data-testid="qc-input"]', key: Enter}
+    after_cancel:
+      - assert_system_open: {url: '${fixture.browser_site_origin}/uic-quick', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+        expect: Cancelling the exact website sends nothing to the system receiver.
+      - assert_count: {selector: '[data-testid="qc-recent"]', equal: 0}
+        expect: A cancelled transient website is absent from recent connections.
+      - assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+        expect: A bookmark decision did not create an online rail item.
+  - slug: core-web-link-reset
+    title: Dismissing the web link reset retains the saved System choice
+    covers: [F-BROWSER-1]
+    fixtures: [reset_db]
+    modes: [browser, native]
+    tags: [links, settings, core-only]
+    panel: confirm-dialog
+    heading: Restore the default for web links?
+    initial: confirm-dialog-confirm
+    first: confirm-dialog-cancel
+    to_first: [Shift+Tab]
+    last: confirm-dialog-confirm
+    return_to: web-links-reset
+    review: {field: confirm-dialog-message, contains: 'only the web link preference'}
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-core-link-reset
+      - click: '[data-testid="ribbon-settings"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+      - wait_for: '[data-testid="web-links-ask"]:checked:enabled'
+      - press: {selector: '[data-testid="web-links-system"]', key: Space}
+      - wait_for: '[data-testid="web-links-system"]:checked:enabled'
+      - press: {selector: '[data-testid="web-links-reset"]', key: Enter}
+    after_cancel:
+      - assert_visible: '[data-testid="web-links-system"]:checked:enabled'
+        expect: The existing System choice is retained.
+      - assert_visible: '[data-testid="web-links-modified"]'
+        expect: The scoped change indicator remains visible.
+  - slug: core-html-preference-reset
+    title: Dismissing a local HTML reset keeps the script preference and the execution block
+    covers: [F-BROWSER-1, F-FILEOPEN-1]
+    fixtures: [reset_db]
+    modes: [browser, native]
+    tags: [settings, local-html, core-only]
+    panel: confirm-dialog
+    heading: Reset the local HTML preference?
+    initial: confirm-dialog-confirm
+    first: confirm-dialog-cancel
+    to_first: [Shift+Tab]
+    last: confirm-dialog-confirm
+    return_to: local-document-reset
+    review: {field: confirm-dialog-message, contains: 'only the saved script preference'}
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-core-html-reset
+      - click: '[data-testid="ribbon-settings"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: local html}
+      - wait_for: '[data-testid="local-document-scripts"][aria-checked="false"]'
+      - click: '[data-testid="local-document-scripts"]'
+      - wait_for: '[data-testid="confirm-dialog"]:modal'
+      - click: '[data-testid="confirm-dialog-confirm"]'
+      - wait_for: '[data-testid="local-document-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+      - press: {selector: '[data-testid="local-document-reset"]', key: Enter}
+    after_cancel:
+      - assert_visible: '[data-testid="local-document-scripts"][aria-checked="true"]'
+        expect: Cancellation keeps the explicit Core preference.
+      - assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+        expect: A stored choice cannot authorize script execution.
+      - assert_visible: '[data-testid="local-document-modified"]'
+        expect: The changed indicator remains until the user confirms a reset.
+  - slug: core-html-external-link
+    title: External link review restores focus to the offline document
+    covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
+    fixtures: [reset_db, browser_site, file_open_files]
+    modes: [browser, native]
+    tags: [links, local-html, core-only]
+    panel: html-external-dialog
+    heading: Open this external link?
+    first: html-external-cancel
+    last: html-external-open
+    return_to: html-frame
+    review: {field: html-external-url, equals: 'https://example.test/from-local'}
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-core-html-decision
+      - seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+      - reload_window: null
+      - click: '[data-testid="side-tab-sessions"]'
+      - click: '[data-testid="nav-mode-workspaces"]'
+      - wait_for: '[data-testid="code-workspace-tree"]'
+      - click: '[data-testid="code-workspace-tree-view-selector"]'
+      - click: '[data-testid="code-workspace-tree-view-project"]'
+      - wait_for: '[data-testid="code-workspace-tree-file"][data-path="browser-link.html"]'
+      - right_click: '[data-testid="code-workspace-tree-file"][data-path="browser-link.html"]'
+      - click: '[data-testid="code-workspace-tree-open-taomni"]'
+      - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+      - click_in_frame: {frame: '[data-testid="html-frame"]', selector: 'a#external-public', point: {x: 300, y: 26}}
+    after_cancel:
+      - assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+        expect: Escape leaves the untrusted destination with the offline preview.
+      - assert_visible: '[data-testid="html-preview"][data-loaded="true"]'
+        expect: The same document remains loaded.
+      - assert_file_open_bytes: {path: '${fixture.file_open_root}/browser-link.html', sha256: '${fixture.file_open_browser_link_sha}'}
+        expect: Reviewing the local link preserves the original bytes.
+  - slug: core-html-draft-close
+    title: The offline close review preserves the draft through Escape and restores the close button
+    covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-WS-1]
+    fixtures: [reset_db, browser_site, file_open_files]
+    modes: [browser, native]
+    tags: [local-html, danger, core-only]
+    panel: browser-close-dialog
+    heading: Save changes before closing?
+    initial: browser-close-cancel
+    first: browser-close-discard
+    to_first: [Shift+Tab]
+    last: browser-close-save
+    return_to: html-document-close
+    review: {field: browser-close-path, contains: browser-link.html}
+    open:
+      - open: ${cfg.app.base_url}
+      - vault_first_run: qa-core-html-decision
+      - seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+      - reload_window: null
+      - click: '[data-testid="side-tab-sessions"]'
+      - click: '[data-testid="nav-mode-workspaces"]'
+      - wait_for: '[data-testid="code-workspace-tree"]'
+      - click: '[data-testid="code-workspace-tree-view-selector"]'
+      - click: '[data-testid="code-workspace-tree-view-project"]'
+      - wait_for: '[data-testid="code-workspace-tree-file"][data-path="browser-link.html"]'
+      - right_click: '[data-testid="code-workspace-tree-file"][data-path="browser-link.html"]'
+      - click: '[data-testid="code-workspace-tree-open-taomni"]'
+      - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+      - click: '[data-testid="html-mode-split"]'
+      - wait_for: '[data-testid="html-source"] .cm-content'
+      - click: '[data-testid="html-source"] .cm-content'
+      - press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+      - type: '<!-- UI_CONTRACT_UNSAVED -->'
+      - wait_for: '[data-testid="html-dirty-banner"]'
+      - press: {selector: '[data-testid="html-document-close"]', key: Enter}
+    after_cancel:
+      - assert_visible: '[data-testid="html-dirty-banner"]'
+        expect: Cancelling keeps the unsaved indicator.
+      - assert_text: {selector: '[data-testid="html-source"]', contains: UI_CONTRACT_UNSAVED}
+        expect: The edited source remains intact.
+      - assert_file_open_bytes: {path: '${fixture.file_open_root}/browser-link.html', sha256: '${fixture.file_open_browser_link_sha}'}
+        expect: The draft has not been saved implicitly.
+      - assert_items:
+          selector: '[data-testid="sidebar-rail"] [data-testid="rail-mode-group"] button'
+          attribute: data-testid
+          equals: [nav-mode-home, nav-mode-workspaces, side-tab-sessions, side-tab-html-preview, side-tab-explorer, side-tab-notepad, side-tab-taoffice, side-tab-tools]
+        expect: The offline document adds exactly one entry in the former viewer position.
+      - click: '[data-testid="html-document-close"]'
+      - wait_for: '[data-testid="browser-close-dialog"]'
+        expect: Closing the same draft still requires explicit review.
+      - click: '[data-testid="browser-close-discard"]'
+      - wait_for: {selector: '[data-testid="side-tab-html-preview"]', state: hidden}
+        expect: Explicit discard releases the last preview.
+      - assert_items:
+          selector: '[data-testid="sidebar-rail"] [data-testid="rail-mode-group"] button'
+          attribute: data-testid
+          equals: [nav-mode-home, nav-mode-workspaces, side-tab-sessions, side-tab-explorer, side-tab-notepad, side-tab-taoffice, side-tab-tools]
+        expect: Discard returns the rail to the seven permanent entries.
+      - assert_file_open_bytes: {path: '${fixture.file_open_root}/browser-link.html', sha256: '${fixture.file_open_browser_link_sha}'}
+        expect: Closing with Discard leaves the original file on disk.
+  - slug: storage-space-browser
+    title: Creating a file space keeps focus in its recovery dialog
+    covers: [F-STORAGE-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: Native Drive access requires a disposable authorized Feishu folder. TC-SYNC-008 covers the unauthenticated desktop panel.
+    tags: [settings, storage]
+    panel: storage-space-dialog
+    heading: Create file space
+    first: storage-space-mode
+    last: storage-bind-cancel
+    return_to: storage-create
+    open:
+      - open: ${cfg.app.base_url}
+      - wait_for: '[data-testid="welcome-panel"]'
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-panel"]'
+      - click: '[data-testid="settings-group-toggle-central-storage"]'
+      - wait_for: '[data-testid="storage-connect"]:enabled'
+      - click: '[data-testid="storage-connect"]'
+      - click: '[data-testid="storage-browse"]:enabled'
+      - click: '[data-testid="storage-create"]:enabled'
+  - slug: storage-join-browser
+    title: Joining a file space keeps focus in its recovery dialog
+    covers: [F-STORAGE-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: Native Drive access requires a disposable authorized Feishu folder. TC-SYNC-008 covers the unauthenticated desktop panel.
+    tags: [settings, storage]
+    panel: storage-space-dialog
+    heading: Join a space
+    first: storage-code
+    last: storage-bind-cancel
+    return_to: storage-join
+    open:
+      - open: ${cfg.app.base_url}
+      - wait_for: '[data-testid="welcome-panel"]'
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-panel"]'
+      - click: '[data-testid="settings-group-toggle-central-storage"]'
+      - wait_for: '[data-testid="storage-connect"]:enabled'
+      - click: '[data-testid="storage-connect"]'
+      - click: '[data-testid="storage-browse"]:enabled'
+      - click: '[data-testid="storage-folder"]:enabled'
+      - click: '[data-testid="storage-join"]:enabled'
   - slug: agent-public-headers-browser
     title: Public header review keeps keyboard focus and returns to the owner disclosure
     covers:

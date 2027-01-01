@@ -5,6 +5,8 @@ import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { useContextMenu, type MenuItem } from "../../ContextMenu";
 import { useViewerLabels } from "../../viewer/viewerLabels";
+import { useT } from "../../../lib/i18n";
+import { WEB_LINK_MENU_TEST_IDS } from "../../../lib/webLinks/openWebLink";
 import { basename, parentPath } from "../../../lib/sftp";
 import { copyValue, useViewportTargets, type LinkSnapshot } from "./useViewportTargets";
 import type { ViewportTarget } from "./viewportTargetParser";
@@ -20,6 +22,7 @@ function shorten(value: string) {
 
 export function ViewportLinksDialog({ snapshot, close }: { snapshot: LinkSnapshot; close: () => void }) {
   const label = useViewerLabels();
+  const t = useT();
   const { links, open, copy, errors, status, busy, cancel } = useViewportTargets(snapshot, close);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -54,8 +57,17 @@ export function ViewportLinksDialog({ snapshot, close }: { snapshot: LinkSnapsho
     }];
     if (row.kind === "url") {
       items.push(
-        { label: label("在内置浏览器打开", "Open in built-in browser"), onClick: () => void open(row, "internal") },
-        { label: label("在系统浏览器打开", "Open in system browser"), onClick: () => void open(row, "system") },
+        {
+          label: t("webLinks.pluginMenu"),
+          testId: WEB_LINK_MENU_TEST_IDS.openInternal,
+          title: t("webLinks.unavailable"),
+          onClick: () => void open(row, "internal"),
+        },
+        {
+          label: t("webLinks.openSystem"),
+          testId: WEB_LINK_MENU_TEST_IDS.openSystem,
+          onClick: () => void open(row, "system"),
+        },
       );
     } else if (!snapshot.reveal && !row.blocked) {
       if (row.kind !== "file") items.push({

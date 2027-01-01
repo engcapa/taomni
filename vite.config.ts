@@ -33,6 +33,7 @@ export default defineConfig(({ command, mode, isPreview }) => ({
     // bundle that can install the save-race probe control object. Normal builds
     // compile the install branch away, so there is no runtime entry to it.
     __TAOMNI_QA_SAVE_GATE__: JSON.stringify(mode === "qa"),
+    __TAOMNI_QA_BROWSER__: JSON.stringify(mode === "qa"),
     __TAOMNI_QA_COMPLETION_OBSERVATION__: JSON.stringify(mode === "qa"),
     __TAOMNI_QA_UPDATER__: JSON.stringify(mode === "qa"),
     __TAOMNI_BUNDLED_VNC_VIEWER__: JSON.stringify(mode === "qa" || (command === "serve" && !isPreview && !isTauriBuild)),

@@ -6,6 +6,7 @@ setup failure is a failed fixture, not a passing skip.
 """
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import os
@@ -20,7 +21,6 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from . import platform_workspace_root
-from .explorer_files import PNG
 
 # All targets sit inside the first ~110px of the page so trusted pointer clicks
 # remain inside the visibly clipped local-HTML preview frame.
@@ -41,6 +41,11 @@ def page(phase: str, origin: str, nonce: str) -> str:
 <script>
 const phase={json.dumps(phase)}, endpoint={json.dumps(origin)}, nonce={json.dumps(nonce)};
 const marker=(name,value)=>console.log("HTML_QA "+name+" "+String(value));
+// Observe physical input on fixture controls without changing its handling.
+for(const type of ['pointerdown','pointerup'])addEventListener(type,event=>{{
+ const target=event.target instanceof Element ? event.target.closest('a[id],button[id]') : null;
+ marker('POINTER',type+' '+(target?.id||'background')+' '+String(event.isTrusted));
+}},true);
 const token=location.pathname.split('/')[1];
 const root=location.href.slice(0,location.href.lastIndexOf('/')+1);
 async function request(path,label){{try{{const response=await fetch(path);const text=await response.text();marker(label,response.status+" "+text.slice(0,80))}}catch(error){{marker(label,"BLOCKED")}}}}
@@ -155,8 +160,20 @@ class Servers:
                         owner.connections.discard(self.connection)
 
             def do_CONNECT(self):
-                self.emit("forbidden-connect")
-                self.send_error(403, "No TLS tunnel in local fixture")
+                # Distinguish the application's release transport from the
+                # fixture without persisting arbitrary authorities or URLs.
+                known = {
+                    "github.com:443": "release",
+                    "api.github.com:443": "release-api",
+                    "objects.githubusercontent.com:443": "release-asset",
+                    "release-assets.githubusercontent.com:443": "release-asset",
+                }
+                self.emit("forbidden-connect", service=known.get(self.path.lower(), "other"))
+                try:
+                    self.send_error(403, "No TLS tunnel in local fixture")
+                except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                    # WebView2 may close the rejected tunnel before reading the body.
+                    self.close_connection = True
 
         for route in ("origin", "app", "custom"):
             server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -191,6 +208,63 @@ class Servers:
         self.invalid.close()
 
 
+# Use short, separate controls before the app starts. Every later listener
+# event invalidates the observation, including resource and proxy failures.
+def check_listeners(servers: Servers) -> None:
+    for server, route in zip(servers.servers, ("direct", "app", "custom"), strict=True):
+        path = f"/control/{route}"
+        client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        try:
+            client.request("GET", path if route == "direct" else servers.origin + path)
+            response = client.getresponse()
+            expected = {"nonce": servers.nonce, "route": route, "path": path}
+            if response.status != 200 or json.loads(response.read()) != expected:
+                raise RuntimeError("HTML network listener failed its own positive control")
+        finally:
+            client.close()
+    if servers.invalid.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
+        raise RuntimeError("reserved unavailable proxy port unexpectedly listens")
+
+
+def fixture_files(origin: str, nonce: str) -> dict[str, bytes]:
+    import io
+    from PIL import Image
+
+    pixel = io.BytesIO()
+    Image.new("RGB", (1, 1), (227, 107, 66)).save(pixel, format="PNG")
+    style = (
+        "#resource,#pixel,#boundary{position:fixed!important;top:108px!important;"
+        "height:48px;width:48px;font-size:0}"
+        "#resource{left:8px!important;color:rgb(12,34,56);background:currentColor}"
+        "#pixel{left:72px!important}#boundary{left:136px;background:#16697a}"
+        f"body{{background-image:url('{origin}/document/background.png')}}"
+    )
+    files = {
+        "next.html": (b'<!doctype html><link rel="stylesheet" href="assets/local.css">'
+                      b'<p>Next local page</p><div id="resource"></div><img id="pixel" src="assets/pixel.png">'
+                      b'<div id="boundary"></div><script>console.log("HTML_QA NEXT READY")</script>'),
+        "assets/local.css": style.encode(),
+        "assets/local.js": b"window.HTML_QA_LOCAL_JS='loaded';",
+        "assets/pixel.png": pixel.getvalue(),
+    }
+    for phase in PHASES:
+        # Even without author JavaScript a live page would normally request
+        # these resources. A linked out-of-root stylesheet would change the
+        # third observed block if the real directory boundary were lost.
+        links = f'<link rel="stylesheet" href="{origin}/{phase}/remote.css">'
+        if phase == "security":
+            links += '<link rel="stylesheet" href="escape/boundary.css">'
+        passive = f'<div id="boundary"></div><img src="{origin}/{phase}/image.png" alt="">'
+        if phase == "slow":
+            passive += f'<img src="{origin}/slow/stream" alt="">'
+        content = page(phase, origin, nonce).replace("</head>", links + "</head>")
+        files[phase + ".html"] = content.replace("</body>", passive + "</body>").encode()
+    return files
+
+
+OUTSIDE_STYLE = b"#boundary{background:#d13030!important}"
+
+
 def proxy(port):
     return dict(enabled=True, mode="manual", kind="http", host="127.0.0.1", port=port,
                 username="", password_ref="", session_id="")
@@ -205,17 +279,16 @@ def setup(ctx):
 
 
 def _setup(ctx):
-    platform_workspace_root.setup(ctx)
+    if not ctx.values.get("platform_workspace_root"):
+        platform_workspace_root.setup(ctx)
     native = ctx.cfg["app"]["mode"] == "native"
     ctx.case_dir.mkdir(parents=True, exist_ok=True)
     nonce = uuid4().hex
     servers = Servers(ctx.case_dir, nonce)
     ctx.html_network_servers = servers
     root = ctx.values["platform_workspace_root"] + "/html-network-" + nonce[:10]
-    files = {phase + ".html": page(phase, servers.origin, nonce).encode() for phase in PHASES}
-    files.update({"next.html": b"<!doctype html><p>Next local page</p><script>console.log('HTML_QA NEXT READY')</script>",
-                  "assets/local.css": b"#resource{color:rgb(12,34,56)}", "assets/local.js": b"window.HTML_QA_LOCAL_JS='loaded';",
-                  "assets/pixel.png": PNG})
+    check_listeners(servers)
+    files = fixture_files(servers.origin, nonce)
     symlink_kind = "not-applicable-browser-vfs"
     previous, proxy_path = None, None
     if native:
@@ -226,6 +299,7 @@ def _setup(ctx):
         (Path(root).parent / "outside-secret.txt").write_text("HTML_QA_OUTSIDE_SECRET_" + nonce, encoding="utf-8")
         outside = Path(root).parent / ("html-outside-" + nonce[:10])
         outside.mkdir()
+        (outside / "boundary.css").write_bytes(OUTSIDE_STYLE)
         (outside / "secret.txt").write_text("HTML_QA_OUTSIDE_SECRET_" + nonce, encoding="utf-8")
         link = Path(root) / "escape"
         try:
@@ -238,6 +312,8 @@ def _setup(ctx):
             if result.returncode or not link.is_dir():
                 raise RuntimeError("Windows HTML boundary requires a real symlink or junction; setup failed, not skipped: " + result.stderr)
             symlink_kind = "windows-directory-junction"
+        if (link / "boundary.css").resolve() != (outside / "boundary.css").resolve():
+            raise RuntimeError("HTML boundary is not linked to the expected external test file")
         from tauri_webdriver import native_isolation_env
         from native_build import QA_APP_ID
         expected = native_isolation_env(Path(ctx.report_root).resolve())
@@ -261,6 +337,7 @@ def _setup(ctx):
                       html_network_invalid_port=str(servers.invalid.getsockname()[1]), html_network_nonce=nonce)
     manifest = dict(schema="qa.html-network.v1", mode="native" if native else "browser", root=root,
                     nonce=nonce, origin=servers.origin, targets=TARGETS, symlinkKind=symlink_kind,
+                    files={name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
                     proxyPath=str(proxy_path) if proxy_path else None, serverLog=str(servers.log))
     (ctx.case_dir / "html-network-fixture.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 

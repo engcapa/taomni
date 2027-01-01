@@ -1,5 +1,8 @@
 import type { ChatMessage } from "../../stores/chatStore";
 import { Check, Copy, Database, Send, ShieldAlert } from "lucide-react";
+import { hideUnavailableBrowserCalls } from "./browserToolMarkers";
+import { AgentBrowserUnavailable } from "../agent/AgentBrowserUnavailable";
+import { isAgentBrowserTool } from "../../lib/agentBrowserGuard";
 import { ActionCard, type ActionCardDecision } from "../agent/ActionCard";
 import { ConfirmDialog } from "../sidebar/ConfirmDialog";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -68,7 +71,7 @@ const TOOL_MARKER_RE = /\[TOOL_CALL\](\{[\s\S]+?\})/g;
 
 function parseInlineToolCalls(text: string): { stripped: string; toolCalls: InlineToolCall[] } {
   const toolCalls: InlineToolCall[] = [];
-  const stripped = text.replace(TOOL_MARKER_RE, (_match, jsonStr) => {
+  const stripped = hideUnavailableBrowserCalls(text).replace(TOOL_MARKER_RE, (_match, jsonStr) => {
     try {
       const obj = JSON.parse(jsonStr);
       if (typeof obj.tool === "string") {
@@ -378,7 +381,7 @@ export function MessageBubble({
       </div>
       {toolCalls.map((call, i) => (
         <div key={i} className="max-w-[90%] mt-1">
-          {executed[i] === "denied" ? (
+          {isAgentBrowserTool(call.tool) ? <AgentBrowserUnavailable /> : executed[i] === "denied" ? (
             <div className="text-ui-small text-[var(--taomni-text-muted)] italic">
               {t("chat.toolDenied", { tool: call.tool })}
             </div>

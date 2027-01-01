@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useT } from "../../lib/i18n";
 import { isVaultLockedError, type AppProxyConfig } from "../../lib/ipc";
@@ -24,6 +24,17 @@ const stateKeys: Record<string, string> = {
   connected: "feishuSettings.states.connected",
   reconnecting: "feishuSettings.states.reconnecting",
 };
+// The service remains authoritative. Detect clearly invalid drafts before
+// submitting credentials or opening the vault. Match Config::validate's
+// ASCII prefixes, suffix, length and row-count limits.
+function bindingProblem(rows: Config["bindings"]): string | null {
+  if (rows.length > 32) return "too_many_bindings";
+  const valid = (id: string, prefix: string) => id.startsWith(prefix)
+    && id.length > prefix.length && id.length <= 128 && !/[^A-Za-z0-9_-]/.test(id);
+  return rows.every(({ open_id, chat_id }) => valid(open_id, "ou_") && valid(chat_id, "oc_"))
+    ? null : "invalid_identity_binding";
+}
+
 export function FeishuAdapterSettings({ mobileEnabled }: { mobileEnabled: boolean }) {
   const t = useT();
   const [view, setView] = useState<View | null>(null);
@@ -33,6 +44,9 @@ export function FeishuAdapterSettings({ mobileEnabled }: { mobileEnabled: boolea
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const bindingRef = useRef<HTMLTextAreaElement>(null);
+  const bindingErrorId = useId();
+  const bindingInvalid = /^(?:Error: )?(?:invalid_identity_binding|too_many_bindings)$/.test(error);
   useEffect(() => {
     let disposed = false;
     let initialized = false;
@@ -74,7 +88,10 @@ export function FeishuAdapterSettings({ mobileEnabled }: { mobileEnabled: boolea
       }
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   };
-  const patch = (value: Partial<Config>) => { setDraft({ ...draft, ...value }); setSaved(false); };
+  const patch = (value: Partial<Config>) => {
+    setDraft(current => current ? { ...current, ...value } : current);
+    setSaved(false);
+  };
   return <section data-testid="feishu-settings" className="mt-5 border-t pt-4 space-y-3">
     <h4 className="font-semibold">{t("feishuSettings.title")}</h4>
     <p>{t("feishuSettings.description")}</p>
@@ -84,20 +101,35 @@ export function FeishuAdapterSettings({ mobileEnabled }: { mobileEnabled: boolea
       <label className="block">{t("feishuSettings.appId")}<input data-testid="feishu-app-id" className="taomni-input w-full" value={draft.app_id} onChange={e => patch({ app_id: e.target.value.trim() })} placeholder="cli_…" autoComplete="off" /></label>
       <label className="block">{t("feishuSettings.appSecret", { hint: t(view.secret_configured ? "feishuSettings.secretSaved" : "feishuSettings.secretVault") })}<input data-testid="feishu-app-secret" className="taomni-input w-full" type="password" value={secret} onChange={e => { setSecret(e.target.value); setSaved(false); }} autoComplete="new-password" /></label>
       <label className="block">{t("feishuSettings.mobileEndpoint")}<input data-testid="feishu-mobile-endpoint" className="taomni-input w-full" value={draft.mobile_endpoint} onChange={e => patch({ mobile_endpoint: e.target.value })} placeholder="https://pc.example.com" /></label>
-      <label className="block">{t("feishuSettings.bindings")}<textarea data-testid="feishu-bindings" className="taomni-input w-full" rows={3} value={bindings} onChange={e => { setBindings(e.target.value); setSaved(false); }} placeholder="ou_… oc_…" /></label>
+      <label className="block">{t("feishuSettings.bindings")}<textarea ref={bindingRef} data-testid="feishu-bindings" aria-invalid={bindingInvalid || undefined} aria-describedby={bindingInvalid ? bindingErrorId : undefined} className="taomni-input w-full" rows={3} value={bindings} onChange={e => { setBindings(e.target.value); setSaved(false); if (bindingInvalid) setError(""); }} placeholder="ou_… oc_…" /></label>
       <p>{t("feishuSettings.bindingsHint")}</p>
       <p>{t("feishuSettings.privacyHint")}</p>
       <label className="block"><input id="feishu-allow-files" data-testid="feishu-allow-files" type="checkbox" checked={draft.allow_file_content ?? false} onChange={e => patch({ allow_file_content: e.target.checked })} />{t("feishuSettings.allowFiles")}</label>
       <label className="block">{t("feishuSettings.proxy")}<select data-testid="feishu-proxy-mode" className="taomni-input w-full" value={draft.proxy_mode} onChange={e => patch({ proxy_mode: e.target.value as Config["proxy_mode"] })}>
         <option value="app">{t("feishuSettings.proxyApp")}</option><option value="custom">{t("feishuSettings.proxyCustom")}</option><option value="none">{t("feishuSettings.proxyNone")}</option>
       </select></label>
-      {draft.proxy_mode === "custom" && <div data-testid="feishu-custom-proxy"><AppProxyPanel value={draft.custom_proxy} onSave={async custom_proxy => patch({ custom_proxy })} testHost="open.feishu.cn" /></div>}
+      {draft.proxy_mode === "custom" && (
+        <div data-testid="feishu-custom-proxy">
+          <AppProxyPanel
+            value={draft.custom_proxy}
+            onDraft={custom_proxy => patch({ custom_proxy })}
+            testIdPrefix="feishu-custom-route"
+            testHost="open.feishu.cn"
+          />
+        </div>
+      )}
     </fieldset>
     <div className="flex gap-2 flex-wrap">
-      <button type="button" data-testid="feishu-save" className="border rounded px-3 py-1.5" disabled={busy || running || !dirty} onClick={() => void act(async () => {
-        const next = await invoke<View>("mobile_feishu_save", { config, secret: secret || null });
-        setView(next); setDraft(next.config); setSecret(""); setBindings(next.config.bindings.map(b => `${b.open_id} ${b.chat_id}`).join("\n")); setSaved(true);
-      })}>{t("feishuSettings.save")}</button>
+      <button type="button" data-testid="feishu-save" className="border rounded px-3 py-1.5" disabled={busy || running || !dirty} onClick={() => {
+        const problem = bindingProblem(config.bindings);
+        if (problem) {
+          setError(problem); setSaved(false); bindingRef.current?.focus(); return;
+        }
+        void act(async () => {
+          const next = await invoke<View>("mobile_feishu_save", { config, secret: secret || null });
+          setView(next); setDraft(next.config); setSecret(""); setBindings(next.config.bindings.map(b => `${b.open_id} ${b.chat_id}`).join("\n")); setSaved(true);
+        });
+      }}>{t("feishuSettings.save")}</button>
       <button type="button" data-testid="feishu-toggle" className="border rounded px-3 py-1.5" disabled={busy || (!running && (!mobileEnabled || dirty || !view.secret_configured || !draft.app_id || !config.bindings.length))} onClick={() => void act(async () => {
         const status = await invoke<Status>(running ? "mobile_feishu_stop" : "mobile_feishu_start");
         setView({ ...view, status });
@@ -112,7 +144,7 @@ export function FeishuAdapterSettings({ mobileEnabled }: { mobileEnabled: boolea
       duplicates: view.status.duplicates,
       reconnects: view.status.reconnects,
     })}</p>
-    {(error || view.status.error) && <p role="alert" data-testid="feishu-error">{mobileSettingsError(error || view.status.error || "", t)}</p>}
+    {(error || view.status.error) && <p role="alert" id={bindingInvalid ? bindingErrorId : undefined} data-testid="feishu-error">{mobileSettingsError(error || view.status.error || "", t)}</p>}
     <p>{t("feishuSettings.commands")}</p>
   </section>;
 }

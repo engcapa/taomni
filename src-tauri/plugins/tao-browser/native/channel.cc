@@ -1,0 +1,233 @@
+#include "channel.h"
+#include "include/cef_parser.h"
+#include "include/cef_task.h"
+#include <cstring>
+#include <limits>
+#include <utility>
+
+namespace tao_browser {
+namespace {
+void Store(uint8_t* out, uint32_t value) {
+  for (int i = 0; i < 4; ++i) out[i] = static_cast<uint8_t>(value >> (8 * i));
+}
+std::string Origin(const std::string& url) {
+  CefURLParts parts;
+  if (!CefParseURL(url, parts)) return {};
+  const auto scheme = CefString(&parts.scheme).ToString();
+  if (scheme != "https" && scheme != "http") return {};
+  return CefString(&parts.origin).ToString();
+}
+
+using Dict = CefRefPtr<CefDictionaryValue>;
+int Number(const Dict& d, const char* key, int fallback = -1) {
+  return d->GetType(key) == VTYPE_INT ? d->GetInt(key) : fallback;
+}
+bool Bool(const Dict& d, const char* key) { return d->GetType(key) == VTYPE_BOOL; }
+uint32_t Flags(int mask) {
+  return ((mask & 1) ? EVENTFLAG_SHIFT_DOWN : 0) |
+         ((mask & 2) ? EVENTFLAG_CONTROL_DOWN : 0) |
+         ((mask & 4) ? EVENTFLAG_ALT_DOWN : 0) |
+         ((mask & 8) ? EVENTFLAG_COMMAND_DOWN : 0);
+}
+}  // namespace
+
+std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
+    Services services, Endpoint endpoint, std::string destination) {
+  if (!CefCurrentlyOn(TID_UI) || !endpoint.send || !endpoint.disconnect ||
+      !endpoint.revision_current || !services.closed || !services.navigation ||
+      !services.current || !services.current() || destination.size() > 8192 ||
+      Origin(destination).empty()) return nullptr;
+  auto channel = std::shared_ptr<Channel>(new Channel(std::move(endpoint)));
+  channel->initial_ = std::move(destination);
+  std::weak_ptr<Channel> weak = channel;
+  services.paint = [weak](uint64_t frame, int w, int h, const void* data) {
+    if (auto self = weak.lock()) {
+      if (!data || w < 1 || h < 1 || w > 4096 || h > 4096 ||
+          !self->Emit(1, frame, w, h, data, static_cast<size_t>(w) * h * 4))
+        self->Shutdown();
+    }
+  };
+  services.navigation = [weak, notify = std::move(services.navigation)](
+      uint64_t id, const std::string& url, bool loading, bool back, bool forward) {
+    notify(id, url, loading, back, forward);
+    if (auto self = weak.lock(); self && !self->closed_) {
+      if (!url.empty()) self->origin_ = Origin(url);
+      const int flags = int(loading) | (int(back) << 1) | (int(forward) << 2);
+      if (!self->Emit(2, 0, flags, 0, self->origin_.data(), self->origin_.size()))
+        self->Shutdown();
+    }
+  };
+  // Only the installed engine opts into navigation outcomes. Send a
+  // bounded category on the originating surface, never the failing URL.
+  if (services.load_error) {
+    services.load_error = [weak, notify = std::move(services.load_error)](int code) {
+      notify(code);
+      const int category = code <= -200 && code >= -299 ? 1 :
+          code == -111 || code == -127 || code == -130 || code == -136 ? 2 : 3;
+      if (auto self = weak.lock(); self && !self->closed_ &&
+          !self->Emit(5, 0, category, 0, nullptr, 0)) self->Shutdown();
+    };
+    services.loaded = [weak] {
+      if (auto self = weak.lock(); self && !self->closed_ &&
+          !self->Emit(5, 0, 0, 0, nullptr, 0)) self->Shutdown();
+    };
+  }
+  services.allow_unload = [weak, decide = std::move(services.allow_unload)](bool reload) {
+    const bool accepted = decide && decide(reload);
+    if (!accepted) {
+      if (auto self = weak.lock()) self->Reject();
+    }
+    return accepted;
+  };
+  services.closed = [weak, notify = std::move(services.closed)] {
+    if (auto self = weak.lock()) {
+      self->page_ = nullptr;
+      if (!self->closed_) {
+        self->Emit(3, 0, 0, 0, nullptr, 0);
+        self->closed_ = true;
+        self->endpoint_.disconnect();
+      }
+    }
+    notify();
+  };
+  channel->page_ = Page::Open(std::move(context), std::make_shared<Services>(std::move(services)));
+  if (!channel->page_ || channel->closed_) {
+    channel->Shutdown();
+    return nullptr;
+  }
+  return channel;
+}
+
+// 28-byte little-endian header followed by BGRA bytes or a UTF-8 origin.
+// send must take ownership before returning from the CEF paint callback.
+bool Channel::Emit(uint8_t kind, uint64_t frame, int w, int h, const void* data, size_t size) {
+  if (closed_ || sent_ == UINT32_MAX || size > 4096u * 4096u * 4u) return false;
+  std::vector<uint8_t> bytes(28 + size);
+  bytes[0] = 'T';
+  bytes[1] = 'B';
+  bytes[2] = 1;
+  bytes[3] = kind;
+  Store(bytes.data() + 4, ++sent_);
+  Store(bytes.data() + 8, viewport_);
+  Store(bytes.data() + 12, w);
+  Store(bytes.data() + 16, h);
+  Store(bytes.data() + 20, static_cast<uint32_t>(frame));
+  Store(bytes.data() + 24, static_cast<uint32_t>(frame >> 32));
+  if (size) std::memcpy(bytes.data() + 28, data, size);
+  return endpoint_.send(std::move(bytes));
+}
+void Channel::Reject() {
+  if (!Emit(4, 0, 0, 0, nullptr, 0)) Shutdown();
+}
+bool Channel::Download(uint32_t id, Downloads::Action action) {
+  return CefCurrentlyOn(TID_UI) && !closed_ && page_ && page_->Download(id, action);
+}
+
+void Channel::Shutdown() {
+  if (closed_) return;
+  closed_ = true;
+  if (auto page = page_) page->Close(true);
+  endpoint_.disconnect();
+}
+
+bool Channel::Receive(std::span<const uint8_t> bytes) {
+  if (!CefCurrentlyOn(TID_UI) || closed_ || !page_) return false;
+  if (!bytes.empty() && bytes.size() <= 65536) {
+    auto parsed = CefParseJSON(bytes.data(), bytes.size(), JSON_PARSER_RFC);
+    if (parsed && parsed->GetType() == VTYPE_DICTIONARY && Dispatch(parsed->GetDictionary()))
+      return true;
+  }
+  Shutdown();
+  return false;
+}
+
+bool Channel::Dispatch(Dict d) {
+  const int seq = Number(d, "sequence"), view = Number(d, "viewport");
+  if (seq < 1 || view < 0 || static_cast<uint32_t>(seq) != received_ + 1) return false;
+  ++received_;
+  const auto kind = d->GetString("kind").ToString();
+  if (kind == "visibility") {
+    if (static_cast<uint32_t>(view) != viewport_ + 1 || !Bool(d, "visible")) return false;
+    ++viewport_;
+    visible_ = d->GetBool("visible");
+    if (!visible_) {
+      focused_ = false;
+      page_->Hide();
+      return true;
+    }
+    width_ = Number(d, "width");
+    height_ = Number(d, "height");
+    if (!page_->Show(width_, height_, focused_)) return false;
+    if (!initial_.empty()) return page_->Navigate(std::exchange(initial_, {}));
+    return true;
+  }
+  if (static_cast<uint32_t>(view) != viewport_) return false;
+  if (kind == "ack") {
+    const int frame = Number(d, "frame");
+    if (frame <= 0) return false;
+    page_->Acknowledge(static_cast<uint64_t>(frame));
+    return true;
+  }
+  if (kind == "close") {
+    if (!Bool(d, "force")) return false;
+    page_->Close(d->GetBool("force"));
+    return true;
+  }
+  if (!visible_) return false;
+  if (kind == "navigate") {
+    int revision = Number(d, "revision");
+    if (revision < 0 || !endpoint_.revision_current(revision)) return false;
+    return page_->Navigate(d->GetString("address").ToString());
+  }
+  if (kind == "command") {
+    auto action = d->GetString("action").ToString();
+    using C = Page::Command;
+    if (action == "back") return page_->Execute(C::Back);
+    if (action == "forward") return page_->Execute(C::Forward);
+    if (action == "reload") return page_->Execute(C::Reload);
+    if (action == "stop") return page_->Execute(C::Stop);
+    if (action == "find") return page_->Execute(C::FindNext, d->GetString("text"));
+    if (action == "endFind") return page_->Execute(C::EndFind);
+    return false;
+  }
+  if (kind == "focus" && Bool(d, "focused")) {
+    focused_ = d->GetBool("focused");
+    return page_->Show(width_, height_, focused_);
+  }
+  if (kind == "ime" && focused_ && Bool(d, "commit") && d->GetType("text") == VTYPE_STRING) {
+    auto text = d->GetString("text");
+    if (text.size() > 8192) return false;
+    int end = static_cast<int>(text.size());
+    page_->Compose(text, end, end, d->GetBool("commit"));
+    return true;
+  }
+  if (kind == "key" && focused_ && Bool(d, "down")) {
+    int vk = Number(d, "keyCode"), mods = Number(d, "modifiers");
+    if (vk < 1 || vk > 255 || mods < 0 || mods > 15) return false;
+    CefKeyEvent key;
+    key.type = d->GetBool("down") ? KEYEVENT_RAWKEYDOWN : KEYEVENT_KEYUP;
+    key.windows_key_code = vk;
+    key.modifiers = Flags(mods);
+    page_->Key(key);
+    return true;
+  }
+  CefMouseEvent mouse;
+  mouse.x = Number(d, "x");
+  mouse.y = Number(d, "y");
+  if (mouse.x < 0 || mouse.y < 0 || mouse.x >= width_ || mouse.y >= height_) return false;
+  if (kind == "wheel") {
+    int dx = Number(d, "dx", INT_MIN), dy = Number(d, "dy", INT_MIN);
+    if (dx < -65536 || dx > 65536 || dy < -65536 || dy > 65536) return false;
+    page_->Wheel(mouse, dx, dy);
+    return true;
+  }
+  if (kind != "pointer") return false;
+  auto action = d->GetString("action").ToString();
+  int button = Number(d, "button");
+  if (button < 0 || button > 2 || (action != "move" && action != "down" && action != "up"))
+    return false;
+  page_->Pointer(mouse, button == 0 ? MBT_LEFT : button == 1 ? MBT_MIDDLE : MBT_RIGHT,
+                 action == "up", action == "move" ? 0 : 1);
+  return true;
+}
+}  // namespace tao_browser

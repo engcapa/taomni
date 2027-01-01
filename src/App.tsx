@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { VoiceSettingsDialog } from "./components/voice/VoiceSettingsDialog";
 import { installTooltips } from "./components/ui/Tooltip";
-import { MainLayout } from "./layouts/MainLayout";
 import {
   SftpDetachedWindow,
   detectDetachedSftpRoute,
@@ -39,24 +38,27 @@ import { VaultGateProvider } from "./lib/vaultGate";
 import { StartupVaultUnlockGate } from "./components/vault/StartupVaultUnlockGate";
 import { DEFAULT_TERMINAL_PROFILE } from "./lib/terminalProfile";
 import { PluginDetachedWindow } from "./components/plugins/PluginDetachedWindow";
-import { detectBrowserRoute } from "./lib/browser/browserWindow";
 import { useT } from "./lib/i18n";
+import { trackOfflineHtmlLock } from "./lib/openFile/localHtmlVault";
 
-// The detached browser window is a separate lazy chunk: a normal app launch
-// never downloads the browser UI before the user opens Browser (design §4.2).
-const BrowserDetachedWindow = lazy(() =>
-  import("./components/browser/BrowserDetachedWindow").then((module) => ({ default: module.BrowserDetachedWindow })),
+const HtmlPreviewWindow = lazy(() =>
+  import("./components/viewer/localHtml/HtmlPreviewWindow").then(module => ({ default: module.HtmlPreviewWindow })),
+);
+// A detached HTML preview can receive its pending transfer before the
+// unrelated main workspace has loaded.
+const MainLayout = lazy(() =>
+  import("./layouts/MainLayout").then((module) => ({ default: module.MainLayout })),
 );
 
-function BrowserWindowFallback() {
+function WindowContentFallback() {
   const t = useT();
   return (
     <div
-      data-testid="browser-window-loading"
+      data-testid="main-workspace-loading"
       role="status"
       className="flex h-full min-h-0 items-center justify-center text-ui-body text-[var(--taomni-text-muted)]"
     >
-      {t("browser.detached.loading")}
+      {t("common.loading")}
     </div>
   );
 }
@@ -80,6 +82,7 @@ function App() {
   useScreenshotAppShortcut();
 
   useEffect(() => installTooltips(document), []);
+  useEffect(trackOfflineHtmlLock, []);
   useEffect(() => subscribeUiAppearanceStorage(), []);
 
   useEffect(() => {
@@ -167,15 +170,12 @@ function App() {
   if (isScreenshotQaFixtureWindow() || overlayHash.startsWith("#screenshot-qa-")) {
     return <ScreenshotQaFixture route={overlayHash.replace("#screenshot-qa-", "")} />;
   }
-  // Detached browser windows use their own route (`#browser=<id>` /
-  // `?browser=<id>`) and never touch the generic localStorage handoff store,
-  // RDP approvals or the detach/reattach channel.
-  const browserRoute = detectBrowserRoute();
-  const detachedSftpId = browserRoute ? null : detectDetachedSftpRoute();
-  if (browserRoute) {
+  const previewRoute = /^#html-preview=([a-f0-9]{32})$/.exec(routeHash);
+  const detachedSftpId = detectDetachedSftpRoute();
+  if (previewRoute && isTauriRuntime()) {
     content = (
-      <Suspense fallback={<BrowserWindowFallback />}>
-        <BrowserDetachedWindow id={browserRoute.id} />
+      <Suspense fallback={<WindowContentFallback />}>
+        <HtmlPreviewWindow id={previewRoute[1]} />
       </Suspense>
     );
   } else if (detachedSftpId) {
@@ -191,7 +191,7 @@ function App() {
       content =
         detachedRoute && detachedRoute.kind !== "sftp"
           ? <DetachedSessionWindow kind={detachedRoute.kind} id={detachedRoute.id} />
-          : <MainLayout />;
+          : <Suspense fallback={<WindowContentFallback />}><MainLayout /></Suspense>;
     }
   }
 

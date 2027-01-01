@@ -1,0 +1,315 @@
+//! One authenticated session per CEF owner. Each socket may poll the shared
+//! driver but only receives events carrying its complete, original owner.
+use super::{Admission, EngineLease, Platform, contexts};
+use crate::{
+    runtime::Owner,
+    session::{Event, driver::Driver},
+};
+use std::{
+    collections::{HashMap, VecDeque},
+    io,
+    sync::{Arc, Mutex, MutexGuard},
+    time::{Duration, Instant},
+};
+use uuid::Uuid;
+
+fn refused() -> io::Error {
+    io::Error::other("browser-engine-unavailable")
+}
+
+struct Slot {
+    owner: Owner,
+    queued: VecDeque<Event>,
+    ended: bool,
+}
+
+struct Engine {
+    first: Owner,
+    network: taomni_browser_routing::portable::Network,
+    driver: Option<Driver>,
+    lease: Box<dyn EngineLease>,
+    slots: HashMap<Uuid, Slot>,
+    last: u32,
+    paired: bool,
+    stopping: bool,
+}
+
+impl Engine {
+    fn accepts(&self, owner: &Owner) -> bool {
+        !self.stopping
+            && self.lease.current()
+            && self.first.host == owner.host
+            && self.first.identity == owner.identity
+            && self.first.generation == owner.generation
+            && self.first.route_revision == owner.route_revision
+            && !self.slots.contains_key(&owner.surface)
+            && self.slots.len() < 32
+    }
+
+    fn driver(&mut self) -> io::Result<&mut Driver> {
+        self.driver.as_mut().ok_or_else(refused)
+    }
+
+    fn queue(&mut self, id: Uuid, event: Event) -> io::Result<()> {
+        let slot = self.slots.get_mut(&id).ok_or_else(refused)?;
+        if slot.ended || slot.queued.len() >= 32 {
+            return Err(refused());
+        }
+        slot.ended = matches!(event, Event::Disconnected(_));
+        slot.queued.push_back(event);
+        Ok(())
+    }
+
+    fn pump(&mut self, now: Instant) -> io::Result<()> {
+        let current = self.lease.current();
+        match self.driver()?.poll(now, current)? {
+            None | Some(Event::Heartbeat) => (),
+            Some(Event::Paired) if !self.paired => {
+                self.paired = true;
+                let first = self.first.clone();
+                self.driver()?.open(first, now)?;
+            }
+            Some(event) => {
+                let owner = match &event {
+                    Event::Opened(id) | Event::Page(id, _) | Event::Disconnected(id) => id,
+                    _ => return Err(refused()),
+                };
+                if self
+                    .slots
+                    .get(&owner.surface)
+                    .is_none_or(|s| &s.owner != owner)
+                {
+                    return Err(refused());
+                }
+                self.queue(owner.surface, event)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn reap(mut self, expect_shutdown: bool) -> io::Result<()> {
+        let mut driver = self.driver.take().ok_or_else(refused)?;
+        driver.revoke();
+        self.lease.terminate_and_wait()?;
+        // Even a revoked protocol must join both workers after confirmed exit.
+        let joined = driver.join_after_exit();
+        if expect_shutdown { joined } else { Ok(()) }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Pool(Mutex<Option<Engine>>);
+
+impl Pool {
+    fn lock(&self) -> MutexGuard<'_, Option<Engine>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+pub(super) struct Connection {
+    pool: Arc<Pool>,
+    context: contexts::Context,
+    owner: Owner,
+    detached: bool,
+}
+
+impl Connection {
+    pub(super) fn open(
+        pool: Arc<Pool>,
+        context: contexts::Context,
+        platform: &dyn Platform,
+        page: &Admission,
+        live: impl Fn() -> bool,
+    ) -> io::Result<Self> {
+        let owner = &page.owner;
+        let mut guard = pool.lock();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        if guard
+            .as_ref()
+            .is_some_and(|engine| !engine.paired && engine.accepts(owner))
+        {
+            let first = guard.as_ref().ok_or_else(refused)?.first.clone();
+            loop {
+                if !live() || Instant::now() >= deadline {
+                    return Err(refused());
+                }
+                drop(guard);
+                std::thread::sleep(Duration::from_millis(4));
+                guard = pool.lock();
+                let engine = guard.as_ref().ok_or_else(refused)?;
+                if engine.first != first || !engine.accepts(owner) {
+                    return Err(refused());
+                }
+                if engine.paired {
+                    break;
+                }
+            }
+        }
+        if !context.admits(owner, page.ephemeral) || !platform.current(owner.generation) || !live()
+        {
+            return Err(refused());
+        }
+        if let Some(engine) = guard.as_mut() {
+            if !engine.accepts(owner) || !engine.paired || engine.network != page.network {
+                return Err(refused());
+            }
+            let next = engine.last.checked_add(1).ok_or_else(refused)?;
+            // The private control plane must reserve the same ID and target
+            // before the data channel can signal O. A partial write makes the
+            // whole session ambiguous. Never retry or reuse that handle.
+            if engine
+                .lease
+                .reserve(next, owner, &page.destination)
+                .and_then(|()| engine.driver()?.open(owner.clone(), Instant::now()))
+                .is_err()
+            {
+                if guard
+                    .take()
+                    .is_none_or(|engine| engine.reap(false).is_err())
+                {
+                    context.quarantine();
+                }
+                return Err(refused());
+            }
+            engine.last = next;
+        } else {
+            let (driver, lease) =
+                platform.start(owner, &page.destination, &page.network, &context)?;
+            *guard = Some(Engine {
+                first: owner.clone(),
+                network: page.network.clone(),
+                driver: Some(driver),
+                lease,
+                last: 1,
+                slots: HashMap::new(),
+                paired: false,
+                stopping: false,
+            });
+        }
+        guard.as_mut().ok_or_else(refused)?.slots.insert(
+            owner.surface,
+            Slot {
+                owner: owner.clone(),
+                queued: VecDeque::new(),
+                ended: false,
+            },
+        );
+        drop(guard);
+        Ok(Self {
+            pool,
+            context,
+            owner: owner.clone(),
+            detached: false,
+        })
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&mut Engine) -> io::Result<T>) -> io::Result<T> {
+        let mut guard = self.pool.lock();
+        let engine = guard.as_mut().ok_or_else(refused)?;
+        if self.detached
+            || !self.context.current()
+            || !engine.lease.current()
+            || engine
+                .slots
+                .get(&self.owner.surface)
+                .is_none_or(|s| s.owner != self.owner)
+        {
+            return Err(refused());
+        }
+        f(engine)
+    }
+
+    pub(super) fn current(&self) -> bool {
+        self.with(|_| Ok(())).is_ok()
+    }
+
+    pub(super) fn poll(&self) -> io::Result<Option<Event>> {
+        self.with(|engine| {
+            let id = self.owner.surface;
+            let slot = engine.slots.get_mut(&id).ok_or_else(refused)?;
+            if let Some(event) = slot.queued.pop_front() {
+                return Ok(Some(event));
+            }
+            engine.pump(Instant::now())?;
+            Ok(engine
+                .slots
+                .get_mut(&id)
+                .ok_or_else(refused)?
+                .queued
+                .pop_front())
+        })
+    }
+
+    pub(super) fn send(&self, bytes: &[u8]) -> io::Result<()> {
+        self.with(|engine| engine.driver()?.send(&self.owner, bytes, Instant::now()))
+    }
+
+    /// The original process can exit immediately after writing Q. Drain
+    /// only that terminal response from the already-bound pipe. No page
+    /// traffic, re-pair, heartbeat dispatch or new reservation is possible.
+    pub(super) fn shutdown_received(&mut self) -> io::Result<bool> {
+        let mut guard = self.pool.lock();
+        let engine = guard.as_mut().ok_or_else(refused)?;
+        if self.detached
+            || !self.context.current()
+            || !engine.stopping
+            || engine.slots.len() != 1
+            || engine
+                .slots
+                .get(&self.owner.surface)
+                .is_none_or(|s| !s.ended || s.owner != self.owner || !s.queued.is_empty())
+        {
+            return Err(refused());
+        }
+        if !engine.driver()?.drain_shutdown(Instant::now())? {
+            return Ok(false);
+        }
+        // Keep the pool locked through exit verification and quarantine. A
+        // racing open must never reuse the root between Q and the verdict.
+        let engine = guard.take().ok_or_else(refused)?;
+        self.detached = true;
+        if let Err(error) = engine.reap(true) {
+            self.context.quarantine();
+            return Err(error);
+        }
+        Ok(true)
+    }
+
+    /// Returns true only for the final tab, whose socket must wait for Q.
+    pub(super) fn finish(&mut self) -> io::Result<bool> {
+        let last = self.with(|engine| {
+            if !engine.slots[&self.owner.surface].ended {
+                return Err(refused());
+            }
+            if engine.slots.len() > 1 {
+                engine.slots.remove(&self.owner.surface);
+                return Ok(false);
+            }
+            engine.stopping = true;
+            engine.driver()?.stop(Instant::now())?;
+            Ok(true)
+        })?;
+        self.detached = !last;
+        Ok(last)
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        if self.detached {
+            return;
+        }
+        let mut guard = self.pool.lock();
+        // A worker from a failed generation cannot reap a replacement.
+        if guard.as_ref().is_some_and(|engine| {
+            engine
+                .slots
+                .get(&self.owner.surface)
+                .is_some_and(|slot| slot.owner == self.owner)
+        }) && let Some(engine) = guard.take()
+            && engine.reap(false).is_err()
+        {
+            self.context.quarantine();
+        }
+    }
+}

@@ -14,6 +14,28 @@ pub(super) async fn on_worker<T: Send + 'static>(
 }
 
 #[tauri::command]
+async fn viewer_local_html_cancel_grant(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    grant_id: String,
+) -> Result<(), String> {
+    let owner = window.label().to_owned();
+    // Selection grants are issued only to the registered main shell.
+    if !crate::windowing::origin::main_shell_allowed(&app, &window)
+        || app.get_webview_window(&owner).is_none()
+        || grant_id.len() != 32
+        || !grant_id.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("permission: Invalid local preview request".into());
+    }
+    on_worker(move || {
+        viewer::local_html::owner::cancel_pending(&grant_id, &owner);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn viewer_tiff_preview(path: String) -> Result<BytesData, String> {
     on_worker(move || viewer::tiff_preview::read(&path)).await
 }
@@ -512,13 +534,48 @@ async fn viewer_document_temp_binary(request: tauri::ipc::Request<'_>) -> Result
 }
 
 #[tauri::command]
-async fn viewer_create_temp(file_name: String, bytes: Vec<u8>) -> Result<TempFile, String> {
-    on_worker(move || viewer::create_temp(&file_name, &bytes)).await
+async fn viewer_create_temp(
+    file_name: String,
+    bytes: Vec<u8>,
+    purpose: Option<String>,
+) -> Result<TempFile, String> {
+    on_worker(move || match purpose.as_deref() {
+        None => viewer::create_temp(&file_name, &bytes),
+        Some("mail-attachment") if bytes.is_empty() => viewer::MailDelivery::reserve(&file_name),
+        _ => Err("permission: Invalid temporary file reservation".into()),
+    })
+    .await
 }
 
 #[tauri::command]
 async fn viewer_release_temp(path: String) -> Result<(), String> {
     on_worker(move || viewer::release_temp(&path)).await
+}
+
+impl tauri::Resource for viewer::TempViewer {}
+
+/// A source editor can still display a temporary document after its preview
+/// moves to a different WebView. The original resource table releases this
+/// exact hold even if its renderer disappears without a final callback.
+#[tauri::command]
+async fn viewer_retain_temp_html(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    path: String,
+) -> Result<tauri::ResourceId, String> {
+    let path = std::path::Path::new(&path);
+    if !crate::windowing::origin::local_origin_allowed(&app, &window)
+        || app.get_webview_window(window.label()).is_none()
+        || window.label().starts_with("plugin-")
+        || !path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+    {
+        return Err("permission: Invalid temporary HTML viewer".into());
+    }
+    let hold = viewer::retain_temp_viewer(path)?;
+    Ok(window.resources_table().add(hold))
 }
 
 #[tauri::command]
@@ -535,6 +592,10 @@ pub(super) fn handles(command: &str) -> bool {
     matches!(
         command,
         "viewer_stat"
+            | "core_web_link"
+            | "core_browser_page"
+            | "core_document_policy"
+            | "viewer_local_html_cancel_grant"
             | "viewer_tiff_preview"
             | "viewer_archive_list"
             | "viewer_archive_preview"
@@ -565,6 +626,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "viewer_document_temp_binary"
             | "viewer_create_temp"
             | "viewer_release_temp"
+            | "viewer_retain_temp_html"
             | "viewer_temp_allocate"
             | "viewer_temp_release"
     )
@@ -573,6 +635,10 @@ pub(super) fn handles(command: &str) -> bool {
 pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::viewer::viewer_stat,
+        crate::links::ipc::core_web_link,
+        crate::links::page::core_browser_page,
+        crate::viewer::local_html_policy::ipc::core_document_policy,
+        crate::commands::viewer::viewer_local_html_cancel_grant,
         crate::commands::viewer::viewer_tiff_preview,
         crate::commands::viewer::viewer_archive_list,
         crate::commands::viewer::viewer_archive_preview,
@@ -603,6 +669,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::viewer::viewer_document_temp_binary,
         crate::commands::viewer::viewer_create_temp,
         crate::commands::viewer::viewer_release_temp,
+        crate::commands::viewer::viewer_retain_temp_html,
         crate::commands::viewer::viewer_temp_allocate,
         crate::commands::viewer::viewer_temp_release,
     ];

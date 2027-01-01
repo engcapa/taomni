@@ -67,6 +67,8 @@
 - `[data-testid="ai-chat-drawer-opacity"]` — interactive [optional] — F-AI-2.4.ai-chat-drawer-opacity
 - `[data-testid="ai-chat-drawer-opacity-menu"]` — display [optional] — F-AI-2.4.ai-chat-drawer-opacity-menu
 - `[data-testid="ai-chat-drawer-opacity-slider"]` — interactive [optional] — F-AI-2.4.ai-chat-drawer-opacity-slider
+- `[data-testid="agent-browser-unavailable"]` — display — F-AI-2.4.agent-browser-unavailable
+- `[data-testid="agent-browser-unavailable-close"]` — interactive — F-AI-2.4.agent-browser-unavailable-close
 - `[data-testid="ai-chat-safety-gate"]` — display [optional] — F-AI-2.4.ai-chat-safety-gate
 - `[data-testid="ai-chat-cc-permission-allow"]` — interactive [optional] — F-AI-2.4.ai-chat-cc-permission-allow
 - `[data-testid="ai-chat-cc-permission-allow-session"]` — interactive [optional] — F-AI-2.4.ai-chat-cc-permission-allow-session
@@ -226,6 +228,165 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="bv2-address"]` — interactive — F-BROWSER-1.bv2-address
+- `[data-testid="bv2-browser-network"]` — interactive — F-BROWSER-1.bv2-browser-network
+- `[data-testid="bv2-browser-identities"]` — interactive — F-BROWSER-1.bv2-browser-identities
+- `[data-testid="bv2-browser-search"]` — interactive — F-BROWSER-1.bv2-browser-search
+- `[data-testid="bv2-browser-data"]` — interactive — F-BROWSER-1.bv2-browser-data
+- `[data-testid="bv2-browser-downloads"]` — interactive — F-BROWSER-1.bv2-browser-downloads
+- `[data-testid="bv2-browser-about"]` — interactive — F-BROWSER-1.bv2-browser-about
+- `[data-testid="bv2-pages"]` — interactive — F-BROWSER-1.bv2-pages
+- `[data-testid="bv2-create"]` — interactive — F-BROWSER-1.bv2-create
+- `[data-testid="bv2-identity"]` — interactive — F-BROWSER-1.bv2-identity
+- `[data-testid="bv2-new-identity"]` — interactive — F-BROWSER-1.bv2-new-identity
+- `[data-testid="bv2-private"]` — interactive — F-BROWSER-1.bv2-private
+- `[data-testid="bv2-proxy-edit"]` — interactive — F-BROWSER-1.bv2-proxy-edit
+- `[data-testid="bv2-proxy-host"]` — interactive — F-BROWSER-1.bv2-proxy-host
+- `[data-testid="bv2-proxy-port"]` — interactive — F-BROWSER-1.bv2-proxy-port
+- `[data-testid="bv2-proxy-save"]` — interactive — F-BROWSER-1.bv2-proxy-save
+- `[data-testid="bv2-proxy-cancel"]` — interactive — F-BROWSER-1.bv2-proxy-cancel
+- `[data-testid="bv2-proxy-reset"]` — interactive — F-BROWSER-1.bv2-proxy-reset
+- `[data-testid="bv2-proxy-mode"]` — interactive — F-BROWSER-1.bv2-proxy-mode
+- `[data-testid="bv2-new-tab"]` — interactive — F-BROWSER-1.bv2-new-tab
+- `[data-testid="bv2-resolve"]` — interactive — F-BROWSER-1.bv2-resolve
+- `[data-testid="bv2-search-template"]` — interactive — F-BROWSER-1.bv2-search-template
+- `[data-testid="settings-browser-open"]` — interactive — F-BROWSER-1.settings-browser-open
+- `[data-testid="web-link-dialog-plugin"]` — interactive — F-BROWSER-1.web-link-dialog-plugin
+- `[data-testid="bv2-proxy-editor"]` — display — F-BROWSER-1.bv2-proxy-editor
+- `[data-testid="bv2-proxy-editor"][role="dialog"][aria-modal="true"]` — display — F-BROWSER-1.bv2-proxy-editor-modal
+- `[data-testid="bv2-control"]` — display — F-BROWSER-1.bv2-control
+- `[data-testid="bv2-destination"]` — display — F-BROWSER-1.bv2-destination
+- `[data-testid="bv2-gate"]` — display — F-BROWSER-1.bv2-gate
+- `[data-testid="bv2-workbench"]` — display — F-BROWSER-1.bv2-workbench
+- `[data-testid="settings-browser-module"]` — display — F-BROWSER-1.settings-browser-module
+- `[data-testid="bv2-new-identity"][value=""]` — display — F-BROWSER-1.bv2-cleared-draft
+- `[data-testid="bv2-proxy-mode"][data-value="none"]` — display — F-BROWSER-1.bv2-default-mode
+- `[data-testid="settings-browser-module"] [role="tab"]` — display — F-BROWSER-1.bv2-settings-groups
+- `[data-testid="cef-qa-open"]` — interactive — F-BROWSER-1.cef-qa-open
+- `[data-testid="cef-qa-add"]` — interactive — F-BROWSER-1.cef-qa-add
+- `[data-testid="cef-qa-private"]` — interactive — F-BROWSER-1.cef-qa-private
+- `[data-testid="cef-qa-close"]` — interactive — F-BROWSER-1.cef-qa-close
+- `#cef-tab-1` — interactive — F-BROWSER-1.cef-qa-tab-first
+- `#cef-tab-2` — interactive — F-BROWSER-1.cef-qa-tab-second
+- `[data-testid="cef-qa-workbench"]` — display — F-BROWSER-1.cef-qa-workbench
+- `[data-testid="cef-qa-code"]` — interactive — F-BROWSER-1.cef-qa-code
+- `[data-testid="cef-qa-exit"]` — interactive — F-BROWSER-1.cef-qa-exit
+- `[data-testid="cef-qa-address"]` — interactive — F-BROWSER-1.cef-qa-address
+- `[data-testid="cef-qa-surface"]` — interactive — F-BROWSER-1.cef-qa-surface
+- `[data-search-id="browser-about"]` — display — F-BROWSER-1.browser-security-search-about
+- `[data-search-id="browser-downloads"]` — display — F-BROWSER-1.browser-security-search-downloads
+- `[data-testid="browser-identity-label"]` — display — F-BROWSER-1.browser-identity-label
+- `[data-testid="browser-network-coverage-toggle"]` — interactive — F-BROWSER-1.browser-network-coverage-toggle
+- `[data-testid="browser-network-bound"]` — display — F-BROWSER-1.browser-network-bound
+- `[data-testid="browser-network-bound"][data-kind="rtcConsent"]` — display — F-BROWSER-1.browser-network-bound-rtc
+- `[data-testid="browser-network-bound"][data-kind="siteProcesses"]` — display — F-BROWSER-1.browser-network-bound-process
+- `[data-testid="browser-native-controls-toggle"]` — interactive — F-BROWSER-1.browser-native-controls-toggle
+- `[data-testid="browser-native-control"]` — display — F-BROWSER-1.browser-native-control
+- `[data-testid="browser-native-control"][data-control="pageDrop"]` — display — F-BROWSER-1.browser-native-pageDrop
+- `[data-testid="browser-native-control"][data-control="pageFiles"]` — display — F-BROWSER-1.browser-native-pageFiles
+- `[data-testid="browser-native-control"][data-control="pageMedia"]` — display — F-BROWSER-1.browser-native-pageMedia
+- `[data-testid="browser-engine-advice"]` — display — F-BROWSER-1.browser-engine-advice
+- `[data-testid="browser-sandbox-review"]` — display — F-BROWSER-1.browser-sandbox-review
+- `[data-testid="browser-sandbox-review-open"]` — interactive — F-BROWSER-1.browser-sandbox-review-open
+- `[data-testid="browser-sandbox-result"]` — display — F-BROWSER-1.browser-sandbox-result
+- `[data-testid="browser-tls-next"]` — display — F-BROWSER-1.browser-tls-next
+- `[data-testid="browser-failed-origin"]` — display — F-BROWSER-1.browser-failed-origin
+- `[data-testid="browser-tls-guidance"]` — display — F-BROWSER-1.browser-tls-guidance
+- `[data-testid="browser-tls-guidance"] summary` — interactive — F-BROWSER-1.browser-tls-guidance-toggle
+- `[data-testid="browser-settings-category"]` — display — F-BROWSER-1.browser-settings-category
+- `[data-testid="browser-settings-identities"]` — display — F-BROWSER-1.browser-settings-identities
+- `[data-testid="browser-settings-identity-name"]` — interactive — F-BROWSER-1.browser-settings-identity-name
+- `[data-testid="browser-settings-identity-create"]` — interactive — F-BROWSER-1.browser-settings-identity-create
+- `[data-testid="browser-settings-show-completed"]` — interactive — F-BROWSER-1.browser-settings-show-completed
+- `[data-testid="browser-security-report"]` — display — F-BROWSER-1.browser-security-report
+- `[data-testid="browser-security-refresh"]` — interactive — F-BROWSER-1.browser-security-refresh
+- `[data-testid="browser-security-fact"]` — display — F-BROWSER-1.browser-security-fact
+- `[data-testid="browser-protocol-application"]` — display — F-BROWSER-1.browser-protocol-application
+- `[data-testid="browser-protocol-details"]` — interactive — F-BROWSER-1.browser-protocol-details
+- `[data-testid="browser-protocol-target"]` — display — F-BROWSER-1.browser-protocol-target
+- `[data-testid="browser-protocol-remember"]` — interactive — F-BROWSER-1.browser-protocol-remember
+- `[data-testid="browser-protocol-deny-always"]` — interactive — F-BROWSER-1.browser-protocol-deny-always
+- `[data-testid="browser-proxy-mode-manual"]` — interactive — F-BROWSER-1.browser-proxy-mode-manual
+- `[data-testid="browser-proxy-password"]` — interactive — F-BROWSER-1.browser-proxy-password
+- `[data-testid="browser-proxy-mode"]:has(option[value="custom"]:checked)` — display — F-BROWSER-1.browser-confirmed-custom-mode
+- `[data-testid="browser-site-route"][data-route-state="applied"][data-egress="custom"]` — display — F-BROWSER-1.browser-applied-custom-route
+- `[data-testid="proxy-credential-status"][data-has-password="true"][data-has-username="true"]` — display — F-BROWSER-1.browser-proxy-credential-ack
+- `[data-testid="browser-proxy-save"]:enabled` — display — F-BROWSER-1.browser-proxy-save-enabled
+- `[data-testid="browser-proxy-password-pending"]` — display — F-BROWSER-1.browser-proxy-password-pending
+- `[data-testid="browser-proxy-password-store"]` — interactive — F-BROWSER-1.browser-proxy-password-store
+- `[data-testid="browser-proxy-password"]:placeholder-shown` — display — F-BROWSER-1.browser-proxy-password-empty
+- `[data-testid="browser-proxy-username"]` — interactive — F-BROWSER-1.browser-proxy-username
+- `[data-testid="browser-proxy-username"]:placeholder-shown` — display — F-BROWSER-1.browser-proxy-username-empty
+- `[data-testid="proxy-credential-status"]` — display — F-BROWSER-1.proxy-credential-status
+- `[data-testid="browser-startup-dialog"]` — display — F-BROWSER-1.browser-startup-dialog
+- `[data-testid="browser-startup-preference"]` — interactive — F-BROWSER-1.browser-startup-preference
+- `[data-testid="browser-startup-cancel"]` — interactive — F-BROWSER-1.browser-startup-cancel
+- `[data-testid="browser-startup-option"]` — interactive — F-BROWSER-1.browser-startup-option
+- `[data-testid="browser-startup-blocked"]` — display — F-BROWSER-1.browser-startup-blocked
+- `[data-testid="browser-startup-retry"]` — interactive — F-BROWSER-1.browser-startup-retry
+- `[data-testid="browser-copy-options"]` — display — F-BROWSER-1.browser-copy-options
+- `[data-testid="browser-copy-category"]` — interactive — F-BROWSER-1.browser-copy-category
+- `[data-testid="browser-download-show-completed"]` — interactive — F-BROWSER-1.browser-download-show-completed
+- `[data-testid="browser-identity-management"]` — interactive — F-BROWSER-1.browser-identity-management
+- `[data-testid="browser-manage-target"]` — interactive — F-BROWSER-1.browser-manage-target
+- `[data-testid="browser-manage-name"]` — interactive — F-BROWSER-1.browser-manage-name
+- `[data-testid="browser-manage-color"]` — interactive — F-BROWSER-1.browser-manage-color
+- `[data-testid="browser-manage-avatar"]` — interactive — F-BROWSER-1.browser-manage-avatar
+- `[data-testid="browser-manage-save"]` — interactive — F-BROWSER-1.browser-manage-save
+- `[data-testid="browser-manage-default"]` — interactive — F-BROWSER-1.browser-manage-default
+- `[data-testid="browser-manage-disable"]` — interactive — F-BROWSER-1.browser-manage-disable
+- `[data-testid="browser-manage-enable"]` — interactive — F-BROWSER-1.browser-manage-enable
+- `[data-testid="browser-manage-delete"]` — interactive — F-BROWSER-1.browser-manage-delete
+- `[data-testid="browser-manage-review"]` — display — F-BROWSER-1.browser-manage-review
+- `[data-testid="browser-manage-cancel"]` — interactive — F-BROWSER-1.browser-manage-cancel
+- `[data-testid="browser-manage-confirm"]` — interactive — F-BROWSER-1.browser-manage-confirm
+- `[data-testid="browser-manage-cleanup"]` — interactive — F-BROWSER-1.browser-manage-cleanup
+- `[data-testid="browser-manage-error"]` — display — F-BROWSER-1.browser-manage-error
+- `[data-testid="browser-identity-reopen"]` — interactive — F-BROWSER-1.browser-identity-reopen
+- `[data-testid="browser-route-choice"]` — display — F-BROWSER-1.browser-route-choice
+- `[data-testid="browser-route-cancel"]` — interactive — F-BROWSER-1.browser-route-cancel
+- `[data-testid="browser-route-target"]` — interactive — F-BROWSER-1.browser-route-target
+- `[data-testid="browser-route-rules-label"]` — interactive [optional] — F-BROWSER-1.browser-route-rules-label
+- `[data-testid="browser-route-rules"]` — interactive — F-BROWSER-1.browser-route-rules
+- `[data-testid="browser-route-row"]` — display — F-BROWSER-1.browser-route-row
+- `[data-testid="browser-route-remove"]` — interactive — F-BROWSER-1.browser-route-remove
+- `[data-testid="browser-route-kind"]` — interactive — F-BROWSER-1.browser-route-kind
+- `[data-testid="browser-route-pattern"]` — interactive — F-BROWSER-1.browser-route-pattern
+- `[data-testid="browser-route-identity"]` — interactive — F-BROWSER-1.browser-route-identity
+- `[data-testid="browser-route-save"]` — interactive — F-BROWSER-1.browser-route-save
+- `[data-testid="browser-route-error"]` — display — F-BROWSER-1.browser-route-error
+- `[data-testid="browser-identity"]` — interactive — F-BROWSER-1.browser-identity
+- `[data-testid="browser-identity-dialog"]` — display — F-BROWSER-1.browser-identity-dialog
+- `[data-testid="browser-identity-current"]` — interactive — F-BROWSER-1.browser-identity-current
+- `[data-testid="browser-private-new"]` — interactive — F-BROWSER-1.browser-private-new
+- `[data-testid="browser-private-cleanup-retry"]` — interactive — F-BROWSER-1.browser-private-cleanup-retry
+- `[data-testid="browser-private-close-dialog"]` — display — F-BROWSER-1.browser-private-close-dialog
+- `[data-testid="browser-site-info"]` — interactive — F-BROWSER-1.browser-site-info
+- `[data-testid="browser-site-dialog"]` — display — F-BROWSER-1.browser-site-dialog
+- `[data-testid="browser-site-origin"]` — display — F-BROWSER-1.browser-site-origin
+- `[data-testid="browser-site-connection"]` — display — F-BROWSER-1.browser-site-connection
+- `[data-testid="browser-site-certificate"]` — display — F-BROWSER-1.browser-site-certificate
+- `[data-testid="browser-site-route"]` — display — F-BROWSER-1.browser-site-route
+- `[data-testid="browser-site-policy"]` — interactive — F-BROWSER-1.browser-site-policy
+- `[data-testid="browser-site-policy-detail"]` — display — F-BROWSER-1.browser-site-policy-detail
+- `[data-testid="browser-site-rules"]` — display — F-BROWSER-1.browser-site-rules
+- `[data-testid="browser-site-rule-revoke"]` — interactive — F-BROWSER-1.browser-site-rule-revoke
+- `[data-testid="browser-site-retry"]` — interactive — F-BROWSER-1.browser-site-retry
+- `[data-testid="browser-site-close"]` — interactive — F-BROWSER-1.browser-site-close
+- `[data-testid="browser-module-permissions"]` — interactive — F-BROWSER-1.browser-module-permissions
+- `[data-testid="browser-module-grant-list"]` — display — F-BROWSER-1.browser-module-grant-list
+- `[data-testid="browser-module-grant-row"]` — display — F-BROWSER-1.browser-module-grant-row
+- `[data-testid="browser-module-grant-revoke"]` — interactive — F-BROWSER-1.browser-module-grant-revoke
+- `[data-testid="browser-private-badge"]` — display — F-BROWSER-1.browser-private-badge
+- `[data-testid="browser-private-end"]` — interactive — F-BROWSER-1.browser-private-end
+- `[data-testid="browser-private-stay"]` — interactive — F-BROWSER-1.browser-private-stay
+- `[data-testid="browser-private-close-impact"]` — display — F-BROWSER-1.browser-private-close-impact
+- `[data-testid="browser-private-unavailable"]` — display — F-BROWSER-1.browser-private-unavailable
+- `[data-testid="browser-identity-option"]` — interactive — F-BROWSER-1.browser-identity-option
+- `[data-testid="browser-identity-name"]` — interactive — F-BROWSER-1.browser-identity-name
+- `[data-testid="browser-identity-create"]` — interactive — F-BROWSER-1.browser-identity-create
+- `[data-testid="browser-identity-close"]` — interactive — F-BROWSER-1.browser-identity-close
+- `[data-testid="browser-identity-error"]` — display — F-BROWSER-1.browser-identity-error
 - `[data-testid="html-external-dialog"]` — display — F-BROWSER-1.html-external-dialog
 - `[data-testid="html-external-origin"]` — display — F-BROWSER-1.html-external-origin
 - `[data-testid="html-external-url"]` — display — F-BROWSER-1.html-external-url
@@ -251,6 +412,10 @@
 - `[data-testid="html-network-block"]` — interactive — F-BROWSER-1.html-network-block
 - `[data-testid="html-network-proxy"]` — display — F-BROWSER-1.html-network-proxy
 - `[data-testid="html-network-banner"]` — display — F-BROWSER-1.html-network-banner
+- `[data-testid="html-external-target-internal"], [data-testid="html-external-target-system"]` — display [optional] — F-BROWSER-1.offline-document-forbidden-target-switch
+- `[data-testid="html-network-origin-input"],[data-testid="html-network-origin-review"],[data-testid="html-network-allow"],[data-testid="browser-workspace"]` — display [optional] — F-BROWSER-1.offline-document-forbidden-network-controls
+  ↳ `[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]` — alias
+  ↳ `[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-project-once"], [data-testid="html-project-remember"], [data-testid="browser-address"]` — alias
 - `[data-testid="html-save-refresh"]` — interactive — F-BROWSER-1.html-save-refresh
 - `[data-testid="html-console-count"]` — display — F-BROWSER-1.html-console-count
 - `[data-testid="html-dirty-banner"]` — display — F-BROWSER-1.html-dirty-banner
@@ -258,6 +423,7 @@
 - `[data-testid="html-local-badge"]` — display — F-BROWSER-1.html-local-badge
 - `[data-testid="browser-address"]` — interactive — F-BROWSER-1.browser-address
 - `[data-testid="browser-address-error"]` — display — F-BROWSER-1.browser-address-error
+- `[data-testid="browser-address-submit-status"]` — display — F-BROWSER-1.browser-address-submit-status
 - `[data-testid="browser-address-search-hint"]` — display — F-BROWSER-1.browser-address-search-hint
 - `[data-testid="browser-back"]` — interactive — F-BROWSER-1.browser-back
 - `[data-testid="browser-bookmark"]` — interactive — F-BROWSER-1.browser-bookmark
@@ -272,6 +438,20 @@
 - `[data-testid="browser-data-clear-confirm"]` — interactive — F-BROWSER-1.browser-data-clear-confirm
 - `[data-testid="browser-data-clear-dialog"]` — display — F-BROWSER-1.browser-data-clear-dialog
 - `[data-testid="browser-data-result"]` — display — F-BROWSER-1.browser-data-result
+- `[data-testid="browser-privacy-open"]` — interactive — F-BROWSER-1.browser-privacy-open
+- `[data-testid="browser-privacy-cancel"]` — interactive — F-BROWSER-1.browser-privacy-cancel
+- `[data-testid="browser-privacy-review"]` — interactive — F-BROWSER-1.browser-privacy-review
+- `[data-testid="browser-privacy-apply"]` — interactive — F-BROWSER-1.browser-privacy-apply
+- `[data-testid="browser-privacy-retry"]` — interactive — F-BROWSER-1.browser-privacy-retry
+- `[data-testid="browser-privacy-reload"]` — interactive — F-BROWSER-1.browser-privacy-reload
+- `[data-testid="browser-privacy-all-identities"]` — interactive — F-BROWSER-1.browser-privacy-all-identities
+- `[data-testid="browser-privacy-identity"]` — interactive — F-BROWSER-1.browser-privacy-identity
+- `[data-testid="browser-privacy-range"]` — interactive — F-BROWSER-1.browser-privacy-range
+- `[data-testid="browser-privacy-category"]` — interactive — F-BROWSER-1.browser-privacy-category
+- `[data-testid="browser-privacy-wider"]` — interactive — F-BROWSER-1.browser-privacy-wider
+- `[data-testid="browser-privacy-dialog"]` — display — F-BROWSER-1.browser-privacy-dialog
+- `[data-testid="browser-privacy-summary"]` — display — F-BROWSER-1.browser-privacy-summary
+- `[data-testid="browser-privacy-results"]` — display — F-BROWSER-1.browser-privacy-results
 - `[data-testid="browser-data-retention"]` — display — F-BROWSER-1.browser-data-retention
 - `[data-testid="browser-download-bytes"]` — display — F-BROWSER-1.browser-download-bytes
 - `[data-testid="browser-download-percent"]` — display — F-BROWSER-1.browser-download-percent
@@ -279,6 +459,19 @@
 - `[data-testid="browser-download-task"]` — display — F-BROWSER-1.browser-download-task
 - `[data-testid="browser-downloads"]` — interactive — F-BROWSER-1.browser-downloads
 - `[data-testid="browser-downloads-clear"]` — display — F-BROWSER-1.browser-downloads-clear
+- `[data-testid="browser-download-risk-dialog"]` — display — F-BROWSER-1.browser-download-risk-dialog
+- `[data-testid="browser-download-risk-allow"]` — interactive — F-BROWSER-1.browser-download-risk-allow
+- `[data-testid="browser-keep-both"]` — interactive — F-BROWSER-1.browser-keep-both
+- `[data-testid="browser-overwrite-dialog"]` — display — F-BROWSER-1.browser-overwrite-dialog
+- `[data-testid="browser-overwrite-cancel"]` — interactive — F-BROWSER-1.browser-overwrite-cancel
+- `[data-testid="browser-overwrite-replace"]` — interactive — F-BROWSER-1.browser-overwrite-replace
+- `[data-testid="browser-overwrite-keep"]` — interactive — F-BROWSER-1.browser-overwrite-keep
+- `[data-testid="browser-save-pick-error"]` — display — F-BROWSER-1.browser-save-pick-error
+- `[data-testid="browser-save-pick-retry"]` — interactive — F-BROWSER-1.browser-save-pick-retry
+- `[data-testid="browser-save-pick-cancel"]` — interactive — F-BROWSER-1.browser-save-pick-cancel
+- `[data-testid="browser-download-route-dialog"]` — display — F-BROWSER-1.browser-download-route-dialog
+- `[data-testid="browser-download-route-cancel"]` — interactive — F-BROWSER-1.browser-download-route-cancel
+- `[data-testid="browser-download-route-allow"]` — interactive — F-BROWSER-1.browser-download-route-allow
 - `[data-testid="browser-downloads-empty"]` — display — F-BROWSER-1.browser-downloads-empty
 - `[data-testid="browser-error"]` — display — F-BROWSER-1.browser-error
 - `[data-testid="browser-error-ignore"]` — display — F-BROWSER-1.browser-error-ignore
@@ -294,9 +487,52 @@
 - `[data-testid="browser-history-row"]` — display — F-BROWSER-1.browser-history-row
 - `[data-testid="browser-history-search"]` — interactive — F-BROWSER-1.browser-history-search
 - `[data-testid="browser-home"]` — display — F-BROWSER-1.browser-home
-- `[data-testid="browser-link-default-internal"]` — display — F-BROWSER-1.browser-link-default-internal
-- `[data-testid="browser-link-default-system"]` — interactive — F-BROWSER-1.browser-link-default-system
-- `[data-testid="browser-link-target"]` — display — F-BROWSER-1.browser-link-target
+- `[data-search-id="file-open-local-html"]` — display — F-BROWSER-1.local-document-anchor
+- `[data-testid="local-document-scripts"]` — interactive — F-BROWSER-1.local-document-scripts
+  ↳ `[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]` — alias
+  ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]` — alias
+  ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"][aria-checked="false"]` — alias
+- `[data-testid="local-document-modified"]` — display [optional] — F-BROWSER-1.local-document-modified
+- `[data-testid="local-document-reset"]` — interactive — F-BROWSER-1.local-document-reset
+- `[data-testid="local-document-offline"]` — display — F-BROWSER-1.local-document-offline
+- `[data-testid="local-document-execution"]` — display — F-BROWSER-1.local-document-execution
+- `[data-testid="local-document-migration"]` — display — F-BROWSER-1.local-document-migration
+- `[data-testid="local-document-error"]` — display [optional] — F-BROWSER-1.local-document-error
+- `[data-testid="local-document-draft"]` — display [optional] — F-BROWSER-1.local-document-draft
+- `[data-testid="local-document-retry"]` — interactive [optional] — F-BROWSER-1.local-document-retry
+- `[data-testid="local-document-status"]` — display — F-BROWSER-1.local-document-status
+- `[data-testid="settings-browser-unavailable"]` — display [optional] — F-BROWSER-1.settings-browser-unavailable
+- `[data-testid="settings-browser-manage"]` — interactive [optional] — F-BROWSER-1.settings-browser-manage
+- `[data-testid="settings-browser-dismiss"]` — interactive [optional] — F-BROWSER-1.settings-browser-dismiss
+- `[data-testid="settings-group-browser"],[data-testid="browser-settings-panel"]` — display [optional] — F-BROWSER-1.settings-retired-online-controls
+- `[data-search-match="true"]` — display [optional] — F-BROWSER-1.settings-active-search-hits
+- `[data-group-match="true"]` — display [optional] — F-BROWSER-1.settings-active-search-groups
+- `[data-testid="web-links-settings"]` — display — F-BROWSER-1.web-links-settings
+- `[data-testid="web-links-target"]` — display — F-BROWSER-1.web-links-target
+  ↳ `[data-search-id="web-links"] [data-testid="web-links-target"]` — alias
+  ↳ `[data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-target"]` — alias
+  ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-target"]` — alias
+  ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-settings"][aria-busy="false"] [data-testid="web-links-target"]` — alias
+- `[data-testid="web-links-ask"]` — interactive — F-BROWSER-1.web-links-ask
+  ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-ask"]:checked:enabled` — alias
+- `[data-testid="web-links-system"]` — interactive — F-BROWSER-1.web-links-system
+- `[data-testid="web-links-plugin"]` — display [optional] — F-BROWSER-1.web-links-plugin
+- `[data-testid="web-links-reset"]` — interactive — F-BROWSER-1.web-links-reset
+- `[data-testid="web-links-modified"]` — display [optional] — F-BROWSER-1.web-links-modified
+- `[data-testid="web-links-status"]` — display — F-BROWSER-1.web-links-status
+- `[data-testid="web-links-error"]` — display [optional] — F-BROWSER-1.web-links-error
+- `[data-testid="web-links-draft"]` — display [optional] — F-BROWSER-1.web-links-draft
+- `[data-testid="web-links-warning"]` — display [optional] — F-BROWSER-1.web-links-warning
+- `[data-testid="web-links-retry"]` — interactive [optional] — F-BROWSER-1.web-links-retry
+- `[data-testid="web-links-unavailable"]` — display [optional] — F-BROWSER-1.web-links-unavailable
+- `[data-testid="web-links-manage"]` — interactive [optional] — F-BROWSER-1.web-links-manage
+- `[data-testid="web-link-dialog"]` — display [optional] — F-BROWSER-1.web-link-dialog
+- `[data-testid="web-link-dialog-url"]` — display [optional] — F-BROWSER-1.web-link-dialog-url
+- `[data-testid="web-link-dialog-cancel"]` — interactive [optional] — F-BROWSER-1.web-link-dialog-cancel
+- `[data-testid="web-link-dialog-copy"]` — interactive [optional] — F-BROWSER-1.web-link-dialog-copy
+- `[data-testid="web-link-dialog-confirm"]` — interactive [optional] — F-BROWSER-1.web-link-dialog-confirm
+- `[data-testid="web-link-dialog-unavailable"]` — display [optional] — F-BROWSER-1.web-link-dialog-unavailable
+- `[data-testid="web-link-dialog-manage"]` — interactive [optional] — F-BROWSER-1.web-link-dialog-manage
 - `[data-testid="browser-menu-bookmarks"]` — interactive — F-BROWSER-1.browser-menu-bookmarks
 - `[data-testid="browser-menu-history"]` — interactive — F-BROWSER-1.browser-menu-history
 - `[data-testid="browser-menu-reopen"]` — interactive — F-BROWSER-1.browser-menu-reopen
@@ -311,6 +547,7 @@
 - `[data-testid="browser-proxy-host"]` — interactive — F-BROWSER-1.browser-proxy-host
 - `[data-testid="browser-proxy-modal"]` — display — F-BROWSER-1.browser-proxy-modal
 - `[data-testid="browser-proxy-mode"]` — interactive — F-BROWSER-1.browser-proxy-mode
+- `[data-testid="browser-proxy-kind-http"]` — interactive — F-BROWSER-1.browser-proxy-kind-http
 - `[data-testid="browser-proxy-port"]` — interactive — F-BROWSER-1.browser-proxy-port
 - `[data-testid="browser-proxy-save"]` — interactive — F-BROWSER-1.browser-proxy-save
 - `[data-testid="browser-reattach"]` — interactive — F-BROWSER-1.browser-reattach
@@ -320,9 +557,9 @@
 - `[data-testid="browser-restore-dismissed-note"]` — display — F-BROWSER-1.browser-restore-dismissed-note
 - `[data-testid="browser-restore-list-clear"]` — display — F-BROWSER-1.browser-restore-list-clear
 - `[data-testid="browser-restore-session"]` — interactive — F-BROWSER-1.browser-restore-session
+  ↳ `[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]` — alias
 - `[data-testid="browser-retry"]` — interactive — F-BROWSER-1.browser-retry
 - `[data-testid="browser-retry-blocked"]` — display [optional] — F-BROWSER-1.browser-retry-blocked
-- `[data-testid="browser-settings-modified-links"]` — display — F-BROWSER-1.browser-settings-modified-links
 - `[data-testid="browser-site-data-clear"]` — display — F-BROWSER-1.browser-site-data-clear
 - `[data-testid="browser-site-unknown"]` — interactive [optional] — F-BROWSER-1.browser-site-unknown
 - `[data-testid="browser-site-link-popup"]` — interactive [optional] — F-BROWSER-1.browser-site-link-popup
@@ -339,7 +576,7 @@
 - `[data-testid="browser-zoom-reset"]` — interactive — F-BROWSER-1.browser-zoom-reset
 - `[data-testid="context-menu-item-web-copy-link"]` — display — F-BROWSER-1.context-menu-item-web-copy-link
 - `[data-testid="context-menu-item-web-open-internal"]` — interactive — F-BROWSER-1.context-menu-item-web-open-internal
-- `[data-testid="context-menu-item-web-open-system"]` — display — F-BROWSER-1.context-menu-item-web-open-system
+- `[data-testid="context-menu-item-web-open-system"]` — interactive — F-BROWSER-1.context-menu-item-web-open-system
 - `[data-testid="settings-group-toggle-browser"]` — interactive — F-BROWSER-1.settings-group-toggle-browser
 - `[data-testid="html-action-error"]` — display [optional] — F-BROWSER-1.html-action-error
 - `[data-testid="html-action-retry"]` — interactive [optional] — F-BROWSER-1.html-action-retry
@@ -352,6 +589,23 @@
 - `[data-testid="html-error-system"]` — interactive [optional] — F-BROWSER-1.html-error-system
 - `[data-testid="html-external-error"]` — display [optional] — F-BROWSER-1.html-external-error
 - `[data-testid="html-external-retry"]` — interactive [optional] — F-BROWSER-1.html-external-retry
+- `[data-testid="html-detach-group"]` — interactive — F-BROWSER-1.html-detach-group
+- `[data-testid="html-return-to-main"]` — interactive — F-BROWSER-1.html-return-to-main
+- `[data-testid="html-document-close"]` — interactive — F-BROWSER-1.html-document-close
+- `[data-testid="html-document-error"]` — display — F-BROWSER-1.html-document-error
+- `[data-testid="browser-surface-slot"]` — display — F-BROWSER-1.browser-surface-slot
+- `[data-testid="html-document-locked"]` — display — F-BROWSER-1.html-document-locked
+- `[data-testid="html-document-tab"]` — interactive — F-BROWSER-1.html-document-tab
+- `[data-testid="html-document-tabs"]` — display — F-BROWSER-1.html-document-tabs
+- `[data-testid="html-document-title"]` — display — F-BROWSER-1.html-document-title
+- `[data-testid="html-document-workspace"]` — display — F-BROWSER-1.html-document-workspace
+- `[data-testid="html-preview-window"]` — display — F-BROWSER-1.html-preview-window
+- `[data-testid="html-tab-menu-close"]` — interactive — F-BROWSER-1.html-tab-menu-close
+- `[data-testid="html-tab-menu-close-all"]` — interactive — F-BROWSER-1.html-tab-menu-close-all
+- `[data-testid="html-tab-menu-close-others"]` — interactive — F-BROWSER-1.html-tab-menu-close-others
+- `[data-testid="html-tab-menu-close-right"]` — interactive — F-BROWSER-1.html-tab-menu-close-right
+- `[data-testid="html-tab-menu-copy-path"]` — interactive — F-BROWSER-1.html-tab-menu-copy-path
+- `[data-testid="html-tab-menu-detach"]` — interactive — F-BROWSER-1.html-tab-menu-detach
 - `[data-testid="html-external-target-internal"]` — interactive [optional] — F-BROWSER-1.html-external-target-internal
 - `[data-testid="html-needs-open"]` — display [optional] — F-BROWSER-1.html-needs-open
 - `[data-testid="html-needs-open-error"]` — display [optional] — F-BROWSER-1.html-needs-open-error
@@ -372,6 +626,7 @@
 - `[data-testid="html-pending-relocate"]` — interactive [optional] — F-BROWSER-1.html-pending-relocate
 - `[data-testid="html-pending-remove"]` — interactive [optional] — F-BROWSER-1.html-pending-remove
 - `[data-testid="html-readonly-reason"]` — display [optional] — F-BROWSER-1.html-readonly-reason
+- `[data-testid="html-source-readonly"]` — display [optional] — F-BROWSER-1.html-source-readonly
 - `[data-testid="html-return-entry"]` — interactive [optional] — F-BROWSER-1.html-return-entry
 - `[data-testid="html-stage"]` — display [optional] — F-BROWSER-1.html-stage
 - `[data-testid="html-system-open"]` — interactive [optional] — F-BROWSER-1.html-system-open
@@ -405,6 +660,8 @@
 - `[data-testid="browser-error-home"]` — interactive [optional] — F-BROWSER-1.browser-error-home
 - `[data-testid="browser-error-open-system"]` — interactive [optional] — F-BROWSER-1.browser-error-open-system
 - `[data-testid="browser-popup-once"]` — interactive — F-BROWSER-1.browser-popup-once
+- `[data-testid="browser-popup-session"]` — interactive — F-BROWSER-1.browser-popup-session
+- `[data-testid="browser-popup-deny-always"]` — interactive — F-BROWSER-1.browser-popup-deny-always
 - `[data-testid="browser-popup-always"]` — interactive — F-BROWSER-1.browser-popup-always
 - `[data-testid="browser-popup-remove"]` — interactive — F-BROWSER-1.browser-popup-remove
 - `[data-testid="browser-notice-dismiss"]` — interactive [optional] — F-BROWSER-1.browser-notice-dismiss
@@ -444,20 +701,12 @@
 - `[data-testid="browser-search-template-save"]` — interactive [optional] — F-BROWSER-1.browser-search-template-save
 - `[data-testid="browser-search-template-cancel"]` — interactive [optional] — F-BROWSER-1.browser-search-template-cancel
 - `[data-testid="browser-search-template-modal"]` — display [optional] — F-BROWSER-1.browser-search-template-modal
-- `[data-testid="browser-local-html-scripts"]` — interactive [optional] — F-BROWSER-1.browser-local-html-scripts
-- `[data-testid="browser-local-html-network"]` — interactive [optional] — F-BROWSER-1.browser-local-html-network
-- `[data-testid="browser-local-html-proxy-mode"]` — interactive [optional] — F-BROWSER-1.browser-local-html-proxy-mode
-- `[data-testid="browser-local-html-custom"]` — interactive [optional] — F-BROWSER-1.browser-local-html-custom
-- `[data-testid="browser-local-html-migration"]` — display [optional] — F-BROWSER-1.browser-local-html-migration
-- `[data-testid="browser-local-html-migration-retry"]` — interactive [optional] — F-BROWSER-1.browser-local-html-migration-retry
+- `[data-testid="browser-settings-panel"] [data-search-id="browser-local-html"],[data-testid="browser-copy-category"][data-category="html"]` — display [optional] — F-BROWSER-1.retired-browser-local-html-anchor
+- `[data-search-id="browser-local-html"],[data-testid="browser-link-target"],[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"]` — display [optional] — F-BROWSER-1.retired-browser-document-settings
+  ↳ `[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-scripts"]` — alias
+  ↳ `[data-testid="browser-local-html-scripts"], [data-testid="browser-local-html-proxy-mode"], [data-testid="browser-local-html-custom"]` — alias
+  ↳ `[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-custom"],[data-testid="browser-local-proxy-modal"]` — alias
 - `[data-testid="browser-restore-session-inline"]` — interactive [optional] — F-BROWSER-1.browser-restore-session-inline
-- `[data-testid="browser-local-proxy-modal"]` — display [optional] — F-BROWSER-1.browser-local-proxy-modal
-- `[data-testid="browser-local-proxy-mode-session"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-mode-session
-- `[data-testid="browser-local-proxy-host"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-host
-- `[data-testid="browser-local-proxy-port"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-port
-- `[data-testid="browser-local-proxy-save"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-save
-- `[data-testid="browser-local-proxy-cancel"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-cancel
-- `[data-testid="browser-local-proxy-test"]` — interactive [optional] — F-BROWSER-1.browser-local-proxy-test
 - `[data-testid="browser-close-dialog"]` — display — F-BROWSER-1.browser-close-dialog
 - `[data-testid="browser-close-meta"]` — display — F-BROWSER-1.browser-close-meta
 - `[data-testid="browser-close-path"]` — display — F-BROWSER-1.browser-close-path
@@ -474,6 +723,7 @@
 - `[data-testid="browser-leave-sources"]` — display [optional] — F-BROWSER-1.browser-leave-sources
 - `[data-testid="browser-leave-source"]` — display [optional] — F-BROWSER-1.browser-leave-source
 - `[data-testid="browser-leave-generic"]` — display [optional] — F-BROWSER-1.browser-leave-generic
+- `[data-testid="browser-leave-route-mode"]` — display [optional] — F-BROWSER-1.browser-leave-route-mode
 - `[data-testid="browser-leave-reload-count"]` — display [optional] — F-BROWSER-1.browser-leave-reload-count
 - `[data-testid="browser-leave-cancel"]` — interactive [optional] — F-BROWSER-1.browser-leave-cancel
 - `[data-testid="browser-leave-confirm"]` — interactive [optional] — F-BROWSER-1.browser-leave-confirm
@@ -492,13 +742,6 @@
 - `[data-testid="browser-download-cancel-keep"]` — interactive [optional] — F-BROWSER-1.browser-download-cancel-keep
 - `[data-testid="browser-download-cancel-delete"]` — interactive [optional] — F-BROWSER-1.browser-download-cancel-delete
 - `[data-testid="browser-download-cancel-stay"]` — interactive [optional] — F-BROWSER-1.browser-download-cancel-stay
-- `[data-testid="browser-local-html-migration-done"]` — display — F-BROWSER-1.browser-local-html-migration-done
-- `[data-testid="browser-local-html-proxy-summary"]` — display — F-BROWSER-1.browser-local-html-proxy-summary
-- `[data-testid="browser-local-html-migration-corrupt"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-corrupt
-- `[data-testid="browser-local-html-migration-proxy-missing"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-proxy-missing
-- `[data-testid="browser-local-html-migration-failed"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-failed
-- `[data-testid="browser-local-html-migration-reason"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-reason
-- `[data-testid="browser-local-html-migration-detail"]` — display [optional] — F-BROWSER-1.browser-local-html-migration-detail
 - `[data-testid="browser-tab-menu-close"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-close
 - `[data-testid="browser-tab-menu-close-others"]` — interactive — F-BROWSER-1.browser-tab-menu-close-others
 - `[data-testid="browser-tab-menu-close-right"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-close-right
@@ -506,14 +749,48 @@
 - `[data-testid="browser-tab-menu-pin"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-pin
 - `[data-testid="browser-tab-menu-move-left"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-move-left
 - `[data-testid="browser-tab-menu-move-right"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-move-right
+- `[data-testid="browser-project-add"]` — interactive — F-BROWSER-1.browser-project-add
+- `[data-testid="browser-project-list"]` — interactive — F-BROWSER-1.browser-project-list
+- `[data-testid="browser-project-empty"]` — display — F-BROWSER-1.browser-project-empty
+- `[data-testid="browser-project-row"]` — display — F-BROWSER-1.browser-project-row
+- `[data-testid="browser-project-settings"]` — display — F-BROWSER-1.browser-project-settings
+- `[data-testid="browser-project-unavailable"]` — display — F-BROWSER-1.browser-project-unavailable
+- `[data-testid="browser-project-revoke"]` — interactive [optional] — F-BROWSER-1.browser-project-revoke
+- `[data-testid="html-read-access"]` — display — F-BROWSER-1.html-read-access
+- `[data-testid="html-network-scope"]` — display — F-BROWSER-1.html-network-scope
+- `[data-testid="html-network-origin-current"]` — display — F-BROWSER-1.html-network-origin-current
+- `[data-testid="html-network-origin-input"]` — interactive — F-BROWSER-1.html-network-origin-input
+- `[data-testid="html-network-origin-review"]` — interactive — F-BROWSER-1.html-network-origin-review
+- `[data-testid="html-network-origin-revoke"]` — interactive [optional] — F-BROWSER-1.html-network-origin-revoke
+- `[data-testid="html-project-once"]` — interactive [optional] — F-BROWSER-1.html-project-once
+- `[data-testid="html-project-remember"]` — interactive [optional] — F-BROWSER-1.html-project-remember
 - `[data-testid="browser-tab-menu-copy-url"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-copy-url
 - `[data-testid="browser-tab-menu-open-system"]` — interactive [optional] — F-BROWSER-1.browser-tab-menu-open-system
 - `[data-testid="browser-tab-menu"]` — display [optional] — F-BROWSER-1.browser-tab-menu
-- `[data-search-id="app-proxy"] section > div > div:nth-child(2)` — interactive — F-BROWSER-1.browser-app-proxy-enable-row
+- `[data-search-id="app-proxy"]` — display — F-BROWSER-1.browser-app-proxy-anchor
+- `[data-testid="app-proxy-enabled"]` — interactive — F-BROWSER-1.browser-app-proxy-enable-row
+  ↳ `[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]` — alias
+  ↳ `[data-testid="settings-group-network"][data-expanded="true"] [data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]` — alias
+- `[data-testid="app-proxy-unavailable"]` — display — F-BROWSER-1.app-proxy-unavailable
+- `[data-testid="app-proxy-retry"]` — interactive — F-BROWSER-1.app-proxy-retry
+- `[data-testid="app-proxy-locked"]` — display — F-BROWSER-1.app-proxy-locked
+- `[data-testid="app-proxy-session"]` — interactive — F-BROWSER-1.app-proxy-session
+- `[data-testid="app-proxy-username"]` — interactive — F-BROWSER-1.app-proxy-username
+- `[data-testid="app-proxy-password"]` — interactive — F-BROWSER-1.app-proxy-password
+- `[data-testid="app-proxy-password-store"]` — interactive — F-BROWSER-1.app-proxy-password-store
+- `[data-testid="app-proxy-save-as-session"]` — interactive — F-BROWSER-1.app-proxy-save-as-session
+- `[data-testid="app-proxy-test"]` — interactive — F-BROWSER-1.app-proxy-test
+- `[data-search-id="app-proxy"] [data-testid="proxy-credential-status"]` — display — F-BROWSER-1.app-proxy-credential-status
 - `[data-search-id="app-proxy"] input[name$="-kind"]` — interactive — F-BROWSER-1.browser-app-proxy-kind
   ↳ `[data-search-id="app-proxy"] label:${fixture.browser_site_proxy_kind_position}-child input[name$="-kind"]` — alias
 - `[data-search-id="app-proxy"] input[aria-label="Proxy host"]` — interactive — F-BROWSER-1.browser-app-proxy-host
+  ↳ `[data-testid="app-proxy-host"]` — alias
 - `[data-search-id="app-proxy"] input[aria-label="Port"]` — interactive — F-BROWSER-1.browser-app-proxy-port
+  ↳ `[data-testid="app-proxy-port"]` — alias
+- `[data-testid="app-proxy-port-error"][role="alert"]` — display — F-BROWSER-1.browser-app-proxy-port-error
+- `[data-testid="app-proxy-host-error"][role="alert"]` — display — F-BROWSER-1.browser-app-proxy-host-error
+- `[data-testid="app-proxy-feedback"]` — display — F-BROWSER-1.browser-app-proxy-feedback
+- `[data-testid="app-proxy-write-status"]` — display — F-BROWSER-1.browser-app-proxy-write-status
 
 ## code-workspace/appearance-and-actions (F25.3)
 
@@ -1802,6 +2079,7 @@
 - `[data-testid="explorer-preview-metadata"]` — display — F-EXPLORER-1.explorer-preview-metadata
 - `[data-testid="explorer-cmd-open"]` — interactive — F-EXPLORER-1.explorer-cmd-open
 - `[data-testid="explorer-preview-open"]` — interactive — F-EXPLORER-1.explorer-preview-open
+- `[data-testid="explorer-preview-open-with"]` — interactive — F-EXPLORER-1.explorer-preview-open-with
 - `[data-testid="explorer-preview-right"]` — interactive — F-EXPLORER-1.explorer-preview-right
 - `[data-testid="explorer-preview-sanitized"]` — display — F-EXPLORER-1.explorer-preview-sanitized
 - `[data-testid="explorer-preview-settings"]` — interactive — F-EXPLORER-1.explorer-preview-settings
@@ -1850,6 +2128,12 @@
 
 ## files/viewer (F-FILEOPEN-1)
 
+- `[data-testid="side-tab-html-preview"]` — interactive — F-FILEOPEN-1.side-tab-html-preview
+- `[data-testid="html-preview-surface"]` — display — F-FILEOPEN-1.html-preview-surface
+- `[data-testid="html-document-strip-host"]` — display — F-FILEOPEN-1.html-document-strip-host
+- `[data-testid="html-recovery-toggle"]` — interactive — F-FILEOPEN-1.html-recovery-toggle
+- `[data-testid="html-preview-home"]` — display — F-FILEOPEN-1.html-preview-home
+- `[data-testid="html-open-file"]` — interactive — F-FILEOPEN-1.html-open-file
 - `[data-testid="live-window"]` — display — F-FILEOPEN-1.live-window
 - `[data-testid="git-sidebar"]` — display — F-FILEOPEN-1.git-sidebar
   ↳ `[data-testid="terminal"] [data-testid="git-sidebar"]` — alias
@@ -2933,7 +3217,15 @@
 - `[data-testid="ai-chat-drawer"] button[aria-label="History"]` — interactive — F-FILEOPEN-1.file-open-chat-history
 - `xpath=//*[@data-testid="ai-chat-drawer"]//div[text()="QA file path entry"]` — interactive — F-FILEOPEN-1.file-open-chat-thread
 - `[data-testid="ai-file-link"]` — interactive — F-FILEOPEN-1.ai-file-link
-- `[data-testid="file-open-local-html-settings"]` — interactive [optional] — F-FILEOPEN-1.file-open-local-html-settings
+- `[data-testid="mail-html-permission"]` — display — F-FILEOPEN-1.mail-html-permission
+- `[data-testid="mail-html-state"]` — display — F-FILEOPEN-1.mail-html-state
+- `[data-testid="mail-html-native"]` — display — F-FILEOPEN-1.mail-html-native
+- `[data-testid="mail-html-refreshed"]` — display — F-FILEOPEN-1.mail-html-refreshed
+- `[data-testid="mail-html-refresh"]` — interactive — F-FILEOPEN-1.mail-html-refresh
+- `[data-testid="mail-html-revoke"]` — interactive — F-FILEOPEN-1.mail-html-revoke
+- `[data-testid="file-open-alternative-hint"]` — display — F-FILEOPEN-1.file-open-alternative-hint
+- `[data-testid="file-open-local-html-settings"]` — display — F-FILEOPEN-1.file-open-local-html-settings
+  ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-testid="file-open-local-html-settings"]` — alias
 
 ## git/diff (F26.1)
 
@@ -3228,6 +3520,8 @@
 
 ## mail/lists (F-MAIL-14)
 
+- `[data-testid="mail-reader-html"]` — display [optional] — F-MAIL-14.html-reader
+- `[data-testid="mail-body-mode-plain"]` — interactive [optional] — F-MAIL-14.select-plain-reader
 - `[data-testid="mail-unsubscribe"]` — interactive — F-MAIL-14.unsubscribe
 - `[data-testid="context-menu-item-import-messages-mbox-eml"]` — interactive — F-MAIL-14.import-messages
 - `[data-testid="context-menu-item-export-as-mbox"]` — interactive — F-MAIL-14.export-mbox
@@ -6425,6 +6719,7 @@
 - `[data-testid="mobile-settings-hosts-warning"]` — display — F-MOBILE-1.mobile-settings-hosts-warning
 - `[data-testid="mobile-settings-hosts-saved"]` — display — F-MOBILE-1.mobile-settings-hosts-saved
 - `[data-testid="mobile-settings-status"]` — display — F-MOBILE-1.mobile-settings-status
+- `[data-testid="mobile-settings-lan"]` — interactive — F-MOBILE-1.mobile-settings-lan
 - `[data-testid="mobile-settings-port"]` — interactive — F-MOBILE-1.mobile-settings-port
 - `[data-testid="mobile-settings-toggle"]` — interactive — F-MOBILE-1.mobile-settings-toggle
 - `[data-testid="mobile-settings-open-sessions"]` — interactive — F-MOBILE-1.mobile-settings-open-sessions
@@ -6537,15 +6832,14 @@
 - `[data-testid="mobile-screen-disabled"]` — display — F-MOBILE-1.mobile-screen-disabled
 - `[data-testid="mobile-screen-image"]` — display — F-MOBILE-1.mobile-screen-image
 - `[data-testid="mobile-screen-meta"]` — display — F-MOBILE-1.mobile-screen-meta
-- `[data-testid="mobile-browser-url"]` — interactive — F-MOBILE-1.mobile-browser-url
-- `[data-testid="mobile-browser-open"]` — interactive — F-MOBILE-1.mobile-browser-open
-- `[data-testid="mobile-browser-status"]` — display — F-MOBILE-1.mobile-browser-status
 - `[data-testid="mobile-windows-refresh"]` — interactive — F-MOBILE-1.mobile-windows-refresh
 - `[data-testid="mobile-window-select"]` — interactive — F-MOBILE-1.mobile-window-select
 - `[data-testid="mobile-window-item"]` — interactive — F-MOBILE-1.mobile-window-item
 - `[data-testid="mobile-window-input"]` — interactive — F-MOBILE-1.mobile-window-input
 - `[data-testid="mobile-window-submit"]` — interactive — F-MOBILE-1.mobile-window-submit
 - `[data-testid="mobile-window-send"]` — interactive — F-MOBILE-1.mobile-window-send
+- `[data-testid="mobile-window-key-enter"]` — interactive — F-MOBILE-1.mobile-window-key-enter
+- `[data-testid="mobile-window-key-backspace"]` — interactive — F-MOBILE-1.mobile-window-key-backspace
 - `[data-testid="mobile-window-key-f5"]` — interactive — F-MOBILE-1.mobile-window-key-f5
 - `[data-testid="mobile-window-result"]` — display — F-MOBILE-1.mobile-window-result
 
@@ -6576,6 +6870,9 @@
 - `[data-testid="feishu-allow-files"]` — interactive — F-MOBILE-2.feishu-allow-files
 - `[data-testid="feishu-proxy-mode"]` — interactive — F-MOBILE-2.feishu-proxy-mode
 - `[data-testid="feishu-custom-proxy"]` — display — F-MOBILE-2.feishu-custom-proxy
+- `[data-testid="feishu-custom-route-mode-manual"]` — interactive — F-MOBILE-2.feishu-custom-route-mode-manual
+- `[data-testid="feishu-custom-route-host"]` — interactive — F-MOBILE-2.feishu-custom-route-host
+- `[data-testid="feishu-custom-route-port"]` — interactive — F-MOBILE-2.feishu-custom-route-port
 - `[data-testid="feishu-save"]` — interactive — F-MOBILE-2.feishu-save
 - `[data-testid="feishu-toggle"]` — interactive — F-MOBILE-2.feishu-toggle
 - `[data-testid="feishu-saved"]` — display — F-MOBILE-2.feishu-saved
@@ -6655,6 +6952,8 @@
   ↳ `[data-module-id="taomni-plugin-mail"] [data-testid="module-marketplace-download"]` — alias
 - `[data-testid="module-network-settings"]` — display — F-Modules-1.module-network-settings
 - `[data-testid="module-network-mode"]` — interactive — F-Modules-1.module-network-mode
+  ↳ `[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]` — alias
+  ↳ `[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]:has(option[value="app"]:checked)` — alias
 - `[data-testid="module-network-custom"]` — display — F-Modules-1.module-network-custom
 - `[data-testid="module-network-save-status"]` — display — F-Modules-1.module-network-save-status
 - `[data-testid="module-network-retry"]` — interactive — F-Modules-1.module-network-retry
@@ -6689,6 +6988,8 @@
 - `[data-testid="welcome-open-lanchat"]` — display — F-Modules-1.removed-lanchat-welcome-entry
 - `[data-testid="tao-home-lan-chat"]` — display — F-Modules-1.removed-lanchat-home-card
 - `[data-testid="module-store-panel"]` — display — F-Modules-1.module-store-panel
+  ↳ `[data-search-id="module-store"] [data-testid="module-store-panel"]` — alias
+  ↳ `[data-testid="module-store-panel"]:focus` — alias
 - `[data-testid="status-sockscap-recovery"]` — interactive [optional] — F-Modules-1.status-sockscap-recovery
 - `[data-testid="module-sockscap-recovery"]` — display [optional] — F-Modules-1.module-sockscap-recovery
 - `[data-testid="module-sockscap-recover"]` — interactive [optional] — F-Modules-1.module-sockscap-recover
@@ -6764,6 +7065,8 @@
   ↳ `[data-testid="module-action-enable-taoffice-ppt"]` — alias
   ↳ `[data-testid="module-action-enable-taoffice-visio"]` — alias
   ↳ `[data-testid="module-action-enable-taoffice-image"]` — alias
+  ↳ `[data-testid="module-action-enable-tao-browser"]` — alias
+  ↳ `[data-testid="module-action-enable-tao-browser"]:enabled` — alias
 - `[data-testid="module-status-mfa"]` — display — F-Modules-1.module-status-mfa
 - `[data-testid="module-action-disable-hello-plugin"]` — interactive — F-Modules-1.module-action-disable-hello-plugin
   ↳ `[data-testid="module-action-disable-mfa"]` — alias
@@ -6847,6 +7150,7 @@
 - `[data-testid="hello-plugin-value"]` — interactive — F-Modules-1.hello-plugin-value
 - `[data-testid="hello-plugin-save"]` — interactive — F-Modules-1.hello-plugin-save
 - `[data-testid="hello-plugin-values"]` — display — F-Modules-1.hello-plugin-values
+  ↳ `[data-testid="plugin-detached-window"] [data-testid="plugin-tab-panel"][data-plugin-slug="hello-plugin"][data-plugin-kind="hello-plugin"] [data-testid="hello-plugin-values"]` — alias
 - `[data-testid="hello-plugin-empty"]` — display — F-Modules-1.hello-plugin-empty
 - `[data-testid="hello-plugin-error"]` — display [optional] — F-Modules-1.hello-plugin-error
 - `[data-testid="hello-plugin-entry"]` — display — F-Modules-1.hello-plugin-entry
@@ -7630,6 +7934,9 @@
 
 ## sessions/import (F6.6)
 
+- `body > input[type="file"][hidden]` — display — F6.6.temporary-file-input
+- `[data-testid="context-menu-item-export-taomni-sessions"]` — interactive — F6.6.export-taomni-sessions
+- `[data-testid="context-menu-item-export-sessions-as-csv"]` — interactive — F6.6.export-sessions-as-csv
 - `[data-testid="menu-import-sessions"]` — interactive [optional] — F6.6.menu-import-sessions
 
 ## sessions/multiselect (F-Sidebar-1)
@@ -7663,6 +7970,7 @@
 
 ## settings/backup (F-BACKUP-1)
 
+- `[data-testid="backup-global-includeBrowserHistory"]` — interactive — F-BACKUP-1.backup-global-browser-history
 - `[data-testid="backup-global-include-mail"]` — interactive — F-BACKUP-1.backup-global-include-mail
 - `[data-testid="backup-auto-enabled"]` — interactive — F-BACKUP-1.auto-toggle
 - `[data-testid="backup-auto-frequency"]` — interactive — F-BACKUP-1.frequency
@@ -8048,6 +8356,65 @@
 - `[data-testid="language-servers-settings"]` — display [optional] — F11.2.language-servers-settings
 - `[data-testid^="language-server-row-"]` — display [optional] — F11.2.language-server-row
   ↳ `[data-testid="language-server-row-csharp"]` — alias
+
+## settings/storage (F-STORAGE-1)
+
+- `[data-testid="settings-group-toggle-central-storage"]` — interactive — F-STORAGE-1.settings-group-toggle-central-storage
+- `[data-testid="storage-add-connection"]` — interactive — F-STORAGE-1.storage-add-connection
+- `[data-testid="storage-bind"]` — interactive — F-STORAGE-1.storage-bind
+- `[data-testid="storage-bind-cancel"]` — interactive — F-STORAGE-1.storage-bind-cancel
+- `[data-testid="storage-browse"]` — interactive — F-STORAGE-1.storage-browse
+- `[data-testid="storage-cancel"]` — interactive — F-STORAGE-1.storage-cancel
+- `[data-testid="storage-code"]` — interactive — F-STORAGE-1.storage-code
+- `[data-testid="storage-code-saved"]` — interactive — F-STORAGE-1.storage-code-saved
+- `[data-testid="storage-conflict"]` — display — F-STORAGE-1.storage-conflict
+- `[data-testid="storage-connect"]` — interactive — F-STORAGE-1.storage-connect
+- `[data-testid="storage-connection"]` — interactive — F-STORAGE-1.storage-connection
+- `[data-testid="storage-copy"]` — interactive — F-STORAGE-1.storage-copy
+- `[data-testid="storage-create"]` — interactive — F-STORAGE-1.storage-create
+- `[data-testid="storage-delete"]` — interactive — F-STORAGE-1.storage-delete
+- `[data-testid="storage-discard"]` — interactive — F-STORAGE-1.storage-discard
+- `[data-testid="storage-file"]` — display — F-STORAGE-1.storage-file
+- `[data-testid="storage-files"]` — display — F-STORAGE-1.storage-files
+- `[data-testid="storage-folder"]` — interactive — F-STORAGE-1.storage-folder
+- `[data-testid="storage-history"]` — interactive — F-STORAGE-1.storage-history
+- `[data-testid="storage-join"]` — interactive — F-STORAGE-1.storage-join
+- `[data-testid="storage-leave"]` — interactive — F-STORAGE-1.storage-leave
+- `[data-testid="storage-more"]` — interactive — F-STORAGE-1.storage-more
+- `[data-testid="storage-move"]` — interactive — F-STORAGE-1.storage-move
+- `[data-testid="storage-name"]` — interactive — F-STORAGE-1.storage-name
+- `[data-testid="storage-panel"]` — display — F-STORAGE-1.storage-panel
+- `[data-testid="storage-probe"]` — interactive — F-STORAGE-1.storage-probe
+- `[data-testid="storage-probe-large"]` — interactive — F-STORAGE-1.storage-probe-large
+- `[data-testid="storage-proxy"]` — interactive — F-STORAGE-1.storage-proxy
+- `[data-testid="storage-refresh"]` — interactive — F-STORAGE-1.storage-refresh
+- `[data-testid="storage-resolve"]` — interactive — F-STORAGE-1.storage-resolve
+- `[data-testid="storage-restore"]` — interactive — F-STORAGE-1.storage-restore
+- `[data-testid="storage-retry"]` — interactive — F-STORAGE-1.storage-retry
+- `[data-testid="storage-save-draft"]` — interactive — F-STORAGE-1.storage-save-draft
+- `[data-testid="storage-save-as"]` — interactive — F-STORAGE-1.storage-save-as
+- `[data-testid="storage-save-next"]` — interactive — F-STORAGE-1.storage-save-next
+- `[data-testid="storage-space"]` — interactive — F-STORAGE-1.storage-space
+- `[data-testid="storage-space-dialog"]` — display — F-STORAGE-1.storage-space-dialog
+- `[data-testid="storage-space-mode"]` — interactive — F-STORAGE-1.storage-space-mode
+- `[data-testid="storage-up"]` — interactive — F-STORAGE-1.storage-up
+- `[data-testid="storage-dataset-apply"]` — interactive [optional] — F-STORAGE-1.storage-dataset-apply
+- `[data-testid="storage-dataset-bind"]` — interactive [optional] — F-STORAGE-1.storage-dataset-bind
+- `[data-testid="storage-dataset-cancel"]` — interactive [optional] — F-STORAGE-1.storage-dataset-cancel
+- `[data-testid="storage-dataset-code"]` — interactive [optional] — F-STORAGE-1.storage-dataset-code
+- `[data-testid="storage-dataset-create"]` — interactive [optional] — F-STORAGE-1.storage-dataset-create
+- `[data-testid="storage-dataset-dialog"]` — display [optional] — F-STORAGE-1.storage-dataset-dialog
+- `[data-testid="storage-dataset-join"]` — interactive [optional] — F-STORAGE-1.storage-dataset-join
+- `[data-testid="storage-dataset-kind"]` — interactive [optional] — F-STORAGE-1.storage-dataset-kind
+- `[data-testid="storage-dataset-later"]` — interactive [optional] — F-STORAGE-1.storage-dataset-later
+- `[data-testid="storage-dataset-leave"]` — interactive [optional] — F-STORAGE-1.storage-dataset-leave
+- `[data-testid="storage-dataset-password"]` — interactive [optional] — F-STORAGE-1.storage-dataset-password
+- `[data-testid="storage-dataset-review"]` — interactive [optional] — F-STORAGE-1.storage-dataset-review
+- `[data-testid="storage-dataset-review-dialog"]` — display [optional] — F-STORAGE-1.storage-dataset-review-dialog
+- `[data-testid="storage-dataset-saved"]` — interactive [optional] — F-STORAGE-1.storage-dataset-saved
+- `[data-testid="storage-dataset-summary"]` — display [optional] — F-STORAGE-1.storage-dataset-summary
+- `[data-testid="storage-datasets"]` — display [optional] — F-STORAGE-1.storage-datasets
+- `[data-testid="storage-versions"]` — display — F-STORAGE-1.storage-versions
 
 ## sftp (F7.2)
 

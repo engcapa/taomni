@@ -7,6 +7,7 @@ export interface BackupCustomOptions {
   includeNotes?: boolean;
   includeVault?: boolean;
   includeConfigs?: boolean;
+  includeBrowserHistory?:boolean;
   includeMail?: boolean;
   includeMailOriginals?: boolean;
   includeMailAttachments?: boolean;
@@ -64,6 +65,11 @@ export interface BackupManifest {
   }>;
 }
 
+/** Issued at inspection time. Never part of the archived manifest. */
+export interface BackupInspection extends BackupManifest {
+  reviewId: string;
+}
+
 export interface StageRestoreResult {
   manifest: BackupManifest;
   restartRequired: boolean;
@@ -100,8 +106,8 @@ export async function createBackup(params: {
   });
 }
 
-export async function inspectBackup(path: string, password?: string): Promise<BackupManifest> {
-  return invoke<BackupManifest>("backup_inspect", {
+export async function inspectBackup(path: string, password?: string): Promise<BackupInspection> {
+  return invoke<BackupInspection>("backup_inspect", {
     path,
     password: password ?? null,
   });
@@ -111,6 +117,7 @@ export async function stageRestore(
   path: string,
   password?: string,
   vaultPassword?: string,
+  reviewId?: string,
   agentRestoreReview?: string,
   agentStagingRecovery?: string,
 ): Promise<StageRestoreResult> {
@@ -118,6 +125,7 @@ export async function stageRestore(
     path,
     password: password ?? null,
     vaultPassword: vaultPassword ?? null,
+    ...(reviewId === undefined ? {} : { reviewId }),
     ...(agentRestoreReview !== undefined ? { agentRestoreReview } : {}),
     ...(agentStagingRecovery !== undefined ? { agentStagingRecovery } : {}),
   });

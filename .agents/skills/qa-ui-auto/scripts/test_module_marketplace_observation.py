@@ -136,7 +136,7 @@ class MarketplaceTests(unittest.TestCase):
 
     def test_first_upgrade_requires_both_signed_packages_and_keeps_mfa_after_hello_removal(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             downloads = root / ".downloads"
             downloads.mkdir()
             roster = {}

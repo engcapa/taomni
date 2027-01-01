@@ -2,9 +2,12 @@
 """Prepare an explicit, isolated real-audio Whisper test fixture (no microphone)."""
 import argparse
 import hashlib
+import http.client
 import json
 from pathlib import Path
 import struct
+import time
+import urllib.error
 import urllib.request
 
 MODEL_SHA = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
@@ -20,19 +23,35 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def download(url, path, expected=None):
+def download(url, path, expected=None, attempts=5):
     if path.exists() and (expected is None or digest(path) == expected):
         return
+    if attempts < 1:
+        raise ValueError("Expected at least one download attempt")
     part = path.with_suffix(path.suffix + ".part")
-    try:
-        with urllib.request.urlopen(url, timeout=60) as source, part.open("wb") as target:
-            while chunk := source.read(1024 * 1024):
-                target.write(chunk)
-        if expected and digest(part) != expected:
-            raise ValueError(f"SHA-256 mismatch: {path.name}")
-        part.replace(path)
-    finally:
-        part.unlink(missing_ok=True)
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as source, part.open("wb") as target:
+                while chunk := source.read(1024 * 1024):
+                    target.write(chunk)
+            if expected and digest(part) != expected:
+                raise ValueError(f"SHA-256 mismatch: {path.name}")
+            part.replace(path)
+            return
+        except (urllib.error.URLError, TimeoutError, ConnectionError,
+                http.client.IncompleteRead) as error:
+            if isinstance(error, urllib.error.HTTPError) and not (
+                error.code in (408, 429) or 500 <= error.code < 600
+            ):
+                raise
+            if attempt + 1 == attempts:
+                raise
+            delay = min(3 * 2 ** attempt, 60)
+            print(f"Transient download error for {path.name}; retrying in {delay}s "
+                  f"({attempt + 2}/{attempts})", flush=True)
+        finally:
+            part.unlink(missing_ok=True)
+        time.sleep(delay)
 
 
 def pcm_f32(wav):

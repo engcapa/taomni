@@ -256,17 +256,21 @@ export function fallbackWordHighlights(text: string, position: LspPosition): Lsp
   const token = wordAt(text, offset);
   if (!token || token.word.length < 2) return [];
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}_$])${token.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_$])`, "gu");
-  const positionAt = (value: number): LspPosition => {
-    const before = text.slice(0, value);
-    const linesBefore = before.split("\n");
-    return {
-      line: linesBefore.length - 1,
-      character: linesBefore.at(-1)?.length ?? 0,
-    };
-  };
-  return [...text.matchAll(pattern)].map((match) => {
-    const start = positionAt(match.index);
-    const end = positionAt(match.index + token.word.length);
-    return { range: { start, end }, kind: null };
-  });
+  // Matches arrive in source order. Reuse the split above and advance each
+  // line once. The token cannot contain a newline, and both JS offsets and
+  // LSP characters here count UTF-16 code units.
+  const highlights: LspDocumentHighlight[] = [];
+  let line = 0;
+  let lineStart = 0;
+  for (const match of text.matchAll(pattern)) {
+    while (line + 1 < lines.length && lineStart + lines[line].length < match.index) {
+      lineStart += lines[line].length + 1;
+      line += 1;
+    }
+    const character = match.index - lineStart;
+    const start = { line, character };
+    const end = { line, character: character + token.word.length };
+    highlights.push({ range: { start, end }, kind: null });
+  }
+  return highlights;
 }

@@ -15,7 +15,6 @@ from __future__ import annotations
 import html
 import http.server
 import re
-import select
 import socketserver
 import threading
 import time
@@ -23,6 +22,8 @@ from dataclasses import dataclass, field
 from email.utils import format_datetime
 from datetime import datetime, timedelta, timezone
 from typing import Any
+
+from . import mail_imap_idle
 
 
 @dataclass
@@ -370,7 +371,7 @@ class _ImapHandler(socketserver.StreamRequestHandler):
         selected: str | None = None
         self.send("* OK Taomni QA fake IMAP ready\r\n")
         while True:
-            line = self.rfile.readline()
+            line = mail_imap_idle.command_line(self.rfile)
             if not line:
                 return
             command = line.decode("utf-8", "replace").rstrip("\r\n")
@@ -583,8 +584,8 @@ class _ImapHandler(socketserver.StreamRequestHandler):
                 else:
                     ok = f"{tag} BAD unsupported\r\n"
             if upper.startswith("IDLE"):
-                self.send("+ idling\r\n")
-                self._idle(waiter, tag)
+                if not mail_imap_idle.idle(self, waiter, tag):
+                    return
                 continue
             if upper.startswith("UID FETCH"):
                 event = {"started": time.monotonic(), "thread": threading.get_ident(),
@@ -614,32 +615,6 @@ class _ImapHandler(socketserver.StreamRequestHandler):
                     # Delay the response without blocking other server connections.
                     time.sleep(delay)
                 self.send(b"".join(out) + ok.encode())
-
-    def _idle(self, waiter: threading.Event, tag: str) -> None:
-        # select() instead of socket timeouts: a timed-out buffered makefile()
-        # refuses every later read, so DONE would never be seen.
-        state = self.server.state
-        line = b""
-        try:
-            while True:
-                if waiter.is_set():
-                    waiter.clear()
-                    with state.lock:
-                        count = len(state.folders["INBOX"].messages)
-                    self.send(f"* {count} EXISTS\r\n")
-                readable, _, _ = select.select([self.connection], [], [], 0.2)
-                if not readable:
-                    continue
-                line = self.rfile.readline()
-                if not line or line.strip().upper() == b"DONE":
-                    break
-        finally:
-            with state.lock:
-                if waiter in state.idle_waiters:
-                    state.idle_waiters.remove(waiter)
-        if line:
-            self.send(f"{tag} OK idle done\r\n")
-
 
 
 class _SmtpHandler(socketserver.StreamRequestHandler):

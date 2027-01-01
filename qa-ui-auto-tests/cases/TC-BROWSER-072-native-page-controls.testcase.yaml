@@ -1,0 +1,91 @@
+id: TC-BROWSER-072
+title: Native page controls distinguish installed host policy from measured and unknown settings
+modes: [browser, native]
+native_platforms: [Linux, Windows]
+covers: [F-BROWSER-1]
+tags: [p1, browser, settings, security]
+fixtures: [reset_db, browser_site]
+ui_standard: [UI-FRM-04, UI-FBK-04]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-072
+- click: '[data-testid="side-tab-browser"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/interactions'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Native Page Controls}
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-phase="ready"]'
+- click: '[data-testid="browser-site-info"]'
+- assert_attribute:
+    selector: '[data-testid="browser-site-info"]'
+    name: aria-expanded
+    equals: 'true'
+- wait_for: '[data-testid="browser-site-origin"][data-origin="${fixture.browser_site_origin}"]'
+- assert_attribute: {selector: '[data-testid="browser-site-origin"]', name: data-origin, equals: '${fixture.browser_site_origin}'}
+- click: '[data-testid="browser-site-close"]'
+- assert_attribute:
+    selector: '[data-testid="browser-site-info"]'
+    name: aria-expanded
+    equals: 'false'
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-browser"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: autoplay}
+- assert_attribute: {selector: '[data-search-id="browser-about"]', name: data-search-match, equals: 'true'}
+- click: '[data-testid="browser-native-controls-toggle"]'
+- assert_count: {selector: '[data-testid="browser-native-control"]', equal: 7}
+- assert_visible: '[data-testid="browser-native-control"][data-control="pageFiles"]'
+- click: '[data-testid="browser-security-refresh"]'
+- assert_visible: '[data-testid="browser-native-control"][data-control="pageMedia"]'
+- click: '[data-testid="browser-native-controls-toggle"]'
+- assert_not_visible: '[data-testid="browser-native-control"][data-control="pageDrop"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-13
+    requirement: Seven separate controls report physical adapter decisions, actual getters or explicit unknowns; the section remains usable after refresh.
+    ui_standard: [UI-FBK-04]
+    actions: [14, 15, 16, 18, 21]
+    checkpoints:
+    - {step: 17, expectation: Searching for autoplay exposes About the browser.}
+    - {step: 19, expectation: Seven independent native interaction rows are present.}
+    - {step: 20, expectation: Webpage file selection has a specific policy row.}
+    - {step: 22, expectation: Refresh preserves the open media policy section.}
+    results: [17, 19, 20, 22]
+  - id: V-14
+    requirement: Users can check the committed site, inspect the distinction between engine behavior and host controls, and collapse the panel.
+    ui_standard: [UI-FRM-04]
+    actions: [3, 4, 5, 8, 12, 23]
+    checkpoints:
+    - {step: 6, expectation: The controlled interaction page is the active tab.}
+    - {step: 11, expectation: The site inspector only presents the committed fixture origin.}
+    - {step: 24, expectation: Collapsing hides native control details without mutating site permissions.}
+    - {step: 25, expectation: No runtime errors.}
+    results: [6, 11, 24, 25]
+  - id: V-CURRENT-INSPECTOR
+    requirement: Inspect the committed active page through the current toolbar. The same owner stays open while its
+      source is verified and collapses only after the explicit Close.
+    ui_standard:
+    - UI-FBK-04
+    actions:
+    - 5
+    - 8
+    - 12
+    checkpoints:
+    - step: 7
+      expectation: The active real tab has reached ready, not only emitted a title.
+    - step: 9
+      expectation: The site-information button reports an open disclosure.
+    - step: 11
+      expectation: The exact returned origin belongs to the same committed fixture.
+    - step: 13
+      expectation: The explicit Close returns the disclosure to its closed state.
+    results:
+    - 7
+    - 9
+    - 11
+    - 13
+  visual:
+  - {check: "Inspect the full destination host and the current window’s native link hint at narrow/wide width. Distinguish a webpage prompt from a Taomni consent prompt.", method: manual, reason: "The DOM cannot verify a GTK tooltip, WebView2 status bar, or focus return."}
+  native:
+  - {check: "On the disposable /interactions page, hover Destination link, cancel the site-authentication and script prompts if offered (enter no credentials), request fullscreen then Escape, compare silent automatic playback to manual playback, cancel file selection and drop only a run-owned empty file. Record the real outcome and focus owner once per step; recheck Settings. An unsupported API, canceled chooser, or unmeasured setting is not a passed OS behavior. Repeat on macOS through TC-BROWSER-067’s AppKit entry.", method: manual, reason: "A preview cannot observe authentic OS UI, file delivery, a media gesture, or the underlying engine getter."}

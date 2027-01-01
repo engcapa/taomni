@@ -106,13 +106,13 @@ class SelectionContract(unittest.TestCase):
                                   for path in (HERE.parent / COVERAGE.QA / "cases").glob("TC-AGENT-*.testcase.yaml")})
         extra = set(items) - actual
         self.assertEqual(len(extra), 22)
-        self.assertTrue({"TC-MOBILE-022", "TC-MOBILE-003", "TC-TAO-HOME-027",
+        self.assertTrue({"TC-MOBILE-024", "TC-MOBILE-003", "TC-TAO-HOME-027",
                          "TC-AI-869-04-pending-owner-reattach-native", "TC-UIC-031-backup-restore-cancel"} <= extra)
         self.assertFalse(any(key.startswith(("TC-RDPS-PERF-", "TC-ORCH-")) for key in items))
 
     def test_incomplete_or_mismatched_inputs_never_emit_partial_lists(self):
         for change in [
-            ("TC-MOBILE-022-", "modes: [browser]", "modes: [native]"),
+            ("TC-MOBILE-024-", "modes: [browser]", "modes: [native]"),
             ("TC-UIC-031-", "id: TC-UIC-031-backup-restore-cancel", "id: TC-UIC-031"),
             ("TC-VOICE-004-", "id: TC-VOICE-004", "id: TC-VOICE-003"),
             ("policy.yaml", "- TC-TAO-HOME-027", "- TC-TAO-HOME-027x"),

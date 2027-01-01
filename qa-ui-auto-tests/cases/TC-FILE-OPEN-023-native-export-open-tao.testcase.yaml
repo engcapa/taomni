@@ -1,7 +1,7 @@
 id: TC-FILE-OPEN-023
-title: Native exported HTML opens in the browser local tab and Word export is shown in Tao Explorer
+title: Native exported HTML opens in its offline document and Word export is shown in Tao Explorer
 description: Use real OS save dialogs, actual saved files and packaged viewers. Exported HTML opens as one
-  browser local tab with the original Markdown still open; closing the local tab returns to the Markdown
+  offline document with the original Markdown still open. Closing the document returns to the Markdown
   source so Word can be exported and shown in Tao Explorer with both export files visible.
 modes:
 - native
@@ -48,32 +48,35 @@ steps:
     expression: document.querySelector(".fv-md-export-notice button").dataset.testid === "markdown-export-open-tao"
     expect_truthy: true
 - click: '[data-testid="markdown-export-open-tao"]'
-- wait_for: '[data-testid="browser-workspace"]'
-- wait_for: '[data-testid="browser-tab"][data-active="true"][data-kind="local"]'
-- wait_for: '[data-testid="browser-content"][data-tab-kind="local"]'
+- wait_for: '[data-testid="html-preview-surface"]'
+- wait_for: '[data-testid="html-document-tab"][data-active="true"][data-kind="local"]'
+- wait_for: '[data-testid="html-document-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"]'
     equal: 1
 - assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 1
+    selector: '[data-testid="browser-tab"], [data-testid="browser-surface-slot"]'
+    equal: 0
 - assert_text:
-    selector: '[data-testid="browser-tab"][data-active="true"]'
+    selector: '[data-testid="html-document-tab"][data-active="true"]'
     contains: report.html
 - assert_file_contains:
     path: ${fixture.markdown_native_exports}/report.html
     contains: File open Markdown
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
-- wait_for: '[data-testid="browser-home"]'
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: {selector: '[data-testid="html-preview-surface"]', state: hidden}
 - assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"]'
     equal: 0
-- click: '[data-testid="side-tab-explorer"]'
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="browser-workspace"]', equal: 0}
 - wait_for: '[data-testid="markdown-editor"]'
 - assert_text:
     selector: '[data-testid="markdown-editor"]'
     contains: File open Markdown
+- assert_markdown_artifact: {kind: source, path: '${fixture.markdown_native_source}', source: '${fixture.markdown_native_source}'}
 - click: '[data-testid="markdown-export"]'
 - click: '[data-testid="markdown-export-docx"]'
 - native_file_dialog:
@@ -85,17 +88,20 @@ steps:
 - click: '[data-testid="markdown-export-open-tao"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.docx"]'
 - wait_for: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.html"]'
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.docx"]'
+- assert_visible: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.html"]'
 - assert_file_contains:
     path: ${fixture.markdown_native_source}
     contains: '# File open Markdown'
+- assert_markdown_artifact: {kind: source, path: '${fixture.markdown_native_source}', source: '${fixture.markdown_native_source}'}
 - assert_no_runtime_errors: null
 - screenshot: native-export-open-tao.png
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
-    requirement: Exported HTML opens in one browser local tab while the original Markdown remains open; closing the local tab returns to Markdown and Word export then opens in Tao Explorer with both files visible.
-    actions: [12, 13, 17, 26, 32, 33, 34, 36]
+    requirement: Exported HTML opens in one independent offline document. Closing it restores the original Markdown editor and Word export opens Tao Explorer with both files visible. The source bytes remain unchanged.
+    actions: [7, 8, 9, 10, 12, 13, 17, 28, 35, 36, 37, 39]
     checkpoints:
     - step: 14
       expectation: The HTML export save dialog completes and the saved state appears.
@@ -104,45 +110,59 @@ verification:
     - step: 16
       expectation: The notice offers the Open in Tao action for the exported HTML.
     - step: 18
-      expectation: The browser workspace mounts for the exported HTML.
+      expectation: The independent HTML preview surface mounts for the export.
     - step: 19
-      expectation: One active local browser tab exists for report.html.
+      expectation: The active offline document is a local file.
     - step: 20
-      expectation: The browser content area is in local-tab mode.
+      expectation: The offline document workspace owns the preview.
     - step: 21
       expectation: The local HTML preview reports loaded.
     - step: 22
-      expectation: Exactly one local browser tab exists.
+      expectation: Exactly one offline document tab exists.
     - step: 23
-      expectation: No extra browser tab was created for the HTML export.
+      expectation: The HTML export mounts neither an online tab nor a browser surface.
     - step: 24
-      expectation: The active browser tab title identifies report.html.
+      expectation: The active document title identifies report.html.
     - step: 25
       expectation: The saved report.html contains the exported Markdown heading.
+    - step: 26
+      expectation: The exported document has the opaque offline frame policy.
     - step: 27
-      expectation: Closing the local tab leaves the browser new-tab page.
-    - step: 28
-      expectation: No local browser tab remains after close.
+      expectation: The export opens with network requests blocked.
+    - step: 29
+      expectation: Closing the last report leaves the temporary preview surface.
     - step: 30
-      expectation: Returning to Explorer restores the original Markdown editor.
+      expectation: No offline document tab remains after close.
     - step: 31
+      expectation: No frame or online workspace remains in the foreground.
+    - step: 32
+      expectation: The original Markdown editor returns automatically.
+    - step: 33
       expectation: The original Markdown still shows its document heading.
-    - step: 35
-      expectation: The Word export save completes.
-    - step: 37
-      expectation: Tao Explorer shows the exported Word document.
+    - step: 34
+      expectation: Closing the HTML preview preserves the original Markdown SHA-256.
     - step: 38
-      expectation: Tao Explorer shows the exported HTML file alongside it.
-    - step: 39
-      expectation: The original Markdown source bytes remain unchanged.
+      expectation: The Word export save completes.
     - step: 40
+      expectation: Tao Explorer shows the exported Word document.
+    - step: 41
+      expectation: Tao Explorer shows the exported HTML file alongside it.
+    - step: 42
+      expectation: The DOCX row remains visible in the active Explorer tab.
+    - step: 43
+      expectation: The HTML row remains visible in the active Explorer tab.
+    - step: 44
+      expectation: The original Markdown heading is still present on disk.
+    - step: 45
+      expectation: Exporting and revealing the Word document preserves the original Markdown SHA-256.
+    - step: 46
       expectation: Export and open flows leave runtime errors empty.
-    results: [14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 27, 28, 30, 31, 35, 37, 38, 39, 40]
+    results: [14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 38, 40, 41, 42, 43, 44, 45, 46]
   visual:
   - check: Changed controls remain visible and readable in the final retained screenshot
     method: manual
-    reason: Review the saved packaged/browser image; assertions establish behavior, not visual fidelity.
+    reason: Inspect the two exported file rows in the final Native screenshot at the configured window size.
   native:
   - check: Native exported HTML and Word artifacts through real OS save dialogs
     method: automated
-    reason: Uses real OS save dialogs, actual saved files and packaged viewers; assertions own behavior, not visual fidelity.
+    reason: Verify the OS save dialogs, HTML contents, local frame, restored editor, matching source digest and two visible Explorer rows.

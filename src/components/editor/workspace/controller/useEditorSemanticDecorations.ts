@@ -1,3 +1,9 @@
+import {
+  clearDecorations,
+  currentDecorationSource,
+  publishDecorations,
+  type SetGroupDecorations,
+} from "../documentDecorations";
 import { useEffect } from "react";
 import { lspDocumentHighlights, lspInlayHints, lspSemanticTokens, type LspDocumentDescriptor, type LspDocumentHighlight, type LspInlayHint, type LspSemanticToken, type LspPosition } from "../../../../lib/editor/lsp";
 import { fallbackWordHighlights } from "../lspIntelligenceChrome";
@@ -16,7 +22,7 @@ export interface UseEditorSemanticDecorationsContext {
   occurrenceSessionRef: import("react").RefObject<OccurrenceHighlightSession | null>;
   openFilesRef: import("react").RefObject<Record<string, import("../editorGroupTypes").OpenFileViewModel>>;
   activeFileIsLarge: boolean;
-  setHighlightsByGroup: (update: Parameters<import("react").Dispatch<import("react").SetStateAction<Record<string, LspDocumentHighlight[]>>>>[0]) => void;
+  setHighlightsByGroup: SetGroupDecorations<LspDocumentHighlight>;
   cursorPositions: Record<string, LspPosition>;
   lspDescriptorForFile: (file: OpenFileState) => LspDocumentDescriptor | null;
   activeCapabilities: import("../../../../lib/editor/lsp").LspCapabilitySummary | null;
@@ -27,9 +33,9 @@ export interface UseEditorSemanticDecorationsContext {
   occurrenceSession: OccurrenceHighlightSession | null;
   setOccurrenceSession: import("react").Dispatch<import("react").SetStateAction<OccurrenceHighlightSession | null>>;
   activeInlayHintsEnabled: boolean;
-  setInlayHintsByGroup: (update: Parameters<import("react").Dispatch<import("react").SetStateAction<Record<string, LspInlayHint[]>>>>[0]) => void;
+  setInlayHintsByGroup: SetGroupDecorations<LspInlayHint>;
   viewportRanges: WorkspaceViewportRanges;
-  setSemanticTokensByGroup: (update: Parameters<import("react").Dispatch<import("react").SetStateAction<Record<string, LspSemanticToken[]>>>>[0]) => void;
+  setSemanticTokensByGroup: SetGroupDecorations<LspSemanticToken>;
 }
 
 export function useEditorSemanticDecorations(context: UseEditorSemanticDecorationsContext) {
@@ -44,16 +50,14 @@ export function useEditorSemanticDecorations(context: UseEditorSemanticDecoratio
       && occurrenceActiveFileKeyRef.current === file?.key
       && occurrenceActiveGroupIdRef.current === groupId
       && !occurrenceSessionRef.current
-      && (!file || openFilesRef.current[file.key]?.text === file.text)
+      && (!file || currentDecorationSource(file, openFilesRef.current[file.key]))
     );
     // Explicit occurrence highlighting owns this overlay until the session is
     // cleared. Cursor-driven refreshes must not replace it asynchronously.
     if (file && occurrenceSessionRef.current?.fileKey === file.key) return;
     // Large-file mode: no per-cursor highlight (LSP request nor text-scan fallback).
     if (!file || file.loading || activeFileIsLarge) {
-      setHighlightsByGroup((current) => (
-        (current[groupId] ?? []).length === 0 ? current : { ...current, [groupId]: [] }
-      ));
+      setHighlightsByGroup(clearDecorations(groupId));
       return;
     }
     let cancelled = false;
@@ -63,11 +67,7 @@ export function useEditorSemanticDecorations(context: UseEditorSemanticDecoratio
     // cannot answer, show none rather than a same-text imitation.
     const semanticOnly = /\.java$/i.test(file.ref.path);
     const publishHighlights = (highlights: LspDocumentHighlight[]) => {
-      setHighlightsByGroup((current) => (
-        !highlights.length && !(current[groupId] ?? []).length
-          ? current
-          : { ...current, [groupId]: highlights }
-      ));
+      setHighlightsByGroup(publishDecorations(groupId, file, highlights));
     };
     if (!activeCapabilities?.documentHighlight || !descriptor) {
       const timer = window.setTimeout(() => {
@@ -81,9 +81,7 @@ export function useEditorSemanticDecorations(context: UseEditorSemanticDecoratio
       };
     }
     if (!activeLspDocumentIsSynced) {
-      setHighlightsByGroup((current) => (
-        (current[groupId] ?? []).length === 0 ? current : { ...current, [groupId]: [] }
-      ));
+      setHighlightsByGroup(clearDecorations(groupId));
       return () => { cancelled = true; };
     }
     const epoch = lspDocumentEpochRef.current[file.key] ?? 0;
@@ -122,10 +120,7 @@ export function useEditorSemanticDecorations(context: UseEditorSemanticDecoratio
     if (!activeFile || !isOccurrenceSessionValid(occurrenceSession, activeFile.key, currentRev)) {
       setOccurrenceSession(null);
       occurrenceSessionRef.current = null;
-      setHighlightsByGroup((current) => ({
-        ...current,
-        [activeEditorGroupId]: [],
-      }));
+      setHighlightsByGroup(clearDecorations(activeEditorGroupId));
     }
   }, [activeEditorGroupId, activeFile, occurrenceSession]);
 
@@ -133,15 +128,11 @@ export function useEditorSemanticDecorations(context: UseEditorSemanticDecoratio
     const groupId = activeEditorGroupId;
     const file = activeFile;
     if (!file || file.loading || activeFileIsLarge || !activeInlayHintsEnabled || !activeCapabilities?.inlayHint) {
-      setInlayHintsByGroup((current) => (
-        (current[groupId] ?? []).length === 0 ? current : { ...current, [groupId]: [] }
-      ));
+      setInlayHintsByGroup(clearDecorations(groupId));
       return;
     }
     if (!activeLspDocumentIsSynced) {
-      setInlayHintsByGroup((current) => (
-        (current[groupId] ?? []).length === 0 ? current : { ...current, [groupId]: [] }
-      ));
+      setInlayHintsByGroup(clearDecorations(groupId));
       return;
     }
     const descriptor = lspDescriptorForFile(file);
@@ -161,13 +152,11 @@ export function useEditorSemanticDecorations(context: UseEditorSemanticDecoratio
           .then((result) => {
             if (cancelled || request !== generation || !isCurrentLspDocumentRequest(file, epoch)) return;
             updateLspStatusForFile(file, result.status);
-            setInlayHintsByGroup((current) => ({ ...current, [groupId]: result.hints }));
+            setInlayHintsByGroup(publishDecorations(groupId, file, result.hints));
           })
           .catch(() => {
             if (cancelled || request !== generation || !isCurrentLspDocumentRequest(file, epoch)) return;
-            setInlayHintsByGroup((current) => (
-              (current[groupId] ?? []).length === 0 ? current : { ...current, [groupId]: [] }
-            ));
+            setInlayHintsByGroup(clearDecorations(groupId));
           });
       }, LSP_INLAY_HINT_IDLE_DELAY_MS);
     };
@@ -195,15 +184,11 @@ export function useEditorSemanticDecorations(context: UseEditorSemanticDecoratio
     const groupId = activeEditorGroupId;
     const file = activeFile;
     if (!file || file.loading || activeFileIsLarge || !activeCapabilities?.semanticTokens) {
-      setSemanticTokensByGroup((current) => (
-        (current[groupId] ?? []).length === 0 ? current : { ...current, [groupId]: [] }
-      ));
+      setSemanticTokensByGroup(clearDecorations(groupId));
       return;
     }
     if (!activeLspDocumentIsSynced) {
-      setSemanticTokensByGroup((current) => (
-        (current[groupId] ?? []).length === 0 ? current : { ...current, [groupId]: [] }
-      ));
+      setSemanticTokensByGroup(clearDecorations(groupId));
       return;
     }
     const descriptor = lspDescriptorForFile(file);
@@ -216,13 +201,11 @@ export function useEditorSemanticDecorations(context: UseEditorSemanticDecoratio
         .then((result) => {
           if (cancelled || !isCurrentLspDocumentRequest(file, epoch)) return;
           updateLspStatusForFile(file, result.status);
-          setSemanticTokensByGroup((current) => ({ ...current, [groupId]: result.tokens }));
+          setSemanticTokensByGroup(publishDecorations(groupId, file, result.tokens));
         })
         .catch(() => {
           if (cancelled || !isCurrentLspDocumentRequest(file, epoch)) return;
-          setSemanticTokensByGroup((current) => (
-            (current[groupId] ?? []).length === 0 ? current : { ...current, [groupId]: [] }
-          ));
+          setSemanticTokensByGroup(clearDecorations(groupId));
         });
     }, LSP_SEMANTIC_TOKENS_IDLE_DELAY_MS);
     return () => {

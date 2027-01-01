@@ -9,6 +9,7 @@ mod snapshot;
 #[cfg(target_os = "linux")]
 mod ssh_authentication;
 mod store;
+mod sync;
 
 use std::{collections::BTreeSet, io, sync::Arc, time::Duration};
 use taomni_plugin_api::{ErrorCode, RpcError, services::*};
@@ -41,6 +42,7 @@ pub fn host_config() -> HostConfig {
             "mfa_export_uri",
             "mfa_reset_store",
             "mfa_initialize_empty",
+            "sync/replicate",
             screen_scan::METHOD,
             SNAPSHOT_PREPARE_METHOD,
             SNAPSHOT_METHOD,

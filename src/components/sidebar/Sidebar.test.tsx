@@ -46,15 +46,16 @@ describe("Sidebar rail (ED-PARITY-027)", () => {
     expect(screen.getByTestId("sidebar-rail")).toBeVisible();
   });
 
-  it("keeps Browser rail-only: no expanded sidebar panel in Browser mode", () => {
-    useAppStore.setState({ activeSideTab: "browser" });
+  it("keeps the offline preview rail-only without an online sidebar", () => {
+    useAppStore.setState({ activeSideTab: "html-preview" });
     const { rerender } = render(<Sidebar railOnly />);
     expect(screen.getByTestId("sidebar-rail")).toBeVisible();
-    expect(screen.getByTestId("side-tab-browser")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("side-tab-browser")).toBeNull();
+    expect(screen.getByTestId("side-tab-html-preview")).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByTestId("sidebar-mode-panel")).toBeNull();
     expect(screen.queryByTestId("sidebar-tools-panel")).toBeNull();
     expect(screen.queryByTestId("expanded-sidebar-panel")).toBeNull();
-    // Even if a caller mounts the full Sidebar, Browser has no panel content
+    // Even if a caller mounts the full Sidebar, HTML has no panel content
     // and never falls back to the Sessions or Tools panel.
     rerender(<Sidebar />);
     expect(screen.getByTestId("sidebar-mode-panel")).toBeEmptyDOMElement();

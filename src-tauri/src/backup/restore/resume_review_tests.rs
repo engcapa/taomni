@@ -15,7 +15,16 @@ impl Interrupted {
         let book = Reviews::default();
         let token = ticket(&book, &root, &path);
         let first = book
-            .stage(&root, &path, None, Some(&token), &owner(), owner, || Ok(()))
+            .stage(
+                &root,
+                &path,
+                None,
+                None,
+                Some(&token),
+                &owner(),
+                owner,
+                || Ok(()),
+            )
             .unwrap();
         assert!(first.restart_required);
         let intent = root.join(RESTORE_INTENT_FILE);
@@ -59,12 +68,54 @@ impl Interrupted {
             &self.root,
             &self.archive,
             None,
+            None,
             (&pair.0, &pair.1),
             &owner(),
             owner,
             || Ok(()),
         )
     }
+}
+
+#[test]
+fn r1887_recovery_consent_does_not_override_a_changed_archive_review() {
+    let example = Interrupted::new();
+    let before = fs::read(example.source()).unwrap();
+    let (token, consent) = example.pair();
+    let result = example.book.resume(
+        &example.root,
+        &example.archive,
+        None,
+        Some("invalid-review"),
+        (&token, &consent),
+        &owner(),
+        owner,
+        || -> Result<()> { panic!("unexpected write permit") },
+    );
+    assert_eq!(result.unwrap_err(), "BACKUP_REVIEW_CHANGED");
+    assert_eq!(fs::read(example.source()).unwrap(), before);
+    assert!(!example.root.join(RESTORE_INTENT_FILE).exists());
+    assert!(!example.root.join(JOURNAL_FILE).exists());
+    assert_eq!(example.resume(&(token, consent)).unwrap_err(), EXPIRED);
+    let renewed = example.view().unwrap();
+    let result = example
+        .book
+        .resume(
+            &example.root,
+            &example.archive,
+            None,
+            Some(&renewed.review_id),
+            (
+                &renewed.agent_restore_review.unwrap(),
+                &renewed.agent_staging_recovery.unwrap().id,
+            ),
+            &owner(),
+            owner,
+            || Ok(()),
+        )
+        .unwrap();
+    assert!(result.restart_required);
+    assert_eq!(fs::read(example.source()).unwrap(), before);
 }
 
 #[test]
@@ -77,6 +128,7 @@ fn r396_recover_only_the_missing_intent_after_an_independent_archive_and_staging
             .stage(
                 &example.root,
                 &example.archive,
+                None,
                 None,
                 Some(&token),
                 &owner(),
@@ -154,6 +206,7 @@ fn r396_wrong_approval_epoch_replayed_pair_and_concurrent_journal_preserve_all_m
                 &f.root,
                 &f.archive,
                 None,
+                None,
                 (&ticket, &consent),
                 &owner(),
                 || Origin {
@@ -169,14 +222,23 @@ fn r396_wrong_approval_epoch_replayed_pair_and_concurrent_journal_preserve_all_m
     let calls = Cell::new(0);
     assert!(
         f.book
-            .resume(&f.root, &f.archive, None, (&t, &c), &owner(), owner, || {
-                let n = calls.get();
-                calls.set(n + 1);
-                if n == 1 {
-                    fs::write(f.root.join(JOURNAL_FILE), b"existing operation").unwrap();
+            .resume(
+                &f.root,
+                &f.archive,
+                None,
+                None,
+                (&t, &c),
+                &owner(),
+                owner,
+                || {
+                    let n = calls.get();
+                    calls.set(n + 1);
+                    if n == 1 {
+                        fs::write(f.root.join(JOURNAL_FILE), b"existing operation").unwrap();
+                    }
+                    Ok(())
                 }
-                Ok(())
-            })
+            )
             .is_err()
     );
     assert_eq!(calls.get(), 2);
@@ -199,6 +261,7 @@ fn r396_missing_member_altered_database_or_unrelated_archive_never_completes_a_p
             .resume(
                 &f.root,
                 &other,
+                None,
                 None,
                 (&pair.0, &pair.1),
                 &owner(),

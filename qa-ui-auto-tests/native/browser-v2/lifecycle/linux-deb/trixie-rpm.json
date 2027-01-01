@@ -1,0 +1,54 @@
+{
+  "debugedit_1%3a5.1-2_amd64.deb": {
+    "sha256": "8181b113f7f396484f595195dce316055bfeacb55474ff62709dc9da9e6722ae",
+    "size": 43180
+  },
+  "libdw1t64_0.192-4_amd64.deb": {
+    "sha256": "6b41d3895b40eff429dd8013f0c13b6e26371a26491f414dbf66ba86c4c2c3f1",
+    "size": 254872
+  },
+  "libfsverity0_1.6-1.2_amd64.deb": {
+    "sha256": "adc7b2a2b7a3beca31cb53481f60babd222e2f7a254209a2ca5aeefc79315f1c",
+    "size": 10704
+  },
+  "liblua5.3-0_5.3.6-2+b4_amd64.deb": {
+    "sha256": "35af63e29e035d7f1ce3586922c51868df86c7fd9a4d28777d80384ad809df61",
+    "size": 128716
+  },
+  "libpopt0_1.19+dfsg-2_amd64.deb": {
+    "sha256": "07f649b706852af937654295697dcfc7858f3295718ec18681dce1704663e4f2",
+    "size": 43844
+  },
+  "librpm-sequoia-1_1.8.0-2_amd64.deb": {
+    "sha256": "9b4f08814cffbca14f77430a469334f30b3956ce40e17625174300d756d86fad",
+    "size": 865652
+  },
+  "librpm10_4.20.1+dfsg-3_amd64.deb": {
+    "sha256": "a5d3eb2350c8f08b8e213388d4b19b05430a8f002b5ea90f4387c42706f8a977",
+    "size": 218404
+  },
+  "librpmbuild10_4.20.1+dfsg-3_amd64.deb": {
+    "sha256": "8271876f4cbd9a9a16c92738f72408ec1ca5554957bbcb3bfdc91b246f52a247",
+    "size": 87536
+  },
+  "librpmio10_4.20.1+dfsg-3_amd64.deb": {
+    "sha256": "9491f74c3c3865f3a96edc0ff711872b8a828f83bc24414ee92e565440ff26a7",
+    "size": 78732
+  },
+  "librpmsign10_4.20.1+dfsg-3_amd64.deb": {
+    "sha256": "0835745c9eb2372bcc955dbdc606f5687cc80ddde22a5c9c5a8bacf0cd3c3647",
+    "size": 16960
+  },
+  "rpm-common_4.20.1+dfsg-3_amd64.deb": {
+    "sha256": "b6f92d96b882649ec71e2186ab84ec35a96258f4ac90e483b6d34cd00f8fe39f",
+    "size": 42476
+  },
+  "rpm2cpio_4.20.1+dfsg-3_amd64.deb": {
+    "sha256": "b9086b607e9fda5e35bef8aa523fa26bf4ace95a24564629d80e9aa809469267",
+    "size": 13936
+  },
+  "rpm_4.20.1+dfsg-3_amd64.deb": {
+    "sha256": "83d1bad29db3c64f9d9331d71a45aaf6a30b7ea6f329d031153a8cdf98b1b2e9",
+    "size": 183708
+  }
+}

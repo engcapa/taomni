@@ -33,9 +33,27 @@ READ_VFS = """async (path) => {
 }"""
 
 
+def single_archive_entry(ctx: Any, mode: str, path: str) -> bool:
+    if mode == "native":
+        root = Path(path).resolve().parent
+        return {item.name for item in root.iterdir()} == {"static.htm"}
+    return ctx.page.evaluate("""async path => {
+      const {vfsList} = await import("/src/stubs/localVfs.ts");
+      const files = await vfsList(path.slice(0, path.lastIndexOf("/")), true);
+      return files.length === 1 && files[0].name === "static.htm" && files[0].fileType === "file";
+    }""", path) is True
+
+
 def validate(args: Any) -> dict:
-    if not isinstance(args, dict) or set(args) - {"path", "selector", "remember", "absent", "equals", "sha256", "timeout_sec"}:
+    if not isinstance(args, dict) or set(args) - {
+        "path", "selector", "remember", "same_path_as", "absent", "equals", "sha256", "timeout_sec",
+    }:
         raise StepError("assert_file_open_bytes: expected path/selector/remember with equals, sha256 or absent")
+    if "same_path_as" in args and (
+        not isinstance(args["same_path_as"], str) or not args["same_path_as"].strip()
+        or not args.get("selector") or "path" in args or "absent" in args
+    ):
+        raise StepError("assert_file_open_bytes: same_path_as needs a live selector and an earlier label")
     if sum(key in args for key in ("equals", "sha256", "absent")) != 1:
         raise StepError("assert_file_open_bytes: one byte postcondition is required")
     if "sha256" in args and not re.fullmatch(r"[a-f0-9]{64}", str(args["sha256"])):
@@ -56,12 +74,20 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
         ctx._file_open_paths = {}
     path = args.get("path")
     observed_temp = False
+    archive_copy = (ctx.case_dir.name in {"TC-BV2-OFFLINE-TEMP-001", "TC-BV2-OFFLINE-TEMP-002"}
+                    and args.get("selector") == '[data-testid="html-preview"][data-local-source="remote-temp"]')
     if args.get("selector"):
-        script = "return Array.from(document.querySelectorAll(" + json.dumps(args["selector"]) + ")).map(function(el){return el.getAttribute('data-path');});"
-        paths = ctx.session.execute(script) if mode == "native" else ctx.page.locator(args["selector"]).evaluate_all("els => els.map(el => el.getAttribute('data-path'))")
+        sftp_preview = (mode == "native" and ctx.case_dir.name == "TC-BV2-OFFLINE-SFTP-001"
+                        and args["selector"] == '[data-testid="html-preview"][data-local-source="remote-temp"]')
+        attribute = "data-local-path" if archive_copy or sftp_preview else "data-path"
+        read_paths = f"els => els.map(el => el.getAttribute('{attribute}'))"
+        script = "return (" + read_paths + ")(Array.from(document.querySelectorAll(" + json.dumps(args["selector"]) + ")));"
+        paths = ctx.session.execute(script) if mode == "native" else ctx.page.locator(args["selector"]).evaluate_all(read_paths)
         if not isinstance(paths, list) or len(paths) != 1 or not paths[0]:
             raise StepError("assert_file_open_bytes: expected one observed file viewer path")
         path = paths[0]
+        if "same_path_as" in args and path != ctx._file_open_paths.get(args["same_path_as"]):
+            raise StepError("assert_file_open_bytes: observed path does not match the retained path")
         observed_temp = True
     if not path:
         path = ctx._file_open_paths.get(args.get("remember"))
@@ -73,6 +99,18 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
         target = Path(path).resolve()
         fixture_root = Path(manifest["root"]).resolve()
         is_owned_temp = target.parent.name.startswith("taomni-viewer-") and target.is_relative_to(Path(tempfile.gettempdir()).resolve())
+        if archive_copy and (not is_owned_temp or target.name != "static.htm"):
+            raise StepError("assert_file_open_bytes: expected the observed HTML archive copy")
+        report = {
+            "TC-BV2-OFFLINE-SFTP-001": ("SFTP", "offline-review.htm"),
+            "TC-BV2-OFFLINE-MAIL-001": ("Mail", "report.htm"),
+        }.get(ctx.case_dir.name)
+        if report:
+            origin, name = report
+            if not is_owned_temp or target.name != name:
+                raise StepError(f"assert_file_open_bytes: expected the controlled {origin} report")
+            if observed_temp and {item.name for item in target.parent.iterdir()} != {target.name}:
+                raise StepError(f"assert_file_open_bytes: unexpected {origin} siblings")
         retained = path in ctx._file_open_paths.values()
         if not target.is_relative_to(fixture_root) and not (is_owned_temp and (observed_temp or retained)):
             raise StepError("assert_file_open_bytes: path outside fixture or observed controlled temp")
@@ -83,20 +121,28 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
                 data = target.read_bytes()
                 return {"exists": True, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
             except FileNotFoundError:
+                if report:
+                    return {"exists": False, "directoryExists": target.parent.exists()}
                 return {"exists": False}
     else:
+        if archive_copy and not re.fullmatch(r"/preview/\.viewer-temp/[a-f0-9-]{36}/static\.htm", path):
+            raise StepError("assert_file_open_bytes: expected the observed VFS HTML archive copy")
         if not path.startswith(manifest["root"] + "/") and not (path.startswith("/preview/.viewer-temp/") and (observed_temp or path in ctx._file_open_paths.values())):
             raise StepError("assert_file_open_bytes: path outside fixture or observed VFS temp")
         def read() -> dict:
             return ctx.page.evaluate(READ_VFS, path)
-    if args.get("remember"):
-        ctx._file_open_paths[args["remember"]] = path
+    if archive_copy and not single_archive_entry(ctx, mode, path):
+        raise StepError("assert_file_open_bytes: unexpected archive siblings in temporary directory")
     expected_digest = args.get("sha256")
     if "equals" in args:
         expected_digest = hashlib.sha256(str(args["equals"]).encode("utf-8")).hexdigest()
     started = time.monotonic()
     timeout = float(args.get("timeout_sec", 10))
     record: dict[str, Any] = {"mode": mode, "path": path, "passed": False, "samples": []}
+    if "same_path_as" in args:
+        record["samePathAs"] = args["same_path_as"]
+    if archive_copy:
+        record["onlyMember"] = True
     try:
         while True:
             try:
@@ -115,9 +161,14 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
             exists = value["exists"]
             digest = value["sha256"] if exists else hashlib.sha256(b"").hexdigest()
             matched = not exists if args.get("absent") else exists and digest == expected_digest
+            if value.get("directoryExists"):
+                matched = False
             record["samples"].append({"exists": exists, "size": value.get("size", 0), "sha256": digest,
+                                      **({"directoryExists": value["directoryExists"]} if "directoryExists" in value else {}),
                                       "elapsedMs": (time.monotonic() - started) * 1000})
             if matched:
+                if args.get("remember"):
+                    ctx._file_open_paths[args["remember"]] = path
                 record["passed"] = True
                 return f"{mode} independent byte postcondition matched: {path}"
             if time.monotonic() - started >= timeout:

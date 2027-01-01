@@ -242,6 +242,12 @@ pub(super) async fn stream_provider(turn: StreamTurn<'_>) -> Result<(), String> 
                             }
                             result = provider.chat_with_tools(turn_req, llm_tools.clone()) => result,
                         };
+                        // Reject an unavailable Agent action before serializing the
+                        // tool round, showing arguments or dispatching any effects.
+                        let resp = resp.map_err(|error| error.to_string()).and_then(|reply| {
+                            crate::agent::browser_off::check_round(&reply.tool_calls)?;
+                            Ok(reply)
+                        });
                         let resp = match resp {
                             Ok(resp) => resp,
                             Err(e) => {

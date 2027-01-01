@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import io
+import socket
 import wave
 import zipfile
 from pathlib import Path
@@ -71,6 +72,28 @@ def setup(ctx: Any) -> None:
         "assets/local.css": b"#resource { color: rgb(12, 34, 56); }", "assets/pixel.png": PNG,
         "src/sample.ts": b"export const fileOpenSource = true;\n", "unsupported.bin": b"\x00\xff\x10",
     }
+    # The new local-preview case alone owns the additional HTM fixture; do not
+    # change Explorer contents or assumptions for any older file-open case.
+    if ctx.case_id == "TC-BV2-005":
+        files["preview-owner.htm"] = b"<!doctype html><h1>Core preview owner</h1>"
+    from .. import offline_workspace_report
+    if ctx.case_id in offline_workspace_report.PHASES:
+        offline_workspace_report.prepare(ctx, files)
+    if ctx.case_id == "TC-BV2-OFFLINE-NAV-001":
+        from ..html_asset_observation import asset_files
+        files.update(asset_files())
+        ctx.values["file_open_assets_sha"] = hashlib.sha256(files["asset-check.htm"]).hexdigest()
+    if ctx.case_id in {"TC-BV2-OFFLINE-TEMP-001", "TC-BV2-OFFLINE-TEMP-002"}:
+        report = (b'<!doctype html><meta charset="utf-8"><h1>Offline ZIP report</h1>'
+                  b'<img src="sibling.png" alt="No sibling access">'
+                  b'<script>document.body.replaceChildren()</script>')
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr("review/static.htm", report)
+            bundle.writestr("review/sibling.png", PNG)
+        files["reports.zip"] = archive.getvalue()
+        ctx.values["file_open_zip_sha"] = hashlib.sha256(archive.getvalue()).hexdigest()
+        ctx.values["file_open_zip_member_sha"] = hashlib.sha256(report).hexdigest()
     browser_origin = ctx.values.get("browser_site_origin") if isinstance(ctx.values, dict) else None
     if isinstance(browser_origin, str) and browser_origin.startswith("http://127.0.0.1:"):
         files["browser-link.md"] = (
@@ -78,13 +101,14 @@ def setup(ctx: Any) -> None:
         ).encode("utf-8")
         files["browser-link.html"] = (
             '<!doctype html><html><head><meta charset="utf-8"><title>Local controlled link</title>'
-            "<style>body{font:16px sans-serif;margin:24px}a{position:fixed;top:8px;width:220px;"
+            "<style>body{font:16px sans-serif;margin:24px;padding-top:36px}a{position:fixed;top:8px;width:220px;"
             "height:36px;display:flex;align-items:center;border:1px solid #888}"
             "a#controlled-b{left:8px}a#external-public{left:250px}</style></head>"
             '<body><h1>Local controlled link</h1><a id="controlled-b" href="' + browser_origin + '/b">'
             'Open controlled B</a><a id="external-public" href="https://example.test/from-local">'
             "Open public link</a></body></html>"
         ).encode("utf-8")
+        ctx.values["file_open_browser_link_sha"] = hashlib.sha256(files["browser-link.html"]).hexdigest()
     if ctx.case_id.startswith("TC-WS-ED-"):
         files["package.json"] = b'{"name":"atlas","version":"1.0.0"}\n'
         files["guide.mdown"] = b"# Atlas guide\n\n[Configuration](package.json)\n"
@@ -457,8 +481,8 @@ def setup(ctx: Any) -> None:
         "file_open_svg_saved_sha": hashlib.sha256(SVG_SAVED.encode()).hexdigest(),
         "file_open_markdown_sha": hashlib.sha256(MARKDOWN.encode()).hexdigest(),
         "file_open_table_sha": hashlib.sha256(MARKDOWN_TABLE.encode()).hexdigest(),
-        "file_open_png_sha": hashlib.sha256(PNG).hexdigest(),
-        "file_open_html_sha": hashlib.sha256(HTML.encode()).hexdigest(),
+        "file_open_png_sha": hashlib.sha256(files["assets/pixel.png"]).hexdigest(),
+        "file_open_html_sha": hashlib.sha256(files["report.html"]).hexdigest(),
         "file_open_html_saved_sha": hashlib.sha256(HTML_SAVED.encode()).hexdigest(),
         "file_open_html_close_saved_sha": hashlib.sha256(HTML_CLOSE_SAVED.encode()).hexdigest(),
         "file_open_next_sha": hashlib.sha256(b"<!doctype html><h1>Next local page</h1>").hexdigest(),
@@ -470,6 +494,22 @@ def setup(ctx: Any) -> None:
         "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
         "boundary": "Browser VFS bytes only; native independent host bytes. All runtime evidence unrun until an actual case receipt.",
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if ctx.case_id == "TC-BROWSER-008":
+        # A real saved proxy endpoint must never be another program's port.
+        # Binding without listen keeps it unreachable for the whole case.
+        inactive = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            inactive.bind(("127.0.0.1", 0))
+            ctx.values["file_open_inactive_port"] = str(inactive.getsockname()[1])
+            ctx.file_open_inactive_proxy = inactive
+        except BaseException:
+            inactive.close()
+            raise
+
+
+MAIL_REPORT_CASE = "TC-BV2-OFFLINE-MAIL-001"
+MAIL_REPORT = (b'<!doctype html>\r\n<meta charset="utf-8">\r\n'
+               b'<h1>Read-only IMAP report</h1>\r\n<p>Attachment source only.</p>\r\n')
 
 
 def setup_mail(ctx: Any) -> None:
@@ -497,9 +537,18 @@ def setup_mail(ctx: Any) -> None:
                "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=file-open\r\n\r\n"
                "--file-open\r\nContent-Type: text/plain\r\n\r\nRead-only attachment fixture\r\n"
                "--file-open\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=policy.txt\r\n"
-               "Content-Transfer-Encoding: base64\r\n\r\n").encode() + base64.b64encode(MAIL_TEXT.encode()) + b"\r\n--file-open--\r\n"
-        server.state.append_raw("Archive" if signed_mail else "INBOX", raw, [])
+               "Content-Transfer-Encoding: base64\r\n\r\n").encode() + base64.b64encode(MAIL_TEXT.encode())
+        if ctx.case_id == MAIL_REPORT_CASE:
+            ctx.values["file_open_mail_report_sha"] = hashlib.sha256(MAIL_REPORT).hexdigest()
+            raw += (b"\r\n--file-open\r\nContent-Type: text/html; charset=utf-8\r\n"
+                    b"Content-Disposition: attachment; filename=report.htm\r\n"
+                    b"Content-Transfer-Encoding: base64\r\n\r\n" + base64.b64encode(MAIL_REPORT))
+        server.state.append_raw("Archive" if signed_mail else "INBOX", raw + b"\r\n--file-open--\r\n", [])
 
 
 def teardown(ctx: Any) -> None:
+    inactive = getattr(ctx, "file_open_inactive_proxy", None)
+    if inactive is not None:
+        inactive.close()
+        ctx.file_open_inactive_proxy = None
     platform_workspace_root.teardown(ctx)

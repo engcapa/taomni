@@ -7,8 +7,8 @@ import {
 } from "./referenceDocumentation";
 
 const openWebLinkMock = vi.hoisted(() => vi.fn());
-vi.mock("../../../lib/browser/openWebLink", async (original) => ({
-  ...await original<typeof import("../../../lib/browser/openWebLink")>(),
+vi.mock("../../../lib/webLinks/openWebLink", async (original) => ({
+  ...await original<typeof import("../../../lib/webLinks/openWebLink")>(),
   openWebLink: openWebLinkMock,
 }));
 

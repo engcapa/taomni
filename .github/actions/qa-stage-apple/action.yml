@@ -1,0 +1,49 @@
+name: Verify one official Apple host and its UI
+description: Validate the staged ARM64 candidate and frontend in a module-specific directory before importing keys
+inputs:
+  module:
+    description: Official Apple module slug
+    required: true
+  recipe:
+    description: Reconstructed target and invocation-specific key
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: unsigned-module-darwin-aarch64-${{ fromJSON(inputs.recipe).key }}
+        path: qa-apple/${{ inputs.module }}/candidate
+    - name: Verify selected CPU, source, manifest, resources and lifecycle variants
+      shell: bash
+      env:
+        QA_HOST_RECIPE: ${{ inputs.recipe }}
+        QA_MODULE: ${{ inputs.module }}
+        MODULE_SOURCE_SHA: ${{ github.sha }}
+        MODULE_PLATFORM: darwin-aarch64
+        MODULE_LEGACY_ROSTER: 'false'
+        MODULE_LIFECYCLE: ${{ fromJSON(inputs.recipe).lifecycle }}
+      run: |
+        candidate="qa-apple/$QA_MODULE/candidate"
+        python -m qa_ui_auto.ci_macos_packages check "$candidate"
+        python .github/scripts/qa_verify_module.py "$candidate"
+    - uses: actions/download-artifact@v4
+      with:
+        name: qa-${{ inputs.module }}-frontend-${{ fromJSON(inputs.recipe).key }}-darwin-aarch64
+        path: qa-apple/${{ inputs.module }}/frontend
+    - name: Stage the original frontend and check its source and tooling receipts
+      shell: bash
+      env:
+        QA_MODULE: ${{ inputs.module }}
+        MODULE_SOURCE: ${{ github.sha }}
+        FRONTEND_TOOLING: ${{ github.workflow_sha }}
+        MODULE_LIFECYCLE: ${{ fromJSON(inputs.recipe).lifecycle }}
+      run: |
+        root="qa-apple/$QA_MODULE"
+        variants=(unsigned-module)
+        if [[ "$MODULE_LIFECYCLE" == "true" ]]; then
+          variants+=(unsigned-previous handshake-failure)
+        fi
+        for variant in "${variants[@]}"; do
+          python scripts/stage-vnc-frontend.py "$root/frontend" "$root/candidate/$variant" "$MODULE_SOURCE" "$FRONTEND_TOOLING" "$QA_MODULE"
+        done

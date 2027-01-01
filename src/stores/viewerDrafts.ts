@@ -1,4 +1,5 @@
 import type { ViewerDocument } from "../lib/viewer";
+import { hasEditorHold } from "./documentEditHold";
 
 export const VIEWER_DRAFTS_KEY = "taomni.viewer.drafts.v1";
 export const MAX_LOCALSTORAGE_DRAFT_CHARS = 512 * 1024;
@@ -74,7 +75,7 @@ export function writeViewerDrafts(
     if (document.loading || document.error) continue;
     if (
       !document.dirty ||
-      document.readOnly ||
+      (document.readOnly && (!hasEditorHold(document) || !!document.readOnlyReason || document.large || document.truncated)) ||
       document.content.length > MAX_LOCALSTORAGE_DRAFT_CHARS ||
       document.savedContent.length > MAX_LOCALSTORAGE_DRAFT_CHARS
     ) {

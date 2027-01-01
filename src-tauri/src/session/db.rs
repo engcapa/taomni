@@ -1,4 +1,4 @@
-use super::models::{AuthMethod, SessionConfig, SessionGroup, SessionType};
+use super::models::{AuthMethod, BookmarkTarget, SessionConfig, SessionGroup, SessionType};
 use rusqlite::{Connection, Result as SqlResult, params};
 
 pub(crate) fn init_session_tables(conn: &Connection) -> SqlResult<()> {
@@ -80,8 +80,9 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
     crate::database::query_workspace::init_query_workspace_tables(conn)?;
     crate::database::saved_queries::init_saved_query_tables(conn)?;
     crate::history_privacy::migrate(conn)?;
-    // Browser bookmarks/preferences live in the main database (backed up with it).
-    crate::browser::store::init_tables(conn)?;
+    // Create the Core schema without marking the legacy evidence as migrated.
+    // Both fresh and restored databases enter here before a renderer is available.
+    crate::viewer::local_html_policy::init_schema(conn)?;
 
     Ok(())
 }
@@ -170,12 +171,34 @@ pub fn delete_session(conn: &Connection, id: &str) -> SqlResult<()> {
 }
 
 pub fn update_last_connected(conn: &Connection, id: &str, ts: i64) -> SqlResult<()> {
-    conn.execute(
-        "UPDATE sessions SET last_connected_at = ?1 WHERE id = ?2",
-        params![ts, id],
-    )?;
-    Ok(())
+    record_connection(conn, id, ts, None).map(|_| ())
 }
+
+/// Compare and write in one statement. A late connection to a different
+/// protocol must not promote a bookmark that has since taken over its ID.
+pub(super) fn record_connection(
+    conn: &Connection,
+    id: &str,
+    ts: i64,
+    bookmark: Option<&BookmarkTarget>,
+) -> SqlResult<bool> {
+    let browser = SessionType::Browser.as_str();
+    let count = match bookmark {
+        Some(target) => conn.execute(
+            "UPDATE sessions SET last_connected_at = ?1
+             WHERE id = ?2 AND session_type = ?3 AND created_at = ?4 AND host = ?5 AND port = ?6",
+            params![ts, id, browser, target.created_at, target.host, target.port],
+        )?,
+        None => conn.execute(
+            "UPDATE sessions SET last_connected_at = ?1 WHERE id = ?2 AND session_type <> ?3",
+            params![ts, id, browser],
+        )?,
+    };
+    Ok(count == 1)
+}
+
+#[cfg(test)]
+mod bookmark_tests;
 
 pub fn list_groups(conn: &Connection) -> SqlResult<Vec<SessionGroup>> {
     let mut stmt = conn.prepare(

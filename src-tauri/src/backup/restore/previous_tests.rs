@@ -147,6 +147,7 @@ fn r516_interrupted_inventory_and_late_cancel_do_not_control_a_new_scan() {
 #[test]
 fn r516_archive_wire_fields_are_preserved_and_history_carries_no_authority() {
     let archive = Inspection {
+        review_id: "b".repeat(64),
         manifest: crate::backup::BackupManifest::new("unit".into(), "core".into(), false),
         agent_restore_review: Some("a".repeat(32)),
         agent_staging_recovery: None,

@@ -41,7 +41,7 @@ from .steps import REGISTRY as STEP_REGISTRY, StepContext, StepError
 from .deadline import BudgetedPage, Deadline, using_deadline
 from .provenance import input_digest, execution_identity, conditions_identity
 from .browser_evidence import BrowserEvidence, traces_ssh_terminal
-from . import browser_tracing
+from . import browser_tracing, linux_launch_failure_receipt
 from . import module_profile
 
 _browser = None
@@ -197,23 +197,15 @@ def _run_browser_case_inner(payload: dict) -> dict:
 
         ctx = StepContext(
             page=BudgetedPage(page, deadline), case_id=case_dict["id"], case_dir=case_dir,
-            cfg=cfg, env=env, dry_run=False,
+            cfg=cfg, env=env, dry_run=False, fixtures=tuple(case_dict.get("fixtures", ())),
             case_state={"runtime_console": captured_console, "browser_trace": result["browser_trace"]},
         )
 
+        from .browser_case import BrowserFixtures
+        fixtures = BrowserFixtures(ctx, result)
         try:
             fixture_started = time.monotonic()
-            # Run fixtures (setup); a FixtureSkip turns into "skipped" status.
-            for fname in case_dict.get("fixtures", []):
-                fix = get_fixture(fname)
-                try:
-                    deadline.remaining()
-                    fix.setup(ctx)
-                    deadline.remaining()
-                except FixtureSkip as fs:
-                    result["status"] = "skipped"
-                    result["fixtures_skipped"] = f"{fname}: {fs}"
-                    raise
+            fixtures.setup(get_fixture, deadline)
             if profile := module_profile.configured(cfg):
                 result["module_profile"] = module_profile.prepare_browser(profile, ctx, deadline)
             result["timings"]["fixtures_sec"] = time.monotonic() - fixture_started
@@ -256,10 +248,9 @@ def _run_browser_case_inner(payload: dict) -> dict:
             result["failure"] = failure
         finally:
             cleanup_started = time.monotonic()
-            browser_evidence.close()
-            browser_tracing.stop(browser_ctx, case_dir, report_root, failure)
-            with suppress(Exception):
-                browser_ctx.close()
+            fixtures.close()
+            browser_tracing.finish(browser_ctx, browser_evidence, case_dir, report_root,
+                                   result.get("failure") or failure, result["browser_trace"])
             result["timings"]["cleanup_sec"] = time.monotonic() - cleanup_started
 
     result["duration_sec"] = time.time() - started
@@ -494,20 +485,17 @@ def _native_run(cases: list[tc_mod.TestCase], cfg: dict, env: dict, report_root:
                         process = harness.driver.proc
                         exit_before_capture = process.poll() if process is not None else None
                         failure_artifacts = _capture_native_failure(session, case_dir)
-                        # Observe before teardown sends any signal. In macOS's
-                        # in-process bridge this distinguishes an app crash or
-                        # kill from a live app with a failed WebDriver request.
                         with suppress(Exception):
-                            if process is not None:
-                                process_path = case_dir / "native-process.json"
-                                process_path.write_text(json.dumps({
-                                    "pid": process.pid, "platform": platform.system(),
-                                    "macos_lldb": harness.driver.macos_lldb,
-                                    "exit_code_at_failure": exit_before_capture,
-                                    "exit_code_after_capture": process.poll(),
-                                }, indent=2) + "\n", encoding="utf-8")
-                                failure_artifacts["process"] = str(process_path)
+                            from .native_diagnostics import record_failure_process
+                            record_failure_process(harness.driver, process, exit_before_capture,
+                                                   case_dir, failure_artifacts)
                         r["timings"]["failure_capture_sec"] = time.monotonic() - capture_started
+                        if cleanup := getattr(ctx_ns, "on_native_failure", None):
+                            try:
+                                session.deadline = Deadline(24)
+                                r["failed_session_cleanup"] = cleanup(session)
+                            except Exception as exc:
+                                r["failed_session_cleanup"] = {"error": type(exc).__name__}
                         raise
                     finally:
                         cleanup_started = time.monotonic()
@@ -793,9 +781,8 @@ def _capture_native_failure(session: Any, case_dir: Path) -> dict:
         session.screenshot(shot)
         artifacts["screenshot"] = str(shot)
     with capture("html"):
-        html = case_dir / "failure-native.html"
-        html.write_text(str(session.execute("return document.documentElement.outerHTML")), encoding="utf-8")
-        artifacts["html"] = str(html)
+        html = str(session.execute("return document.documentElement.outerHTML"))
+        linux_launch_failure_receipt.capture_html(case_dir, platform.system(), html, artifacts)
     with capture("console"):
         log = case_dir / "console-failure.json"
         log.write_text(json.dumps(session.console_entries()[-300:], ensure_ascii=False), encoding="utf-8")

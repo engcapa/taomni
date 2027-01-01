@@ -319,7 +319,8 @@ async fn dispatch(
         "fleet" | "fleet-approve" => {
             return super::fleet_actions::execute_fleet_action(core, action, target, rest, request);
         }
-        "screen" | "windows" | "wininput" | "winsend" | "winkey" | "browser" => {
+        "browser" => return Ok(Reply::Text("已停止支持远程打开网页。".into())),
+        "screen" | "windows" | "wininput" | "winsend" | "winkey" => {
             return desktop_actions::execute(core, config, action, target, rest, p2p_chat, request)
                 .await;
         }

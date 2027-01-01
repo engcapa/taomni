@@ -18,6 +18,8 @@ use super::{
 
 #[path = "cancellation.rs"]
 mod cancellation;
+#[path = "diagnostics.rs"]
+mod diagnostics;
 #[path = "execution.rs"]
 mod execution;
 #[path = "launch.rs"]
@@ -30,11 +32,15 @@ mod pump;
 mod service_requests;
 #[path = "snapshot.rs"]
 mod snapshot;
+#[path = "supervision.rs"]
+mod supervision;
 #[path = "transport.rs"]
 mod transport;
 
 pub use cancellation::HostCancellation;
 use cancellation::RequestGuard;
+use diagnostics::FailureSink;
+pub use diagnostics::{HostFailure, HostFailureReason};
 pub use profile::HostProfileConfig;
 use pump::PumpOutcome;
 pub use service_requests::HostServiceConfig;
@@ -117,6 +123,8 @@ pub struct HostProcess {
     active_operation: Option<OperationPermit>,
     instance: Option<taomni_plugin_api::services::HostInstanceId>,
     request_id_mode: RequestIdMode,
+    last_failure: Option<HostFailure>,
+    failure_sink: Option<FailureSink>,
 }
 
 impl std::fmt::Debug for HostProcess {
@@ -224,6 +232,8 @@ impl HostProcess {
             active_operation: None,
             instance: None,
             request_id_mode: RequestIdMode::Legacy,
+            last_failure: None,
+            failure_sink: None,
         };
         process.spawn_and_activate()?;
         Ok(process)
@@ -338,14 +348,14 @@ impl HostProcess {
                     // transport even if the SDK could acknowledge cancel.
                     // Timer scheduling must not choose whether old key
                     // authority survives the core-owned deadline.
-                    self.schedule_restart();
+                    self.schedule_restart(HostFailureReason::RequestAuthorityExpired);
                 } else {
                     self.cancel_in_host(&id, &error.to_string());
                 }
                 return Err(error);
             }
             Err(error) => {
-                self.schedule_restart();
+                self.schedule_restart(error.failure_reason());
                 return Err(error);
             }
         };
@@ -357,7 +367,7 @@ impl HostProcess {
         }
         if let Some(permit) = &self.active_operation {
             if let Err(error) = permit.check_current() {
-                self.schedule_restart();
+                self.schedule_restart(HostFailureReason::RequestAuthorityExpired);
                 return Err(service_error(error));
             }
         }
@@ -368,114 +378,6 @@ impl HostProcess {
             });
         }
         response.result.ok_or(HostProcessError::UnexpectedResponse)
-    }
-
-    /// Drain ready messages, detect exit/liveness failures and send an active
-    /// heartbeat. This never waits on a pipe or a response and may run from a
-    /// registry monitor using try_lock, including while no command is active.
-    pub fn tick(&mut self) -> HostTick {
-        match self.supervisor.state() {
-            HostState::Stopped | HostState::Stopping => return HostTick::Stopped,
-            HostState::RestartExhausted => return HostTick::RestartExhausted,
-            _ => {}
-        }
-        if let Some((due, attempt)) = self.restart_due {
-            let after = due.saturating_duration_since(Instant::now());
-            return if after.is_zero() {
-                HostTick::RestartReady { attempt }
-            } else {
-                HostTick::RestartScheduled { attempt, after }
-            };
-        }
-        if self.transport.as_mut().is_none_or(Transport::exited) {
-            return self.schedule_restart();
-        }
-        // Bound work per tick even if a host floods stdout.
-        for _ in 0..128 {
-            match self.pump_one(None, None) {
-                Ok(PumpOutcome::Idle) => break,
-                Ok(PumpOutcome::Handled) => {}
-                Ok(PumpOutcome::Response(_)) | Err(_) => return self.schedule_restart(),
-            }
-        }
-        let now_ms = self.elapsed_ms();
-        if self
-            .supervisor
-            .poll(now_ms)
-            .iter()
-            .any(|event| matches!(event, SupervisorEvent::HeartbeatTimeout { .. }))
-            || self.send_heartbeat().is_err()
-        {
-            return self.schedule_restart();
-        }
-        HostTick::Healthy
-    }
-
-    /// Spawn after the scheduled backoff. The same supervisor owns the budget
-    /// across replacements; failed handshakes consume the next attempt too.
-    /// In-flight requests are failed, never replayed against a new process.
-    pub fn restart(&mut self) -> Result<(), HostProcessError> {
-        if !matches!(self.tick(), HostTick::RestartReady { .. }) {
-            return Err(HostProcessError::Rpc {
-                code: ErrorCode::InvalidState.as_i32(),
-                message: "plugin restart is not due".into(),
-            });
-        }
-        self.confirm_retired(Instant::now() + Duration::from_secs(5))?;
-        self.restart_due.take();
-        self.supervisor.mark_restarted(self.elapsed_ms());
-        if let Err(error) = self.spawn_and_activate() {
-            self.schedule_restart();
-            return Err(error);
-        }
-        Ok(())
-    }
-
-    pub fn stop(&mut self) {
-        self.discard_services();
-        self.supervisor.stop();
-        self.restart_due.take();
-        self.transport.take();
-        self.retired_transports.clear();
-    }
-
-    pub fn stop_confirmed(&mut self, deadline: Instant) -> Result<(), HostProcessError> {
-        self.discard_services();
-        self.supervisor.stop();
-        self.restart_due.take();
-        self.confirm_retired(deadline)?;
-        if let Some(transport) = self.transport.as_mut() {
-            transport.terminate_confirmed(deadline)?;
-        }
-        self.transport.take();
-        Ok(())
-    }
-
-    fn confirm_retired(&mut self, deadline: Instant) -> Result<(), HostProcessError> {
-        for transport in &mut self.retired_transports {
-            transport.terminate_confirmed(deadline)?;
-        }
-        self.retired_transports.clear();
-        Ok(())
-    }
-
-    fn schedule_restart(&mut self) -> HostTick {
-        self.discard_services();
-        if let Some(mut transport) = self.transport.take() {
-            transport.begin_termination();
-            self.retired_transports.push(transport);
-        }
-        if self.restart_due.is_some() || self.supervisor.state() == HostState::RestartExhausted {
-            return self.tick();
-        }
-        let now_ms = self.elapsed_ms();
-        match self.supervisor.host_exited(now_ms) {
-            RestartAction::Restart { attempt, after } => {
-                self.restart_due = Some((Instant::now() + after, attempt));
-                HostTick::RestartScheduled { attempt, after }
-            }
-            RestartAction::Exhausted => HostTick::RestartExhausted,
-        }
     }
 
     fn next_request_id(&mut self) -> Result<RequestId, HostProcessError> {

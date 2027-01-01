@@ -1,0 +1,121 @@
+id: TC-BROWSER-047
+title: Choose an ordinary browser identity on startup and keep a blank tab without restoring other identities
+description: AC-07/08/10. This is a real application-lifetime preference, not a mount-time reload or an instruction to
+  open every prior group.
+modes:
+- native
+covers:
+- F-BROWSER-1
+fixtures:
+- reset_db
+tags:
+- p0
+- browser
+- native
+- restart
+- identity
+ui_standard:
+- UI-DLG-06
+- UI-FBK-04
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-047
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-identity"]'
+- fill:
+    selector: '[data-testid="browser-identity-name"]'
+    value: QA Startup
+- click: '[data-testid="browser-identity-create"]'
+- assert_visible: '[data-testid="browser-identity-option"][data-identity-name="QA Startup"]'
+- select_option:
+    selector: '[data-testid="browser-startup-preference"]'
+    value: chooseIdentity
+- assert_visible: '[data-testid="browser-startup-preference"]:has(option[value="chooseIdentity"]:checked)'
+- click: '[data-testid="browser-identity-close"]'
+- native_restart_app: null
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-startup-dialog"]'
+- assert_focus_on: '[data-testid="browser-startup-cancel"]'
+- click: '[data-testid="browser-startup-option"][data-identity-name="QA Startup"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: QA Startup
+- assert_not_visible: '[data-testid="browser-startup-dialog"]'
+- native_restart_app: null
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-startup-dialog"]'
+- click: '[data-testid="browser-startup-cancel"]'
+- assert_not_visible: '[data-testid="browser-startup-dialog"]'
+- assert_text:
+    selector: '[data-testid="browser-identity"]'
+    contains: QA Startup
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The chooser acts once for a fresh ordinary main session, not on each tab or remount. Restore never implicitly
+      crosses a context.
+    ui_standard:
+    - UI-DLG-06
+    - UI-FBK-04
+    actions:
+    - 3
+    - 5
+    - 6
+    - 7
+    - 9
+    - 11
+    - 12
+    - 13
+    - 16
+    - 19
+    - 20
+    - 22
+    checkpoints:
+    - step: 4
+      expectation: A new ordinary browser workspace opens.
+    - step: 8
+      expectation: A separate regular identity exists before restart.
+    - step: 10
+      expectation: The persisted startup preference is Choose Identity.
+    - step: 14
+      expectation: The next browser startup presents its own chooser.
+    - step: 15
+      expectation: Keeping a blank tab is initially focused.
+    - step: 17
+      expectation: Only the explicitly chosen identity attaches to the main window.
+    - step: 18
+      expectation: The chooser does not repeat during the same live session.
+    - step: 21
+      expectation: A fresh application launch asks again.
+    - step: 23
+      expectation: Cancel does not load another identity or history entry.
+    - step: 24
+      expectation: Cancel retains the last active regular identity.
+    - step: 25
+      expectation: No application errors occur.
+    results:
+    - 4
+    - 8
+    - 10
+    - 14
+    - 15
+    - 17
+    - 18
+    - 21
+    - 23
+    - 24
+    - 25
+  visual:
+  - check: The explicit blank-tab choice has initial focus; the identity names and retry explanation are readable by
+      keyboard.
+    method: manual
+    reason: Requires live platform accessibility.
+  native:
+  - check: Repeat with new tab and automatic restore, a locked vault and a not-ready isolated route; verify zero old-site
+      requests until all gates are available and no other identity is activated.
+    method: manual
+    reason: Only actual vault state, the native website store and a controlled network observation can establish readiness.

@@ -51,6 +51,20 @@ it("refreshes history after deletion and passes archive and vault passwords to r
   expect(invoke).toHaveBeenCalledWith("backup_stage_restore", { path: "legacy.taobak", password: "archive", vaultPassword: "vault" });
   expect(store.getState().restoring).toBe(false);
 });
+it("serializes restore work and keeps reviewed errors with the originating dialog", async () => {
+  const pending = deferred<never>();
+  invoke.mockReturnValueOnce(pending.promise);
+  const first = store.getState().performStageRestore("old.taobak", undefined, "vault", "review");
+  expect(store.getState().restoring).toBe(true);
+  await expect(store.getState().performStageRestore("new.taobak")).rejects.toThrow("BACKUP_RESTORE_BUSY");
+  expect(store.getState().restoring).toBe(true);
+  expect(invoke).toHaveBeenCalledTimes(1);
+  store.setState({ error: "newer history failure" });
+  pending.reject(new Error("VAULT_BAD_PASSWORD"));
+  await expect(first).rejects.toThrow("VAULT_BAD_PASSWORD");
+  expect(store.getState()).toMatchObject({ restoring: false, error: "newer history failure" });
+});
+
 it("surfaces restore failures and releases its busy state", async () => {
   invoke.mockRejectedValueOnce(new Error("BACKUP_BAD_PASSWORD"));
   await expect(store.getState().performStageRestore("legacy.taobak", "wrong")).rejects.toThrow("BACKUP_BAD_PASSWORD");

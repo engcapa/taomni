@@ -1,0 +1,302 @@
+id: TC-BV2-007
+title: Local HTML external handoff requires explicit confirmation and preserves the preview owner
+description: >-
+  TASK-01E transitional retained-flow regression. Open a case-owned HTML document
+  from the real project tree. Verify exact displayed origin and URL, safe cancel
+  focus, no handoff on cancellation, and one recorded system dispatch per
+  explicit confirmation while preserving the local owner and original bytes.
+  Refresh the preview, inspect the fresh destination, and cancel with Escape.
+  The receiver count must stay at two and the same local owner must remain.
+  Check the General web link default, save a Browser bookmark, cancel one double-click
+  and explicitly approve another. Switch to the system preference for later opens
+  and Quick Connect. Saving alone must never dispatch.
+  From global search open the same saved bookmark as a workspace pane. Only
+  pressing its explicit open button may issue a new system handoff.
+  Browser uses the renderer model; Native uses the isolated system-open receiver.
+  This case does not start an external browser or certify the future module handoff.
+modes: [browser, native]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3, F-WS-6, F-WS-5]
+fixtures: [reset_db, browser_site, file_open_files]
+tags: [p0, local, links, regression]
+ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FRM-04, UI-FRM-05]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-link-routing
+- seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlScripts":true,"htmlNetwork":"block"}'}
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- click: '[data-testid="code-workspace-tree-view-selector"]'
+- click: '[data-testid="code-workspace-tree-view-project"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="browser-link.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="browser-link.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview-surface"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-link-before}
+- assert_browser_tabs: {label: bv2-link-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/browser-link.html', sha256: '${fixture.file_open_browser_link_sha}'}
+- assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- click_in_frame: {frame: '[data-testid="html-frame"]', selector: 'a#external-public', point: {x: 300, y: 26}}
+- wait_for: '[data-testid="html-external-dialog"]'
+- assert_focus_on: '[data-testid="html-external-cancel"]'
+- assert_text_equals: {selector: '[data-testid="html-external-origin"]', equals: 'https://example.test'}
+- assert_text_equals: {selector: '[data-testid="html-external-url"]', equals: 'https://example.test/from-local'}
+- click: '[data-testid="html-external-cancel"]'
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- record_browser_tabs: {label: bv2-link-cancel}
+- assert_browser_tabs: {label: bv2-link-cancel, same_ids_as: bv2-link-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
+- click_in_frame: {frame: '[data-testid="html-frame"]', selector: 'a#external-public', point: {x: 300, y: 26}}
+- wait_for: '[data-testid="html-external-dialog"]'
+- assert_text: {selector: '[data-testid="html-external-dialog"] .html-external-choice', contains: System browser}
+- click: '[data-testid="html-external-open"]'
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- record_browser_tabs: {label: bv2-link-once}
+- assert_browser_tabs: {label: bv2-link-once, same_ids_as: bv2-link-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
+- click_in_frame: {frame: '[data-testid="html-frame"]', selector: 'a#external-public', point: {x: 300, y: 26}}
+- wait_for: '[data-testid="html-external-dialog"]'
+- assert_text: {selector: '[data-testid="html-external-dialog"] .html-external-choice', contains: System browser}
+- click: '[data-testid="html-external-open"]'
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- record_browser_tabs: {label: bv2-link-twice}
+- assert_browser_tabs: {label: bv2-link-twice, same_ids_as: bv2-link-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/browser-link.html', sha256: '${fixture.file_open_browser_link_sha}'}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_no_runtime_errors: null
+- screenshot: bv2-explicit-local-handoff.png
+- click: '[data-testid="html-refresh"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click_in_frame: {frame: '[data-testid="html-frame"]', selector: 'a#external-public', point: {x: 300, y: 26}}
+- wait_for: '[data-testid="html-external-dialog"]'
+- assert_focus_on: '[data-testid="html-external-cancel"]'
+- assert_text_equals: {selector: '[data-testid="html-external-url"]', equals: 'https://example.test/from-local'}
+- screenshot: bv2-refreshed-local-consent.png
+- press: Escape
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- record_browser_tabs: {label: bv2-link-escape}
+- assert_browser_tabs: {label: bv2-link-escape, same_ids_as: bv2-link-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/browser-link.html', sha256: '${fixture.file_open_browser_link_sha}'}
+- assert_no_runtime_errors: null
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- wait_for: '[data-search-id="web-links"] [data-testid="web-links-target"]'
+- assert_visible: '[data-testid="web-links-ask"]:checked:enabled'
+- assert_not_visible: '[data-testid="web-links-modified"]'
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-browser"]'
+- fill: {selector: '[data-testid="session-host"]', value: 'https://example.test/saved-document'}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: 'BV2 saved document'}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- click: '[data-testid="app-main-menu"]'
+- hover: '[data-testid="context-menu-item-view"]'
+- click: '[data-testid="context-menu-item-toggle-quick-connect"]'
+- wait_for: '[data-testid="quick-connect"]'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 0}
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
+- wait_for: '[data-testid="web-link-dialog"]'
+- assert_focus_on: '[data-testid="web-link-dialog-cancel"]'
+- assert_text_equals: {selector: '[data-testid="web-link-dialog-url"]', equals: 'https://example.test/saved-document'}
+- press: {selector: '[data-testid="web-link-dialog-cancel"]', key: Escape}
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 0}
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
+- wait_for: '[data-testid="web-link-dialog"]'
+- assert_text_equals: {selector: '[data-testid="web-link-dialog-url"]', equals: 'https://example.test/saved-document'}
+- click: '[data-testid="web-link-dialog-confirm"]'
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="qc-recent"][data-session-type="Browser"]'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
+- assert_text_equals: {selector: '[data-testid="qc-recent"]', equals: 'BV2 saved document'}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- wait_for: '[data-search-id="web-links"] [data-testid="web-links-target"]'
+- click: '[data-testid="web-links-system"]'
+- wait_for: '[data-testid="web-links-system"]:checked:enabled'
+- assert_visible: '[data-testid="web-links-modified"]'
+- assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
+- wait_for: '[data-testid="quick-connect"]'
+- fill: {selector: '[data-testid="qc-input"]', value: 'https://example.test/quick-document'}
+- press: {selector: '[data-testid="qc-input"]', key: Enter}
+- assert_system_open: {url: 'https://example.test/quick-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/quick-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_system_open: {url: 'https://example.test/from-local', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
+- assert_no_runtime_errors: null
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
+- assert_text_equals: {selector: '[data-testid="qc-recent"]', equals: 'BV2 saved document'}
+- click: '[data-testid="qc-recent"]'
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 5}
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- assert_system_open: {url: 'https://example.test/quick-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
+- assert_no_runtime_errors: null
+- press: {selector: '[data-testid="global-search-trigger"]', key: Enter}
+- wait_for: '[data-testid="global-search-modal"]:modal'
+- assert_focus_on: '[data-testid="global-search-input"]'
+- fill: {selector: '[data-testid="global-search-input"]', value: 'BV2 saved document'}
+- assert_count: {selector: '[data-testid="global-search-result"][data-kind="session"]', equal: 1}
+- press: {selector: '[data-testid="global-search-input"]', key: Enter}
+- wait_for: {selector: '[data-testid="global-search-modal"]', state: detached}
+- wait_for: '[data-testid="workspace-session-pane"][data-kind="browser"] [data-testid="workspace-open-browser"]'
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- press: {selector: '[data-testid="workspace-open-browser"]', key: Enter}
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 3, timeout_sec: 5}
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 3, timeout_sec: 3}
+- assert_system_open: {url: 'https://example.test/quick-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_visible: '[data-testid="workspace-session-pane"][data-kind="browser"] [data-testid="workspace-open-browser"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: LINK-CANCEL
+    requirement: Cancel the displayed external destination without changing the preview owner or dispatching a handoff.
+    ui_standard: [UI-DLG-04, UI-DLG-10]
+    actions: [3, 4, 5, 7, 10, 12, 13, 20, 25]
+    checkpoints:
+    - {step: 15, expectation: 'The case-owned local HTML preview is loaded.'}
+    - {step: 17, expectation: 'Exactly one local preview owner is present.'}
+    - {step: 18, expectation: 'Original source digest matches fixture.'}
+    - {step: 19, expectation: 'No system handoff occurred before the explicit action.'}
+    - {step: 22, expectation: 'Cancel is the safe initial focus.'}
+    - {step: 23, expectation: 'Displayed origin matches the target origin.'}
+    - {step: 24, expectation: 'Displayed full destination matches the authored link.'}
+    - {step: 26, expectation: 'The confirmation dialog closes on cancellation.'}
+    - {step: 28, expectation: 'No canceled handoff is recorded.'}
+    - {step: 30, expectation: 'The exact local owner remains active.'}
+    results: [15, 17, 18, 19, 22, 23, 24, 26, 28, 30]
+  - id: LINK-EXPLICIT
+    requirement: Every separately confirmed system handoff dispatches exactly once without creating another local or web tab.
+    ui_standard: [UI-DLG-04, UI-DLG-10]
+    actions: [31, 34, 41, 44]
+    checkpoints:
+    - {step: 33, expectation: 'The offline confirmation identifies the system browser before dispatch.'}
+    - {step: 35, expectation: 'The first confirmed dialog closes.'}
+    - {step: 36, expectation: 'Exactly one handoff is recorded.'}
+    - {step: 38, expectation: 'The first handoff is not duplicated.'}
+    - {step: 40, expectation: 'The original owner is unchanged.'}
+    - {step: 43, expectation: 'The independent second confirmation also identifies the system browser.'}
+    - {step: 45, expectation: 'The second confirmed dialog closes.'}
+    - {step: 46, expectation: 'Exactly two handoffs are recorded.'}
+    - {step: 48, expectation: 'The second handoff is not duplicated.'}
+    - {step: 50, expectation: 'The same preview remains the sole owner.'}
+    - {step: 51, expectation: 'Original source digest remains unchanged.'}
+    - {step: 52, expectation: 'The local preview is still loaded.'}
+    - {step: 53, expectation: 'No renderer runtime errors occur.'}
+    results: [33, 35, 36, 38, 40, 43, 45, 46, 48, 50, 51, 52, 53]
+  - id: LINK-RELOAD-ESCAPE
+    requirement: A refreshed preview requires fresh parent consent and Escape leaves the receiver and owner unchanged.
+    ui_standard: [UI-DLG-04, UI-DLG-10]
+    actions: [55, 57, 62]
+    checkpoints:
+    - {step: 56, expectation: 'The refreshed preview is loaded.'}
+    - {step: 59, expectation: 'The new confirmation starts with Cancel focused.'}
+    - {step: 60, expectation: 'The destination displayed after refresh is the exact fixture URL.'}
+    - {step: 63, expectation: 'Escape dismisses the dialog.'}
+    - {step: 65, expectation: 'Cancellation added no dispatch to the two confirmed calls.'}
+    - {step: 67, expectation: 'The original local owner is still active and no online tab was created.'}
+    - {step: 68, expectation: 'The file digest remains unchanged after refresh and cancellation.'}
+    - {step: 69, expectation: 'The refresh and cancellation produced no renderer errors.'}
+    results: [56, 59, 60, 63, 65, 67, 68, 69]
+  - id: LINK-BOOKMARK-ASK
+    requirement: Default ask keeps the saved URL frozen. Escape leaves the system receiver and recent entries empty. A second deliberate choice adds one handoff and one recent.
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FRM-04, UI-FRM-05]
+    actions: [70, 72, 83, 86, 87, 88, 91, 95, 99, 102]
+    checkpoints:
+    - {step: 74, expectation: 'The General web link preference defaults to ask.'}
+    - {step: 75, expectation: 'The default shows no modified marker.'}
+    - {step: 90, expectation: 'Saving alone creates no recent entry.'}
+    - {step: 93, expectation: 'Cancel receives initial focus.'}
+    - {step: 94, expectation: 'The first decision shows the exact saved URL.'}
+    - {step: 96, expectation: 'Escape dismisses the decision.'}
+    - {step: 97, expectation: 'The cancelled decision added no handoff.'}
+    - {step: 98, expectation: 'Cancelling did not add a recent entry.'}
+    - {step: 101, expectation: 'An explicit retry shows the original saved URL.'}
+    - {step: 103, expectation: 'Explicit confirmation dismisses the prompt.'}
+    - {step: 104, expectation: 'The first confirmed open reaches the receiver exactly once.'}
+    - {step: 107, expectation: 'Only the confirmed session is recent.'}
+    - {step: 108, expectation: 'The receipt belongs to the saved bookmark.'}
+    results: [74, 75, 90, 93, 94, 96, 97, 98, 101, 103, 104, 107, 108]
+  - id: LINK-SAVED-SESSION
+    ui_standard: [UI-FRM-04, UI-FRM-05]
+    requirement: Saving only records the bookmark. A confirmed double-click and a subsequent Quick Connect each dispatch once.
+    actions: [76, 77, 79, 80, 81, 82, 83, 99, 102, 109, 111, 113, 118, 119]
+    checkpoints:
+    - {step: 114, expectation: 'The system link preference is selected.'}
+    - {step: 115, expectation: 'The modified indicator is visible after saving.'}
+    - {step: 116, expectation: 'The original bookmark stays visible while changing the preference.'}
+    - {step: 84, expectation: 'The saved bookmark is present in the Sessions tree.'}
+    - {step: 85, expectation: 'Saving a session does not dispatch its URL.'}
+    - {step: 104, expectation: 'Double-click dispatches the exact saved destination once.'}
+    - {step: 105, expectation: 'The internal browser is not focused.'}
+    - {step: 120, expectation: 'Quick Connect dispatches the second destination once.'}
+    - {step: 122, expectation: 'The transient destination has no duplicate dispatch.'}
+    - {step: 123, expectation: 'The saved destination has no duplicate dispatch.'}
+    - {step: 124, expectation: 'The earlier local preview handoffs are not replayed.'}
+    - {step: 125, expectation: 'The session pane remains in the foreground.'}
+    - {step: 126, expectation: 'The bookmark name is unchanged.'}
+    - {step: 127, expectation: 'No session dispatch runtime errors occurred.'}
+    results: [114, 115, 116, 84, 85, 104, 105, 120, 122, 123, 124, 125, 126, 127]
+  - id: LINK-RECENT
+    requirement: Only a saved bookmark appears in recents. Explicitly opening it again sends the original URL once.
+    actions: [99, 119, 130]
+    checkpoints:
+    - {step: 128, expectation: 'Exactly one recent session is visible after both handoffs.'}
+    - {step: 129, expectation: 'The saved bookmark is the recent entry.'}
+    - {step: 131, expectation: 'The recent entry adds one request for the original bookmark URL.'}
+    - {step: 133, expectation: 'The second saved handoff is not replayed.'}
+    - {step: 134, expectation: 'The transient Quick Connect destination is not reopened.'}
+    - {step: 135, expectation: 'The same session occupies one recent entry.'}
+    - {step: 136, expectation: 'Opening from recents raises no runtime errors.'}
+    results: [128, 129, 131, 133, 134, 135, 136]
+  - id: LINK-WORKSPACE
+    requirement: Global search opens the matching workspace pane without dispatch. Its explicit action opens the saved URL once.
+    ui_standard: [UI-DLG-04]
+    actions: [137, 140, 142, 146]
+    checkpoints:
+    - {step: 138, expectation: 'The global search modal is in the foreground.'}
+    - {step: 139, expectation: 'The search field has keyboard focus.'}
+    - {step: 141, expectation: 'One saved session matches the query.'}
+    - {step: 143, expectation: 'Enter closes search after selecting the bookmark.'}
+    - {step: 144, expectation: 'The workspace contains an explicit open button.'}
+    - {step: 145, expectation: 'Mounting the pane added no system handoff.'}
+    - {step: 147, expectation: 'Enter on the button dispatches the saved URL a third time.'}
+    - {step: 149, expectation: 'The workspace action was not repeated.'}
+    - {step: 150, expectation: 'The transient URL was not substituted.'}
+    - {step: 151, expectation: 'The workspace bookmark pane remains available.'}
+    - {step: 152, expectation: 'The internal browser did not take focus.'}
+    - {step: 153, expectation: 'No errors occurred during command or workspace routing.'}
+    results: [138, 139, 141, 143, 144, 145, 147, 149, 150, 151, 152, 153]
+  native:
+  - {check: Native explicit system dispatch receiver, method: automated, reason: The native isolated receiver records the real dispatch without launching an outside browser.}
+  - {check: System browser launch and Core-only default policy, method: external, reason: Require independent evidence after gated migration.}
+  visual:
+  - {check: Local preview after handoff, method: manual, reason: Review captured screenshot separately.}

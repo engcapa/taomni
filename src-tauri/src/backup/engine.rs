@@ -226,6 +226,8 @@ fn create_backup_locked(
 
     // Determine what to include based on scope
     let flags = resolve_scope_flags(scope, custom_options);
+    // Raw browser records are filtered from the acquired session snapshot
+    // below. Core never exports a portable browser identity or site data.
 
     // The global Vault lease precedes mail/store mutexes. Release this short
     // barrier before ordinary snapshots, packing, encryption and upload.
@@ -265,6 +267,7 @@ fn create_backup_locked(
         drop(conn);
         let snapshot = rusqlite::Connection::open(&snap_dest).map_err(|e| e.to_string())?;
         portable_mail_paths(&snapshot)?;
+        super::legacy_browser::omit_legacy_snapshot_rows(&snapshot)?;
         super::server_configs::omit_rollback_rows(&snapshot, module_owned_rows)?;
         let profile = state
             .plugins

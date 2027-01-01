@@ -1,11 +1,13 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceSessionPane } from "../WorkspaceSessionPane";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { createDefaultWorkspace, useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import type { SessionConfig } from "../../../lib/ipc";
+import { openWebLink } from "../../../lib/webLinks/openWebLink";
 
+vi.mock("../../../lib/webLinks/openWebLink", () => ({ openWebLink: vi.fn() }));
 const surfaces = vi.hoisted(() => ({ terminal: vi.fn(), sftp: vi.fn() }));
 vi.mock("../../terminal/TerminalPanel", () => ({ TerminalPanel: (props: unknown) => { surfaces.terminal(props); return <div data-testid="terminal-runtime" />; } }));
 vi.mock("../../filebrowser/FileBrowser", () => ({ FileBrowser: (props: unknown) => { surfaces.sftp(props); return <div data-testid="sftp-runtime" />; } }));
@@ -91,3 +93,75 @@ it("restores SFTP credentials and path mappings on its independent runtime", () 
   render(<WorkspaceSessionPane {...props} />);
   expect(surfaces.sftp).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: props.tab.id, authData: "vault:qa-reference" }));
 });
+
+it("restores Browser bookmarks passively and only records a successful explicit handoff", async () => {
+  const session: SessionConfig = {
+    ...saved, id: "restored-browser", session_type: "Browser", host: "//docs.example.test", port: 0,
+    auth_method: "None", options_json: "{}",
+  };
+  useSessionStore.setState({ loaded: true, sessions: [session] });
+  const { markConnected } = useSessionStore.getState();
+  const props = open(session);
+  const view = render(<WorkspaceSessionPane {...props} visible={false} />);
+  view.rerender(<WorkspaceSessionPane {...props} />);
+  expect(openWebLink).not.toHaveBeenCalled();
+  expect(markConnected).not.toHaveBeenCalled();
+
+  vi.mocked(openWebLink)
+    .mockResolvedValueOnce({ ok: false, error: "Canceled", code: "source-changed", retryable: false })
+    .mockResolvedValueOnce({ ok: true, target: "system", requestId: "retry" });
+  const button = screen.getByTestId("workspace-open-browser");
+  await act(async () => { fireEvent.click(button); });
+  expect(openWebLink).toHaveBeenCalledExactlyOnceWith({
+    href: "https://docs.example.test", source: "workspace", isValid: expect.any(Function),
+  });
+  expect(vi.mocked(openWebLink).mock.calls[0][0].isValid?.()).toBe(true);
+  expect(markConnected).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(markConnected).toHaveBeenCalledWith(session.id, {
+    host: session.host, port: session.port, created_at: session.created_at,
+  }));
+  expect(markConnected).toHaveBeenCalledTimes(1);
+  expect(openWebLink).toHaveBeenCalledTimes(2);
+});
+
+it.each(["deleted", "edited", "replaced", "changed type"] as const)(
+  "withdraws the reviewed bookmark and never records a late handoff if it was %s", async change => {
+    const session: SessionConfig = {
+      ...saved, id: "bookmark-race", session_type: "Browser", host: "https://docs.example.test", port: 0,
+      auth_method: "None", options_json: "{}",
+    };
+    useSessionStore.setState({ loaded: true, sessions: [session] });
+    const mark = useSessionStore.getState().markConnected;
+    const props = open(session);
+    render(<WorkspaceSessionPane {...props} visible />);
+    type Receipt = Awaited<ReturnType<typeof openWebLink>>;
+    let complete!: (receipt: Receipt) => void;
+    const pending = new Promise<Receipt>(resolve => { complete = resolve; });
+    vi.mocked(openWebLink).mockReturnValueOnce(pending);
+    fireEvent.click(screen.getByTestId("workspace-open-browser"));
+    expect(openWebLink).toHaveBeenCalledTimes(1);
+    const offered = vi.mocked(openWebLink).mock.calls[0][0];
+    expect(offered.href).toBe(session.host);
+    expect(offered.isValid?.()).toBe(true);
+    const updated = { ...session };
+    if (change === "replaced") updated.created_at += 1;
+    if (change === "edited") updated.host = "https://other.example.test";
+    if (change === "changed type") updated.session_type = "SSH";
+    // A replacement protocol owns any new connection. Keep its callback
+    // distinct from the one captured by the original pending bookmark.
+    const replacementMark = vi.fn(async () => {});
+    act(() => {
+      useSessionStore.setState({ sessions: change === "deleted" ? [] : [updated], markConnected: replacementMark });
+    });
+    expect(offered.isValid?.()).toBe(false);
+    const beforeResolution = replacementMark.mock.calls.length;
+    await act(async () => {
+      complete({ ok: true, requestId: "late", target: "system" });
+      await pending;
+    });
+    expect(mark).not.toHaveBeenCalled();
+    expect(replacementMark).toHaveBeenCalledTimes(beforeResolution);
+    expect(openWebLink).toHaveBeenCalledTimes(1);
+  },
+);

@@ -12,22 +12,28 @@ pub struct CoreState {
     pub db: Mutex<rusqlite::Connection>,
     pub notes_db: Mutex<rusqlite::Connection>,
     pub vault: Arc<crate::vault::Vault>,
+    /// Serialize shell revocation and resume with their Vault transitions.
+    pub(crate) vault_transition: tokio::sync::Mutex<()>,
     pub opencode_go_catalog: Arc<crate::llm::opencode_go::catalog::CatalogService>,
     pub workspace: WorkspaceRuntime,
     pub terminal: TerminalRuntime,
     pub files: FileRuntime,
+    pub(crate) local_html: Arc<crate::viewer::local_html::owner::Owner>,
     pub(crate) document_edits: crate::viewer::document_commit::DocumentEdits,
+    pub(crate) proxy_editor: crate::proxy::editor::BookOwner,
     pub database: DatabaseRuntime,
     pub agent: AgentRuntime,
     /// Single-writer orchestration client (no strong reference back to AppState).
     pub orchestration: crate::orchestration::OrchestrationClient,
-    /// Lazily initialized built-in browser service (no disk/WebKit until used).
-    pub browser: crate::browser::BrowserRuntime,
     // Declared last: all stores and runtime owners close before profile locks release.
     pub(crate) _profile: Arc<crate::runtime::profile::ProfileRuntimeLeases>,
 }
 
 impl CoreState {
+    // Neither desktop nor headless Core creates a legacy writer. Keep the
+    // first-migration decision compiled into this composition, outside IPC.
+    pub(crate) const LEGACY_DOCUMENT_WRITERS_ACTIVE: bool = false;
+
     pub(crate) fn new(
         paths: ProfilePaths,
         db: rusqlite::Connection,
@@ -40,10 +46,18 @@ impl CoreState {
         ));
         let lsp = Arc::new(crate::lsp::LspManager::with_sdk(sdk.clone()));
         let dap = Arc::new(crate::dap::DapManager::with_lsp(lsp.clone()));
-        let browser = crate::browser::BrowserRuntime::new(
-            paths.clone(),
-            profile.generation.as_str().to_string(),
-        );
+        let proxy_editor = crate::proxy::editor::BookOwner::default();
+        let local_html = Arc::new(crate::viewer::local_html_policy::offline_owner(
+            profile.generation.as_str(),
+            &db,
+        ));
+        // The first explicit lock event can arrive long after a locked startup.
+        if !vault
+            .status()
+            .is_ok_and(|status| status.state != crate::vault::VaultStateKind::Locked)
+        {
+            local_html.set_locked(true);
+        }
         let mut orch_service = crate::orchestration::OrchestrationService::open_persistent(
             &paths.data,
             profile.generation.as_str(),
@@ -88,13 +102,16 @@ impl CoreState {
         let orchestration = crate::orchestration::OrchestrationClient::new(Arc::new(orch_service));
         Self {
             paths,
+            local_html,
             document_edits: Default::default(),
+            proxy_editor,
             _profile: profile,
             tunnels: Arc::new(crate::tunnel::TunnelRegistry::new()),
             clipboard: Arc::new(Mutex::new(None)),
             db: Mutex::new(db),
             notes_db: Mutex::new(notes_db),
             vault,
+            vault_transition: Default::default(),
             opencode_go_catalog: crate::llm::opencode_go::catalog::shared_catalog(),
             workspace: WorkspaceRuntime { lsp, dap, sdk },
             terminal: TerminalRuntime {
@@ -136,7 +153,6 @@ impl CoreState {
                 agent_code_workspaces: Arc::new(RwLock::new(HashMap::new())),
             },
             orchestration,
-            browser,
         }
     }
 }

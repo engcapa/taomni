@@ -27,7 +27,7 @@ steps:
     timeout_sec: 25
 - assert_file_contains:
     path: ${fixture.markdown_image_log}
-    contains: '"forwarded": "app"'
+    contains: '"route": "origin", "path": "/markdown-images/remote.png", "absolute": false, "auth": false, "cookie": false, "forwarded": "app"'
 - click: '[data-testid="markdown-export"]'
 - native_file_dialog:
     kind: save
@@ -40,6 +40,12 @@ steps:
 - assert_file_contains:
     path: ${fixture.markdown_remote_html}
     contains: 'src="data:image/png;base64,iVBORw0KGgo'
+- assert_file_not_contains:
+    path: ${fixture.markdown_remote_html}
+    contains: 'src="http://127.0.0.1'
+- assert_file_not_contains:
+    path: ${fixture.markdown_image_log}
+    contains: '"route": "origin", "path": "/markdown-images/remote.png", "absolute": false, "auth": false, "cookie": false, "forwarded": "direct"'
 - click: '[data-testid="ribbon-settings"]'
 - fill:
     selector: '[data-testid="settings-search-input"]'
@@ -58,7 +64,14 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
 - assert_file_contains:
     path: ${fixture.markdown_image_log}
-    contains: '"forwarded": "custom"'
+    contains: '"route": "origin", "path": "/markdown-images/remote.png", "absolute": false, "auth": false, "cookie": false, "forwarded": "custom"'
+- eval_readonly:
+    expression: document.querySelector('.fv-md-image img')?.naturalWidth === 96 && document.querySelector('.fv-md-image img')?.naturalHeight === 64
+    expect_truthy: true
+    timeout_sec: 25
+- assert_file_not_contains:
+    path: ${fixture.markdown_image_log}
+    contains: '"route": "origin", "path": "/markdown-images/remote.png", "absolute": false, "auth": false, "cookie": false, "forwarded": "direct"'
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="markdown-image-proxy-mode"]'
 - select_option:
@@ -68,7 +81,11 @@ steps:
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]'
 - assert_file_contains:
     path: ${fixture.markdown_image_log}
-    contains: '"forwarded": "direct"'
+    contains: '"route": "origin", "path": "/markdown-images/remote.png", "absolute": false, "auth": false, "cookie": false, "forwarded": "direct"'
+- eval_readonly:
+    expression: document.querySelector('.fv-md-image img')?.naturalWidth === 96 && document.querySelector('.fv-md-image img')?.naturalHeight === 64
+    expect_truthy: true
+    timeout_sec: 25
 - click: '[data-testid="ribbon-settings"]'
 - set_check:
     selector: '[data-testid="file-open-markdown-restrict-remote"]'
@@ -79,4 +96,50 @@ steps:
 - assert_text:
     selector: '[data-testid="markdown-render-warnings"]'
     contains: Remote images are blocked
+- assert_count: {selector: '[data-testid="markdown-image-widget"] img', equal: 0}
+- assert_file_not_contains: {path: '${fixture.markdown_image_log}', contains: '"auth": true'}
+- assert_file_not_contains: {path: '${fixture.markdown_image_log}', contains: '"cookie": true'}
 - assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The application proxy delivers the fixture and the exported HTML embeds the image.
+    actions: [4, 6, 7, 8, 9, 12, 13]
+    checkpoints:
+    - {step: 10, expectation: 'The Markdown viewer loaded the remote fixture at its original width.'}
+    - {step: 11, expectation: 'The image origin received the application proxy marker without credentials.'}
+    - {step: 14, expectation: 'The HTML export reached the saved state.'}
+    - {step: 15, expectation: 'The actual HTML file contains an embedded PNG image.'}
+    - {step: 16, expectation: 'The exported document has no remaining image source pointing to the loopback fixture.'}
+    - {step: 17, expectation: 'The isolated origin has no direct request for the image while a proxy is selected.'}
+    results: [10, 11, 14, 15, 16, 17]
+  - id: R2
+    requirement: The custom proxy reaches the image origin before a direct fetch is selected.
+    actions: [18, 19, 21, 22, 23, 24, 25, 29, 31, 32, 33]
+    checkpoints:
+    - {step: 26, expectation: 'The image origin received the custom proxy marker without credentials.'}
+    - {step: 27, expectation: 'The active viewer decodes the expected 96 by 64 image.'}
+    - {step: 28, expectation: 'The isolated origin has no direct request for the image while a proxy is selected.'}
+    - {step: 34, expectation: 'The image origin received an unproxied request for this image.'}
+    - {step: 35, expectation: 'The active viewer decodes the expected 96 by 64 image.'}
+    results: [26, 27, 28, 34, 35]
+  - id: R3
+    requirement: Blocking remote images replaces the loaded image with a warning and a placeholder.
+    actions: [36, 37, 38, 39]
+    checkpoints:
+    - {step: 40, expectation: 'A blocked image is represented by a placeholder.'}
+    - {step: 41, expectation: 'The viewer explains why remote images are blocked.'}
+    - {step: 42, expectation: 'The blocked widget displays no image element.'}
+    - {step: 43, expectation: 'No image request carried an Authorization header.'}
+    - {step: 44, expectation: 'No image request carried a Cookie header.'}
+    - {step: 45, expectation: 'The session has no unexpected runtime errors.'}
+    results: [40, 41, 42, 43, 44, 45]
+  native:
+  - check: Origin routes and save dialog
+    method: automated
+    reason: Verify requests at the controlled origin and read the exported HTML after the native save dialog.
+  visual:
+  - check: Placeholder and warning layout
+    method: manual
+    reason: Review text wrapping and placeholder alignment in the rendered Markdown viewer.

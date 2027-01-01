@@ -1,6 +1,6 @@
 id: TC-BROWSER-007
 title: 'Browser downloads: offer, save prompt cancel, completed task state and artifact integrity'
-description: 'AC-07. Triggers the browser_site /download link from the controlled origin: cancelling the Save-as prompt creates no task and writes nothing; choosing a path creates a managed task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, stays visible after switching to Explorer and back, and is present as the only task. Browser mode asserts the task-state projection and the stub''s recorded SHA-256; native mode uses the same steps, the real OS save chooser and host-byte SHA-256 via assert_browser_download. Pause/resume, transfer cancellation, Range/416 and restart recovery remain unverified in this pass.'
+description: 'AC-07. Triggers the browser_site /download link from the controlled origin: cancelling the Save-as prompt creates no task and writes nothing; choosing a path creates a tracked task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, stays visible after switching to Explorer and back, and is present as the only task. Browser mode asserts the task-state projection and the stub''s recorded SHA-256; native mode uses the same steps, the real OS save chooser and host-byte SHA-256 via assert_browser_download. Pause/resume, transfer cancellation, Range/416 and restart recovery remain unverified in this pass.'
 modes:
 - browser
 - native
@@ -41,11 +41,15 @@ steps:
     native_target: download
 - assert_visible: '[data-testid="browser-tab"][data-active="true"]'
 - save_download_path:
+    offer_media: binary
     action: cancel
 - assert_browser_download:
     path: ${fixture.file_open_root}/cancelled-download.bin
     absent: true
     timeout_sec: 5
+- assert_count:
+    selector: '[data-testid="browser-save-pick-error"]'
+    equal: 0
 - click: '[data-testid="browser-downloads"]'
 - wait_for: '[data-testid="browser-downloads-empty"]'
 - click: '[data-testid="browser-panel-close"]'
@@ -55,6 +59,7 @@ steps:
     native_target: download
 - assert_visible: '[data-testid="browser-tab"][data-active="true"]'
 - save_download_path:
+    offer_media: binary
     action: choose
     path: ${fixture.file_open_root}/download-qa.bin
 - click: '[data-testid="browser-downloads"]'
@@ -76,6 +81,9 @@ steps:
     sha256: ${fixture.browser_site_download_sha256}
     size: ${fixture.browser_site_download_size}
     timeout_sec: 25
+- assert_count:
+    selector: '[data-testid="browser-save-pick-error"]'
+    equal: 0
 - click: '[data-testid="browser-panel-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-platform-view"]'
@@ -90,9 +98,114 @@ steps:
     equal: 1
 - screenshot: browser-download-panel.png
 - assert_no_runtime_errors: null
+- click: '[data-testid="browser-panel-close"]'
+- click: '[data-testid="browser-new-tab"]'
+- wait_for: '[data-testid="browser-tab"][data-active="true"][data-phase="blank"]'
+- right_click: '[data-testid="browser-tab"][data-active="true"]'
+- click: '[data-testid="browser-tab-menu-move-detached"]'
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 60
+- assert_visible: '[data-testid="browser-workspace"][data-window-kind="detached"]'
+- click: '[data-testid="browser-downloads"]'
+- wait_for: '[data-testid="browser-downloads-empty"]'
+- assert_count: {selector: '[data-testid="browser-download-task"]', equal: 0}
+- switch_window:
+    selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
+    timeout_sec: 30
+- assert_visible: '[data-testid="browser-workspace"][data-window-kind="main"]'
+- click: '[data-testid="browser-downloads"]'
+- assert_text: {selector: '[data-testid="browser-download-task"][data-state="completed"]', contains: download-qa.bin}
+- assert_no_runtime_errors: null
+- click: '[data-testid="browser-panel-close"]'
+- browser_site_click:
+    browser_selector: '[data-testid="browser-site-link-download"]'
+    native_page: /
+    native_target: download
+- save_download_path:
+    offer_media: binary
+    action: choose
+    path: ${fixture.file_open_root}/pending-owner-007.html
+- wait_for: '[data-testid="browser-download-risk-dialog"]'
+- assert_text:
+    selector: '[data-testid="browser-download-risk-dialog"]'
+    contains: pending-owner-007.html
+- switch_window:
+    selector: '[data-testid="browser-window"]'
+    timeout_sec: 40
+- assert_visible: '[data-testid="browser-workspace"][data-window-kind="detached"]'
+- assert_not_visible: '[data-testid="browser-download-risk-dialog"]'
+- assert_not_visible: '[data-testid="browser-overwrite-dialog"]'
+- wait_for: '[data-testid="browser-downloads-empty"]'
+- assert_browser_download:
+    path: ${fixture.file_open_root}/pending-owner-007.html
+    absent: true
+    timeout_sec: 4
+- assert_count:
+    selector: '[data-testid="browser-save-pick-error"]'
+    equal: 0
+- switch_window:
+    selector: '[data-testid="browser-workspace"][data-window-kind="main"]'
+    timeout_sec: 40
+- assert_visible: '[data-testid="browser-workspace"][data-window-kind="main"]'
+- assert_text:
+    selector: '[data-testid="browser-download-risk-dialog"]'
+    contains: pending-owner-007.html
+- click: '[data-testid="browser-overwrite-cancel"]'
+- assert_not_visible: '[data-testid="browser-download-risk-dialog"]'
+- assert_browser_download:
+    path: ${fixture.file_open_root}/pending-owner-007.html
+    absent: true
+    timeout_sec: 4
 verification:
-  review: pending
+  review: reviewed
   requirements:
+  - id: V-03-pending-owner
+    requirement: A real pending risk decision remains exclusively in its owner while another mounted window has neither the task
+      nor either decision; cancellation publishes no target.
+    actions:
+    - 53
+    - 54
+    - 55
+    - 58
+    - 65
+    - 68
+    checkpoints:
+    - step: 57
+      expectation: The owner is asked specifically about the new HTML target.
+    - step: 60
+      expectation: The second window has no risk decision.
+    - step: 61
+      expectation: The second window does not open an overwrite decision instead.
+    - step: 62
+      expectation: The second window still has no tasks.
+    - step: 63
+      expectation: No file exists before owner consent.
+    - step: 67
+      expectation: The same named decision is still present on returning to its owner.
+    - step: 69
+      expectation: Cancelling closes the owner decision.
+    - step: 70
+      expectation: The cancelled file is never published.
+    results:
+    - 57
+    - 60
+    - 61
+    - 62
+    - 63
+    - 67
+    - 69
+    - 70
+  - id: V-03-owner-snapshot
+    requirement: A separate mounted browser window sees no task filename, save path or pending prompt owned by the main window. The owner retains its completed task.
+    ui_standard: [UI-FBK-04, UI-DLG-07]
+    actions: [39, 41, 42, 43, 45, 48, 50]
+    checkpoints:
+    - step: 47
+      expectation: A newly opened second window shows the empty downloads panel with zero tasks.
+    - step: 51
+      expectation: The main window still owns and displays the original finished file when its panel reopens.
+    results: [47, 51]
   - id: R1
     ui_standard:
     - UI-DLG-07
@@ -101,60 +214,122 @@ verification:
     actions:
     - 9
     - 11
-    - 13
+    - 14
     checkpoints:
     - step: 10
       expectation: Browser mode clicks the simulated stub link and native mode dispatches one real OS pointer click on the controlled fixture target without reading remote DOM.
     - step: 12
       expectation: Cancelling creates no task targeting the would-be path.
-    - step: 14
+    - step: 15
       expectation: The downloads panel shows its empty state.
     results:
     - 10
     - 12
-    - 14
+    - 15
   - id: R2
     ui_standard:
     - UI-FBK-04
     - UI-PAT-09
     - UI-OTH-03
-    requirement: Choosing a save path creates one managed download task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, and stays visible after switching surfaces.
+    requirement: Choosing a save path creates one tracked download task that reaches Completed with known bytes, 100 percent and the fixture SHA-256, and stays visible after switching surfaces.
     actions:
-    - 16
-    - 18
+    - 17
     - 19
-    - 27
+    - 20
     - 29
     - 31
+    - 33
     checkpoints:
-    - step: 20
-      expectation: The task reaches the completed state.
     - step: 21
-      expectation: The task shows the chosen download-qa.bin name.
+      expectation: The task reaches the completed state.
     - step: 22
-      expectation: The state label reads Completed.
+      expectation: The task shows the chosen download-qa.bin name.
     - step: 23
-      expectation: Progress reaches 100 percent.
+      expectation: The state label reads Completed.
     - step: 24
-      expectation: Bytes received/total are shown.
+      expectation: Progress reaches 100 percent.
     - step: 25
+      expectation: Bytes received/total are shown.
+    - step: 26
       expectation: Independent check confirms the completed task matches the fixture size and SHA-256 (browser stub projection; native reads real disk bytes).
-    - step: 32
+    - step: 34
       expectation: Switching to Explorer and back keeps the same completed task visible.
-    - step: 33
-      expectation: Only the completed task exists (the cancelled offer made no task).
     - step: 35
+      expectation: Only the completed task exists (the cancelled offer made no task).
+    - step: 37
       expectation: The download flow leaves runtime errors empty.
     results:
-    - 20
     - 21
     - 22
     - 23
     - 24
     - 25
-    - 32
-    - 33
+    - 26
+    - 34
     - 35
+    - 37
+  - id: R-EXACT-OWNER
+    requirement: Switch to the actual main or detached owner before inspecting completed or pending downloads. A shared
+      workspace root cannot establish which window is foreground.
+    ui_standard:
+    - UI-FBK-04
+    actions:
+    - 43
+    - 48
+    - 58
+    - 65
+    checkpoints:
+    - step: 44
+      expectation: The isolated detached workspace is rendered before its empty downloads are inspected.
+    - step: 49
+      expectation: The main workspace, not the still-open detached page, owns the first restored panel.
+    - step: 51
+      expectation: The original completed filename is displayed in the actual main owner.
+    - step: 59
+      expectation: The second switch genuinely enters the detached scope before pending-state absence is checked.
+    - step: 66
+      expectation: The final switch returns to the real main owner before checking the pending prompt.
+    results:
+    - 44
+    - 49
+    - 51
+    - 59
+    - 66
+  - id: R-SAVE-CHOICE
+    requirement: After a real cancellation or accepted file choice there is no picker-error review. A different owner
+      must not inherit the original offer or its failure. The OS-level failure or lost-acknowledgement branch is independently
+      covered by mounted component tests, not simulated on a native desktop.
+    ui_standard:
+    - UI-DLG-07
+    - UI-FBK-04
+    actions:
+    - 9
+    - 11
+    - 17
+    - 19
+    - 54
+    - 55
+    - 58
+    checkpoints:
+    - step: 12
+      expectation: The actually cancelled chooser did not publish a file.
+    - step: 13
+      expectation: A known cancellation is not mislabeled a chooser failure.
+    - step: 26
+      expectation: The selected original file has the exact expected bytes.
+    - step: 27
+      expectation: A successful original choice is not mislabeled an unconfirmed save.
+    - step: 63
+      expectation: The detached owner has not published a file while another owner still reviews the original offer.
+    - step: 64
+      expectation: No save-error decision crosses to this other owner.
+    results:
+    - 12
+    - 13
+    - 26
+    - 27
+    - 63
+    - 64
   visual:
   - check: Download prompt, task row, progress and state labels remain legible in both themes.
     method: manual

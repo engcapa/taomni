@@ -13,6 +13,18 @@ def measure(ctx: StepContext, args: Any) -> None:
         run(ctx, args)
 
 
+@verb("assert_html_local_assets")
+def local_asset_pixels(ctx: StepContext, args: Any) -> None:
+    from ..html_asset_observation import observe
+    observe(ctx, args, "browser")
+
+
+@verb("assert_cancelled_local_grant")
+def cancelled_grant(ctx: StepContext, args: Any) -> None:
+    from ..local_grant_observation import run
+    run(ctx, args, "browser")
+
+
 @verb("assert_file_open_bytes")
 def file_bytes(ctx: StepContext, args: Any) -> None:
     from ..file_open_observation import run
@@ -188,6 +200,10 @@ def assert_download(ctx: StepContext, args: Any) -> None:
             from ..office_package import check_package
             record["office"] = check_package(target, target, office)
         record.update(passed=True, path=str(target), size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        if target.name.endswith((".taomni-sessions.json", ".csv")):
+            ctx.case_state.setdefault("session_exports", {})[ctx.step_index] = (
+                target, download.suggested_filename, record["sha256"],
+            )
     finally:
         with (ctx.case_dir / "file-open-downloads.jsonl").open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record) + "\n")
@@ -309,3 +325,30 @@ def click_in_frame(ctx: StepContext, args: Any) -> None:
     if ctx.dry_run:
         return
     ctx.page.frame_locator(args["frame"]).locator(args["selector"]).first.click()
+
+
+@verb("choose_session_export")
+def choose_session_export(ctx: StepContext, args: Any) -> None:
+    """Answer a session import picker with bytes verified earlier in this case."""
+    import hashlib
+
+    if not isinstance(args, dict) or set(args) != {"trigger", "step"}:
+        raise StepError("choose_session_export expects {trigger, step}")
+    step = args["step"]
+    if type(step) is not int or step < 1 or not isinstance(args["trigger"], str) or not args["trigger"].strip():
+        raise StepError("choose_session_export requires a selector and positive download step")
+    if ctx.dry_run:
+        return
+    entry = ctx.case_state.get("session_exports", {}).get(step)
+    if not entry or step >= ctx.step_index:
+        raise StepError("choose_session_export requires an earlier successful session export")
+    target, name, digest = entry
+    if target.parent != ctx.case_dir or target.is_symlink() or not target.is_file():
+        raise StepError("choose_session_export requires a regular file from this case")
+    data = target.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise StepError("choose_session_export download changed after verification")
+    mime = "text/csv" if name.endswith(".csv") else "application/json"
+    with ctx.page.expect_file_chooser(timeout=15000) as chooser:
+        ctx.page.locator(args["trigger"]).click()
+    chooser.value.set_files({"name": name, "mimeType": mime, "buffer": data})

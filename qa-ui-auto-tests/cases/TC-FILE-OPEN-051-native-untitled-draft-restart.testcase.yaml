@@ -50,6 +50,23 @@ steps:
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Latest unsaved 草稿']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/restored-draft.txt', equals: 'Restart 草稿'}
 - assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-notepad"]'
+- wait_for: '[data-testid="explorer-tab-new-notepad"]'
+- click: '[data-testid="explorer-tab-new-notepad"]'
+- fill: {selector: '[data-testid="document-workspace"][data-workspace="notepad"] .file-workspace-pane:not([hidden]) [data-testid="viewer-editor"] .cm-content', value: 'Notepad 独立工作区草稿'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-cancel"]'
+- wait_for: {selector: '[data-testid="viewer-close-dialog"]', state: detached}
+- assert_visible: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: '[data-testid="viewer-close-dialog"]'
+- click: '[data-testid="viewer-close-save"]'
+- fill: {selector: '[data-testid="notepad-save-as-input"]', value: '${fixture.file_open_root}/notepad-close-saved.txt'}
+- click: '[data-testid="notepad-save-as-confirm"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-path$="notepad-close-saved.txt"]', state: detached}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/notepad-close-saved.txt', equals: 'Notepad 独立工作区草稿'}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -89,6 +106,19 @@ verification:
     - {step: 34, expectation: The saved bytes have not changed.}
     - {step: 35, expectation: Exiting and restoring the named draft raised no runtime errors.}
     results: [32, 33, 34, 35]
+  - id: R4
+    ui_standard: [UI-TAB-03, UI-DST-05]
+    requirement: Closing an untitled draft in the Tao Notepad workspace prompts with Cancel and Save As, and confirming Save As writes exact UTF-8 bytes before closing the tab.
+    actions: [36, 38, 39, 40, 42, 45, 47, 48, 49]
+    checkpoints:
+    - {step: 41, expectation: Clicking close on the dirty Tao Notepad draft opens the close confirmation dialog.}
+    - {step: 43, expectation: Canceling dismisses the close confirmation dialog.}
+    - {step: 44, expectation: Canceling keeps the Tao Notepad draft open and dirty.}
+    - {step: 46, expectation: Re-closing opens the close confirmation dialog again.}
+    - {step: 50, expectation: Confirming Save As closes the Tao Notepad draft tab.}
+    - {step: 51, expectation: The saved disk file contains the exact Unicode draft bytes.}
+    - {step: 52, expectation: The Tao Notepad close-and-save workflow raised no runtime errors.}
+    results: [41, 43, 44, 46, 50, 51, 52]
   visual:
   - {check: Draft recovery feedback, method: automated, reason: The new process renders the active dirty tab and its content with no recovery banner.}
   native:

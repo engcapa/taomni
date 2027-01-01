@@ -4,8 +4,8 @@ import { setLocale } from "../../lib/i18n";
 import { FeishuSetupGuide } from "./FeishuSetupGuide";
 
 const openLink = vi.hoisted(() => vi.fn());
-vi.mock("../../lib/browser/openWebLink", async (original) => ({
-  ...await original<typeof import("../../lib/browser/openWebLink")>(),
+vi.mock("../../lib/webLinks/openWebLink", async (original) => ({
+  ...await original<typeof import("../../lib/webLinks/openWebLink")>(),
   openWebLink: openLink,
 }));
 beforeEach(() => {

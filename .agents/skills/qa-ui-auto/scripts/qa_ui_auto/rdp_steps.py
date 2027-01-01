@@ -739,7 +739,7 @@ def _do_platform_choice(ctx: NativeStepContext, args: Any) -> str:
     Both branches assert, so the prompt appearing on the wrong platform, or
     not appearing where it belongs, fails the step.
     """
-    from .native_steps import _element_has_layout, _find_quiet, _wait_for
+    from .native_steps import observe_element_state, _wait_for
 
     if not isinstance(args, dict) or not {"platforms", "dialog", "click"} <= set(args):
         raise StepError("platform_choice: expected {platforms, dialog, click, timeout_sec?, absent_sec?}")
@@ -752,7 +752,7 @@ def _do_platform_choice(ctx: NativeStepContext, args: Any) -> str:
         return f"{current}: answered {dialog} with {button}"
     deadline = time.time() + float(args.get("absent_sec") or 3)
     while time.time() < deadline:
-        if _find_quiet(ctx, dialog) and _element_has_layout(ctx, dialog):
+        if observe_element_state(ctx.session, dialog)[1]:
             raise StepError(f"platform_choice: {dialog} appeared on {current}; "
                             f"expected only on {sorted(platforms)}")
         time.sleep(0.25)

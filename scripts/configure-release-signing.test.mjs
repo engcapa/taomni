@@ -180,6 +180,18 @@ test("cleanup removes the temporary keychain/files even when removing CI trust f
     assert(!existsSync(workDir));
   }
   assert.throws(() => cleanupMacosCertificate({ RUNNER_TEMP: root, MACOS_SIGNING_WORK_DIR: root }), /unexpected signing directory/);
+  const nestedRoot = mkdtempSync(join(root, "taomni-signing-"));
+  const nested = mkdtempSync(join(nestedRoot, "taomni-signing-"));
+  const unrelated = mkdtempSync(join(root, "other-signing-"));
+  for (const invalid of [nested, unrelated]) {
+    const calls = [];
+    assert.throws(() => cleanupMacosCertificate({
+      RUNNER_TEMP: root,
+      MACOS_SIGNING_WORK_DIR: invalid,
+    }, args => calls.push(args)), /unexpected signing directory/);
+    assert.deepEqual(calls, []);
+    assert(existsSync(invalid));
+  }
   assert(existsSync(root));
 });
 

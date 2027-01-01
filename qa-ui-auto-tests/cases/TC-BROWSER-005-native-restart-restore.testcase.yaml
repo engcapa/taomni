@@ -152,8 +152,8 @@ steps:
     count: 0
     timeout_sec: 1
 - click: '[data-testid="browser-more"]'
-- wait_for: '[data-testid="browser-restore-session"]'
-- click: '[data-testid="browser-restore-session"]'
+- wait_for: '[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]'
+- click: '[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Site Three
@@ -213,7 +213,7 @@ steps:
 - screenshot: browser-restart-restore.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard:
@@ -380,3 +380,6 @@ verification:
     reason: QA has no kill/crash verb and no SQLite fault injection hook; Rust transaction/service tests (checkpoint faults,
       restore, session) cover SQLite generation rollback and abnormal-exit semantics, and this checklist keeps native kill
       evidence explicit rather than faking it.
+  - check: When a Windows resource request cannot be inspected, distinguish an installed original denial from an attempted stop; neither proves a missing icon GET or a successful restore.
+    method: manual
+    reason: Only naturally occurring original WebView2 callback receipts can explain that SDK boundary. Never manufacture a request, reveal a URL in diagnostics or replace the independent real icon and restart assertions.

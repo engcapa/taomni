@@ -373,7 +373,10 @@ verification:
       Verify failure before publishing, a pre-existing uncommitted intent without a journal, exclusive offline repair, original
       intent preservation, successful restart and the correct backup and live SQLite families. Reject a journal, orphaned
       sidecars, mixed versions and stale scope. Recheck WAL reopen and active profile locks. Compare a legacy archive without
-      Agent members.
+      Agent members. Inspect a mixed Agent and legacy Browser archive. Replace the file under the same name before
+      confirmation and require a fresh review. Confirm that neither the old token nor a mismatched inventory can publish
+      an intent. With a fresh review compare the full receipt, only the applicable staged members, and the unchanged
+      Browser profile after restart. Retain redacted checks only.
   - check: Verify desktop ownership, approvals and keyboard delivery
     method: external
     reason: Use isolated native QA desktops on each supported platform. Verify the main and detached windows, standard Vault

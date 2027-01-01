@@ -62,6 +62,7 @@ pub(super) struct InstalledPackage {
 }
 
 struct VerifiedArchiveSnapshot {
+    workbench: bool,
     snapshot: NamedTempFile,
     archive_sha256: String,
     id: String,
@@ -286,7 +287,13 @@ fn verify_archive_snapshot(
         verify_trusted_comment(&comment, expected)?;
     }
     snapshot.as_file_mut().seek(SeekFrom::Start(0))?;
+    if let Some(pin) = &verifier.workbench
+        && (pin != &actual_sha || slug != "tao-browser" || platform != "windows-x86_64")
+    {
+        return Err(invalid("different workbench archive"));
+    }
     Ok(VerifiedArchiveSnapshot {
+        workbench: verifier.workbench.is_some(),
         snapshot,
         archive_sha256: actual_sha,
         id: id.to_owned(),
@@ -339,6 +346,11 @@ fn validate_manifest(
             "module.json declares a permission unknown to this core",
         ));
     }
+    if verified.workbench {
+        super::workbench::check(&manifest, checksums)?;
+    } else if manifest.slug == "tao-browser" && !browser_control_only(&manifest) {
+        return Err(invalid("unqualified browser module capability"));
+    }
     crate::plugin::services::manifest_grants(&manifest)
         .map_err(|_| invalid("module.json declares an unauthorized fixed-key owner"))?;
     for entry in [&manifest.entry.host, &manifest.entry.frontend]
@@ -355,11 +367,75 @@ fn validate_manifest(
     Ok(manifest)
 }
 
+fn browser_control_only(manifest: &ModuleManifest) -> bool {
+    // Disposable archives are only verified by the isolated, test-key runner.
+    #[cfg(test)]
+    if manifest.name == "Taomni CEF QA only"
+        && manifest.entry.frontend.is_none()
+        && manifest.permissions.is_empty()
+        && manifest.backup_paths.is_empty()
+        && manifest.tabs.is_empty()
+        && manifest.vault_fixed_keys.is_empty()
+    {
+        return true;
+    }
+    // Support the signed control-only revision as well as the version
+    // with Core-only page admission. Neither gets network permission.
+    let mut commands = manifest.commands.clone();
+    commands.remove("browser/openPage");
+    manifest.status == crate::plugin::PluginStatus::Provisional
+        && manifest.data_schema_version == 1
+        && manifest.document.is_none()
+        && manifest.min_core_version.is_some()
+        && manifest.legacy_tables.is_empty()
+        && manifest.vault_fixed_keys.is_empty()
+        && manifest.backup_paths == ["plugins/tao-browser/data/preferences.json"]
+        && manifest.snapshot == crate::plugin::SnapshotMode::File
+        && manifest.permissions == ["fs.dataDir".to_owned()].into()
+        && commands
+            == [
+                "browser/state",
+                "browser/edit",
+                "browser/resolve",
+                "links/open",
+                "links/claim",
+            ]
+            .map(String::from)
+            .into()
+        && manifest.entry.frontend.as_deref() == Some("frontend/index.js")
+        && matches!(
+            manifest.entry.host.as_deref(),
+            Some("taomni-plugin-tao-browser" | "taomni-plugin-tao-browser.exe")
+        )
+        && manifest.tabs.len() == 1
+        && manifest.tabs[0].kind == "tao-browser"
+}
+
+#[cfg(test)]
+#[test]
+fn browser_candidate_rejects_extra_commands_permissions_and_backup_paths() {
+    let manifest: ModuleManifest =
+        serde_json::from_str(include_str!("../../../plugins/tao-browser/module.json")).unwrap();
+    assert!(browser_control_only(&manifest));
+    let mut previous = manifest.clone();
+    assert!(previous.commands.remove("browser/openPage"));
+    assert!(browser_control_only(&previous));
+    let mut changed = manifest.clone();
+    changed.permissions.insert("network.egress".into());
+    assert!(!browser_control_only(&changed));
+    let mut changed = manifest.clone();
+    changed.commands.insert("agent/start".into());
+    assert!(!browser_control_only(&changed));
+    let mut changed = manifest;
+    changed.backup_paths.push("plugins/tao-browser/data".into());
+    assert!(!browser_control_only(&changed));
+}
+
 /// Re-establish trust before scanning, enabling, rollback or code loading.
 /// A forged receipt JSON is insufficient: retain and verify the actual signed
 /// archive, then compare every installed payload byte with that archive.
 pub fn verify_installed(path: &Path, platform: &str) -> Result<ModuleManifest, TrustError> {
-    verify_installed_with(path, platform, &SignatureVerifier::embedded()?)
+    verify_installed_with(path, platform, &super::workbench::installed_key(path)?)
 }
 
 pub(super) fn verify_installed_with(

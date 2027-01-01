@@ -1,0 +1,76 @@
+id: TC-STORAGE-001
+title: Join a space only after selecting a connection and providing a valid recovery code
+description: The browser fixture provides two connections, one existing folder and one known example recovery code.
+covers: [F-STORAGE-1]
+ui_standard: [UI-FRM-01, UI-BTN-03]
+tags: [settings, storage, p1]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-connect"]:enabled'
+- click: '[data-testid="storage-connect"]'
+- click: '[data-testid="storage-add-connection"]:enabled'
+- wait_for: '[data-testid="storage-connection"]:enabled'
+- select_option: {selector: '[data-testid="storage-connection"]', value: preview-2}
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-folder"]:enabled'
+- click: '[data-testid="storage-join"]:enabled'
+- wait_for: '[data-testid="storage-code"]'
+- assert_attribute: {selector: '[data-testid="storage-code"]', name: type, equals: password}
+- assert_disabled: '[data-testid="storage-bind"]'
+- fill: {selector: '[data-testid="storage-code"]', value: invalid}
+- click: '[data-testid="storage-bind"]:enabled'
+- wait_for: '[data-testid="storage-panel"] [role="alert"]'
+- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Check the recovery code}
+- assert_count: {selector: '[data-testid="storage-files"]', equal: 0}
+- click: '[data-testid="storage-join"]:enabled'
+- fill: {selector: '[data-testid="storage-code"]', value: browser-fixture}
+- click: '[data-testid="storage-bind"]:enabled'
+- wait_for: '[data-testid="storage-save-as"]:enabled'
+- assert_text: {selector: '[data-testid="storage-files"]', contains: Names and content are encrypted}
+- click: '[data-testid="storage-save-as"]'
+- wait_for: '[data-testid="storage-copy"]:enabled'
+- click: '[data-testid="storage-copy"]'
+- wait_for: '[data-testid="storage-leave"]:enabled'
+- assert_text: {selector: '[data-testid="storage-files"]', contains: Operation completed}
+- click: '[data-testid="storage-leave"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="storage-browse"]:enabled'
+- assert_count: {selector: '[data-testid="storage-space"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Joining a real Drive folder, saving a local copy and leaving the keychain require a test tenant.
+    method: manual
+    reason: Only the renderer transition and fixture response are asserted here.
+  visual:
+  - check: The join code is masked.
+    method: automated
+    reason: Check the password input type in step 15.
+  requirements:
+  - id: R1
+    ui_standard: [UI-FRM-01, UI-BTN-03]
+    requirement: A masked required code gates access to the selected connection.
+    actions: [7, 8, 10, 11, 12, 13, 17, 18]
+    checkpoints:
+    - {step: 15, expectation: The code is masked}
+    - {step: 16, expectation: An empty code disables join}
+    - {step: 20, expectation: A wrong code shows actionable feedback}
+    - {step: 21, expectation: No files are available on failure}
+    results: [15, 16, 20, 21]
+  - id: R2
+    requirement: Retrying with a valid code allows saving and copying before leaving.
+    actions: [22, 23, 24, 27, 29, 32, 33]
+    checkpoints:
+    - {step: 26, expectation: The space retains its protection}
+    - {step: 31, expectation: The copy completed in the fixture}
+    - {step: 35, expectation: The local space is no longer selected or available}
+    - {step: 36, expectation: No runtime errors}
+    results: [26, 31, 35, 36]

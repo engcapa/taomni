@@ -1,0 +1,47 @@
+name: QA SFTP contracts
+
+on:
+  workflow_call:
+    inputs:
+      head: {type: string, required: true}
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+  PYTHONUNBUFFERED: '1'
+  DEV_PROXY_ALLOW_PRIVATE: '1'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.head }}
+          persist-credentials: false
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: contracts
+      - name: QA case and control catalog
+        run: python -m unittest test_control_coverage_window test_window_context && python -m qa_ui_auto.audit --gate
+      - name: TypeScript and source boundaries
+        run: pnpm exec tsc -b && pnpm check:refactor
+      - name: SFTP lifecycle, navigation and floating controls
+        run: >-
+          pnpm exec vitest run --maxWorkers=2
+          src/components/filebrowser/SftpFloatingButton.test.tsx
+          src/components/filebrowser/SftpDetachedWindow.test.tsx
+          src/components/filebrowser/browser/useFileBrowserConnection.test.tsx
+          src/layouts/main/reattachSftp.test.ts
+          src/layouts/MainLayout.test.tsx
+          src/stores/sftpStore.test.ts
+          src/lib/detachedSession.test.ts

@@ -1,8 +1,8 @@
 use super::bridge::BridgeSession;
 use super::bridge::SocketCleanup;
 use super::bridge::read_bridge_event;
-use super::bridge::stop_bridge;
 use super::bridge::write_bridge_command;
+use super::bridge_stop::{BridgeCleanup, stop_bridge, terminal_event};
 use super::flow::serve_flow;
 use super::limits::FILE_DESCRIPTORS_PER_FLOW;
 use super::limits::HEARTBEAT_INTERVAL;
@@ -84,6 +84,7 @@ pub(super) async fn run_capture(
     let limiter = Arc::new(tokio::sync::Semaphore::new(flow_capacity));
     let stats = Arc::clone(&ctx.read().await.stats);
     let mut accept_error = None;
+    let mut terminal = None;
     let mut pending_heartbeats = BTreeSet::new();
     let mut heartbeat = tokio::time::interval(HEARTBEAT_INTERVAL);
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -106,7 +107,7 @@ pub(super) async fn run_capture(
                 }
                 let request_id = bridge.next_request_id;
                 bridge.next_request_id = bridge.next_request_id.saturating_add(1);
-                if let Err(error) = write_bridge_command(
+                let sent = tokio::time::timeout(HEARTBEAT_INTERVAL, write_bridge_command(
                     &mut bridge.input,
                     &BridgeCommand::Ping {
                         version: BRIDGE_PROTOCOL_VERSION,
@@ -114,15 +115,21 @@ pub(super) async fn run_capture(
                         session_id: bridge.session_id.clone(),
                         generation: bridge.generation,
                     },
-                )
-                .await
-                {
+                )).await;
+                let sent = sent.unwrap_or_else(|_| Err("timed out writing management heartbeat".into()));
+                if let Err(error) = sent {
                     accept_error = Some(format!("Redirector bridge heartbeat failed: {error}"));
                     break;
                 }
                 pending_heartbeats.insert(request_id);
             }
             event = read_bridge_event(&mut bridge.output) => {
+                if let Ok(event) = &event {
+                    if let Some(ended) = terminal_event(event, &bridge.session_id, bridge.generation, None) {
+                        terminal = Some(ended);
+                        break;
+                    }
+                }
                 match event {
                     Ok(BridgeEvent::Pong { version, request_id, session_id, generation })
                         if version == BRIDGE_PROTOCOL_VERSION
@@ -186,15 +193,27 @@ pub(super) async fn run_capture(
         }
     }
 
-    let disable_result = stop_bridge(&mut bridge).await;
+    let report = stop_bridge(&mut bridge, terminal).await;
     flows.shutdown().await;
-
-    disable_result?;
-    if let Some(error) = accept_error {
-        return Err(error);
+    let first_error = accept_error.or_else(|| report.bridge_stop_reason.clone());
+    let result = capture_result(first_error.as_deref(), &report);
+    telemetry.complete(first_error, report);
+    if result.is_ok() {
+        tracing::info!("sockscap: Redirector bridge disabled interception with inert scope");
     }
-    tracing::info!("sockscap: Redirector bridge disabled interception with inert scope");
-    Ok(())
+    result
+}
+
+pub(super) fn capture_result(
+    first_error: Option<&str>,
+    cleanup: &BridgeCleanup,
+) -> Result<(), String> {
+    match (first_error, cleanup.cleanup_error.as_deref()) {
+        (Some(first), Some(cleanup)) => Err(format!("{first}; cleanup also failed: {cleanup}")),
+        (Some(first), None) => Err(first.to_string()),
+        (None, Some(cleanup)) => Err(cleanup.to_string()),
+        (None, None) => Ok(()),
+    }
 }
 
 /// Apply backpressure at the Unix listener instead of accepting and then
@@ -208,9 +227,23 @@ pub(super) async fn accept_with_capacity(
         .acquire_owned()
         .await
         .map_err(|_| "Redirector flow limiter closed".to_string())?;
-    let (stream, _) = listener
-        .accept()
-        .await
-        .map_err(|error| format!("accept Redirector flow: {error}"))?;
-    Ok((stream, permit))
+    loop {
+        match listener.accept().await {
+            Ok((stream, _)) => return Ok((stream, permit)),
+            Err(error) if retryable_accept_error(&error) => {
+                tracing::warn!("sockscap: temporary Redirector flow accept failure: {error}");
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+            Err(error) => return Err(format!("accept Redirector flow: {error}")),
+        }
+    }
+}
+
+fn retryable_accept_error(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::Interrupted
+            | std::io::ErrorKind::WouldBlock
+    ) || matches!(error.raw_os_error(), Some(libc::EMFILE | libc::ENFILE))
 }

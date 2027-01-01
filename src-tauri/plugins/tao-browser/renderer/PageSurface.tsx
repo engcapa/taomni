@@ -1,0 +1,242 @@
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import type { Translate } from "./control";
+
+// Only an authenticated native owner may supply a PagePort. The page receives
+// pixels and input only. There is no renderer URL, DOM, script or JS bridge.
+export type Binding = {
+  hostInstance: string; generation: string; windowInstance: string; surfaceId: string;
+  identityId: string; routeRevision: number;
+};
+type Status = { loading: boolean; canBack: boolean; canForward: boolean; origin: string };
+type Event = {
+  owner: Binding; sequence: number;
+} & (
+  | { kind: "status"; status: Status }
+  | { kind: "navigation"; outcome: "certificate" | "proxy" | "network" | null }
+  | { kind: "paint"; width: number; height: number; bgra: Uint8Array; frame: number }
+  | { kind: "revoked" | "crashed" }
+);
+type Input =
+  | { kind: "focus"; focused: boolean }
+  | { kind: "key"; code: string; keyCode: number; down: boolean; modifiers: number }
+  | { kind: "ime"; text: string; commit: boolean }
+  | { kind: "wheel"; x: number; y: number; dx: number; dy: number }
+  | { kind: "pointer"; x: number; y: number; button: number; action: "down" | "up" | "move" };
+export type PagePort = {
+  owner: Binding;
+  navigate: (address: string, revision: number, signal: AbortSignal) => Promise<void>;
+  subscribe: (receive: (event: Event) => void) => () => void;
+  send: (input: Input) => void;
+  acknowledge: (frame: number) => void;
+  visible: (visible: boolean, width: number, height: number) => void;
+  command: (action: "back" | "forward" | "stop" | "reload" | "find" | "endFind", text?: string) => void;
+  close: (force: boolean) => Promise<boolean>;
+};
+export function sameOwner(a: Binding, b: Binding) {
+  return a.hostInstance === b.hostInstance && a.generation === b.generation && a.surfaceId === b.surfaceId
+    && a.windowInstance === b.windowInstance && a.identityId === b.identityId && a.routeRevision === b.routeRevision;
+}
+
+export function pixels(width: number, height: number, bytes: Uint8Array) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || width > 4096 ||
+    height < 1 || height > 4096 || bytes.length !== width * height * 4) throw Error("invalid-frame");
+  const rgba = new Uint8ClampedArray(bytes.length);
+  for (let n = 0; n < bytes.length; n += 4) {
+    rgba[n] = bytes[n + 2];
+    rgba[n + 1] = bytes[n + 1];
+    rgba[n + 2] = bytes[n];
+    rgba[n + 3] = 255;
+  }
+  return rgba;
+}
+
+export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; active: boolean; t: Translate; onRevoked?: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [status, setStatus] = useState<Status>();
+  const [documentSequence, setDocumentSequence] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<"certificate" | "proxy" | "network" | null>(null);
+  const [query, setQuery] = useState("");
+  const composing = useRef(false);
+  const visible = useRef(false);
+  const lastComposition = useRef<string | null>(null);
+  useEffect(() => {
+    const target = field.current;
+    if (!target || !active || failed) return;
+    const wheel = (e: WheelEvent) => {
+      const coord = point(e);
+      if (!coord) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? target.clientHeight : 1;
+      port.send({ kind: "wheel", dx: -Math.round(e.deltaX * unit), dy: -Math.round(e.deltaY * unit), ...coord });
+    };
+    target.addEventListener("wheel", wheel, { passive: false });
+    return () => target.removeEventListener("wheel", wheel);
+  }, [port, active, failed]);
+  useEffect(() => {
+    const node = canvas.current;
+    if (!node || failed) return;
+    const ctx = node.getContext("2d", { alpha: false });
+    setLoadError(null);
+    setDocumentSequence(0);
+    setStatus(undefined);
+    delete node.dataset.frame;
+    let live = true;
+    let sequence = 0;
+    const revoke = () => {
+      live = false;
+      visible.current = false;
+      ctx?.clearRect(0, 0, node.width, node.height);
+      setFailed(true);
+      onRevoked?.();
+      void port.close(true).catch(() => {});
+    };
+    if (!ctx) { revoke(); return; }
+    const unsubscribe = port.subscribe((event) => {
+      if (!live || !sameOwner(event.owner, port.owner)) return;
+      if (event.sequence !== sequence + 1) { revoke(); return; }
+      sequence = event.sequence;
+      if (event.kind === "status") {
+        setStatus(event.status);
+      } else if (event.kind === "navigation") {
+        setLoadError(event.outcome);
+        if (event.outcome === null) setDocumentSequence((n) => n + 1);
+      } else if (event.kind === "paint") {
+        try {
+          if (visible.current) {
+            const rgba = pixels(event.width, event.height, event.bgra);
+            if (node.width !== event.width) node.width = event.width;
+            if (node.height !== event.height) node.height = event.height;
+            ctx.putImageData(new ImageData(rgba, event.width, event.height), 0, 0);
+            node.dataset.frame = String(event.frame);
+          }
+          port.acknowledge(event.frame);
+        } catch { revoke(); }
+      } else revoke();
+    });
+    return () => {
+      live = false;
+      unsubscribe();
+      ctx.clearRect(0, 0, node.width, node.height);
+    };
+  }, [port, failed]);
+  useEffect(() => {
+    const node = canvas.current;
+    if (!node || failed) return;
+    const refresh = () => {
+      const { width, height } = node.getBoundingClientRect();
+      const scale = Math.min(window.devicePixelRatio || 1, 4096 / Math.max(width, height, 1));
+      visible.current = active && !document.hidden && width >= 1 && height >= 1;
+      port.visible(visible.current, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
+    };
+    const resize = new ResizeObserver(refresh);
+    resize.observe(node);
+    window.addEventListener("resize", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    refresh();
+    return () => {
+      composing.current = false;
+      visible.current = false;
+      resize.disconnect();
+      window.removeEventListener("resize", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      port.visible(false, 1, 1);
+    };
+  }, [active, port, failed]);
+  function point(e: { clientX: number; clientY: number }) {
+    const node = canvas.current;
+    if (!node || !visible.current || !active || failed) return;
+    const box = node.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    return {
+      x: Math.max(0, Math.min(node.width - 1, Math.floor((e.clientX - box.left) * node.width / box.width))),
+      y: Math.max(0, Math.min(node.height - 1, Math.floor((e.clientY - box.top) * node.height / box.height))),
+    };
+  }
+  function pointer(e: React.PointerEvent<HTMLTextAreaElement>, action: "down" | "up" | "move") {
+    const coord = point(e);
+    if (!coord) return;
+    if (e.button > 2) return;
+    if (action === "down") {
+      e.currentTarget.focus();
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    port.send({ kind: "pointer", action, button: Math.max(0, e.button), ...coord });
+  }
+  function key(e: React.KeyboardEvent<HTMLTextAreaElement>, down: boolean) {
+    if (!active || !visible.current || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if ((e.ctrlKey || e.metaKey) && ["l", "t", "w"].includes(e.key.toLowerCase())) return;
+    if (e.key === "Tab") return;
+    const modifiers = Number(e.shiftKey) + 2 * Number(e.ctrlKey) + 4 * Number(e.altKey) + 8 * Number(e.metaKey);
+    if (e.key.length > 1 || e.metaKey || e.ctrlKey) e.preventDefault();
+    e.stopPropagation();
+    if (e.keyCode >= 1 && e.keyCode <= 255) port.send({ kind: "key", code: e.code, keyCode: e.keyCode, down, modifiers });
+  }
+  if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
+  return <section hidden={!active} aria-busy={status?.loading} data-document-sequence={documentSequence}>
+    {loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
+      {loadError === "certificate"
+        ? t("The certificate could not be verified. Check the address.", "无法验证网站证书，请检查地址。")
+        : loadError === "proxy"
+          ? t("The proxy connection failed. Check your proxy settings.", "代理连接失败，请检查代理设置。")
+          : t("The page could not load. Check your connection and try again.", "网页加载失败，请检查网络连接后重试。")}
+    </p>}
+    <div className="tb-row">
+      <Button disabled={!status?.canBack} onClick={() => port.command("back")}>{t("Back", "后退")}</Button>
+      <Button disabled={!status?.canForward} onClick={() => port.command("forward")}>{t("Forward", "前进")}</Button>
+      <Button onClick={() => port.command(status?.loading ? "stop" : "reload")}>
+        {status?.loading ? t("Stop", "停止") : t("Reload", "刷新")}
+      </Button>
+      <bdi dir="ltr">{status?.origin}</bdi>
+      <input aria-label={t("Find in page", "页内查找")} maxLength={1024} value={query}
+        onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === "Enter" && query) port.command("find", query);
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            setQuery("");
+            port.command("endFind");
+            field.current?.focus();
+          }
+        }} />
+    </div>
+    <div className="tb-frame">
+      <canvas ref={canvas} aria-hidden="true" />
+      <textarea ref={field} aria-label={t("Page input", "网页输入")} spellCheck={false} autoComplete="off"
+        onDrop={(e) => e.preventDefault()} onPaste={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => pointer(e, "down")} onPointerUp={(e) => pointer(e, "up")}
+        onPointerMove={(e) => pointer(e, "move")}
+        onFocus={() => port.send({ kind: "focus", focused: true })}
+        onBlur={(e) => {
+          composing.current = false;
+          e.currentTarget.value = "";
+          port.send({ kind: "focus", focused: false });
+        }}
+        onKeyDown={(e) => { lastComposition.current = null; key(e, true); }} onKeyUp={(e) => key(e, false)}
+        onCompositionStart={() => { composing.current = true; }}
+        onCompositionUpdate={(e) => {
+          if (composing.current && visible.current) port.send({ kind: "ime", text: e.data, commit: false });
+        }}
+        onCompositionEnd={(e) => {
+          if (composing.current && visible.current) {
+            port.send({ kind: "ime", text: e.data, commit: true });
+            lastComposition.current = e.data;
+          }
+          composing.current = false;
+          e.currentTarget.value = "";
+        }}
+        onInput={(e) => {
+          const event = e.nativeEvent as InputEvent;
+          if (composing.current || event.isComposing) return;
+          const duplicate = lastComposition.current === event.data;
+          lastComposition.current = null;
+          if (!duplicate && visible.current && event.inputType === "insertText" && event.data) {
+            port.send({ kind: "ime", text: event.data, commit: true });
+          }
+          e.currentTarget.value = "";
+        }} />
+    </div>
+  </section>;
+}

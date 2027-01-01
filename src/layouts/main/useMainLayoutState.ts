@@ -132,8 +132,8 @@ export function useMainLayoutState(context: UseMainLayoutStateContext) {
   // The active tab's contextual action toolbar (Capture / Detach / Maximize …)
   // portals into this slot, which lives inside the ControlBar.
   const [tabActionSlot, setTabActionSlot] = useState<HTMLDivElement | null>(null);
-  // Browser tabs portal into the ControlBar's tab area (design §4.1).
-  const [browserTabStripHost, setBrowserTabStripHost] = useState<HTMLDivElement | null>(null);
+  // Portal the offline document strip into the shared control bar.
+  const [htmlTabStripHost, setHtmlTabStripHost] = useState<HTMLDivElement | null>(null);
   const { workspaceCommandRegistrationsRef, handleWorkspaceCommandsChange, subscribeWorkspaceCommands } = useWorkspaceCommandRegistry();
   const getActiveWorkspaceCommands = useCallback(() => {
     const viewer = activeViewerCommands();
@@ -316,8 +316,8 @@ export function useMainLayoutState(context: UseMainLayoutStateContext) {
     chatDrawerPosition,
     chatDrawerPinned,
     tabActionSlot,
-    browserTabStripHost,
-    setBrowserTabStripHost,
+    htmlTabStripHost,
+    setHtmlTabStripHost,
     xServerEnabled,
     setTabActionSlot,
     stripeSettings,

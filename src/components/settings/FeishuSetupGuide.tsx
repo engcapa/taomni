@@ -7,7 +7,7 @@ import {
   useWebLinkMenu,
   webLinkAnchorFromTarget,
   webLinkMenuPointForAnchor,
-} from "../../lib/browser/openWebLink";
+} from "../../lib/webLinks/openWebLink";
 import { useT } from "../../lib/i18n";
 
 const steps = ["create", "permissions", "publish", "user", "chat", "connect", "events", "verify"] as const;

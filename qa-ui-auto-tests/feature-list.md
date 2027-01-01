@@ -199,6 +199,10 @@ files:
   - src-tauri/src/plugin/network.rs
   - src-tauri/src/plugin/mod.rs
   - src-tauri/src/plugin/host.rs
+  - src-tauri/src/plugin/host/
+  - src-tauri/src/plugin/runtime.rs
+  - src-tauri/src/plugin/discovery.rs
+  - src-tauri/src/runtime/diagnostic_log.rs
   - src-tauri/src/plugin/install.rs
   - src-tauri/src/plugin/data_contract.rs
   - src-tauri/src/plugin/retained_data.rs
@@ -351,6 +355,9 @@ controls:
     kind: display
   - id: module-network-mode
     selector: '[data-testid="module-network-mode"]'
+    aliases:
+    - '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]'
+    - '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]:has(option[value="app"]:checked)'
     kind: interactive
   - id: module-network-custom
     selector: '[data-testid="module-network-custom"]'
@@ -431,6 +438,9 @@ controls:
     kind: display
   - id: module-store-panel
     selector: '[data-testid="module-store-panel"]'
+    aliases:
+    - '[data-search-id="module-store"] [data-testid="module-store-panel"]'
+    - '[data-testid="module-store-panel"]:focus'
     kind: display
   - id: status-sockscap-recovery
     selector: '[data-testid="status-sockscap-recovery"]'
@@ -591,6 +601,8 @@ controls:
     - '[data-testid="module-action-enable-taoffice-ppt"]'
     - '[data-testid="module-action-enable-taoffice-visio"]'
     - '[data-testid="module-action-enable-taoffice-image"]'
+    - '[data-testid="module-action-enable-tao-browser"]'
+    - '[data-testid="module-action-enable-tao-browser"]:enabled'
   - id: module-status-mfa
     selector: '[data-testid="module-status-mfa"]'
     kind: display
@@ -714,6 +726,8 @@ controls:
     kind: interactive
   - id: hello-plugin-values
     selector: '[data-testid="hello-plugin-values"]'
+    aliases:
+    - '[data-testid="plugin-detached-window"] [data-testid="plugin-tab-panel"][data-plugin-slug="hello-plugin"][data-plugin-kind="hello-plugin"] [data-testid="hello-plugin-values"]'
     kind: display
   - id: hello-plugin-empty
     selector: '[data-testid="hello-plugin-empty"]'
@@ -728,6 +742,8 @@ controls:
 -->
 
 模块化运行时的可选插件扫描、manifest 校验、前端 chunk 加载、宿主监督、版本目录安装状态机和单体升级 journal 已建立基础契约；LanChat 已从产品、迁移和备份范围删除，模块商店设置入口已接入 native registry 的明确状态和旧版本升级预检状态，下载服务和具体插件迁移仍按设计文档 M0–M3 逐批交付。升级预检按实际记录区分 RDP/VNC/Servers，`server_configs` 按小写 `rdp` / `vnc` 分别归属 `rdp-server` / `vnc-server`，其余配置保留 `servers`；空表和 SSH 会话不推荐模块。`TC-MODULES-028/029` 分别覆盖混合服务端真实 SQLite/IPC 和明确 browser 模型、三项 pending、原配置与正常重启；同模块的多类旧数据仅列一次推荐，`TC-MODULES-030/031` 覆盖 RDP/VNC 会话与 RDP pin 的两个推荐、三项独立 pending，以及 native 原 pin/session 字节、正常重启和 browser reload；`TC-MODULES-025/026` 分别覆盖真实只读/pending/restart 与明确 browser 模型；`TC-MODULES-027` 仅在 GitHub 安装固定哈希的正式 0.5.10 并运行两次，由旧 binary 创建 schema，再以合成 SSH/VNC 行验证候选核心预检和 pending。027 独立核对完整旧会话与实际历史 chat/WAL 字节；Windows 旧 GUI-subsystem 进程明确作为强停恢复输入，候选核心重启必须正常退出并精确确认单个 Settings tab。此用例不代表候选安装包替换、真实 MFA exporter、激活或回滚已经通过。核心启动、删除、模块商店与升级预检回归见 `TC-MODULES-001`–`TC-MODULES-005`；`TC-MODULES-006` 保留 browser/native 未可信离线包拒绝，`TC-MODULES-007` 用生产固定公钥和 GitHub 官方签名 artifact 验证真实安装、宿主调用、启禁、重开、重启重验、篡改拒绝与卸载，并用独立 OS 非阻塞锁检查真实宿主 writer lease 的持有/释放；core 退出后 profile lease 的归属由三端真实进程 gate 另行证明。`TC-MODULES-008` 验证核心便签跨 renderer reload 与 registry 同时可用，`TC-MODULES-009` 验证 native 正常退出重启后便签和 registry 恢复，并只读真实 profile metadata，断言正常重启保留同一 generation。`TC-MODULES-010` 覆盖默认卸载取消/确认、原始数据和定位记录跨正常重启保留、可信重装不改数据、显式删除及重开设置后的真实状态；定位记录不授予执行/密钥权限，备份路径只能位于自身 data 子树。`TC-MODULES-011` 通过真实禁用和卸载后的手工任务，独立核验 v2 模块归档、SQLite WAL、源数据不变及正常重启；它不代表运行中 snapshot 协议或三态原生还原通过。`TC-MODULES-012` 验证官方签名 SDK 宿主真实写入、持有 writer 锁时的两次运行中快照、释放后继续写入与正常重启后的数据；独立核验归档 SQLite/WAL、hash、generation 与源字节，仍不代表真实 MFA 迁出或 applied restore。新用例未执行前不代表成功证据。
+
+模块宿主心跳监督区分 Core 本身未获得调度和已发出探测但宿主持续未应答，仍保持真实进程退出、RPC 截止时间、权限失效、写锁和有界重启契约。TC-MODULES-073 覆盖空闲超过心跳超时后再次调用已启用的签名宿主；TC-MODULES-007/012/108 保留真实宿主生命周期、运行中快照和版本切换，TC-MODULES-094 保留三端无模块时的核心恢复入口。锁饥饿时间模型与持续未响应宿主判定由宿主单元测试覆盖，三端真实宿主进程由 QA Modular Upgrade Contracts 的 host gate 验证。
 
 动态前端基础接入主窗和独立 WebView：共享 React SDK、owner-scoped IPC、仅 locator 的保存恢复、启禁撤销、缺失占位和重试。`TC-MODULES-016` 验证官方签名 ESM/相对资源、真实 host 写入、非活动草稿、reload、分离窗启禁同步和回挂；`TC-MODULES-017` 以明确 browser-only model 覆盖同类 renderer 流程，不代表验签或原生存储；`TC-MODULES-018` 独立篡改已安装前端，验证原生协议拒绝、错误隔离及恢复原字节后重试。它们尚待 matching runner，不将 MFA 产品入口迁出或 TASK-007 全部验收记为完成。
 
@@ -2177,6 +2193,8 @@ controls: []   # backend-only — PTY runtime has no UI surface; the terminal pa
 - 桌面启动器中 `TERM` 缺失的回归已修复（保证 vi、TUI 程序可用）
 
 ### 2.2 终端面板 `TerminalPanel` ✅
+
+TC-BV2-LINK-TERMINAL-001 (F2.2, F-BROWSER-1) checks the same URL in a real terminal snapshot through Shift+F10 and the row menu. The missing Browser module offers management and an explicit alternative. Cancellation sends nothing. A later system choice records one isolated delivery. A disposed terminal cannot complete a pending choice for its replacement.
 
 终端自动全文观察仅在开发服务器/QA构建开启，普通production不维护
 `data-terminal-text`；ready、完整scrollback及按需复制/导出/Registry不受影响。
@@ -3813,7 +3831,7 @@ controls:
 - 密码输入弹窗
 - 空密码不可提交（防 Enter 误触）
 
-### 6.6 OpenSSH 配置导入 ✅
+### 6.6 OpenSSH 配置导入与会话树导出 ✅
 
 <!-- feature
 id: F6.6
@@ -3821,7 +3839,19 @@ status: done
 area: sessions/import
 files:
   - src/lib/sessionImportExport.ts
+  - src/components/sidebar/sessionTree/createFolderContextMenu.tsx
+  - src/components/sidebar/sessionTree/createSessionExports.ts
+  - src/lib/fileHelpers.ts
 controls:
+  - id: temporary-file-input
+    selector: 'body > input[type="file"][hidden]'
+    kind: display
+  - id: export-taomni-sessions
+    selector: '[data-testid="context-menu-item-export-taomni-sessions"]'
+    kind: interactive
+  - id: export-sessions-as-csv
+    selector: '[data-testid="context-menu-item-export-sessions-as-csv"]'
+    kind: interactive
   - id: menu-import-sessions
     selector: '[data-testid="menu-import-sessions"]'
     kind: interactive
@@ -3833,6 +3863,8 @@ controls:
 
 ### 6.7 会话 import/export 工具 ✅
 - `src/lib/sessionImportExport.ts` 提供导入导出能力（含单元测试）
+- TC-BV2-SESSION-001 从会话树下载 JSON 和 CSV，核对长书签的完整地址、查询参数和片段，从两份原始下载重新导入，核对预览、取消以及确认后的记录数。三次预览均检查临时文件控件已移除，导入不打开网页。分别双击两份导入记录，核对系统接收器每次只收到一次完整原址。刷新最近连接，只有两份已打开的副本，原记录不计入且无额外交付。
+- TC-BV2-SESSION-002 在 Linux Native 用真实保存框取消再重试，核验 JSON 和 CSV 实际落盘的书签名、类型和完整地址，双击原书签只分派一次。WebKitGTK 在 WebDriver 下会取消文件选择，另用隔离无驱动的 Linux 桌面从同次导出验证取消选择、停留至少八秒后选取、预览取消、重新导入和逐次双击。刷新最近连接后原书签只出现一次，系统接收数不变。
 
 ---
 
@@ -4472,6 +4504,7 @@ controls: []   # backend-only — RFB protocol + WebSocket bridge; the canvas su
 
 ### 9.5 输入处理 ✅
 - 鼠标：左/中/右键、滚轮、拖拽（pointer capture）；Windows 上画布无按键时 relay 直接采样系统光标位置，绕开 WebView 按刷新对齐的 pointermove（VNC-PERF-005，`TAOMNI_VNC_NATIVE_POINTER=0` 关闭）
+- Apple RFB 003.889（macOS 屏幕共享）：中键/右键位按 Apple 编号交换，右键发送 bit 1；滚轮以 `0x17` kind 11 ScrollWheel（每格 10 点 / 1 行，含水平轴）发送，避免 `0x05` 滚轮位每格仅 1 像素；TigerVNC/vino 等标准服务器保持原始 RFB 掩码与滚轮位（TC-161 native fixture）
 - 键盘：菜单键（默认 F8，可改或关闭）打开会话菜单，AltGr 发送 ISO_Level3_Shift。Windows 会话启用特殊键直通且画布获得焦点时，低级键盘钩子把 Win、Alt+Tab、Alt+Esc、Ctrl+Esc 和 PrtScn 转发到远端。启用签名 VNC 模块后，由模块宿主启动同版本目录的辅助程序，随失焦或会话关闭结束。
 - 剪贴板：双向同步，自动切换 Extended / Legacy；连接时不推送本地剪贴板，指针进入画布、窗口重新获得焦点或本地复制时发送变化，远端写入本机后不回送（VNC-CLIP-001）
 
@@ -5674,6 +5707,14 @@ files:
   - src/components/settings/LlmProvidersPanel.tsx
   - src/stores/opencodeGoStore.ts
   - src/components/agent/bridge/usePendingApprovals.ts
+  - src/components/agent/AgentBrowserUnavailable.tsx
+  - src/components/agent/browserOffProbe.ts
+  - src/components/chat/browserToolMarkers.ts
+  - src/lib/agentBrowserGuard.ts
+  - src-tauri/src/agent/browser_off.rs
+  - src-tauri/src/agent/cc_bridge/mcp_http/permissions.rs
+  - src-tauri/src/agent/acp_bridge/protocol/permissions.rs
+  - src-tauri/src/mobile/agent_view.rs
   - src-tauri/src/windowing/pending_approvals.rs
   - src-tauri/src/llm/opencode_go/
   - src/components/chat/ChatThreadList.tsx
@@ -5772,6 +5813,12 @@ controls:
     selector: '[data-testid="ai-chat-drawer-opacity-slider"]'
     kind: interactive
     optional: true       # only while opacity popover is open
+  - id: agent-browser-unavailable
+    selector: '[data-testid="agent-browser-unavailable"]'
+    kind: display
+  - id: agent-browser-unavailable-close
+    selector: '[data-testid="agent-browser-unavailable-close"]'
+    kind: interactive
   - id: ai-chat-safety-gate
     selector: '[data-testid="ai-chat-safety-gate"]'
     kind: display
@@ -5838,6 +5885,8 @@ controls:
 - **AI safety gate**：Claude Code / Codex 权限 prompt 的 `ActionCard` 优先附着到可见 `ai-chat-drawer` 右下角；点击 gate 不会触发悬浮抽屉自动隐藏
 - 历史对话面板可删除 thread；删除当前 thread 时自动落到下一个或新建
 - 左/右固定时抽屉与原 tab 并列并占用宽度；左/右悬浮以及上/下位置覆盖在 tab 上方；宽度/高度、位置、固定状态，以及顶部/底部悬浮透明度持久化
+
+TC-BV2-027 复用隔离审批探针，在 Browser 与 Windows、Linux Native 中通过现有 Agent 命令请求固定的浏览器动作。没有模块时显示明确的不可用原因，不产生 CC 或 ACP 审批，不打开网页或回退到系统浏览器。重复消息合并，键盘可关闭，之后普通审批仍可单独拒绝。TC-BV2-AGENT-OFF-001 在 Windows、Linux Native 中复验未签名残留目录被隔离的状态，比较操作前后程序映像、窗口、Core 监听端点、占位记录与文件摘要。正式签名插件的停用和平台断连仍需要独立原生回执。
 
 ### 14.5 Web Search Provider 矩阵 ✅
 
@@ -8836,6 +8885,14 @@ files:
   - src-tauri/plugins/mail/src/archive.rs
   - src-tauri/plugins/mail/src/mbox_export.rs
 controls:
+  - id: html-reader
+    selector: '[data-testid="mail-reader-html"]'
+    kind: display
+    optional: true       # the message must have an HTML part
+  - id: select-plain-reader
+    selector: '[data-testid="mail-body-mode-plain"]'
+    kind: interactive
+    optional: true       # only multipart messages offer both views
   - id: unsubscribe
     selector: '[data-testid="mail-unsubscribe"]'
     kind: interactive
@@ -9672,6 +9729,7 @@ files:
   - src/components/ElevationPasswordPrompt.tsx
   - src/lib/sockscap/
   - src-tauri/crates/taomni-sockscap-api/
+  - src-tauri/crates/taomni-redirector/
   - src-tauri/crates/taomni-module-settings/
   - src-tauri/plugins/sockscap/
   - src-tauri/src/sockscap/
@@ -9917,8 +9975,8 @@ controls:
 -->
 
 - 提供全局/按应用 TCP 路由、上游代理、GFWList、规则 dry-run、状态与流量统计的控制面板。
-- 启用 SocksCap 后，Tools 标签加载模块前端和样式，测试目标在独立宿主计算实际决策并显示命中的规则。TC-MODULES-073 核对旧配置与规则进入签名宿主，停用再启用后继续命中同一规则。TC-MODULES-074 在 Browser 从停用占位进入商店，在同一标签验证启用、试算、再次停用及恢复试算。TC-MODULES-108 覆盖签名 SocksCap 宿主两版本在线更新、握手失败回退、版本/runtime 清理与保留 Vault 上游重装。
-- TC-MODULES-080 从 macOS 原生面板启动针对单个程序的捕获，在等待系统批准时从商店停用。核对签名宿主、桥接进程、上游启动器、私有套接字、写锁和恢复记录。
+- 启用 SocksCap 后，Tools 标签加载模块前端和样式，测试目标在独立宿主计算实际决策并显示命中的规则。TC-MODULES-073 核对旧配置与规则进入签名宿主，空闲 12 秒后通过真实 Test Target 再次返回规则匹配并持有写锁，停用再启用后继续命中同一规则；不将此视为 PID 连续性或活动网络扩展的长稳证据。TC-MODULES-074 在 Browser 从停用占位进入商店，在同一标签验证启用、试算、再次停用及恢复试算。TC-MODULES-108 覆盖签名 SocksCap 宿主两版本在线更新、握手失败回退、版本/runtime 清理与保留 Vault 上游重装。
+- TC-MODULES-080 从 macOS 原生面板启动针对单个程序的捕获，在等待系统批准时从商店停用。核对签名宿主、桥接进程、上游启动器、私有套接字、写锁和恢复记录。桥接协议保留首次错误、单独记录清理结果并正确接收分段消息；不改变 Linux/Windows 捕获后端。TC-MODULES-080 仍只覆盖审批 pending，已批准且活动的 Provider 持续流量/断开/长稳场景须单独在获授权的签名 macOS 主机验证。
 - TC-MODULES-085 从 Windows 原生面板启动捕获，核对 WinDivert 损坏拒绝和提权辅助进程的宿主归属。停用后验证宿主退出、转发监听端口关闭和恢复日志清理，卸载后核对保留配置与版本目录。TC-MODULES-074 和 TC-MODULES-085 验证卸载后重新打开工具时显示安装入口，捕获启动按钮已移除。
 - TC-MODULES-081 从邮件地址簿新增联系人并停用模块，逐阶段核对签名宿主、模块邮箱库中的联系人和旧缓存。重新启用后从写信界面选择联系人，再从地址簿删除同一条记录。
 - TC-MODULES-083 从保存的账户打开附件，复核签名 Mail 模块写入的实际文件、关闭后删除的查看器副本及再次打开时的服务器请求数。TC-MAIL-STORAGE-01 核对该账户的附件缓存开关保存后恢复。
@@ -11070,7 +11128,7 @@ controls:
   - id: error-stripe-mark
     selector: '[data-testid="code-workspace-error-stripe-mark"]'
     kind: interactive
-    optional: true       # stripe mark (data-kind/data-line); click moves the caret
+    optional: true       # Line and kind persist across layout changes. The accessible name follows the mark. Clicking moves the caret and restores editor focus.
   - id: run-gutter
     selector: '[data-testid="code-workspace-run-gutter"]'
     kind: interactive
@@ -13599,6 +13657,239 @@ controls:
 - `TC-MODULES-013/014/015` 补 hello 运行、禁用、卸载保留数据三态的真实 stage/正常冷启动 apply、原代码状态、新 generation、原 Vault 密码及 RFC HOTP 恢复；尚待 runner 执行，不代替独立 MFA 插件的验收。`TC-BACKUP-RESTORE-001` 只验证 browser 确认界面的空/错密码、成功暂存及禁止重复确认；native 确认后自动 relaunch 的接管仍未验证。
 - 恢复时替换 `mfa.db` 并为原文件保留安全副本；恢复后若保险库与 `mfa.db` 不匹配，MFA 标签提示并提供清空重建入口。
 
+### 27.4　集中存储与飞书文件版本
+
+<!-- feature
+id: F-STORAGE-1
+status: partial
+area: settings/storage
+components:
+- StoragePanel
+- SpaceFiles
+- SpacePicker
+- PairDataset
+- DatasetList
+files:
+- src/components/settings/storage/SpaceFiles.tsx
+- src/components/settings/storage/SpacePicker.tsx
+- src/components/settings/storage/Datasets.tsx
+- src/components/settings/storage/StoragePanel.tsx
+- src/lib/storage.ts
+- src/stubs/storageStub.ts
+- src-tauri/src/commands/storage.rs
+- src-tauri/src/storage/connection.rs
+- src-tauri/src/storage/datasets.rs
+- src-tauri/src/storage/datasets/transport.rs
+- src-tauri/src/notes/sync.rs
+- src-tauri/src/notes/sync/tags.rs
+- src-tauri/plugins/mfa/src/sync.rs
+- src-tauri/crates/taomni-sync/src/lib.rs
+- src-tauri/crates/taomni-sync/src/merge.rs
+- src-tauri/crates/taomni-sync/src/journal.rs
+- src-tauri/crates/taomni-sync/src/key.rs
+- src-tauri/src/storage/files.rs
+- src-tauri/src/storage/jobs.rs
+- src-tauri/src/storage/mod.rs
+- src-tauri/crates/taomni-storage/src/catalog.rs
+- src-tauri/crates/taomni-storage/src/crypto.rs
+- src-tauri/crates/taomni-storage/src/feishu/download.rs
+- src-tauri/crates/taomni-storage/src/feishu/http.rs
+- src-tauri/crates/taomni-storage/src/feishu/mod.rs
+- src-tauri/crates/taomni-storage/src/feishu/probe.rs
+- src-tauri/crates/taomni-storage/src/feishu/upload.rs
+- src-tauri/crates/taomni-storage/src/lib.rs
+- src-tauri/crates/taomni-storage/src/objects.rs
+- src-tauri/crates/taomni-storage/src/provider.rs
+- src-tauri/crates/taomni-storage/src/versions.rs
+controls:
+- id: settings-group-toggle-central-storage
+  selector: '[data-testid="settings-group-toggle-central-storage"]'
+  kind: interactive
+- id: storage-add-connection
+  selector: '[data-testid="storage-add-connection"]'
+  kind: interactive
+- id: storage-bind
+  selector: '[data-testid="storage-bind"]'
+  kind: interactive
+- id: storage-bind-cancel
+  selector: '[data-testid="storage-bind-cancel"]'
+  kind: interactive
+- id: storage-browse
+  selector: '[data-testid="storage-browse"]'
+  kind: interactive
+- id: storage-cancel
+  selector: '[data-testid="storage-cancel"]'
+  kind: interactive
+- id: storage-code
+  selector: '[data-testid="storage-code"]'
+  kind: interactive
+- id: storage-code-saved
+  selector: '[data-testid="storage-code-saved"]'
+  kind: interactive
+- id: storage-conflict
+  selector: '[data-testid="storage-conflict"]'
+  kind: display
+- id: storage-connect
+  selector: '[data-testid="storage-connect"]'
+  kind: interactive
+- id: storage-connection
+  selector: '[data-testid="storage-connection"]'
+  kind: interactive
+- id: storage-copy
+  selector: '[data-testid="storage-copy"]'
+  kind: interactive
+- id: storage-create
+  selector: '[data-testid="storage-create"]'
+  kind: interactive
+- id: storage-delete
+  selector: '[data-testid="storage-delete"]'
+  kind: interactive
+- id: storage-discard
+  selector: '[data-testid="storage-discard"]'
+  kind: interactive
+- id: storage-file
+  selector: '[data-testid="storage-file"]'
+  kind: display
+- id: storage-files
+  selector: '[data-testid="storage-files"]'
+  kind: display
+- id: storage-folder
+  selector: '[data-testid="storage-folder"]'
+  kind: interactive
+- id: storage-history
+  selector: '[data-testid="storage-history"]'
+  kind: interactive
+- id: storage-join
+  selector: '[data-testid="storage-join"]'
+  kind: interactive
+- id: storage-leave
+  selector: '[data-testid="storage-leave"]'
+  kind: interactive
+- id: storage-more
+  selector: '[data-testid="storage-more"]'
+  kind: interactive
+- id: storage-move
+  selector: '[data-testid="storage-move"]'
+  kind: interactive
+- id: storage-name
+  selector: '[data-testid="storage-name"]'
+  kind: interactive
+- id: storage-panel
+  selector: '[data-testid="storage-panel"]'
+  kind: display
+- id: storage-probe
+  selector: '[data-testid="storage-probe"]'
+  kind: interactive
+- id: storage-probe-large
+  selector: '[data-testid="storage-probe-large"]'
+  kind: interactive
+- id: storage-proxy
+  selector: '[data-testid="storage-proxy"]'
+  kind: interactive
+- id: storage-refresh
+  selector: '[data-testid="storage-refresh"]'
+  kind: interactive
+- id: storage-resolve
+  selector: '[data-testid="storage-resolve"]'
+  kind: interactive
+- id: storage-restore
+  selector: '[data-testid="storage-restore"]'
+  kind: interactive
+- id: storage-retry
+  selector: '[data-testid="storage-retry"]'
+  kind: interactive
+- id: storage-save-draft
+  selector: '[data-testid="storage-save-draft"]'
+  kind: interactive
+- id: storage-save-as
+  selector: '[data-testid="storage-save-as"]'
+  kind: interactive
+- id: storage-save-next
+  selector: '[data-testid="storage-save-next"]'
+  kind: interactive
+- id: storage-space
+  selector: '[data-testid="storage-space"]'
+  kind: interactive
+- id: storage-space-dialog
+  selector: '[data-testid="storage-space-dialog"]'
+  kind: display
+- id: storage-space-mode
+  selector: '[data-testid="storage-space-mode"]'
+  kind: interactive
+- id: storage-up
+  selector: '[data-testid="storage-up"]'
+  kind: interactive
+- id: storage-dataset-apply
+  selector: '[data-testid="storage-dataset-apply"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-bind
+  selector: '[data-testid="storage-dataset-bind"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-cancel
+  selector: '[data-testid="storage-dataset-cancel"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-code
+  selector: '[data-testid="storage-dataset-code"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-create
+  selector: '[data-testid="storage-dataset-create"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-dialog
+  selector: '[data-testid="storage-dataset-dialog"]'
+  kind: display
+  optional: true
+- id: storage-dataset-join
+  selector: '[data-testid="storage-dataset-join"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-kind
+  selector: '[data-testid="storage-dataset-kind"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-later
+  selector: '[data-testid="storage-dataset-later"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-leave
+  selector: '[data-testid="storage-dataset-leave"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-password
+  selector: '[data-testid="storage-dataset-password"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-review
+  selector: '[data-testid="storage-dataset-review"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-review-dialog
+  selector: '[data-testid="storage-dataset-review-dialog"]'
+  kind: display
+  optional: true
+- id: storage-dataset-saved
+  selector: '[data-testid="storage-dataset-saved"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-summary
+  selector: '[data-testid="storage-dataset-summary"]'
+  kind: display
+  optional: true
+- id: storage-datasets
+  selector: '[data-testid="storage-datasets"]'
+  kind: display
+  optional: true
+- id: storage-versions
+  selector: '[data-testid="storage-versions"]'
+  kind: display
+-->
+
+- TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。TC-STORAGE-002 通过三平台调试版的本机回环服务检查系统凭据、文件对话框和还原字节。TC-STORAGE-003 覆盖 TOTP 配对、排除 HOTP 和手动确认。TC-STORAGE-004 覆盖本机 Notes 的原生加密迁移与重复预览。TC-STORAGE-005 在三平台安装签名 MFA 模块，验证已有账户配对、暂缓、提交、回读与 HOTP 计数保留。实盘授权、原件可见范围与历史保留需要测试租户验证。
+
 ### 27.4a 云端备份连接（开发中）
 
 <!-- feature
@@ -13839,6 +14130,9 @@ files:
 - src-tauri/src/backup/local_jobs.rs
 - src/lib/backup.ts
 controls:
+- id: backup-global-browser-history
+  selector: '[data-testid="backup-global-includeBrowserHistory"]'
+  kind: interactive
 - id: backup-global-include-mail
   selector: '[data-testid="backup-global-include-mail"]'
   kind: interactive
@@ -15687,6 +15981,10 @@ TC-WS-066/067 retain the same opening, frame, native input and byte-exact save/r
 TC-WS-068 measures cold tree activation of txt/log/csv and an unclassified text extension with exact canonical contents and all-frame responsiveness. TC-WS-069 measures the initial return to notes.txt plus ten activations across five mixed file tabs, retains a dirty draft, saves and reopens it. Clipped tabs are first revealed through real scroll arrows without changing the active document. Plain-text cases explicitly omit syntax-token assertions; JSON retains its existing highlighting requirement. All activations preserve 1500ms content and 150ms frame budgets in browser/native; hosted execution remains pending.
 
 TC-WS-070 reproduces the all-types report with a five-line HTML file, 704-line text and tiny text: three cold tree opens followed by six tab activations. Exact canonical contents, HTML syntax highlighting, all frame samples and zero automatic SDK/LSP commands remain required in browser/native. The native run reads real files in the matching QA release. Current-source hosted evidence remains pending.
+
+TC-BV2-WORKSPACE-002 checks two overlapping Linux disk reads. While HTML source is loading, a second document becomes active. Returning to the completed original tab must show its exact source. Revisit notes and HTML to verify both sets of lines without additional disk reads, a browser or a preview.
+
+TC-BV2-WORKSPACE-001 checks all 704 fallback usage marks before and after visiting local HTML source in the code workspace. The report must retain its first word, first and final marks, their accessible labels, the last tooltip and text. TC-IDE-PARITY-022-01 opens same.txt in Code Editor from Tao Notepad, exercises VCS, rollback and undo, then checks TODO mark navigation and editor focus. HTML must use the selected editor. A second open from the tree reuses its single HTML source tab and keeps the report open. The HTML document must have zero inline usage highlights and zero usage markers on every line, including the lines shared with the report. No preview or online surface may appear. Both modes also check for unsolicited SDK or language server discovery. After the second HTML open, confirm the saved relative path, return to Home and select the only row with the matching project path. Require one selected HTML source, one report and no preview. TC-WS-070 retains its independent timing checks.
 
 TC-WS-072 covers the coalesced workspace metadata writer through immediate browser/native window reload. Two file tabs and a terminal are opened, one file is closed, and the surviving file is activated immediately before reload. The folder, mixed tabs, selected file and final dirty text must restore, while the closed file stays closed. No persistence wait or direct store/storage injection is used.
 
@@ -26545,7 +26843,9 @@ R1846–R1850 的 TC-AGENT-255、298、343、CATALOG-01 复核 42 个预设的�
 
 R1841–R1845 的 TC-AGENT-266、286、347 对照原任务和实际收件方核对移交。允许的分类与原事实不符时不可审批。真实读取凭据、跨任务消费和工作树结果仍须独立取证。
 
-R1871–R1875 的 TC-AGENT-019 按相同提交逐项核对交付选择与实际报告。TC-MOBILE-022 分别检查浏览器加密、离线冷启动、重新绑定和两种撤权回执。真实监听器、配对和原生权限仍独立验收。
+R1886–R1890 的 TC-AGENT-109、110 在原归档清单变化时分别拒绝新暂存与中断续接。混合归档保留完整核对清单，排除退役浏览器数据。原生恢复、权限与重启另留实机证据。TC-MOBILE-024 承接原分支离线加密草稿，主线 TC-MOBILE-022 保持原用途。
+
+R1871–R1875 的 TC-AGENT-019 按相同提交逐项核对交付选择与实际报告。TC-MOBILE-024 分别检查浏览器加密、离线冷启动、重新绑定和两种撤权回执。真实监听器、配对和原生权限仍独立验收。
 
 R1836–R1840 的 TC-AGENT-019、318 要求保留同一托管任务的完整测试结果和并发采样，并分别对照同机基线。[早期计划编号](../docs-feature/taomni-agent-platform/acceptance-plan-map.md)只作索引，不可派发。
 
@@ -27350,7 +27650,7 @@ controls:
   - id: mobile-orch-commit-reconcile
     selector: '[data-testid="mobile-orch-commit-reconcile"]'
     kind: interactive
-    optional: true  # TC-MOBILE-022 requires an interrupted publication with a candidate
+    optional: true  # TC-MOBILE-024 requires an interrupted publication with a candidate
   - id: mobile-offline-note
     selector: '[data-testid="mobile-offline-note"]'
     kind: display
@@ -27564,6 +27864,9 @@ controls:
   - id: mobile-settings-status
     selector: '[data-testid="mobile-settings-status"]'
     kind: display
+  - id: mobile-settings-lan
+    selector: '[data-testid="mobile-settings-lan"]'
+    kind: interactive
   - id: mobile-settings-port
     selector: '[data-testid="mobile-settings-port"]'
     kind: interactive
@@ -27900,15 +28203,6 @@ controls:
   - id: mobile-screen-meta
     selector: '[data-testid="mobile-screen-meta"]'
     kind: display
-  - id: mobile-browser-url
-    selector: '[data-testid="mobile-browser-url"]'
-    kind: interactive
-  - id: mobile-browser-open
-    selector: '[data-testid="mobile-browser-open"]'
-    kind: interactive
-  - id: mobile-browser-status
-    selector: '[data-testid="mobile-browser-status"]'
-    kind: display
   - id: mobile-windows-refresh
     selector: '[data-testid="mobile-windows-refresh"]'
     kind: interactive
@@ -27927,6 +28221,12 @@ controls:
   - id: mobile-window-send
     selector: '[data-testid="mobile-window-send"]'
     kind: interactive
+  - id: mobile-window-key-enter
+    selector: '[data-testid="mobile-window-key-enter"]'
+    kind: interactive
+  - id: mobile-window-key-backspace
+    selector: '[data-testid="mobile-window-key-backspace"]'
+    kind: interactive
   - id: mobile-window-key-f5
     selector: '[data-testid="mobile-window-key-f5"]'
     kind: interactive
@@ -27944,10 +28244,10 @@ controls:
 - TC-MOBILE-010 覆盖 Network 中移动服务／飞书设置中英文即时切换、翻译标题搜索、配对与草稿保持；TC-MOBILE-011 覆盖有限重连、手动按序列续接与任务／改动／文件独立过期标记。TC-MOBILE-003 另验证实际 native 缓存外壳离线提示与网络恢复。
 - Agent R26 mobile: orchestration mutations require the live generation and approval target, and revoked sessions clear their in-memory view. The real-route test in qa-orchestration verifies generation, target and one-use proof. TC-MOBILE-003 retains its independent observe-only native probe.
 - Agent R31 mobile: the existing clone control starts/cancels a host-managed job, the inspect control reconciles pending clone status; no new selectors. The hosted `mobile_clone_managed_process_cancel_revoke_and_reconcile` regression in qa-orchestration requires real Git, successful publication, durable lost-receipt recovery without replay, proxy socket closure, confirmed tree exit and staging cleanup. TC-MOBILE-003 independently preserves the observe-only boundary.
-- Agent R35 mobile: TC-MOBILE-022 exercises the production PWA with actual browser encryption, IndexedDB and service-worker offline reload, a deterministic orchestration peer, version-bound manual rebind/send, and confirmed reply/pairing revocation. It establishes browser behavior, not native listener or device/OS acceptance. TC-MOBILE-003 remains the separate real native offline shell and observe-only scenario.
+- Agent R35 mobile: TC-MOBILE-024 exercises the production PWA with actual browser encryption, IndexedDB and service-worker offline reload, a deterministic orchestration peer, version-bound manual rebind/send, and confirmed reply/pairing revocation. It establishes browser behavior, not native listener or device/OS acceptance. TC-MOBILE-003 remains the separate real native offline shell and observe-only scenario.
 - R35 capability updates: device-specific persistent revision and reply epoch; the actual Core event socket carries the initial values in hello and later private unsequenced change notifications. TC-MOBILE-003 retains its existing steps; the hosted real-socket `devices_changed_notifies_only_the_own_device_without_advancing_event_cursor` checks own-device delivery and retained shared cursor, with mounted tests guarding the stale panel and local encrypted draft.
-- R35 follow-up: TC-MOBILE-022 / TC-MOBILE-003 retain their real browser/native requirements; local mounted and encrypted-draft regressions additionally check immutable per-reply-epoch markers, stale callback/HTTP fencing, bounded cleanup and fail-closed quota failure. No new testid or external prerequisite.
-- R41：TC-MOBILE-022 确认实际答复 POST 携带 replyAuthorityEpoch，与快照授权一致；撤权清空草稿。移动 clone 历史代次仅核对既有回执，不重放未知操作；工作区创建/提交/克隆使用实时 Vault 及设备授权门禁。
+- R35 follow-up: TC-MOBILE-024 / TC-MOBILE-003 retain their real browser/native requirements; local mounted and encrypted-draft regressions additionally check immutable per-reply-epoch markers, stale callback/HTTP fencing, bounded cleanup and fail-closed quota failure. No new testid or external prerequisite.
+- R41：TC-MOBILE-024 确认实际答复 POST 携带 replyAuthorityEpoch，与快照授权一致；撤权清空草稿。移动 clone 历史代次仅核对既有回执，不重放未知操作；工作区创建/提交/克隆使用实时 Vault 及设备授权门禁。
 - TC-MOBILE-012（browser）与 TC-MOBILE-013（native）保护 SLB/Cookie 网关下的配对与白屏回归：同源 HttpOnly Cookie、独立 Bearer 权限、跨源不带 Cookie、HTML／不完整 JSON 的可恢复错误，以及网关登录过期后保留配对并恢复。两者均列入 crash-regression；native 使用 QA 内嵌生产手机 bundle、真实监听服务和 PTY 写入独立 marker，并断言桌面终端 pane/tab 与关闭服务后的存活状态，不以 browser peer 代替真实 native 副作用。运行结果以对应原始 receipt 和 runner 报告为准。
 
 ### P1 飞书 Agent 适配器 🟡
@@ -28044,6 +28344,15 @@ controls:
   - id: feishu-custom-proxy
     selector: '[data-testid="feishu-custom-proxy"]'
     kind: display
+  - id: feishu-custom-route-mode-manual
+    selector: '[data-testid="feishu-custom-route-mode-manual"]'
+    kind: interactive
+  - id: feishu-custom-route-host
+    selector: '[data-testid="feishu-custom-route-host"]'
+    kind: interactive
+  - id: feishu-custom-route-port
+    selector: '[data-testid="feishu-custom-route-port"]'
+    kind: interactive
   - id: feishu-save
     selector: '[data-testid="feishu-save"]'
     kind: interactive
@@ -28461,6 +28770,7 @@ controls:
   - id: explorer-search-status
     selector: '[data-testid="explorer-search-status"]'
     kind: display
+    description: Current request status; data-query and data-recursive identify the visible scope. Only a completed current request publishes data-result-count.
   - id: explorer-search-result-path
     selector: '[data-testid="explorer-search-result-path"]'
     kind: display
@@ -28611,6 +28921,9 @@ controls:
   - id: explorer-preview-open
     selector: '[data-testid="explorer-preview-open"]'
     kind: interactive
+  - id: explorer-preview-open-with
+    selector: '[data-testid="explorer-preview-open-with"]'
+    kind: interactive
   - id: explorer-preview-right
     selector: '[data-testid="explorer-preview-right"]'
     kind: interactive
@@ -28755,7 +29068,7 @@ TC-EXPLORER-015 覆盖两个本机文件名搜索入口、显式提交、目录�
 
 ## 全局文件打开 / 预览 / 编辑
 
-TC-FILE-OPEN-006 检查工作区入口去重和全局文件设置。TC-FILE-OPEN-049
+TC-FILE-OPEN-006 检查工作区入口去重和全局文件设置。R-MIGRATION-READBACK 分别核对旧脚本值、当前应用配置的独立修订和保存后重新打开的实际开关。旧写入方尚未退出时，首次迁移保持待处理，保留原始联网与代理证据。TC-FILE-OPEN-049
 检查 Mail 附件的只读副本、去重和最终关闭清理，并在完整模块回归中使用已启用的 Mail。
 TC-TAOFFICE-009 验证核心查看器打开 gzip TAR、清除筛选与恢复焦点、只读预览、原始文件摘要和解压后的实际内容。
 TC-TAOFFICE-010 验证单文件 gzip 预览、直接解压成文件，以及重复解压时保留原有内容。
@@ -28825,8 +29138,14 @@ id: F-FILEOPEN-1
 title: Global File Opening and Shared Viewers
 status: implemented
 area: files/viewer
-components: [ViewerShell, LiveWindow, GitSidebar, NotepadEditor, ImageViewer, MarkdownEditor, MarkdownImport, FileOpenSettings]
+components: [ViewerShell, LiveWindow, GitSidebar, NotepadEditor, ImageViewer, MarkdownEditor, MarkdownImport, FileOpenSettings, MailHtmlPermission]
 files:
+  - src/lib/i18n/locales/localHtml.ts
+  - src/components/viewer/localHtml/**
+  - src/lib/ipc/localHtml*.ts
+  - src-tauri/src/commands/viewer_local_html.rs
+  - src-tauri/src/commands/viewer_local_html/**
+  - src-tauri/src/viewer/local_html/**
   - src/components/viewer/ModuleDocumentPane.tsx
   - src/components/viewer/DelimitedDocumentPane.tsx
   - src-tauri/src/viewer/tiff_preview.rs
@@ -28876,6 +29195,11 @@ files:
   - src/lib/openFile/index.ts
   - src/lib/openFile/preferences.ts
   - src/lib/fileOpenTemp.ts
+  - src/components/settings/MailHtmlPermission.tsx
+  - src/lib/openFile/localHtml*.ts
+  - src/stubs/commands/viewerLocalHtml.ts
+  - src-tauri/src/plugin/frontend/mail.rs
+  - src-tauri/src/runtime/local_key.rs
   - src/lib/fileOpenContext.ts
   - src/lib/filePathLinks.ts
   - src/lib/sftpController.ts
@@ -28925,7 +29249,34 @@ files:
   - src/components/viewer/markdown/docxImages.ts
   - src/components/viewer/markdown/exportDocx.ts
   - src-tauri/src/viewer/mod.rs
+  - src-tauri/src/viewer/temporary.rs
+  - src-tauri/src/commands/viewer.rs
+  - src/lib/viewer.ts
+  - src/lib/openFile/localHtmlClose.ts
+  - src/lib/openFile/localHtmlVault.ts
+  - src/lib/openFile/viewerHosts.ts
+  - src/lib/openFile/htmlPreviewCommands.ts
+  - src/lib/openFile/offlineHtml.ts
+  - src/lib/openFile/pendingHtmlChanges.ts
 controls:
+  - id: side-tab-html-preview
+    selector: '[data-testid="side-tab-html-preview"]'
+    kind: interactive
+  - id: html-preview-surface
+    selector: '[data-testid="html-preview-surface"]'
+    kind: display
+  - id: html-document-strip-host
+    selector: '[data-testid="html-document-strip-host"]'
+    kind: display
+  - id: html-recovery-toggle
+    selector: '[data-testid="html-recovery-toggle"]'
+    kind: interactive
+  - id: html-preview-home
+    selector: '[data-testid="html-preview-home"]'
+    kind: display
+  - id: html-open-file
+    selector: '[data-testid="html-open-file"]'
+    kind: interactive
   - id: live-window
     selector: '[data-testid="live-window"]'
     kind: display
@@ -31648,7 +31999,7 @@ controls:
   - id: viewer-close-dialog
     selector: '[data-testid="viewer-close-dialog"]'
     kind: display
-    note: Viewers with explicit save or discard decisions (including File Explorer dirty and untitled drafts) use this confirmation. Tao Notepad workspace drafts close after recovery storage succeeds.
+    note: Viewers with explicit save or discard decisions (including File Explorer and Tao Notepad workspace dirty and untitled drafts) use this confirmation. Application exit and Code Workspace Notepad drafts close after recovery storage succeeds.
   - id: viewer-close-save
     selector: '[data-testid="viewer-close-save"]'
     kind: interactive
@@ -32191,10 +32542,32 @@ controls:
   - id: ai-file-link
     selector: '[data-testid="ai-file-link"]'
     kind: interactive
+  - id: mail-html-permission
+    selector: '[data-testid="mail-html-permission"]'
+    kind: display
+  - id: mail-html-state
+    selector: '[data-testid="mail-html-state"]'
+    kind: display
+  - id: mail-html-native
+    selector: '[data-testid="mail-html-native"]'
+    kind: display
+  - id: mail-html-refreshed
+    selector: '[data-testid="mail-html-refreshed"]'
+    kind: display
+  - id: mail-html-refresh
+    selector: '[data-testid="mail-html-refresh"]'
+    kind: interactive
+  - id: mail-html-revoke
+    selector: '[data-testid="mail-html-revoke"]'
+    kind: interactive
+  - id: file-open-alternative-hint
+    selector: '[data-testid="file-open-alternative-hint"]'
+    kind: display
   - id: file-open-local-html-settings
     selector: '[data-testid="file-open-local-html-settings"]'
-    kind: interactive
-    optional: true
+    kind: display
+    aliases:
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-testid="file-open-local-html-settings"]'
 -->
 
 - 文件管理器内的记事本和 Office 文档使用标签栏的分离按钮。TC-SURFACE-003 检查分离按钮与相邻按钮的尺寸、独立窗口中的菜单、焦点和编辑、连续两次并回后子窗口关闭，以及在原文件管理器内新建和打开。
@@ -32212,8 +32585,8 @@ TC-FILE-OPEN-001..006 是可执行行为用例并纳入 crash-regression；当�
 | AC-15 | TC-FILE-OPEN-007 native | 真实保存/目录选择器；独立读取 HTML 图片内嵌、PNG、DOCX ZIP/XML/media、MD 图片夹；取消/图片缺失失败保持源 hash | 最终 PDF/物理打印输出未验证，仅页面设置取消 |
 | AC-18 | TC-FILE-OPEN-008 browser/native | AI persisted transcript 的真实文件芯片、Git 右键预览、终端 SSH 路径 modifier-click 拒绝、SFTP 下载只读内容与清理 | 浏览器 Git/VFS 与 native Git/磁盘分别解释；不宣称现场 AI 生成 |
 | AC-19 | TC-FILE-OPEN-008 browser/native | 实际 POSIX SSH/SFTP payload → 受控只读 temp，原生读回及关闭删除 | 大传输暂停/取消/重启续传独立场景待补；本地终端正向打开单列 |
-| AC-16/17/20 | TC-FILE-OPEN-009 native | loopback origin/proxy 独立日志；app/custom/none、代理失败不回落、取消停止、越界与符号链接拒绝 | 不以 browser stub 认证 native 网络 |
-| AC-16/17/22 | TC-FILE-OPEN-010 browser/native | 真实 iframe 目标指针；脚本禁用、外链父页面确认/取消、伪造 token/消息拒绝、焦点恢复 | macOS opaque frame 需 OS Accessibility/CoreGraphics 权限，拒绝时失败不伪证 |
+| AC-16/17/20 | TC-FILE-OPEN-009 native | 真实回环站点与应用、自定义代理先完成 5 个对照请求。打开目录后任何监听器新增事件均失败。每次导航先核对目标页已加载、归属不变及资源像素，再核对前进、后退、地址只读、旧代理值、无效端口、真实目录链接边界、CSS 与 PNG 像素、慢请求未启动和重新打开 | DEC-04 已移除本地联网与开发来源审批。在线路由与中止传输另由插件验证 |
+| AC-16/17/22 | TC-FILE-OPEN-010 browser/native | 真实 iframe 点击。两处作者按钮无作用，父窗口显示真实锚点完整地址，取消或 Escape 不分派，保留原文与活动 ID。常规设置切换已保存偏好后重新核对离线策略 | Browser 复核 VFS 与界面。Native 复核磁盘、WebView 像素、系统接收器和被动 IPC 记录。TC-MODULES-052 补测仅主动进入模块商店时才触发该面板的首次目录刷新 |
 
 | AC-18 | TC-FILE-OPEN-011 native | 本地真实 PTY 输出路径 → Ctrl/Cmd+点击 → 正确文本/只一标签/磁盘不变；手动切回终端超过 3 秒仍保持选中，重复打开去重，关闭查看器后 shell 独立锚定输出仍工作 | 不以 browser stub 或 handler 调用代替；hosted执行待证据 |
 
@@ -32929,6 +33302,15 @@ TC-TAOFFICE-114 通过 WordCraft 命令检索应用标题 1 和标题 2，核对
 
 ## Built-in Browser and Local HTML Migration
 
+三端原生下载的单次响应保存与非重放回归由 `TC-BROWSER-036` 覆盖：独立测试站计数验证公开 GET、一次性 GET、POST 和认证下载，真实保存路径校验文件大小、SHA-256 以及操作系统来源标记（Windows ZoneId、macOS quarantine、Linux 来源 origin）；普通浏览器模拟不代替该验证。原有下载选择保持，下载任务明确说明原生响应不支持暂停/续传。保留 TC-BROWSER-007、013 的原有断言；Linux 的 TC-BROWSER-013 和 TC-BROWSER-052 使用 Shift 单击明确请求匿名下载，验证校验器、续传、重启和保留两份。TC-BROWSER-018 核验同源新标签不继承 opener。TC-BROWSER-012 在 Linux x86_64 独立验证时复用 GitHub Release v0.6.7 的官方签名 Mail 0.1.61。本机 Windows x86_64 可复用同版本的官方签名 Windows 包。本机 Intel macOS 明确设置 QA_LOCAL_MACOS_RELEASE_MAIL=1 时也可使用该版本的官方签名 darwin-x86_64 包，分别记录模块与被测 Core 的源码身份；不替代 GitHub 同源签名发布验收。
+
+TC-BROWSER-044 checks that permission management remains available after identity deletion. TC-BROWSER-058 reviews and cancels wider cleanup, clears precisely selected metadata and checks the frozen all-time range on reopening. TC-BROWSER-059 exercises truthful unsupported native results and failed-only retry in preview. TC-BROWSER-057 checks the real, user-initiated WebView2 notification deferral without displaying a notification or requesting device data. TC-BROWSER-056 rejects, inspects and resets an origin-bound pop-up decision. The preview is not WebView2 deferral evidence. TC-BROWSER-055 opens the real address-bar site inspector and separates the committed origin, engine TLS evidence and effective route; native TLS evidence is not claimed by the preview. TC-BROWSER-054 revokes a previously seeded permission through a browser-only model fixture. TC-BROWSER-053 inspects scoped module permissions; signed Mail flow and three-platform native evidence remain pending. TC-BROWSER-052 checks a late target conflict and local publication of a verified download without replacing the incumbent using the Linux anonymous Core download pause/resume path. Windows holds the original response at the test server, checks the engine task has no pause action and verifies both files without a second request. TC-BROWSER-036 covers original-response publication on macOS and Windows. Late-conflict acceptance on macOS is still pending. TC-BROWSER-039 checks explicit egress approval before reconnecting a managed download; native wire evidence remains pending. TC-BROWSER-037 checks risk consent from the real save entry; TC-BROWSER-038 checks keeping both names in preview. Cross-platform acceptance is pending.
+
+TC-BROWSER-077 checks the first protected renderer launch on Linux against an independent offscreen engine and the controlled origin. A setup failure is not a pass; neither host security settings nor user credentials are modified.
+TC-BROWSER-007 also checks that a second window receives no download tasks from the first; the owner can still see its saved file. Runtime browser/native evidence is pending.
+TC-BROWSER-007 additionally holds an actual risk decision outstanding in the owner, switches to the existing second window, returns and cancels the same filename. No file may be published at either checkpoint. TC-BROWSER-036 pairs the four native transport rows with independent request counts, methods, hashes and cookie events. TC-BROWSER-013 retains the stricter managed GET/Range assertions, but requires real managed admission; a native engine response cannot be replayed to satisfy this conditional contract. Choosing an active HTML filename still requires explicit risk review.
+
+
 <!-- feature
 id: F-BROWSER-1
 title: Built-in Browser, Local HTML and Web Link Routing
@@ -32937,13 +33319,22 @@ area: browser
 components: [BrowserChrome, BrowserWorkspace, BrowserDetachedWindow, BrowserToolbar, BrowserAddressBar, BrowserTabStrip, BrowserHome, BrowserDownloadsPanel, BrowserBookmarksPanel, BrowserHistoryPanel, BrowserDialogs, BrowserCloseDialog, BrowserNotice, BrowserErrorView, BrowserFindBar, BrowserPanels, LocalHtmlPane, LocalHtmlToolbar, LocalHtmlStage, LocalHtmlConsole, LocalHtmlExternalLinkDialog, LocalHtmlNeedsOpen, LocalHtmlPendingPanel, HtmlThumbnail, BrowserSettingsPanel, BrowserLinkSearchSection, BrowserProxySection, BrowserDataSection, BrowserLocalHtmlSection]
 files:
   - src/components/browser/**
+  - src/components/browserQa/**
+  - src-tauri/plugins/tao-browser/**
+  - src/components/settings/BrowserModuleNotice.tsx
+  - src/stubs/browserControlPreview.ts
+  - src/lib/webLinks/browserHandoff.ts
+  - src-tauri/src/links/browser.rs
   - src/components/browser/local/**
   - src/components/settings/BrowserSettingsPanel.tsx
   - src/components/settings/browser/**
   - src/components/settings/FileOpenSettings.tsx
   - src/lib/browser/**
   - src/lib/ipc/browser.ts
+  - src/lib/ipc/browserIdentity.ts
   - src/stores/browserStore.ts
+  - src/stores/browserIdentityState.ts
+  - src/stores/browserStoreNotices.ts
   - src/stubs/commands/browser*.ts
   - src/stubs/browserLocalHtml.ts
   - src/layouts/main/BrowserSurfaceSlot.tsx
@@ -32953,6 +33344,484 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: bv2-address
+    selector: '[data-testid="bv2-address"]'
+    kind: interactive
+  - id: bv2-browser-network
+    selector: '[data-testid="bv2-browser-network"]'
+    kind: interactive
+  - id: bv2-browser-identities
+    selector: '[data-testid="bv2-browser-identities"]'
+    kind: interactive
+  - id: bv2-browser-search
+    selector: '[data-testid="bv2-browser-search"]'
+    kind: interactive
+  - id: bv2-browser-data
+    selector: '[data-testid="bv2-browser-data"]'
+    kind: interactive
+  - id: bv2-browser-downloads
+    selector: '[data-testid="bv2-browser-downloads"]'
+    kind: interactive
+  - id: bv2-browser-about
+    selector: '[data-testid="bv2-browser-about"]'
+    kind: interactive
+  - id: bv2-pages
+    selector: '[data-testid="bv2-pages"]'
+    kind: interactive
+  - id: bv2-create
+    selector: '[data-testid="bv2-create"]'
+    kind: interactive
+  - id: bv2-identity
+    selector: '[data-testid="bv2-identity"]'
+    kind: interactive
+  - id: bv2-new-identity
+    selector: '[data-testid="bv2-new-identity"]'
+    kind: interactive
+  - id: bv2-private
+    selector: '[data-testid="bv2-private"]'
+    kind: interactive
+  - id: bv2-proxy-edit
+    selector: '[data-testid="bv2-proxy-edit"]'
+    kind: interactive
+  - id: bv2-proxy-host
+    selector: '[data-testid="bv2-proxy-host"]'
+    kind: interactive
+  - id: bv2-proxy-port
+    selector: '[data-testid="bv2-proxy-port"]'
+    kind: interactive
+  - id: bv2-proxy-save
+    selector: '[data-testid="bv2-proxy-save"]'
+    kind: interactive
+  - id: bv2-proxy-cancel
+    selector: '[data-testid="bv2-proxy-cancel"]'
+    kind: interactive
+  - id: bv2-proxy-reset
+    selector: '[data-testid="bv2-proxy-reset"]'
+    kind: interactive
+  - id: bv2-proxy-mode
+    selector: '[data-testid="bv2-proxy-mode"]'
+    kind: interactive
+  - id: bv2-new-tab
+    selector: '[data-testid="bv2-new-tab"]'
+    kind: interactive
+  - id: bv2-resolve
+    selector: '[data-testid="bv2-resolve"]'
+    kind: interactive
+  - id: bv2-search-template
+    selector: '[data-testid="bv2-search-template"]'
+    kind: interactive
+  - id: settings-browser-open
+    selector: '[data-testid="settings-browser-open"]'
+    kind: interactive
+  - id: web-link-dialog-plugin
+    selector: '[data-testid="web-link-dialog-plugin"]'
+    kind: interactive
+  - id: bv2-proxy-editor
+    selector: '[data-testid="bv2-proxy-editor"]'
+    kind: display
+  - id: bv2-proxy-editor-modal
+    selector: '[data-testid="bv2-proxy-editor"][role="dialog"][aria-modal="true"]'
+    kind: display
+  - id: bv2-control
+    selector: '[data-testid="bv2-control"]'
+    kind: display
+  - id: bv2-destination
+    selector: '[data-testid="bv2-destination"]'
+    kind: display
+  - id: bv2-gate
+    selector: '[data-testid="bv2-gate"]'
+    kind: display
+  - id: bv2-workbench
+    selector: '[data-testid="bv2-workbench"]'
+    kind: display
+  - id: settings-browser-module
+    selector: '[data-testid="settings-browser-module"]'
+    kind: display
+  - id: bv2-cleared-draft
+    selector: '[data-testid="bv2-new-identity"][value=""]'
+    kind: display
+  - id: bv2-default-mode
+    selector: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+    kind: display
+  - id: bv2-settings-groups
+    selector: '[data-testid="settings-browser-module"] [role="tab"]'
+    kind: display
+  - id: cef-qa-open
+    selector: '[data-testid="cef-qa-open"]'
+    kind: interactive
+  - id: cef-qa-add
+    selector: '[data-testid="cef-qa-add"]'
+    kind: interactive
+  - id: cef-qa-private
+    selector: '[data-testid="cef-qa-private"]'
+    kind: interactive
+  - id: cef-qa-close
+    selector: '[data-testid="cef-qa-close"]'
+    kind: interactive
+  - id: cef-qa-tab-first
+    selector: '#cef-tab-1'
+    kind: interactive
+  - id: cef-qa-tab-second
+    selector: '#cef-tab-2'
+    kind: interactive
+  - id: cef-qa-workbench
+    selector: '[data-testid="cef-qa-workbench"]'
+    kind: display
+  - id: cef-qa-code
+    selector: '[data-testid="cef-qa-code"]'
+    kind: interactive
+  - id: cef-qa-exit
+    selector: '[data-testid="cef-qa-exit"]'
+    kind: interactive
+  - id: cef-qa-address
+    selector: '[data-testid="cef-qa-address"]'
+    kind: interactive
+  - id: cef-qa-surface
+    selector: '[data-testid="cef-qa-surface"]'
+    kind: interactive
+  - id: browser-security-search-about
+    selector: '[data-search-id="browser-about"]'
+    kind: display
+  - id: browser-security-search-downloads
+    selector: '[data-search-id="browser-downloads"]'
+    kind: display
+  - id: browser-identity-label
+    selector: '[data-testid="browser-identity-label"]'
+    kind: display
+  - id: browser-network-coverage-toggle
+    selector: '[data-testid="browser-network-coverage-toggle"]'
+    kind: interactive
+  - id: browser-network-bound
+    selector: '[data-testid="browser-network-bound"]'
+    kind: display
+  - id: browser-network-bound-rtc
+    selector: '[data-testid="browser-network-bound"][data-kind="rtcConsent"]'
+    kind: display
+  - id: browser-network-bound-process
+    selector: '[data-testid="browser-network-bound"][data-kind="siteProcesses"]'
+    kind: display
+  - id: browser-native-controls-toggle
+    selector: '[data-testid="browser-native-controls-toggle"]'
+    kind: interactive
+  - id: browser-native-control
+    selector: '[data-testid="browser-native-control"]'
+    kind: display
+  - id: browser-native-pageDrop
+    selector: '[data-testid="browser-native-control"][data-control="pageDrop"]'
+    kind: display
+  - id: browser-native-pageFiles
+    selector: '[data-testid="browser-native-control"][data-control="pageFiles"]'
+    kind: display
+  - id: browser-native-pageMedia
+    selector: '[data-testid="browser-native-control"][data-control="pageMedia"]'
+    kind: display
+  - id: browser-engine-advice
+    selector: '[data-testid="browser-engine-advice"]'
+    kind: display
+  - id: browser-sandbox-review
+    selector: '[data-testid="browser-sandbox-review"]'
+    kind: display
+  - id: browser-sandbox-review-open
+    selector: '[data-testid="browser-sandbox-review-open"]'
+    kind: interactive
+  - id: browser-sandbox-result
+    selector: '[data-testid="browser-sandbox-result"]'
+    kind: display
+  - id: browser-tls-next
+    selector: '[data-testid="browser-tls-next"]'
+    kind: display
+  - id: browser-failed-origin
+    selector: '[data-testid="browser-failed-origin"]'
+    kind: display
+  - id: browser-tls-guidance
+    selector: '[data-testid="browser-tls-guidance"]'
+    kind: display
+  - id: browser-tls-guidance-toggle
+    selector: '[data-testid="browser-tls-guidance"] summary'
+    kind: interactive
+  - id: browser-settings-category
+    selector: '[data-testid="browser-settings-category"]'
+    kind: display
+  - id: browser-settings-identities
+    selector: '[data-testid="browser-settings-identities"]'
+    kind: display
+  - id: browser-settings-identity-name
+    selector: '[data-testid="browser-settings-identity-name"]'
+    kind: interactive
+  - id: browser-settings-identity-create
+    selector: '[data-testid="browser-settings-identity-create"]'
+    kind: interactive
+  - id: browser-settings-show-completed
+    selector: '[data-testid="browser-settings-show-completed"]'
+    kind: interactive
+  - id: browser-security-report
+    selector: '[data-testid="browser-security-report"]'
+    kind: display
+  - id: browser-security-refresh
+    selector: '[data-testid="browser-security-refresh"]'
+    kind: interactive
+  - id: browser-security-fact
+    selector: '[data-testid="browser-security-fact"]'
+    kind: display
+  - id: browser-protocol-application
+    selector: '[data-testid="browser-protocol-application"]'
+    kind: display
+  - id: browser-protocol-details
+    selector: '[data-testid="browser-protocol-details"]'
+    kind: interactive
+  - id: browser-protocol-target
+    selector: '[data-testid="browser-protocol-target"]'
+    kind: display
+  - id: browser-protocol-remember
+    selector: '[data-testid="browser-protocol-remember"]'
+    kind: interactive
+  - id: browser-protocol-deny-always
+    selector: '[data-testid="browser-protocol-deny-always"]'
+    kind: interactive
+  - id: browser-proxy-mode-manual
+    selector: '[data-testid="browser-proxy-mode-manual"]'
+    kind: interactive
+  - id: browser-proxy-password
+    selector: '[data-testid="browser-proxy-password"]'
+    kind: interactive
+  - id: browser-confirmed-custom-mode
+    selector: '[data-testid="browser-proxy-mode"]:has(option[value="custom"]:checked)'
+    kind: display
+  - id: browser-applied-custom-route
+    selector: '[data-testid="browser-site-route"][data-route-state="applied"][data-egress="custom"]'
+    kind: display
+  - id: browser-proxy-credential-ack
+    selector: '[data-testid="proxy-credential-status"][data-has-password="true"][data-has-username="true"]'
+    kind: display
+  - id: browser-proxy-save-enabled
+    selector: '[data-testid="browser-proxy-save"]:enabled'
+    kind: display
+  - id: browser-proxy-password-pending
+    selector: '[data-testid="browser-proxy-password-pending"]'
+    kind: display
+  - id: browser-proxy-password-store
+    selector: '[data-testid="browser-proxy-password-store"]'
+    kind: interactive
+  - id: browser-proxy-password-empty
+    selector: '[data-testid="browser-proxy-password"]:placeholder-shown'
+    kind: display
+  - id: browser-proxy-username
+    selector: '[data-testid="browser-proxy-username"]'
+    kind: interactive
+  - id: browser-proxy-username-empty
+    selector: '[data-testid="browser-proxy-username"]:placeholder-shown'
+    kind: display
+  - id: proxy-credential-status
+    selector: '[data-testid="proxy-credential-status"]'
+    kind: display
+  - id: browser-startup-dialog
+    selector: '[data-testid="browser-startup-dialog"]'
+    kind: display
+  - id: browser-startup-preference
+    selector: '[data-testid="browser-startup-preference"]'
+    kind: interactive
+  - id: browser-startup-cancel
+    selector: '[data-testid="browser-startup-cancel"]'
+    kind: interactive
+  - id: browser-startup-option
+    selector: '[data-testid="browser-startup-option"]'
+    kind: interactive
+  - id: browser-startup-blocked
+    selector: '[data-testid="browser-startup-blocked"]'
+    kind: display
+  - id: browser-startup-retry
+    selector: '[data-testid="browser-startup-retry"]'
+    kind: interactive
+  - id: browser-copy-options
+    selector: '[data-testid="browser-copy-options"]'
+    kind: display
+  - id: browser-copy-category
+    selector: '[data-testid="browser-copy-category"]'
+    kind: interactive
+  - id: browser-download-show-completed
+    selector: '[data-testid="browser-download-show-completed"]'
+    kind: interactive
+  - id: browser-identity-management
+    selector: '[data-testid="browser-identity-management"]'
+    kind: interactive
+  - id: browser-manage-target
+    selector: '[data-testid="browser-manage-target"]'
+    kind: interactive
+  - id: browser-manage-name
+    selector: '[data-testid="browser-manage-name"]'
+    kind: interactive
+  - id: browser-manage-color
+    selector: '[data-testid="browser-manage-color"]'
+    kind: interactive
+  - id: browser-manage-avatar
+    selector: '[data-testid="browser-manage-avatar"]'
+    kind: interactive
+  - id: browser-manage-save
+    selector: '[data-testid="browser-manage-save"]'
+    kind: interactive
+  - id: browser-manage-default
+    selector: '[data-testid="browser-manage-default"]'
+    kind: interactive
+  - id: browser-manage-disable
+    selector: '[data-testid="browser-manage-disable"]'
+    kind: interactive
+  - id: browser-manage-enable
+    selector: '[data-testid="browser-manage-enable"]'
+    kind: interactive
+  - id: browser-manage-delete
+    selector: '[data-testid="browser-manage-delete"]'
+    kind: interactive
+  - id: browser-manage-review
+    selector: '[data-testid="browser-manage-review"]'
+    kind: display
+  - id: browser-manage-cancel
+    selector: '[data-testid="browser-manage-cancel"]'
+    kind: interactive
+  - id: browser-manage-confirm
+    selector: '[data-testid="browser-manage-confirm"]'
+    kind: interactive
+  - id: browser-manage-cleanup
+    selector: '[data-testid="browser-manage-cleanup"]'
+    kind: interactive
+  - id: browser-manage-error
+    selector: '[data-testid="browser-manage-error"]'
+    kind: display
+  - id: browser-identity-reopen
+    selector: '[data-testid="browser-identity-reopen"]'
+    kind: interactive
+  - id: browser-route-choice
+    selector: '[data-testid="browser-route-choice"]'
+    kind: display
+  - id: browser-route-cancel
+    selector: '[data-testid="browser-route-cancel"]'
+    kind: interactive
+  - id: browser-route-target
+    selector: '[data-testid="browser-route-target"]'
+    kind: interactive
+  - id: browser-route-rules-label
+    selector: '[data-testid="browser-route-rules-label"]'
+    kind: interactive
+    optional: true       # actual visible text activates the native details summary
+  - id: browser-route-rules
+    selector: '[data-testid="browser-route-rules"]'
+    kind: interactive
+  - id: browser-route-row
+    selector: '[data-testid="browser-route-row"]'
+    kind: display
+  - id: browser-route-remove
+    selector: '[data-testid="browser-route-remove"]'
+    kind: interactive
+  - id: browser-route-kind
+    selector: '[data-testid="browser-route-kind"]'
+    kind: interactive
+  - id: browser-route-pattern
+    selector: '[data-testid="browser-route-pattern"]'
+    kind: interactive
+  - id: browser-route-identity
+    selector: '[data-testid="browser-route-identity"]'
+    kind: interactive
+  - id: browser-route-save
+    selector: '[data-testid="browser-route-save"]'
+    kind: interactive
+  - id: browser-route-error
+    selector: '[data-testid="browser-route-error"]'
+    kind: display
+  - id: browser-identity
+    selector: '[data-testid="browser-identity"]'
+    kind: interactive
+  - id: browser-identity-dialog
+    selector: '[data-testid="browser-identity-dialog"]'
+    kind: display
+  - id: browser-identity-current
+    selector: '[data-testid="browser-identity-current"]'
+    kind: interactive
+  - id: browser-private-new
+    selector: '[data-testid="browser-private-new"]'
+    kind: interactive
+  - id: browser-private-cleanup-retry
+    selector: '[data-testid="browser-private-cleanup-retry"]'
+    kind: interactive
+  - id: browser-private-close-dialog
+    selector: '[data-testid="browser-private-close-dialog"]'
+    kind: display
+  - id: browser-site-info
+    selector: '[data-testid="browser-site-info"]'
+    kind: interactive
+  - id: browser-site-dialog
+    selector: '[data-testid="browser-site-dialog"]'
+    kind: display
+  - id: browser-site-origin
+    selector: '[data-testid="browser-site-origin"]'
+    kind: display
+  - id: browser-site-connection
+    selector: '[data-testid="browser-site-connection"]'
+    kind: display
+  - id: browser-site-certificate
+    selector: '[data-testid="browser-site-certificate"]'
+    kind: display
+  - id: browser-site-route
+    selector: '[data-testid="browser-site-route"]'
+    kind: display
+  - id: browser-site-policy
+    selector: '[data-testid="browser-site-policy"]'
+    kind: interactive
+  - id: browser-site-policy-detail
+    selector: '[data-testid="browser-site-policy-detail"]'
+    kind: display
+  - id: browser-site-rules
+    selector: '[data-testid="browser-site-rules"]'
+    kind: display
+  - id: browser-site-rule-revoke
+    selector: '[data-testid="browser-site-rule-revoke"]'
+    kind: interactive
+  - id: browser-site-retry
+    selector: '[data-testid="browser-site-retry"]'
+    kind: interactive
+  - id: browser-site-close
+    selector: '[data-testid="browser-site-close"]'
+    kind: interactive
+  - id: browser-module-permissions
+    selector: '[data-testid="browser-module-permissions"]'
+    kind: interactive
+  - id: browser-module-grant-list
+    selector: '[data-testid="browser-module-grant-list"]'
+    kind: display
+  - id: browser-module-grant-row
+    selector: '[data-testid="browser-module-grant-row"]'
+    kind: display
+  - id: browser-module-grant-revoke
+    selector: '[data-testid="browser-module-grant-revoke"]'
+    kind: interactive
+  - id: browser-private-badge
+    selector: '[data-testid="browser-private-badge"]'
+    kind: display
+  - id: browser-private-end
+    selector: '[data-testid="browser-private-end"]'
+    kind: interactive
+  - id: browser-private-stay
+    selector: '[data-testid="browser-private-stay"]'
+    kind: interactive
+  - id: browser-private-close-impact
+    selector: '[data-testid="browser-private-close-impact"]'
+    kind: display
+  - id: browser-private-unavailable
+    selector: '[data-testid="browser-private-unavailable"]'
+    kind: display
+  - id: browser-identity-option
+    selector: '[data-testid="browser-identity-option"]'
+    kind: interactive
+  - id: browser-identity-name
+    selector: '[data-testid="browser-identity-name"]'
+    kind: interactive
+  - id: browser-identity-create
+    selector: '[data-testid="browser-identity-create"]'
+    kind: interactive
+  - id: browser-identity-close
+    selector: '[data-testid="browser-identity-close"]'
+    kind: interactive
+  - id: browser-identity-error
+    selector: '[data-testid="browser-identity-error"]'
+    kind: display
   - id: html-external-dialog
     selector: '[data-testid="html-external-dialog"]'
     kind: display
@@ -33028,6 +33897,19 @@ controls:
   - id: html-network-banner
     selector: '[data-testid="html-network-banner"]'
     kind: display
+  # All selectors below assert a zero count in the Core offline document.
+  # The old engine's individual controls remain separate until retirement.
+  - id: offline-document-forbidden-target-switch
+    selector: '[data-testid="html-external-target-internal"], [data-testid="html-external-target-system"]'
+    kind: display
+    optional: true
+  - id: offline-document-forbidden-network-controls
+    selector: '[data-testid="html-network-origin-input"],[data-testid="html-network-origin-review"],[data-testid="html-network-allow"],[data-testid="browser-workspace"]'
+    aliases:
+    - '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]'
+    - '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-project-once"], [data-testid="html-project-remember"], [data-testid="browser-address"]'
+    kind: display
+    optional: true
   - id: html-save-refresh
     selector: '[data-testid="html-save-refresh"]'
     kind: interactive
@@ -33048,6 +33930,9 @@ controls:
     kind: interactive
   - id: browser-address-error
     selector: '[data-testid="browser-address-error"]'
+    kind: display
+  - id: browser-address-submit-status
+    selector: '[data-testid="browser-address-submit-status"]'
     kind: display
   - id: browser-address-search-hint
     selector: '[data-testid="browser-address-search-hint"]'
@@ -33091,6 +33976,48 @@ controls:
   - id: browser-data-result
     selector: '[data-testid="browser-data-result"]'
     kind: display
+  - id: browser-privacy-open
+    selector: '[data-testid="browser-privacy-open"]'
+    kind: interactive
+  - id: browser-privacy-cancel
+    selector: '[data-testid="browser-privacy-cancel"]'
+    kind: interactive
+  - id: browser-privacy-review
+    selector: '[data-testid="browser-privacy-review"]'
+    kind: interactive
+  - id: browser-privacy-apply
+    selector: '[data-testid="browser-privacy-apply"]'
+    kind: interactive
+  - id: browser-privacy-retry
+    selector: '[data-testid="browser-privacy-retry"]'
+    kind: interactive
+  - id: browser-privacy-reload
+    selector: '[data-testid="browser-privacy-reload"]'
+    kind: interactive
+  - id: browser-privacy-all-identities
+    selector: '[data-testid="browser-privacy-all-identities"]'
+    kind: interactive
+  - id: browser-privacy-identity
+    selector: '[data-testid="browser-privacy-identity"]'
+    kind: interactive
+  - id: browser-privacy-range
+    selector: '[data-testid="browser-privacy-range"]'
+    kind: interactive
+  - id: browser-privacy-category
+    selector: '[data-testid="browser-privacy-category"]'
+    kind: interactive
+  - id: browser-privacy-wider
+    selector: '[data-testid="browser-privacy-wider"]'
+    kind: interactive
+  - id: browser-privacy-dialog
+    selector: '[data-testid="browser-privacy-dialog"]'
+    kind: display
+  - id: browser-privacy-summary
+    selector: '[data-testid="browser-privacy-summary"]'
+    kind: display
+  - id: browser-privacy-results
+    selector: '[data-testid="browser-privacy-results"]'
+    kind: display
   - id: browser-data-retention
     selector: '[data-testid="browser-data-retention"]'
     kind: display
@@ -33112,6 +34039,45 @@ controls:
   - id: browser-downloads-clear
     selector: '[data-testid="browser-downloads-clear"]'
     kind: display
+  - id: browser-download-risk-dialog
+    selector: '[data-testid="browser-download-risk-dialog"]'
+    kind: display
+  - id: browser-download-risk-allow
+    selector: '[data-testid="browser-download-risk-allow"]'
+    kind: interactive
+  - id: browser-keep-both
+    selector: '[data-testid="browser-keep-both"]'
+    kind: interactive
+  - id: browser-overwrite-dialog
+    selector: '[data-testid="browser-overwrite-dialog"]'
+    kind: display
+  - id: browser-overwrite-cancel
+    selector: '[data-testid="browser-overwrite-cancel"]'
+    kind: interactive
+  - id: browser-overwrite-replace
+    selector: '[data-testid="browser-overwrite-replace"]'
+    kind: interactive
+  - id: browser-overwrite-keep
+    selector: '[data-testid="browser-overwrite-keep"]'
+    kind: interactive
+  - id: browser-save-pick-error
+    selector: '[data-testid="browser-save-pick-error"]'
+    kind: display
+  - id: browser-save-pick-retry
+    selector: '[data-testid="browser-save-pick-retry"]'
+    kind: interactive
+  - id: browser-save-pick-cancel
+    selector: '[data-testid="browser-save-pick-cancel"]'
+    kind: interactive
+  - id: browser-download-route-dialog
+    selector: '[data-testid="browser-download-route-dialog"]'
+    kind: display
+  - id: browser-download-route-cancel
+    selector: '[data-testid="browser-download-route-cancel"]'
+    kind: interactive
+  - id: browser-download-route-allow
+    selector: '[data-testid="browser-download-route-allow"]'
+    kind: interactive
   - id: browser-downloads-empty
     selector: '[data-testid="browser-downloads-empty"]'
     kind: display
@@ -33157,15 +34123,156 @@ controls:
   - id: browser-home
     selector: '[data-testid="browser-home"]'
     kind: display
-  - id: browser-link-default-internal
-    selector: '[data-testid="browser-link-default-internal"]'
+  - id: local-document-anchor
+    selector: '[data-search-id="file-open-local-html"]'
     kind: display
-  - id: browser-link-default-system
-    selector: '[data-testid="browser-link-default-system"]'
+  - id: local-document-scripts
+    selector: '[data-testid="local-document-scripts"]'
+    aliases:
+    - '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]'
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]'
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"][aria-checked="false"]'
     kind: interactive
-  - id: browser-link-target
-    selector: '[data-testid="browser-link-target"]'
+  - id: local-document-modified
+    selector: '[data-testid="local-document-modified"]'
     kind: display
+    optional: true
+  - id: local-document-reset
+    selector: '[data-testid="local-document-reset"]'
+    kind: interactive
+  - id: local-document-offline
+    selector: '[data-testid="local-document-offline"]'
+    kind: display
+  - id: local-document-execution
+    selector: '[data-testid="local-document-execution"]'
+    kind: display
+  - id: local-document-migration
+    selector: '[data-testid="local-document-migration"]'
+    kind: display
+  - id: local-document-error
+    selector: '[data-testid="local-document-error"]'
+    kind: display
+    optional: true
+  - id: local-document-draft
+    selector: '[data-testid="local-document-draft"]'
+    kind: display
+    optional: true
+  - id: local-document-retry
+    selector: '[data-testid="local-document-retry"]'
+    kind: interactive
+    optional: true
+  - id: local-document-status
+    selector: '[data-testid="local-document-status"]'
+    kind: display
+  - id: settings-browser-unavailable
+    selector: '[data-testid="settings-browser-unavailable"]'
+    kind: display
+    optional: true
+  - id: settings-browser-manage
+    selector: '[data-testid="settings-browser-manage"]'
+    kind: interactive
+    optional: true
+  - id: settings-browser-dismiss
+    selector: '[data-testid="settings-browser-dismiss"]'
+    kind: interactive
+    optional: true
+  - id: settings-retired-online-controls
+    selector: '[data-testid="settings-group-browser"],[data-testid="browser-settings-panel"]'
+    kind: display
+    optional: true
+  - id: settings-active-search-hits
+    selector: '[data-search-match="true"]'
+    kind: display
+    optional: true
+  - id: settings-active-search-groups
+    selector: '[data-group-match="true"]'
+    kind: display
+    optional: true
+  - id: web-links-settings
+    selector: '[data-testid="web-links-settings"]'
+    kind: display
+  - id: web-links-target
+    selector: '[data-testid="web-links-target"]'
+    aliases:
+    - '[data-search-id="web-links"] [data-testid="web-links-target"]'
+    - '[data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-target"]'
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-target"]'
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-settings"][aria-busy="false"] [data-testid="web-links-target"]'
+    kind: display
+  - id: web-links-ask
+    selector: '[data-testid="web-links-ask"]'
+    aliases:
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-ask"]:checked:enabled'
+    kind: interactive
+  - id: web-links-system
+    selector: '[data-testid="web-links-system"]'
+    kind: interactive
+  - id: web-links-plugin
+    selector: '[data-testid="web-links-plugin"]'
+    kind: display
+    optional: true
+  - id: web-links-reset
+    selector: '[data-testid="web-links-reset"]'
+    kind: interactive
+  - id: web-links-modified
+    selector: '[data-testid="web-links-modified"]'
+    kind: display
+    optional: true
+  - id: web-links-status
+    selector: '[data-testid="web-links-status"]'
+    kind: display
+  - id: web-links-error
+    selector: '[data-testid="web-links-error"]'
+    kind: display
+    optional: true
+  - id: web-links-draft
+    selector: '[data-testid="web-links-draft"]'
+    kind: display
+    optional: true
+  - id: web-links-warning
+    selector: '[data-testid="web-links-warning"]'
+    kind: display
+    optional: true
+  - id: web-links-retry
+    selector: '[data-testid="web-links-retry"]'
+    kind: interactive
+    optional: true
+  - id: web-links-unavailable
+    selector: '[data-testid="web-links-unavailable"]'
+    kind: display
+    optional: true
+  - id: web-links-manage
+    selector: '[data-testid="web-links-manage"]'
+    kind: interactive
+    optional: true
+  - id: web-link-dialog
+    selector: '[data-testid="web-link-dialog"]'
+    kind: display
+    optional: true
+  - id: web-link-dialog-url
+    selector: '[data-testid="web-link-dialog-url"]'
+    kind: display
+    optional: true
+  - id: web-link-dialog-cancel
+    selector: '[data-testid="web-link-dialog-cancel"]'
+    kind: interactive
+    optional: true
+  - id: web-link-dialog-copy
+    selector: '[data-testid="web-link-dialog-copy"]'
+    kind: interactive
+    optional: true
+  - id: web-link-dialog-confirm
+    selector: '[data-testid="web-link-dialog-confirm"]'
+    kind: interactive
+    optional: true
+  - id: web-link-dialog-unavailable
+    selector: '[data-testid="web-link-dialog-unavailable"]'
+    kind: display
+    optional: true
+  - id: web-link-dialog-manage
+    selector: '[data-testid="web-link-dialog-manage"]'
+    kind: interactive
+    optional: true
   - id: browser-menu-bookmarks
     selector: '[data-testid="browser-menu-bookmarks"]'
     kind: interactive
@@ -33208,6 +34315,9 @@ controls:
   - id: browser-proxy-mode
     selector: '[data-testid="browser-proxy-mode"]'
     kind: interactive
+  - id: browser-proxy-kind-http
+    selector: '[data-testid="browser-proxy-kind-http"]'
+    kind: interactive
   - id: browser-proxy-port
     selector: '[data-testid="browser-proxy-port"]'
     kind: interactive
@@ -33234,6 +34344,8 @@ controls:
     kind: display
   - id: browser-restore-session
     selector: '[data-testid="browser-restore-session"]'
+    aliases:
+      - '[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]'
     kind: interactive
   - id: browser-retry
     selector: '[data-testid="browser-retry"]'
@@ -33242,9 +34354,6 @@ controls:
     selector: '[data-testid="browser-retry-blocked"]'
     kind: display
     optional: true
-  - id: browser-settings-modified-links
-    selector: '[data-testid="browser-settings-modified-links"]'
-    kind: display
   - id: browser-site-data-clear
     selector: '[data-testid="browser-site-data-clear"]'
     kind: display
@@ -33298,7 +34407,7 @@ controls:
     kind: interactive
   - id: context-menu-item-web-open-system
     selector: '[data-testid="context-menu-item-web-open-system"]'
-    kind: display
+    kind: interactive
   - id: settings-group-toggle-browser
     selector: '[data-testid="settings-group-toggle-browser"]'
     kind: interactive
@@ -33346,6 +34455,57 @@ controls:
     selector: '[data-testid="html-external-retry"]'
     kind: interactive
     optional: true
+  - id: html-detach-group
+    selector: '[data-testid="html-detach-group"]'
+    kind: interactive
+  - id: html-return-to-main
+    selector: '[data-testid="html-return-to-main"]'
+    kind: interactive
+  - id: html-document-close
+    selector: '[data-testid="html-document-close"]'
+    kind: interactive
+  - id: html-document-error
+    selector: '[data-testid="html-document-error"]'
+    kind: display
+  - id: browser-surface-slot
+    selector: '[data-testid="browser-surface-slot"]'
+    kind: display
+  - id: html-document-locked
+    selector: '[data-testid="html-document-locked"]'
+    kind: display
+  - id: html-document-tab
+    selector: '[data-testid="html-document-tab"]'
+    kind: interactive
+  - id: html-document-tabs
+    selector: '[data-testid="html-document-tabs"]'
+    kind: display
+  - id: html-document-title
+    selector: '[data-testid="html-document-title"]'
+    kind: display
+  - id: html-document-workspace
+    selector: '[data-testid="html-document-workspace"]'
+    kind: display
+  - id: html-preview-window
+    selector: '[data-testid="html-preview-window"]'
+    kind: display
+  - id: html-tab-menu-close
+    selector: '[data-testid="html-tab-menu-close"]'
+    kind: interactive
+  - id: html-tab-menu-close-all
+    selector: '[data-testid="html-tab-menu-close-all"]'
+    kind: interactive
+  - id: html-tab-menu-close-others
+    selector: '[data-testid="html-tab-menu-close-others"]'
+    kind: interactive
+  - id: html-tab-menu-close-right
+    selector: '[data-testid="html-tab-menu-close-right"]'
+    kind: interactive
+  - id: html-tab-menu-copy-path
+    selector: '[data-testid="html-tab-menu-copy-path"]'
+    kind: interactive
+  - id: html-tab-menu-detach
+    selector: '[data-testid="html-tab-menu-detach"]'
+    kind: interactive
   - id: html-external-target-internal
     selector: '[data-testid="html-external-target-internal"]'
     kind: interactive
@@ -33424,6 +34584,10 @@ controls:
     optional: true
   - id: html-readonly-reason
     selector: '[data-testid="html-readonly-reason"]'
+    kind: display
+    optional: true
+  - id: html-source-readonly
+    selector: '[data-testid="html-source-readonly"]'
     kind: display
     optional: true
   - id: html-return-entry
@@ -33556,6 +34720,12 @@ controls:
     optional: true
   - id: browser-popup-once
     selector: '[data-testid="browser-popup-once"]'
+    kind: interactive
+  - id: browser-popup-session
+    selector: '[data-testid="browser-popup-session"]'
+    kind: interactive
+  - id: browser-popup-deny-always
+    selector: '[data-testid="browser-popup-deny-always"]'
     kind: interactive
   - id: browser-popup-always
     selector: '[data-testid="browser-popup-always"]'
@@ -33708,62 +34878,21 @@ controls:
     selector: '[data-testid="browser-search-template-modal"]'
     kind: display
     optional: true
-  - id: browser-local-html-scripts
-    selector: '[data-testid="browser-local-html-scripts"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-html-network
-    selector: '[data-testid="browser-local-html-network"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-html-proxy-mode
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-html-custom
-    selector: '[data-testid="browser-local-html-custom"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-html-migration
-    selector: '[data-testid="browser-local-html-migration"]'
+  # Negative selectors. The relocated controls must have no legacy counterpart.
+  - id: retired-browser-local-html-anchor
+    selector: '[data-testid="browser-settings-panel"] [data-search-id="browser-local-html"],[data-testid="browser-copy-category"][data-category="html"]'
     kind: display
     optional: true
-  - id: browser-local-html-migration-retry
-    selector: '[data-testid="browser-local-html-migration-retry"]'
-    kind: interactive
+  - id: retired-browser-document-settings
+    selector: '[data-search-id="browser-local-html"],[data-testid="browser-link-target"],[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"]'
+    aliases:
+    - '[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-scripts"]'
+    - '[data-testid="browser-local-html-scripts"], [data-testid="browser-local-html-proxy-mode"], [data-testid="browser-local-html-custom"]'
+    - '[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-custom"],[data-testid="browser-local-proxy-modal"]'
+    kind: display
     optional: true
   - id: browser-restore-session-inline
     selector: '[data-testid="browser-restore-session-inline"]'
-    kind: interactive
-    optional: true
-  # Legacy local-HTML settings selectors still referenced by TC-FILE-OPEN-006/009
-  # until those cases are migrated to Settings -> Browser -> Local HTML.
-  - id: browser-local-proxy-modal
-    selector: '[data-testid="browser-local-proxy-modal"]'
-    kind: display
-    optional: true
-  - id: browser-local-proxy-mode-session
-    selector: '[data-testid="browser-local-proxy-mode-session"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-proxy-host
-    selector: '[data-testid="browser-local-proxy-host"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-proxy-port
-    selector: '[data-testid="browser-local-proxy-port"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-proxy-save
-    selector: '[data-testid="browser-local-proxy-save"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-proxy-cancel
-    selector: '[data-testid="browser-local-proxy-cancel"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-proxy-test
-    selector: '[data-testid="browser-local-proxy-test"]'
     kind: interactive
     optional: true
   - id: browser-close-dialog
@@ -33821,6 +34950,10 @@ controls:
     optional: true
   - id: browser-leave-generic
     selector: '[data-testid="browser-leave-generic"]'
+    kind: display
+    optional: true
+  - id: browser-leave-route-mode
+    selector: '[data-testid="browser-leave-route-mode"]'
     kind: display
     optional: true
   - id: browser-leave-reload-count
@@ -33888,32 +35021,6 @@ controls:
     selector: '[data-testid="browser-download-cancel-stay"]'
     kind: interactive
     optional: true
-  - id: browser-local-html-migration-done
-    selector: '[data-testid="browser-local-html-migration-done"]'
-    kind: display
-  - id: browser-local-html-proxy-summary
-    selector: '[data-testid="browser-local-html-proxy-summary"]'
-    kind: display
-  - id: browser-local-html-migration-corrupt
-    selector: '[data-testid="browser-local-html-migration-corrupt"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-proxy-missing
-    selector: '[data-testid="browser-local-html-migration-proxy-missing"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-failed
-    selector: '[data-testid="browser-local-html-migration-failed"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-reason
-    selector: '[data-testid="browser-local-html-migration-reason"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-detail
-    selector: '[data-testid="browser-local-html-migration-detail"]'
-    kind: display
-    optional: true
   - id: browser-tab-menu-close
     selector: '[data-testid="browser-tab-menu-close"]'
     kind: interactive
@@ -33941,6 +35048,55 @@ controls:
     selector: '[data-testid="browser-tab-menu-move-right"]'
     kind: interactive
     optional: true
+  - id: browser-project-add
+    selector: '[data-testid="browser-project-add"]'
+    kind: interactive
+  - id: browser-project-list
+    selector: '[data-testid="browser-project-list"]'
+    kind: interactive
+  - id: browser-project-empty
+    selector: '[data-testid="browser-project-empty"]'
+    kind: display
+  - id: browser-project-row
+    selector: '[data-testid="browser-project-row"]'
+    kind: display
+  - id: browser-project-settings
+    selector: '[data-testid="browser-project-settings"]'
+    kind: display
+  - id: browser-project-unavailable
+    selector: '[data-testid="browser-project-unavailable"]'
+    kind: display
+  - id: browser-project-revoke
+    selector: '[data-testid="browser-project-revoke"]'
+    kind: interactive
+    optional: true
+  - id: html-read-access
+    selector: '[data-testid="html-read-access"]'
+    kind: display
+  - id: html-network-scope
+    selector: '[data-testid="html-network-scope"]'
+    kind: display
+  - id: html-network-origin-current
+    selector: '[data-testid="html-network-origin-current"]'
+    kind: display
+  - id: html-network-origin-input
+    selector: '[data-testid="html-network-origin-input"]'
+    kind: interactive
+  - id: html-network-origin-review
+    selector: '[data-testid="html-network-origin-review"]'
+    kind: interactive
+  - id: html-network-origin-revoke
+    selector: '[data-testid="html-network-origin-revoke"]'
+    kind: interactive
+    optional: true
+  - id: html-project-once
+    selector: '[data-testid="html-project-once"]'
+    kind: interactive
+    optional: true
+  - id: html-project-remember
+    selector: '[data-testid="html-project-remember"]'
+    kind: interactive
+    optional: true
   - id: browser-tab-menu-copy-url
     selector: '[data-testid="browser-tab-menu-copy-url"]'
     kind: interactive
@@ -33953,9 +35109,45 @@ controls:
     selector: '[data-testid="browser-tab-menu"]'
     kind: display
     optional: true
+  - id: browser-app-proxy-anchor
+    selector: '[data-search-id="app-proxy"]'
+    kind: display
   - id: browser-app-proxy-enable-row
-    selector: '[data-search-id="app-proxy"] section > div > div:nth-child(2)'
+    selector: '[data-testid="app-proxy-enabled"]'
+    aliases:
+    - '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
+    - '[data-testid="settings-group-network"][data-expanded="true"] [data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
     kind: interactive
+  - id: app-proxy-unavailable
+    selector: '[data-testid="app-proxy-unavailable"]'
+    kind: display
+  - id: app-proxy-retry
+    selector: '[data-testid="app-proxy-retry"]'
+    kind: interactive
+  - id: app-proxy-locked
+    selector: '[data-testid="app-proxy-locked"]'
+    kind: display
+  - id: app-proxy-session
+    selector: '[data-testid="app-proxy-session"]'
+    kind: interactive
+  - id: app-proxy-username
+    selector: '[data-testid="app-proxy-username"]'
+    kind: interactive
+  - id: app-proxy-password
+    selector: '[data-testid="app-proxy-password"]'
+    kind: interactive
+  - id: app-proxy-password-store
+    selector: '[data-testid="app-proxy-password-store"]'
+    kind: interactive
+  - id: app-proxy-save-as-session
+    selector: '[data-testid="app-proxy-save-as-session"]'
+    kind: interactive
+  - id: app-proxy-test
+    selector: '[data-testid="app-proxy-test"]'
+    kind: interactive
+  - id: app-proxy-credential-status
+    selector: '[data-search-id="app-proxy"] [data-testid="proxy-credential-status"]'
+    kind: display
   - id: browser-app-proxy-kind
     selector: '[data-search-id="app-proxy"] input[name$="-kind"]'
     aliases:
@@ -33963,10 +35155,214 @@ controls:
     kind: interactive
   - id: browser-app-proxy-host
     selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]'
+    aliases:
+    - '[data-testid="app-proxy-host"]'
     kind: interactive
   - id: browser-app-proxy-port
     selector: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+    aliases:
+    - '[data-testid="app-proxy-port"]'
     kind: interactive
+  - id: browser-app-proxy-port-error
+    selector: '[data-testid="app-proxy-port-error"][role="alert"]'
+    kind: display
+  - id: browser-app-proxy-host-error
+    selector: '[data-testid="app-proxy-host-error"][role="alert"]'
+    kind: display
+  - id: browser-app-proxy-feedback
+    selector: '[data-testid="app-proxy-feedback"]'
+    kind: display
+  - id: browser-app-proxy-write-status
+    selector: '[data-testid="app-proxy-write-status"]'
+    kind: display
 -->
 
-- R48–R51 的 TC-MOBILE-022 使用生产 PWA 和固定 HTTP 响应检查分支与工作树基线、取消、冷启动重连只查回执及手动核验候选提交。TC-AGENT-032 对应设备授权。真实 Git 和监听器由托管移动路由测试验证。TC-AGENT-035 关联调度、预算及触发器的 Rust 回归。
+- R48–R51 的 TC-MOBILE-024 使用生产 PWA 和固定 HTTP 响应检查分支与工作树基线、取消、冷启动重连只查回执及手动核验候选提交。TC-AGENT-032 对应设备授权。真实 Git 和监听器由托管移动路由测试验证。TC-AGENT-035 关联调度、预算及触发器的 Rust 回归。
+
+TC-BROWSER-007 在每次切换后确认是实际主窗或分离窗，才分别检查下载记录和待确认对话框。TC-BROWSER-036 的每类原生下载仍须验证最终文件、字节数、摘要和操作系统来源标记；macOS 从原文件描述符只读隔离属性。
+
+TC-BROWSER-010 的重启前后均由用户主动打开站点信息，核对当前已提交的同一受控来源和 Core 的非无痕意图，再独立核对服务端 Cookie 回执。此意图不是 Windows SDK 对实际资料目录或持久性的证明。
+
+全局手动代理主机名同样只在完整输入后提交。无效主机保留已保存值并给出与输入框关联的说明；取消变更后，即使开关回退并收起输入框也显示中性反馈。已发起的连接测试不能替后来输入的端点宣称成功。TC-BROWSER-019/046 验证主机名的回读和校验，TC-BROWSER-006 验证取消并重新审阅。
+
+全局手动代理端口在输入时只保留草稿。Tab、Enter 或离开输入框后，1–65535 的完整值才经原来的影响检查/同意流程生效；Escape 放弃草稿，越界值不改路由。预览通过 TC-BROWSER-019 验证编辑、重开和取消；原生 TC-BROWSER-006、020、046 另用受控监听器、重启和后台身份确认验证。嵌入式专用代理仍由其原有的保存/取消按钮决定是否提交。
+
+
+TASK-P0 身份基础（AC-01 / V-01）：Core 在 `src-tauri/src/browser/identity/` 建立 `BrowserContext`、`IdentitySummary`、`BrowserBinding`、`CapabilityState`、`AccessDecision` 契约与目录修订；`browser_identity_list`、`browser_identity_apply`、`browser_identity_activate`、`browser_decision_resolve` 及仅投递目录修订号的 `browser://identity-change` 由 Core 与 browser stub 同步实现。按身份分区的存储骨架位于 `<data>/browser/identities/`，旧 `browser/private` 与 `browser/sites/<generation>` 不迁移、不改写、不删除。P0 不提供身份管理 UI；`TC-BROWSER-023/024/025` 记录空白/旧环境默认身份与目录契约、切换延迟/失败与原窗口保持、决策解析/能力状态及跨窗租约事件边界，三端差异由 native 托管运行与人工检查补充证据，本次未执行。
+
+TC-BROWSER-008 requires its original registered recipient and original case-owned record on Linux for cancellation, confirmation and delayed duplicate checks, even when the hosted report directory is relative. It also checks that local HTML distinguishes declared assets from a project directory and does not present the embedded WebView as verified offline.
+
+The retained TC-BROWSER-008 flow now performs two saved application proxy transitions on a case-owned non-listening loopback port. At each transition preserve the active document ID, ordering, unsaved marker, in-memory edits, original file bytes and offline policy. The two operating modes release the reservation on teardown, including failure. TC-BV2-002 separately preserves the module route.
+
+TC-WS-092 (F-WS-1, F-WS-2, F-WS-5, F25.5) opens the real index.ts in the seeded workspace before switching terminal contexts. Keep editor and session shells distinct across file return, file close, workspace changes and Home. Require independent command output in each live PTY after restoration. An empty project tree no longer implies that a synthetic code tab exists.
+
+TC-BV2-001 (Browser V2 name collision) seeds only an isolated native profile with inert unsigned tao-browser residue and a stale enabled preference. The real registry must expose a disabled placeholder without executable entries or grants. Both startup and restart preserve the exact version pointer, manifest and data bytes. An installed legacy upgrade remains a separate requirement.
+
+TC-BV2-002 (Browser V2 retained-flow baseline) opens HTML from Explorer in Core and exercises the global application proxy control with a case-owned loopback endpoint while a local HTML draft is dirty. Enabling and disabling the global configuration must preserve the same local document identity, the unsaved marker, blocked network policy display, and the original file hash. Reopening Settings verifies the saved application state, the absence of identity proxy controls and the separate direct route for module downloads. The displayed policy alone cannot prove native network egress.
+
+TC-BV2-003 (Browser V2 Core exit approval) checks the application menu exit with an unsaved Explorer document in the offline editor. Cancel the initial document decision, provisionally choose Discard in a second exit and cancel the later application confirmation, then require a fresh third exit prompt. Edit the same document again and cancel a fourth provisional discard, checking both unsaved revisions and the exact active tab. Each canceled transaction preserves the original owner, unsaved source and original file digest. Browser and Windows/Linux native execution establish their own visible/real document evidence; macOS native menu, multiple-window ownership, updater and MFA restart are separate outstanding checks.
+
+TC-BV2-RESTART-MFA-001 checks a Native MFA restart with a modified Explorer report. Cancel the document prompt, enter the Vault password again, provisionally discard and reach a genuine signature rejection. A third attempt must ask again. Verify password clearing, keyboard focus, cancellation without an error, the original dirty owner and file digest, and the unchanged legacy HOTP account. TC-MODULES-036 verifies the adjacent rejection without a dirty report in Browser and Native. Cross Home and Sessions, then return to the singleton MFA tab under Tools. Successful signed migration needs separate evidence.
+
+TC-BV2-APP-PROXY-001 exercises the application settings editor after an invalid stored configuration and a competing edit in browser preview. Keyboard retry restores focus and a fresh save preserves the newer endpoint. Verify that Escape cancels the username draft, Enter commits both typed segments and only a placeholder reaches preview storage.
+
+TC-BV2-APP-PROXY-002 verifies the application proxy on Windows and Linux before and after a normal process restart. Native Settings must retire pending input at Vault lock, withhold credentials through a failed unlock, restore only redacted fields after success and commit a saved proxy session before switching modes. Neither settings flow selects the Browser workspace. Confirm that the whole username stays local until Tab transfers focus to the password input, then check the masked write receipt.
+
+TC-BV2-APP-PROXY-003 enters Voice through the main ASR settings on Windows and Linux. It reads back custom, direct and application modes after native writes and renderer reloads. The stored custom endpoint remains independent and the application switch stays disabled. Before each direct or application mode save, Tab must focus a fully visible Save button and a pointer click must persist the change. This case does not use a microphone or download a model.
+
+TC-BV2-002, TC-BV2-004 and TC-BV2-APP-PROXY-002/003 use the full application proxy search term and require the matching Settings owner before interacting with it. TC-BV2-008 retains the broad proxy search and distinguishes the module download owner.
+
+TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
+
+TC-BV2-DRAFT-002 moves two blank tabs to a child and back three times, including a transfer started immediately after switching tabs. On every focus change the address bar must show the selected tab's unsubmitted value. An edit made in the first child must survive the second trip as an inactive draft. Check tab IDs, pin, active tab and blank phases throughout.
+
+TC-BV2-DRAFT-001 restores an untitled editor and a retired HTML preview in a background workspace. It preserves the main and Explorer snapshots while the pending list has an unsupported format, then retries both without opening a page or replacing the workspace draft. A separate failed workspace migration must not read the retired preview in a source editor. Its original path remains recoverable on retry. Home and the originally selected workspace stay active until the user switches. The original tab shows the exact draft, accepts edits and survives a second reload. No preview frame or duplicate Notepad editor appears.
+
+On Linux, each pinned writer runs in a dedicated PID namespace inside the offline X11 test network. Verify normal application and WebKitGTK shutdown before starting the candidate. The pre-V2 ordinary and private pages must both observe empty, writable local storage under the same random key on the same origin. The private session must create no persistent site directory.
+
+TC-BV2-UPGRADE-002 (Windows and Linux X11 private identity transition) uses TAOMNI_QA_BROWSER_PRE_V2 at the design baseline. Save the System preference, create an Explorer draft, visit the ordinary origin and a second page in an independently bound private window and confirm its close. Verify private cleanup and the exact ordinary identity directory, settings, encrypted visit, key and draft through three distinct candidate processes. Require staged evidence, a single System migration at revision 1 and a later explicit Ask choice retained at revision 2. No page or icon replay and no automatic plugin installation.
+
+Both Windows upgrade cases check three distinct QA application processes against the candidate binary digest. Each must own a live WebView2 root and show no known CEF files beside the executable, mapped into Core or present as processes in the sampled child tree. These snapshots do not inspect a distribution installer or prove continuous process absence.
+
+TC-BV2-UPGRADE-001 (Windows and Linux X11 legacy browser profile) uses TAOMNI_QA_BROWSER_V0613 to create a real draft, record the old internal choice, visit a controlled origin and release a temporary HTML grant. Three separate candidate processes retain the draft, history and key. Observe a staged first run, an Ask migration at revision 1, then the explicit System choice at revision 2. Both upgrade cases create a new backup through Settings while migration is pending. Validate the ZIP, manifest and SQLite copy. Require zero old Browser rows, portable identity members or staged evidence in the copy and no page replay or automatic tao-browser installation. Neither case runs a distribution installer.
+
+TC-BV2-005 (Browser V2 workspace local preview owner) first recovers a read-only pending entry from a previous layout while preserving the corrupt primary and withholding the page. Closing the final document leaves the read-only card available. Removing that reference returns to the project without changing the source bytes. It then opens a real case-owned HTML from the project tree, verifies the local CSS/image and sandbox, reopens the exact owner, then independently opens/closes a case-owned HTM and verifies its opaque sandbox and no-referrer policy after final close and reopen. With mixed recovery records, it requires an explicit local reopen, excludes temporary copies, checks blocked networking and verifies consumption. Return two distinct unused Core workspace grants twice each. Each open must report an unknown grant before expiry, leave the card intact and create no local owner or frame. Both modes exercise the independent offline viewer with a fixed report, verify instance and request binding, single use, stable reuse, token rotation and stale close rejection. Both reject grants predating reload and close before expiry and require a fresh owner with a new document ID and token, followed by a clean snapshot. Browser also runs the typed owner against IndexedDB and checks embedded CSS, image, offline CSP and blob replacement. Native uses the actual main WebView IPC and token-bound protocol root. A fresh explicit open must still succeed. Light and dark theme changes at 10px and 18px keep the active document, a usable source switch and keyboard device selection. An editor save shortcut must advance the offline generation of that exact owner. Verify the opaque frame, CSS currentColor, enlarged one-pixel PNG and SVG before and after saving. The loopback server sees its positive control and zero preview requests. Original bytes and exact owner observations remain required.
+
+TC-BV2-006 (F-BACKUP-1, F-BROWSER-1, F-FILEOPEN-1) rejects plaintext history, bad digests and a same-name archive replacement in native Settings. Reinspect the replacement and verify only the standalone Browser member. The Vault password and archive name remain mandatory. Check that the result reports no file changes, focuses Close, leaves no transaction and retains the same application session. Restore the unrelated mixed data through one real restart. Retain the safety copy and revision 19, and reject imported legacy rows or stale migration evidence. Check five profile observations and the three unchanged source archives. Reopen the offline report and verify the effective script and network restrictions.
+
+TC-BV2-RESTORE-001 (F-BACKUP-1, F-BROWSER-1) checks the mixed warning, full inventory, focus, Escape and name confirmation in the renderer. Change a reviewed archive in place. Require stale confirmation to fail, then inspect the standalone replacement, press Enter to verify it, check the explicit no-change result and return focus without requesting a restart. Opening a normal archive must clear the warning and restore the ordinary confirmation. The preview uses metadata and does not attest disk or encryption.
+
+Linux X11 Native also covers the main and detached Vault lock, Explorer transfer, loopback SFTP, attachment and permission cases below. The attachment case requires Mail. Its automated source checks do not cover the attended permission flow.
+
+TC-BV2-OFFLINE-LOCK-001 and TC-BV2-OFFLINE-LOCK-002 lock the Vault while a report has unsaved edits in main or in a real detached window. Lock must clear the frame, source and pending close dialog. An incorrect password keeps the document covered. A successful unlock restores the same reference without navigating. Explicit reopen recovers the draft for editing and a new close decision. Original file bytes must survive. On Wayland the two explicit report switches before the lock and unlock screenshots include compositor activation and a repeated window check.
+
+TC-BV2-OFFLINE-RESTART-001 exercises full shutdown on Windows, Linux X11 and the owned GNOME Wayland desktop after an explicit discard in main and in the detached report owner. The Linux main shell can start at the exact bare packaged root. In the private Wayland session the runner must verify the main titlebar and the same native window set twice before closing once. Only the original owner with the same dirty tab can perform the refusal checks. A fixed unissued operation must reach the stale approval check only in main. Main must reject a missing signed update handle. The detached window must be refused before exit, restart, MFA preparation or access to the update handle. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 or WebKitGTK exits, a clean reopen and the original source digest.
+
+TC-BV2-OFFLINE-MAIL-001 opens a real loopback IMAP HTML attachment through its Notepad file association. Check the read-only source, MIME digest and same-path reuse. The last close removes the directory. Reopening must use a fresh copy without adding it to recovery, drafts or recent files. After final close, refresh the actual Core permission in Settings and require no preview access or pending review. This source-only case must not request approval. The separately attended Mail return checks require the matching signed module and a human decision before the existing preview can be transferred.
+
+TC-BV2-OFFLINE-MAIL-002 inspects the current Core profile in File opening settings and refreshes the empty permission by keyboard on Browser and Windows and Linux Native. TC-BV2-OFFLINE-MAIL-003 exercises cancellation, focus and revocation with a management-only Browser sample. Check the frozen Mail identity ledger byte for byte before and after withdrawal. It cannot preauthorize Core or be changed by a Core revocation. Real signed delivery, scope lifetime and cross-window withdrawal require the [Mail HTML native checks](../docs-feature/tao-browser-v2/mail-html-permission.md).
+
+TC-BV2-OFFLINE-SFTP-001 opens a loopback SFTP report from the real attached file browser. Compare the Notepad and offline viewer paths, transfer the preview to a native child, and verify both close orders. Each source and preview pair must share one download until the final close. Require matching bytes and an empty temporary directory after cleanup.
+
+TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.
+
+TC-BV2-OFFLINE-TEMP-002 moves a read-only ZIP member to a native child, compares both windows' observed paths and source hashes, and requires cleanup after closing both a rendered and an unopened reference. A third copy returns to main pending, is explicitly reopened with the same file and read-only status, and disappears at final close. A Vault lock retires a fourth copy while its pending child remains covered. The archive stays unchanged and no temporary path may be recovered.
+
+TC-BV2-OFFLINE-EXPLORER-001 moves two explicit Explorer HTML selections to one detached offline window. From main, use double-click, the command bar and the preview pane to select each original document. Verify the pending and ready states, the original child draft after switching back, cancelled and confirmed closing and both file digests.
+
+TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then checks that an explicit open, project tree selection and reactivation share a single offline report, one recent file and the original dirty source. All four Explorer entry points must reuse that document. Closing discards the approved draft without changing the saved session or source bytes. An explicit Open with choice starts a separate offline preview for a second file and returns to Explorer on close.
+
+TC-BV2-OFFLINE-PASTE-001 uses the ordinary Explorer text editor and the independent HTML source editor with the same clipboard method. Assert complete Unicode text, trailing line break, the unmodified HTML file before saving and the exact bytes and source after save and reopen. Windows and Linux X11 use OS input on the isolated QA application. On X11 without stacking information, verify the managed foreground window, exact executable, unchanged PID and keyboard focus before sending the chord.
+
+TC-FILE-OPEN-038 verifies the Markdown image route on the isolated origin, including the application proxy, custom proxy and direct requests. Reject a direct origin request while proxies are selected. Check the saved HTML and the blocked-image warning and placeholder.
+
+TC-FILE-OPEN-023 exercises the Native Markdown export and Open in Tao actions. Verify the saved HTML, the offline frame and network banner, return to the editor, both exported rows in the active Explorer tab, and the exact Markdown source digest after each export.
+
+TC-BV2-OFFLINE-PICK-001 (Browser) and TC-BV2-OFFLINE-PICK-002 (Native) check cancellation, a rejected text file and an explicit HTML selection on the recovery home. Check the single pending card and its exact path at entry, after cancellation and rejection, and after keyboard close. Cancellation and close must leave no stale error. Verify the digests of both HTML files and the rejected text file.
+
+TC-BV2-OFFLINE-NAV-001 checks the temporary `side-tab-html-preview` entry and the separate `html-preview-surface`. Recovery requires an explicit open. Switching to Home preserves the draft. The main Close Active Tab command must target the foreground report, preserve it on Escape and return to the one selected Home panel after discard. The online rail item stays absent.
+
+TC-BV2-OFFLINE-MAIN-001 and TC-BV2-OFFLINE-EXIT-001 open a report in the main and detached offline viewer, respectively. The original editor must review application exit. Cancelling the later application prompt after a provisional discard must preserve its tab ID, draft and source file. A new edit and another exit must prompt again.
+
+TC-BV2-OFFLINE-001 restores a local report in the independent offline viewer, edits its source, cancels a move and verifies the unchanged draft and file. After explicit discard, a real recipient window must keep the logical document ID, require a fresh open and preserve only the device and split selection. The scope is a passive label for the document and its declared assets. No project grant or network controls appear. A second move checks that reopening in main activates the existing detached owner, consumes the recovery card and leaves no duplicate or disk change.
+
+TC-BV2-TRANSFER-001 opens the same workspace report from main after detaching it, checks the unchanged child tab IDs, painted CSS, PNG and SVG, zero requests beyond a loopback control, sandbox, toolbar layout and arrow-key device and split selection, requires the original recipient WebView to disappear after a single close request and verifies no duplicate before a new main open.
+
+TC-BV2-007 opens fixture HTML from a project tree, verifies the exact external origin and URL, cancels with zero dispatch, and explicitly confirms the displayed system destination twice. Refresh and Escape retain the local owner, file digest and two recorded handoffs. Saving a Browser session and cancelling its first open leave both dispatch and recents empty. A confirmed retry adds one handoff and one recent. Switching to System applies to Quick Connect, the recent bookmark and the explicit workspace button. Passive search and workspace mounting do not open links. TC-BV2-SESSION-001 reopens the full imported JSON and CSV destinations through the same Core preference.
+
+TC-BV2-LINK-001 checks General web links in English and Chinese search, keyboard controls, persisted selection, scoped reset, focus return and cancellation. The initial load and both reloads must resolve Core preferences without a failure or fallback warning, including on the Linux WebKitGTK root URL. TC-BV2-LINK-STATE-001 covers conservative legacy reads, read errors, explicit retry and unavailable saved module choices in the renderer model. TC-BV2-LINK-MAIL-001 verifies the matching signed Mail reader, module review, cancellation, explicit approval and one recorded URL. TC-BROWSER-012 retains the passive reading check.
+
+TC-BROWSER-009 checks first-use Ask, one-time decisions, Shift+F10, single system dispatch, controlled detached and reattached online IDs, one Page B request and the independent offline document. Its explicit address-bar setup preserves online lifecycle evidence. A real signed Browser module still needs separate 04D handoff validation. TC-BROWSER-049 also verifies the rejected password produces no restore transaction, the original archive digest is unchanged, and the actual relaunch restores the bookmark and removes transaction markers.
+
+TC-BV2-LINK-MARKDOWN-001 (F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3) exercises Core Markdown and offline HTML independently. Verify first-use cancellation, mouse and keyboard menu parity, saved System behavior, single delivery after a double click and cancellation of an unavailable module. Only the saved bookmark may update recency for the same URL. Check all nine handoffs, the empty controlled origin log and the local document and file identities before and after cancellation and explicit retry. TC-BROWSER-009 retains the distinct online and signed-owner requirements.
+
+TC-BV2-OFFLINE-CLOSE-001 retains the keyboard and multi-document close decisions from TC-BROWSER-002 and TC-BROWSER-011. Verify focus after Escape and Cancel, an explicitly saved first draft, cancellation on another draft, retry and exact bytes for all three files. TC-BV2-OFFLINE-RETURN-001 covers the local parts of TC-BROWSER-004 and TC-BROWSER-017 in native windows. Close an unopened child, detach an inactive document without disturbing the adjacent editor, cancel a two-draft move and review it again. Return both references and explicitly reopen each in reverse order. Check ownership, grant generations, file bytes and no automatic activation. Keep the original mixed workflows for signed online validation. The companion localHtmlReturn tests cover tab changes and focus changes while the native claim is pending and before the next paint.
+
+TC-BROWSER-068 and the browser identity/destructive-review UI contracts cover the responsive avatar, full accessible name, directional selection, modal layers and focus return.
+TC-BROWSER-067 uses the installed macOS AppKit Settings action to inspect the actual WebKit bundle/reputation boundary, independently of renderer-only choices.
+TC-BROWSER-065/066 distinguish a non-authoritative preview from a genuinely limited native Linux environment. The cancel-only oracle never switches off protection or grants consent. The same browser preview also checks that an observed host denial or missing graphical session offers neither consent nor a replay or external handoff; neither negative receipt verifies a functioning native Linux renderer.
+TC-BROWSER-064 covers rejecting an untrusted HTTPS fixture, a fresh GET retry and canceling the original-target system handoff; native and preview evidence are separate.
+TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under General, identity creation, scoped download display and capability refresh.
+
+TC-BV2-012 (F-BROWSER-1, F-Modules-1) pairs a signed offline surface in the QA workspace. Check invalid pairing, document address restrictions, visible canvas pixels, tab ownership and focus return on exit.
+The separately authorized Windows run sets `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1` to verify a guarded system click, English input, one trusted IME commit and the exact CEF notebook result. Standard WebView runs cannot satisfy the OS input check.
+
+TC-BV2-018 (F-BROWSER-1, F-Modules-1) checks the optional browser control renderer, direct identity defaults, private drafts, settings discovery and disable recovery without running CEF.
+TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
+
+TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. SDK-only resolver checks and standard AppContainer tokens cannot qualify. OS input and workbench embedding remain separate checks.
+
+TC-BV2-WIN-002 (F-BROWSER-1, F-Modules-1) separately checks signed CEF 158 OSR in a standard Windows AppContainer after a Core restart. Require matching group access, the installation capability, a unique service SID and clean D3D11, offline frame and input receipts. This comparison cannot satisfy TC-BV2-WIN-001.
+
+TC-BV2-WIN-003 (F-BROWSER-1, F-Modules-1) checks separate signed Windows production engine sessions on controlled HTTP and HTTPS origins, direct and proxy routing, DNS failure, certificate rejection, refusal without direct fallback, frame buffers, child process isolation and cleanup. Require compact canonical GPU paths, a 407 challenge, authenticated proxy traffic, WebSocket round trips with proxy-side hostname handling and disabled RTC constructors. Check 20 live pages, memory at 1, 5 and 20 tabs, 200 alternating CEF input updates and complete retirement. It does not authorize public destinations.
+TC-BV2-WIN-005 (F-BROWSER-1, F-Modules-1) requires an isolated desktop pinned to a signed Windows module, the real Settings and workspace entry, two CEF tabs, navigation, exact Chinese OS input and application restart. Each local GET must come from that installation's module host. The project images remain unsigned. A separate foreground opt-in is required.
+TC-BV2-WIN-006 (F-BROWSER-1, F-Modules-1) checks a rejected certificate, direct HTTP, application and independent proxies, a refused tunnel with no direct fallback and a direct recovery. HTTP success requires a restricted page and replies from dedicated and shared workers checking RTC and WebTransport constructors. Require installed workspace alert text or CEF pixels and retirement for every route.
+TC-BV2-WIN-007 (F-BROWSER-1, F-Modules-1) checks direct HTTPS through a single-origin TCP bridge with no upstream proxy, then a fixed upstream CONNECT tunnel in the installed workspace. Both route cases verify the live TCP owner of each site and proxy request. A local HTTP/3 alternative and secure dedicated and shared workers challenge RTC and WebTransport policy against a calibrated UDP listener. Requires an authorized local controller to trust and remove only the disposable localhost public leaf and verify restoration.
+
+TC-BV2-PUBLIC-001 (F-BROWSER-1, F-Modules-1) opens 20 public HTTPS sites from the installed native workbench on Windows, Linux or macOS. Requires explicit public network opt-in and a verified platform package. Check the actual document origin, successful navigation, CEF pixels and profile release for every site. No account, payment or form submission.
+TC-BV2-WIN-004 (F-BROWSER-1, F-Modules-1) checks role uniqueness, real endpoint sampling and denied TCP and UDP destinations. It tests the candidate Windows host with inert processes. It checks pipe owners, local drive paths, scoped proxy tickets, authenticated HTTP and SOCKS5 upstreams with domain forwarding, two-tab disconnection, explicit recovery, final replies and Core isolation without a CEF installation, certificate prompt or external origin. Unconfirmed shutdown must block new page tickets and retain the profile marker.
+The same case checks offline Authenticode validation of an inbox system image, refusal of a mismatched file handle and rejection of an unsigned executable before the host creates a work tree or starts a child.
+
+TC-BV2-008 searches both languages for web links, local HTML, the application proxy and module downloads. It checks confirmation and scoped reset, saves a controlled local page, cancels an external handoff and retains a second unsaved edit across application proxy changes. Native checks the loopback server log. Browser checks request attempts and the matching server log before and after each quiet interval. Positive controls cover both observations. An unrelated Settings search must leave the module catalog idle.
+
+TC-BV2-010 (F-BROWSER-1, F-Modules-1) checks the matching Linux signed installation, actual replacement, rollback, refused updates and retained data. Isolate each SDK version and bind the CPU compositor archive separately. Compare cold launches of the original, upgraded and restored SDK, keeping the same rollback deadline. It runs real storage and mount controls and verifies the native Core images and profile across restart. Run inert host and client entries on a read-only mount, reject thirty-seven invalid placements including same-inode overmounts and mixed diagnostic mounts and retry both roles. Separately review the Rust deflate handoff and the release packager refusal of the QA entries. Keep the direct software marker exclusive to the direct client. Use a separate read-only mount of the signed manifest inode for the hosted comparison. Omit each Vulkan dependency in turn for each entry. Verify the sealed offline name service and desktop extension mounts on every launch and after cleanup.
+
+TC-BV2-SDK-001 (F-BROWSER-1, F-Modules-1) restarts the current isolated Linux QA Core and verifies two independently signed desktop experiments against it. Require independently staged and verified desktop controls, the same CPU package, eight fresh starts with early GPU startup requested and independently counted service filters, an explicit same-window open after clean shutdown, both explicit recoveries, isolated SDK and engine failures, cold upgrade and rollback with one unchanged Taomni QA executable and one Core profile. Match the independent state measurement with the live desktop and reject replacement across restarts. Reject shared signing keys, unrelated releases, stale activations or any navigation claim. Both ordinary admission cases remain required.
+
+TC-BV2-011 (F-BROWSER-1, F-Modules-1) reconciles both Linux CEF topologies on three display paths and the full owner-loss matrix. For the separate CPU SDK control, withhold display access from the engine and verify the same Taomni window before, during and after the session on private XWayland and native Wayland desktops. Verify RENDER is available and MIT-SHM is absent on the private XWayland server across isolated IPC namespaces. Keep desktop ownership separate from CEF document evidence. Verify the additional OSR namespace and executable restrictions without crediting that filter to Chromium. Bind a separately signed desktop recovery run to the same verified release, source inputs and installer. Missing installed mappings still fail. Keep the profiled SDK blank-only runs separate from both required records. A CEF windowless paint does not prove X11 window ownership or fixture presentation. Keep CPU composition and ANGLE separated by version, image hashes, read-only mounts and actual service command checks. Require a white compositor callback before the retained redraw. Verify unexpected CEF exit and explicit same-window recovery separately from SDK host loss, with independent process and channel evidence. The SDK desktop rechecks the installation with a single disposable QA key. Require one explicit SDK relaunch in the original desktop after confirmed host loss, process exit and profile release. Recheck installation and new launch time and close the replacement normally. Require one protected zygote launch, the measured parent tree, per-service isolation and stable PID, network and user namespace membership. Cross-check PID namespace depth and init identity. Compare two private PID namespaces at process creation with late unshare in inert children. Reconcile outer credentials and reaping after normal and forced owner exit. Separately verify application ownership using the QA desktop library, a visible Taomni window, the Core containment watchdog and kernel process handles. Check shutdown with and without killing the desktop and preserve an unrelated process. A desktop blank control grants no navigation or surface approval. Calibrate guardian and service loss and require the single process handle, private service PID 1 and independent user and network groups. Count guardians separately from service children. After losing the authenticated entry, verify signal exit, channel loss and reaping before one explicit reopening in the same desktop. Require a fresh launch and a normal shutdown. Bind a separate white 800 by 500 frame to the same live browser and replay the exact pixels. Corroborate private service and child relationships with distinct socket observations without assigning broker authority. Require separate challenges for both hosted links. Record bounded pauses only for desktop descriptor observations and never admit those samples as ordinary launches. Require independent Chromium protection beyond the additional zygote filter on every inheriting role. Require refusal before exec when protection was not registered in time. Verify each private user namespace maps just the caller’s non-root UID and GID to themselves and denies setgroups. A retained capability or early exit still fails when its diagnostic is incomplete. Check kernel namespace parents and owners for the zygote and its forks without waiving capability or filter checks. Verify the bound Alloy context and request policy at each heartbeat. Reconstruct admission from the first three replies and require the fourth for a completed navigation. Calibrate the mapping checks with two inert processes and reject missing or swapped role labels. Verify the pinned GL and EGL mappings in every sampled client process and their absence in the supervisor. For the two fixed offline documents, check the ANGLE and SwiftShader selection and both installed Vulkan libraries for every GPU sample. Require a single fatal sandbox failure option set to yes on each GPU child. Refuse unsafe fallback, WebGL and WebGPU overrides and GPU initialization exits. Separate the ANGLE and software compositor diagnostics by scope and handshake. Both require a GPU child and neither can release a document or replace a signed launch case. Verify the inherited GL selection only for the sandboxed network service in the display comparison. Reject the diagnostic GL switch during ordinary launches. Reject mixed receipts and any recorded GPU sandbox thread conflict even without a subsequent exit message. Reconcile authenticated live Weston observations with the original surface, desktop, owner, geometry and capture times. Reject stale or altered frames and inherited observer descriptors. Check local and negative name lookups in a separate process, then validate a measured loopback transfer. Require the sealed mount observations and complete zero traffic counters during signed controls. A withheld fixture or failed supervision control fails the case. These two Native cases use the approved isolated QA entry and separately pinned raw observations. They do not declare the package eligible for release.
+
+TC-BV2-009 covers the Core-only shell. The original 48 commands and the two transitional commands must have no registrations and return the exact missing-command result both at startup and after the workflow. Reload the two legacy detached routes and return to Home. Check Tools, the website bookmark editor and cancellation, module management, no system handoff and no network requests to the test origin. Windows and Linux Native additionally check the QA executable, its adjacent resources, mapped modules, process samples, real windows and an unchanged synthetic private file. TC-WS-002 checks the rail order before and after opening a document.
+
+The five former online dialog scenarios and their registration records are frozen in `fixtures/browser-dialogs-v1/` for plugin verification. The active Core contracts cover Quick Connect link confirmation, web link and HTML resets, offline external handoff and dirty draft review. TC-UIC-041-core-proxy-editing covers the application and module proxy forms.
+
+TC-BV2-SETTINGS-STATE-001 covers read failure, explicit retry, a competing revision, cancellation and fresh confirmation. TC-UIC-DLG-browser-local-proxy retains the original focus cycle and geometry checks on the replacement Core preference confirmation.
+
+TC-BROWSER-062 checks the original WebView2 external launch, masked target and remembered deny/revoke without opening a real application. Native platform handler registration and positive, user-approved launch still require Windows evidence.
+
+TC-BROWSER-061 exercises the real browser proxy editor using only a synthetic username: save, reopen, check configured status without the original value, and cancel without changing the credential. Native Vault, session mapping and route evidence are separate.
+
+TC-BROWSER-032 covers actual native folder-picker cancellation and current-identity readback. TC-BROWSER-060 confirms browser preview never simulates folder access; TC-BROWSER-008 retains editing, console, scripts and independent network coverage.
+
+TC-MOBILE-020 filters the retired browser and its duplicate on an older peer. TC-MOBILE-021 covers screen opt-in, ordinary window input and the embedded Mobile Web client after retirement.
+
+TC-BROWSER-033 verifies authenticated HTTP 410, anonymous HTTP 401, a disabled screen gate and zero navigation to the controlled listener. Legacy clients receive no window or site-storage capability.
+
+TC-BROWSER-069 retains explicit development addresses while rejecting reserved drafts before navigation and preserving the actual prior origin. Native source/egress observation is separate.
+
+TC-BROWSER-070 opens an ordinary report through the independent offline owner with a legacy custom route. Reload keeps its ID, advances the generation and paints the declared assets. Neither the original nor refreshed page may contact the controlled site or offer a development origin.
+
+TC-BROWSER-071 checks native rejection of unsupported network, origin, proxy and script options on an active offline preview. Closing and cancelling preserve the invalid source text and generation. Discard and reopen use a fresh owner, unchanged disk bytes and zero preview requests.
+
+TC-FILE-OPEN-005 verifies real CSS, PNG and SVG pixels before and after a refresh and a new open. Device width, zoom, source visibility, blocked networking and the console are observed without trusting author code. The initial and refreshed console must omit private preview URLs. The recorder receives only the boolean result.
+
+TC-BROWSER-004 transfers three web tabs separately from a group of offline documents. Main may receive an ordered, inactive set of references from its registered child. Only deliberate activation renders a file. TC-BROWSER-017 exercises native close and merge while a separate pending document remains unchanged.
+
+TC-BROWSER-072 opens the controlled native-page controls entry and compares its host, seven distinct policies/observations and refresh with the actual settings shown. The original AppKit settings path is covered separately by TC-BROWSER-067. Real input, modal cancellation and native media are not inferred from a rendered report.
+
+TC-BROWSER-073/074 use the ordinary Windows/GTK settings panel, and 075/076 use the installed AppKit Settings command. Each starts with fresh storage and explicitly selects an authenticated custom HTTP fixture. Positive cases require independent proxy and origin counts and a ready native page; negative cases require a real rejection, no origin/system fallback and the trusted recovery action. Synthetic credentials are not evidence fields. SOCKS5 and old-runtime behavior still require TC-BROWSER-006.
+
+TC-BROWSER-046 的 R-OWNER 从仍然保留的全局设置标签进入：原身份分离页必须在切换前后仍显示同一已提交来源，前台对话框只呈现汇总影响；取消后还核对应用与候选两端监听记录。没有实际新 SHA 原生回执，不将该行为记为验收完成。
+
+TC-BROWSER-010 的 R-STORE-CONTINUITY 在真实退出前及重新进入后独立比较同一个普通身份目录；Windows/Linux 另外比较站点数据目录的物理标识。只观察隔离测试目录元数据，不打开其内容。两种 cookie 的原有受控来源断言仍单独检查，目录相同不能替代持久存储语义。
+
+TC-BROWSER-007 distinguishes a genuinely cancelled system save, a chosen file and the other window's still-pending review. An OS-picker exception or unconfirmed Core response is not a user cancellation. The mounted entry-point regression exercises bounded failure, fresh ownership checks, explicit retry/cancel and a late owner change; a real OS failure is not inferred from a normal hosted save.
+
+TC-BROWSER-078 exercises the recovery dialog through a genuinely rejected ordinary filename in browser preview. A fresh chooser and separate file/task receipts distinguish retry, cancellation and a previously completed download. Native desktop errors remain separate.
+
+TC-BROWSER-002's R-STOP-HELD verifies the reopened Docs tab is ready and the actual focused address is the new destination. The normal Stop/Reload sequence is paired with a deliberately incomplete original native response; the browser variant checks its own held projection only. A missing request, natural completion or timeout cannot satisfy that observation.
+
+TC-BROWSER-002 also saves the first of three offline files, cancels the second decision, verifies the three document IDs and byte digests, then checks the original web ID after closing the last editor.
+
+TC-BROWSER-002 preserves the current address draft until Core acknowledges its original navigation. An accepted command clears its busy state; a local validation error retains field focus without showing an IPC failure. Mounted tests separately hold, reject and supersede actual address-field submissions.
+
+TC-BROWSER-011 checks that Escape and the visible Cancel release each ordinary dirty-tab close and restore the source editor before the next independent keyboard close. A missing Core acknowledgement is not success or a discard.
+
+TC-BROWSER-007/013/036/037/052 的原生保存/取消复用原生选择器所有者验证。19 个原操作以本次 browser_site 真实源站和媒体类型组成预期标题；无跨用例依赖。平台选择和原文件/源站独立结果不变，不能把通用 Save as 标题或请求选择器的事件当作下载证明。
+
+TC-MOBILE-022 separately proves the normal desktop settings prerequisite for V-12: confirmed status, invalid/empty versus explicitly zero port, and unchanged disabled listener and opt-ins after Refresh. It has no case dependency and never starts, pairs or sends input to another device. TC-MOBILE-023 independently checks the normal native Settings Start/Refresh/Stop readbacks using only an ephemeral loopback listener; it neither pairs nor requests remote operations.
+
+TC-BROWSER-056 keeps one visible decision control for each live popup request before and after resetting the exact site's rule. Passive local-address denial counts in the browser notification strip never authorize an action or relabel a different target.
+
+TC-BROWSER-013/036 的认证保存必须从已正常提交的受控第一方账号页点击原登录链接，独立验证原始 200、登录 302 和真实目的文档；四类原生抓取、会话 Cookie、单次请求、宿主文件、原生选择器及原本需要的续传断言不变。两例已有 browser_site/reset_db 隔离数据及原适用平台和依赖，不需要新服务或权限。
+
+Windows 005/020 的图标或正向探针仍要求真实来源计数；WebView2 原始资源凭据缺失、来源未证实、已安装拒绝响应与仅提交 Stop 的有限分类只能协助定位，不能证明某个 URL 的送达或代替重启结果。无新权限、新依赖或跳过条件。

@@ -100,6 +100,14 @@ pub(super) fn spawn_stdout_reader(
                                         )
                                         .await;
                                     }
+                                    Err(protocol::AcpProtocolError::BrowserUnavailable) => {
+                                        // No option, including allow-always, can enable a missing service.
+                                        let response = protocol::permission_cancelled_response(id);
+                                        let _ = write_message(&stdin, &response, &stopped).await;
+                                        let _ = events.send(AcpRuntimeEvent::ProtocolWarning {
+                                            message: crate::agent::browser_off::UNAVAILABLE.into(),
+                                        });
+                                    }
                                     Err(_) => {
                                         let response = json!({
                                             "jsonrpc": protocol::JSON_RPC_VERSION,

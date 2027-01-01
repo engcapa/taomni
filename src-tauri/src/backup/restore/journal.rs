@@ -11,7 +11,7 @@ mod rollback_copies;
 mod rollback_layout;
 mod source;
 
-use super::super::{manifest::file_sha256, plugins};
+use super::super::{legacy_browser, manifest::file_sha256, plugins};
 use super::agent;
 use super::paths::{destination, no_symlink_ancestors};
 use super::{PENDING_RESTORE_DIR, RESTORE_INTENT_FILE, RestoreIntent};
@@ -182,6 +182,29 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     } else {
         None
     };
+    // Older builds staged identity-only archives and mixed archives with
+    // their original manifest. Re-verify the retired member before creating
+    // a journal, rotating a generation or touching any live destination.
+    let old_mixed_intent = legacy_browser::contains_portable(&intent.manifest);
+    if old_mixed_intent {
+        let mut portable = intent
+            .manifest
+            .files
+            .iter()
+            .filter(|entry| entry.path == legacy_browser::MEMBER);
+        let member = portable.next().expect("present legacy member");
+        if portable.next().is_some() {
+            return Err("Duplicate backup entry".into());
+        }
+        let src = pending.join(legacy_browser::MEMBER);
+        no_symlink_ancestors(&src)?;
+        legacy_browser::verify_staged(&src, member, intent.manifest.encrypted)?;
+        if intent.manifest.files.len() == 1 {
+            std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
+            std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+    }
     let rdp_pins = super::rdp_pins::stage(app_data, &pending, &intent.manifest)?;
     let has_rdp_projection = rdp_pins.is_some();
     let (_plugin_leases, old_plugin_files) =
@@ -193,6 +216,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             .manifest
             .files
             .iter()
+            .filter(|entry| entry.path != legacy_browser::MEMBER)
             .map(|entry| destination(app_data, &intent.manifest, &entry.path))
             .collect::<Result<Vec<_>, _>>()?
             .into_iter(),
@@ -229,8 +253,12 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     }
     let mut mappings = vec![];
     let mut journal_paths = std::collections::BTreeSet::new();
+    let mut projected_session = None;
     for entry in &intent.manifest.files {
-        let src = pending.join(&entry.path);
+        if entry.path == legacy_browser::MEMBER {
+            continue;
+        }
+        let mut src = pending.join(&entry.path);
         let dst = destination(app_data, &intent.manifest, &entry.path)?;
         no_symlink_ancestors(&src)?;
         no_symlink_ancestors(&dst)?;
@@ -241,6 +269,14 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             || std::fs::metadata(&src).map_err(|e| e.to_string())?.len() != entry.size_bytes
         {
             return Err("Staged restore data changed".into());
+        }
+        if old_mixed_intent && entry.path == super::legacy_session::MEMBER {
+            if projected_session.is_some() {
+                return Err("Duplicate backup entry".into());
+            }
+            let copy = super::legacy_session::copy_old_staging(app_data, &src, entry)?;
+            src = copy.database.clone();
+            projected_session = Some(copy);
         }
         let sqlite = plugins::contracts::is_sqlite(&plugin_entries, &entry.path);
         let mut paths = vec![dst.clone()];
@@ -488,8 +524,5 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     }
     controls()?;
     std::fs::remove_file(&journal_path).map_err(|e| e.to_string())?;
-    // Old restore sets, pending prompts and site data belong to the previous
-    // profile generation; never reopen old pages or reuse old logins.
-    crate::browser::service::on_profile_restored(app_data);
     Ok(())
 }

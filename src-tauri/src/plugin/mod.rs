@@ -13,6 +13,7 @@ pub(crate) use dispatch::agent_voice;
 pub mod download;
 mod frontend;
 pub(crate) use frontend::FrontendPin;
+pub(crate) use frontend::MailActor;
 pub mod host;
 pub mod install;
 mod installation;

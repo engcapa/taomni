@@ -1,18 +1,15 @@
 use super::lifetime::RedirectorStartError;
-use super::limits::BRIDGE_EXIT_TIMEOUT;
 use super::limits::CONTROL_CONNECT_TIMEOUT;
 use super::limits::STOP_TIMEOUT;
 use crate::sockscap::redirector::bridge_protocol::BRIDGE_PROTOCOL_VERSION;
 use crate::sockscap::redirector::bridge_protocol::BridgeCommand;
 use crate::sockscap::redirector::bridge_protocol::BridgeEvent;
-use crate::sockscap::redirector::bridge_protocol::MAX_MANAGEMENT_LINE;
+use crate::sockscap::redirector::bridge_protocol::ManagementReader;
 use crate::sockscap::redirector::bridge_protocol::decode_line;
 use crate::sockscap::redirector::bridge_protocol::encode_line;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Stdio;
-use tokio::io::AsyncBufReadExt;
-use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
 use tokio::io::BufReader;
 use tokio::io::BufWriter;
@@ -34,9 +31,10 @@ impl Drop for SocketCleanup {
 pub(super) struct BridgeSession {
     pub(super) child: Child,
     pub(super) input: BufWriter<ChildStdin>,
-    pub(super) output: BufReader<ChildStdout>,
+    pub(super) output: ManagementReader<BufReader<ChildStdout>>,
     pub(super) session_id: String,
     pub(super) provider_pid: u32,
+    pub(super) module_host_pid: u32,
     pub(super) generation: u64,
     pub(super) next_request_id: u64,
 }
@@ -64,7 +62,7 @@ async fn spawn_bridge(
     redirector: &std::path::Path,
     provider_socket: &std::path::Path,
     flow_socket: &std::path::Path,
-) -> Result<Child, String> {
+) -> Result<(Child, u32), String> {
     use crate::plugin::LifecycleState;
     use taomni_sockscap_api::{REDIRECTOR_BRIDGE_ARG, RUNTIME_INFO, RuntimeInfo, SLUG};
     let provider = provider_socket.to_path_buf();
@@ -103,7 +101,8 @@ async fn spawn_bridge(
         .filter(|birth| *birth > 0)
         .ok_or("The SocksCap module did not identify its running host")?;
     let registry = registry.clone();
-    tokio::task::spawn_blocking(move || {
+    let module_host_pid = info.host_pid;
+    let child = tokio::task::spawn_blocking(move || {
         registry.launch_verified_mode(SLUG, &record.manifest.version, RUNTIME_INFO, |executable| {
             let mut command = Command::new(executable);
             command
@@ -115,7 +114,8 @@ async fn spawn_bridge(
     })
     .await
     .map_err(|error| error.to_string())?
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?;
+    Ok((child, module_host_pid))
 }
 
 pub(super) async fn launch_bridge(
@@ -142,7 +142,8 @@ pub(super) async fn launch_bridge(
             "SocksCap activation cancelled",
         ));
     }
-    let mut child = spawn_bridge(registry, redirector, provider_socket, flow_socket).await?;
+    let (mut child, module_host_pid) =
+        spawn_bridge(registry, redirector, provider_socket, flow_socket).await?;
     let Some(stdin) = child.stdin.take() else {
         terminate_bridge_child(&mut child).await;
         return Err(RedirectorStartError::before_scope(
@@ -156,7 +157,7 @@ pub(super) async fn launch_bridge(
         ));
     };
     let mut input = BufWriter::new(stdin);
-    let mut output = BufReader::new(stdout);
+    let mut output = ManagementReader::new(BufReader::new(stdout));
 
     let ready = tokio::select! {
         biased;
@@ -260,78 +261,30 @@ pub(super) async fn launch_bridge(
         output,
         session_id,
         provider_pid,
+        module_host_pid,
         generation: 1,
         next_request_id: 2,
     })
 }
 
-pub(super) async fn stop_bridge(bridge: &mut BridgeSession) -> Result<(), String> {
-    let request_id = bridge.next_request_id;
-    bridge.next_request_id = bridge.next_request_id.saturating_add(1);
-    if let Err(error) = write_bridge_command(
-        &mut bridge.input,
-        &BridgeCommand::Stop {
-            version: BRIDGE_PROTOCOL_VERSION,
-            request_id,
-            session_id: bridge.session_id.clone(),
-            generation: bridge.generation,
-        },
-    )
-    .await
-    {
-        // Closing the management pipe is itself a watchdog trigger. Wait for
-        // the bridge's inert cleanup instead of abandoning the child.
-        bridge.input.shutdown().await.ok();
-        terminate_bridge_child(&mut bridge.child).await;
-        return Err(error);
-    }
-
-    let stopped = tokio::time::timeout(STOP_TIMEOUT, async {
-        loop {
-            match read_bridge_event(&mut bridge.output).await? {
-                BridgeEvent::Pong { .. } => continue,
-                BridgeEvent::Stopped {
-                    version,
-                    request_id: stopped_request_id,
-                    session_id,
-                    generation,
-                } if version == BRIDGE_PROTOCOL_VERSION
-                    && stopped_request_id == request_id
-                    && session_id == bridge.session_id
-                    && generation == bridge.generation =>
-                {
-                    return Ok(());
-                }
-                BridgeEvent::Error { message, .. } => return Err(message),
-                event => return Err(format!("unexpected bridge stop event: {event:?}")),
-            }
-        }
-    })
-    .await;
-
-    let stopped = match stopped {
-        Ok(Ok(stopped)) => stopped,
-        Ok(Err(error)) => {
-            terminate_bridge_child(&mut bridge.child).await;
-            return Err(error);
-        }
+pub(super) async fn wait_for_bridge_exit(
+    child: &mut Child,
+    timeout: std::time::Duration,
+) -> Result<String, String> {
+    let status = match tokio::time::timeout(timeout, child.wait()).await {
+        Ok(status) => status,
         Err(_) => {
-            terminate_bridge_child(&mut bridge.child).await;
-            return Err("timed out waiting for Redirector bridge inert stop".into());
+            // The bridge was given its normal exit window (or received SIGTERM
+            // first). Reap the child even if kill races with its natural exit.
+            let _ = child.start_kill();
+            child.wait().await
         }
-    };
-
-    if tokio::time::timeout(BRIDGE_EXIT_TIMEOUT, bridge.child.wait())
-        .await
-        .is_err()
-    {
-        let _ = bridge.child.start_kill();
-        let _ = bridge.child.wait().await;
     }
-    Ok(stopped)
+    .map_err(|error| format!("reap Redirector bridge: {error}"))?;
+    Ok(status.to_string())
 }
 
-pub(super) async fn terminate_bridge_child(child: &mut Child) {
+pub(super) async fn terminate_bridge_child_status(child: &mut Child) -> Result<String, String> {
     if let Some(pid) = child.id() {
         // SIGTERM gives the bridge a chance to install the inert scope. If it
         // is still in early startup, termination is safe because no business
@@ -340,12 +293,12 @@ pub(super) async fn terminate_bridge_child(child: &mut Child) {
             libc::kill(pid as libc::pid_t, libc::SIGTERM);
         }
     }
-    if tokio::time::timeout(STOP_TIMEOUT, child.wait())
-        .await
-        .is_err()
-    {
-        let _ = child.start_kill();
-        let _ = child.wait().await;
+    wait_for_bridge_exit(child, STOP_TIMEOUT).await
+}
+
+pub(super) async fn terminate_bridge_child(child: &mut Child) {
+    if let Err(error) = terminate_bridge_child_status(child).await {
+        tracing::warn!("sockscap: {error}");
     }
 }
 
@@ -364,21 +317,12 @@ pub(super) async fn write_bridge_command<W: tokio::io::AsyncWrite + Unpin>(
 }
 
 pub(super) async fn read_bridge_event<R: tokio::io::AsyncBufRead + Unpin>(
-    reader: &mut R,
+    reader: &mut ManagementReader<R>,
 ) -> Result<BridgeEvent, String> {
-    let mut line = String::new();
-    let size = (&mut *reader)
-        .take((MAX_MANAGEMENT_LINE + 1) as u64)
-        .read_line(&mut line)
+    let line = reader
+        .next_line()
         .await
-        .map_err(|error| format!("read Redirector bridge event: {error}"))?;
-    if size == 0 {
-        return Err("Redirector bridge event channel closed".into());
-    }
-    if size > MAX_MANAGEMENT_LINE || !line.ends_with('\n') {
-        return Err(format!(
-            "Redirector bridge event exceeds {MAX_MANAGEMENT_LINE} bytes or is unterminated"
-        ));
-    }
+        .map_err(|error| format!("read Redirector bridge event: {error}"))?
+        .ok_or_else(|| "Redirector bridge event channel closed".to_string())?;
     decode_line(&line).map_err(|error| format!("decode Redirector bridge event: {error}"))
 }

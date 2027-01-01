@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import yaml
 
 from qa_ui_auto.ci import selection_digest, selection_entry, write_json
+from qa_ui_auto.ci_sharding import execution_workers
 
 if TYPE_CHECKING:
     from ci_desktop import Desktop
@@ -64,12 +65,20 @@ def _runner_report_complete(report: Path) -> tuple[bool, str | None]:
         return False, "runner report identity is unstable"
     if not isinstance(summary.get("cases"), list) or not isinstance(summary.get("totals"), dict):
         return False, "runner summary is missing case results"
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        # Publish in the owning job. The final verifier still downloads every
+        # raw receipt, without a second long-lived runner copying full archives.
+        from ci_live_shards import publish_progress
+        publish_progress(report, summary, Path(os.environ["GITHUB_STEP_SUMMARY"]))
     return True, None
 
 
 def _classify_runner_result(report: Path, runner_exit_code: int) -> dict:
     complete, report_error = _runner_report_complete(report)
     result = {"runner_exit_code": runner_exit_code}
+    if complete and runner_exit_code not in (0, 1):
+        complete = False
+        report_error = f"abnormal runner exit after writing the report: {runner_exit_code}"
     if complete:
         # Case failures/skips are expected report content. Preserve the raw
         # runner status while making the supervisor status about completion.
@@ -153,11 +162,8 @@ def main():
                 log = stack.enter_context((args.report / "macos-fixture-consent.log").open("w", encoding="utf-8"))
                 consent = launch(stack, ["osascript", "-l", "JavaScript", str(scripts / "ci_macos_consent.js")],
                                  stdout=log, stderr=subprocess.STDOUT)
-            # The SSH account, the VNC fixture's per-case event log and the
-            # macOS console session behind Screen Sharing are shared.
-            serial = set(entry["capabilities"]) & {"ssh", "ssh_posix", "ssh_features", "clickhouse", "vnc", "ard"}
             config = {"app": {"base_url": "http://127.0.0.1:5000", "mode": entry["mode"]},
-                      "worker": {"parallel": 1 if serial else entry.get("workers", 2)},
+                      "worker": {"parallel": execution_workers(entry)},
                       "report": {"dir": str(args.report), "keep_runs": 0}}
             if installation := manifest.get("module_profile"):
                 config["module_profile"] = installation

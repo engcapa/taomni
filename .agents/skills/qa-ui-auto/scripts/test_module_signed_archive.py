@@ -37,12 +37,48 @@ ROOT = Path(__file__).resolve().parents[4]
 
 class OfficialModuleArtifactTests(unittest.TestCase):
     def test_browser_mail_link_case_requires_the_native_signed_artifact(self):
-        ctx = SimpleNamespace(case_id="TC-BROWSER-012", cfg={"app": {"mode": "native"}})
-        with patch.dict(os.environ, {"QA_SIGNED_MAIL_ROOT": ""}):
-            with self.assertRaisesRegex(RuntimeError, "QA_SIGNED_MAIL_ROOT"):
+        for case_id in ["TC-BROWSER-012", "TC-BV2-LINK-MAIL-001"]:
+            ctx = SimpleNamespace(case_id=case_id, cfg={"app": {"mode": "native"}})
+            with self.subTest(case=case_id), patch.dict(os.environ, {"QA_SIGNED_MAIL_ROOT": ""}):
+                with self.assertRaisesRegex(RuntimeError, "QA_SIGNED_MAIL_ROOT"):
+                    setup_mail(ctx)
+                ctx.cfg["app"]["mode"] = "browser"
+                with self.assertRaisesRegex(RuntimeError, "native package verifier"):
+                    setup_mail(ctx)
+
+    def test_active_mail_link_case_requires_current_source_and_rejects_the_passive_pin(self):
+        from qa_ui_auto import browser_mail
+        from qa_ui_auto.fixtures import module_signed_archive as fixtures
+
+        case_id = "TC-BV2-LINK-MAIL-001"
+        case = load_case(next((ROOT / "qa-ui-auto-tests/cases").glob(case_id + "-*.testcase.yaml")))
+        self.assertIn("module_signed_mail_archive", case.fixtures)
+        self.assertIn("browser_site", case.fixtures)
+        self.assertEqual(list(case.modes), ["native"])
+        self.assertIn("signed-mail", capabilities([case], "native"))
+        manifest = json.loads((ROOT / "src-tauri/plugins/mail/module.json").read_text(encoding="utf-8"))
+        ctx = SimpleNamespace(case_id=case_id, cfg={"app": {"mode": "native"}})
+        source = "c" * 40
+        platform = "windows-x86_64"
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"QA_SIGNED_MAIL_ROOT": folder}), \
+                patch.object(fixtures, "platform_key", return_value=platform), \
+                patch.object(subprocess, "check_output", return_value=source):
+            root = Path(folder).resolve()
+            provenance = root / "provenance.json"
+            provenance.write_text(json.dumps(browser_mail.WINDOWS_RECEIPT), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Mail compatibility"):
                 setup_mail(ctx)
-            ctx.cfg["app"]["mode"] = "browser"
-            with self.assertRaisesRegex(RuntimeError, "native package verifier"):
+            # Removing the release label must still fail the ordinary SHA check.
+            old = dict(browser_mail.WINDOWS_RECEIPT, version=manifest["version"])
+            del old["releaseTag"]
+            provenance.write_text(json.dumps(old), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "source/platform/identity"):
+                setup_mail(ctx)
+            current = dict(old, sourceSha=source)
+            current["archive"] = f"taomni-plugin-mail-{manifest['version']}-{platform}.taomni-plugin"
+            current["signature"] = current["archive"] + ".minisig"
+            provenance.write_text(json.dumps(current), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "archive/signature"):
                 setup_mail(ctx)
 
     def test_local_retained_restore_preserves_the_actual_module_revision(self):
@@ -247,24 +283,30 @@ class OfficialModuleArtifactTests(unittest.TestCase):
         self.assertEqual(macos_identity["env"]["APPLE_CERTIFICATE"], "${{ secrets.APPLE_CERTIFICATE }}")
         macos_host = next(step for step in signing if step.get("name") == "Sign and verify the macOS host")
         self.assertEqual(macos_host["if"], macos_condition)
-        self.assertEqual(macos_host["run"].splitlines(), [
+        self.assertEqual(macos_host["run"], "bash .github/scripts/qa-sign-host.sh")
+        commands = (ROOT / ".github/scripts/qa-sign-host.sh").read_text()
+        self.assertIn('tooling="$PWD"', commands)
+        self.assertEqual(commands[commands.index("export MODULE_SLUG="):].splitlines(), [
             'export MODULE_SLUG="$QA_MODULE"',
-            'bash scripts/sign-macos-module-host.sh "candidate/unsigned-module/taomni-plugin-$MODULE_SLUG" macos-signing',
+            'bash "$tooling/scripts/sign-macos-module-host.sh" "candidate/unsigned-module/taomni-plugin-$MODULE_SLUG" macos-signing',
             'if [[ "$MODULE_LIFECYCLE" == \'true\' ]]; then',
             '  host="taomni-plugin-$MODULE_SLUG"',
-            '  bash scripts/sign-macos-module-host.sh "candidate/unsigned-previous/$host" macos-signing/previous',
+            '  bash "$tooling/scripts/sign-macos-module-host.sh" "candidate/unsigned-previous/$host" macos-signing/previous',
             '  cp "candidate/unsigned-module/$host" "candidate/handshake-failure/$host"',
             'fi',
         ])
         self.assertLess(signing.index(macos_identity), signing.index(macos_host))
-        for step in package_steps:
-            self.assertTrue('scripts/plugin-package/target/release/taomni-plugin-package' in step["run"])
-            self.assertNotIn("cargo", step["run"])
-            self.assertNotIn("TAURI_SIGNING_PRIVATE_KEY", step["run"])
+        self.assertEqual(package_steps[1]["run"], "bash .github/scripts/qa-sign-business.sh")
+        business = (ROOT / ".github/scripts/qa-sign-business.sh").read_text()
+        self.assertIn('tooling="$PWD"', business)
+        for step, command in zip(package_steps, (package_steps[0]["run"], business), strict=True):
+            self.assertIn("scripts/plugin-package/target/release/taomni-plugin-package", command)
+            self.assertNotIn("cargo", command)
+            self.assertNotIn("TAURI_SIGNING_PRIVATE_KEY", command)
             self.assertLess(signing.index(macos_host), signing.index(step))
-        else_branch = package_steps[1]["run"].split("else\n", 1)[1]
+        else_branch = business.split("else\n", 1)[1]
         self.assertNotIn("--qa-catalog", else_branch)
-        self.assertIn("--qa-catalog true", package_steps[1]["run"])
+        self.assertIn("--qa-catalog true", business)
         self.assertNotIn("release", json.dumps([step for step in signing if "upload-artifact" in step.get("uses", "")]).lower())
 
 

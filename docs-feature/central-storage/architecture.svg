@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="692" viewBox="0 0 1180 692" role="img" aria-labelledby="title desc">
+<title id="title">Taomni 集中存储架构 · V2</title>
+<desc id="desc">普通文件与其他模块可使用通用版本服务，Notes 与 MFA 使用独立的变更同步服务。二者共用同一组存储接口。首个后端为飞书，其他后端按能力接入。</desc>
+<defs>
+  <marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#6083a7"/></marker>
+</defs>
+<style>
+  text{font:17.5px "Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif;fill:#122e4d}
+  .title{font-size:24px;font-weight:700}.b{font-size:19px;font-weight:700}.sub{font-size:15.5px;fill:#4a637e}.en{font-size:16px;fill:#19599a;font-weight:600}
+  .arrow{stroke:#6083a7;stroke-width:2;fill:none;marker-end:url(#head)}.card{fill:white;stroke:#c9d8e8}
+  .em{fill:#1556a7;font-weight:700}.ok{fill:#12604e;font-weight:700}.onblue{fill:#fff;font-weight:700;font-size:19px}.light{fill:#e4f2ff;font-size:16px}
+</style>
+<path d="M0 0H1180V692H0Z" fill="#f4f7fb"/>
+<text x="28" y="42" class="title">统一存储层怎样服务不同业务</text>
+<text x="1152" y="40" class="sub" text-anchor="end">每台 Taomni 客户端都运行同一套服务　·　V2</text>
+<g id="consumers">
+  <g transform="translate(28 68)">
+    <rect width="324" height="93" rx="8" class="card"/>
+    <text x="20" y="36" class="b">普通文件</text>
+    <text x="20" y="68" class="sub">文件名、目录、原始字节、另存</text>
+  </g>
+  <g transform="translate(368 68)">
+    <rect width="278" height="93" rx="8" class="card"/>
+    <text x="20" y="36" class="b">其他模块</text>
+    <text x="20" y="68" class="sub">附件、模板、工程快照等</text>
+  </g>
+  <g transform="translate(662 68)">
+    <rect width="490" height="93" rx="8" class="card"/>
+    <text x="20" y="36" class="b">Tao Notes　/　MFA 插件</text>
+    <text x="20" y="68" class="sub">本地事务与独立密钥　·　只同步 TOTP，HOTP 留在本机</text>
+  </g>
+</g>
+<path d="M190 161V191" class="arrow"/><path d="M507 161V191" class="arrow"/><path d="M907 161V191" class="arrow"/>
+<g id="services">
+  <rect x="28" y="195" width="618" height="125" rx="8" fill="#e8f2ff" stroke="#adcbed"/>
+  <text x="48" y="229" class="b">通用版本服务</text>
+  <text x="626" y="229" class="en" text-anchor="end">VersionedStore</text>
+  <text x="48" y="263">保存、列历史、读取指定版本、恢复为新版本、处理冲突</text>
+  <text x="48" y="296" class="sub">普通文件空间默认加密，可选择保留原件。模块也可直接保存对象。</text>
+  <rect x="662" y="195" width="490" height="125" rx="8" fill="#e9f6f2" stroke="#add3c8"/>
+  <text x="682" y="229" class="b">数据集同步服务</text>
+  <text x="1132" y="229" class="ok" text-anchor="end">SyncEngine</text>
+  <text x="682" y="263">记录离线修改、按字段合并、重建本机副本</text>
+  <text x="682" y="296" class="sub">只发布加密批次和检查点。业务冲突由各自模块处理。</text>
+</g>
+<path d="M337 320V350" class="arrow"/><path d="M907 320V350" class="arrow"/>
+<g id="storage">
+  <rect x="28" y="354" width="1124" height="114" rx="8" fill="#164472"/>
+  <text x="49" y="390" class="onblue">统一存储服务　StorageService</text>
+  <text x="49" y="422" class="light">位置、命名空间、权限、连接、代理、传输任务与校验</text>
+  <text x="49" y="449" class="light">按调用方限定读写范围，凭据和云端标识留在核心</text>
+  <path d="M578 372V451" stroke="#6087aa"/>
+  <text x="603" y="390" class="onblue">后端契约　StorageProvider</text>
+  <text x="603" y="422" class="light">必需　分页列举、流式读取、追加不可变对象、核对结果</text>
+  <text x="603" y="449" class="light">可选　原生版本读写、版本列表、条件写、分片与续传</text>
+</g>
+<path d="M241 468V498" class="arrow"/><path d="M813 468V498" class="arrow" stroke-dasharray="4 3"/>
+<g id="providers">
+  <rect x="28" y="502" width="426" height="101" rx="8" fill="#e8f2ff" stroke="#88b4e5"/>
+  <text x="49" y="540" class="em">首个后端　飞书云盘</text>
+  <text x="49" y="575" class="sub">复用授权和传输代码，按实测结果启用原生版本</text>
+  <rect x="470" y="502" width="682" height="101" rx="8" fill="#fff" stroke="#acc1d8" stroke-dasharray="6 4"/>
+  <text x="491" y="540" class="b">后续扩展　同一组接口与契约测试</text>
+  <text x="491" y="575">OneDrive　/　Google Drive　/　MySQL 等 DBMS　/　SFTP　/　OSS</text>
+</g>
+<path d="M28 631H1152" stroke="#d7e1ef"/>
+<text x="29" y="665" class="sub">现有整机备份继续使用 .taobak 与独立恢复流程，仅复用连接和传输。飞书机器人保持独立。</text>
+</svg>

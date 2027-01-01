@@ -21,8 +21,10 @@ if [[ "${QA_OPERATION:-run}" == run ]]; then
   if [[ "$profile" == ubuntu-26.04-wayland ]]; then
     webdriver_package=webkitgtk-webdriver
   fi
+  # The C SDK need not pull in the versioned typelib (Jammy amd64).
+  # Only the selected native fixtures actually import/initialize GTK.
   install_packages \
-    "$webdriver_package" python3-tk python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 \
+    "$webdriver_package" python3-tk python3-gi python3-cairo python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 gir1.2-atspi-2.0 at-spi2-core \
     fonts-noto-cjk tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim \
     gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad dbus-x11
   if [[ "$profile" == *wayland ]]; then
@@ -32,7 +34,7 @@ if [[ "${QA_OPERATION:-run}" == run ]]; then
     install_packages gnome-shell ubuntu-session gnome-settings-daemon gnome-control-center yaru-theme-gnome-shell \
       xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk \
       pipewire wireplumber wayland-utils wl-clipboard fuse3 \
-      at-spi2-core gir1.2-atspi-2.0 fcitx5 fcitx5-frontend-gtk3 fcitx5-chinese-addons \
+      fcitx5 fcitx5-frontend-gtk3 fcitx5-chinese-addons \
       xwayland xclip imagemagick
   else
     install_packages xvfb xauth openbox xcompmgr wmctrl xdotool x11-utils \
@@ -48,10 +50,7 @@ if [[ "${QA_OPERATION:-run}" == run ]]; then
         install_packages build-essential pkg-config xserver-xorg-dev xorg-sgml-doctools
         dummy_work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/qa-xorg-dummy-XXXXXX")"
         trap 'rm -rf "$dummy_work"' EXIT
-        curl --fail --location --retry 3 \
-          https://www.x.org/releases/individual/driver/xf86-video-dummy-0.4.1.tar.xz \
-          --output "$dummy_work/dummy.tar.xz"
-        echo "351920a7fd0f759a3ac972a5999b3ffed46f07fb52a99f319bfb5b6a59d3dfaf  $dummy_work/dummy.tar.xz" | sha256sum --check
+        download_dummy_driver "$dummy_work/dummy.tar.xz"
         tar -xJf "$dummy_work/dummy.tar.xz" -C "$dummy_work" --strip-components=1
         (cd "$dummy_work" && ./configure --with-xorg-module-dir=/usr/lib/xorg/modules && make -j2)
         sudo make -C "$dummy_work" install

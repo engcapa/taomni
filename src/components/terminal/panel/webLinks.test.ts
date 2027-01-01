@@ -1,6 +1,7 @@
+import { retiredBrowserIpc } from "../../../test/retiredBrowserIpc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Terminal } from "@xterm/xterm";
-import { resetWebLinkState } from "../../../lib/browser/openWebLink";
+import { resetWebLinkState } from "../../../lib/webLinks/openWebLink";
 import {
   installTerminalWebLinks,
   resolveTerminalWebLink,
@@ -10,19 +11,19 @@ import {
 
 const mocks = vi.hoisted(() => ({
   openWebLink: vi.fn(),
-  browserRequestOpen: vi.fn(),
-  browserLinkTargetRead: vi.fn(),
   openExternalUrl: vi.fn(),
+  prepare: vi.fn(),
+  decide: vi.fn(),
   handler: null as null | ((event: MouseEvent, uri: string) => void),
   options: null as null | { hover?: (event: MouseEvent, text: string) => void; leave?: (event: MouseEvent, text: string) => void },
   disposed: false,
 }));
 
-vi.mock("../../../lib/ipc/browser", async (original) => ({
-  ...await original<typeof import("../../../lib/ipc/browser")>(),
-  browserRequestOpen: mocks.browserRequestOpen,
-  browserLinkTargetRead: mocks.browserLinkTargetRead,
-  listenBrowserPreferences: vi.fn(async () => () => {}),
+vi.mock("../../../lib/webLinks/client", () => ({
+  prepareWebLink: mocks.prepare,
+  decideWebLink: mocks.decide,
+  readWebLinkPreference: vi.fn(async () => ({ target: "ask", revision: "choice:1", warning: false })),
+  listenWebLinkPreference: vi.fn(async () => () => {}),
 }));
 vi.mock("../../../lib/sftp", async (original) => ({
   ...await original<typeof import("../../../lib/sftp")>(),
@@ -37,8 +38,8 @@ vi.mock("@xterm/addon-web-links", () => ({
     dispose() { mocks.disposed = true; }
   },
 }));
-vi.mock("../../../lib/browser/openWebLink", async (original) => ({
-  ...await original<typeof import("../../../lib/browser/openWebLink")>(),
+vi.mock("../../../lib/webLinks/openWebLink", async (original) => ({
+  ...await original<typeof import("../../../lib/webLinks/openWebLink")>(),
   openWebLink: mocks.openWebLink,
 }));
 
@@ -57,9 +58,9 @@ beforeEach(() => {
   mocks.handler = null;
   mocks.options = null;
   mocks.disposed = false;
+  mocks.prepare.mockImplementation(async (request) => ({ ...request, warning: false, token: "terminal" }));
+  mocks.decide.mockResolvedValue({ main: true });
   mocks.openWebLink.mockResolvedValue({ ok: true, target: "internal", requestId: "test" });
-  mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
-  mocks.browserRequestOpen.mockResolvedValue({ operationId: "op", disposition: "focused" });
   mocks.openExternalUrl.mockResolvedValue(undefined);
 });
 
@@ -100,7 +101,9 @@ describe("terminal web link activation and menu", () => {
     const onOpenError = vi.fn();
     const registration = installTerminalWebLinks(term, { onOpenError });
     mocks.handler?.(new MouseEvent("click", { button: 0 }), "https://example.test/a");
-    await vi.waitFor(() => expect(mocks.openWebLink).toHaveBeenCalledWith({ href: "https://example.test/a", source: "terminal" }));
+    await vi.waitFor(() => expect(mocks.openWebLink).toHaveBeenCalledWith({
+      href: "https://example.test/a", source: "terminal", signal: expect.any(AbortSignal), isValid: expect.any(Function),
+    }));
     mocks.handler?.(new MouseEvent("click", { button: 2 }), "https://example.test/a");
     mocks.handler?.(new MouseEvent("click", { button: 0 }), "file:///tmp/a.txt");
     await Promise.resolve();
@@ -118,7 +121,7 @@ describe("terminal web link activation and menu", () => {
     registration.dispose();
   });
 
-  it("builds default-marked menu rows for the frozen selection or hovered link", async () => {
+  it("keeps ask unmarked and sends only the frozen selection or hovered link", async () => {
     const term = fakeTerminal();
     const report = vi.fn();
     const translate = (key: string) => `tr:${key}`;
@@ -132,11 +135,16 @@ describe("terminal web link activation and menu", () => {
     ]));
     const internal = items.find((item) => item.testId === "context-menu-item-web-open-internal")!;
     const system = items.find((item) => item.testId === "context-menu-item-web-open-system")!;
-    expect(internal.detail).toBe("tr:links.default");
-    expect(internal.checked).toBe(true);
+    expect(internal.detail).toBeUndefined();
+    expect(internal.checked).toBe(false);
+    expect(system.checked).toBe(false);
     system.onClick?.();
-    await vi.waitFor(() => expect(mocks.openExternalUrl).toHaveBeenCalledWith("https://example.test/hovered"));
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mocks.decide).toHaveBeenCalledWith("terminal", "system"));
+    expect(mocks.prepare).toHaveBeenCalledWith(expect.objectContaining({
+      href: "https://example.test/hovered", target: "system", source: "terminal",
+    }));
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(retiredBrowserIpc).not.toHaveBeenCalled();
     registration.dispose();
   });
 
@@ -158,4 +166,62 @@ describe("terminal web link activation and menu", () => {
     expect(mocks.openWebLink).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
   });
+});
+
+it("retires a pending click, late error, hover and menu when an addon is replaced", async () => {
+  const term = fakeTerminal();
+  let finish!: (result: { ok: false; error: string }) => void;
+  mocks.openWebLink.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const report = vi.fn();
+  const first = installTerminalWebLinks(term, { onOpenError: report });
+  const click = mocks.handler!;
+  const hover = mocks.options!.hover!;
+  const items = terminalWebLinkMenu(term, "https://example.test/a", report);
+  click(new MouseEvent("click"), "https://example.test/a");
+  const request = mocks.openWebLink.mock.calls[0][0];
+  expect(request.isValid()).toBe(true);
+  expect(request.signal.aborted).toBe(false);
+  const next = installTerminalWebLinks(term, { onOpenError: report });
+  mocks.options!.hover!(new MouseEvent("mousemove"), "https://example.test/current");
+  hover(new MouseEvent("mousemove"), "https://example.test/stale");
+  first.dispose();
+  expect(request.isValid()).toBe(false);
+  expect(request.signal.aborted).toBe(true);
+  expect(resolveTerminalWebLink(term, "")?.href).toBe("https://example.test/current");
+  items.find((row) => row.testId === "context-menu-item-web-open-system")!.onClick?.();
+  click(new MouseEvent("click"), "https://example.test/a");
+  finish({ ok: false, error: "old terminal" });
+  await Promise.resolve();
+  expect(mocks.openWebLink).toHaveBeenCalledOnce();
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(report).not.toHaveBeenCalled();
+  next.dispose();
+});
+
+it("rejects a replaced terminal element even if its old element is connected", async () => {
+  const term = fakeTerminal();
+  const menu = terminalWebLinkMenu(term, "https://example.test/a", vi.fn());
+  Object.defineProperty(term, "element", { value: document.body });
+  menu.find((row) => row.testId === "context-menu-item-web-open-system")!.onClick?.();
+  await Promise.resolve();
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.decide).not.toHaveBeenCalled();
+});
+
+it("cancels a prepared system handoff if the PTY is disposed before the offer returns", async () => {
+  const term = fakeTerminal();
+  const report = vi.fn();
+  const registration = installTerminalWebLinks(term, { onOpenError: report });
+  let finish!: (value: unknown) => void;
+  mocks.prepare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const items = terminalWebLinkMenu(term, "https://example.test/held", report);
+  items.find((row) => row.testId === "context-menu-item-web-open-system")!.onClick?.();
+  await vi.waitFor(() => expect(mocks.prepare).toHaveBeenCalledOnce());
+  registration.dispose();
+  finish({ token: "pending-offer", href: "https://example.test/held", warning: false, target: "system" });
+  await vi.waitFor(() => expect(mocks.decide).toHaveBeenCalledWith("pending-offer", "cancel"));
+  expect(mocks.decide).toHaveBeenCalledOnce();
+  expect(report).not.toHaveBeenCalled();
+  expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+  expect(retiredBrowserIpc).not.toHaveBeenCalled();
 });

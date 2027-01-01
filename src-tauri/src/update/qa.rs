@@ -92,6 +92,7 @@ pub async fn check(
         return Ok(None);
     };
     Ok(Some(QaUpdateMetadata {
+        install_on_exit: false,
         current_version: update.current_version.clone(),
         version: update.version.clone(),
         body: update.body.clone(),

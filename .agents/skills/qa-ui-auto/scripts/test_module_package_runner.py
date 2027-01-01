@@ -33,8 +33,19 @@ class OfficialPackageRunnerTests(unittest.TestCase):
         for workflow, selector in ((self.workflow, "env.QA_MODULE"), (release, "needs.source.outputs.slug")):
             for job in ("build", "sign"):
                 steps = workflow["jobs"][job]["steps"]
+                if job == "build" and workflow is self.workflow:
+                    composite = yaml.safe_load(
+                        (ROOT / ".github/actions/qa-unsigned-module/action.yml").read_text())
+                    index = next(i for i, step in enumerate(steps)
+                                 if step.get("uses") == "./.github/actions/qa-unsigned-module")
+                    steps = steps[:index] + composite["runs"]["steps"]
                 setup = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-python@"))
-                verifier = next(i for i, step in enumerate(steps) if "project_source" in step.get("run", ""))
+                if workflow is self.workflow and job == "sign":
+                    verifier = next(i for i, step in enumerate(steps)
+                                    if step.get("run") == "python .github/scripts/qa_verify_module.py candidate")
+                    self.assertIn("from project_source import verify", (ROOT / ".github/scripts/qa_verify_module.py").read_text())
+                else:
+                    verifier = next(i for i, step in enumerate(steps) if "project_source" in step.get("run", ""))
                 self.assertLess(setup, verifier)
                 self.assertEqual(steps[setup]["if"], selector + " == 'taoffice-project'")
                 self.assertEqual(steps[setup]["with"]["python-version"], "3.12")
@@ -73,10 +84,10 @@ class OfficialPackageRunnerTests(unittest.TestCase):
             "darwin-x86_64": "x86_64-apple-darwin",
         })
         caller = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())
-        self.assertEqual(caller["jobs"]["signed-modular-packages"]["with"]["macos_runner"],
+        self.assertEqual(caller["jobs"]["packages-macos-independent"]["with"]["macos_runner"],
                          "${{ inputs.macos_runner || 'macos-15' }}")
-        self.assertEqual(caller["jobs"]["signed-modular-packages"]["with"]["native_builds"],
-                         "${{ needs.plan.outputs.build_matrix }}")
+        self.assertEqual(caller["jobs"]["packages-macos-independent"]["with"]["native_builds"],
+                         "${{ needs.plan.outputs.macos_build_matrix }}")
         self.assertEqual(jobs["build"]["strategy"]["matrix"], "${{ fromJSON(needs.source.outputs.build_matrix) }}")
         self.assertEqual(jobs["sign"]["strategy"]["matrix"], "${{ fromJSON(needs.source.outputs.sign_matrix) }}")
         self.assertEqual(self.roster_targets(values, "sign_matrix"), {target["platform"]: False for target in targets})

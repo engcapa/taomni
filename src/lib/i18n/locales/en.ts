@@ -1,3 +1,5 @@
+import { storageEn } from "./storage";
+import { applicationProxyEn } from "./applicationProxy";
 import { scrollCaptureEn } from "./scrollCapture";
 // English translation dictionary. This is the authoritative shape for all
 // other locales — adding a key here surfaces type errors elsewhere via the
@@ -8,21 +10,18 @@ import { modelInspectorEn } from "./modelInspector";
 import { notesWorkspaceEn } from "./notesWorkspace";
 import { feishuSettingsEn, mobileSettingsEn } from "./mobileSettings";
 import { moduleFrontendEn } from "./moduleFrontend";
-import { browserEn, browserMenuEn, browserPlatformEn, browserSettingsGroupEn, browserSidebarEn } from "./browser";
+import { localHtmlEn } from "./localHtml";
+import { linkLabelsEn } from "./linkLabels";
 import { orchestrationEn } from "./orchestration";
 type Dict = {
   [key: string]: string | Dict;
 };
 
 const dict = {
-  ...browserEn,
+  centralStorage: storageEn,
+  html: localHtmlEn,
+  links: linkLabelsEn,
   orchestration: orchestrationEn,
-  browserShellSettings: {
-    saveFailed: "Could not save this setting. The previous value is kept.",
-    proxyTest: "Check proxy",
-    proxyStatusLabel: "Proxy status",
-    scopeSeparator: ", ",
-  },
   fileSearch: fileSearchEn,
   recovery: recoveryEn,
   plugins: moduleFrontendEn,
@@ -50,6 +49,7 @@ const dict = {
     "includeMfa": "MFA accounts",
     "includePlugins": "Module data (including retained data)",
     "includeConfigs": "Application settings",
+    "includeBrowserHistory": "Optional ordinary browser history (requires an archive password and unlocked vault)",
     "includeLocalHistory": "Local file history",
     "emptyRange": "No data selected",
     "rangeHint": "Original messages include their embedded attachments. Downloaded attachments are separately cached files. Both require mail lists and cache. MFA accounts require the credential vault. Module data includes retained data after uninstall and requires the credential vault.",
@@ -470,7 +470,6 @@ const dict = {
     system: "Follow system",
   },
   menu: {
-    ...browserMenuEn,
     terminal: "Terminal",
     sessions: "Sessions",
     view: "View",
@@ -851,7 +850,6 @@ const dict = {
     wslDetectFailed: "Failed to detect WSL distros: {error}",
   },
   platform: {
-    ...browserPlatformEn,
     explorerSort: "Sort by",
     explorerAscending: "Ascending",
     explorerDescending: "Descending",
@@ -1039,7 +1037,6 @@ const dict = {
     splitDown: "Split down",
   },
   sidebar: {
-    ...browserSidebarEn,
     bookmarks: "Bookmarks",
     sessions: "Sessions",
     user: "User sessions",
@@ -2867,7 +2864,6 @@ const dict = {
     overdueBadge: "Overdue",
   },
   settings: {
-    ...browserSettingsGroupEn,
     title: "Settings",
     subtitle: "Application appearance and terminal defaults",
     searchPlaceholder: "Search settings…",
@@ -2946,29 +2942,7 @@ const dict = {
     moduleUpgradeMailHint: "Mail accounts migrate automatically on the next restart after Mail is prepared in Official modules above.",
     appThemeTitle: "Application Theme",
     appThemeCurrent: "Current appearance: {mode} ({resolved})",
-    appProxyTitle: "Application Proxy",
-    appProxySubtitle: "Route the app's own outbound traffic through a proxy",
-    appProxyEnable: "Enable application proxy",
-    appProxyEnableDesc: "When on, app update checks and downloads go through the proxy below.",
-    appProxyModeSession: "Use a saved proxy session",
-    appProxyModeManual: "Enter manually",
-    appProxySessionSelect: "Proxy session",
-    appProxySessionPlaceholder: "Select a proxy session…",
-    appProxySessionNone: "No saved proxy sessions yet. Switch to manual to add one.",
-    appProxyHost: "Proxy host",
-    appProxyPort: "Port",
-    appProxyUsername: "Username (optional)",
-    appProxyPassword: "Password (optional)",
-    appProxyPasswordStored: "Saved in vault — type to replace",
-    appProxyPasswordStore: "Store",
-    appProxyPasswordClear: "Clear",
-    appProxyTest: "Test",
-    appProxySaved: "Saved",
-    appProxySaveAsSession: "Save as proxy session",
-    appProxySessionSaved: "Proxy session saved",
-    appProxyHostRequired: "Proxy host is required",
-    appProxyVaultLocked: "Unlock the vault to store the proxy password.",
-    appProxyUpdaterNote: "Note: HTTP proxies work for updates on all platforms; SOCKS5 support for the updater depends on your platform.",
+    ...applicationProxyEn,
     languageTitle: "Application Language",
     languageCurrent: "Current language: {label}",
     welcomeHistoryTitle: "Startup & Welcome",

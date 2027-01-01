@@ -99,22 +99,49 @@ def vendor_tree_digest(root: Path | None = None) -> str:
     return hashlib.sha256(listing).hexdigest()
 
 
+def external_dependency_digest(root: Path | None = None) -> str:
+    """Hash only third-party registry/git packages from Cargo.lock.
+
+    Version bumps and other workspace-member metadata changes rewrite
+    Cargo.lock without changing the compiled dependency graph.  Keying the
+    dependency archive by external packages lets those bumps reuse the same
+    archive while still invalidating whenever a real dependency changes.
+    """
+    root = ROOT if root is None else root
+    lock = root / "src-tauri/Cargo.lock"
+    packages: list[dict] = []
+    if lock.is_file():
+        try:
+            packages = tomllib.loads(lock.read_text(encoding="utf-8")).get("package", [])
+        except (OSError, tomllib.TOMLDecodeError):
+            packages = []
+    external = sorted(
+        (str(item.get("name", "")), str(item.get("version", "")),
+         str(item.get("source", "")), str(item.get("checksum", "")))
+        for item in packages if item.get("source")
+    )
+    return hashlib.sha256(
+        json.dumps(external, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
 def cache_key(profile: str, runner: str, *, vendor_cache: bool | None = None,
               root: Path | None = None) -> str:
-    """Return the branch archive key, adding vendored inputs only for the experiment."""
+    """Return the dependency archive key, adding vendored inputs only for the experiment."""
     enabled = vendor_cache_enabled() if vendor_cache is None else vendor_cache
     root = ROOT if root is None else root
     env = configured_environment()
-    files = cargo_manifests(root) + [
-        "src-tauri/Cargo.lock", ".cargo/config", ".cargo/config.toml",
+    config_files = [
+        ".cargo/config", ".cargo/config.toml",
         "src-tauri/.cargo/config", "src-tauri/.cargo/config.toml",
-        "rust-toolchain", "rust-toolchain.toml", "src-tauri/rust-toolchain", "src-tauri/rust-toolchain.toml",
+        "rust-toolchain", "rust-toolchain.toml",
+        "src-tauri/rust-toolchain", "src-tauri/rust-toolchain.toml",
     ]
     inputs = {
-        "manifests": fingerprint(root, files),
+        "external_dependencies": external_dependency_digest(root),
+        "cargo_config": fingerprint(root, config_files),
         "profile": profile,
         "runner": runner,
-        "image": env.get("ImageVersion") or env.get("IMAGEVERSION"),
         "rustc": subprocess.check_output(["rustc", "-vV"], env=env, text=True).strip(),
         "cargo": subprocess.check_output(["cargo", "-V"], env=env, text=True).strip(),
         "environment": {key: value for key, value in env.items() if key in {
@@ -126,7 +153,7 @@ def cache_key(profile: str, runner: str, *, vendor_cache: bool | None = None,
         inputs["vendor"] = vendor_tree_digest(root)
         inputs["vendor_cache"] = True
     digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
-    return f"qa-cargo-dependencies-v1-{runner}-{profile}-{digest}"
+    return f"qa-cargo-dependencies-v2-{runner}-{profile}-{digest}"
 
 
 def _unit_names(names: set[str]) -> set[str]:

@@ -1,0 +1,242 @@
+{
+  "schema": "taomni.browser-v2.link-retention.v1",
+  "original": {
+    "commit": "be592bd48b9ac424d44b39ad0b4d41ca26e7854e",
+    "semantic_sha256": "7a90246773d096356fdbe82add37d7b3edac858b0a09a430f4635c9aae9ec6af",
+    "steps": 145,
+    "checkpoints": [
+      6,
+      7,
+      12,
+      34
+    ]
+  },
+  "enhanced": {
+    "commit": "dbf8afef92408ecaf8cd35890d52a5d5051dff01",
+    "id": "TC-BROWSER-009",
+    "file": "qa-ui-auto-tests/cases/TC-BROWSER-009-web-link-preference.testcase.yaml",
+    "sha256": "9fdd7362cf1d0e97839f803a3266e402a2046a063f9a820414b12f3bd3178d9e",
+    "retention_sha256": "6915d960b02c713e51f26d8067b25c9db355711009fcc261396b55db0f6a9bee",
+    "steps": 226,
+    "checkpoints": [
+      17,
+      7,
+      21,
+      57
+    ]
+  },
+  "core": {
+    "id": "TC-BV2-LINK-MARKDOWN-001",
+    "file": "qa-ui-auto-tests/cases/TC-BV2-LINK-MARKDOWN-001-core-dispatch.testcase.yaml",
+    "sha256": "ef48cf171c9737e0f91247e10957c3652b31bd64f6e9ae03a9585b267da1f721",
+    "steps": 221,
+    "checkpoints": [
+      20,
+      15,
+      29,
+      25,
+      35
+    ],
+    "additions": [
+      {
+        "steps": [14, 17],
+        "purpose": "Require Core shell without the legacy engine or resource timing entries."
+      },
+      {
+        "steps": [32, 45],
+        "purpose": "Retry cancellation explicitly. Choose the system action directly from a pointer menu while Ask is still saved."
+      },
+      {
+        "steps": [59, 62],
+        "purpose": "Coalesce the double click and then accept an independent click on the same destination."
+      },
+      {
+        "steps": [87, 101],
+        "purpose": "Dismiss keyboard choices, reopen the one-shot module choice and explicitly confirm the system alternative."
+      },
+      {
+        "steps": [124, 158],
+        "purpose": "Restore the Sessions rail, save the exact controlled URL and attribute recency only to the successful saved-session action."
+      },
+      {
+        "steps": [179, 192],
+        "purpose": "Cancel the offline decision, check the original local ID and the absence of a delayed handoff after the consent cooldown, then retry explicitly."
+      },
+      {
+        "steps": [212, 221],
+        "purpose": "Compare all nine deliveries and retain the independent local owner without a legacy website workspace."
+      }
+    ]
+  },
+  "companions": {
+    "TC-BV2-007": [
+      "LINK-BOOKMARK-ASK",
+      "LINK-SAVED-SESSION",
+      "LINK-RECENT",
+      "LINK-WORKSPACE"
+    ],
+    "TC-BV2-LINK-001": [
+      "GENERAL-LINK-TARGET",
+      "LINK-RESET"
+    ],
+    "TC-BV2-LINK-STATE-001": [
+      "LEGACY-EVIDENCE",
+      "UNAVAILABLE-AND-RETRY",
+      "LINK-CONFLICT",
+      "LINK-COPY-MANAGE"
+    ],
+    "TC-BV2-SESSION-001": [
+      "BOOKMARK-EXPORT",
+      "BOOKMARK-IMPORT",
+      "BOOKMARK-REOPEN"
+    ],
+    "TC-BV2-009": [
+      "RECOVER-STALE-ROUTES",
+      "SHELL-NEIGHBORS",
+      "SAVE-AND-REVIEW",
+      "MANAGE-MISSING-MODULE"
+    ]
+  },
+  "gates": {
+    "workspace": "TASK-04A. Replay each positive address-bar action and every ID, count, network, detach, return and focus check against the signed online workspace.",
+    "delivery": "TASK-04D and proposed TC-BV2-031. Verify actual signed delivery to the current owner and a fresh owner, exact target, request ID deduplication, retry, timeout and stale owner handling. A manual address-bar load does not prove delivery.",
+    "context": "TASK-05A and TASK-05B. Recheck independent sign-in and private contexts and the selected server route for every online handoff."
+  },
+  "ranges": [
+    {
+      "enhanced": [1, 13],
+      "core": [1, 13],
+      "purpose": "Load the real Markdown table through Explorer."
+    },
+    {
+      "enhanced": [14, 26],
+      "core": [18, 31],
+      "purpose": "Default Ask, exact normalized URL, initial focus and Escape without dispatch."
+    },
+    {
+      "enhanced": [27, 36],
+      "core": null,
+      "purpose": "Seed one online Page A owner and check its address and activation."
+    },
+    {
+      "enhanced": [37, 40],
+      "core": [29, 31],
+      "purpose": "Core retains cancellation and the document. Recheck the return from the online workspace."
+    },
+    {
+      "enhanced": [41, 49],
+      "core": [46, 55],
+      "purpose": "Read Ask, save System and check the modified indicator."
+    },
+    {
+      "enhanced": [50, 54],
+      "core": [56, 66],
+      "purpose": "An ordinary Markdown click follows System once after returning from General."
+    },
+    {
+      "enhanced": [55, 57],
+      "core": null,
+      "purpose": "System leaves the existing online Page A tab alone."
+    },
+    {
+      "enhanced": [58, 60],
+      "core": [63, 66],
+      "purpose": "Keep the delivery count and Markdown editor. Recheck the round trip to the online sidebar."
+    },
+    {
+      "enhanced": [61, 74],
+      "core": [67, 80],
+      "purpose": "Show the three pointer choices, unavailable module, management, URL and cancellation without automatic fallback."
+    },
+    {
+      "enhanced": [75, 85],
+      "core": null,
+      "purpose": "Open the second online tab manually and confirm its controlled docs destination."
+    },
+    {
+      "enhanced": [86, 88],
+      "core": [79, 81],
+      "purpose": "No extra system dispatch on cancellation. Recheck after adding a real online tab."
+    },
+    {
+      "enhanced": [89, 94],
+      "core": [81, 86],
+      "purpose": "Shift+F10 opens the same three actions and Escape dismisses the menu."
+    },
+    {
+      "enhanced": [95, 97],
+      "core": [102, 104],
+      "purpose": "The next normal click still follows the saved System preference."
+    },
+    {
+      "enhanced": [98, 104],
+      "core": null,
+      "purpose": "Capture two unique main-window web owners before moving the group."
+    },
+    {
+      "enhanced": [105, 113],
+      "core": null,
+      "purpose": "Move the same two IDs into a ready detached window and return to the main Explorer."
+    },
+    {
+      "enhanced": [114, 129],
+      "core": [108, 123],
+      "purpose": "Cancel the controlled Markdown module choice. Recheck alongside a live detached group."
+    },
+    {
+      "enhanced": [130, 138],
+      "core": null,
+      "purpose": "Keep both old detached IDs, add Page B by explicit navigation and check exactly one GET."
+    },
+    {
+      "enhanced": [139, 154],
+      "core": null,
+      "purpose": "Keep the Markdown source and zero system dispatches while checking one active Page B, three unique detached IDs and group return."
+    },
+    {
+      "enhanced": [155, 166],
+      "core": null,
+      "purpose": "Inspect the original Markdown link and the same three IDs after reattaching. Page B still has exactly one GET."
+    },
+    {
+      "enhanced": [167, 180],
+      "core": [159, 172],
+      "purpose": "Open the controlled local HTML file, record the unique ready owner and compare file bytes."
+    },
+    {
+      "enhanced": [181, 183],
+      "core": null,
+      "purpose": "Revisit all three online tabs without displacing the offline document."
+    },
+    {
+      "enhanced": [184, 187],
+      "core": [173, 178],
+      "purpose": "Return from Sessions in Core. Recheck the same local ID after visiting the online group."
+    },
+    {
+      "enhanced": [188, 199],
+      "core": [193, 204],
+      "purpose": "Require local confirmation, original URL, one explicit handoff and unchanged local ID and bytes. Recheck the single concurrent Page B GET."
+    },
+    {
+      "enhanced": [200, 213],
+      "core": null,
+      "purpose": "Add a fourth online tab after offline consent and retain all three original web IDs."
+    },
+    {
+      "enhanced": [214, 217],
+      "core": [207, 210],
+      "purpose": "Keep the unique local owner. Recheck after creating the fourth web tab."
+    },
+    {
+      "enhanced": [218, 223],
+      "core": null,
+      "purpose": "Revisit the same four online IDs. Require one Page B GET, no system dispatch for Page B and one for the offline link."
+    },
+    {
+      "enhanced": [224, 226],
+      "core": [220, 221],
+      "purpose": "Collect the local owner and runtime result. Retain the separate online screenshot and runtime checks."
+    }
+  ]
+}

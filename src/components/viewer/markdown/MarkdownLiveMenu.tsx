@@ -5,11 +5,11 @@ import {
   getDefaultLinkTarget,
   isWebLinkHref,
   primeWebLinkTarget,
+  nextWebLinkRequestId,
   webLinkAnchorFromTarget,
   webLinkMenuPointForAnchor,
-} from "../../../lib/browser/openWebLink";
+} from "../../../lib/webLinks/openWebLink";
 import { writeText } from "../../../lib/clipboard";
-import { nextBrowserRequestId } from "../../../lib/ipc/browser";
 import { ContextMenu, type ContextMenuCloseReason, type MenuItem } from "../../ContextMenu";
 import { useViewerLabels } from "../viewerLabels";
 import { loadedMarkdownImage, MARKDOWN_DIAGRAM_SELECTOR } from "./diagramModel";
@@ -162,7 +162,7 @@ export function MarkdownLiveMenu({ root, enabled, onError }: {
         surface,
         text: selectedText(surface),
         ranges: selectedRanges(surface),
-        link: { href, requestId: nextBrowserRequestId("web-link"), anchor },
+        link: { href, requestId: nextWebLinkRequestId(), anchor },
       });
       return true;
     };

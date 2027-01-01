@@ -1,0 +1,50 @@
+id: TC-BROWSER-050
+title: Open a real private window without changing the ordinary main identity
+description: AC-09. The private native store is shared only by windows of the current temporary session.
+covers: [F-BROWSER-1]
+tags: [p0, browser, private, native]
+modes: [native]
+fixtures: [reset_db]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-private-050
+- click: '[data-testid="side-tab-browser"]'
+- assert_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="browser-identity"]'
+- click: '[data-testid="browser-private-new"]'
+- switch_window: {selector: '[data-testid="browser-private-badge"]', timeout_sec: 45}
+- assert_visible: '[data-testid="browser-private-badge"]'
+- assert_not_visible: '[data-testid="browser-identity-create"]'
+- assert_visible: '[data-testid="browser-private-new"]'
+- switch_window: {selector: '[data-testid="browser-workspace"] [data-testid="browser-identity"]', timeout_sec: 45}
+- assert_not_visible: '[data-testid="browser-private-badge"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Actual detached private shell has a persistent indicator; ordinary identity management and state remain in the original window.
+    actions: [2, 3, 5, 6, 7, 11]
+    checkpoints:
+    - {step: 4, expectation: Ordinary workspace is available.}
+    - {step: 8, expectation: Actual new window reports its own private context.}
+    - {step: 9, expectation: Ordinary management is absent from the private context.}
+    - {step: 10, expectation: Additional private windows can join this private session.}
+    - {step: 12, expectation: The main window remains in its ordinary identity.}
+    - {step: 13, expectation: No renderer errors occur.}
+    results: [4, 8, 9, 10, 12, 13]
+  visual:
+  - check: Private indicator and native title remain readable in a compact detached window.
+    method: manual
+    reason: Actual window title and focus require platform inspection.
+  native:
+  - check: Use two private windows and a local controlled site. Verify a session cookie is shared only by the two private windows; after closing one, a pending download remains. Cancel the last-window prompt to retain it, then confirm; reopening starts empty, with no history or recovery card. Independently verify previously saved output is intact.
+    method: manual
+    reason: Real native store, file identity, process lifetime and site observations cannot be proven by the renderer.
+  - check: Start a slow private download into a run-owned external directory and force-terminate only the isolated fixture process; after restart only the owned partial is removed. Replace another partial externally or rename a finished output first; both must survive. Disconnect the test volume, inspect the generic private cleanup status in the main identity menu, reconnect and retry. Check native private title, menu/switcher and narrow-window badge on each platform.
+    method: manual
+    reason: Crash recovery, external media, OS task-switcher titles, surviving file identities, and native ephemeral store lifetime cannot be proven by rendered preview.
+  - check: In a run-owned regular identity A keep a local editor dirty, switch to regular identity B, then open a private window with a controlled page and a pending download. Request application exit from the main menu. The private warning reveals only a count. Refuse a child decision and confirm the original editor text, private page and pending work remain. Retry, change a frozen editor before confirmation and verify all windows stay open. After all original windows approve, confirm exactly one final discard per opted-in editor and retention of previously completed files. Repeat the retain and cancel paths when a patch restart is requested.
+    method: manual
+    reason: The shared process exit gate, native leave responses, independent renderer receipts, download lifetime and updater restart cannot be proven by a preview stub. Independent Rust actor tests and mounted exit coordinator tests cover cancellation and early responses without launching native QA.

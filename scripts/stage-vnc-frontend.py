@@ -56,7 +56,9 @@ def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, P
             raise ValueError("Unexpected file in module frontend artifact")
         files[name] = path
     if expected != set(files):
-        raise ValueError("Unexpected files in module frontend artifact")
+        missing = sorted(expected - set(files))
+        unexpected = sorted(set(files) - expected)
+        raise ValueError(f"Unexpected files in module frontend artifact: missing={missing}; unexpected={unexpected}")
     return files
 
 
@@ -71,6 +73,22 @@ def frontend_receipt(files: dict[str, Path], source: str, tooling: str, slug: st
     if slug in {"calculator", "screenshot", "taoffice-pdf", "taoffice-excel", "taoffice-video", "taoffice-ppt", "taoffice-visio", "taoffice-image", "taoffice-word"}:
         receipt["files"] = digests
     return receipt
+
+
+def cache_receipt(built: Path, slug: str, key: str, *, verify: bool) -> None:
+    """The cache records build inputs and bytes, never an invocation's signing claims."""
+    files = frontend_files(built, slug, with_receipt=verify)
+    receipt_path = built / "receipt.json"
+    if verify:
+        files.pop("receipt.json")
+    digest = frontend_receipt(files, "", "", slug)
+    expected = {"cacheKey": key, "slug": slug,
+                "files": digest.get("files", {"index.js": digest["sha256"]})}
+    if verify:
+        if json.loads(receipt_path.read_text(encoding="utf-8")) != expected:
+            raise ValueError("Cached frontend differs from its build inputs or original bytes")
+    else:
+        receipt_path.write_text(json.dumps(expected) + "\n", encoding="utf-8")
 
 
 def stage_frontend(built: Path, payload: Path, source: str, tooling: str, slug: str) -> None:
@@ -90,6 +108,10 @@ def stage_frontend(built: Path, payload: Path, source: str, tooling: str, slug: 
 
 
 if __name__ == "__main__":
+    if sys.argv[1] in ("--verify-cache", "--record-cache"):
+        operation, folder, key, module = sys.argv[1:]
+        cache_receipt(Path(folder), module, key, verify=operation == "--verify-cache")
+        sys.exit(0)
     artifact, destination, source_sha, tooling_sha, module = sys.argv[1:]
     root = Path(artifact)
     if destination == "--receipt":

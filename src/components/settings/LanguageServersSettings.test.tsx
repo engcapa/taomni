@@ -102,6 +102,39 @@ beforeEach(() => {
 });
 
 describe("LanguageServersSettings", () => {
+  it.each([
+    { label: "an earlier server list grows", bottom: -120, viewport: 734, anchored: 0, delta: 1589 },
+    { label: "native scroll anchoring already handled the resize", bottom: -120, viewport: 734, anchored: 1589, delta: 0 },
+    { label: "native anchoring handled part of the resize", bottom: -120, viewport: 734, anchored: 600, delta: 989 },
+    { label: "the server list is visible", bottom: 180, viewport: 734, anchored: 0, delta: 0 },
+    { label: "the server list is below the viewport", bottom: 1200, viewport: 734, anchored: 0, delta: 0 },
+    { label: "the Settings tab is hidden", bottom: -120, viewport: 0, anchored: 0, delta: 0 },
+  ])("keeps the current reading position when $label", async ({ bottom, viewport, anchored, delta }) => {
+    render(
+      <div data-testid="settings-panel">
+        <LanguageServersSettings />
+        <button>Save route</button>
+      </div>,
+    );
+    const panel = screen.getByTestId("settings-panel");
+    const section = screen.getByTestId("language-servers-settings");
+    const save = screen.getByRole("button", { name: "Save route" });
+    const ready = () => !!section.querySelector('[data-testid="language-server-row-java"]');
+    const start = 10734;
+    panel.scrollTop = start;
+    vi.spyOn(panel, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 38, 1280, viewport));
+    vi.spyOn(section, "getBoundingClientRect").mockImplementation(() => {
+      const growth = ready() ? 1589 : 0;
+      return new DOMRect(0, 38 + bottom - 108 - (ready() ? anchored : 0)
+        - (panel.scrollTop - start), 800, 108 + growth);
+    });
+    save.focus();
+    await screen.findByTestId("language-server-row-rust");
+    expect(panel.scrollTop).toBe(start + delta);
+    expect(save).toHaveFocus();
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("lists servers and keeps install commands collapsed by default", async () => {
     render(<LanguageServersSettings />);
     expect(await screen.findByTestId("language-server-row-java")).toBeInTheDocument();

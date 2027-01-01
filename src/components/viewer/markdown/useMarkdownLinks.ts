@@ -8,7 +8,7 @@ import {
   requestMarkdownJump,
   useMarkdownJump,
 } from "../../../lib/markdownLinks";
-import { isMailtoHref, openWebLink } from "../../../lib/browser/openWebLink";
+import { isMailtoHref, openWebLink } from "../../../lib/webLinks/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 import { viewerStat, type ViewerDocument } from "../../../lib/viewer";
 import type { MarkdownHeading } from "./markdownModel";

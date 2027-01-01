@@ -1,0 +1,176 @@
+id: TC-161
+title: VNC Apple RFB 003.889 pointer mapping and wheel scroll (native)
+description: Connect to a VNC fixture announcing Apple RFB 003.889, verify left-click stays bit 0 while right-click uses Apple button bit 1 (0x02),
+  wheel notches arrive as native 0x17 kind 11 ScrollWheel messages with ten points / one line per notch in both directions instead of 0x05 wheel bits,
+  and confirm the session keeps repainting through a desktop resize. Independent fixture events prove the exact RFB wire messages.
+covers:
+- F9.1
+- F9.6
+tags:
+- vnc
+- p1
+- regression
+modes:
+- native
+fixtures:
+- reset_db
+- vnc_required
+timeout_sec: 180
+steps:
+- host_write_file:
+    path: ${fixture.vnc_control}
+    text: 'apple-rfb on
+
+      '
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"command": "apple-rfb", "arg": "on"'
+- open: ${cfg.app.base_url}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-vnc"]'
+- fill:
+    selector: '[data-testid="session-host"]'
+    value: ${fixture.vnc_host}
+- fill:
+    selector: '[data-testid="session-port"]'
+    value: ${fixture.vnc_port}
+- click: '[data-testid="session-section-bookmark"]'
+- wait_for: '[data-testid="bookmark-settings"]'
+- fill:
+    selector: '[data-testid="session-name"]'
+    value: qa-ui-auto-vnc-apple-pointer-native
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="qa-ui-auto-vnc-apple-pointer-native"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="qa-ui-auto-vnc-apple-pointer-native"]'
+- wait_for:
+    selector: '[data-testid="vnc-unencrypted-continue"]'
+    timeout_sec: 20
+- click: '[data-testid="vnc-unencrypted-continue"]'
+- wait_for:
+    selector: '[data-testid="vnc-auth-password"]'
+    timeout_sec: 20
+- fill:
+    selector: '[data-testid="vnc-auth-password"]'
+    value: ${env.QA_VNC_PASSWORD}
+- click: '[data-testid="vnc-auth-ok"]'
+- wait_for:
+    selector: '[data-testid="vnc-canvas"][width="1280"][height="720"]'
+    timeout_sec: 20
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"client_version": "RFB 003.889"'
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"type": "apple_viewer_info", "size": 62, "has_misc_status": true, "has_clipboard_send": true'
+- click: '[data-testid="vnc-canvas"]'
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"type": "pointer", "mask": 1'
+- right_click: '[data-testid="vnc-canvas"]'
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"type": "pointer", "mask": 2'
+- mouse_wheel:
+    selector: '[data-testid="vnc-canvas"]'
+    deltaY: 100
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"type": "apple_scroll", "version": 1, "event_kind": 11, "line_x": 0, "line_y": -1'
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"fixed_line_y": -65536, "fixed_line_z": 0, "point_x": 0, "point_y": -10'
+- mouse_wheel:
+    selector: '[data-testid="vnc-canvas"]'
+    deltaY: -100
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"type": "apple_scroll", "version": 1, "event_kind": 11, "line_x": 0, "line_y": 1'
+- assert_file_contains:
+    path: ${fixture.vnc_events}
+    contains: '"fixed_line_y": 65536, "fixed_line_z": 0, "point_x": 0, "point_y": 10'
+- host_write_file:
+    path: ${fixture.vnc_control}
+    text: 'resize 1024 768
+
+      '
+- wait_for:
+    selector: '[data-testid="vnc-canvas"][width="1024"][height="768"]'
+    timeout_sec: 15
+- eval_readonly:
+    expression: document.querySelector('.vnc-container canvas').getContext('2d').getImageData(16, 16, 1, 1).data[3] === 255
+    timeout_sec: 10
+- assert_not_visible: '[data-testid="vnc-reconnect"]'
+- wait: 1.5
+- screenshot: 161-vnc-apple-pointer-scroll-connected.png
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Apple RFB 003.889 maps right-click to Apple button bit 1, keeps left-click as bit 0, sends wheel notches as 0x17 kind 11 ScrollWheel messages (10 points / one line per notch) in both directions, and keeps repaint alive through a desktop resize.
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 24
+    - 26
+    - 28
+    - 31
+    - 34
+    checkpoints:
+    - step: 2
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"command\": \"apple-rfb\", \"arg\": \"on\""}}'
+    - step: 22
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"client_version\": \"RFB 003.889\""}}'
+    - step: 23
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"type\": \"apple_viewer_info\", \"size\": 62, \"has_misc_status\": true, \"has_clipboard_send\": true"}}'
+    - step: 25
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"type\": \"pointer\", \"mask\": 1"}}'
+    - step: 27
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"type\": \"pointer\", \"mask\": 2"}}'
+    - step: 29
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"type\": \"apple_scroll\", \"version\": 1, \"event_kind\": 11, \"line_x\": 0, \"line_y\": -1"}}'
+    - step: 30
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"fixed_line_y\": -65536, \"fixed_line_z\": 0, \"point_x\": 0, \"point_y\": -10"}}'
+    - step: 32
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"type\": \"apple_scroll\", \"version\": 1, \"event_kind\": 11, \"line_x\": 0, \"line_y\": 1"}}'
+    - step: 33
+      expectation: '{"assert_file_contains": {"path": "${fixture.vnc_events}", "contains": "\"fixed_line_y\": 65536, \"fixed_line_z\": 0, \"point_x\": 0, \"point_y\": 10"}}'
+    - step: 35
+      expectation: '{"wait_for": {"selector": "[data-testid=\"vnc-canvas\"][width=\"1024\"][height=\"768\"]", "timeout_sec": 15}}'
+    - step: 36
+      expectation: "{\"eval_readonly\": {\"expression\": \"document.querySelector('.vnc-container canvas').getContext('2d').getImageData(16, 16, 1, 1).data[3] === 255\", \"timeout_sec\": 10}}"
+    - step: 37
+      expectation: '{"assert_not_visible": "[data-testid=\"vnc-reconnect\"]"}'
+    results:
+    - 22
+    - 23
+    - 25
+    - 27
+    - 29
+    - 30
+    - 32
+    - 33
+    - 35
+    - 36
+    - 37
+  visual:
+  - check: The final screenshot shows a painted remote desktop without an error overlay.
+    method: manual
+    reason: Fixture protocol events do not establish rendered pixels.
+  native:
+  - check: Fixture events verify Apple button numbering and native 0x17 ScrollWheel framing from the real Rust engine through the WebSocket relay.
+    method: automated
+    reason: Native mode drives the Rust RFB client and WebSocket relay; browser mode uses the dev-server VNC bridge and does not exercise Apple RFB translation.

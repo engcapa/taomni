@@ -7,8 +7,11 @@ const maximumLines = 800;
 const roots = ["mobile-web/src", "src", "src-tauri/src", "src-tauri/tests", "src-tauri/crates", "src-tauri/plugins", "scripts", "vite-plugins"];
 const sourceExtension = /\.(?:[cm]?js|tsx?|rs|py|css)$/;
 const ignoredDirectories = new Set(["node_modules", "target", "dist", ".git", ".gradle"]);
+// This gitignored directory contains downloaded third-party sources and generated
+// WASM build output, not Taomni implementation files.
+const visioWasmBuildCache = path.join(root, "src-tauri/plugins/taoffice-visio/wasm/.build");
 
-// These are declarative inputs or generated bindings, not feature owners.
+// These are declarative inputs, generated bindings, or documented rustfmt-expanded test suites pending extraction.
 // Rationale and follow-up: docs-issue/refactor-p0-p5-implementation-20261021.md.
 const exceptions = new Map([
   ["src-tauri/src/hbase/thrift/idl.rs", "Generated Thrift bindings; regenerate from the IDL."],
@@ -23,7 +26,7 @@ function sources(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      return ignoredDirectories.has(entry.name) ? [] : sources(file);
+      return ignoredDirectories.has(entry.name) || file === visioWasmBuildCache ? [] : sources(file);
     }
     return entry.isFile() && sourceExtension.test(entry.name) ? [file] : [];
   });

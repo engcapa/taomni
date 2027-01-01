@@ -52,6 +52,8 @@ fn process(backoff: Duration) -> HostProcess {
         active_operation: None,
         instance: None,
         request_id_mode: RequestIdMode::Legacy,
+        last_failure: None,
+        failure_sink: None,
     }
 }
 
@@ -74,6 +76,34 @@ fn ticks_schedule_each_crash_once_and_exhaust_the_shared_budget() {
     process.supervisor.mark_restarted(0);
     assert_eq!(process.tick(), HostTick::RestartExhausted);
     assert_eq!(process.tick(), HostTick::RestartExhausted);
+}
+
+#[test]
+fn restart_evidence_is_emitted_once_and_never_contains_rpc_payloads() {
+    use std::sync::{Arc, Mutex};
+    let mut process = process(Duration::ZERO);
+    let events = Arc::new(Mutex::new(Vec::<HostFailure>::new()));
+    let sink_events = events.clone();
+    process.set_failure_sink(move |failure| sink_events.lock().unwrap().push(failure.clone()));
+    let error = HostProcessError::Rpc {
+        code: -1,
+        message: "secret host payload /private/profile".into(),
+    };
+    assert!(matches!(
+        process.schedule_restart(error.failure_reason()),
+        HostTick::RestartScheduled { attempt: 1, .. }
+    ));
+    assert!(matches!(process.tick(), HostTick::RestartReady { .. }));
+    // A secondary EOF must not overwrite the reason that triggered retirement.
+    process.schedule_restart(HostFailureReason::ControlChannelClosed);
+    let events = events.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(process.last_failure(), events.first());
+    assert_eq!(events[0].reason, HostFailureReason::RpcRejection);
+    let json = serde_json::to_string(&events[0]).unwrap();
+    assert!(json.contains("rpcRejection"));
+    assert!(!json.contains("secret"));
+    assert!(!json.contains("/private/profile"));
 }
 
 #[test]

@@ -7,19 +7,57 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const refresh = fileURLToPath(new URL("./refresh-sherpa-onnx-cache.mjs", import.meta.url));
+
+function workflow(name) {
+  return readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+}
+
+function checkVoiceBuild(body, target) {
+  const cache = body.indexOf("uses: Swatinem/rust-cache@v2");
+  const refresh = body.indexOf(`run: node scripts/refresh-sherpa-onnx-cache.mjs src-tauri/Cargo.toml '${target}'`);
+  const build = body.indexOf("run: cargo build");
+  const stage = body.indexOf("stage_runtime(slug");
+  assert(cache >= 0 && refresh > cache && build > refresh && stage > build);
+  assert(body.slice(build).split("\n")[0].includes(`--target '${target}'`));
+}
+
 test("Local Voice packages refresh Sherpa state after restoring Rust caches", () => {
-  for (const file of ["release-modules", "qa-modular-packages"]) {
-    const workflow = readFileSync(new URL(`../.github/workflows/${file}.yml`, import.meta.url), "utf8");
-    const body = workflow.split("  build:")[1].split(/\n  [\w-]+:/)[0];
-    const cache = body.indexOf("uses: Swatinem/rust-cache@v2");
-    const refresh = body.indexOf("run: node scripts/refresh-sherpa-onnx-cache.mjs");
-    const build = body.indexOf("run: cargo build");
-    assert(cache >= 0 && refresh > cache && build > refresh);
-    assert(body.includes("stage_runtime(slug"));
-    assert(workflow.includes("verify_runtime("));
+  const release = workflow("release-modules");
+  const buildJob = (source) => source.split("  build:")[1].split(/\n  [\w-]+:/)[0];
+  checkVoiceBuild(buildJob(release), "${{ matrix.target }}");
+  assert(release.includes("verify_runtime("));
+
+  const qa = workflow("qa-modular-packages");
+  const action = "./.github/actions/qa-unsigned-module";
+  const recipe = readFileSync(new URL(`../${action}/action.yml`, import.meta.url), "utf8");
+  assert(recipe.includes("if: env.QA_MODULE == 'ai-voice-local'"));
+  const single = buildJob(qa);
+  assert(single.includes("target: ${{ toJSON(matrix) }}"));
+  const entry = workflow("qa-ui-auto-entry");
+  assert(entry.includes("uses: ./.github/actions/qa-macos-hosts"));
+  const batch = readFileSync(new URL("../.github/actions/qa-macos-hosts/action.yml", import.meta.url), "utf8");
+  const [beforeVoice, steps] = batch.split("    - name: Build ai-voice-local\n");
+  assert(steps, "Missing Local Voice build in the ARM64 batch");
+  const voice = steps.split("\n    - name:")[0];
+  assert(voice.includes("QA_MODULE: ai-voice-local"));
+  assert(voice.includes("target: ${{ toJSON(fromJSON(inputs.hosts)['ai-voice-local']) }}"));
+  for (const [setup, caller] of [["", single], [beforeVoice, voice]]) {
+    assert(caller.includes(`uses: ${action}`));
+    checkVoiceBuild(setup + caller.replace(`uses: ${action}`, () => recipe), "${{ fromJSON(inputs.target).target }}");
   }
-  const core = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
-  assert(!core.includes("run: node scripts/refresh-sherpa-onnx-cache.mjs"));
+  const guardPath = ".github/scripts/qa_verify_module.py";
+  const guard = readFileSync(new URL(`../${guardPath}`, import.meta.url), "utf8");
+  assert(guard.includes("from local_voice_runtime import runtime_files, verify_runtime"));
+  assert(guard.includes("verify_runtime(slug, platform, payload)"));
+  const signer = qa.split("\n  sign:\n")[1];
+  const verify = signer.indexOf(`run: python ${guardPath} candidate`);
+  assert(verify > 0 && verify < signer.indexOf("TAURI_SIGNING_PRIVATE_KEY:"));
+  const apple = readFileSync(new URL("../.github/actions/qa-stage-apple/action.yml", import.meta.url), "utf8");
+  assert(apple.includes(`python ${guardPath} "$candidate"`));
+  const batchSigner = workflow("qa-macos-packages").split("\n  apple:\n")[1];
+  const stage = batchSigner.lastIndexOf("uses: ./.github/actions/qa-stage-apple");
+  assert(stage > 0 && stage < batchSigner.indexOf("APPLE_CERTIFICATE:"));
+  assert(!workflow("release").includes("run: node scripts/refresh-sherpa-onnx-cache.mjs"));
 });
 
 // Opt in to real MSVC linking, using a locally available upstream archive.

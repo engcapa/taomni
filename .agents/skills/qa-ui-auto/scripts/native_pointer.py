@@ -1,5 +1,6 @@
 """Resolve a stable, hit-testable viewport point before native pointer input."""
 import math
+import os
 import platform
 import time
 from contextlib import suppress
@@ -33,7 +34,13 @@ def pointer_button_click(session: ClickSession, selector: str, button: int,
             raise WebDriverError(f"pointer_button_click: unknown modifier {name!r}")
         modifier_values.append(session.MODIFIER_MAP[name])
     linux_button = platform.system() == "Linux" and button in (1, 2)
-    if linux_button:
+    wayland_button = (linux_button and os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland"
+                      and bool(os.environ.get("QA_WAYLAND_INPUT_SOCKET")))
+    if wayland_button:
+        if modifiers or not data_home:
+            raise WebDriverError("Wayland buttons require an isolated profile and no modifiers")
+        from native_wayland_button import prepare_wayland_button, click_wayland_button
+    elif linux_button:
         require_x11_button_input(modifiers or [])
     for attempt in range(3):
         element = session.find(selector, interactive=True)
@@ -43,7 +50,9 @@ def pointer_button_click(session: ClickSession, selector: str, button: int,
                 "script": "arguments[0].scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});",
                 "args": [origin],
             })
-            if linux_button:
+            if wayland_button:
+                target = prepare_wayland_button(session, origin, data_home, button, prepare_pointer_target)
+            elif linux_button:
                 target = prepare_x11_button_target(session, origin, data_home=data_home,
                     allow_alternate=button == 2, prepare_target=prepare_target)
             else:
@@ -54,6 +63,8 @@ def pointer_button_click(session: ClickSession, selector: str, button: int,
                 continue
             raise
         # Input dispatch is deliberately outside the stale-preparation retry.
+        if wayland_button:
+            return click_wayland_button(session, target, button, selector)
         if linux_button:
             observation = click_x11_button(session, target, button, selector=selector)
             return f"pointer button {button} clicked {selector} via {observation['transport']}"
@@ -219,6 +230,9 @@ def prepare_pointer_target(session, origin: dict, timeout: float = 5.0,
             raise WebDriverError(f"native pointer target did not become stable and hit-testable: {last}; recent geometry: {samples}")
         if session.deadline:
             remaining = min(remaining, session.deadline.remaining())
+        # Avoid an extra 50 ms tick when the stability deadline falls between probes.
+        if current is not None and stable_since is not None:
+            remaining = min(remaining, max(0.0, stable_since + 0.3 - now))
         time.sleep(min(0.05, remaining))
 
 

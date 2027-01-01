@@ -27,7 +27,7 @@ class NativeArtifactTests(unittest.TestCase):
         self.binary = native_build.qa_binary()
         self.binary.parent.mkdir(parents=True)
         self.binary.write_bytes(b'test binary');self.binary.chmod(0o755)
-        record=dict(identifier=native_build.QA_APP_ID, binary_sha256=native_build.binary_digest(self.binary), source_sha256='source',profile='debug',build_inputs={'original':'unchanged','recipe_sha256':native_build.recipe_identity()})
+        record=dict(identifier=native_build.QA_APP_ID, binary_sha256=native_build.binary_digest(self.binary), source_sha256='source',profile='debug',build_inputs={'original':'unchanged','recipe_sha256':native_build.recipe_identity(**native_build.module_build_options(self.build.get('capabilities', [])))})
         native_build.identity_path(self.binary).write_text(json.dumps(record))
         self.sidecar=self.binary.parent/'rdp-probe';self.sidecar.write_bytes(b'sidecar');self.sidecar.chmod(0o755)
         deps=self.binary.parent/'deps';deps.mkdir();(deps/'unused').write_bytes(b'object')
@@ -140,7 +140,7 @@ class NativeArtifactTests(unittest.TestCase):
                                 '--build', self.build['id'], '--archive', str(self.archive),
                                 '--reusable-archive', str(reusable)]):
             runtime.main()
-            build_qa.assert_called_once_with(release=False, signed_mail=False, modular_release=False)
+            build_qa.assert_called_once_with(release=False, signed_mail=False, modular_release=False, rdp_probe=False)
         self.assertTrue(reusable.is_file())
         self.binary.unlink()
         self.sidecar.unlink()

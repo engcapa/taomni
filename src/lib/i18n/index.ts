@@ -1,4 +1,8 @@
 import { gitWorktrees } from "./locales/gitWorktrees";
+import { backupReviewMessages } from "./locales/backupReview";
+import { documentPolicyMessages } from "./locales/documentPolicy";
+import { agentBrowserMessages } from "./locales/agentBrowser";
+import { webLinkMessages } from "./locales/webLinks";
 import { useCallback, useSyncExternalStore } from "react";
 import { en } from "./locales/en";
 import { zhCN } from "./locales/zh-CN";
@@ -21,13 +25,19 @@ export const LOCALES: LocaleDescriptor[] = [
 // hasn't been updated thanks to the satisfies-style export in each locale
 // file. Nested groups exist purely for readability — at runtime keys are flat
 // strings like "menu.terminal.title".
-export type TranslationDict = typeof en & { worktrees: typeof gitWorktrees.en };
+export type TranslationDict = typeof en & {
+  worktrees: typeof gitWorktrees.en;
+  backupReview: typeof backupReviewMessages.en;
+  coreDocuments: typeof documentPolicyMessages.en;
+  webLinks: typeof webLinkMessages.en;
+  agentBrowser: typeof agentBrowserMessages.en;
+};
 
 const LOCALE_STORAGE_KEY = "taomni.locale.v1";
 const FALLBACK_LOCALE: LocaleCode = "en";
 const dictionaries: Record<LocaleCode, TranslationDict> = {
-  "en": { ...en, worktrees: gitWorktrees.en },
-  "zh-CN": { ...zhCN, worktrees: gitWorktrees.zhCN } as TranslationDict,
+  "en": { ...en, backupReview: backupReviewMessages.en, worktrees: gitWorktrees.en, coreDocuments: documentPolicyMessages.en, webLinks: webLinkMessages.en, agentBrowser: agentBrowserMessages.en },
+  "zh-CN": { ...zhCN, backupReview: backupReviewMessages.zhCN, worktrees: gitWorktrees.zhCN, coreDocuments: documentPolicyMessages.zhCN, webLinks: webLinkMessages.zhCN, agentBrowser: agentBrowserMessages.zhCN } as TranslationDict,
 };
 
 const listeners = new Set<() => void>();

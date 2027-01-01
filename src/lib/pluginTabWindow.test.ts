@@ -26,13 +26,22 @@ describe("module window handoff ownership", () => {
     mocks.open.mockReturnValueOnce(opened.promise);
     const pending = detachPluginTab({ ...tab, password: "discard-me" } as Tab);
     await detachPluginTab(tab);
-    expect(mocks.open).toHaveBeenCalledExactlyOnceWith({ kind: "plugin", sessionId: tab.id, title: tab.title });
+    expect(mocks.open).toHaveBeenCalledExactlyOnceWith({
+      kind: "plugin", sessionId: tab.id, title: tab.title,
+      linkTab: { slug: "hello-plugin", kind: "hello-plugin" },
+    });
     expect(consumeDetachedHandoff("plugin", tab.id)).toEqual(tab);
     expect(localStorage.getItem(`taomni.detached.plugin.${tab.id}`)).not.toContain("discard-me");
     expect(useAppStore.getState().tabs).toEqual([tab]);
     opened.resolve();
     await pending;
     expect(useAppStore.getState().tabs).toEqual([]);
+  });
+
+  it("does not attach a dynamic module declaration to built-in tool windows", async () => {
+    const tool: Tab = { id: "nettools-tunnels", type: "nettools", title: "Tunnels", closable: true };
+    await detachPluginTab(tool);
+    expect(mocks.open).toHaveBeenCalledExactlyOnceWith({ kind: "plugin", sessionId: tool.id, title: tool.title });
   });
 
   it("retains the source and clears handoff after native creation fails, then permits retry", async () => {

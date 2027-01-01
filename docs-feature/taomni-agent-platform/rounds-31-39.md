@@ -96,7 +96,7 @@ R37 同路径真实 undo 的生产链复核：既有 `local_document::edit` 仅�
 - `mobile-web/src/OrchestrationPanel.tsx`：独立恢复此配对的 AES-GCM 本地草稿，不依赖成功获取 live snapshot，冷离线重开只显示本机未提交文字（不持久化旧问题/Run/审批或缓存允许决策），可编辑/丢弃未核对草稿，不提供发送；重连按 generation、dispatch 和 revision 核对，不自动绑定其他问题，版本冲突明确核对后仍须本人手动 Submit。旧请求的 storage read 不覆盖更晚的本地编辑。
 - `orchDrafts.ts`、`live.ts`、`InstanceView.tsx`：确认回复能力失效后清除该配对草稿，确认设备撤销（HTTP unauthorized/origin denied 或事件 socket 4001）后持久本机 tombstone、拒绝在途/后续保存并隐藏面板；其他标签页收到 tombstone 时封闭，重新配对新 device ID 自然隔离。浏览器存储不可用时仍只内存保留，无法承诺持久性；断网期间无法知道远端新撤销，恢复时必须重新核对。尚需单项 capability 变更主动通知及跨标签页并发能力失效证据。
 - 修复前新增两项挂载回归 2 failed / 6 passed（冷离线不显示、撤销后仍保留草稿）；相关实现后定向 5 个文件 34/34，再运行全部 `mobile-web/src` **22 文件 111/111**。原断言保留，新增真实 WebCrypto 单元 fixture、in-flight save 围栏、event 4001 与未打开面板时的已确认撤销回归。
-- TC-MOBILE-022：新的可执行浏览器 oracle 验证 production bundle、真实浏览器 AES-GCM/IndexedDB/service worker、冷启动不执行 API 变更、重连必须明确绑定与手动提交、撤销；仅 HTTP/WS 远端边界为确定性 fixture，不以此验收真实 Rust listener/真机。TC-MOBILE-003 保留，现有政策/依赖、feature list 与 catalog 同步。QA audit 1367 个唯一用例 / 0 错误 / 原有 10 orphan 未增加；browser/native 留托管，不执行远端 CI。
+- TC-MOBILE-024：新的可执行浏览器 oracle 验证 production bundle、真实浏览器 AES-GCM/IndexedDB/service worker、冷启动不执行 API 变更、重连必须明确绑定与手动提交、撤销；仅 HTTP/WS 远端边界为确定性 fixture，不以此验收真实 Rust listener/真机。TC-MOBILE-003 保留，现有政策/依赖、feature list 与 catalog 同步。QA audit 1367 个唯一用例 / 0 错误 / 原有 10 orphan 未增加；browser/native 留托管，不执行远端 CI。
 - 仍未完成：单项能力撤销主动同步、自身真实移动接续/PR 工程链、三端真实 Provider/PTY/预设、赛车及 checkpoint 长期恢复。TASK-19a/19b、AC-07/08/13/18 保持开放。
 
 ## 8. R38 · 现有授权桌面 HOTP 原子推进与防重复

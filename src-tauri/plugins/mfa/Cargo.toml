@@ -8,6 +8,9 @@ description = "Official MFA host using operation-scoped core services"
 
 [dependencies]
 taomni-mfa-engine = { path = "../../crates/taomni-mfa-engine" }
+taomni-sync = { path = "../../crates/taomni-sync" }
+hex = "0.4"
+uuid = { version = "1", features = ["v4", "serde"] }
 taomni-plugin-api = { path = "../../crates/taomni-plugin-api" }
 taomni-plugin-sdk = { path = "../../crates/taomni-plugin-sdk" }
 rusqlite = { version = "0.40", features = ["bundled"] }

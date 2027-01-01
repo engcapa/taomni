@@ -15,7 +15,16 @@ export async function prepareMobileProxy(network: NetworkSettings, locked: boole
     if (!config) throw new Error("proxy_config_missing");
   }
   if (config) {
-    if (!config.enabled) return { ...proxy, proxyKind: "none", proxySessionId: "", proxyPass: "" };
+    if (!config.enabled) return { ...proxy, proxyKind: "none", proxySessionId: "", proxyPass: "",proxyUser:"" };
+    if(config.projectionVersion===1 && proxy.proxyKind==="app"){
+      const inherited={...proxy,proxyUser:"",proxyPass:"",proxySessionId:"",proxySaveAuth:false};
+      const endpoint=config.activeEndpoint;
+      if(!endpoint || (endpoint.kind!=="http" && endpoint.kind!=="socks5"))throw new Error("configured_proxy_unavailable");
+      if(!locked || !endpoint.needsPassword)return inherited;
+      const [proxyUser,proxyPass]=await ask(`代理 ${endpoint.host}:${endpoint.port}`,"保险库已锁定。输入本次代理凭据，不修改代理设置或已保存会话。",[
+        {prompt:"代理用户名",echo:true,initial:""},{prompt:"代理密码",echo:false,initial:""}]);
+      return {...inherited,proxyKind:endpoint.kind,proxyHost:endpoint.host,proxyPort:String(endpoint.port),proxyUser,proxyPass};
+    }
     if (config.mode === "session") {
       if (!config.session_id.trim()) throw new Error("proxy_session_missing");
       proxy.proxySessionId = config.session_id;

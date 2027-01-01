@@ -15,7 +15,10 @@ export async function detachPluginTab(source: Tab): Promise<void> {
   try {
     writeDetachedHandoff("plugin", id, tab);
     if (!readWindowTab(consumeDetachedHandoff("plugin", id))) throw new Error("Module window handoff could not be saved");
-    if (isTauriRuntime()) await openDetachedWindow({ kind: "plugin", sessionId: id, title: tab.title });
+    if (isTauriRuntime()) await openDetachedWindow({
+      kind: "plugin", sessionId: id, title: tab.title,
+      ...(tab.plugin ? { linkTab: tab.plugin } : {}),
+    });
     else if (!window.open(detachedWindowUrl("plugin", id), `taomni_plugin_${id}`, "width=1100,height=720,resizable=yes")) {
       throw new Error("Module window was blocked");
     }

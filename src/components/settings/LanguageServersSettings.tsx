@@ -15,6 +15,7 @@ import {
   type LspServerStatus,
 } from "../../lib/editor/lsp";
 import { useT } from "../../lib/i18n";
+import { AsyncSettingsSection } from "./panel/AsyncSettingsSection";
 import { selectFolderPath } from "../../lib/ipc";
 import { detectHostOs, resolveInstallGuide } from "../../lib/lspInstallGuides";
 import { clearPendingSettingsSection, consumePendingSettingsSection } from "../../lib/settingsNavigation";
@@ -230,7 +231,8 @@ export function LanguageServersSettings() {
   const missingCount = statuses.filter((status) => !status.available).length;
 
   return (
-    <section
+    <AsyncSettingsSection
+      loading={loading}
       data-testid="language-servers-settings"
       className="mb-5 rounded-md border border-[var(--taomni-divider)] bg-[var(--taomni-panel-bg)] p-3"
     >
@@ -672,6 +674,6 @@ export function LanguageServersSettings() {
           </div>
         )}
       </div>
-    </section>
+    </AsyncSettingsSection>
   );
 }

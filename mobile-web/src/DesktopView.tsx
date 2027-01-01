@@ -4,19 +4,17 @@ import {
   encoded,
   errorText,
   request,
-  type BrowserOpenResponse,
-  type DesktopWindow,
   type DesktopWindowsResponse,
   type Instance,
   type ScreenCapture,
   type WindowInputResponse,
 } from "./api";
 import {
-  isBrowserOpenResponse,
   isDesktopWindows,
   isScreenCapture,
   isWindowInputResponse,
 } from "./apiContracts";
+import { refreshTargets, type TargetList } from "./windowTargets";
 
 const QUICK_KEYS = [
   { id: "enter", label: "Enter" },
@@ -30,10 +28,17 @@ const QUICK_KEYS = [
   { id: "ctrl-enter", label: "Ctrl+Enter" },
 ] as const;
 
-export function DesktopView({ instance, initialScreenEnabled = false }: {
+interface DesktopProps {
   instance: Instance;
   initialScreenEnabled?: boolean;
-}) {
+}
+
+export function DesktopView(props: DesktopProps) {
+  const { id, deviceId, endpoint } = props.instance;
+  return <DesktopControls key={JSON.stringify([id, deviceId, endpoint])} {...props} />;
+}
+
+function DesktopControls({ instance, initialScreenEnabled = false }: DesktopProps) {
   const [screen, setScreen] = useState<ScreenCapture | null>(null);
   const [screenEnabled, setScreenEnabled] = useState(initialScreenEnabled);
   const [screenLoading, setScreenLoading] = useState(false);
@@ -42,15 +47,15 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
   const [displayId, setDisplayId] = useState("");
   const [autoRefresh, setAutoRefresh] = useState(false);
 
-  const [windows, setWindows] = useState<DesktopWindow[]>([]);
-  const [selectedWindowId, setSelectedWindowId] = useState("");
+  const [{ windows, selected: activeWindow }, setTargets] = useState<TargetList>({ windows: [] });
+  const selectedWindowId = activeWindow?.id ?? "";
+  function selectWindow(id: string) {
+    setTargets(list => ({ windows: list.windows, selected: list.windows.find(item => item.id === id) ?? null }));
+    setInputResult("");
+    setInputError("");
+  }
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
-
-  const [browserUrl, setBrowserUrl] = useState("");
-  const [browserOpening, setBrowserOpening] = useState(false);
-  const [browserResult, setBrowserResult] = useState<BrowserOpenResponse | null>(null);
-  const [browserError, setBrowserError] = useState("");
 
   const [windowText, setWindowText] = useState("");
   const [submitWithEnter, setSubmitWithEnter] = useState(true);
@@ -58,6 +63,7 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
   const [inputResult, setInputResult] = useState("");
   const [inputError, setInputError] = useState("");
 
+  const inputAbort = useRef<AbortController | null>(null);
   const screenGen = useRef(0);
   const screenAbort = useRef<AbortController | null>(null);
   const windowsGen = useRef(0);
@@ -98,7 +104,7 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
     }
   }, [instance]);
 
-  const refreshWindows = useCallback(async (preferredWindowId?: string) => {
+  const refreshWindows = useCallback(async () => {
     const gen = ++windowsGen.current;
     windowsAbort.current?.abort();
     const controller = new AbortController();
@@ -108,14 +114,9 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
       const value = await request<DesktopWindowsResponse>(instance, "/desktop/windows", undefined, controller.signal);
       if (gen !== windowsGen.current) return;
       if (!isDesktopWindows(value)) throw new ApiError("invalid_api_response");
-      setWindows(value.windows);
+      setTargets(current => refreshTargets(value.windows, current.selected));
       setScreenEnabled(value.screen_capture_enabled);
       setWindowsError("");
-      setSelectedWindowId(prev => {
-        if (preferredWindowId && value.windows.some(item => item.id === preferredWindowId)) return preferredWindowId;
-        if (prev && value.windows.some(item => item.id === prev)) return prev;
-        return (value.windows.find(item => item.focused) ?? value.windows[0])?.id ?? "";
-      });
     } catch (error) {
       if (gen !== windowsGen.current || (error instanceof DOMException && error.name === "AbortError")) return;
       setWindowsError(errorText(error));
@@ -135,6 +136,8 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
     };
   }, [refreshScreen, refreshWindows]);
 
+  useEffect(() => () => inputAbort.current?.abort(), []);
+
   useEffect(() => {
     if (!autoRefresh || screenDisabled) return;
     const timer = setInterval(() => {
@@ -143,36 +146,14 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
     return () => clearInterval(timer);
   }, [autoRefresh, screenDisabled, screenLoading, refreshScreen]);
 
-  const openServerBrowser = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const targetUrl = browserUrl.trim();
-    if (!targetUrl) {
-      setBrowserError(errorText(new ApiError("invalid_browser_url")));
-      return;
-    }
-    setBrowserOpening(true);
-    setBrowserError("");
-    try {
-      const value = await request<BrowserOpenResponse>(instance, "/desktop/browser", { url: targetUrl });
-      if (!isBrowserOpenResponse(value)) throw new ApiError("invalid_api_response");
-      setBrowserResult(value);
-      setScreenEnabled(value.screen_capture_enabled);
-      setSelectedWindowId(value.window_id);
-      await refreshWindows(value.window_id);
-      if (value.screen_capture_enabled) void refreshScreen();
-      else setScreenDisabled(true);
-    } catch (error) {
-      setBrowserError(errorText(error));
-    } finally {
-      setBrowserOpening(false);
-    }
-  };
-
   const deliverWindowInput = async (payload: { text: string; key?: string; submit: boolean }, clearText = false) => {
-    if (!selectedWindowId) {
+    if (!activeWindow || windowsLoading || windowsError || sendingInput) {
       setInputError("请先选择目标窗口。");
       return;
     }
+    if (inputAbort.current) return;
+    const controller = new AbortController();
+    inputAbort.current = controller;
     setSendingInput(true);
     setInputError("");
     setInputResult("");
@@ -181,18 +162,23 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
         instance,
         `/desktop/windows/${encoded(selectedWindowId)}/input`,
         payload,
+        controller.signal,
       );
-      if (!isWindowInputResponse(value)) throw new ApiError("invalid_api_response");
-      if (clearText) setWindowText("");
+      if (controller.signal.aborted) return;
+      if (!isWindowInputResponse(value) || value.window_id !== selectedWindowId) {
+        throw new ApiError("invalid_api_response");
+      }
+      if (clearText) setWindowText(current => current === payload.text ? "" : current);
       const desc = payload.key
         ? `已发送按键 ${payload.key}`
         : `已发送文本（${payload.text.length} 字符${payload.submit ? " + Enter" : ""}）`;
       setInputResult(`${desc} 到窗口“${value.title || value.window_id}”。`);
       if (screenEnabled) void refreshScreen();
     } catch (error) {
-      setInputError(errorText(error));
+      if (!controller.signal.aborted) setInputError(errorText(error));
     } finally {
-      setSendingInput(false);
+      inputAbort.current = null;
+      if (!controller.signal.aborted) setSendingInput(false);
     }
   };
 
@@ -205,14 +191,14 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
     await deliverWindowInput({ text: windowText, submit: submitWithEnter }, true);
   };
 
-  const activeWindow = windows.find(item => item.id === selectedWindowId);
+  const inputDisabled = sendingInput || windowsLoading || !!windowsError || !activeWindow;
   const displays = screen?.displays ?? [];
 
   return <div data-testid="mobile-desktop-view">
     <div className="page-title">
       <p className="eyebrow">DESKTOP REMOTE</p>
       <h1>桌面屏幕与窗口控制</h1>
-      <p className="muted">查看服务器当前桌面屏幕、在服务端打开浏览器页面，或向指定桌面窗口发送输入。</p>
+      <p className="muted">查看服务器当前桌面屏幕，或向指定窗口发送文字和按键。</p>
     </div>
 
     <section className="card" data-testid="mobile-desktop-screen-card">
@@ -268,29 +254,6 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
       )}
     </section>
 
-    <section className="card" data-testid="mobile-browser-card">
-      <h2>在 Taomni 服务端打开浏览器</h2>
-      <p className="muted">网页会在服务端桌面窗口打开；开启屏幕查看后可在上方直接查看与刷新页面，并选中该窗口输入。</p>
-      <form className="command-bar" onSubmit={e => void openServerBrowser(e)}>
-        <input
-          type="text"
-          aria-label="服务端浏览器地址"
-          data-testid="mobile-browser-url"
-          placeholder="https://example.com 或 http://localhost:3000"
-          value={browserUrl}
-          onChange={e => setBrowserUrl(e.target.value)}
-        />
-        <button type="submit" className="primary" data-testid="mobile-browser-open" disabled={browserOpening}>
-          {browserOpening ? "打开中…" : "打开网址"}
-        </button>
-      </form>
-      {browserResult && <p className="note" data-testid="mobile-browser-status">
-        已在服务端打开：{browserResult.url}（窗口：{browserResult.title}）
-        {!browserResult.screen_capture_enabled ? "。注意：当前未开启屏幕查看，需在桌面设置开启后才能远程看图。" : ""}
-      </p>}
-      {browserError && <p className="error" role="alert" data-testid="mobile-browser-error">{browserError}</p>}
-    </section>
-
     <section className="card" data-testid="mobile-windows-card">
       <div className="section-heading">
         <h2>指定窗口输入</h2>
@@ -298,7 +261,7 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
           <button
             type="button"
             data-testid="mobile-windows-refresh"
-            disabled={windowsLoading}
+            disabled={windowsLoading || sendingInput}
             onClick={() => void refreshWindows()}
           >{windowsLoading ? "刷新中…" : "刷新窗口"}</button>
         </div>
@@ -312,10 +275,12 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
           <select
             data-testid="mobile-window-select"
             value={selectedWindowId}
-            onChange={e => setSelectedWindowId(e.target.value)}
+            disabled={sendingInput || windowsLoading}
+            onChange={e => selectWindow(e.target.value)}
           >
+            {!activeWindow && <option value="" disabled>请选择目标窗口</option>}
             {windows.map(win => <option key={win.id} value={win.id}>
-              {win.title || "(无标题)"}{win.app_name ? ` — ${win.app_name}` : ""}{win.kind === "tauri_browser" ? " [服务端浏览器]" : ""}{win.focused ? " [当前聚焦]" : ""}
+              {win.title || "(无标题)"}{win.app_name ? ` — ${win.app_name}` : ""}{win.focused ? " [当前聚焦]" : ""}
             </option>)}
           </select>
         </label>
@@ -327,7 +292,8 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
             data-window-id={win.id}
             aria-pressed={win.id === selectedWindowId}
             className="window-chip"
-            onClick={() => setSelectedWindowId(win.id)}
+            disabled={sendingInput || windowsLoading}
+            onClick={() => selectWindow(win.id)}
           >
             <strong>{win.title || "(无标题)"}</strong>
             <small>{win.app_name || win.kind}{win.focused ? " · 聚焦" : ""}{win.minimized ? " · 最小化" : ""}</small>
@@ -361,7 +327,7 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
             type="submit"
             className="primary"
             data-testid="mobile-window-send"
-            disabled={sendingInput || !selectedWindowId}
+            disabled={inputDisabled}
           >{sendingInput ? "发送中…" : "发送输入"}</button>
         </div>
       </form>
@@ -371,7 +337,7 @@ export function DesktopView({ instance, initialScreenEnabled = false }: {
           type="button"
           key={item.id}
           data-testid={`mobile-window-key-${item.id}`}
-          disabled={sendingInput || !selectedWindowId}
+          disabled={inputDisabled}
           onClick={() => void deliverWindowInput({ text: "", key: item.id, submit: false })}
         >{item.label}</button>)}
       </div>

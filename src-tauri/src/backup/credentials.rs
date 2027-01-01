@@ -7,7 +7,7 @@ use zeroize::{ZeroizeOnDrop, Zeroizing};
 // Linux Secret Service uses its own blocking Tokio runtime. Calling it on an
 // async worker panics and poisons the store; keep a whole credential transaction
 // on a plain thread. Synchronous startup callers can use their existing thread.
-fn with_os_store<T: Send>(
+pub(crate) fn with_os_store<T: Send>(
     operation: impl FnOnce() -> Result<T, String> + Send,
 ) -> Result<T, String> {
     if tokio::runtime::Handle::try_current().is_ok() {

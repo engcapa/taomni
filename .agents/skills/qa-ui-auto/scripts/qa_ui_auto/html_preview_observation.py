@@ -16,8 +16,9 @@ from typing import Any
 
 from .deadline import budget_time as time
 from .steps import StepError
+from . import html_offline_observation
 
-STATES = {"blocked", "app", "custom", "none", "invalid", "slow-started", "cancelled", "external-cancelled", "scripts-off"}
+STATES = {"blocked", "app", "custom", "none", "invalid", "slow-started", "cancelled", "external-cancelled", "scripts-off"} | html_offline_observation.OBSERVATIONS
 TARGETS = {"next", "external", "spoof-invalid", "spoof-valid", "slow", "security"}
 
 GEOMETRY = """(() => {
@@ -43,11 +44,28 @@ INSTALL = r"""(() => {
    if(object[key]!==wrapper)return false;
    state.hooks.push(key);refs.push(()=>object[key]===wrapper);return true;
  };
- const parse=args=>{try{const message=typeof args[0]==='string'?JSON.parse(args[0]):args[0];if(message?.cmd==='open_external_url')state.calls.push({command:message.cmd,url:message.payload?.url,time:performance.now()})}catch(_){}};
- const fetchHook=hook(window,'fetch',args=>{const url=String(args[0]?.url||args[0]);if(/(?:ipc:\/\/|https?:\/\/ipc.localhost\/).*open_external_url/.test(url))state.calls.push({command:'open_external_url',transport:'fetch',time:performance.now()})});
+ const record=(command,transport,payload)=>{
+   if(command!=="open_external_url"&&command!=="core_web_link")return;
+   if(command==="core_web_link"&&["read","save"].includes(payload?.request?.op))return;
+   state.calls.push({command,transport,time:performance.now()});
+ };
+ const parse=args=>{
+   try{
+     const message=typeof args[0]==="string"?JSON.parse(args[0]):args[0];
+     record(message?.cmd,"postMessage",message?.payload);
+   }catch(_){}
+ };
+ const fetchHook=hook(window,"fetch",args=>{
+   const url=String(args[0]?.url||args[0]);
+   const cmd=url.match(/^(?:ipc:\/\/[^/]+|https?:\/\/ipc\.localhost)\/(open_external_url|core_web_link)(?:[?#]|$)/i);
+   if(!cmd)return;
+   let body;
+   try{body=JSON.parse(args[1]?.body)}catch(_){}
+   record(cmd[1],"fetch",body);
+ });
  const fallbackHook=hook(window.webkit?.messageHandlers?.ipc,'postMessage',parse)||hook(window.chrome?.webview,'postMessage',parse);
- hook(window,'open',args=>state.calls.push({command:'window.open',url:String(args[0]),time:performance.now()}));
- state.covered=!state.native||(fetchHook&&fallbackHook);
+ const openHook=hook(window,'open',()=>state.calls.push({command:'window.open',time:performance.now()}));
+ state.covered=openHook&&(!state.native||(fetchHook&&fallbackHook));
  window.__QA_HTML_PASSIVE__={state,read:()=>({...state,intact:refs.every(check=>check())})};return state.covered;
 })()"""
 READ = """(() => ({console:Array.from(document.querySelectorAll('[data-testid="html-console"]')).map(el=>el.textContent).join('\\n'),frame:Array.from(document.querySelectorAll('[data-testid="html-frame"]')).map(el=>({src:el.getAttribute('src'),sandbox:el.getAttribute('sandbox')})),dialog:!!document.querySelector('[data-testid="html-external-dialog"]'),passive:window.__QA_HTML_PASSIVE__?.read()||null}))()"""
@@ -94,9 +112,13 @@ def click(ctx: Any, args: Any, mode: str) -> str:
     return click_html_point(ctx, mode, args["target"], x, y)
 
 
-def click_macos_viewport(ctx: Any, point: dict, receipt: dict) -> None:
+def click_macos_viewport(ctx: Any, point: dict, receipt: dict, *, original_main_title=None) -> None:
     """Send one physical click only after resolving the owning QA WebArea."""
     env = os.environ.copy()
+    env.pop("QA_BROWSER_WINDOW_BINDING", None)
+    env.pop("QA_BROWSER_ORIGINAL_MAIN_TITLE", None)
+    if original_main_title is not None:
+        env.update(QA_BROWSER_WINDOW_BINDING="original-main-v1", QA_BROWSER_ORIGINAL_MAIN_TITLE=original_main_title)
     env.update(QA_WEBVIEW_POINTER_ACTION="click", QA_HTML_APPLICATION=str(Path(ctx.session.application).resolve()),
                QA_HTML_CLIENT_X=str(point["x"]), QA_HTML_CLIENT_Y=str(point["y"]),
                QA_HTML_CLIENT_WIDTH=str(point["viewport"]["width"]), QA_HTML_CLIENT_HEIGHT=str(point["viewport"]["height"]))
@@ -120,14 +142,15 @@ def click_html_point(ctx: Any, mode: str, target: str, x: float, y: float) -> st
             raise StepError("HTML frame point is occluded or sandbox differs")
         time.sleep(.1)
         second = evaluate(ctx, expression, mode)
-        if not second.get("hit") or first.get("src") != second.get("src"):
+        if (not isinstance(second, dict) or not second.get("hit")
+                or second.get("sandbox") != first["sandbox"] or first.get("src") != second.get("src")):
             raise StepError("HTML frame changed before pointer delivery")
         for key in ("x", "y"):
             if not isinstance(second.get(key), (int, float)) or not math.isfinite(second[key]) or abs(first[key] - second[key]) > 1:
                 raise StepError("HTML frame geometry is unstable")
         if not 0 < second["x"] < second["viewport"]["width"] or not 0 < second["y"] < second["viewport"]["height"]:
             raise StepError("HTML fixture target is outside the viewport")
-        receipt["geometry"] = second
+        receipt["geometry"] = {k: v for k, v in second.items() if k != "src"}
         if mode == "native" and platform.system() == "Darwin":
             click_macos_viewport(ctx, second, receipt)
         elif mode == "native":
@@ -187,6 +210,8 @@ def observe(ctx: Any, args: Any, mode: str) -> str:
     if getattr(ctx, "dry_run", False):
         return "dry-run; no HTML boundary observation"
     fixture = manifest(ctx, mode)
+    if args["state"] in html_offline_observation.OBSERVATIONS:
+        return html_offline_observation.observe(ctx, fixture, args["state"], mode)
     if args["state"] == "blocked":
         evaluate(ctx, INSTALL, mode)
     started, stable_since = time.monotonic(), None

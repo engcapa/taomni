@@ -21,38 +21,107 @@ const events = Application("System Events");
 // name. Keep every element indexed below the PID-scoped process instead.
 const indexed = (collection) => Array.from({length: collection.length}, (_, i) => collection[i]);
 const process = events.processes.whose({unixId:owners[0]})[0];
-process.frontmost = true;
-const candidates=[];
-for (const window of indexed(process.windows)) {
-  if (window.subrole()!=="AXStandardWindow") continue;
-  const nodes=[window];
-  for (let depth=0,start=0; depth<8; depth++) {
-    const end=nodes.length;
-    for(let index=start;index<end;index++) {
-      const node=nodes[index];
-      let role;
-      try { role=node.role(); } catch (_) { continue; }
-      if(role==="AXWebArea") {
-        try {
-          const size=node.size(),position=node.position();
-          if(Math.abs(size[0]-width)<=4&&Math.abs(size[1]-height)<=4) candidates.push({position,size});
-        } catch (_) { }
-        // Only the outer WebView maps client coordinates. Enumerating document
-        // descendants costs an accessibility round trip per node on every key.
-        continue;
-      }
-      try { nodes.push(...indexed(node.uiElements)); } catch (_) { }
-    }
-    start=end;
+const browserScope=read("QA_BROWSER_WINDOW_BINDING")==="original-main-v1";
+const browserTitle=browserScope ? read("QA_BROWSER_ORIGINAL_MAIN_TITLE") : null;
+const action = read("QA_WEBVIEW_POINTER_ACTION");
+const confirmClick = !browserScope && action === "click";
+if (browserScope && (read("QA_WEBVIEW_POINTER_ACTION")!=="click" || typeof browserTitle!=="string" ||
+    !browserTitle.length || browserTitle.length>256 || /[\x00-\x1f\x7f]/.test(browserTitle))) {
+  throw Error("Invalid original browser window binding; no click sent");
+}
+// AX activation is asynchronous. Observe two foreground samples before
+// resolving the WebView. An activation request is not itself input evidence.
+let focusRequests = 0;
+function settleOwnedForeground() {
+  if (!process.frontmost()) {
+    process.frontmost = true;
+    focusRequests++;
   }
+  for (let i=0;i<10;i++) {
+    const front = process.frontmost();
+    $.NSThread.sleepForTimeInterval(0.10);
+    if (front && process.frontmost()) return;
+  }
+  throw Error("Owned QA window did not become foreground; no input sent");
+}
+// The original-main browser binding must never activate a different window.
+if (!browserScope) settleOwnedForeground();
+function originalAreas() {
+  const all=indexed(process.windows).filter(w=>w.subrole()==="AXStandardWindow");
+  let windows=all;
+  if (browserScope) {
+    if (!process.frontmost()) throw Error("Original browser is no longer foreground; no click sent");
+    windows=all.filter(w=>w.name()===browserTitle);
+    if (windows.length!==1) throw Error("Cannot uniquely recover original browser window; no click sent");
+    const main=windows[0].attributes.byName("AXMain").value();
+    if (main!==true && main!==1) throw Error("Original browser is not the main AX window; no click sent");
+  }
+  const candidates=[];
+  for (const window of windows) {
+    const nodes=[window];
+    for (let depth=0,start=0; depth<8; depth++) {
+      const end=nodes.length;
+      for(let index=start;index<end;index++) {
+        const node=nodes[index];
+        let role;
+        try { role=node.role(); } catch (_) { continue; }
+        if(role==="AXWebArea") {
+          try {
+            const size=node.size(),position=node.position();
+            if(Math.abs(size[0]-width)<=4&&Math.abs(size[1]-height)<=4) {
+              const entry = {position,size};
+              if (confirmClick) {
+                const main = window.attributes.byName("AXMain").value();
+                entry.main = main === true || main === 1;
+              }
+              candidates.push(entry);
+            }
+          } catch (_) { }
+          // Only the outer WebView maps client coordinates. Enumerating document
+          // descendants costs an accessibility round trip per node on every key.
+          continue;
+        }
+        try { nodes.push(...indexed(node.uiElements)); } catch (_) { }
+      }
+      start=end;
+    }
+  }
+  return candidates;
+}
+let candidates=originalAreas();
+// A just-closed native panel can leave the original area's accessibility geometry
+// temporarily unpublished. Observe only; never repeat a physical input.
+if (browserScope || confirmClick) for (let i=0;i<4 && candidates.length===0;i++) {
+  $.NSThread.sleepForTimeInterval(0.10); candidates=originalAreas();
 }
 if(candidates.length!==1) throw new Error("Cannot uniquely align the QA AXWebArea with its viewport; no click sent");
 const area=candidates[0];
+function sameArea(confirm) {
+  return confirm.length===1 && ["position","size"].every(k=>area[k].every((v,i)=>v===confirm[0][k][i]));
+}
+if (browserScope) {
+  if (!sameArea(originalAreas())) throw Error("Original browser area changed before input; no click sent");
+}
+function confirmClickForeground() {
+  // Native activation and Accessibility queries are asynchronous. If focus
+  // disappears during *preparation*, re-observe the same unique area at most
+  // twice. Never activate in the original-main binding, retry an input, or
+  // accept changed geometry or a different main window.
+  for (let i=0;i<3;i++) {
+    if (!process.frontmost()) settleOwnedForeground();
+    const confirm = originalAreas();
+    if (!sameArea(confirm)) throw Error("Owned browser area changed before input; no click sent");
+    if (!process.frontmost()) continue;
+    if (!confirm[0].main) throw Error("QA WebArea does not belong to the main window; no click sent");
+    return;
+  }
+  throw Error("QA window did not retain pointer focus; no click sent");
+}
 const px=area.position[0]+x, py=area.position[1]+y;
 if(x<=0||y<=0||x>=area.size[0]||y>=area.size[1]) throw new Error("HTML target outside owned WebArea");
 const point=$.CGPointMake(px,py);
-const action = read("QA_WEBVIEW_POINTER_ACTION");
 if (action === "hover") {
+  if (!process.frontmost()) throw Error("The QA window lost hover focus; no input sent");
   const move = $.CGEventCreateMouseEvent(null, 5, point, 0);
   if (!move) throw new Error("CoreGraphics mouse move unavailable");
   $.CGEventPost(0, move);
@@ -88,10 +157,13 @@ if (action === "hover") {
     events.keyCode(120); // F2 commits the draw.io label.
   }
 } else {
-  if (!process.frontmost()) throw new Error("The QA window lost pointer focus");
   const down=$.CGEventCreateMouseEvent(null,1,point,0);
   const up=$.CGEventCreateMouseEvent(null,2,point,0);
   if(!down||!up)throw new Error("CoreGraphics mouse event unavailable; Accessibility/input permission required");
+  // Constructing events above does not dispatch them. The last foreground
+  // observation is immediately before the one physical pointer sequence.
+  if (confirmClick) confirmClickForeground();
+  else if (!process.frontmost()) throw new Error("The QA window lost pointer focus; no input sent");
   $.CGEventPost(0,down);
   $.CGEventPost(0,up);
   if (action === "double") {
@@ -118,4 +190,4 @@ if (action === "hover") {
     events.keystroke("d");
   }
 }
-JSON.stringify({transport:"CoreGraphics OS pointer",pid:owners[0],application,point:{x:px,y:py},webArea:area});
+JSON.stringify({transport:"CoreGraphics OS pointer",pid:owners[0],application,point:{x:px,y:py},webArea:{position:area.position,size:area.size},focusRequests});

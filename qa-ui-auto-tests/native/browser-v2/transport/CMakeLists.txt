@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.24)
+project(TaoBrowserTransportTests LANGUAGES CXX)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_package(Threads REQUIRED)
+set(NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../src-tauri/plugins/tao-browser/native")
+add_executable(transport_test pipe_test.cc "${NATIVE}/transport.cc")
+target_include_directories(transport_test PRIVATE "${NATIVE}")
+target_compile_features(transport_test PRIVATE cxx_std_20)
+target_link_libraries(transport_test PRIVATE Threads::Threads)
+if(WIN32)
+  target_compile_definitions(transport_test PRIVATE NOMINMAX UNICODE _UNICODE)
+endif()
+enable_testing()
+add_test(NAME browser_transport
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/pipe_test.py" "$<TARGET_FILE:transport_test>")
+set_tests_properties(browser_transport PROPERTIES TIMEOUT 60)

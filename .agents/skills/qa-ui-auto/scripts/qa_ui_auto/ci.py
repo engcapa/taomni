@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 import datetime as dt
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,9 +12,10 @@ import tempfile
 
 import yaml
 
+from .ci_report import aggregate, selection_digest
 from .feature_catalog import load_features
 from .linux_profiles import DEFAULT_LINUX_PROFILE, LINUX_PROFILES, profile_support
-from . import module_profile
+from . import ci_retry_pairs, module_profile
 from .module_qa_versions import LIFECYCLE_CASES
 from .nightly import (DEFAULT_SAMPLE_PERCENT, DEFAULT_WINDOWS_NIGHTS, WEEKDAYS,
                       night_label, platforms_for_night, select as nightly_select,
@@ -48,10 +47,6 @@ def commit(ref: str) -> str:
 def write_json(path: Path, value: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-def selection_digest(manifest: dict) -> str:
-    return hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def diff_paths(base: str, head: str) -> tuple[str, list[str]]:
@@ -299,6 +294,8 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                                         ("tags", wanted_tags, tags)]:
         if supplied - available:
             raise ValueError(f"unknown {label}: {sorted(supplied-available)}")
+    pair_scope = ci_retry_pairs.parse(args, requested, platforms, modes, linux_profiles, dependencies, known,
+                                      dependency_order)
     scope = args.scope
     nightly_enabled = bool(getattr(args, "nightly_policy", False))
     nightly = None
@@ -388,6 +385,9 @@ def make_plan(args, *, cases=None, features=None) -> dict:
             # Only native desktops expand: browser retains its existing runner.
             profiles = linux_profiles if platform_key == "linux" and mode == "native" else [""]
             for profile_name in profiles:
+                only = pair_scope.required.get(ci_retry_pairs.key(platform_key, mode, profile_name), set()) if pair_scope else None
+                if only is not None and not only:
+                    continue
                 profile = LINUX_PROFILES.get(profile_name)
                 runner = profile.runner if profile else default_runner
                 combination = {"platform": platform_key, "mode": mode}
@@ -395,6 +395,8 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                     combination["linux_profile"] = profile_name
                 eligible = []
                 for cid in ordered:
+                    if only is not None and cid not in only:
+                        continue
                     case = by_id[cid]
                     if mode not in case.modes:
                         not_applicable.append({"case": cid, **combination,
@@ -507,8 +509,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                                     "cache_key": profile_name if profile_name and profile_name != DEFAULT_LINUX_PROFILE else platform_key,
                                     "capabilities": entry_capabilities,
                                     "case_digests": {c.id: input_digest(c.source_path) for c in variant_cases}})
-    # These Rust contracts do not depend on the desktop. Select one available
-    # Linux native entry, including when a targeted run excludes the default.
+    # One Linux native entry owns Rust contracts, independent of desktop.
     rdp_unit_owner = next((entry["id"] for entry in entries
                            if entry["platform_key"] == "linux" and entry["mode"] == "native"
                            and "rdp" in entry["capabilities"]), None)
@@ -523,10 +524,12 @@ def make_plan(args, *, cases=None, features=None) -> dict:
         raise ValueError(f"explicit cases unavailable in requested combinations: {sorted(unreachable)}")
     if not entries and scope != "impacted":
         raise ValueError("selection contains no runnable cases")
+    from .ci_macos_host import compact_request
     from .ci_sharding import schedule
     entries, groups, builds = schedule(entries, by_id, dependencies, scope=scope,
         shards=getattr(args, "shards", "auto"), browser_workers=getattr(args, "browser_workers", 2),
-        modular_release=bool(installation))
+        modular_release=bool(installation), compact_macos=compact_request(args),
+        macos_reuse=csv(os.environ.get("QA_ARM64_REUSE", "")))
     if installation_profile == "full":
         for entry in entries:
             if entry["mode"] == "native":
@@ -536,6 +539,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
             "native_release": bool(getattr(args, "native_release", False)),
             "modular_rdp_p95": bool(getattr(args, "modular_rdp_p95", False)),
             **({"module_profile": installation} if installation else {}),
+            **({"paired_selection": pair_scope.receipt(entries)} if pair_scope else {}),
             "merge_base": ancestor, "scope": scope, "changed_paths": changed,
             "identity": execution_identity(Path.cwd()), "reasons": reasons, "impact": impact,
             "entries": entries, "gaps": gaps, "no_relevant_changes": not entries,
@@ -576,122 +580,6 @@ def github_output(name: str, value: str) -> None:
             stream.write(f"{name}={value}\n")
 
 
-def aggregate(manifest: dict, root: Path) -> dict:
-    from .runner_receipt import verify_runner_receipt
-    from .ci_sharding import validate_partition
-    if "groups" in manifest:
-        validate_partition(manifest["groups"], manifest["entries"])
-    entries, failures = [], []
-    build_hashes = {}
-    for entry in manifest["entries"]:
-        entry_root = root / entry["id"]
-        group_id = entry.get("group_id", entry["id"])
-        seen, totals = set(), Counter()
-        errors = []
-        summaries = sorted(entry_root.rglob("run-*/summary.json"))
-        for path in summaries:
-            try:
-                summary = json.loads(path.read_text(encoding="utf-8"))
-                receipt = json.loads(path.with_name("runner_receipt.json").read_text(encoding="utf-8"))
-                if not verify_runner_receipt(receipt).get("valid"):
-                    raise ValueError("invalid runner receipt")
-                digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-                if not any(a.get("path") == "summary.json" and a.get("sha256") == digest for a in receipt["artifacts"]):
-                    raise ValueError("receipt does not bind summary")
-                if receipt.get("purpose") != entry["mode"] + "-runner":
-                    raise ValueError("receipt mode differs")
-                if receipt.get("exitCode") != summary["exit_code"]:
-                    raise ValueError("receipt exit code differs")
-                if (summary.get("dry_run") is not False or not summary.get("identity_stable")
-                        or summary.get("identity") != manifest["identity"]):
-                    raise ValueError("stale, unstable or dry-run evidence")
-                if summary["mode"] != entry["mode"] or summary["platform"] not in {entry["platform"], "Darwin" if entry["platform"] == "macOS" else entry["platform"]}:
-                    raise ValueError("wrong platform/mode")
-                if entry["mode"] == "native":
-                    identity = summary.get("native_identity", {})
-                    build = json.loads((entry_root / "build-identity.json").read_text(encoding="utf-8"))
-                    if (identity.get("identifier") != "com.taomni.app.qa"
-                            or identity.get("binary_sha256") != build.get("binary_sha256")
-                            or identity.get("source_sha256") != manifest["identity"]["source_sha256"]):
-                        raise ValueError("native binary identity differs from build/source")
-                    if build_id := entry.get("build_id"):
-                        digest = identity["binary_sha256"]
-                        if build_hashes.setdefault(build_id, digest) != digest:
-                            raise ValueError("shards used different binaries for the same build")
-                    if entry.get("desktop"):
-                        desktop = summary.get("desktop_identity", {})
-                        if desktop.get("ready") is not True or any(
-                                desktop.get(key) != value for key, value in entry["desktop"].items()):
-                            raise ValueError("native desktop profile/session differs from selection")
-                ids = [c["id"] for c in summary["cases"]]
-                counts = Counter(c["status"] for c in summary["cases"])
-                expected_totals = {"total": len(ids), **{k: counts[k] for k in ("passed", "failed", "skipped")}}
-                if summary.get("totals") != expected_totals or set(counts) - {"passed", "failed", "skipped"}:
-                    raise ValueError("summary totals/statuses disagree with case results")
-                if len(ids) != len(set(ids)):
-                    raise ValueError("duplicate case IDs inside summary")
-                if seen.intersection(ids) or set(ids) != set(summary["selection"]["selected"]):
-                    raise ValueError("duplicate/mismatched case results")
-                if not set(ids).issubset(entry["selected_ids"]):
-                    raise ValueError("unplanned case results")
-                for case in summary["cases"]:
-                    cid = case["id"]
-                    if case.get("case_sha256") != entry["case_digests"][cid]:
-                        raise ValueError(f"case identity mismatch: {cid}")
-                    if manifest.get("module_profile"):
-                        module_profile.verify_receipt(manifest["module_profile"], entry["mode"], case.get("module_profile"))
-                    totals[case["status"]] += 1
-                    if case["status"] != "passed":
-                        message = (case.get("failure") or {}).get("message") or case.get("fixtures_skipped") or case["status"]
-                        failures.append({"entry": entry["id"], "group_id": group_id, "case": cid, "message": message[:2500]})
-                seen.update(ids)
-            except (KeyError, ValueError, OSError) as exc:
-                errors.append(f"{path.relative_to(root)}: {exc}")
-        if seen != set(entry["selected_ids"]):
-            errors.append(f"missing results: {sorted(set(entry['selected_ids'])-seen)}")
-        outcome = entry_root / "ci-outcome.json"
-        try:
-            actual = json.loads(outcome.read_text(encoding="utf-8"))
-            if actual.get("head") != manifest["head"] or actual.get("entry") != entry["id"]:
-                errors.append("execution head/entry differs")
-            if (actual.get("selection_sha256") != selection_digest(manifest)
-                    or actual.get("run_id") != manifest.get("run_id")
-                    or actual.get("attempt") != manifest.get("attempt")):
-                errors.append("execution selection/run identity differs")
-            if actual.get("exit_code") != 0:
-                errors.append(actual.get("error", "execution failed"))
-        except (OSError, ValueError):
-            errors.append("missing execution outcome (build/setup/cancellation)")
-        failures.extend({"entry": entry["id"], "group_id": group_id, "case": "infrastructure", "message": e[:2500]} for e in errors)
-        entries.append({"id": entry["id"], "group_id": group_id, "selected": len(entry["selected_ids"]),
-                        "linux_profile": entry.get("linux_profile", ""), "desktop": entry.get("desktop", {}),
-                        "counts": dict(totals), "errors": errors})
-    groups = {}
-    for entry in entries:
-        group = groups.setdefault(entry["group_id"], {"id": entry["group_id"], "selected": 0,
-                                  "counts": Counter(), "errors": [], "shards": []})
-        group["selected"] += entry["selected"]
-        group["counts"].update(entry["counts"])
-        group["errors"].extend(entry["errors"])
-        group["shards"].append(entry["id"])
-    infrastructure_errors = [
-        {"entry": entry["id"], "message": error}
-        for entry in entries
-        for error in entry["errors"]
-    ]
-    return {"head": manifest["head"], "run_id": manifest.get("run_id"), "attempt": manifest.get("attempt"),
-            "entries": entries, "groups": list(groups.values()), "build_hashes": build_hashes, "failures": failures,
-            "gaps": manifest["gaps"], "nightly": manifest.get("nightly"),
-            "not_applicable": manifest.get("not_applicable", []),
-            "unreviewed": manifest["unreviewed"],
-            # `passed` remains a strict all-cases signal for consumers that
-            # need it. `report_ok` is the workflow gate: case failures are
-            # report content, while missing/invalid execution evidence is not.
-            "passed": not failures,
-            "report_ok": not infrastructure_errors,
-            "infrastructure_errors": infrastructure_errors}
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
@@ -703,6 +591,7 @@ def main(argv=None):
                           ("module_profile", "default"), ("first_release_run", ""), ("event_name", "")]:
         plan.add_argument("--" + name.replace("_", "-"), default=os.environ.get("QA_" + name.upper()) or default)
     plan.add_argument("--browser-workers", type=int, default=int(os.environ.get("QA_BROWSER_WORKERS") or 2))
+    plan.add_argument("--exact-cases", action="store_true", default=os.environ.get("QA_EXACT_CASES", "").lower() in {"true", "1"})
     plan.add_argument("--native-release", action="store_true",
                       default=os.environ.get("QA_NATIVE_RELEASE", "").lower() in {"true", "1"})
     plan.add_argument("--modular-rdp-p95", action="store_true",
@@ -763,6 +652,7 @@ def main(argv=None):
             github_output("head", result["head"])
             if summary_path := os.environ.get("GITHUB_STEP_SUMMARY"):
                 lines = ["# QA selection", "", f"Scope: `{result['scope']}`; commit: `{result['head']}`.", ""]
+                lines += ci_retry_pairs.describe(result.get("paired_selection"))
                 if result["base"]:
                     lines += [f"Base: `{result['base']}`; merge base: `{result['merge_base']}`.", "",
                               "Changed paths: " + ", ".join(f"`{p}`" for p in result["changed_paths"]), ""]
@@ -786,6 +676,7 @@ def main(argv=None):
         result = aggregate(manifest, args.reports)
         write_json(args.reports / "ci-summary.json", result)
         lines = ["# QA platform results", "", f"Commit: `{result['head']}`", ""]
+        lines += ci_retry_pairs.describe(result.get("paired_selection"))
         lines.extend([
                  "| Combination | Selected | Passed | Failed | Skipped | Infrastructure errors |",
                  "|---|---:|---:|---:|---:|---:|"])

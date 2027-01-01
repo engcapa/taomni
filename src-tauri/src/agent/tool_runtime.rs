@@ -84,6 +84,7 @@ impl AgentToolRuntime {
     }
 
     pub async fn call_tool(&self, name: &str, arguments: Value) -> Result<CallToolResult, String> {
+        super::browser_off::check(name)?;
         let clean = name.trim();
         if clean.is_empty() || clean == "permission_prompt" {
             return Err(format!(
@@ -136,7 +137,9 @@ fn visible_tool_names(tools: Vec<Tool>) -> HashSet<String> {
 fn visible_tools(tools: Vec<Tool>) -> Vec<Tool> {
     tools
         .into_iter()
-        .filter(|tool| tool.name.as_ref() != "permission_prompt")
+        .filter(|tool| {
+            tool.name.as_ref() != "permission_prompt" && !super::browser_off::reserved(&tool.name)
+        })
         .collect()
 }
 

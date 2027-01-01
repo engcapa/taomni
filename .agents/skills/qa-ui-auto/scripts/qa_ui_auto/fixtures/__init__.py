@@ -6,6 +6,7 @@ Fixtures are referenced from a testcase's `fixtures: [...]` list. Builtin set:
 * ssh_required    - probe the configured ssh.host:port over TCP; skip case otherwise
 * ssh_posix_required - explicitly configured POSIX SSH endpoint, without Win32 fallback
 * sftp_required   - probe the configured sftp.host:port over TCP; skip case otherwise
+* isolated_html_sftp - native loopback endpoint for a single in-memory report
 * vnc_required    - reset the scriptable VNC fixture and expose a per-case event
                     log and command file as ${fixture.vnc_events} / ${fixture.vnc_control}
 * ard_required    - macOS Screen Sharing with ARD login: ${fixture.ard_host} /
@@ -73,8 +74,10 @@ from . import project_tree
 from . import workspace_search_large
 from . import workspace_explorer, workspace_hidden_entries, workspace_slow_lsp
 from . import workspace_drop_import, workspace_file_clipboard, explorer_files, file_open_files
-from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy
-from . import workspace_language_files, workspace_slow_sdk
+from .. import mobile_desktop_remote
+from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy, browser_proxy_auth
+from . import mailto_association, html_system_handoff
+from . import workspace_html_lease, workspace_language_files, workspace_slow_sdk
 from . import workspace_watch
 from . import workspace_large_directory, workspace_home_documents
 from . import workspace_home_git_documents
@@ -102,6 +105,15 @@ from . import backup_policy
 from . import calculator_rates
 from . import core_profile_state
 from . import model_inspector_gateway
+from . import browser_limited_process
+from . import browser_rejected_tls
+from . import browser_cef_linux, browser_core_only, browser_module_grant, browser_residue, browser_upgrade
+from . import browser_cef_windows
+from . import browser_windows_host
+from . import browser_windows_workbench
+from . import browser_public
+from . import browser_windows_network
+from . import browser_cef_surface
 from . import backup_cloud
 from . import credential_store
 from . import path_completion
@@ -143,6 +155,16 @@ class Fixture:
     name: str
     setup: Callable[..., None]
     teardown: Callable[..., None] | None = None
+
+
+def _setup_html_sftp(ctx):
+    from .isolated_html_sftp import setup
+    setup(ctx)
+
+
+def _teardown_html_sftp(ctx):
+    from .isolated_html_sftp import teardown
+    teardown(ctx)
 
 
 REGISTRY: dict[str, Fixture] = {
@@ -240,13 +262,37 @@ REGISTRY: dict[str, Fixture] = {
     "explorer_global_search": Fixture("explorer_global_search", explorer_global_search.setup, platform_workspace_root.teardown),
     "explorer_upload": Fixture("explorer_upload", explorer_files.setup_upload, explorer_files.teardown),
     "explorer_files": Fixture("explorer_files", explorer_files.setup, explorer_files.teardown),
+    "html_system_handoff": Fixture("html_system_handoff", html_system_handoff.setup, html_system_handoff.teardown),
     "explorer_open_files": Fixture("explorer_open_files", explorer_files.setup_open_files, explorer_files.teardown),
     "file_open_files": Fixture("file_open_files", file_open_files.setup, file_open_files.teardown),
+    "isolated_html_sftp": Fixture("isolated_html_sftp", _setup_html_sftp, _teardown_html_sftp),
     "file_open_mail": Fixture("file_open_mail", file_open_files.setup_mail, mail_server.teardown),
     "markdown_native": Fixture("markdown_native", markdown_native.setup, markdown_native.teardown),
     "file_open_entries": Fixture("file_open_entries", file_open_entries.setup, file_open_entries.teardown),
     "html_network_test": Fixture("html_network_test", html_network_test.setup, html_network_test.teardown),
+    "browser_limited_process": Fixture("browser_limited_process", browser_limited_process.setup, browser_limited_process.teardown),
+    "browser_rejected_tls": Fixture("browser_rejected_tls", browser_rejected_tls.setup, browser_rejected_tls.teardown),
+    "browser_cef_linux": Fixture("browser_cef_linux", browser_cef_linux.setup),
+    "browser_cef_sdk": Fixture("browser_cef_sdk", browser_cef_linux.setup),
+    "browser_cef_windows": Fixture("browser_cef_windows", browser_cef_windows.setup),
+    "browser_cef_windows_ac": Fixture("browser_cef_windows_ac", browser_cef_windows.setup),
+    "browser_cef_windows_engine": Fixture("browser_cef_windows_engine", browser_cef_windows.setup),
+    "browser_windows_host": Fixture("browser_windows_host", browser_windows_host.setup),
+    "browser_windows_workbench": Fixture("browser_windows_workbench", browser_windows_workbench.setup,
+                                         browser_windows_workbench.teardown),
+    "browser_public": Fixture("browser_public", browser_public.setup),
+    "browser_windows_network": Fixture("browser_windows_network", browser_windows_network.setup,
+                                       browser_windows_network.teardown),
+    "browser_cef_surface": Fixture("browser_cef_surface", browser_cef_surface.setup),
+    "browser_core_only": Fixture("browser_core_only", browser_core_only.setup),
+    "browser_residue": Fixture("browser_residue", browser_residue.setup),
+    "browser_v0613": Fixture("browser_v0613", browser_upgrade.setup),
+    "browser_pre_v2": Fixture("browser_pre_v2", browser_upgrade.setup),
+    "browser_module_grant": Fixture("browser_module_grant", browser_module_grant.setup, browser_module_grant.teardown),
+    "mobile_browser_target": Fixture("mobile_browser_target", mobile_desktop_remote.setup_target, mobile_desktop_remote.teardown_target),
     "browser_site": Fixture("browser_site", browser_site.setup, browser_site.teardown),
+    "mailto_association": Fixture("mailto_association", mailto_association.setup, mailto_association.teardown),
+    "browser_proxy_auth": Fixture("browser_proxy_auth", browser_proxy_auth.setup, browser_proxy_auth.teardown),
     "browser_system_proxy": Fixture("browser_system_proxy", browser_system_proxy.setup, browser_system_proxy.teardown),
     "file_open_raster": Fixture("file_open_raster", raster_files.setup, raster_files.teardown),
     "taoffice_raster_edit": Fixture("taoffice_raster_edit", raster_files.setup_editor, raster_files.teardown),
@@ -255,6 +301,7 @@ REGISTRY: dict[str, Fixture] = {
     "workspace_compact_tree": Fixture("workspace_compact_tree", workspace_compact_tree.setup),
     "workspace_hidden_entries": Fixture("workspace_hidden_entries", workspace_hidden_entries.setup),
     "workspace_slow_lsp": Fixture("workspace_slow_lsp", workspace_slow_lsp.setup),
+    "workspace_html_lease": Fixture("workspace_html_lease", workspace_html_lease.setup, workspace_html_lease.teardown),
     "workspace_language_files": Fixture("workspace_language_files", workspace_language_files.setup),
     "workspace_watch": Fixture("workspace_watch", workspace_watch.setup),
     "workspace_large_directory": Fixture("workspace_large_directory", workspace_large_directory.setup),

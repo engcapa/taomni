@@ -44,6 +44,8 @@ class StepContext:
     step_index: int = 0
     dry_run: bool = False
     values: dict[str, str] = field(default_factory=dict)
+    # The serialized case declaration, not an invented set of default fixtures.
+    fixtures: tuple[str, ...] = ()
 
 
 class StepError(RuntimeError):

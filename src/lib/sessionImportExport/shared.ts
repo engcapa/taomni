@@ -1,4 +1,5 @@
 import type { AuthMethod, SessionConfig } from "../ipc";
+import { MAX_URL_LENGTH } from "../webLinks/limits";
 import { normalizeNetworkSettings } from "../networkSettings";
 import { groupPathContains, normalizeGroupPath, toStoredGroupPath } from "../sessionPaths";
 import { normalizeTerminalProfile } from "../terminalProfile";
@@ -47,6 +48,20 @@ export function firstRecord(...values: unknown[]): Record<string, unknown> {
 }
 
 
+// The Browser host field stores the entire destination. A hostname slice
+// could remove a query, fragment or path and silently change the bookmark.
+export function cleanSessionHost(type: string, value: string): string {
+  return cleanText(value, type === "Browser" ? value.length : MAX_HOST_LENGTH);
+}
+
+function importSessionHost(type: string, value: string, warnings: string[]): string | null {
+  if (type === "Browser" && value.trim().length > MAX_URL_LENGTH) {
+    warnings.push("Skipped a Browser session because its URL is too long.");
+    return null;
+  }
+  return cleanSessionHost(type, value);
+}
+
 export interface ImportedSessionInput {
   name: string;
   sessionType: string;
@@ -64,7 +79,8 @@ export interface ImportedSessionInput {
 export function importedSession(input: ImportedSessionInput): SessionConfig | null {
   const sessionType = sanitizeSessionType(input.sessionType, input.warnings);
   if (!sessionType) return null;
-  const host = cleanText(input.host, MAX_HOST_LENGTH);
+  const host = importSessionHost(sessionType, input.host, input.warnings);
+  if (host === null) return null;
   if (sessionType !== "LocalShell" && sessionType !== "Serial" && !host) return null;
 
   return {
@@ -279,7 +295,8 @@ export function rowToSession(
   const sessionType = sanitizeSessionType(firstString(row.type, row.session_type), warnings);
   if (!sessionType) return null;
 
-  const host = cleanText(firstString(row.host), MAX_HOST_LENGTH);
+  const host = importSessionHost(sessionType, firstString(row.host), warnings);
+  if (host === null) return null;
   if (sessionType !== "LocalShell" && sessionType !== "Serial" && !host) {
     warnings.push(`Skipped "${firstString(row.name) || sessionType}" because host is empty.`);
     return null;

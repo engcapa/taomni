@@ -141,3 +141,5 @@ A native run can cover UI, provider and disk outcomes together. Build once after
 related edits, and stop when sufficient checks and required current-platform
 verification pass. Report build/reuse count and costs without theoretical speedup
 claims. Skill-only work does not automatically require an app build.
+
+For repeat GitHub repairs, see [exact failure-only rechecks](failure-only-rechecks.md): select by case × platform/mode/profile and keep the final full acceptance separate.

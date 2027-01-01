@@ -10,6 +10,7 @@
 //! Transfer events follow the convention used by the JS layer:
 //!   `sftp-progress-{transferId}` and `sftp-transfer-complete-{transferId}`.
 
+pub(crate) mod external_url;
 pub mod local;
 pub mod local_ops;
 pub mod sftp;
@@ -254,6 +255,16 @@ pub fn sftp_open_path(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    handoff_url(app, url, None)
+}
+
+/// The link service's isolated QA receiver must never launch a real browser.
+/// The separately gated legacy platform probe keeps its existing behavior.
+pub(crate) fn open_core_web_link(app: AppHandle, url: String, source: &str) -> Result<(), String> {
+    handoff_url(app, url, Some(source))
+}
+
+fn handoff_url(app: AppHandle, url: String, link_source: Option<&str>) -> Result<(), String> {
     let qa_log = if app.config().identifier == crate::QA_APP_ID
         && std::env::var_os("NEWMOB_DATA_DIR").is_some()
     {
@@ -263,7 +274,22 @@ pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
     } else {
         None
     };
-    local::open_url_with_qa_log(&url, qa_log.as_deref())
+    let trace = app.config().identifier == crate::QA_APP_ID
+        && std::env::var_os("NEWMOB_DATA_DIR").is_some();
+    if let Some(source) = link_source
+        && app.config().identifier == crate::QA_APP_ID
+        && !external_url::receiver_ready(
+            std::env::var_os("NEWMOB_DATA_DIR").as_deref(),
+            qa_log.as_deref(),
+            source,
+            &url,
+        )
+    {
+        return Err("QA web link receiver unavailable".into());
+    }
+    external_url::observe_open(trace, &url, qa_log.is_some(), || {
+        local::open_url_with_qa_log(&url, qa_log.as_deref())
+    })
 }
 
 #[tauri::command]

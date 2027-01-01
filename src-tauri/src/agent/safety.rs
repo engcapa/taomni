@@ -13,6 +13,13 @@ use std::path::{Path, PathBuf};
 /// otherwise a CC `Bash` call would fall through to the catch-all and skip
 /// the shell blacklist entirely.
 pub fn check_tool_call(call: &ToolCall) -> Result<(), String> {
+    check_named_tool_call(&call.tool, call)
+}
+
+/// MCP supplies both the original server-qualified name and the normalized
+/// name used by the established command and path classifiers.
+pub(super) fn check_named_tool_call(name: &str, call: &ToolCall) -> Result<(), String> {
+    super::browser_off::check(name)?;
     match call.tool.as_str() {
         // Native terminal command + CC's Bash both carry the command under
         // `command`; run both through the shell blacklist. `run_captured`

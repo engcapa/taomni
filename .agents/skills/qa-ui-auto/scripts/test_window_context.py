@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,41 @@ class WindowContextTests(unittest.TestCase):
         self.assertEqual(session.request.call_args.args, ('POST', '/session/owned/window', {'handle': 'detached'}))
         session.install_console_hook.assert_called_once()
         self.assertNotIn('invoke', session.execute.call_args.args[0])
+
+    def test_opt_in_activates_only_the_selected_wayland_window(self):
+        for backend, activate in (('wayland', True), ('wayland', False), ('x11', True)):
+            with self.subTest(backend=backend, activate=activate), patch.dict(
+                    os.environ, GDK_BACKEND=backend, QA_WAYLAND_INPUT_SOCKET='/tmp/test/input.sock'):
+                session = Mock()
+                session.endpoint.side_effect = lambda path: path
+                session.request.side_effect = [['main', 'other'], None, None, 'other']
+                session.execute.side_effect = [False, True, True]
+                args = {'selector': '#report', 'activate_wayland': activate}
+                self.assertIn('other', native_switch(SimpleNamespace(session=session), args))
+                if backend == 'wayland' and activate:
+                    session.activate_wayland_window.assert_called_once()
+                    self.assertEqual(session.request.call_args.args, ('GET', '/window'))
+                    self.assertEqual(session.execute.call_count, 3)
+                else:
+                    session.activate_wayland_window.assert_not_called()
+
+    def test_wayland_activation_requires_broker_and_same_handle_and_view(self):
+        for delta in ('missing', 'failed', 'changed', 'gone'):
+            with self.subTest(delta=delta), patch.dict(
+                    os.environ, GDK_BACKEND='wayland',
+                    QA_WAYLAND_INPUT_SOCKET='' if delta == 'missing' else '/tmp/test/input.sock'):
+                session = Mock()
+                session.request.side_effect = [['report'], None, 'foreign' if delta == 'changed' else 'report']
+                session.execute.side_effect = [True, delta != 'gone']
+                if delta == 'failed':
+                    session.activate_wayland_window.side_effect = WebDriverError('lost focus')
+                with self.assertRaises((RuntimeError, WebDriverError)):
+                    native_switch(SimpleNamespace(session=session), {'selector': '#report', 'activate_wayland': True})
+                self.assertEqual(session.activate_wayland_window.call_count, int(delta != 'missing'))
+                session.click.assert_not_called()
+        for invalid in (None, 'true', 1):
+            with self.assertRaises(RuntimeError):
+                arguments({'selector': '#main', 'activate_wayland': invalid})
 
     def test_requires_explicit_selector(self):
         for value in [None, {}, {'selector': ''}, {'selector': '#main', 'close_with': ''}]:

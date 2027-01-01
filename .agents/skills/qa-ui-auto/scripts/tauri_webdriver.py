@@ -33,6 +33,7 @@ from native_paced_input import type_paced_text
 from native_window_focus import NativeWindowFocus
 from native_driver_lifecycle import driver_start_environment, windows_webview_options
 from native_windows_open_files import prepare_open_files_launcher
+from native_windows_startup import wait_for_windows_main
 
 
 ROOT = Path.cwd()
@@ -429,32 +430,13 @@ class NativeSession(WebDriverTransport):
 
     def wait_for_app_ready(self, timeout: float = 20.0) -> None:
         """Wait until the QA WebView has a mounted application root."""
+        if platform.system() == "Windows" and not self.uses_bridge:
+            return wait_for_windows_main(self, timeout)
         end = time.monotonic() + timeout
         last_error = ""
-        navigation_checked = platform.system() != "Windows" or self.uses_bridge
         while time.monotonic() < end:
             if self.deadline:
                 self.deadline.remaining()
-            if not navigation_checked:
-                # EdgeDriver can hand back a WebView2 session before Tauri's
-                # custom protocol document has replaced the initial blank
-                # page.  A blank document has no localStorage and never gets
-                # React's root, so explicitly request the app URL once before
-                # continuing the normal readiness poll.
-                try:
-                    current_url = self.request("GET", self.endpoint("/url"))
-                except (WebDriverError, urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
-                    last_error = str(exc)
-                else:
-                    if isinstance(current_url, str) and current_url.strip().lower() == "about:blank":
-                        try:
-                            self.request("POST", self.endpoint("/url"), {"url": "http://tauri.localhost/"})
-                        except (WebDriverError, urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
-                            last_error = str(exc)
-                        else:
-                            navigation_checked = True
-                    else:
-                        navigation_checked = True
             try:
                 ready = self.execute(
                     "return document.readyState === 'complete' && "
@@ -515,6 +497,9 @@ class NativeSession(WebDriverTransport):
         # WebKit's element /click can use pre-scroll coordinates and activate
         # a neighbouring settings row. Reuse stable, hit-tested W3C input;
         # do not turn an intercepted pointer action into a synthetic click.
+        from native_address_field import click_original, handles_original_x11
+        if handles_original_x11(self, selector):
+            return click_original(self, self.find(selector, interactive=True))
         self.pointer_button_click(selector, 0)
         return f"clicked {selector}"
 
@@ -537,16 +522,10 @@ class NativeSession(WebDriverTransport):
             data_home=self._window_focus.data_home, prepare_target=prepare_click_target,
             is_stale=_is_stale_element_error)
 
-    def focus(self, selector: str) -> str:
+    def focus(self, selector: str, *, element: str | None = None) -> str:
         """Focus for locator-scoped keys without activating a button/tree row."""
-        element = self.find(selector)
-        focused = self.request("POST", self.endpoint("/execute/sync"), {
-            "script": "arguments[0].focus(); return document.activeElement === arguments[0];",
-            "args": [{"element-6066-11e4-a52e-4f735466cecf": element}],
-        })
-        if focused is not True:
-            raise WebDriverError(f"element could not receive focus: {selector}")
-        return f"focused {selector}"
+        from native_form_input import focus_control
+        return focus_control(self, selector, element)
 
     def dblclick(self, selector: str) -> str:
         return double_click(self, selector, data_home=self._window_focus.data_home,
@@ -712,51 +691,11 @@ class NativeSession(WebDriverTransport):
             # Its synthetic keyboard adapter cannot perform OS select-all.
             self.request("POST", self.element_path(element, "/value"), {"text": text})
             return f"filled {selector}"
-        # WebDriver /clear unfocuses form controls. Blur-committing inputs
-        # (path breadcrumbs, rename fields) disappear before /value arrives.
-        # Select and replace through keyboard input while retaining focus.
-        # WebKit's coordinate click can also hit a neighbouring status row
-        # while an auto-focused input is moving during layout. Focus the
-        # resolved control without a pointer action, then use real keys.
-        self.focus(selector)
-        if platform.system() == "Linux" and os.environ.get("GDK_BACKEND", "").split(",")[0] == "wayland":
-            self._select_wayland_fill_input(selector)
-        else:
-            self.press_combo("Mod+a")
-        self.press_combo("Backspace")
-        if not text:
-            # Empty password /value requests are rejected by WebKitWebDriver.
-            # The real select-all/backspace path already clears the control;
-            # observe completion without sending another text request.
-            probe = (f"const el = document.querySelector({json.dumps(selector)});"
-                     "return !!el && el.value === ''; ")
-            end = time.monotonic() + 5
-            while self.execute(probe) is not True:
-                if time.monotonic() >= end:
-                    raise WebDriverError(f"input did not clear its existing value: {selector}")
-                time.sleep(0.05)
-            return f"filled {selector}"
-        password_input = platform.system() == "Linux" and self.execute(
-            f"const el = document.querySelector({json.dumps(selector)});"
-            "return el instanceof HTMLInputElement && el.type === 'password';"
-        ) is True
-        if password_input:
-            # Password authentication requires exact bytes. WebKit has changed
-            # shifted characters after modifier drags, so validate its string
-            # input before allowing the fixture to submit the form.
-            self.request("POST", self.element_path(element, "/value"), {"text": text})
-            check = (
-                f"const el = document.querySelector({json.dumps(selector)});"
-                f"return el instanceof HTMLInputElement && el.value === {json.dumps(text)};"
-            )
-            if self.execute(check) is not True:
-                # The same mapping can affect /value after modifier drags.
-                # Paste through the OS clipboard instead of translating keys.
-                self._paste_linux_password(selector, text, check)
-        else:
-            self.type_text(text)
-            self._keep_control_value_exact(selector, text)
-        return f"filled {selector}"
+        from native_address_field import fill_original, handles_original_x11
+        from native_form_input import fill_control
+        if handles_original_x11(self, selector):
+            return fill_original(self, element, text)
+        return fill_control(self, selector, element, text, is_stale=_is_stale_element_error)
 
     def _keep_control_value_exact(self, selector: str, text: str) -> None:
         """Keep values exact for controls whose key input is lossy.
@@ -1038,17 +977,8 @@ class NativeSession(WebDriverTransport):
         return str(self.request("GET", self.element_path(element, "/text")) or "")
 
     def screenshot(self, target: Path) -> str:
-        if self.transport == "Taomni QA WebView bridge":
-            from native_qa_bridge import capture_desktop
-            return capture_desktop(target, platform.system())
-        data = self.request("GET", self.endpoint("/screenshot"))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(base64.b64decode(str(data)))
-        target.with_suffix(target.suffix + ".metadata.json").write_text(
-            json.dumps({"capture_kind": "webview", "platform": platform.system(),
-                        "actor": "WKWebView.takeSnapshot" if platform.system() == "Darwin" else "WebDriver",
-                        "screen_recording_required": False}), encoding="utf-8")
-        return str(target)
+        from native_qa_bridge import capture_snapshot
+        return capture_snapshot(self, target, platform.system())
 
     def execute(self, script: str) -> Any:
         return self.request(

@@ -34,13 +34,20 @@ export function globalRange(policy: BackupPolicy): BackupRange {
     ? policy.defaultCustomOptions ?? null : policy.includeMail == null ? null : { includeMail: policy.includeMail } };
 }
 
-export function rangeOptions(range: BackupRange): Required<BackupCustomOptions> {
+type ActiveBackupOptions = Required<Omit<BackupCustomOptions, "includeBrowserHistory">>;
+
+export function rangeOptions(range: BackupRange): ActiveBackupOptions {
   const core = { includeSessions: true, includeNotes: true, includeVault: true, includeConfigs: true,
     includeMfa: true, includePlugins: true, includeMail: false, includeLocalHistory: false,
     includeServerCertificates: true, includeMailOriginals: false, includeMailAttachments: false };
-  const options = range.scope === "custom" && range.customOptions
-    ? { ...Object.fromEntries(Object.keys(core).map((k) => [k, false])), ...range.customOptions } as typeof core
-    : { ...core, includeMail: range.customOptions?.includeMail ?? range.scope === "full" };
+  // Rebuild the active category list from known keys. Old history opt-ins
+  // must not escape a decoded policy into a newly edited backup range.
+  const options = { ...core, includeMail: range.customOptions?.includeMail ?? range.scope === "full" };
+  if (range.scope === "custom" && range.customOptions) {
+    for (const key of Object.keys(core) as (keyof ActiveBackupOptions)[]) {
+      options[key] = range.customOptions[key] ?? false;
+    }
+  }
   if (options.includeMfa || options.includePlugins) options.includeVault = true;
   options.includeServerCertificates = range.customOptions?.includeServerCertificates ?? range.scope !== "custom";
   options.includeMailOriginals = options.includeMail && (range.customOptions?.includeMailOriginals ?? true);

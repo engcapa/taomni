@@ -1,0 +1,156 @@
+id: TC-BV2-LINK-MAIL-001
+title: Signed Mail reviews a frozen link before a single system handoff
+description: >-
+  Install the matching locally signed Mail frontend, open a controlled message
+  and switch to plain text. Verify the current module options label before any
+  activation to exclude a previous package with a direct external-open fallback.
+  Review and cancel the unavailable module, then cancel a normal click and
+  explicitly approve a second request to the isolated receiver.
+modes: [native]
+covers: [F-BROWSER-1, F-MAIL-5, F-MAIL-14, F-Modules-1]
+fixtures: [reset_db, browser_site, mail_server, module_signed_mail_archive]
+tags: [p0, native, links, mail, signed-mail, regression]
+ui_standard: [UI-MNU-01, UI-MNU-08, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FOC-02, UI-KEY-02]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-signed-mail-links
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: module store
+- fill:
+    selector: '[data-testid="module-offline-archive"]'
+    value: ${fixture.mail_signed_archive}
+- fill:
+    selector: '[data-testid="module-offline-signature"]'
+    value: ${fixture.mail_signed_signature}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for:
+    selector: '[data-testid="module-offline-install"][data-phase="completed"]'
+    timeout_sec: 65
+- click: '[data-testid="module-action-enable-mail"]'
+- wait_for: '[data-testid="module-action-disable-mail"]'
+- click: '[data-testid="nav-mode-home"]'
+- assert_not_visible: '[data-testid="qc-input"]'
+- activate_app_menu: {submenu: view, item: toggle-quick-connect, macos_action: toggle-quick-connect}
+- wait_for: '[data-testid="qc-input"]'
+- fill:
+    selector: '[data-testid="qc-input"]'
+    value: ${fixture.mail_quick_connect}
+- click: '[data-testid="qc-submit"]'
+- wait_for:
+    selector: '[data-testid="plugin-tab-panel"][data-plugin-slug="mail"][data-plugin-kind="account"] [data-testid="mail-client-tab"][data-active="true"]'
+    timeout_sec: 60
+- mail_server_assert_list_matches:
+    timeout_sec: 60
+- mail_server_deliver:
+    count: 1
+    prefix: Link
+    body: 'Please review https://example.test/mail-link and reply.'
+- click: '[data-testid="mail-sync-button"]'
+- wait_for:
+    selector: '[data-testid="mail-message-row"][data-subject="Link 0001"]'
+    timeout_sec: 60
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 0
+- click: '[data-testid="mail-message-row"][data-subject="Link 0001"]'
+- wait_for: '[data-testid="mail-reader-html"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 0
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="mail-body-mode-plain"]'
+- wait_for: '[data-testid="mail-reader-text"]'
+- assert_text:
+    selector: '[data-testid="mail-reader-text"]'
+    contains: example.test/mail-link
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 0
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+- screenshot: browser-signed-mail-link-routing.png
+- assert_no_runtime_errors: null
+- assert_system_open: {url: 'https://example.test/mail-link', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- right_click: '[data-testid="mail-reader-text"] a[href="https://example.test/mail-link"]'
+- wait_for: '[data-testid="context-menu-item-web-open-internal"]'
+- assert_text: {selector: '[data-testid="context-menu-item-web-open-internal"]', contains: Browser module options}
+- assert_attribute: {selector: '[data-testid="context-menu-item-web-open-internal"]', name: aria-checked, equals: 'false'}
+- assert_attribute: {selector: '[data-testid="context-menu-item-web-open-system"]', name: aria-checked, equals: 'false'}
+- assert_visible: '[data-testid="context-menu-item-web-copy-link"]'
+- click: '[data-testid="context-menu-item-web-open-internal"]'
+- wait_for: '[data-testid="web-link-dialog"]'
+- assert_focus_on: '[data-testid="web-link-dialog-cancel"]'
+- assert_visible: '[data-testid="web-link-dialog-unavailable"]'
+- assert_text_equals: {selector: '[data-testid="web-link-dialog-url"]', equals: 'https://example.test/mail-link'}
+- click: '[data-testid="web-link-dialog-cancel"]'
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_system_open: {url: 'https://example.test/mail-link', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- click: '[data-testid="mail-reader-text"] a[href="https://example.test/mail-link"]'
+- wait_for: '[data-testid="web-link-dialog"]'
+- assert_focus_on: '[data-testid="web-link-dialog-cancel"]'
+- assert_text_equals: {selector: '[data-testid="web-link-dialog-url"]', equals: 'https://example.test/mail-link'}
+- assert_not_visible: '[data-testid="web-link-dialog-unavailable"]'
+- press: {selector: '[data-testid="web-link-dialog-cancel"]', key: Escape}
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_system_open: {url: 'https://example.test/mail-link', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- click: '[data-testid="mail-reader-text"] a[href="https://example.test/mail-link"]'
+- wait_for: '[data-testid="web-link-dialog"]'
+- assert_text_equals: {selector: '[data-testid="web-link-dialog-url"]', equals: 'https://example.test/mail-link'}
+- click: '[data-testid="web-link-dialog-confirm"]'
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_system_open: {url: 'https://example.test/mail-link', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
+- wait: 1.5
+- assert_system_open: {url: 'https://example.test/mail-link', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_visible: '[data-testid="mail-reader-text"] a[href="https://example.test/mail-link"]'
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: SIGNED-MAIL-ROUTE
+    requirement: The current signed Mail UI offers compatibility actions without silently claiming or activating either target.
+    ui_standard: [UI-MNU-01, UI-MNU-08, UI-DLG-06, UI-FOC-02]
+    actions: [3, 4, 5, 6, 7, 9, 11, 13, 15, 16, 19, 20, 23, 27, 37, 43, 48]
+    checkpoints:
+    - {step: 8, expectation: The signed Mail package is installed.}
+    - {step: 10, expectation: The activated package can be disabled.}
+    - {step: 24, expectation: The HTML message is selected.}
+    - {step: 29, expectation: The controlled plain-text URL is visible.}
+    - {step: 35, expectation: Loading and reading sent no external URL.}
+    - {step: 36, expectation: Passive reading opened no decision.}
+    - {step: 39, expectation: The menu identifies the current module options action.}
+    - {step: 40, expectation: Ask does not mark the module as the default.}
+    - {step: 41, expectation: Ask does not mark System as the default.}
+    - {step: 42, expectation: The link menu still offers Copy.}
+    - {step: 45, expectation: Cancel has initial focus in the module review.}
+    - {step: 46, expectation: The unavailable module is explicitly identified.}
+    - {step: 47, expectation: The exact authored URL remains visible.}
+    - {step: 49, expectation: The review closes on Cancel.}
+    - {step: 50, expectation: No fallback was sent.}
+    results: [8, 10, 24, 29, 35, 36, 39, 40, 41, 42, 45, 46, 47, 49, 50]
+  - id: SIGNED-MAIL-ASK
+    requirement: A normal Mail link prompts independently. Escape cancels. One explicit approval dispatches once without switching tabs.
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-KEY-02]
+    actions: [51, 56, 59, 62]
+    checkpoints:
+    - {step: 53, expectation: The ordinary link decision starts on Cancel.}
+    - {step: 54, expectation: The ordinary link matches the original message.}
+    - {step: 55, expectation: A one-shot module override was not persisted.}
+    - {step: 57, expectation: Escape dismisses the ordinary link decision.}
+    - {step: 58, expectation: The cancelled click did not dispatch a URL.}
+    - {step: 61, expectation: The explicit retry keeps the original link.}
+    - {step: 63, expectation: Approval closes the dialog.}
+    - {step: 64, expectation: One original URL reaches the receiver.}
+    - {step: 66, expectation: The receiver still contains exactly one dispatch after a quiet interval.}
+    - {step: 67, expectation: The reader remains on the same original link.}
+    - {step: 68, expectation: The operation never opened a legacy tab.}
+    - {step: 69, expectation: No runtime error occurred.}
+    results: [53, 54, 55, 57, 58, 61, 63, 64, 66, 67, 68, 69]
+  native:
+  - {check: Signed Mail callback, method: automated, reason: The matching signed package uses the real Core command with a case-owned receiver.}
+  visual:
+  - {check: Reader content and link menu, method: manual, reason: Inspect the signed reader screenshot alongside recorded control assertions.}

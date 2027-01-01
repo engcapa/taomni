@@ -1,0 +1,127 @@
+id: TC-BV2-LINK-TERMINAL-001
+title: Terminal viewport links preserve the original row and require an explicit handoff
+description: >-
+  TASK-01E and TASK-01G. Print one synthetic HTTPS link in a real PTY,
+  compare keyboard and pointer module options, cancel the unavailable
+  module review and dispatch once through the isolated system receiver.
+  No optional module, real system browser or external website is needed.
+modes: [native]
+covers: [F-BROWSER-1, F2.2]
+fixtures: [reset_db, browser_site]
+tags: [p0, regression, terminal, links, core-only]
+timeout_sec: 240
+ui_standard: [UI-MNU-01, UI-MNU-02, UI-MNU-04, UI-MNU-09, UI-MNU-10, UI-DLG-04, UI-I18N-01, UI-DLG-06, UI-DLG-07, UI-MNU-08]
+steps:
+- open: '${cfg.app.base_url}'
+- vault_first_run: qa-bv2-terminal
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="new-local-terminal"]'
+- wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+- terminal_input: {selector: '.xterm-helper-textarea', text: 'echo https://example.test/v2-terminal', submit: true}
+- assert_pattern: {selector: '[data-testid="terminal-pane"]', regex: 'https://example[.]test/v2-terminal'}
+- right_click: '[data-testid="terminal-pane"] .xterm-screen'
+- click: '[data-testid="terminal-context-links"]'
+- wait_for: '[data-testid="terminal-links-dialog"]'
+- assert_focus_on: '[data-testid="terminal-links-search"]'
+- click: '[data-testid="terminal-links-filter-url"]'
+- wait_for: '[data-testid="terminal-links-row"][data-kind="url"][title="https://example.test/v2-terminal"]'
+- click: '[data-testid="terminal-links-row"][data-kind="url"][title="https://example.test/v2-terminal"]'
+- press: {selector: '[data-testid="terminal-links-row"][data-kind="url"][title="https://example.test/v2-terminal"]', key: Shift+F10}
+- wait_for: '[data-testid="context-menu-item-web-open-internal"]'
+- assert_text_equals: {selector: '[data-testid="context-menu-item-web-open-internal"]', equals: 'Browser module options…'}
+- assert_text_equals: {selector: '[data-testid="context-menu-item-web-open-system"]', equals: 'Open in system browser'}
+- screenshot: terminal-keyboard-destinations.png
+- press: Escape
+- assert_not_visible: '[data-testid="context-menu-item-web-open-internal"]'
+- assert_focus_on: '[data-testid="terminal-links-row"][data-kind="url"][title="https://example.test/v2-terminal"]'
+- assert_system_open: {url: 'https://example.test/v2-terminal', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 5}
+- click: '[data-testid="terminal-links-row"][data-kind="url"][title="https://example.test/v2-terminal"] [data-testid="terminal-links-more"]'
+- wait_for: '[data-testid="context-menu-item-web-open-internal"]'
+- click: '[data-testid="context-menu-item-web-open-internal"]'
+- wait_for: '[data-testid="web-link-dialog"]'
+- wait_for: '[data-testid="web-link-dialog-unavailable"]'
+- wait_for: '[data-testid="web-link-dialog-manage"]'
+- assert_text_equals: {selector: '[data-testid="web-link-dialog-url"]', equals: 'https://example.test/v2-terminal'}
+- assert_focus_on: '[data-testid="web-link-dialog-cancel"]'
+- screenshot: terminal-module-cancel.png
+- click: '[data-testid="web-link-dialog-cancel"]'
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_not_visible: '[data-testid="terminal-links-dialog"]'
+- assert_system_open: {url: 'https://example.test/v2-terminal', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 5}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 0}
+- right_click: '[data-testid="terminal-pane"] .xterm-screen'
+- click: '[data-testid="terminal-context-links"]'
+- wait_for: '[data-testid="terminal-links-dialog"]'
+- assert_focus_on: '[data-testid="terminal-links-search"]'
+- click: '[data-testid="terminal-links-filter-url"]'
+- wait_for: '[data-testid="terminal-links-row"][data-kind="url"][title="https://example.test/v2-terminal"]'
+- click: '[data-testid="terminal-links-row"][data-kind="url"][title="https://example.test/v2-terminal"] [data-testid="terminal-links-more"]'
+- wait_for: '[data-testid="context-menu-item-web-open-system"]'
+- click: '[data-testid="context-menu-item-web-open-system"]'
+- assert_not_visible: '[data-testid="terminal-links-dialog"]'
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_system_open: {url: 'https://example.test/v2-terminal', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
+- wait: 1.5
+- assert_system_open: {url: 'https://example.test/v2-terminal', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 0}
+- wait_for: '[data-testid="terminal-pane"][data-terminal-ready="true"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: TERMINAL-MORE
+    requirement: The original terminal exposes a module choice and an explicit system choice through the same focused row.
+    ui_standard: [UI-MNU-01, UI-MNU-02, UI-MNU-04, UI-MNU-09, UI-MNU-10, UI-DLG-04, UI-I18N-01]
+    actions: [1, 2, 3, 4, 6, 8, 9, 12, 14, 15, 20]
+    checkpoints:
+    - {step: 5, expectation: 'A real local PTY is ready.'}
+    - {step: 7, expectation: 'The synthetic URL is visible in the PTY.'}
+    - {step: 10, expectation: 'The terminal viewport snapshot opens.'}
+    - {step: 11, expectation: 'The snapshot search field owns keyboard focus.'}
+    - {step: 13, expectation: 'The filtered row retains the exact synthetic URL.'}
+    - {step: 16, expectation: 'The keyboard menu exposes the compatibility action.'}
+    - {step: 17, expectation: 'Its label offers module choices without promising an installed browser.'}
+    - {step: 18, expectation: 'The other item names the system destination explicitly.'}
+    - {step: 21, expectation: 'Escape dismisses just the menu.'}
+    - {step: 22, expectation: 'Focus returns to the original terminal URL.'}
+    - {step: 23, expectation: 'Inspecting the URL never launches a browser.'}
+    results: [5, 7, 10, 11, 13, 16, 17, 18, 21, 22, 23]
+  - id: CANCEL-MODULE
+    requirement: Cancelling the unavailable module choice closes the review without launching any browser.
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-MNU-08, UI-MNU-09]
+    actions: [24, 26, 33]
+    checkpoints:
+    - {step: 25, expectation: 'The row button exposes the same module action.'}
+    - {step: 27, expectation: 'The owning window shows Core link confirmation.'}
+    - {step: 28, expectation: 'Missing module status is visible.'}
+    - {step: 29, expectation: 'Module management is available.'}
+    - {step: 30, expectation: 'The exact original URL is retained.'}
+    - {step: 31, expectation: 'Cancel is the initial safe choice.'}
+    - {step: 34, expectation: 'The link decision is closed.'}
+    - {step: 35, expectation: 'The handled gesture completes without a false retry.'}
+    - {step: 36, expectation: 'The missing module and cancellation produce zero handoffs.'}
+    - {step: 37, expectation: 'No browser tab is created.'}
+    results: [25, 27, 28, 29, 30, 31, 34, 35, 36, 37]
+  - id: SYSTEM-ONCE
+    requirement: A new gesture on the same terminal URL explicitly sends one link to the isolated system receiver.
+    ui_standard: [UI-MNU-08, UI-MNU-09, UI-DLG-04]
+    actions: [38, 39, 42, 44, 46, 50]
+    checkpoints:
+    - {step: 40, expectation: 'The terminal viewport snapshot opens.'}
+    - {step: 41, expectation: 'The snapshot search field owns keyboard focus.'}
+    - {step: 43, expectation: 'The filtered row retains the exact synthetic URL.'}
+    - {step: 45, expectation: 'The system command is offered on the same URL.'}
+    - {step: 47, expectation: 'The command completes the terminal dialog.'}
+    - {step: 48, expectation: 'No unexpected decision remains.'}
+    - {step: 49, expectation: 'The isolated receiver records precisely the approved terminal link.'}
+    - {step: 51, expectation: 'No second delivery appears after the quiet interval.'}
+    - {step: 52, expectation: 'The retired sidebar entry remains absent.'}
+    - {step: 53, expectation: 'The terminal did not start an online tab.'}
+    - {step: 54, expectation: 'The PTY remains available after the handoff.'}
+    - {step: 55, expectation: 'No runtime exception occurred.'}
+    results: [40, 41, 43, 45, 47, 48, 49, 51, 52, 53, 54, 55]
+  native:
+  - {check: Local terminal and external-open receipt, method: automated, reason: The QA PTY contains a synthetic URL and the isolated system log must transition from zero to exactly one.}
+  visual:
+  - {check: Terminal row and module choices, method: manual, reason: Inspect the focused row and the two menu labels in the owning terminal window.}

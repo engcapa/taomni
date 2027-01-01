@@ -1,11 +1,12 @@
 id: TC-IDE-PARITY-022-01
 title: VCS change popup (prev/next, Show Diff, undoable Rollback) and error stripe marks
-description: 'ED-PARITY-022 A1/A2/A3 browser case on the parity008 controlled Git fixture: the VCS gutter colours modified/added lines; clicking opens IDEA''s change popup with HEAD/buffer lines, 1 of 2 and previous/next; Show Diff opens a HEAD↔buffer compare; Rollback is one undoable edit; the right error stripe shows VCS and TODO marks that move the caret on click; no run icon appears without run facts.
+description: 'ED-PARITY-022 A1/A2/A3 browser case on the parity008 controlled Git fixture: open same.txt from Tao Notepad with Code Editor. The VCS gutter colours modified/added lines; clicking opens IDEA''s change popup with HEAD/buffer lines, 1 of 2 and previous/next; Show Diff opens a HEAD↔buffer compare; Rollback is one undoable edit; the right error stripe shows VCS and TODO marks that move the caret on click; no run icon appears without run facts.
 
 
   Mode: browser.
 
   '
+ui_standard: [UI-SRF-01, UI-KEY-04]
 covers:
 - F25.5
 tags:
@@ -29,6 +30,7 @@ steps:
 - wait_for: '[data-testid="tao-home-history-popover"]'
 - click: '[data-testid="tao-home-history-tab-workspaces"]'
 - click: '[data-testid="tao-home-history-row"][data-workspace-path="${fixture.parity008_root}"]'
+- click: '[data-testid="notepad-open-code-editor"]'
 - wait_for: '[data-testid="code-workspace-editor"] .cm-content'
 - assert_items:
     selector: '[data-testid="code-workspace-editor"] .cm-line'
@@ -127,92 +129,105 @@ steps:
     - repo-a WORKTREE
     - shared line
     - '// TODO: check'
+- assert_focus_within: '[data-testid="code-workspace-editor"] .cm-content'
+- assert_no_runtime_errors: null
+- screenshot: stripe-clicked.png
 verification:
   review: reviewed
   requirements:
   - id: R1
+    ui_standard: [UI-SRF-01, UI-KEY-04]
     requirement: A1/DEC-022-02：VCS 变更条按类型着色（修改）并在第 3 行出现第二处变更；点击弹出 IDEA 变更弹层：HEAD/缓冲区行、1 of 2、上一处/下一处在两处变更间切换。
     actions:
-    - 14
-    - 17
-    - 23
-    - 25
-    checkpoints:
-    - step: 8
-      expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a WORKTREE", "shared line", ""]}}'
-    - step: 9
-      expectation: '{"wait_for": {"selector": ".cm-git-change-marker.cm-git-change-modified", "timeout_sec": 30}}'
-    - step: 16
-      expectation: '{"wait_for": {"selector": "[data-testid=\"code-workspace-error-stripe-mark\"][data-kind=\"git-modified\"][data-line=\"3\"]", "timeout_sec": 30}}'
-    - step: 18
-      expectation: '{"wait_for": "[data-testid=\"code-workspace-git-diff-peek\"]"}'
-    - step: 19
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"code-workspace-git-diff-peek\"]", "name": "data-change-kind", "equals": "modified"}}'
-    - step: 20
-      expectation: '{"assert_text": {"selector": "[data-testid=\"git-diff-peek-old-line\"]", "contains": "repo-a HEAD"}}'
-    - step: 21
-      expectation: '{"assert_text": {"selector": "[data-testid=\"git-diff-peek-new-line\"]", "contains": "repo-a WORKTREE"}}'
-    - step: 22
-      expectation: '{"assert_text": {"selector": "[data-testid=\"git-diff-peek-position\"]", "contains": "1 of 2"}}'
-    - step: 24
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"code-workspace-git-diff-peek\"]", "name": "data-change-index", "equals": "1"}}'
-    - step: 26
-      expectation: '{"assert_attribute": {"selector": "[data-testid=\"code-workspace-git-diff-peek\"]", "name": "data-change-index", "equals": "0"}}'
-    results:
-    - 20
-    - 21
-    - 22
+    - 7
+    - 15
+    - 18
     - 24
     - 26
+    checkpoints:
+    - step: 9
+      expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a WORKTREE", "shared line", ""]}}'
+    - step: 10
+      expectation: '{"wait_for": {"selector": ".cm-git-change-marker.cm-git-change-modified", "timeout_sec": 30}}'
+    - step: 17
+      expectation: '{"wait_for": {"selector": "[data-testid=\"code-workspace-error-stripe-mark\"][data-kind=\"git-modified\"][data-line=\"3\"]", "timeout_sec": 30}}'
+    - step: 19
+      expectation: '{"wait_for": "[data-testid=\"code-workspace-git-diff-peek\"]"}'
+    - step: 20
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"code-workspace-git-diff-peek\"]", "name": "data-change-kind", "equals": "modified"}}'
+    - step: 21
+      expectation: '{"assert_text": {"selector": "[data-testid=\"git-diff-peek-old-line\"]", "contains": "repo-a HEAD"}}'
+    - step: 22
+      expectation: '{"assert_text": {"selector": "[data-testid=\"git-diff-peek-new-line\"]", "contains": "repo-a WORKTREE"}}'
+    - step: 23
+      expectation: '{"assert_text": {"selector": "[data-testid=\"git-diff-peek-position\"]", "contains": "1 of 2"}}'
+    - step: 25
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"code-workspace-git-diff-peek\"]", "name": "data-change-index", "equals": "1"}}'
+    - step: 27
+      expectation: '{"assert_attribute": {"selector": "[data-testid=\"code-workspace-git-diff-peek\"]", "name": "data-change-index", "equals": "0"}}'
+    results:
+    - 21
+    - 22
+    - 23
+    - 25
+    - 27
   - id: R2
+    ui_standard: [UI-SRF-01, UI-KEY-04]
     requirement: A1：Show Diff 打开 HEAD（只读）↔ 缓冲区对比并关闭弹层；Rollback 是一次普通编辑，变更条消失，Ctrl+Z 恢复原行与变更条。
     actions:
-    - 27
-    - 31
-    - 35
-    - 39
+    - 28
+    - 32
+    - 36
+    - 40
     checkpoints:
-    - step: 28
-      expectation: '{"wait_for": "[data-testid=\"code-workspace-compare-dialog\"]"}'
     - step: 29
-      expectation: '{"assert_text": {"selector": "[data-testid=\"code-workspace-compare-dialog\"]", "contains": "same.txt (HEAD)"}}'
+      expectation: '{"wait_for": "[data-testid=\"code-workspace-compare-dialog\"]"}'
     - step: 30
+      expectation: '{"assert_text": {"selector": "[data-testid=\"code-workspace-compare-dialog\"]", "contains": "same.txt (HEAD)"}}'
+    - step: 31
       expectation: '{"assert_count": {"selector": "[data-testid=\"code-workspace-git-diff-peek\"]", "equal": 0}}'
-    - step: 36
-      expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a HEAD", "shared line", "// TODO: check"]}}'
     - step: 37
+      expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a HEAD", "shared line", "// TODO: check"]}}'
+    - step: 38
       expectation: '{"wait_for": {"selector": "[data-testid=\"code-workspace-error-stripe-mark\"][data-kind=\"git-modified\"][data-line=\"1\"]", "state": "detached", "timeout_sec": 30}}'
-    - step: 40
-      expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a WORKTREE", "shared line", "// TODO: check"]}}'
     - step: 41
+      expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a WORKTREE", "shared line", "// TODO: check"]}}'
+    - step: 42
       expectation: '{"wait_for": {"selector": "[data-testid=\"code-workspace-error-stripe-mark\"][data-kind=\"git-modified\"][data-line=\"1\"]", "timeout_sec": 30}}'
     results:
-    - 29
-    - 36
+    - 30
     - 37
-    - 40
+    - 38
     - 41
+    - 42
   - id: R3
+    ui_standard: [UI-SRF-01]
     requirement: A2/DEC-022-01/03：右侧 error stripe 显示 VCS 与 TODO 刻度，点击刻度把 caret 移到该行且不修改文档；无运行 facts 时不显示运行图标。
     actions:
-    - 42
-    checkpoints:
-    - step: 10
-      expectation: '{"wait_for": {"selector": "[data-testid=\"code-workspace-error-stripe-mark\"][data-kind=\"git-modified\"][data-line=\"1\"]", "timeout_sec": 10}}'
-    - step: 11
-      expectation: '{"assert_count": {"selector": "[data-testid=\"code-workspace-run-gutter\"]", "equal": 0}}'
-    - step: 15
-      expectation: '{"wait_for": {"selector": "[data-testid=\"code-workspace-error-stripe-mark\"][data-kind=\"todo\"][data-line=\"3\"]", "timeout_sec": 10}}'
-    - step: 43
-      expectation: '{"assert_text": {"selector": "[data-testid=\"status-bar-workspace-cursor\"]", "contains": "3:1", "timeout_sec": 5}}'
-    - step: 44
-      expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a WORKTREE", "shared line", "// TODO: check"]}}'
-    results:
-    - 10
-    - 11
-    - 15
     - 43
+    checkpoints:
+    - step: 11
+      expectation: '{"wait_for": {"selector": "[data-testid=\"code-workspace-error-stripe-mark\"][data-kind=\"git-modified\"][data-line=\"1\"]", "timeout_sec": 10}}'
+    - step: 12
+      expectation: '{"assert_count": {"selector": "[data-testid=\"code-workspace-run-gutter\"]", "equal": 0}}'
+    - step: 16
+      expectation: '{"wait_for": {"selector": "[data-testid=\"code-workspace-error-stripe-mark\"][data-kind=\"todo\"][data-line=\"3\"]", "timeout_sec": 10}}'
+    - step: 44
+      expectation: '{"assert_text": {"selector": "[data-testid=\"status-bar-workspace-cursor\"]", "contains": "3:1", "timeout_sec": 5}}'
+    - step: 45
+      expectation: '{"assert_items": {"selector": "[data-testid=\"code-workspace-editor\"] .cm-line", "equals": ["repo-a WORKTREE", "shared line", "// TODO: check"]}}'
+    - step: 46
+      expectation: The editor retains keyboard focus after clicking a TODO mark.
+    - step: 47
+      expectation: Switching editors, undo and mark navigation complete without runtime errors.
+    results:
+    - 11
+    - 12
+    - 16
     - 44
+    - 45
+    - 46
+    - 47
   visual:
   - check: 对照 IDEA 变更条弹层与 error stripe。
     method: manual

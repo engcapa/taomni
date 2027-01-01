@@ -1,11 +1,10 @@
 import { useEffect, useRef, type InputHTMLAttributes } from "react";
 import { useT } from "../../../lib/i18n";
-import type { BackupCustomOptions } from "../../../lib/backup";
 import { rangeOptions, type BackupRange } from "../../../lib/backupSettings";
 
 export const backupInput = "w-full rounded border border-theme-border bg-theme-bg p-2 text-xs text-theme-text";
 export const backupButton = "rounded border border-theme-border px-3 py-1.5 text-xs text-theme-text hover:border-accent disabled:opacity-50";
-type Key = keyof BackupCustomOptions;
+type Key = keyof ReturnType<typeof rangeOptions>;
 const fields: Key[] = ["includeSessions", "includeNotes", "includeVault", "includeMfa", "includePlugins", "includeConfigs", "includeServerCertificates", "includeLocalHistory"];
 const mailFields: Key[] = ["includeMail", "includeMailOriginals", "includeMailAttachments"];
 

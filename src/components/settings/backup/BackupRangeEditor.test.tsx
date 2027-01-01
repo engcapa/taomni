@@ -46,3 +46,28 @@ it("includes retained module data by default and keeps its Vault dependency unti
   expect(screen.getByTestId("backup-global-includeVault")).toBeDisabled();
   expect(screen.getByTestId("backup-range-summary")).toHaveTextContent("retained data");
 });
+
+it.each(["full", "custom"] as const)("excludes legacy history without changing %s configuration choices", scope => {
+  setLocale("en");
+  const initial = {
+    scope, customOptions: { includeBrowserHistory: true, includeConfigs: true },
+  };
+  render(<Editor initial={initial} />);
+  expect(screen.queryByTestId("backup-global-includeBrowserHistory")).toBeNull();
+  expect(screen.getByTestId("backup-range-summary")).not.toHaveTextContent(/browser history/i);
+  expect(JSON.parse(screen.getByTestId("value").textContent!)).toEqual(initial);
+  const configs = screen.getByTestId("backup-global-includeConfigs");
+  expect(configs).toBeChecked();
+  fireEvent.click(configs);
+  expect(configs).not.toBeChecked();
+  fireEvent.click(screen.getByTestId("backup-global-includeNotes"));
+  expect(JSON.parse(screen.getByTestId("value").textContent!)).toMatchObject({
+    scope: "custom", customOptions: { includeConfigs: false },
+  });
+  expect(screen.getByTestId("value")).not.toHaveTextContent("includeBrowserHistory");
+  fireEvent.click(configs);
+  expect(JSON.parse(screen.getByTestId("value").textContent!)).toMatchObject({
+    scope: "custom", customOptions: { includeConfigs: true },
+  });
+  expect(screen.getByTestId("value")).not.toHaveTextContent("includeBrowserHistory");
+});

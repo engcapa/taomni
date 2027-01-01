@@ -50,6 +50,7 @@ from .steps import StepError
 from .native_assertions import assert_count, assert_menu_items
 from .linux_ime import current_fcitx_engine
 from . import wayland
+from .native_element_state import observe as observe_element_state
 from .runtime_errors import native_assert as assert_no_runtime_errors
 from .native_drag import native_drag
 from .native_hover import native_hover
@@ -221,19 +222,13 @@ def _wait_for(ctx: NativeStepContext, args: Any) -> str:
     deadline = time.time() + timeout
     while time.time() < deadline:
         for sel in selectors:
-            found = _find_quiet(ctx, sel)
-            if not found and state == "visible" and sel.startswith("["):
-                # WebKitGTK cannot serialize a WebDriver element handle for
-                # nodes adopted from another document. Verify actual presence
-                # in the active child and still require its rendered geometry.
-                found = bool(ctx.session.execute(
-                    "return document.body.dataset.liveWindow === 'true' && "
-                    f"!!document.querySelector({json.dumps(sel)});"
-                ))
-            # "visible" checks layout and CSS visibility: zero-size nodes are
-            # hidden even though they exist in the DOM. "attached" is plain
-            # presence, matching the WebDriver element lookup semantics.
-            visible = found and _element_has_layout(ctx, sel) if state in ("visible", "hidden") else found
+            # A failed transport or invalid selector is never a hidden/absent
+            # element. Query the active document without serializing a handle.
+            try:
+                found, visible = observe_element_state(ctx.session, sel)
+            except Exception as exc:  # retry a transient document change
+                last = f"{sel}: observation unavailable ({type(exc).__name__})"
+                continue
             satisfied = (
                 found if state == "attached"
                 else visible if state == "visible"
@@ -243,28 +238,8 @@ def _wait_for(ctx: NativeStepContext, args: Any) -> str:
             if satisfied:
                 return f"{state} {sel}"
             last = f"{sel}: found={found} visible={visible}"
-        time.sleep(0.25)
+        time.sleep(min(0.25, max(0, deadline - time.time())))
     raise StepError(f"wait_for: {state} condition not met within {timeout}s ({last})")
-
-
-def _element_has_layout(ctx: NativeStepContext, selector: str) -> bool:
-    from tauri_webdriver import selector_strategy
-
-    using, value = selector_strategy(selector)
-    lookup = (
-        f"document.evaluate({json.dumps(value)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue"
-        if using == "xpath" else f"document.querySelector({json.dumps(value)})"
-    )
-    try:
-        return bool(ctx.session.execute(
-            f"const el = {lookup};"
-            "if (!el) return false;"
-            "const rect = el.getBoundingClientRect();"
-            "const visibility = getComputedStyle(el).visibility;"
-            "return rect.width > 0 && rect.height > 0 && visibility !== 'hidden' && visibility !== 'collapse';"
-        ))
-    except Exception:  # noqa: BLE001
-        return False
 
 
 def _assert_visible(ctx: NativeStepContext, args: Any) -> str:
@@ -742,8 +717,8 @@ def _command_output(command: list[str]) -> str:
 
 
 def _active_x11_window() -> tuple[str, str]:
-    root = _command_output(["xprop", "-root", "_NET_ACTIVE_WINDOW"])
-    window_id = root.rsplit(" ", 1)[-1]
+    from .x11_focus import active_id
+    window_id = active_id(_command_output)
     if window_id == "0x0":
         raise StepError("native_ime_keys: X11 has no active window")
     identity = _command_output(["xprop", "-id", window_id, "WM_CLASS", "_NET_WM_NAME"])
@@ -754,64 +729,8 @@ def _active_x11_window() -> tuple[str, str]:
 
 def _activate_x11_application(application: Path) -> tuple[str, str]:
     """Activate only the X11 window owned by the exact test executable."""
-    clients = _command_output(["xprop", "-root", "_NET_CLIENT_LIST_STACKING"])
-    window_ids = [token.rstrip(",") for token in clients.split() if token.startswith("0x")]
-    expected_executable = application.resolve()
-    target: tuple[str, str] | None = None
-    for window_id in reversed(window_ids):
-        try:
-            identity = _command_output([
-                "xprop", "-id", window_id, "WM_CLASS", "_NET_WM_NAME", "_NET_WM_PID",
-            ])
-        except StepError:
-            continue
-        # QA builds have a distinct product name; match the executable via PID.
-        pid_match = re.search(r"_NET_WM_PID\(CARDINAL\) = (\d+)", identity)
-        if not pid_match:
-            continue
-        executable = Path(f"/proc/{pid_match.group(1)}/exe")
-        try:
-            if executable.resolve(strict=True) != expected_executable:
-                continue
-        except OSError:
-            continue
-        target = (window_id, identity)
-        break
-    if target is None:
-        raise StepError(f"native X11: no window belongs to {expected_executable}")
-
-    window_id, identity = target
-    active = _command_output(["xprop", "-root", "_NET_ACTIVE_WINDOW"])
-    if active.rsplit(" ", 1)[-1] != window_id:
-        activation = subprocess.run(
-            ["wmctrl", "-ia", window_id],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if activation.returncode != 0:
-            detail = activation.stderr.strip() or activation.stdout.strip() or f"exit {activation.returncode}"
-            raise StepError(f"native X11: could not activate {window_id}: {detail}")
-        deadline = time.time() + 3
-        while time.time() < deadline:
-            active = _command_output(["xprop", "-root", "_NET_ACTIVE_WINDOW"])
-            if active.rsplit(" ", 1)[-1] == window_id:
-                break
-            time.sleep(0.1)
-        else:
-            raise StepError(f"native X11: {window_id} did not become active")
-    # EWMH activation and the X server's keyboard focus are separate. LXQt can
-    # leave _NET_ACTIVE_WINDOW pointing at the app while GTK has no focused
-    # input context; physical keys then never reach the WebView/IME.
-    _command_output(["xdotool", "windowfocus", "--sync", window_id])
-    focus = _command_output(["xdotool", "getwindowfocus"])
-    try:
-        focus_id = int(focus, 16 if focus.startswith("0x") else 10)
-    except ValueError as exc:
-        raise StepError(f"native X11: invalid keyboard focus {focus!r}") from exc
-    if focus_id != int(window_id, 16):
-        raise StepError(f"native X11: keyboard focus is {focus}, expected {window_id}")
-    return window_id, identity
+    from .x11_focus import activate
+    return activate(application, _command_output)
 
 
 def _x11_keysyms_for_chord(chord: str) -> list[int]:

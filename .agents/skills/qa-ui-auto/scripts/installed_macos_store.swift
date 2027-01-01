@@ -284,6 +284,26 @@ func observe(_ request: Request) throws -> Observation {
         guard (attribute(checkbox, kAXValueAttribute) as? NSNumber)?.boolValue == false
         else { throw CheckFailure("Expected Mobile screen capture to start disabled") }
         try press(checkbox)
+    case "mobile-input-ready", "mobile-input-received":
+        // The original installed window owns this unsaved Mobile draft.
+        // Never touch the save button or any other application's fields.
+        let expected = request.phase == "mobile-input-ready" ? "" : "QA_DESK_77\n"
+        let draft = try wait("exact unsaved Mobile textarea") {
+            let matches = contents().filter {
+                attribute($0, kAXRoleAttribute) as? String == kAXTextAreaRole
+                    && attribute($0, kAXEnabledAttribute) as? Bool == true
+                    && labels($0).contains(where: { $0 == "Additional allowed domains" || $0.hasPrefix("pc.example.com") })
+                    && attribute($0, kAXValueAttribute) as? String == expected
+            }
+            return matches.count == 1 ? matches.first : nil
+        }
+        if request.phase == "mobile-input-ready" {
+            try focus(draft)
+            guard attribute(draft, kAXFocusedAttribute) as? Bool == true
+            else { throw CheckFailure("Mobile draft did not receive focus") }
+        } else {
+            result.confirmation = "exact-text-and-newline"
+        }
     case "permissions", "screenshot-permissions":
         defer { NSPasteboard.general.clearContents() }
         try unlockVault()

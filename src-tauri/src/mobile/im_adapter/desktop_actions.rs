@@ -71,23 +71,6 @@ pub(super) async fn execute(
             );
             after_desktop_action(core, config, note, p2p_chat).await
         }
-        "browser" => {
-            if target.is_empty() || !rest.is_empty() {
-                return Err(commands::usage("browser"));
-            }
-            let opened = desktop::open_browser(core, target).await?;
-            if core.state().legacy.mobile.desktop.screen_allowed() {
-                let note = format!("已在服务端浏览器打开：{}", opened.url);
-                capture_screen_reply(core, config, None, Some(note), p2p_chat).await
-            } else {
-                Ok(Reply::Card(cards::browser_opened(
-                    config,
-                    &opened.url,
-                    &opened.window_id,
-                    p2p_chat,
-                )))
-            }
-        }
         _ => Err("unknown_desktop_action".into()),
     }
 }

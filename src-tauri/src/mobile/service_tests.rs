@@ -40,6 +40,26 @@ impl Fixture {
             client: reqwest::Client::builder().no_proxy().build().unwrap(),
         }
     }
+    /// Killing the shell leaves the ConPTY master alive on Windows. Drop the
+    /// fixture's terminal before waiting for its reader to observe EOF.
+    pub(super) async fn finish_pty(&self, id: &str, reader: std::thread::JoinHandle<()>) {
+        let signal = crate::terminal::send_terminal_signal_inner(&self.state, id, "SIGKILL").await;
+        let terminal = self.state.core.terminal.terminals.write().await.remove(id);
+        assert!(terminal.is_some(), "missing fixture terminal");
+        drop(terminal);
+        signal.unwrap();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !reader.is_finished() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "fixture PTY reader did not exit"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        reader.join().expect("fixture PTY reader failed");
+        assert!(!self.state.legacy.mobile.broker.terminals.lock().unwrap()[id].running);
+    }
+
     pub(super) async fn pair(&self) -> (String, String) {
         let code = self.state.legacy.mobile.auth.lock().unwrap().pairing_code();
         let value: Value = self
@@ -403,11 +423,7 @@ async fn two_viewers_share_real_pty_with_readonly_resize_control_and_replay() {
     assert_eq!(frame(&mut a, "output").await["type"], "output");
     let _ = a.close(None).await;
     let _ = b.close(None).await;
-    crate::terminal::send_terminal_signal_inner(&f.state, id, "SIGKILL")
-        .await
-        .unwrap();
-    let _ = tokio::task::spawn_blocking(move || read.join()).await;
-    assert!(!f.state.legacy.mobile.broker.terminals.lock().unwrap()[id].running);
+    f.finish_pty(id, read).await;
     f.finish().await;
 }
 

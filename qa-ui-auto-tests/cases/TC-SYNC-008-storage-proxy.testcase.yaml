@@ -1,0 +1,53 @@
+id: TC-SYNC-008
+title: Central storage works without a backup destination and remembers its own proxy
+description: Open the file spaces panel with a clean profile. Save direct mode, reopen and restore the default without authenticating or calling Drive.
+covers: [F-STORAGE-1]
+ui_standard: [UI-FRM-05]
+tags: [settings, storage, p1]
+modes: [browser, native]
+fixtures: [reset_db]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-connect"]:enabled'
+- assert_disabled: '[data-testid="storage-connection"]'
+- assert_visible: '[data-testid="storage-proxy"][data-mode="app"]'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: none}
+- wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-connect"]:enabled'
+- assert_visible: '[data-testid="storage-proxy"][data-mode="none"]'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: app}
+- wait_for: '[data-testid="storage-proxy"][data-mode="app"]:enabled'
+- assert_enabled: '[data-testid="storage-connect"]'
+- assert_count: {selector: '[data-testid="storage-browse"]', equal: 0}
+- assert_no_runtime_errors: null
+- screenshot: storage-proxy.png
+verification:
+  review: reviewed
+  native:
+  - check: The native profile reads the saved proxy through storage_status on reopen.
+    method: automated
+    reason: The native run invokes storage_run without contacting Feishu.
+  visual:
+  - check: Inspect labels and disabled connection selector in the settings panel.
+    method: manual
+    reason: Use storage-proxy.png to check for clipping.
+  requirements:
+  - id: R1
+    ui_standard: [UI-FRM-05]
+    requirement: The proxy persists and can return to its default before initial setup.
+    actions: [3, 5, 9, 11, 12, 15]
+    checkpoints:
+    - {step: 7, expectation: No connection is selectable yet}
+    - {step: 8, expectation: The initial mode inherits Settings}
+    - {step: 14, expectation: Direct mode is still selected after reopening}
+    - {step: 17, expectation: Connect is available after resetting to Settings}
+    - {step: 18, expectation: Cloud browsing remains unavailable without authorization}
+    - {step: 19, expectation: No runtime errors}
+    results: [7, 8, 14, 17, 18, 19]

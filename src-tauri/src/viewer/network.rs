@@ -1,6 +1,5 @@
-//! Shared strict-proxy HTTP(S) helpers. Markdown images and local HTML
-//! previews never let a WebView connect directly; the HTML preview transport
-//! lives in `browser::local::transport` and reuses these builders.
+//! Core HTTP(S) helpers for Markdown images. Local HTML is offline and
+//! never calls this transport.
 use crate::proxy::{AppProxyConfig, ResolvedProxy};
 use crate::state::AppState;
 use std::time::Duration;
@@ -33,6 +32,15 @@ pub(crate) fn resource_client(
     proxy: Option<&ResolvedProxy>,
     redirects: reqwest::redirect::Policy,
 ) -> Result<reqwest::Client, String> {
+    resource_builder(proxy, redirects)?
+        .build()
+        .map_err(|_| "permission: Cannot initialize preview network client".into())
+}
+
+pub(crate) fn resource_builder(
+    proxy: Option<&ResolvedProxy>,
+    redirects: reqwest::redirect::Policy,
+) -> Result<reqwest::ClientBuilder, String> {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .referer(false)
@@ -50,9 +58,7 @@ pub(crate) fn resource_client(
             reqwest::Proxy::all(&endpoint).map_err(|_| "permission: Invalid preview proxy")?,
         );
     }
-    builder
-        .build()
-        .map_err(|_| "permission: Cannot initialize preview network client".into())
+    Ok(builder)
 }
 
 /// Only credentialless HTTP(S) resource URLs are accepted. Application-internal

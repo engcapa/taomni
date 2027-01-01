@@ -43,6 +43,7 @@ mod sdk;
 mod servers;
 mod session;
 mod sockscap;
+mod storage;
 mod structural_search;
 mod tab;
 mod terminal;
@@ -52,6 +53,7 @@ mod update;
 mod vault;
 mod viewer;
 mod viewer_document_edit;
+mod viewer_local_html;
 mod vnc;
 mod voice;
 mod webview_recovery;
@@ -66,11 +68,10 @@ mod wsl;
 
 pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     match invoke.message.command() {
-        command if crate::browser::commands::handles(command) => {
-            crate::browser::commands::handle(invoke)
-        }
         command if orchestration::handles(command) => orchestration::handle(invoke),
         command if mobile::handles(command) => mobile::handle(invoke),
+        "storage_status" | "storage_connect" | "storage_new_code" | "storage_run"
+        | "storage_cancel" => storage::handle(invoke),
         "recovery_get" | "recovery_update" | "recovery_ready" | "frontend_error_report" => {
             webview_recovery::handle(invoke)
         }
@@ -179,6 +180,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         | "sdk_remove_workspace_binding"
         | "sdk_analyze_workspace"
         | "sdk_resolve_workspace" => sdk::handle(invoke),
+        "viewer_local_html" => viewer_local_html::handle(invoke),
         command if viewer::handles(command) => viewer::handle(invoke),
         command if viewer_document_edit::handles(command) => viewer_document_edit::handle(invoke),
         command if notepad::handles(command) => notepad::handle(invoke),
@@ -647,10 +649,19 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         | "voice_stop_capture"
         | "voice_stop_stream"
         | "voice_stop_and_transcribe" => voice::handle(invoke),
-        "updater_platform" | "qa_updater_check" => update::handle(invoke),
-        "get_app_proxy_config" | "save_app_proxy_config" | "get_app_proxy_url" => {
-            proxy::handle(invoke)
-        }
+        "updater_platform"
+        | "qa_updater_check"
+        | "updater_check"
+        | "updater_download_for_exit"
+        | "updater_install_on_exit" => update::handle(invoke),
+        "get_app_proxy_config"
+        | "save_app_proxy_config"
+        | "get_app_proxy_url"
+        | "proxy_editor_options"
+        | "proxy_editor_stage"
+        | "proxy_editor_discard"
+        | "proxy_editor_test"
+        | "proxy_editor_save_session" => proxy::handle(invoke),
         "screenshot_list_displays"
         | "screenshot_capture_full"
         | "screenshot_capture_region"

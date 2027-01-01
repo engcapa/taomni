@@ -72,6 +72,12 @@ def step_hover(ctx: StepContext, args: Any) -> None:
     loc.hover()
 
 
+@verb("mouse_wheel")
+def step_mouse_wheel(ctx: StepContext, args: Any) -> None:
+    from ..mouse_wheel import browser
+    browser(ctx, args)
+
+
 def mouse_path_points(args: Any) -> list[dict[str, Any]]:
     """Validate `mouse_path: {points: [{selector, dx?, dy?, steps?, pause_ms?}]}`.
 

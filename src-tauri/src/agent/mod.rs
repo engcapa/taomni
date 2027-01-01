@@ -1,5 +1,6 @@
 pub mod acp_bridge;
 pub mod approval_probe;
+pub(crate) mod browser_off;
 pub mod capture;
 pub mod cc_bridge;
 pub mod cmd_classify;
@@ -111,6 +112,7 @@ impl Agent {
         };
 
         if let Ok(call) = serde_json::from_str::<ToolCall>(&json_str) {
+            browser_off::check(&call.tool)?;
             return Ok(Some(call));
         }
         Ok(None)

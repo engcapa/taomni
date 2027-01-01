@@ -1,0 +1,43 @@
+/** User decisions for an unsaved local document share one bilingual key shape. */
+
+export const documentCloseEn = {
+  titleClose: "Save changes before closing?",
+  titleTransfer: "Save changes before moving tabs?",
+  titleExit: "Save changes before exiting?",
+  body: "The local HTML source below has unsaved changes. Save, discard or cancel. Canceling keeps every tab, page and draft unchanged.",
+  bodyMulti: "{count} local HTML files have unsaved changes. Review them in order. Canceling keeps every tab, page and draft unchanged.",
+  pathLabel: "File",
+  progress: "{index} / {total}",
+  readOnly: "This file is read-only ({reason}) and cannot be saved here.",
+  readOnlyGeneric: "This file is read-only and cannot be saved here.",
+  conflict: "The file changed on disk. Cancel and resolve the conflict in the source banner, or discard your changes.",
+  saveFailed: "Could not save the file. Your draft is safe. Fix the problem and retry, discard the draft or cancel.",
+  conflictFailed: "The file changed on disk and could not be saved. Your changes are kept. Retry after resolving the conflict, or discard/cancel.",
+  unavailable: "The document changed during review. Your tabs and draft are unchanged.",
+  cancelling: "Cancelling…",
+  cancel: "Cancel",
+  discard: "Discard changes",
+  save: "Save",
+  saving: "Saving…",
+};
+
+export const documentCloseZhCN = {
+  titleClose: "关闭前保存更改？",
+  titleTransfer: "移动标签页前保存更改？",
+  titleExit: "退出前保存更改？",
+  body: "以下本地 HTML 源码有未保存的更改。请选择保存、放弃或取消。取消后所有标签页、页面和草稿保持不变。",
+  bodyMulti: "有 {count} 个本地 HTML 文件存在未保存的更改。将按顺序逐个确认；取消后所有标签页、页面和草稿保持不变。",
+  pathLabel: "文件",
+  progress: "{index} / {total}",
+  readOnly: "此文件为只读（{reason}），无法在此保存。",
+  readOnlyGeneric: "此文件为只读，无法在此保存。",
+  conflict: "磁盘上的文件已更改。请取消后在源码横幅中解决冲突，或放弃你的更改。",
+  saveFailed: "无法保存文件。你的更改仍保留；请解决问题后重试，或放弃/取消。",
+  conflictFailed: "磁盘上的文件已更改，保存失败。你的更改仍保留；解决冲突后重试，或放弃/取消。",
+  unavailable: "确认期间文档状态已更改。标签页和草稿保持不变。",
+  cancelling: "正在取消…",
+  cancel: "取消",
+  discard: "放弃更改",
+  save: "保存",
+  saving: "正在保存…",
+} satisfies Record<keyof typeof documentCloseEn, string>;

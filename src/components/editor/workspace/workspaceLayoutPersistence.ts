@@ -523,21 +523,22 @@ export function normalizeWorkspaceLayoutSnapshot(value: unknown): WorkspaceLayou
   };
 }
 
+function layoutPathResolver(workspaceInstanceId: string) {
+  const workspace = useWorkspacePlatformStore.getState().workspaces.find((item) => workspaceEditorInstanceId(item) === workspaceInstanceId);
+  return (ref: CodeWorkspaceFileRef): string | null => {
+    if (ref.kind === "loose") return ref.path;
+    const root = workspace?.rootFolders.find((folder) => folder.id === ref.rootId);
+    if (!root) return null;
+    return `${root.path.replace(/[\\/]+$/, "")}/${ref.path.replace(/^[\\/]+/, "")}`;
+  };
+}
+
 export function readWorkspaceLayoutSnapshot(workspaceInstanceId: string): WorkspaceLayoutSnapshotV2 | null {
   if (!workspaceInstanceId || typeof window === "undefined") return null;
   try {
     let recovered = false;
     try {
-      // Old mixed layouts may contain HTML preview entries; resolve their root
-      // paths so they can migrate to explicit pending browser references.
-      const workspace = useWorkspacePlatformStore.getState().workspaces.find((item) => workspaceEditorInstanceId(item) === workspaceInstanceId);
-      const resolveLayoutPath = (ref: CodeWorkspaceFileRef): string | null => {
-        if (ref.kind === "loose") return ref.path;
-        const root = workspace?.rootFolders.find((folder) => folder.id === ref.rootId);
-        if (!root) return null;
-        return `${root.path.replace(/[\\/]+$/, "")}/${ref.path.replace(/^[\\/]+/, "")}`;
-      };
-      const mixed = readMixedLayout(workspaceInstanceId, resolveLayoutPath);
+      const mixed = readMixedLayout(workspaceInstanceId, layoutPathResolver(workspaceInstanceId));
       if (mixed) return { ...normalizeWorkspaceLayoutSnapshot(mixed), entries: mixed.entries, layoutRecovered: mixed.layoutRecovered };
     } catch { recovered = true; }
     const rawV2 = window.localStorage.getItem(storageKeyV2(workspaceInstanceId));
@@ -584,9 +585,7 @@ export function writeWorkspaceLayoutSnapshot(
     }
     const entries = options?.entries ?? snapshot.entries;
     if (entries || window.localStorage.getItem(mixedLayoutKey(workspaceInstanceId))) {
-      const saved = entries ?? readMixedLayout(workspaceInstanceId)?.entries ?? {};
-      const keys = new Set(Object.values(normalized.editorGroups).flatMap((group) => group.openOrder));
-      writeMixedLayout(workspaceInstanceId, normalized, Object.fromEntries(Object.entries(saved).filter(([key]) => keys.has(key))));
+      writeMixedLayout(workspaceInstanceId, normalized, entries, layoutPathResolver(workspaceInstanceId));
     } else {
       window.localStorage.setItem(storageKeyV2(workspaceInstanceId), JSON.stringify(normalized));
     }

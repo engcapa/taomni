@@ -1,0 +1,356 @@
+id: TC-BV2-005
+title: Workspace HTML and HTM preview owners reuse independently and recover after final close
+description: >-
+  TASK-01C / V-01, V-02 independent workspace preview. A real
+  workspace project tree opens an HTML file with declared local CSS/image
+  resources after restoring the previous layout with its project root expanded,
+  reopens the same document without duplicating its owner, opens
+  a separate .htm file, closes both, removes the pending reference without
+  opening it and reopens the second source. Check
+  opaque frame, actual CSS, PNG and SVG pixels, zero loopback requests beyond the control and original bytes. A seeded recovery list must
+  expose only durable local references and require an explicit reopen. Native uses package preview;
+  browser uses the fixture renderer. Both verify the independent offline owner
+  before mounting a frame. Browser checks the typed renderer and VFS resources.
+  Native checks the real window, profile and protocol URL. No claim of full grant lifetime,
+  mail/remote attachment authority, symlink race or process-level isolation.
+modes: [browser, native]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
+fixtures: [reset_db, browser_site, file_open_files]
+tags: [p0, regression, local, workspace, lifecycle]
+ui_standard: [UI-TAB-03, UI-SRF-01, UI-FND-04, UI-FND-13, UI-FND-03a, UI-BTN-09]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-local-owner
+- seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlScripts":true,"htmlNetwork":"block"}'}
+- seed_storage:
+    key: taomni.codeWorkspace.layout.v3.platform:default-workspace.previous
+    value: >-
+      {"version":3,"activeEditorGroupId":"primary","views":{},"expandedRootIds":["file-open-root"],
+      "entries":{"root:file-open-root:next.html":{"ref":{"kind":"root","rootId":"file-open-root","path":"next.html"},"editor":"html","readOnly":true}},
+      "layoutTreeV2":{"type":"leaf","id":"primary","openFileKeys":["root:file-open-root:next.html"],"activeKey":"root:file-open-root:next.html"},
+      "editorGroups":{"primary":{"openOrder":["root:file-open-root:next.html"],"pinnedKeys":["root:file-open-root:next.html"],"previewKey":null,"activeKey":"root:file-open-root:next.html"}}}
+- seed_storage:
+    key: taomni.codeWorkspace.layout.v3.platform:default-workspace
+    value: '{"version":3,"invalid":"broken-primary"}'
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- eval_readonly:
+    expression: >-
+      JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"] || "[]").length === 1
+      && JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"] || "[]")[0]?.name === "next.html"
+    expect_truthy: true
+    timeout_sec: 15
+- eval_readonly:
+    expression: >-
+      JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"] || "[]")[0]?.origin === "workspace-layout"
+      && JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"] || "[]")[0]?.readOnlyReason === "Read only"
+    expect_truthy: true
+    timeout_sec: 15
+- assert_localstorage: {key: 'taomni.codeWorkspace.layout.v3.platform:default-workspace.corrupt', contains: broken-primary}
+- eval_readonly:
+    expression: >-
+      JSON.parse(localStorage.getItem("taomni.codeWorkspace.layout.v3.platform:default-workspace") || "{}").version === 3
+      && localStorage.getItem("taomni.codeWorkspace.layout.v3.platform:default-workspace").indexOf("next.html") === -1
+    expect_truthy: true
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_no_runtime_errors: null
+- click: '[data-testid="code-workspace-tree-view-selector"]'
+- click: '[data-testid="code-workspace-tree-view-project"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview-surface"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 1}
+- record_browser_tabs: {label: bv2-local-first}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- click: '[data-testid="html-console-toggle"]'
+- assert_html_local_assets: workspace
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview-surface"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-local-reused}
+- assert_browser_tabs: {label: bv2-local-reused, same_ids_as: bv2-local-first, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="preview-owner.htm"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="preview-owner.htm"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview-surface"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-local-htm}
+- assert_browser_tabs: {label: bv2-local-htm, preserve_ids_from: bv2-local-first, kind_counts: {local: 2}, active_kind: local, active_title_contains: preview-owner.htm, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/preview-owner.htm', equals: "<!doctype html><h1>Core preview owner</h1>"}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-local-after-close}
+- assert_browser_tabs: {label: bv2-local-after-close, same_ids_as: bv2-local-first, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 1}
+- assert_text: {selector: '[data-testid="html-pending-path"]', contains: next.html}
+- assert_text: {selector: '[data-testid="html-pending-card"]', contains: Read only}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"]', equal: 0}
+- click: '[data-testid="html-pending-remove"]'
+- wait_for: {selector: '[data-testid="side-tab-html-preview"]', state: hidden}
+- eval_readonly:
+    expression: JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]").length === 0
+    expect_truthy: true
+    timeout_sec: 15
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/next.html', equals: "<!doctype html><h1>Next local page</h1>"}
+- assert_no_runtime_errors: null
+- wait_for: '[data-testid="code-workspace-tree"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="preview-owner.htm"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="preview-owner.htm"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview-surface"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-local-new}
+- assert_browser_tabs: {label: bv2-local-new, kind_counts: {local: 1}, active_kind: local, active_title_contains: preview-owner.htm, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/preview-owner.htm', equals: "<!doctype html><h1>Core preview owner</h1>"}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: referrerpolicy, equals: no-referrer}
+- assert_no_runtime_errors: null
+- screenshot: bv2-workspace-html-owner.png
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- seed_storage:
+    key: taomni.browser.localHtmlPending.v1
+    value: >-
+      [{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"},
+       {"docKey":"old-attachment","path":"${fixture.file_open_root}/preview-owner.htm","name":"preview-owner.htm","origin":"explorer-tabs","source":"mail-attachment","addedAt":2},
+       {"docKey":"old-temp","path":"${fixture.file_open_root}/remote.htm","name":"remote.htm","origin":"workspace-tabs","source":"remote-temp","addedAt":3}]
+- reload_window: null
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 1}
+- assert_text: {selector: '[data-testid="html-pending-path"]', contains: report.html}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- assert_cancelled_local_grant: null
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 1}
+- click: '[data-testid="html-pending-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"], [data-testid="browser-tab"][data-kind="local"]', equal: 1}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: {selector: '[data-testid="side-tab-html-preview"]', state: hidden}
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 0}
+- assert_no_runtime_errors: null
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- press: {selector: '#ui-font-size-slider', key: Home}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_visible: 'html[data-app-theme="light"] [data-testid="html-toolbar"]'
+- assert_computed_style: {selector: '[data-testid="html-mode-preview"]', property: font-size, equals: 10px}
+- assert_element_geometry: {selector: '[data-testid="html-mode-split"]', min_width: 24, min_height: 24, viewport_margin: 0}
+- assert_solid_text_contrast: {selector: '[data-testid="html-mode-preview"]', minimum: 4.5, composite_ancestors: true}
+- press: {selector: '[data-testid="html-device-desktop"]', key: End}
+- assert_attribute: {selector: '[data-testid="html-device-mobile"][role="radio"]', name: aria-checked, equals: 'true'}
+- assert_focus_on: '[data-testid="html-device-mobile"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: mobile}
+- screenshot: bv2-toolbar-light.png
+- click: '[data-testid="ribbon-settings"]'
+- press: {selector: '#ui-font-size-slider', key: End}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_visible: 'html[data-app-theme="dark"] [data-testid="html-toolbar"]'
+- assert_computed_style: {selector: '[data-testid="html-mode-preview"]', property: font-size, equals: 18px}
+- assert_element_geometry: {selector: '[data-testid="html-mode-split"]', min_width: 24, min_height: 24, viewport_margin: 0}
+- assert_solid_text_contrast: {selector: '[data-testid="html-mode-preview"]', minimum: 4.5, composite_ancestors: true}
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: mobile}
+- press: {selector: '[data-testid="html-device-mobile"]', key: Home}
+- assert_attribute: {selector: '[data-testid="html-device-desktop"][role="radio"]', name: aria-checked, equals: 'true'}
+- assert_focus_on: '[data-testid="html-device-desktop"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: desktop}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 1}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- screenshot: bv2-toolbar-dark.png
+- assert_no_runtime_errors: null
+- record_browser_tabs: {label: bv2-before-save}
+- press: {selector: '[data-testid="html-mode-preview"]', key: ArrowRight}
+- assert_attribute: {selector: '[data-testid="html-mode-split"][role="radio"]', name: aria-checked, equals: 'true'}
+- assert_focus_on: '[data-testid="html-mode-split"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: File open HTML}
+- click: '[data-testid="html-console-toggle"]'
+- assert_html_local_assets: before-save
+- click: '[data-testid="html-console-clear"]'
+- assert_count: {selector: '[data-testid="html-console"] [data-level]', equal: 0}
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+s, macos_key: Meta+s}
+- assert_html_local_assets: after-save
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: referrerpolicy, equals: no-referrer}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-source"]', contains: File open HTML}
+- record_browser_tabs: {label: bv2-after-save}
+- assert_browser_tabs: {label: bv2-after-save, same_ids_as: bv2-before-save, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- screenshot: bv2-split-save-and-refresh.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02-MIXED-FALLBACK
+    requirement: A valid fallback retires the old read-only preview and preserves the damaged layout before the first explicit open.
+    ui_standard: [UI-TAB-03, UI-SRF-01]
+    actions: [3, 5, 6, 7, 8, 9]
+    checkpoints:
+    - {step: 10, expectation: The project tree remains available.}
+    - {step: 11, expectation: The fallback queues exactly one reference to next.html.}
+    - {step: 12, expectation: The reference preserves the layout origin and read-only restriction.}
+    - {step: 13, expectation: The damaged primary survives separately.}
+    - {step: 14, expectation: The current layout no longer names the retired preview.}
+    - {step: 15, expectation: No preview frame mounted during migration.}
+    - {step: 16, expectation: Workspace recovery produced no runtime errors.}
+    results: [10, 11, 12, 13, 14, 15, 16]
+  - id: V-02-WORKSPACE-OWNER
+    requirement: Workspace local resources load in the isolated preview and repeated open reuses the same owner.
+    ui_standard: [UI-TAB-03, UI-SRF-01]
+    actions: [3, 4, 7, 9, 18, 20, 21, 28, 31, 34, 35]
+    checkpoints:
+    - {step: 23, expectation: 'The local preview loads.'}
+    - {step: 24, expectation: 'Exactly one local owner exists.'}
+    - {step: 26, expectation: 'The author document remains sandboxed.'}
+    - {step: 27, expectation: 'The preview reports blocked remote requests.'}
+    - {step: 29, expectation: 'CSS, one-pixel PNG and SVG paint while the loopback probe records only the control.'}
+    - {step: 30, expectation: 'The opening operation did not alter the original HTML file.'}
+    - {step: 37, expectation: 'The repeated explicit open is loaded.'}
+    - {step: 39, expectation: 'Repeated opening reuses the exact original owner.'}
+    results: [23, 24, 26, 27, 29, 30, 37, 39]
+  - id: V-01-REOPEN-OWNER
+    requirement: A separate HTM document opens and closes without losing the original local owner; final close and reopen leave only the requested owner.
+    ui_standard: [UI-TAB-03, UI-SRF-01]
+    actions: [40, 43, 44, 50, 55, 68, 71, 72]
+    checkpoints:
+    - {step: 46, expectation: 'The HTM source loads.'}
+    - {step: 48, expectation: 'Two distinct local owners exist and the original survives.'}
+    - {step: 49, expectation: 'HTM original bytes are unchanged.'}
+    - {step: 51, expectation: 'The prior preview becomes available after closing HTM.'}
+    - {step: 53, expectation: 'The exact original HTML owner survives.'}
+    - {step: 54, expectation: 'Original HTML remains unchanged.'}
+    - {step: 66, expectation: 'After the final close and reference removal the original project tree is visible again.'}
+    - {step: 67, expectation: 'All local preview owners have closed.'}
+    - {step: 74, expectation: 'A new explicit HTM open loads.'}
+    - {step: 76, expectation: 'Only the requested HTM owner exists.'}
+    - {step: 77, expectation: 'HTM bytes remain unchanged after reopening.'}
+    - {step: 78, expectation: 'The freshly opened HTM still has an opaque sandbox without same-origin or popup permission.'}
+    - {step: 79, expectation: 'The reopened frame suppresses the referrer so its capability URL is not disclosed.'}
+    - {step: 80, expectation: 'No runtime errors occurred.'}
+    results: [46, 48, 49, 51, 53, 54, 66, 67, 74, 76, 77, 78, 79, 80]
+  - id: V-02-PENDING-WITHOUT-OWNER
+    requirement: Closing the last owner keeps the migrated path available until explicit removal without opening or changing that file.
+    ui_standard: [UI-TAB-03, UI-SRF-01, UI-BTN-09]
+    actions: [5, 6, 7, 55, 61]
+    checkpoints:
+    - {step: 56, expectation: Closing the last owner reveals the pending card.}
+    - {step: 57, expectation: Only one reference is waiting.}
+    - {step: 58, expectation: The card identifies the original next.html.}
+    - {step: 59, expectation: The original read-only restriction is visible.}
+    - {step: 60, expectation: No HTML frame or document tab opened for the reference.}
+    - {step: 62, expectation: Removing the last reference hides the transient navigation entry.}
+    - {step: 63, expectation: The durable pending list is empty.}
+    - {step: 64, expectation: Reference removal leaves the exact local file bytes intact.}
+    - {step: 65, expectation: Recovery and removal produced no runtime errors.}
+    - {step: 66, expectation: The caller becomes visible after the last reference is removed.}
+    - {step: 83, expectation: Closing the reopened HTM with no pending reference returns directly to the workspace.}
+    results: [56, 57, 58, 59, 60, 62, 63, 64, 65, 66, 83]
+  - id: V-02-EXPLICIT-RESTORE
+    requirement: Recovery keeps only a local path and requires a fresh authorized open without inheriting a stored network permission.
+    ui_standard: [UI-TAB-03, UI-SRF-01]
+    actions: [82, 84, 85, 86, 96, 102]
+    checkpoints:
+    - {step: 88, expectation: 'Neither temporary source became a durable card.'}
+    - {step: 89, expectation: 'The remaining reference is the local report.'}
+    - {step: 90, expectation: 'No frame is mounted before the explicit action.'}
+    - {step: 91, expectation: 'No local owner opened on startup.'}
+    - {step: 92, expectation: 'Each of two distinct Core workspace grants can be cancelled twice and is rejected as unknown before expiry. The first must belong to this main window, source and file. Both modes verify offline cancellation, wrong-instance and wrong-request denial, single use, stable reuse, token rotation, stale close refusal and cleanup. A grant issued before reload or close must be rejected as unknown before expiry, without reviving a closed owner. A fresh request opens a different document ID and token and closes cleanly. Browser also verifies the typed owner, embedded CSS and PNG, offline CSP and empty final snapshot. Native requires the token-bound protocol root.'}
+    - {step: 93, expectation: 'Cancellation mounted no preview frame.'}
+    - {step: 94, expectation: 'The cancelled grant created no local owner.'}
+    - {step: 95, expectation: 'The original recovery card remains available for a separate explicit open.'}
+    - {step: 97, expectation: 'The explicit action loads the report.'}
+    - {step: 98, expectation: 'The new document is sandboxed.'}
+    - {step: 99, expectation: 'The persisted remote permission is not honored.'}
+    - {step: 100, expectation: 'The explicit action opens exactly one owner.'}
+    - {step: 101, expectation: 'Recovery left the original file unchanged.'}
+    - {step: 104, expectation: 'The consumed reference is gone on returning home.'}
+    - {step: 105, expectation: 'No runtime errors occurred during recovery.'}
+    results: [88, 89, 90, 91, 92, 93, 94, 95, 97, 98, 99, 100, 101, 104, 105]
+  - id: V-02-TOOLBAR-SCALE
+    requirement: The viewer chrome follows both user font endpoints while the active document and device remain independent.
+    ui_standard: [UI-FND-04, UI-FND-13, UI-FND-03a, UI-BTN-09]
+    actions: [106, 107, 108, 109, 110, 111, 112, 114, 115, 121, 126, 127, 128, 129, 130, 137]
+    checkpoints:
+    - {step: 116, expectation: 'A new explicit workspace open loads the original report.'}
+    - {step: 117, expectation: 'The viewer uses the requested light theme.'}
+    - {step: 118, expectation: 'The preview radio follows the 10px application font.'}
+    - {step: 119, expectation: 'The source split control stays usable at the small endpoint.'}
+    - {step: 120, expectation: 'Selected preview text meets the minimum contrast in light mode.'}
+    - {step: 122, expectation: 'End selects Mobile.'}
+    - {step: 123, expectation: 'Keyboard focus follows the selected device.'}
+    - {step: 124, expectation: 'The preview switches to the mobile viewport.'}
+    - {step: 131, expectation: 'Returning from settings restores the loaded document.'}
+    - {step: 132, expectation: 'The viewer uses the requested dark theme.'}
+    - {step: 133, expectation: 'The preview radio follows the 18px application font.'}
+    - {step: 134, expectation: 'The split control remains on screen at the large endpoint.'}
+    - {step: 135, expectation: 'Selected preview text meets the minimum contrast in dark mode.'}
+    - {step: 136, expectation: 'Changing appearance did not reset the mobile viewport.'}
+    - {step: 138, expectation: 'Home selects Desktop.'}
+    - {step: 139, expectation: 'Keyboard focus returns to the Desktop control.'}
+    - {step: 140, expectation: 'The preview returns to its desktop viewport.'}
+    - {step: 141, expectation: 'The report still has a single local owner.'}
+    - {step: 142, expectation: 'Appearance and device switches leave the report untouched.'}
+    - {step: 144, expectation: 'The toolbar and viewport switches emit no runtime errors.'}
+    results: [116, 117, 118, 119, 120, 122, 123, 124, 131, 132, 133, 134, 135, 136, 138, 139, 140, 141, 142, 144]
+  - id: V-02-EDITOR-SAVE
+    requirement: Saving from the focused source editor refreshes the same document with an isolated frame and preserves the clean file.
+    ui_standard: [UI-SRF-01, UI-TAB-03, UI-BTN-09]
+    actions: [145, 146, 150, 152, 154, 155, 161]
+    checkpoints:
+    - {step: 147, expectation: 'ArrowRight selects the source split.'}
+    - {step: 148, expectation: 'The selected mode receives keyboard focus.'}
+    - {step: 149, expectation: 'The editor contains the original heading.'}
+    - {step: 151, expectation: 'The active opaque report paints all three resources before the save.'}
+    - {step: 153, expectation: 'The console is clear before saving.'}
+    - {step: 156, expectation: 'The same owner advances to a new generation after the save. The opaque frame repaints its CSS and both images with zero preview requests at the controlled origin.'}
+    - {step: 157, expectation: 'The reloaded frame suppresses referrers.'}
+    - {step: 158, expectation: 'The reloaded report keeps author scripts disabled even with the legacy preference enabled.'}
+    - {step: 159, expectation: 'The refreshed iframe retains its opaque sandbox.'}
+    - {step: 160, expectation: 'The editor remains mounted with the original source.'}
+    - {step: 162, expectation: 'The active report retains the same local tab ID.'}
+    - {step: 163, expectation: 'Saving the clean source preserves its exact digest.'}
+    - {step: 165, expectation: 'Source and frame updates finish without runtime errors.'}
+    results: [147, 148, 149, 151, 153, 156, 157, 158, 159, 160, 162, 163, 165]
+  native:
+  - {check: Actual workspace file opening and native local preview, method: automated, reason: Native QA release drives real project tree and package preview.}
+  - {check: Native offline owner and stale lifecycle, method: automated, reason: Step 92 requires the real profile and window instance. Only boolean outcomes leave the WebView.}
+  - {check: Other platform transport and full grant lifetime, method: external, reason: Separate native authority and platform tests must prove these boundaries.}
+  visual:
+  - {check: Local preview owner after reopen, method: manual, reason: Review the captured screenshot separately.}

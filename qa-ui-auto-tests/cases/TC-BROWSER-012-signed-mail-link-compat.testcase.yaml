@@ -2,21 +2,30 @@ id: TC-BROWSER-012
 title: Signed Mail link handling keeps default link routing and never opens links while loading mail
 description: >-
   AC-09 / AC-R06 Mail compatibility path. Native-only and requires the trusted signed Mail
-  package (module_signed_mail_archive). Installs and enables the signed Mail
+  package (module_signed_mail_archive). For Linux x86_64 compatibility runs with no other
+  signed Mail consumer, plan 3 reuses Mail 0.1.61 from GitHub Release v0.6.7.
+  The workflow downloads the pinned archive and minisig without rebuilding Mail,
+  checks both SHA-256 pins and records plugin and tested core commits separately.
+  Local Windows x86_64 runs accept the separately pinned v0.6.7 Windows archive and signature.
+  Explicit local Intel macOS QA can reuse the pinned darwin-x86_64 archive of
+  Mail 0.1.61 from the signed v0.6.7 release with QA_LOCAL_MACOS_RELEASE_MAIL=1.
+  Both asset digests and plugin/core provenance must match the local compatibility
+  contract. This exception is disabled in hosted CI and does not satisfy a
+  matching-source signed gate. Mixed Mail and other hosted platform runs require
+  a matching signed build. Installs and enables the signed Mail
   module, connects to the controlled local mail_server fixture, delivers a
   message containing an https link and confirms that loading and selecting the
-  message never opens a browser tab or the built-in browser, while the reader
-  shows the message text. New host with adapted Mail must follow the shared
+  message never opens a browser tab or the built-in browser, in both the default
+  HTML reader and the user-selected plain-text reader. New host with adapted Mail must follow the shared
   default Link target and the shared internal/system/copy link menu (one-shot
   override) without opening links during load/selection; an old signed Mail
   package keeps its previous external-open behavior. Actual link clicks, the
   shared menu, old-Mail external behavior and startup/reopen need the trusted
-  signed dispatch with matching source and are recorded as unverified here:
-  this machine has no trusted signed package or QA binary, and PR plans exclude
-  signed-mail capabilities. TC-BROWSER-009 owns the non-Mail mounted-window
+  signed dispatch with matching source and are recorded separately below; this passive case requires a verified
+  signed package and does not verify explicit external link dispatch. TC-BROWSER-009 owns the non-Mail mounted-window
   link path (R06) with controlled-origin request counts.
 modes: [native]
-covers: [F-BROWSER-1, F-MAIL-5, F-Modules-1]
+covers: [F-BROWSER-1, F-MAIL-5, F-MAIL-14, F-Modules-1]
 tags: [p1, native, mail, links, signed-mail]
 fixtures: [reset_db, mail_server, module_signed_mail_archive]
 ui_standard: [UI-MNU-01, UI-FOC-02]
@@ -41,6 +50,8 @@ steps:
 - click: '[data-testid="module-action-enable-mail"]'
 - wait_for: '[data-testid="module-action-disable-mail"]'
 - click: '[data-testid="nav-mode-home"]'
+- assert_not_visible: '[data-testid="qc-input"]'
+- activate_app_menu: {submenu: view, item: toggle-quick-connect, macos_action: toggle-quick-connect}
 - wait_for: '[data-testid="qc-input"]'
 - fill:
     selector: '[data-testid="qc-input"]'
@@ -63,6 +74,12 @@ steps:
     selector: '[data-testid="browser-tab"]'
     equal: 0
 - click: '[data-testid="mail-message-row"][data-subject="Link 0001"]'
+- wait_for: '[data-testid="mail-reader-html"]'
+- assert_count:
+    selector: '[data-testid="browser-tab"]'
+    equal: 0
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="mail-body-mode-plain"]'
 - wait_for: '[data-testid="mail-reader-text"]'
 - assert_text:
     selector: '[data-testid="mail-reader-text"]'
@@ -75,23 +92,26 @@ steps:
 - screenshot: browser-signed-mail-link-routing.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
     ui_standard: [UI-MNU-01, UI-FOC-02]
     requirement: Loading and selecting a signed Mail message that contains an https link shows the reader text without opening a browser tab or the built-in browser surface.
-    actions: [3, 5, 7, 9, 13, 14, 17, 18, 21]
+    actions: [3, 5, 7, 9, 13, 15, 16, 19, 20, 23, 27]
     checkpoints:
     - {step: 8, expectation: 'The signed Mail module offline install completes with a trusted package.'}
     - {step: 10, expectation: 'Enabling Mail exposes its disable action.'}
-    - {step: 15, expectation: 'The connected signed Mail account renders its client tab.'}
-    - {step: 16, expectation: 'The controlled mail server message list matches the fixture.'}
-    - {step: 19, expectation: 'The delivered message containing the link appears in the list.'}
-    - {step: 20, expectation: 'No browser tab exists before selecting the message.'}
-    - {step: 23, expectation: 'The reader shows the message text with the destination URL.'}
-    - {step: 24, expectation: 'Selecting the message does not create a browser tab.'}
-    - {step: 25, expectation: 'The built-in browser surface stays closed while reading mail.'}
-    results: [8, 10, 15, 16, 19, 20, 23, 24, 25]
+    - {step: 12, expectation: The isolated profile starts with the optional Quick Connect toolbar hidden; Home alone does not expose it.}
+    - {step: 17, expectation: 'The connected signed Mail account renders its client tab.'}
+    - {step: 18, expectation: 'The controlled mail server message list matches the fixture.'}
+    - {step: 21, expectation: 'The delivered message containing the link appears in the list.'}
+    - {step: 22, expectation: 'No browser tab exists before selecting the message.'}
+    - {step: 25, expectation: 'Rendering the real HTML part opens no browser tab.'}
+    - {step: 26, expectation: 'The default HTML reader does not activate the built-in browser surface.'}
+    - {step: 29, expectation: 'The reader shows the message text with the destination URL.'}
+    - {step: 30, expectation: 'Selecting the message does not create a browser tab.'}
+    - {step: 31, expectation: 'The built-in browser surface stays closed while reading mail.'}
+    results: [8, 10, 12, 17, 18, 21, 22, 25, 26, 29, 30, 31]
   visual:
   - check: Signed Mail reader and link appearance remain legible in both themes.
     method: manual
@@ -99,7 +119,7 @@ verification:
   native:
   - check: New host plus adapted Mail click uses the shared default/internal/system/copy menu with one-shot override and R06 request count; old signed Mail keeps prior external behavior; startup/reopen neither auto-opens links nor creates duplicate tabs; the system URL handler receipt is recorded.
     method: manual
-    reason: This machine has no trusted signed Mail package and no QA binary, so only the executable case is registered; no native result is claimed and the case is not run in PR plans that exclude signed-mail capability. Run it through the trusted signed dispatch on matching source with native_release=true.
+    reason: These explicit link-dispatch behaviors are not exercised by the passive-load case. They need independently observed native and OS outcomes on a matching signed release; PR plans exclude signed-mail capability.
   - check: Platform evidence matrix (Linux WebKitGTK, Windows WebView2, macOS WKWebView) for isolated Mail/browser tabs and real OS link dispatch.
     method: manual
     reason: R01 runtime evidence is unverified locally for Windows/macOS; Linux is covered by the signed dispatch when available. Compile/type-check evidence does not substitute for runtime results.

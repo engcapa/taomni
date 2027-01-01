@@ -6,7 +6,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
 import type { Tab } from "../../types";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
-import { readPendingLocalHtml } from "../browser/localHtmlRecovery";
+import { PENDING_LOCAL_HTML_KEY, PENDING_LOCAL_HTML_EVENT, readPendingLocalHtml } from "../openFile/localHtmlRecovery";
 
 const explorer: Tab = { id: "files", type: "file-browser", title: "Current", closable: true,
   sessionId: "saved", fileBrowser: { initialPath: "/current", explorer: true } };
@@ -180,6 +180,38 @@ describe("dedicated Explorer recovery", () => {
     renderHook(() => useExplorerTabRecovery());
     expect(useExplorerStore.getState().tabs).toEqual([explorer]);
     expect(useAppStore.getState()).toMatchObject({ tabs: [], activeSideTab: "explorer" });
+  });
+
+  it("retains the Explorer snapshot through failed writes and retries without restoring an old preview", () => {
+    const preview = { ...viewer, id: "old", fileViewer: { kind: "html", path: "/current/report.html" } };
+    const original = JSON.stringify({ tabs: [explorer, preview], activeTabId: preview.id });
+    localStorage.setItem(EXPLORER_TABS_KEY, original);
+    const set = Storage.prototype.setItem;
+    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === PENDING_LOCAL_HTML_KEY) throw Error("full");
+      set.call(this, key, value);
+    });
+    try {
+      renderHook(() => useExplorerTabRecovery(), { wrapper: StrictMode });
+      act(() => { window.dispatchEvent(new Event("pagehide")); vi.advanceTimersByTime(200); });
+      expect(localStorage.getItem(EXPLORER_TABS_KEY)).toBe(original);
+      expect(useExplorerStore.getState().tabs).toEqual([explorer]);
+      expect(readPendingLocalHtml()).toEqual([]);
+    } finally { storage.mockRestore(); }
+
+    act(() => { window.dispatchEvent(new Event("pagehide")); });
+    expect(readPendingLocalHtml()).toEqual([expect.objectContaining({ origin: "explorer-tabs", path: "/current/report.html" })]);
+    expect(JSON.parse(localStorage.getItem(EXPLORER_TABS_KEY)!).tabs).toEqual([explorer]);
+  });
+
+  it("does not overwrite replacement Explorer tabs installed by a pending-list observer", () => {
+    const preview = { ...viewer, id: "old", fileViewer: { kind: "html", path: "/current/report.html" } };
+    localStorage.setItem(EXPLORER_TABS_KEY, JSON.stringify({ tabs: [preview] }));
+    const imported = JSON.stringify({ tabs: [explorer], activeTabId: explorer.id });
+    window.addEventListener(PENDING_LOCAL_HTML_EVENT, () => localStorage.setItem(EXPLORER_TABS_KEY, imported), { once: true });
+    const hook = renderHook(() => useExplorerTabRecovery());
+    hook.unmount();
+    expect(localStorage.getItem(EXPLORER_TABS_KEY)).toBe(imported);
   });
 
   it("converts legacy Explorer HTML viewers into pending references and strips them from the restored tabs", () => {

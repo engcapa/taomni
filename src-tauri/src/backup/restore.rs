@@ -1,13 +1,19 @@
 //! Restore staging; verification, paths and restart transaction have separate owners.
 mod agent;
 mod archive;
+mod archive_review;
 mod journal;
+mod legacy_session;
+#[cfg(test)]
+mod mixed_tests;
 mod paths;
 mod rdp_pins;
 mod resume;
 pub(in crate::backup) mod review;
+#[cfg(test)]
+use archive_review::ArchiveReview;
 
-use super::manifest::BackupManifest;
+use super::{legacy_browser, manifest::BackupManifest};
 use archive::{verified_archive, verified_archive_with_context};
 pub(crate) use journal::JOURNAL_FILE;
 pub use journal::apply_pending_restore;
@@ -69,7 +75,17 @@ pub fn stage_restore_to_dir(
     path: &Path,
     password: Option<&str>,
 ) -> Result<StageRestoreResult, String> {
+    stage_reviewed_restore_to_dir(app_data, path, password, None)
+}
+
+pub(super) fn stage_reviewed_restore_to_dir(
+    app_data: &Path,
+    path: &Path,
+    password: Option<&str>,
+    review_id: Option<&str>,
+) -> Result<StageRestoreResult, String> {
     let (manifest, archive) = verified_archive(path, password)?;
+    archive_review::require_match(&manifest, review_id)?;
     stage_verified(app_data, manifest, archive, || Ok(()))
 }
 
@@ -90,6 +106,17 @@ fn stage_verified<G>(
         }
         return Err("A restore is already staged; restart before preparing another restore".into());
     }
+    // The entire archive, including the retired identity payload, was checked
+    // above. Do not create a staging tree, generation or restart for a no-op.
+    let excluded = legacy_browser::contains_portable(&manifest);
+    if excluded && manifest.files.len() == 1 {
+        return Ok(StageRestoreResult {
+            manifest,
+            restart_required: false,
+            message: "Backup verified. Legacy Browser data was not imported. No files changed."
+                .into(),
+        });
+    }
     if agent::included(&manifest) {
         agent::prepare_profile(app_data)?;
         agent::check_safety_copy(app_data)?;
@@ -98,7 +125,15 @@ fn stage_verified<G>(
     }
     let temp = crate::orchestration::store::snapshot::temporary(app_data, ".restore-verify-")?;
     let agent_stage = agent::prepare_staging(app_data, temp.path(), &manifest)?;
-    for entry in &manifest.files {
+    // Verification above covered every member. Keep the original inventory
+    // visible to the user. Only the application subset crosses the restart.
+    let mut applying = manifest.clone();
+    if excluded {
+        applying
+            .files
+            .retain(|entry| entry.path != legacy_browser::MEMBER);
+    }
+    for entry in &mut applying.files {
         let output = temp.path().join(&entry.path);
         let mut out = if let Some(agent_folder) = agent_stage.as_ref() {
             if entry.path == agent::ARCHIVE {
@@ -142,12 +177,15 @@ fn stage_verified<G>(
                 pin.verify()?;
             }
         }
+        if excluded && entry.path == legacy_session::MEMBER {
+            *entry = legacy_session::sanitize_private_copy(&output, entry)?;
+        }
     }
     drop(agent_stage);
     let intent = RestoreIntent {
         resumed_staging: None,
         staged_at: super::model::now_ms(),
-        manifest: manifest.clone(),
+        manifest: applying,
     };
     if agent::included(&manifest) {
         review::publish(app_data, temp, &intent, check_owner)?;
@@ -159,6 +197,10 @@ fn stage_verified<G>(
     Ok(StageRestoreResult {
         manifest,
         restart_required: true,
-        message: "Backup verified and staged. Restart to restore.".into(),
+        message: if excluded {
+            "Backup verified and staged. Legacy Browser data was not imported. Restart to restore the other files.".into()
+        } else {
+            "Backup verified and staged. Restart to restore.".into()
+        },
     })
 }

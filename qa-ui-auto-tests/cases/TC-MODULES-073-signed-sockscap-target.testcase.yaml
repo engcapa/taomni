@@ -1,12 +1,12 @@
 id: TC-MODULES-073
 title: Signed SocksCap evaluates an existing routing rule in Test Target
-description: Install the signed module, verify the migrated profile and saved rules through Test Target, and reopen the saved rules after re-enabling SocksCap. Then change only the isolated module rule file and check that the running host uses the current file.
+description: Install the signed module, verify the migrated profile and saved rules through Test Target, repeat evaluation after an idle interval longer than the host heartbeat timeout, and reopen the saved rules after re-enabling SocksCap. Then change only the isolated module rule file and check that the running host uses the current file.
 covers: [F-Sockscap-1, F-Modules-1]
 tags: [modules, sockscap, native-boundary, p1]
 modes: [native]
 native_platforms: [Windows, macOS]
 fixtures: [reset_db, sockscap_legacy_config, module_signed_sockscap_archive]
-timeout_sec: 175
+timeout_sec: 190
 steps:
 - open: ${cfg.app.base_url}
 - click: '[data-testid="ribbon-settings"]'
@@ -34,10 +34,14 @@ steps:
 - assert_file_contains: {path: '${fixture.sockscap_module_rules}', contains: '||proxied.example.test'}
 - assert_file_contains: {path: '${fixture.sockscap_module_rules}', contains: '2026-01-01T00:00:00Z'}
 - assert_file_sha256: {path: '${fixture.sockscap_legacy_rules}', equals: '${fixture.sockscap_legacy_rules_sha256}'}
+# The default module host heartbeat timeout is 10 s. Remain idle beyond it
+# before sending another real policy request.
+- wait: 12
 - fill: {selector: '[data-testid="sockscap-test-host"]', value: proxied.example.test}
 - click: '[data-testid="sockscap-test-target"]'
 - assert_text: {selector: '[data-testid="sockscap-test-detail"]', contains: 'Decision: proxy'}
 - assert_text: {selector: '[data-testid="sockscap-test-detail"]', contains: 'Matched rule: ||proxied.example.test'}
+- assert_signed_sockscap_host: running
 - click: '[data-testid="sockscap-test-detail-close"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
@@ -87,29 +91,37 @@ verification:
     results: [8, 9, 19, 20, 21, 23]
   - id: adopted-rules
     requirement: The host adopts legacy GFWList rules once and uses them again after a disable and enable cycle.
-    actions: [6, 10, 14, 27, 28, 34, 37, 41, 45]
+    actions: [6, 10, 14, 28, 29, 36, 39, 43, 47]
     checkpoints:
     - {step: 24, expectation: The module owns the original AutoProxy rule.}
     - {step: 25, expectation: The saved rule cache preserves the legacy refresh date.}
     - {step: 26, expectation: The original legacy rule file retains its exact bytes.}
-    - {step: 29, expectation: The signed policy returns the proxy decision.}
-    - {step: 30, expectation: The active host names the rule from the adopted cache.}
-    - {step: 36, expectation: Disabling the module retains the adopted rule on disk.}
-    - {step: 46, expectation: After re-enabling the same tool uses the adopted rule again.}
-    - {step: 47, expectation: The signed host owns its native writer lease.}
-    - {step: 49, expectation: Re-enabling and evaluating the cached rule produce no runtime errors.}
-    results: [24, 25, 26, 29, 30, 36, 46, 47, 49]
+    - {step: 30, expectation: The signed policy returns the proxy decision.}
+    - {step: 31, expectation: The active host names the rule from the adopted cache.}
+    - {step: 38, expectation: Disabling the module retains the adopted rule on disk.}
+    - {step: 48, expectation: After re-enabling the same tool uses the adopted rule again.}
+    - {step: 49, expectation: The signed host owns its native writer lease.}
+    - {step: 51, expectation: Re-enabling and evaluating the cached rule produce no runtime errors.}
+    results: [24, 25, 26, 30, 31, 38, 48, 49, 51]
+  - id: host-idle-reentry
+    requirement: After an idle interval longer than the default host heartbeat timeout, the same enabled module still accepts the user's Test Target operation without a manual restart or recovery.
+    actions: [28, 29]
+    checkpoints:
+    - {step: 30, expectation: The real target test returns the proxy decision after the 12-second idle interval in step 27.}
+    - {step: 31, expectation: The result names the retained AutoProxy rule.}
+    - {step: 32, expectation: The signed SocksCap host owns its writer lease after the idle re-entry request.}
+    results: [30, 31, 32]
   - id: current-module-rules
     requirement: An active signed host evaluates the current module rule file after the desktop has already evaluated the former rule.
-    actions: [50, 51, 52, 55, 56, 57]
+    actions: [52, 53, 54, 57, 58, 59]
     checkpoints:
-    - {step: 53, expectation: The rule found only in the module file enables proxy routing.}
-    - {step: 54, expectation: The current rule file supplies the displayed match.}
-    - {step: 58, expectation: The target that matched the previous file now routes directly.}
-    - {step: 59, expectation: The previous rule is absent from the current result.}
-    - {step: 60, expectation: The original legacy rule file still has its initial digest.}
-    - {step: 61, expectation: Repeated previews complete without runtime errors.}
-    results: [53, 54, 58, 59, 60, 61]
+    - {step: 55, expectation: The rule found only in the module file enables proxy routing.}
+    - {step: 56, expectation: The current rule file supplies the displayed match.}
+    - {step: 60, expectation: The target that matched the previous file now routes directly.}
+    - {step: 61, expectation: The previous rule is absent from the current result.}
+    - {step: 62, expectation: The original legacy rule file still has its initial digest.}
+    - {step: 63, expectation: Repeated previews complete without runtime errors.}
+    results: [55, 56, 60, 61, 62, 63]
   visual:
   - check: The dry-run dialog displays the decision and matched rule.
     method: automated
@@ -117,4 +129,4 @@ verification:
   native:
   - check: The verified host holds the writer lease and reads its current policy from the module data directory.
     method: automated
-    reason: The test checks the writer lease and the result of evaluating a module-only rule during an active host lifetime. Linux launch-only mode lacks this panel control.
+    reason: The test checks writer leases and actual policy results before and after idle re-entry and rule-file replacement. This observes successful signed-host use, not uninterrupted PID identity or a fault-injected active Network Extension. Linux launch-only mode lacks this panel control.

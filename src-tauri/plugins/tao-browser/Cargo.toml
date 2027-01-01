@@ -1,0 +1,40 @@
+[package]
+name = "taomni-plugin-tao-browser"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[features]
+windows-cef-candidate = []
+windows-cef-local-qualification = ["windows-cef-candidate"]
+
+[dependencies]
+taomni-plugin-api = { path = "../../crates/taomni-plugin-api" }
+taomni-plugin-sdk = { path = "../../crates/taomni-plugin-sdk" }
+taomni-browser-routing = { path = "../../crates/taomni-browser-routing" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+taomni-egress-forwarder = { path = "../../crates/taomni-egress-forwarder" }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+sha2 = "0.10"
+tungstenite = "0.29"
+
+[target.'cfg(windows)'.dev-dependencies]
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+sha1 = "0.10"
+zeroize = "1"
+windows-sys = { version = "0.61", features = [
+    "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_Security",
+    "Win32_Security_Cryptography", "Win32_Security_WinTrust",
+    "Win32_Security_Authorization", "Win32_Security_Isolation",
+    "Win32_System_ProcessStatus", "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Wdk_System_Threading", "Win32_UI_Shell",
+    "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Pipes",
+    "Win32_System_SystemInformation",
+] }

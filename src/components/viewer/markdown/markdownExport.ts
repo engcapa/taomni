@@ -8,7 +8,7 @@ import type { MarkdownAssets } from "./markdownOwner";
 import { readFileMarkdownImage } from "../../../lib/markdownRemoteImages";
 import { DEFAULT_DRAWIO_OPTIONS, markdownDrawio, type DrawioExportDocument } from "./drawioExport";
 import { drawioLink } from "./drawioCodec";
-import { openWebLink } from "../../../lib/browser/openWebLink";
+import { openWebLink } from "../../../lib/webLinks/openWebLink";
 
 export interface MarkdownExportResult { path?: string; openPath?: string; status: "saved" | "copied" | "print-opened" | "cancelled" | "opened"; drawio?: Omit<DrawioExportDocument, "xml"> }
 

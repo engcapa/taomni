@@ -77,3 +77,100 @@ it("reflects and toggles the explicit screen capture setting", async () => {
   await waitFor(() => expect(ipc).toHaveBeenCalledWith("mobile_set_screen_capture", { enabled: true }));
   await waitFor(() => expect(toggle).toBeChecked());
 });
+
+it("does not advertise a disabled service or allow Start from the initial unconfirmed reading", async () => {
+  let finish!: (v: ReturnType<typeof initial>) => void;
+  ipc.mockImplementation(async command => command === "mobile_status" ? new Promise(resolve => { finish = resolve; })
+    : { allowed_hosts: [], allow_all_hosts: false });
+  render(<MobileServiceSettings />);
+  const status = screen.getByTestId("mobile-settings-status"), toggle = screen.getByTestId("mobile-settings-toggle");
+  expect(status).not.toHaveTextContent("Disabled");
+  expect(toggle).toBeDisabled();
+  fireEvent.click(toggle);
+  expect(ipc.mock.calls.some(([cmd]) => cmd === "mobile_start" || cmd === "mobile_stop")).toBe(false);
+  await act(async () => finish(initial()));
+  expect(status).toHaveTextContent("Disabled · No listening port");
+  expect(toggle).toBeEnabled();
+});
+
+it("requires a real port draft, preserves blank or invalid input and never turns blank into automatic port zero", async () => {
+  render(<MobileServiceSettings />);
+  await screen.findByText("Disabled · No listening port");
+  const port = screen.getByTestId("mobile-settings-port"), toggle = screen.getByTestId("mobile-settings-toggle");
+  for (const value of ["", "65536", "-1"]) {
+    fireEvent.change(port, { target: { value } });
+    expect(port).toHaveValue(value === "" ? null : Number(value));
+    expect(toggle).toBeDisabled();
+    fireEvent.click(toggle);
+  }
+  fireEvent.change(port, { target: { value: "0" } });
+  expect(port).toHaveValue(0);
+  expect(toggle).toBeEnabled();
+  expect(ipc.mock.calls.some(([cmd]) => cmd === "mobile_start" || cmd === "mobile_stop")).toBe(false);
+});
+
+it.each([true, false])("does not let an old passive read contradict a newer explicit service change: previously running=%s", async (enabled) => {
+  const stale = { ...initial(), enabled, address: enabled ? "127.0.0.1:9000" : null };
+  const next = { ...initial(), enabled: !enabled, address: enabled ? null : "127.0.0.1:9001" };
+  let reads = 0, release!: (v: ReturnType<typeof initial>) => void;
+  ipc.mockImplementation(async (cmd) => {
+    if (cmd === "mobile_status") return ++reads === 1 ? stale : new Promise(resolve => { release = resolve; });
+    if (cmd === "mobile_start" || cmd === "mobile_stop") return next;
+    return { allowed_hosts: [], allow_all_hosts: false };
+  });
+  const interval = vi.spyOn(globalThis, "setInterval");
+  try {
+    render(<MobileServiceSettings />);
+    await screen.findByText(enabled ? "Running · 127.0.0.1:9000" : "Disabled · No listening port");
+    const tick = interval.mock.calls.find(([, ms]) => ms === 3000)?.[0];
+    expect(typeof tick).toBe("function");
+    act(() => (tick as () => void)());
+    expect(reads).toBe(2);
+    fireEvent.click(screen.getByTestId("mobile-settings-toggle"));
+    const expected = enabled ? "Disabled · No listening port" : "Running · 127.0.0.1:9001";
+    await screen.findByText(expected);
+    await act(async () => release(stale));
+    expect(screen.getByTestId("mobile-settings-status")).toHaveTextContent(expected);
+    expect(ipc.mock.calls.filter(([cmd]) => cmd === "mobile_start" || cmd === "mobile_stop")).toHaveLength(1);
+  } finally { interval.mockRestore(); }
+});
+
+it("retains a way to stop the last known running listener when a manual read is inconclusive", async () => {
+  const running = { ...initial(), enabled: true, address: "127.0.0.1:9000" };
+  let reads = 0;
+  ipc.mockImplementation(async (cmd) => {
+    if (cmd === "mobile_status") return ++reads === 1 ? running : { ...initial(), enabled: true, address: null };
+    if (cmd === "mobile_stop") return initial();
+    return { allowed_hosts: [], allow_all_hosts: false };
+  });
+  render(<MobileServiceSettings />);
+  await screen.findByText("Running · 127.0.0.1:9000");
+  fireEvent.click(screen.getByTestId("mobile-settings-refresh"));
+  await screen.findByText(/Current listener status could not be confirmed/);
+  expect(screen.getByTestId("mobile-settings-toggle")).toBeEnabled();
+  expect(screen.getByTestId("mobile-settings-screen-capture")).toBeDisabled();
+  expect(ipc.mock.calls.some(([cmd]) => cmd === "mobile_start" || cmd === "mobile_stop")).toBe(false);
+  fireEvent.click(screen.getByTestId("mobile-settings-toggle"));
+  await screen.findByText("Disabled · No listening port");
+  expect(ipc.mock.calls.filter(([cmd]) => cmd === "mobile_stop")).toHaveLength(1);
+  expect(ipc.mock.calls.some(([cmd]) => cmd === "mobile_start")).toBe(false);
+});
+
+it("recovers an initial unavailable read through the visible Refresh action without starting or pairing", async () => {
+  let reads = 0;
+  ipc.mockImplementation(async (cmd) => {
+    if (cmd === "mobile_status") {
+      if (++reads === 1) throw Error("listener_status_unconfirmed");
+      return initial();
+    }
+    return { allowed_hosts: [], allow_all_hosts: false };
+  });
+  render(<MobileServiceSettings />);
+  await screen.findByText(/Current listener status could not be confirmed/);
+  expect(screen.getByTestId("mobile-settings-error")).toHaveTextContent("listener_status_unconfirmed");
+  expect(screen.getByTestId("mobile-settings-toggle")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("mobile-settings-refresh"));
+  await screen.findByText("Disabled · No listening port");
+  expect(screen.queryByTestId("mobile-settings-error")).toBeNull();
+  expect(ipc.mock.calls.some(([cmd]) => ["mobile_start", "mobile_stop", "mobile_pairing_code"].includes(cmd))).toBe(false);
+});

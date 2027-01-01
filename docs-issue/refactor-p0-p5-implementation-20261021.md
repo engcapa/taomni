@@ -857,3 +857,7 @@ AC的缺失login collection受控复现及8次候选真实恢复、TREEOPEN原ha
 AD的TC-150固定中心命中检查与保持打开的主题菜单不兼容，已作为本任务引入的QA工具回归修正，原三平台失败保留。只有右键可在同一目标可见区域寻找另一个DOM命中点，完整遮挡仍失败；原终端与TREEOPEN用例在真实本地SSH原生检查通过。部分遮挡的旧工具受控探针失败、候选trusted右键命中及完整遮挡负向结果均保留，见`ae-partial-overlay-before.log`和`ae-partial-overlay-candidate/observations.json`。AD最后24份报告为1734 passed /3 failed /0 skipped，TC-150在三平台各失败一次；15822个留存工件（含2305个隐藏文件）大小/哈希均有效，62个原策略排除项仍单列。AD Windows shard2的51项未执行源于GitHub下载action三次连接超时，aggregate passed=false /report_ok=false，原基础设施错误单列；AE用新的完整run重新执行所有25分片，不通过混合attempt或删掉失败拼凑验收。
 
 本轮P0→P5交付完成；上述既有外部/人工/登记边界与原计划P6不在“已执行通过”范围。结束时清理了本任务启动的本地Vite与VNC fixture，未操作个人D-Bus/keyring或其他工作区进程。
+
+## 2026-12-25 rustfmt 行数例外跟进
+
+对工作区 Rust 包执行 rustfmt 1.9.0-stable（Rust 2024 style edition）以满足 QA Linux 构建的 Rust formatting contract 后，三个既有浏览器测试文件因格式展开超过 800 物理行：`src-tauri/src/browser/tests/session.rs` 1038 行、`data.rs` 895 行、`placeholder.rs` 832 行。未压缩格式或删除断言；三者在 `scripts/source-file-size.mjs` 登记为有期限的实现例外，后续按场景/状态生命周期拆分到独立测试子模块并恢复 800 行门槛。其余格式化仅调整空白与换行，不含逻辑变更。

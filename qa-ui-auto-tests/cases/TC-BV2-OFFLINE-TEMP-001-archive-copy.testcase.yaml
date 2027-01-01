@@ -1,0 +1,126 @@
+id: TC-BV2-OFFLINE-TEMP-001
+title: A ZIP report opens as one read-only offline HTML copy and final close removes the observed file
+description: >-
+  TASK-01C. Open a real ZIP through Explorer. Preview an HTML member, inspect the
+  read-only source, return to the archive and reactivate the same isolated
+  document. Close it, check removal and open a second copy. The source archive
+  stays byte-identical and no temporary report is offered on a fresh start.
+modes: [browser, native]
+native_platforms: [Windows, Linux]
+covers: [F-FILEOPEN-1, F-EXPLORER-1, F-BROWSER-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, archive, temporary-file, lifecycle]
+ui_standard: [UI-SRF-01, UI-TAB-03, UI-WIN-02, UI-TAB-01, UI-DST-02, UI-BTN-09, UI-TAB-05]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-offline-temp
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="reports.zip"]'
+- wait_for: '[data-testid="archive-entry"][data-name="review/static.htm"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/reports.zip', sha256: '${fixture.file_open_zip_sha}'}
+- press: {selector: '[data-testid="archive-entry"][data-name="review/static.htm"] [data-testid="archive-preview"]', key: Enter}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-source="remote-temp"]'
+- assert_attribute: {selector: '[data-testid="side-tab-html-preview"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-surface-slot"], [data-testid="browser-tab"], [data-testid="html-pending-card"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_text: {selector: '[data-testid="html-readonly-reason"]', contains: Read-only archive entry}
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', remember: copy, sha256: '${fixture.file_open_zip_member_sha}'}
+- record_browser_tabs: {label: archive}
+- assert_browser_tabs: {count: 1, active_kind: local, active_title_contains: static.htm, unique_ids: true, surface_detached: false}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source-readonly"]', contains: Read-only archive entry}
+- assert_text: {selector: '[data-testid="html-source"]', contains: Offline ZIP report}
+- assert_attribute: {selector: '[data-testid="html-source"] .cm-content', name: contenteditable, equals: 'false'}
+- assert_disabled: '[data-testid="html-save-refresh"]'
+- assert_disabled: '[data-testid="html-workspace-open"]'
+- click: '[data-testid="html-refresh"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_disabled: '[data-testid="html-save-refresh"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="archive-entry"][data-name="review/static.htm"]'
+- assert_file_open_bytes: {remember: copy, sha256: '${fixture.file_open_zip_member_sha}'}
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: archive, same_active_as: archive}
+- assert_text: {selector: '[data-testid="html-source"]', contains: Offline ZIP report}
+- assert_attribute: {selector: '[data-testid="html-source"] .cm-content', name: contenteditable, equals: 'false'}
+- screenshot: offline-archive-copy.png
+- click: '[data-testid="html-document-close"]'
+- wait_for: '[data-testid="archive-entry"][data-name="review/static.htm"]'
+- assert_count: {selector: '[data-testid="side-tab-html-preview"], [data-testid="html-frame"]', equal: 0}
+- assert_file_open_bytes: {remember: copy, absent: true}
+- click: '[data-testid="archive-entry"][data-name="review/static.htm"] [data-testid="archive-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-source="remote-temp"]'
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', remember: fresh, sha256: '${fixture.file_open_zip_member_sha}'}
+- assert_file_open_bytes: {remember: copy, absent: true}
+- assert_disabled: '[data-testid="html-save-refresh"]'
+- click: '[data-testid="html-document-close"]'
+- wait_for: '[data-testid="archive-entry"][data-name="review/static.htm"]'
+- assert_file_open_bytes: {remember: fresh, absent: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/reports.zip', sha256: '${fixture.file_open_zip_sha}'}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.notepad.recentFiles.v1") || "").includes("static.htm") && !(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "").includes("static.htm") && !(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("static.htm")', expect_truthy: true}
+- reload_window: null
+- wait_for: '[data-testid="sidebar-rail"]'
+- assert_count: {selector: '[data-testid="side-tab-html-preview"], [data-testid="html-frame"], [data-testid="html-pending-card"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02-TEMP
+    requirement: A selected ZIP member opens through the offline owner. The original archive and the registered copy have independent byte evidence.
+    ui_standard: [UI-SRF-01, UI-TAB-03, UI-WIN-02]
+    actions: [1, 2, 3, 4, 6, 7, 8, 9, 12]
+    checkpoints:
+    - {step: 11, expectation: 'The original archive matches the case fixture.'}
+    - {step: 14, expectation: 'The offline rail owns the displayed copy.'}
+    - {step: 15, expectation: 'No online tab or restoration path was created.'}
+    - {step: 16, expectation: 'The temporary preview has no same-origin, popup or navigation privilege.'}
+    - {step: 17, expectation: 'Author scripts stay off.'}
+    - {step: 18, expectation: 'The original read-only reason is visible.'}
+    - {step: 19, expectation: 'The observed temporary file contains the exact selected entry.'}
+    - {step: 21, expectation: 'There is exactly one offline document.'}
+    results: [11, 14, 15, 16, 17, 18, 19, 21]
+  - id: V-02-READONLY
+    requirement: A temporary document stays read-only after refresh and surface changes. Returning to the archive must not release a live preview.
+    ui_standard: [UI-TAB-01, UI-DST-02, UI-BTN-09]
+    actions: [22, 29, 32, 35]
+    checkpoints:
+    - {step: 24, expectation: 'The source states the reason too.'}
+    - {step: 25, expectation: 'The selected report text is present.'}
+    - {step: 26, expectation: 'The source rejects edits.'}
+    - {step: 27, expectation: 'A save cannot overwrite the temporary file.'}
+    - {step: 28, expectation: 'Switching to writable Code is unavailable.'}
+    - {step: 31, expectation: 'Refresh does not widen permissions.'}
+    - {step: 34, expectation: 'A hidden preview keeps the same temp registered.'}
+    - {step: 37, expectation: 'The same document returns.'}
+    - {step: 38, expectation: 'The split mode is retained.'}
+    - {step: 39, expectation: 'The restored source is still read-only.'}
+    results: [24, 25, 26, 27, 28, 31, 34, 37, 38, 39]
+  - id: V-02-CLEANUP
+    requirement: The final owner releases the observed copy. Reopening still works and no temporary history becomes durable.
+    ui_standard: [UI-TAB-05, UI-WIN-02]
+    actions: [41, 45, 50, 55]
+    checkpoints:
+    - {step: 43, expectation: 'The final close returned to the original archive.'}
+    - {step: 44, expectation: 'The first observed temporary file was removed.'}
+    - {step: 47, expectation: 'A fresh entry can be read through its own copy.'}
+    - {step: 48, expectation: 'Reopening did not resurrect the first file.'}
+    - {step: 49, expectation: 'The second copy is also protected.'}
+    - {step: 52, expectation: 'The second close releases the new copy even without editing.'}
+    - {step: 53, expectation: 'Both operations left the original archive unchanged.'}
+    - {step: 54, expectation: 'No entry survives in recents, migration records or drafts.'}
+    - {step: 57, expectation: 'A reload does not restore either copy.'}
+    - {step: 58, expectation: 'No app errors occurred.'}
+    results: [43, 44, 47, 48, 49, 52, 53, 54, 57, 58]
+  native:
+  - {check: Temporary artifact lifecycle, method: automated, reason: Read independent bytes from the two observed controlled paths. Verify absence after release and retain the ZIP hash.}
+  visual:
+  - {check: Read-only source, method: manual, reason: Check the source reason and disabled controls in offline-archive-copy.png.}

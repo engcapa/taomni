@@ -11,11 +11,12 @@ import { VaultSettings } from "../../vault/VaultSettings";
 import { AcpAgentsPanel } from "../AcpAgentsPanel";
 import { AiMasterSwitch } from "../AiMasterSwitch";
 import { AiShellPanel } from "../AiShellPanel";
-import { AppProxyPanel } from "../AppProxyPanel";
+import { ApplicationProxySettings } from "../ApplicationProxySettings";
 import { AppThemeSwitcher } from "../AppThemeSwitcher";
 import { AsrPanel } from "../AsrPanel";
+import { StoragePanel } from "../storage/StoragePanel";
 import { BackupSettingsPanel } from "../BackupSettingsPanel";
-import { BrowserSettingsPanel } from "../BrowserSettingsPanel";
+import { BrowserModuleNotice, BrowserSettingsSlot } from "../BrowserModuleNotice";
 import { ChatHistoryPanel } from "../ChatHistoryPanel";
 import { ChatOutputFormatPanel } from "../ChatOutputFormatPanel";
 import { ChatSendShortcutPanel } from "../ChatSendShortcutPanel";
@@ -24,6 +25,7 @@ import { CodeViewAppearanceSettings } from "../CodeViewAppearanceSettings";
 import { CodexCodePanel } from "../CodexCodePanel";
 import { EditorAiLanguagePanel } from "../EditorAiLanguagePanel";
 import { FileOpenSettings } from "../FileOpenSettings";
+import { WebLinkSettings } from "../WebLinkSettings";
 import { NotepadSettingsPanel } from "../NotepadSettingsPanel";
 import { MobileServiceSettings } from "../MobileServiceSettings";
 import { ModuleStorePanel, type ModuleStoreCatalogEntry, type ModuleStorePanelProps } from "../ModuleStorePanel";
@@ -50,6 +52,7 @@ export interface SettingsPanelViewProps {
   t: ReturnType<typeof useT>;
   searchInputRef: import("react").RefObject<HTMLInputElement | null>;
   query: string;
+  browserNotice: React.ComponentProps<typeof BrowserModuleNotice> | null;
   setQuery: import("react").Dispatch<import("react").SetStateAction<string>>;
   goToMatch: (delta: number) => void;
   searching: boolean;
@@ -187,6 +190,7 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       goToMatch(e.shiftKey ? -1 : 1);
@@ -230,7 +234,8 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
                 </div>
               )}
             </div>
-            {searching && matchIds.length === 0 && (
+            {inputs.browserNotice && <BrowserSettingsSlot query={query} notice={inputs.browserNotice} />}
+            {!inputs.browserNotice && searching && matchIds.length === 0 && (
               <div
                 data-testid="settings-search-empty"
                 className="mt-2 text-ui-body text-[var(--taomni-text-muted)]"
@@ -240,6 +245,7 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
             )}
           </div>
 
+          {!searching && !inputs.browserNotice && <BrowserSettingsSlot query="" />}
           {/* —— General —— */}
           <SettingsGroup
             id="general"
@@ -382,8 +388,11 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
                 </label>
               </section>
             </SettingsAnchor>
-            <SettingsAnchor id="file-open">
+            <SettingsAnchor id="file-open" childIds={["file-open-local-html"]}>
               <FileOpenSettings />
+            </SettingsAnchor>
+            <SettingsAnchor id="web-links">
+              <WebLinkSettings />
             </SettingsAnchor>
             <SettingsAnchor id="notepad">
               <NotepadSettingsPanel />
@@ -555,6 +564,19 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
             </SettingsAnchor>
           </SettingsGroup>
 
+          <SettingsGroup
+            id="central-storage"
+            title={groupTitle("centralStorage.title")}
+            expanded={!!expandedGroups["central-storage"]}
+            onToggle={() => toggleGroup("central-storage")}
+            matchCount={matchCountByGroup["central-storage"] ?? 0}
+            searching={searching}
+          >
+            <SettingsAnchor id="central-storage">
+              <StoragePanel />
+            </SettingsAnchor>
+          </SettingsGroup>
+
           {/* —— Network —— */}
           <SettingsGroup
             id="network"
@@ -566,24 +588,12 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
           >
             <SettingsAnchor id="app-proxy">
               <section className="mb-5 rounded-md border border-[var(--taomni-divider)] bg-[var(--taomni-panel-bg)] p-3">
-                <AppProxyPanel />
+                <ApplicationProxySettings />
               </section>
             </SettingsAnchor>
 
             <SettingsAnchor id="mobile-service"><MobileServiceSettings /></SettingsAnchor>
 
-          </SettingsGroup>
-
-          {/* —— Browser —— */}
-          <SettingsGroup
-            id="browser"
-            title={groupTitle("settings.groupBrowser")}
-            expanded={!!expandedGroups.browser}
-            onToggle={() => toggleGroup("browser")}
-            matchCount={matchCountByGroup.browser ?? 0}
-            searching={searching}
-          >
-            <BrowserSettingsPanel />
           </SettingsGroup>
 
           {/* —— AI —— */}

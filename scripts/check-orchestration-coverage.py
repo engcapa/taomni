@@ -19,7 +19,7 @@ QA = "qa-ui-auto-tests"
 COMPANION_CASES = {
     "TC-WS-011": "BN",
     "TC-MOBILE-003": "N",
-    "TC-MOBILE-022": "B",
+    "TC-MOBILE-024": "B",
     "TC-MODULES-013": "N",
     "TC-MODULES-014": "N",
     "TC-MODULES-015": "N",

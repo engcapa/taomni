@@ -2,12 +2,13 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
-vi.mock("./layouts/MainLayout", () => ({ MainLayout: () => <div data-testid="main-layout" /> }));
-vi.mock("./components/browser/BrowserDetachedWindow", () => ({
-  BrowserDetachedWindow: ({ id }: { id: string }) => (
-    <div data-testid="browser-detached-window" data-window-id={id} />
-  ),
-}));
+const desktopImports = vi.hoisted(() => ({ evaluated: 0 }));
+vi.mock("./layouts/MainLayout", () => {
+  desktopImports.evaluated += 1;
+  return { MainLayout: () => <div data-testid="main-layout" /> };
+});
+// Capture module evaluation separately from rendering, independently of test order.
+const importedBeforeRouting = desktopImports.evaluated;
 vi.mock("./components/filebrowser/SftpDetachedWindow", () => ({
   SftpDetachedWindow: ({ sessionId }: { sessionId: string }) => <div data-testid="sftp-detached" data-id={sessionId} />,
   detectDetachedSftpRoute: () => null,
@@ -66,28 +67,25 @@ afterEach(() => {
 });
 
 describe("App route selection", () => {
-  it("renders the lazy detached browser window for #browser=<id> without handoff or RDP approvals", async () => {
-    setRoute("/#browser=abc12345");
-    render(<App />);
-    expect(await screen.findByTestId("browser-detached-window")).toHaveAttribute("data-window-id", "abc12345");
-    expect(screen.queryByTestId("main-layout")).toBeNull();
-    expect(screen.queryByTestId("rdp-approvals")).toBeNull();
-    // Browser windows never use the generic localStorage handoff/reattach store.
-    const keys = Object.keys(window.localStorage);
-    expect(keys.filter((key) => key.includes("detached") || key.includes("browser"))).toEqual([]);
-  });
-
-  it("accepts the browser-preview query form (?browser=<id>)", async () => {
-    setRoute("/?browser=preview-win-1");
-    render(<App />);
-    expect(await screen.findByTestId("browser-detached-window")).toHaveAttribute("data-window-id", "preview-win-1");
-    expect(screen.queryByTestId("main-layout")).toBeNull();
-  });
+  it.each(["/#browser=abc12345", "/?browser=preview-win-1"])(
+    "ignores the retired route %s without creating a detached handoff",
+    async route => {
+      setRoute(route);
+      render(<App />);
+      expect(await screen.findByTestId("main-layout")).toBeInTheDocument();
+      expect(importedBeforeRouting).toBe(0);
+      expect(screen.queryByTestId("browser-detached-window")).toBeNull();
+      expect(screen.getByTestId("rdp-approvals")).toBeInTheDocument();
+      const keys = Object.keys(window.localStorage);
+      expect(keys.filter(key => key.includes("detached") || key.includes("browser"))).toEqual([]);
+    },
+  );
 
   it("falls back to the main window for an invalid browser id and keeps other detached routes intact", async () => {
     setRoute("/#browser=../escape");
     const { unmount } = render(<App />);
     expect(await screen.findByTestId("main-layout")).toBeInTheDocument();
+    expect(desktopImports.evaluated).toBe(1);
     expect(screen.getByTestId("rdp-approvals")).toBeInTheDocument();
     unmount();
 

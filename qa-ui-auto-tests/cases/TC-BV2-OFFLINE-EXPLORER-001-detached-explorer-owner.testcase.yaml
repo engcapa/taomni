@@ -1,0 +1,163 @@
+id: TC-BV2-OFFLINE-EXPLORER-001
+title: Explorer activates the selected report inside its detached offline window
+description: >-
+  TASK-01C. Select two HTML reports through Explorer, transfer the group to
+  a native child, and reopen the inactive report from main. Select the second
+  file and then return to the first draft. Verify stable document identities,
+  per-file activation, close review, cleanup and both original digests.
+modes: [native]
+native_platforms: [Windows, Linux]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Confirm-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, native, explorer, window, transfer, lifecycle]
+ui_standard: [UI-TAB-03, UI-MNU-10, UI-WIN-02, UI-BTN-09, UI-TAB-01, UI-DST-02, UI-TAB-05, UI-DLG-04, UI-DLG-10]
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-explorer-owners
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- right_click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-context-open-with"]'
+- click: '[data-testid="file-open-with-taomni"]'
+- wait_for: '[data-testid="side-tab-html-preview"][aria-pressed="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
+- record_browser_tabs: {label: report}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], active_title_contains: report.html, surface_detached: false}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- right_click: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- click: '[data-testid="explorer-context-open-with"]'
+- click: '[data-testid="file-open-with-taomni"]'
+- wait_for: '[data-testid="side-tab-html-preview"][aria-pressed="true"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="batch.html"]'
+- record_browser_tabs: {label: group}
+- assert_browser_tabs: {count: 2, phases: [ready, ready], kinds: [local, local], preserve_ids_from: report, active_title_contains: batch.html, surface_detached: false, unique_ids: true}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-address"]', equal: 0}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 2, phases: [pending, pending], same_ids_as: group, same_active_as: group, surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- screenshot: explorer-pending-group.png
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- assert_attribute: {selector: '[data-testid="side-tab-explorer"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"]', equal: 0}
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]', timeout_sec: 20}
+- assert_browser_tabs: {count: 2, phases: [ready, pending], same_ids_as: group, same_active_as: report, active_title_contains: report.html, surface_detached: true}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End}
+- type: '<!-- EXPLORER_CHILD_DIRTY -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: EXPLORER_CHILD_DIRTY}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- assert_attribute: {selector: '[data-testid="side-tab-explorer"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"]', equal: 0}
+- click: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-cmd-open"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="batch.html"]', timeout_sec: 20}
+- assert_browser_tabs: {phases: [ready, ready], same_ids_as: group, same_active_as: group, active_title_contains: batch.html, surface_detached: true}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: EXPLORER_CHILD_DIRTY}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- assert_attribute: {selector: '[data-testid="side-tab-explorer"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"]', equal: 0}
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- assert_browser_tabs: {count: 2, phases: [ready, ready], same_ids_as: group, same_active_as: report, surface_detached: true}
+- wait_for: '[data-testid="html-preview"][data-local-path$="report.html"] [data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-preview"][data-local-path$="report.html"] [data-testid="html-source"]', contains: EXPLORER_CHILD_DIRTY}
+- screenshot: explorer-child-reactivated.png
+- click: '[data-testid="window-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- click: '[data-testid="browser-close-cancel"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: EXPLORER_CHILD_DIRTY}
+- assert_browser_tabs: {count: 2, same_ids_as: group, same_active_as: report, surface_detached: true}
+- assert_no_runtime_errors: null
+- click: '[data-testid="window-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="browser-close-discard"]', timeout_sec: 30}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("EXPLORER_CHILD_DIRTY")', expect_truthy: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02-GROUP
+    requirement: Two explicit HTML selections create an offline group. Moving the group retains its order and active ID without loading either file.
+    ui_standard: [UI-TAB-03, UI-MNU-10, UI-WIN-02, UI-BTN-09]
+    actions: [1, 2, 3, 6, 7, 8, 10, 11, 12, 17, 19, 20, 21, 27, 28]
+    checkpoints:
+    - {step: 16, expectation: 'The first file has an independent local tab.'}
+    - {step: 25, expectation: 'Both files are ready and the most recent one is active.'}
+    - {step: 26, expectation: 'Both explicit choices used the offline viewer.'}
+    - {step: 30, expectation: 'The child owns both original pending references and preserves the active file.'}
+    - {step: 31, expectation: 'The move opens neither file automatically.'}
+    results: [16, 25, 26, 30, 31]
+  - id: V-02-REOPEN
+    requirement: Selecting the other file in Explorer explicitly reopens only that pending reference in the original child.
+    ui_standard: [UI-TAB-01, UI-TAB-03, UI-DST-02, UI-WIN-02]
+    actions: [33, 37, 38, 43, 45, 46, 47]
+    checkpoints:
+    - {step: 35, expectation: 'Explorer remains the source of the selection.'}
+    - {step: 36, expectation: 'Main has no local document or stale preview.'}
+    - {step: 40, expectation: 'The previously inactive report alone is ready in the original child.'}
+    - {step: 41, expectation: 'The explicit reopen preserves the offline policy.'}
+    - {step: 42, expectation: 'The report remains in its opaque frame.'}
+    - {step: 49, expectation: 'The detached editor has its own unsaved draft.'}
+    - {step: 50, expectation: 'The original report is unchanged.'}
+    - {step: 51, expectation: 'The second report is unchanged.'}
+    results: [35, 36, 40, 41, 42, 49, 50, 51]
+  - id: V-02-REACTIVATE
+    requirement: The command bar reopens the second file. The preview pane restores the first draft in the child and closing it reviews the correct source.
+    ui_standard: [UI-TAB-03, UI-TAB-05, UI-DST-02, UI-DLG-04, UI-DLG-10, UI-WIN-02]
+    actions: [52, 56, 58, 59, 63, 67, 70, 71, 76, 80, 84, 86]
+    checkpoints:
+    - {step: 54, expectation: 'Explorer remains the source of the selection.'}
+    - {step: 55, expectation: 'Main has no local document or stale preview.'}
+    - {step: 61, expectation: 'The second original document is now ready and active in the child.'}
+    - {step: 62, expectation: 'Switching documents preserves the inactive draft.'}
+    - {step: 65, expectation: 'Explorer remains the source of the selection.'}
+    - {step: 66, expectation: 'Main has no local document or stale preview.'}
+    - {step: 72, expectation: 'The preview action activates the original first ID without adding a third tab.'}
+    - {step: 74, expectation: 'The first editor still displays its own draft.'}
+    - {step: 78, expectation: 'The dirty report is the reviewed file.'}
+    - {step: 79, expectation: 'Initial focus protects the existing draft.'}
+    - {step: 81, expectation: 'Cancel leaves the draft in the child.'}
+    - {step: 82, expectation: 'Both tabs survive cancellation.'}
+    - {step: 83, expectation: 'The child accepted only the selected activations and has no runtime errors.'}
+    - {step: 88, expectation: 'No copy was opened or restored in main.'}
+    - {step: 89, expectation: 'The reviewed discard removed the child draft.'}
+    - {step: 90, expectation: 'The original report is unchanged.'}
+    - {step: 91, expectation: 'The second report is unchanged.'}
+    - {step: 92, expectation: 'The main window completed all selections without runtime errors.'}
+    results: [54, 55, 61, 62, 65, 66, 72, 74, 78, 79, 81, 82, 83, 88, 89, 90, 91, 92]
+  native:
+  - {check: Detached window ownership, method: automated, reason: Compare real window selections and pending states with the previously recorded document IDs and file digests.}
+  visual:
+  - {check: Child group and original draft, method: manual, reason: Inspect the two pending tabs and the active dirty report after returning from the second document.}

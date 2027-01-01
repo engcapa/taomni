@@ -49,7 +49,7 @@ def main():
     assert digest(archive) == package["sha256"], "Signed package artifact hash mismatch"
     if args.suite == "installed":
         selected, evidence_name = "plugin::signed_mfa_host_tests", "installed-mfa"
-        expected_tests = 3
+        expected_tests = 4
         listing_name = "selected-tests.txt"
     elif args.suite == "ssh-broker":
         if package["platform"] != "linux-x86_64" or package["version"] != "0.1.4":

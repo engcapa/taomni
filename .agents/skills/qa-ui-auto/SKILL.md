@@ -93,8 +93,9 @@ change where no executable case is appropriate, record the concrete reason in
 the design or PR and identify the retained case that still protects the
 behavior. Do not claim coverage from a plan, schema check, or static audit.
 
-The pull-request workflow runs the advisory development contract check. Run it
-locally before review when product files changed:
+Hosted QA workflows run only on manual `workflow_dispatch` and `schedule`, so
+run the advisory development contract check locally before review when product
+files changed:
 
 ```powershell
 $env:PYTHONPATH = ".agents/skills/qa-ui-auto/scripts"

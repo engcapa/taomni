@@ -1,27 +1,7 @@
 import type { TranslateFn } from "../../lib/i18n";
 
-// A searchable unit in the Settings panel. `id` doubles as the DOM anchor id
-// (see SettingsAnchor in SettingsPanel.tsx). `titleKeys` are i18n keys whose
-// resolved text is matched in the active locale, so search tracks whatever
-// language the UI is showing. `terms` are extra literal aliases (kept bilingual
-// where useful) for synonyms the visible labels don't contain.
-//
-// To make a newly-added settings panel searchable, add one entry here in the
-// same order it renders and wrap its markup in <SettingsAnchor id="...">.
-// Also place the entry id in the matching SETTINGS_GROUPS[].entryIds list.
-export interface SettingsSearchEntry {
-  id: string;
-  titleKeys: string[];
-  terms: string[];
-}
-
-// Collapsible group in the Settings panel. Order MUST match the render order
-// in SettingsPanel. `titleKey` is the group header shown when collapsed.
-export interface SettingsGroupDef {
-  id: string;
-  titleKey: string;
-  entryIds: string[];
-}
+import { buildSettingsEntryIndex, resolveSettingsAnchor, type SettingsSearchEntry, type SettingsGroupDef } from "./settingsCatalog";
+export type { SettingsSearchEntry, SettingsGroupDef } from "./settingsCatalog";
 
 // Order MUST match the render order in SettingsPanel so prev/next navigation
 // walks matches top-to-bottom.
@@ -52,6 +32,22 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     terms: ["file open", "files and opening", "default handler", "association", "extension", "markdown", "pasted images", "html preview", "sandbox", "word wrap", "文件打开", "文件与打开方式", "默认打开方式", "扩展名", "关联", "粘贴图片", "表格", "沙盒", "自动换行"],
   },
   {
+    id: "file-open-local-html",
+    titleKeys: ["coreDocuments.heading", "coreDocuments.scripts"],
+    terms: [
+      "local html", "html", "htm", "sandbox", "scripts", "local file", "offline document", "migration",
+      "本地 HTML", "本地文件", "脚本", "沙盒", "离线文档", "迁移",
+    ],
+  },
+  {
+    id: "web-links",
+    titleKeys: ["webLinks.heading", "webLinks.ask", "webLinks.system"],
+    terms: [
+      "browser", "web links", "link target", "link opening", "default browser", "system browser", "built-in browser",
+      "网站链接", "网页链接打开方式", "链接", "默认浏览器", "系统浏览器", "内置浏览器", "打开前询问",
+    ],
+  },
+  {
     id: "notepad",
     titleKeys: ["notepad.settings.title"],
     terms: ["notepad", "editor", "backup", "session", "encoding", "eol", "line numbers", "ruler", "change history", "记事本", "文本编辑器", "备份", "会话", "编码", "换行符", "行号", "标尺", "变更历史"],
@@ -66,6 +62,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     titleKeys: ["settings.moduleStoreTitle", "settings.moduleStoreSubtitle"],
     terms: [
       "module", "modules", "plugin", "plugins", "module store", "marketplace", "extension",
+      "module download proxy", "模块下载代理",
       "模块", "模块商店", "插件", "扩展", "插件商店",
     ],
   },
@@ -172,48 +169,16 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     ],
   },
   {
+    id: "central-storage",
+    titleKeys: ["centralStorage.title", "centralStorage.history", "centralStorage.connection"],
+    terms: ["central storage", "file versions", "feishu", "drive", "集中存储", "飞书", "云盘", "版本历史"],
+  },
+  {
     id: "app-proxy",
     titleKeys: ["settings.appProxyTitle"],
-    terms: ["proxy", "socks", "socks5", "http proxy", "network", "vpn", "outbound", "代理", "网络", "出站"],
-  },
-  {
-    id: "browser-links",
-    titleKeys: ["browserSettings.linkTargetTitle"],
     terms: [
-      "browser", "web links", "link target", "link opening", "default browser", "system browser", "built-in browser",
-      "网站链接", "网页链接打开方式", "链接", "默认浏览器", "系统浏览器", "内置浏览器",
-    ],
-  },
-  {
-    id: "browser-search",
-    titleKeys: ["browserSettings.searchEngineTitle"],
-    terms: [
-      "search engine", "bing", "google", "duckduckgo", "custom search", "search template",
-      "搜索引擎", "搜索", "搜索模板", "自定义搜索",
-    ],
-  },
-  {
-    id: "browser-network",
-    titleKeys: ["browserSettings.networkTitle"],
-    terms: [
-      "proxy", "socks", "socks5", "network", "outbound", "browser proxy", "direct connection",
-      "浏览器代理", "代理", "网络", "直连", "出站",
-    ],
-  },
-  {
-    id: "browser-data",
-    titleKeys: ["browserSettings.dataTitle"],
-    terms: [
-      "browsing data", "history", "clear history", "site data", "cache", "cookies", "download records", "restore list",
-      "浏览数据", "历史", "清空数据", "清除历史", "网站数据", "缓存", "下载记录", "恢复列表",
-    ],
-  },
-  {
-    id: "browser-local-html",
-    titleKeys: ["browserSettings.localHtmlTitle"],
-    terms: [
-      "local html", "html", "sandbox", "scripts", "local file", "html proxy", "migration",
-      "本地 HTML", "本地文件", "沙盒", "脚本", "代理", "迁移",
+      "proxy", "application proxy", "app proxy", "socks", "socks5", "http proxy", "network", "vpn", "outbound",
+      "应用代理", "全局代理", "代理", "网络", "出站",
     ],
   },
   {
@@ -312,7 +277,7 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   {
     id: "general",
     titleKey: "settings.groupGeneral",
-    entryIds: ["language", "app-theme", "welcome-history", "global-ui", "file-open", "notepad", "screenshot", "module-store"],
+    entryIds: ["language", "app-theme", "welcome-history", "global-ui", "file-open", "file-open-local-html", "web-links", "notepad", "screenshot", "module-store"],
   },
   {
     id: "code",
@@ -340,14 +305,14 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
     entryIds: ["backup"],
   },
   {
+    id: "central-storage",
+    titleKey: "centralStorage.title",
+    entryIds: ["central-storage"],
+  },
+  {
     id: "network",
     titleKey: "settings.groupNetwork",
     entryIds: ["app-proxy", "mobile-service"],
-  },
-  {
-    id: "browser",
-    titleKey: "settings.groupBrowser",
-    entryIds: ["browser-links", "browser-search", "browser-network", "browser-data", "browser-local-html"],
   },
   {
     id: "ai",
@@ -372,16 +337,12 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   },
 ];
 
-/** Map search-entry id → group id (built once from SETTINGS_GROUPS). */
-export const ENTRY_TO_GROUP: ReadonlyMap<string, string> = (() => {
-  const map = new Map<string, string>();
-  for (const group of SETTINGS_GROUPS) {
-    for (const entryId of group.entryIds) {
-      map.set(entryId, group.id);
-    }
-  }
-  return map;
-})();
+/** Map search-entry id → group id, validated against the active catalog. */
+export const ENTRY_TO_GROUP = buildSettingsEntryIndex(SETTINGS_SEARCH_ENTRIES, SETTINGS_GROUPS);
+
+export function resolveSettingsSection(id: string): string | undefined {
+  return resolveSettingsAnchor(ENTRY_TO_GROUP, id);
+}
 
 export function groupIdForEntry(entryId: string): string | undefined {
   return ENTRY_TO_GROUP.get(entryId);

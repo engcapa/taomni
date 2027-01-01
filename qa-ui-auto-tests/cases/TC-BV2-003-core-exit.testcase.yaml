@@ -1,0 +1,170 @@
+id: TC-BV2-003
+title: Application exit cancellation preserves the approved local document and its draft
+description: >-
+  TASK-01A / V-03 independent Core document exit. Open a case-owned HTML file through
+  the real Explorer entry with another closable Explorer tab. Cancel its first application-exit
+  decision, then choose Discard in a fresh local-document exit prompt but cancel the later
+  generic application confirmation. Both cancellations must preserve the same owner, draft
+  marker and original file hash. A third explicit exit must ask again, proving the previous
+  approval was not reused. Edit again and cancel a fourth provisional discard to verify
+  that both revisions survive in the original editor and its recovery copy. This does not claim actual shutdown, multi-window
+  stale revision rejection, updater or MFA execution.
+modes: [browser, native]
+native_platforms: [Windows, Linux]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Confirm-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, browser, local, lifecycle]
+ui_standard: [UI-DLG-04, UI-DLG-10, UI-DST-02, UI-TAB-03]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-core-exit
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlScripts":false,"htmlNetwork":"block"}'}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab-new-home"]'
+- click: '[data-testid="explorer-tab-new-home"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-cmd-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"][data-phase="ready"]', equal: 1}
+- record_browser_tabs: {label: bv2-exit-original}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: '<!-- BV2_EXIT_DRAFT -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_DRAFT}
+- click: '[data-testid="app-main-menu"]'
+- click: '[data-testid="context-menu-item-exit"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- click: '[data-testid="browser-close-cancel"]'
+- wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_DRAFT}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- record_browser_tabs: {label: bv2-exit-cancel-first}
+- assert_browser_tabs: {label: bv2-exit-cancel-first, same_ids_as: bv2-exit-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- click: '[data-testid="app-main-menu"]'
+- click: '[data-testid="context-menu-item-exit"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- click: '[data-testid="browser-close-discard"]'
+- wait_for: '[data-testid="confirm-dialog"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: Exit Taomni}
+- click: '[data-testid="confirm-dialog-cancel"]'
+- wait_for: {selector: '[data-testid="confirm-dialog"]', state: hidden}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_DRAFT}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- record_browser_tabs: {label: bv2-exit-cancel-after-discard}
+- assert_browser_tabs: {label: bv2-exit-cancel-after-discard, same_ids_as: bv2-exit-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- click: '[data-testid="app-main-menu"]'
+- click: '[data-testid="context-menu-item-exit"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- click: '[data-testid="browser-close-cancel"]'
+- wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_DRAFT}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- screenshot: bv2-exit-cancel-draft.png
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: '<!-- BV2_AFTER_RELEASE -->'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_AFTER_RELEASE}
+- click: '[data-testid="app-main-menu"]'
+- click: '[data-testid="context-menu-item-exit"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- click: '[data-testid="browser-close-discard"]'
+- wait_for: '[data-testid="confirm-dialog"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: Exit Taomni}
+- click: '[data-testid="confirm-dialog-cancel"]'
+- wait_for: {selector: '[data-testid="confirm-dialog"]', state: hidden}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_DRAFT}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_AFTER_RELEASE}
+- record_browser_tabs: {label: bv2-exit-new-revision}
+- assert_browser_tabs: {label: bv2-exit-new-revision, same_ids_as: bv2-exit-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- screenshot: bv2-exit-new-revision.png
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_DRAFT}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_AFTER_RELEASE}
+verification:
+  review: reviewed
+  requirements:
+  - id: V-03-CANCEL
+    requirement: Cancelling the initial document-exit prompt does not write or discard the unsaved local HTML, replace the owner or terminate the user shell.
+    ui_standard: [UI-DLG-04, UI-DST-02, UI-TAB-03]
+    actions: [7, 15, 21, 25, 28, 29, 33, 38]
+    checkpoints:
+    - {step: 18, expectation: 'Open exactly one local document through Explorer.'}
+    - {step: 20, expectation: 'The original case file hash matches before mutation.'}
+    - {step: 27, expectation: 'The unsaved marker is present.'}
+    - {step: 31, expectation: 'The real application exit intent is displayed.'}
+    - {step: 32, expectation: 'The prompt names the affected local file.'}
+    - {step: 34, expectation: 'The cancelled document decision is no longer visible.'}
+    - {step: 35, expectation: 'The original draft remains dirty.'}
+    - {step: 36, expectation: 'The unsaved marker survives cancellation.'}
+    - {step: 37, expectation: 'No original bytes are written.'}
+    - {step: 39, expectation: 'The exact original active local document owner survives.'}
+    results: [18, 20, 27, 31, 32, 34, 35, 36, 37, 39]
+  - id: V-03-DEFERRED-DISCARD
+    requirement: A provisional document discard is not finalized when a later application confirmation is cancelled, and a third exit gets a fresh decision.
+    ui_standard: [UI-DLG-04, UI-DLG-10, UI-DST-02, UI-TAB-03]
+    actions: [40, 41, 44, 47, 52, 54, 55, 58]
+    checkpoints:
+    - {step: 43, expectation: 'A fresh document-exit decision is rendered.'}
+    - {step: 45, expectation: 'The later generic application confirmation is displayed.'}
+    - {step: 46, expectation: 'The later confirmation is for application exit.'}
+    - {step: 48, expectation: 'The application-exit confirmation closes after cancellation.'}
+    - {step: 49, expectation: 'The discarded decision was deferred, not applied.'}
+    - {step: 50, expectation: 'The unsaved source remains intact.'}
+    - {step: 51, expectation: 'The original file digest remains unchanged.'}
+    - {step: 53, expectation: 'The exact active local document owner remains the same.'}
+    - {step: 57, expectation: 'A third deliberate exit requires a new exit decision.'}
+    - {step: 59, expectation: 'The third prompt cancels without leaving a stuck modal.'}
+    - {step: 60, expectation: 'The draft remains dirty and editable.'}
+    - {step: 61, expectation: 'The marker is still present.'}
+    - {step: 62, expectation: 'No cancellation writes the original document.'}
+    - {step: 63, expectation: 'No runtime error is reported.'}
+    results: [43, 45, 46, 48, 49, 50, 51, 53, 57, 59, 60, 61, 62, 63]
+  - id: V-03-NEW-REVISION
+    requirement: A subsequent edit requires its own review and remains with the original draft when the later confirmation is cancelled.
+    ui_standard: [UI-DLG-04, UI-DLG-10, UI-DST-02, UI-TAB-03]
+    actions: [65, 66, 67, 69, 70, 74, 77, 82]
+    checkpoints:
+    - {step: 68, expectation: 'The released editor accepts a distinct second marker.'}
+    - {step: 72, expectation: 'The next review belongs to application exit.'}
+    - {step: 73, expectation: 'The review names the same original report.'}
+    - {step: 76, expectation: 'The new discard remains provisional until application confirmation.'}
+    - {step: 78, expectation: 'Cancellation closes the later review.'}
+    - {step: 79, expectation: 'The revised draft is still dirty.'}
+    - {step: 80, expectation: 'The first marker is retained.'}
+    - {step: 81, expectation: 'The later marker is retained too.'}
+    - {step: 83, expectation: 'The original local owner is still active with no duplicate.'}
+    - {step: 84, expectation: 'The exact file digest is unchanged.'}
+    - {step: 85, expectation: 'The second cancellation produced no runtime errors.'}
+    - {step: 87, expectation: 'The recovery copy keeps the first edit after both provisional discards.'}
+    - {step: 88, expectation: 'The recovery copy contains the latest edit as well as the visible source.'}
+    results: [68, 72, 73, 76, 78, 79, 80, 81, 83, 84, 85, 87, 88]
+  visual:
+  - {check: Local draft remains visible after cancellation, method: manual, reason: 'Inspect the retained screenshot, not a claim of visual layout certification.'}
+  native:
+  - {check: Actual application exit preflight and deferred discard cancellation, method: automated, reason: Native QA drives the real app menu and isolated native document owner; app remains open.}
+  - {check: macOS native menu and multiwindow/update/MFA revalidation, method: external, reason: Separate platform input and backend-side receipts are still required.}

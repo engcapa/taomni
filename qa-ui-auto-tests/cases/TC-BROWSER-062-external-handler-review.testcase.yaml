@@ -1,0 +1,68 @@
+id: TC-BROWSER-062
+title: Original desktop protocol request has masked details and independent remembered denial
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1]
+fixtures: [reset_db, browser_site, mailto_association]
+tags: [p1, browser, privacy, permissions]
+ui_standard: [UI-FBK-04, UI-DLG-07]
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-browser-062
+- click: '[data-testid="side-tab-browser"]'
+- fill: {selector: '[data-testid="browser-address"]', value: '${fixture.browser_site_origin}/new-window'}
+- press: {selector: '[data-testid="browser-address"]', key: Enter}
+- assert_text: {selector: '[data-testid="browser-tab"][data-active="true"]', contains: Source Window}
+- browser_site_click: {native_page: /new-window, native_target: protocol-compound}
+- assert_text: {selector: '[data-testid="browser-notice"][data-notice-code="external-protocol"]', contains: mailto}
+- assert_visible: '[data-testid="browser-protocol-application"]'
+- assert_not_visible: '[data-testid="browser-protocol-target"]'
+- click: '[data-testid="browser-protocol-details"]'
+- assert_text: {selector: '[data-testid="browser-protocol-target"]', contains: 'mailto:qa@example.invalid […]'}
+- assert_not_visible: '[data-testid="browser-protocol-remember"]'
+- click: '[data-testid="browser-protocol-deny-always"]'
+- assert_not_visible: '[data-testid="browser-protocol-details"]'
+- browser_site_click: {native_page: /new-window, native_target: protocol-direct}
+- assert_site_requests: {path: /protocol-direct-attempt, count: 1}
+- assert_not_visible: '[data-testid="browser-protocol-details"]'
+- click: '[data-testid="browser-site-info"]'
+- assert_visible: '[data-testid="browser-site-rule-revoke"]'
+- click: '[data-testid="browser-site-rule-revoke"]'
+- assert_not_visible: '[data-testid="browser-site-rule-revoke"]'
+- click: '[data-testid="browser-site-close"]'
+- browser_site_click: {native_page: /new-window, native_target: protocol-direct}
+- assert_visible: '[data-testid="browser-protocol-details"]'
+- assert_visible: '[data-testid="browser-protocol-remember"]'
+- press: {selector: '[data-testid="browser-protocol-remember"]', key: Tab}
+- click: '[data-testid="browser-notice-dismiss"]'
+- assert_not_visible: '[data-testid="browser-protocol-details"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-09
+    requirement: A real WebView2 launch shows the originating site and handler capability, with private parameters hidden, and uses a separate origin+scheme denial until revoked.
+    ui_standard: [UI-FBK-04, UI-DLG-07]
+    actions: [3, 4, 5, 7, 11, 14, 16, 19, 21, 23, 24, 27, 28]
+    checkpoints:
+    - {step: 6, expectation: The original native page is active.}
+    - {step: 8, expectation: Only the requested scheme is shown before expansion.}
+    - {step: 9, expectation: The shell identifies the registered app or reports an unknown handler.}
+    - {step: 10, expectation: Destination hidden by default.}
+    - {step: 12, expectation: Expanded target shows the address and parameter omission marker.}
+    - {step: 13, expectation: Compound targets cannot acquire persistent allow.}
+    - {step: 15, expectation: The original denied request closes.}
+    - {step: 17, expectation: Independent page evidence proves the repeated link was actually clicked.}
+    - {step: 18, expectation: The same site and protocol are denied without a new prompt.}
+    - {step: 20, expectation: The site rule can be revoked.}
+    - {step: 22, expectation: The committed rule is removed.}
+    - {step: 25, expectation: The next real gesture prompts again after revocation.}
+    - {step: 26, expectation: A plain address on the registered QA mail handler can be remembered. Keyboard Tab moves away without authorizing it.}
+    - {step: 29, expectation: The last request was denied once.}
+    - {step: 30, expectation: No application runtime error occurred.}
+    results: [6, 8, 9, 10, 12, 13, 15, 17, 18, 20, 22, 25, 26, 29, 30]
+  visual:
+  - {check: Long origins and the registered application name remain distinct., method: manual, reason: Host translations and OS handler names vary.}
+  native:
+  - {check: On an approved disposable Windows image confirm an actual benign handler with a simple target and revoke its remembered allow., method: manual, reason: Automatic QA denies every request and must not launch installed external programs. Requires WebView2 18 and a registered test handler.}

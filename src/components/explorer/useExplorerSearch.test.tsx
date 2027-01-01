@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useExplorerSearch } from "./useExplorerSearch";
@@ -52,6 +53,37 @@ describe("Explorer glob and recursive search", () => {
     await waitFor(() => expect(controller.current.truncated).toBe(true));
     expect(explorerSearchEntries).toHaveBeenCalledWith("/root", "*.md", false, true, expect.any(String));
     expect(controller.current.results[0]).toMatchObject({ name: "match.md", relativePath: "nested/match.md" });
+  });
+
+  it("never paints a previous completed glob under a new request, including same-query refreshes", async () => {
+    const next = deferred<ExplorerSearchResults>();
+    const refresh = deferred<ExplorerSearchResults>();
+    vi.mocked(explorerSearchEntries).mockResolvedValueOnce(result("/root/first.md", { truncated: true }))
+      .mockReturnValueOnce(next.promise).mockReturnValueOnce(refresh.promise);
+    const frames: { revision: number; query: string; busy: boolean; paths: string[]; relative: string[];
+      scanned: number; truncated: boolean }[] = [];
+    const { result: controller, rerender } = renderHook(({ revision }) => {
+      const search = useExplorerSearch("/root", true, revision);
+      useLayoutEffect(() => {
+        frames.push({ revision, query: search.query, busy: search.searching, paths: search.results.map((r) => r.path),
+          relative: Object.keys(search.relativePaths), scanned: search.scanned, truncated: search.truncated });
+      });
+      return search;
+    }, { initialProps: { revision: 1 } });
+    act(() => controller.current.setQuery("*.md"));
+    await waitFor(() => expect(controller.current.truncated).toBe(true));
+    act(() => controller.current.setQuery("*.txt"));
+    const cleanPending = { busy: true, paths: [], relative: [], scanned: 0, truncated: false };
+    expect(frames.find((frame) => frame.query === "*.txt")).toMatchObject(cleanPending);
+    await waitFor(() => expect(explorerSearchEntries).toHaveBeenCalledTimes(2));
+    await act(async () => { next.resolve(result("/root/second.txt")); await next.promise; });
+    expect(controller.current.results.map((entry) => entry.path)).toEqual(["/root/second.txt"]);
+    rerender({ revision: 2 });
+    expect(frames.find((frame) => frame.revision === 2)).toMatchObject(cleanPending);
+    await waitFor(() => expect(explorerSearchEntries).toHaveBeenCalledTimes(3));
+    await act(async () => { refresh.resolve(result("/root/refreshed.txt")); await refresh.promise; });
+    expect(controller.current.searching).toBe(false);
+    expect(controller.current.results.map((entry) => entry.path)).toEqual(["/root/refreshed.txt"]);
   });
 
   it("cancels superseded requests and never publishes stale results", async () => {

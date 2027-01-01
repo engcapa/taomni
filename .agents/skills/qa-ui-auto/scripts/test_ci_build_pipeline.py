@@ -61,14 +61,14 @@ class BuildPipelineTests(unittest.TestCase):
         job = platforms['jobs']['frontend-contracts']
         self.assertEqual(job['needs'], 'plan')
         self.assertEqual(job['strategy']['matrix']['shard'], [1, 2, 3, 4])
-        self.assertIn("github.event_name == 'pull_request'", job['if'])
+        self.assertNotIn("pull_request", job['if'])
         self.assertIn("github.event_name == 'schedule'", job['if'])
         steps = job['steps']
         refactor_step = next(s for s in steps if s.get('name') == 'Frontend refactor and QA script unit contracts')
         self.assertEqual(refactor_step['if'], 'matrix.shard == 1')
         self.assertIn('pnpm exec tsc -b', refactor_step['run'])
         self.assertIn('pnpm check:refactor', refactor_step['run'])
-        self.assertEqual(platforms['jobs']['execute-macos-native']['with']['max_parallel'], 4)
+        self.assertEqual(platforms['jobs']['execute-macos-native']['with']['max_parallel'], "${{ needs.plan.outputs.macos_batch != '' && 2 || contains(needs.plan.outputs.macos_native_matrix, 'signed-') && (needs.plan.outputs.has_macos_browser == 'true' && 1 || 2) || 4 }}")
         vitest_step = next(s for s in steps if s.get('name') == 'Frontend Vitest unit regressions')
         self.assertIn('pnpm exec vitest run --shard=${{ matrix.shard }}/4', vitest_step['run'])
         # No path filters: the final candidate must retain the complete frontend
@@ -86,7 +86,7 @@ class BuildPipelineTests(unittest.TestCase):
         self.assertEqual(checks['needs'], 'plan')
         self.assertIn("inputs.scope == 'selected'", checks['if'])
         self.assertIn("needs.plan.outputs.has_native == 'true'", checks['if'])
-        self.assertIn("github.event_name != 'pull_request'", checks['if'])
+        self.assertNotIn("pull_request", checks['if'])
         self.assertIn("github.event_name != 'schedule'", checks['if'])
         self.assertEqual(checks['steps'][0]['with']['ref'], '${{ needs.plan.outputs.head }}')
         self.assertIn('pnpm exec tsc -b && pnpm check:refactor',
@@ -96,15 +96,19 @@ class BuildPipelineTests(unittest.TestCase):
     def test_failed_contracts_cannot_leave_a_passing_aggregate(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
         step = next(s for s in jobs['summarize']['steps'] if s.get('name') == 'Include supporting job results')
-        script = step['run'].split("python - <<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
-        for status, expected in [('success', True), ('failure', False), ('cancelled', False), ('skipped', True)]:
+        self.assertEqual(step["run"], "python -m qa_ui_auto.ci_job_results")
+        self.assertIn("macos_batch", step["env"]["QA_MACOS_BATCH_REQUIRED"])
+        for status, expected in [('success', True), ('failure', False), ('cancelled', False),
+                                 ('abandoned', False), ('skipped', True)]:
             with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp); report = root / 'qa-ui-auto-report'; report.mkdir()
                 summary = report / 'ci-summary.json'
                 summary.write_text(json.dumps({'passed': True, 'report_ok': True, 'infrastructure_errors': [], 'failures': []}))
                 env = dict(os.environ, QA_JOB_RESULTS=json.dumps({'native-contracts': {'result': status}}),
                            GITHUB_STEP_SUMMARY=str(root / 'step-summary.md'))
-                result = subprocess.run([sys.executable, '-c', script], cwd=root, env=env, capture_output=True)
+                env["PYTHONPATH"] = str(Path(__file__).resolve().parent)
+                result = subprocess.run([sys.executable, "-m", "qa_ui_auto.ci_job_results"],
+                                        cwd=root, env=env, capture_output=True)
                 self.assertEqual(result.returncode, 0 if expected else 1, result.stderr)
                 data = json.loads(summary.read_text())
                 self.assertEqual(data['passed'], expected)
@@ -114,70 +118,126 @@ class BuildPipelineTests(unittest.TestCase):
                     self.assertEqual(data['failures'][0]['case'], 'infrastructure')
                     self.assertEqual(data['infrastructure_errors'][0]['entry'], 'native-contracts')
 
-    def test_each_platform_waits_for_its_producer_and_optional_signed_input_without_other_core_builds(self):
+    def test_each_platform_waits_for_its_producer_and_native_shards_wait_on_owned_artifacts(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
         for platform in ('linux', 'windows', 'macos'):
-            dependencies = ['plan', f'build-{platform}', 'signed-modular-packages']
-            for module in ('mfa', 'vnc', 'rdp'):
-                signer = f'signed-{module}-{platform}'
-                dependencies.append(signer)
-                self.assertIn(signer, jobs['summarize']['needs'])
-                self.assertIn(f"contains(needs.plan.outputs.{platform}_native_matrix, 'signed-{module}')", jobs[signer]['if'])
-                self.assertEqual(jobs[signer]['with']['module'],
-                                 f'{module}-client' if module in ('rdp', 'vnc') else module)
-                self.assertEqual(jobs[signer]['with']['native_builds'],
-                                 '${{ needs.plan.outputs.' + platform + '_build_matrix }}')
-            rdp_server_signer = f'signed-rdp-server-{platform}'
-            self.assertEqual(jobs[rdp_server_signer]['with']['module'], 'rdp-server')
-            self.assertEqual(jobs[rdp_server_signer]['with']['native_builds'],
-                             '${{ needs.plan.outputs.' + platform + '_build_matrix }}')
-            self.assertIn(f"contains(needs.plan.outputs.{platform}_native_matrix, 'signed-local-rdp')",
-                          jobs[rdp_server_signer]['if'])
-            self.assertIn(rdp_server_signer, jobs['summarize']['needs'])
-            self.assertEqual(
-                jobs[f'execute-{platform}-native']['needs'],
-                dependencies + [
-                    'signed-mail', 'signed-screenshot', 'signed-vnc-server', 'signed-servers',
-                    'signed-voice', 'signed-sockscap', 'signed-taoffice-video', 'signed-taoffice-pdf',
-                    'signed-taoffice-excel', 'signed-taoffice-word', 'signed-taoffice-project',
-                    'signed-taoffice-ppt', 'signed-taoffice-visio', 'signed-calculator', 'signed-taoffice-image', rdp_server_signer,
-                ],
-            )
+            for lane in ("shared", "independent"):
+                producer = f"packages-{platform}-{lane}"
+                self.assertIn(producer, jobs["summarize"]["needs"])
+                matrix = jobs[producer]
+                if platform == "macos":
+                    cap = "${{ needs.plan.outputs.macos_batch != '' && 3 || 2 }}" if lane == "shared" else 2
+                    self.assertEqual(jobs[producer]["with"]["max_parallel"], cap)
+                    self.assertIn("macos-exports", jobs[producer]["needs"])
+                    self.assertEqual(jobs[producer]["uses"], "./.github/workflows/qa-macos-packages.yml")
+                    self.assertEqual(jobs[producer]["with"]["matrix"], "${{ needs.plan.outputs.macos_" + lane + " }}")
+                    matrix = yaml.safe_load((ROOT / jobs[producer]["uses"]).read_text())["jobs"]["packages"]
+                    self.assertEqual(matrix["strategy"]["matrix"], "${{ fromJSON(inputs.matrix) }}")
+                    self.assertEqual(matrix["strategy"]["max-parallel"], "${{ inputs.max_parallel }}")
+                    self.assertEqual(matrix["with"]["staged_macos_host"], "${{ matrix.staged }}")
+                    self.assertEqual(matrix["with"]["native_builds"], "${{ inputs.native_builds }}")
+                else:
+                    self.assertEqual(matrix["strategy"]["matrix"],
+                                     "${{ fromJSON(needs.plan.outputs." + platform + "_" + lane + ") }}")
+                self.assertFalse(matrix["strategy"]["fail-fast"])
+                self.assertEqual(jobs[producer]["with"]["native_builds"],
+                                 "${{ needs.plan.outputs." + platform + "_build_matrix }}")
+                self.assertIn("github.event_name != 'pull_request'", jobs[producer]["if"])
+            extra = f"execute-{platform}-native-extra"
+            self.assertIn(extra, jobs["summarize"]["needs"])
+            expected_needs = ["plan", f"build-{platform}", f"packages-{platform}-shared"]
+            if platform == "macos":
+                expected_needs.insert(2, "macos-exports")
+                expected_needs.append("packages-macos-independent")
+            self.assertEqual(jobs[extra]["needs"], expected_needs)
+            self.assertIn("!cancelled()", jobs[extra]["if"])
+            self.assertEqual(jobs[extra]["with"]["matrix"], "${{ needs.plan.outputs." + platform + "_extra }}")
+            # Native shards start as soon as their own platform build exists;
+            # optional signed modules are awaited per shard by artifact name so a
+            # cancelled macOS module can no longer skip Linux/Windows native QA.
+            producers = ['plan', f'build-{platform}']
+            if platform == 'macos':
+                producers.append('macos-exports')
+            self.assertEqual(jobs[f'execute-{platform}-native']['needs'], producers)
+            self.assertNotIn('signed-', jobs[f'execute-{platform}-native']['if'])
             self.assertIn(f'execute-{platform}-native', jobs['summarize']['needs'])
             self.assertIn(f'build-{platform}', jobs['summarize']['needs'])
+        entry = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-entry.yml').read_text())
+        waits = [step for step in entry['jobs']['entry']['steps']
+                 if step.get('uses') == './.github/actions/qa-wait-artifact']
+        self.assertEqual(len(waits), 1)
+        self.assertIn("matrix.mode == 'native'", waits[0]['if'])
+        self.assertEqual(waits[0]['with'], {
+            'platform': '${{ steps.module_platform.outputs.platform }}', 'artifact-key': '${{ inputs.artifact_key }}',
+            'capabilities': '${{ steps.signed-capabilities.outputs.capabilities }}',
+        })
+        self.assertNotIn('continue-on-error', waits[0])
         self.assertEqual(jobs['native-contracts']['needs'], 'plan')
         self.assertIn('native-contracts', jobs['summarize']['needs'])
         self.assertIn('tool-contracts', jobs['summarize']['needs'])
-        self.assertIn('signed-modular-packages', jobs['summarize']['needs'])
-        self.assertIn('signed-mail', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-mail']['with']['module'], 'mail')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-mail')", jobs['signed-mail']['if'])
-        self.assertIn('signed-screenshot', jobs['summarize']['needs'])
-        self.assertIn('signed-calculator', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-calculator']['with']['module'], 'calculator')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-calculator')", jobs['signed-calculator']['if'])
-        self.assertEqual(jobs['signed-screenshot']['with']['module'], 'screenshot')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-screenshot')", jobs['signed-screenshot']['if'])
-        self.assertIn('signed-vnc-server', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-vnc-server']['with']['module'], 'vnc-server')
-        self.assertIn('signed-servers', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-servers']['with']['module'], 'servers')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-local-servers')", jobs['signed-servers']['if'])
-        self.assertIn('signed-voice', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-voice']['with']['module'], 'ai-voice-local')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-local-voice')", jobs['signed-voice']['if'])
-        self.assertIn('signed-sockscap', jobs['summarize']['needs'])
-        self.assertEqual(jobs['signed-sockscap']['with']['module'], 'sockscap')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-sockscap')", jobs['signed-sockscap']['if'])
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-local-vnc')", jobs['signed-vnc-server']['if'])
-        self.assertIs(jobs['signed-rdp-server-macos']['with']['native_macos_signing'], True)
-        self.assertIs(jobs['signed-taoffice-video']['with']['native_macos_signing'], True)
-        self.assertEqual(jobs['signed-taoffice-image']['with']['module'], 'taoffice-image')
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-taoffice-image')", jobs['signed-taoffice-image']['if'])
-        self.assertIn('signed-taoffice-image', jobs['summarize']['needs'])
-        self.assertIn('APPLE_CERTIFICATE', jobs['signed-rdp-server-macos']['secrets'])
-        self.assertIn("contains(needs.plan.outputs.native_matrix, 'signed-module')", jobs['signed-modular-packages']['if'])
+        self.assertNotIn("live-shard-collector", jobs)
+        self.assertIn("test_ci_live_monitor", str(jobs["tool-contracts"]))
         self.assertNotIn('Validate QA tools', [s.get('name') for s in jobs['plan']['steps']])
+
+    def test_pinned_browser_mail_excludes_only_mail_from_the_invocation_wait(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
+        plan = jobs['plan']
+        self.assertEqual(plan['outputs']['pinned_browser_mail'], '${{ steps.browser_mail.outputs.enabled }}')
+        pin_plan = next(step for step in plan['steps'] if step.get('id') == 'browser_mail')
+        self.assertEqual(pin_plan['run'], 'python -m qa_ui_auto.browser_mail plan qa-ui-auto-report/selection.json')
+        split = next(s for s in plan["steps"] if s.get("id") == "lanes")
+        self.assertEqual(split["env"]["QA_PINNED_MAIL"], "${{ steps.browser_mail.outputs.enabled }}")
+        self.assertEqual(jobs["execute-linux-native-extra"]["with"]["pinned_browser_mail"],
+                         jobs["execute-linux-native"]["with"]["pinned_browser_mail"])
+        linux = jobs['execute-linux-native']['with']
+        self.assertEqual(linux['pinned_browser_mail'], "${{ needs.plan.outputs.pinned_browser_mail == 'true' }}")
+        for platform in ('windows', 'macos'):
+            self.assertNotIn('pinned_browser_mail', jobs[f'execute-{platform}-native']['with'])
+
+        entry = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-entry.yml').read_text())
+        steps = entry['jobs']['entry']['steps']
+        select = next(s for s in steps if s.get('id') == 'signed-capabilities')
+        wait = next(s for s in steps if s.get('uses') == './.github/actions/qa-wait-artifact')
+        pin = next(s for s in steps if s.get('name') == 'Fetch pinned production-signed Mail for Linux browser compatibility')
+        self.assertEqual(select['env']['QA_SIGNED_CAPABILITIES'], '${{ toJSON(matrix.capabilities) }}')
+        self.assertEqual(select['env']['QA_PINNED_BROWSER_MAIL'], '${{ inputs.pinned_browser_mail }}')
+        self.assertIn("inputs.operation == 'run'", select['if'])
+        self.assertIn("matrix.mode == 'native'", select['if'])
+        self.assertIn('inputs.pinned_browser_mail', pin['if'])
+        self.assertIn("matrix.mode == 'native'", pin['if'])
+        self.assertIn("inputs.operation == 'run'", pin['if'])
+        self.assertIn("contains(matrix.capabilities, 'signed-mail')", pin['if'])
+        self.assertEqual(pin['run'], 'python -m qa_ui_auto.browser_mail fetch qa-ui-auto-report/official-mail-input')
+        self.assertLess(steps.index(select), steps.index(wait))
+        self.assertLess(steps.index(pin), steps.index(wait))
+        self.assertNotIn('continue-on-error', select)
+        self.assertNotIn('continue-on-error', pin)
+        self.assertFalse(any(s.get('with', {}).get('path') == 'qa-ui-auto-report/official-mail-input' for s in steps))
+
+        script = select['run'].split('\n', 1)[1].rsplit('\nPY', 1)[0]
+        for pinned in ('false', 'true'):
+            for capabilities in (['display', 'signed-mail', 'signed-mfa', 'signed-taoffice-image'],
+                                 ['signed-rdp'], ['signed-mail'], []):
+                with self.subTest(pinned=pinned, capabilities=capabilities), tempfile.TemporaryDirectory() as directory:
+                    output = Path(directory) / 'output'
+                    env = dict(os.environ, QA_SIGNED_CAPABILITIES=json.dumps(capabilities),
+                               QA_PINNED_BROWSER_MAIL=pinned, GITHUB_OUTPUT=str(output))
+                    subprocess.run([sys.executable, '-B', '-c', script], env=env, check=True)
+                    key, raw = output.read_text().strip().split('=', 1)
+                    self.assertEqual(key, 'capabilities')
+                    self.assertEqual(json.loads(raw), [
+                        cap for cap in capabilities if not (pinned == 'true' and cap == 'signed-mail')
+                    ])
+
+    def test_exact_manual_failure_pairs_keep_their_original_capability_scope(self):
+        workflow = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())
+        inputs = workflow[True]['workflow_dispatch']['inputs']
+        self.assertIn('qa-retry-pairs-v1', inputs['base']['description'])
+        self.assertEqual(inputs['exact_cases']['type'], 'boolean')
+        plan = next(s for s in workflow['jobs']['plan']['steps'] if s.get('id') == 'plan')
+        self.assertEqual(plan['env']['QA_BASE'], '${{ inputs.base }}')
+        self.assertEqual(plan['env']['QA_EXACT_CASES'], '${{ inputs.exact_cases }}')
+        self.assertIn('inputs.exact_cases', plan['env']['QA_TAGS'])
 
     def test_rust_cache_prunes_targets_reusable_runtime_cache_replaces_raw_target_and_windows_contracts_decouple(self):
         entry = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-entry.yml').read_text())
@@ -315,7 +375,8 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         self.assertIn('inputs.nightly_policy', plan['env']['QA_NIGHTLY_POLICY'])
         self.assertEqual(plan['env']['QA_NIGHT_LABEL'], '${{ inputs.night_label }}')
         outputs = plan_job['outputs']
-        self.assertEqual(outputs['macos_browser_matrix'], '${{ steps.plan.outputs.macos_browser_matrix }}')
+        self.assertEqual(outputs['macos_browser_matrix'],
+                         '${{ steps.lanes.outputs.macos_browser_pairs || steps.plan.outputs.macos_browser_matrix }}')
         self.assertEqual(outputs['has_macos_browser'], '${{ steps.plan.outputs.has_macos_browser }}')
 
     def test_macos_browser_shards_are_scheduled_separately_with_a_smaller_cap(self):
@@ -323,7 +384,12 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         browser = jobs['execute-browser']['with']
         self.assertEqual(browser['matrix'], '${{ needs.plan.outputs.browser_matrix }}')
         macos = jobs['execute-macos-browser']
-        self.assertEqual(macos['with']['max_parallel'], 3)
+        self.assertIn('packages-macos-shared', macos['needs'])
+        self.assertIn('packages-macos-independent', macos['needs'])
+        self.assertIn('!cancelled()', macos['if'])
+        self.assertNotIn('packages-macos-shared.result', macos['if'])
+        self.assertNotIn('packages-macos-shared', jobs['execute-browser']['needs'])
+        self.assertEqual(macos['with']['max_parallel'], "${{ needs.plan.outputs.macos_batch != '' && 2 || contains(needs.plan.outputs.macos_native_matrix, 'signed-') && 1 || 3 }}")
         self.assertEqual(macos['with']['matrix'], '${{ needs.plan.outputs.macos_browser_matrix }}')
         self.assertIn("needs.plan.outputs.has_macos_browser == 'true'", macos['if'])
         self.assertIn('taoffice-visio-browser-frontend', macos['needs'])
@@ -332,10 +398,23 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
             self.assertIn('taoffice-image-browser-frontend', browser_job['needs'])
             self.assertIn("needs.taoffice-image-browser-frontend.result == 'success'", browser_job['if'])
         self.assertIn('execute-macos-browser', jobs['summarize']['needs'])
+        independent = jobs['packages-macos-independent']
+        self.assertEqual(independent['needs'], ['plan', 'macos-exports', 'packages-macos-shared'])
+        self.assertIn('!cancelled()', independent['if'])
+        self.assertNotIn('needs.packages-macos-shared.result', independent['if'])
+        self.assertIn('macos-hosts', macos['needs'])
+        self.assertIn("needs.plan.outputs.macos_native_browser != 'true' || needs.macos-hosts.outputs.runtime_ready != 'true'", macos["if"])
+        self.assertEqual(jobs['plan']['outputs']['macos_native_browser'], '${{ steps.lanes.outputs.macos_native_browser }}')
+        self.assertEqual(jobs['execute-macos-native-extra']['with']['max_parallel'],
+                         "${{ needs.plan.outputs.macos_native_browser == 'true' && 2 || 1 }}")
 
     def test_craft_browser_shards_use_the_prebuilt_wasm_frontends(self):
         jobs = self.platforms['jobs']
-        steps = self.entry['jobs']['entry']['steps']
+        action = './.github/actions/qa-browser-previews'
+        preview = next(s for s in self.entry['jobs']['entry']['steps'] if s.get('uses') == action)
+        self.assertEqual(preview['if'], "inputs.operation == 'run' && matrix.mode == 'browser'")
+        self.assertEqual(preview['with']['capabilities'], '${{ toJSON(matrix.capabilities) }}')
+        steps = yaml.safe_load((ROOT / action / 'action.yml').read_text())['runs']['steps']
         for module in ('taoffice-pdf', 'taoffice-excel', 'taoffice-word', 'taoffice-ppt'):
             with self.subTest(module=module):
                 producer_id = f'{module}-browser-frontend'
@@ -350,8 +429,8 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
                 download = next(step for step in steps
                                 if step.get('with', {}).get('name') == module + '-browser-${{ inputs.artifact_key }}')
                 self.assertEqual(download['uses'], './.github/actions/qa-download-artifact')
-                self.assertIn(f"contains(matrix.capabilities, '{module}')", download['if'])
-                self.assertEqual(download['with']['path'], f'src-tauri/plugins/{module}/dist/frontend')
+            self.assertIn(f"contains(fromJSON(inputs.capabilities), '{module}')", download['if'])
+            self.assertEqual(download['with']['path'], '${{ inputs.root }}/' + f'src-tauri/plugins/{module}/dist/frontend')
 
     def test_trusted_default_branch_cargo_lookup_precedes_a_cold_build(self):
         steps = self.entry['jobs']['entry']['steps']
@@ -374,7 +453,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
         pack = self.step(self.entry, 'Package Cargo dependencies')
         self.assertIn("steps.trusted-cargo.outputs.run-id == ''", pack['if'])
         upload = next(step for step in steps if step.get('name') == 'Retain Cargo dependencies')
-        self.assertEqual(upload['with']['retention-days'], 3)
+        self.assertEqual(upload['with']['retention-days'], 7)
         entry_env = self.entry['jobs']['entry']['env']
         self.assertEqual(entry_env['QA_DEFAULT_BRANCH'], '${{ github.event.repository.default_branch }}')
 
@@ -397,3 +476,81 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
             self.assertEqual(call['vendor_cache'], '${{ inputs.vendor_cache }}', name)
         workflow_text = (ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text()
         self.assertIn("vendor_cache: {type: string, default: 'true'}", workflow_text)
+
+    def test_cold_runtime_experiment_preserves_cargo_and_invocation_evidence(self):
+        option = self.platforms[True]["workflow_dispatch"]["inputs"]["vendor_cache"]
+        self.assertEqual(option["default"], "true")
+        self.assertIn("rebuild-runtime", option["description"])
+        jobs = self.platforms["jobs"]
+        hint = next(s for s in jobs["plan"]["steps"] if s.get("id") == "arm64-hint")
+        self.assertIn("inputs.vendor_cache != 'rebuild-runtime'", hint["if"])
+        for job in ("build-linux", "build-windows", "build-macos", "macos-hosts",
+                    "execute-macos-native", "native-contracts"):
+            self.assertEqual(jobs[job]["with"]["vendor_cache"], "${{ inputs.vendor_cache }}")
+        entry = self.entry["jobs"]["entry"]
+        self.assertIn("inputs.vendor_cache != 'false'", entry["env"]["QA_VENDOR_CACHE"])
+        steps = {s["id"]: s for s in entry["steps"] if "id" in s}
+        self.assertIn("inputs.vendor_cache != 'rebuild-runtime'", steps["reusable-key"]["if"])
+        key = "steps.reusable-key.outputs.key != ''"
+        for step in ("branch-runtime", "reusable-runtime-cache", "reusable-runtime", "publish-branch-runtime"):
+            self.assertIn(key, steps[step]["if"])
+        self.assertIn(key, self.step(self.entry, "Save the reusable runtime cache")["if"])
+        self.assertIn("steps.branch-runtime.outputs.run-id != ''", steps["branch-runtime-download"]["if"])
+        build = self.step(self.entry, "Build and export the verified native runtime")
+        self.assertEqual(build["if"], "env.QA_DO_BUILD == 'true'")
+        self.assertIn(key + " && '--reusable-archive qa-build-output/reusable-runtime/reusable.tar.gz' || ''", build["run"])
+        self.assertIn("--archive qa-build-output/runtime.tar.gz", build["run"])
+        self.assertEqual(steps["runtime-upload"]["if"], build["if"])
+        for step in ("branch-cargo-key", "branch-cargo", "branch-cargo-restore", "runtime-upload"):
+            self.assertNotIn("reusable-key", steps[step]["if"])
+            self.assertNotIn("rebuild-runtime", steps[step]["if"])
+
+    def test_independent_tool_contract_groups_run_after_a_prior_group_failure(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())['jobs']
+        job = jobs['tool-contracts']
+        self.assertEqual(job['if'], "inputs.scope != 'selected'")
+        self.assertFalse(job.get('continue-on-error', False))
+        steps = job['steps']
+        deps = next(i for i, step in enumerate(steps) if step.get('id') == 'tool-deps')
+        node = next(i for i, step in enumerate(steps) if step.get('id') == 'tool-node')
+        self.assertLess(deps, node)
+        python_gate = "${{ !cancelled() && steps.tool-deps.outcome == 'success' }}"
+        node_gate = "${{ !cancelled() && steps.tool-node.outcome == 'success' }}"
+        self.assertEqual(steps[node]['if'], python_gate)
+        for index, step in enumerate(steps):
+            command = step.get('run', '')
+            if command.startswith('python -m unittest'):
+                self.assertLess(deps, index)
+                self.assertEqual(step['if'], python_gate)
+                self.assertFalse(step.get('continue-on-error', False))
+            elif command.startswith('node --test'):
+                self.assertLess(node, index)
+                self.assertEqual(step['if'], node_gate)
+                self.assertFalse(step.get('continue-on-error', False))
+
+    def test_module_frontend_and_playwright_builds_are_cached(self):
+        frontend = yaml.safe_load((ROOT / '.github/workflows/build-vnc-frontend.yml').read_text())
+        steps = frontend['jobs']['frontend']['steps']
+        restore = next(step for step in steps if step.get('id') == 'frontend-cache')
+        self.assertEqual(restore['uses'], 'actions/cache/restore@v4')
+        self.assertEqual(restore['with']['path'], 'src-tauri/plugins/${{ inputs.module }}/dist/frontend')
+        self.assertIn('steps.inputs.outputs.key', restore['with']['key'])
+        build = next(step for step in steps if step.get('name') == 'Build the frontend bundle')
+        self.assertIn("steps.verified-cache.outputs.reusable != 'true'", build['if'])
+        verify = next(step for step in steps if step.get('id') == 'verified-cache')
+        self.assertIn('scripts/stage-vnc-frontend.py --verify-cache', verify['run'])
+        self.assertIn('reusable=false', verify['run'])
+        bind = next(step for step in steps if step.get('name') == 'Bind frontend bytes to the selected source')
+        self.assertNotIn('frontend-cache', str(bind.get('if', '')))
+        self.assertIn('rm -f "src-tauri/plugins/$MODULE_SLUG/dist/frontend/receipt.json"', bind['run'])
+        save = next(step for step in steps if step.get('name') == 'Save built module frontend')
+        self.assertEqual(save['uses'], 'actions/cache/save@v4')
+        runtime = yaml.safe_load((ROOT / '.github/actions/qa-runtime/action.yml').read_text())['runs']['steps']
+        cache = next(step for step in runtime if step.get('id') == 'playwright-cache')
+        self.assertEqual(cache['uses'], 'actions/cache@v4')
+        install = next(step for step in runtime if step.get('name') == 'Install Playwright Chromium')
+        self.assertIn('PLAYWRIGHT_BROWSERS_PATH', str(runtime))
+        self.assertIn("steps.playwright-cache.outputs.cache-hit", install['run'])
+        platforms = yaml.safe_load((ROOT / '.github/workflows/qa-ui-auto-platforms.yml').read_text())
+        self.assertEqual(platforms[True]['workflow_dispatch']['inputs']['browser_workers']['default'], 2)
+        self.assertNotIn('pull_request', platforms[True])

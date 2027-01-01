@@ -73,6 +73,33 @@ describe("platform editor ownership", () => {
     expect(current().codeWorkspace?.initialFile).toMatchObject({ path: "second.json" });
   });
 
+  it("does not republish the active file for diagnostics or dirty-file changes", () => {
+    render(<Harness sharedFiles />);
+    const file = { kind: "root", rootId: root.id, path: "page.html" } as const;
+    const publish = (patch: Partial<CodeWorkspaceContext>) => act(() => {
+      useAppStore.getState().setTabCodeWorkspaceContext(tabId, context({
+        roots: [{ ...root }], activeFile: { ...file }, ...patch,
+      }));
+    });
+    publish({});
+    const props = editor.props;
+    const recents = useAppStore.getState().recentWorkspaces;
+    expect(recents[0]?.lastActiveFile).toEqual(file);
+    publish({ dirtyPaths: [file.path], dirtyFiles: [file] });
+    publish({ lsp: { diagnostics: [] }, openFiles: [file], dirtyPaths: [file.path], dirtyFiles: [file] });
+    expect(useAppStore.getState().codeWorkspaceByTab[tabId]).toMatchObject({
+      lsp: { diagnostics: [] }, openFiles: [file], dirtyFiles: [file],
+    });
+    expect(editor.props).toBe(props);
+    expect(useAppStore.getState().recentWorkspaces).toBe(recents);
+    act(() => useAppStore.getState().clearRecentWorkspaces());
+    publish({ lsp: null });
+    expect(useAppStore.getState().recentWorkspaces).toEqual([]);
+    publish({ activeFile: { ...file, path: "report.txt" } });
+    expect(useAppStore.getState().recentWorkspaces[0]?.lastActiveFile?.path).toBe("report.txt");
+    expect(current().codeWorkspace?.initialFile?.path).toBe("report.txt");
+  });
+
   it("still forwards external file targets and project changes to the shared editor", () => {
     render(<Harness sharedFiles />);
     act(() => useAppStore.getState().setTabCodeWorkspaceContext(tabId, context({

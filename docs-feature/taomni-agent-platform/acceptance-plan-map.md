@@ -18,7 +18,7 @@
 | TC-ORCH-010 | V-10 | AC-10 | U/B/N | TC-AGENT-030(B)、TC-AGENT-073(N)、TC-AGENT-076(N)、TC-AGENT-338(B)、TC-AGENT-346(B) | 用量账本、订阅、无日志估算和价表轮转 | 同一会话跨来源、半行和轮转、fork、夏令时、签发与对账差量 |
 | TC-ORCH-008 | V-11 | AC-11 | U/N | TC-AGENT-051(B)、TC-AGENT-052(B)、TC-AGENT-053(B)、TC-AGENT-242(B) | PostgreSQL、MySQL、Redis 的指定读取 | 逐个引擎和连接器的服务端身份、受限读取、重连、取消、越权写前后 |
 | TC-ORCH-011 | V-12 | AC-12 | U/B/N | TC-AGENT-266(B)、TC-AGENT-286(B)、TC-AGENT-347(B) | 收件人、字段选择和两种读取问题分类 | 生产来源逐项证明、撤权、开发树独立执行、收件与 PR 结果 |
-| TC-ORCH-012 | V-13 | AC-13 | B/N | TC-AGENT-032(BN)、TC-MOBILE-003(N)、TC-MOBILE-022(B) | 接班入口、无显示进程和离线草稿 | 真设备配对、建工作区、clone、提交、接续与撤销后拒绝 |
+| TC-ORCH-012 | V-13 | AC-13 | B/N | TC-AGENT-032(BN)、TC-MOBILE-003(N)、TC-MOBILE-024(B) | 接班入口、无显示进程和离线草稿 | 真设备配对、建工作区、clone、提交、接续与撤销后拒绝 |
 | TC-ORCH-013 | V-14 | AC-14 | U/N | TC-AGENT-038(B)、TC-AGENT-093(B)、TC-AGENT-249(B) | 暂扣、触发周期与连续结算 | 并发预留、重复 webhook、夏令时、连续 PR 评论、告警与账期取证 |
 | TC-ORCH-014 | V-15 | AC-15 | U/N | TC-AGENT-268(B)、TC-AGENT-RATES-01(N)、TC-AGENT-296(B)、TC-AGENT-MODULE-01(N) | 汇率摘要和模块变更 | 新旧 Core 与签名清单、目录和离线包的交叉升级、停用、权限下限 |
 | TC-ORCH-015 | V-16 | AC-16 | U/N | TC-AGENT-032(BN) | P3 开关与远端状态 | 三套独立环境中 SSH 断线、未知 IM、外部 MCP 过期与资源隔离 |

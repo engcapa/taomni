@@ -1,0 +1,61 @@
+id: TC-BV2-021
+title: Independent proxy drafts, cancellation and explicit network reset
+covers: [F-BROWSER-1]
+tags: [p0, regression, browser, settings]
+fixtures: [reset_db]
+modes: [browser]
+ui_standard: [UI-INP-02, UI-DLG-04, UI-FOC-02]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-proxy-draft
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
+- click: '[data-testid="bv2-proxy-edit"]'
+- assert_focus_on: '[data-testid="bv2-proxy-host"]'
+- fill: {selector: '[data-testid="bv2-proxy-host"]', value: proxy.test}
+- fill: {selector: '[data-testid="bv2-proxy-port"]', value: '8080'}
+- click: '[data-testid="bv2-proxy-cancel"]'
+- wait_for: '[data-testid="confirm-dialog"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_attribute: {selector: '[data-testid="bv2-proxy-host"]', name: value, equals: proxy.test}
+- click: '[data-testid="bv2-proxy-save"]'
+- assert_not_visible: '[data-testid="bv2-proxy-editor"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: proxy.test}
+- click: '[data-testid="bv2-proxy-reset"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: proxy.test}
+- click: '[data-testid="bv2-proxy-reset"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- assert_text: {selector: '[data-testid="bv2-gate"]', contains: G-CEF-01}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-09-PROXY-DRAFT
+    requirement: A dirty draft requires confirmation and a canceled reset preserves the saved endpoint.
+    ui_standard: [UI-INP-02, UI-DLG-04, UI-FOC-02]
+    actions: [1, 2, 3, 4, 5, 6, 8, 9, 11, 13, 14, 15, 17, 19, 22, 23, 25, 26]
+    checkpoints:
+    - {step: 7, expectation: New identity uses direct mode.}
+    - {step: 10, expectation: Independent mode is saved without an endpoint.}
+    - {step: 12, expectation: Focus enters the host field.}
+    - {step: 16, expectation: A confirmation protects pending changes.}
+    - {step: 18, expectation: Host text survives a canceled discard.}
+    - {step: 20, expectation: The saved editor closes.}
+    - {step: 21, expectation: The endpoint appears in the summary.}
+    - {step: 24, expectation: Canceling reset preserves the endpoint.}
+    - {step: 27, expectation: Explicit reset restores direct mode.}
+    - {step: 28, expectation: Saving a proxy never satisfies the engine gate.}
+    - {step: 29, expectation: No runtime errors occurred.}
+    results: [7, 10, 12, 16, 18, 20, 21, 24, 27, 28, 29]
+  native:
+  - {check: Proxy activation, method: external, reason: The signed runtime and independent egress observer must qualify the actual network route.}
+  visual:
+  - {check: Proxy dialog, method: manual, reason: Check the dialog and keyboard focus at both font endpoints and in both themes.}

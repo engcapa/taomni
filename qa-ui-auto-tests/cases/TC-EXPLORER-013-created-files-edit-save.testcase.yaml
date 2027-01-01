@@ -120,7 +120,7 @@ steps:
     selector: '[data-testid="explorer-rename-input"]'
     key: Enter
 - dblclick: '[data-testid="explorer-file-row"][data-name="authored.html"]'
-- wait_for: '[data-testid="browser-tab"][data-kind="local"][data-active="true"]'
+- wait_for: '[data-testid="html-document-tab"][data-kind="local"][data-active="true"]'
 - click: '[data-testid="html-mode-split"]'
 - wait_for: '[data-testid="html-source"] .cm-content'
 - fill:
@@ -140,10 +140,10 @@ steps:
     equals: '<!doctype html><h1>Created HTML 中文</h1>
 
       '
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - dblclick: '[data-testid="explorer-file-row"][data-name="authored.html"]'
-- wait_for: '[data-testid="browser-tab"][data-kind="local"][data-active="true"]'
+- wait_for: '[data-testid="html-document-tab"][data-kind="local"][data-active="true"]'
 - click: '[data-testid="html-mode-split"]'
 - assert_items:
     selector: '[data-testid="html-source"] .cm-line'
@@ -155,10 +155,10 @@ steps:
     equals: '<!doctype html><h1>Created HTML 中文</h1>
 
       '
-- click: '[data-testid="browser-tab"][data-active="true"] [data-testid="browser-tab-close"]'
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
 - click: '[data-testid="side-tab-explorer"]'
 - assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"][data-kind="local"]'
     equal: 0
 - click: '[data-testid="explorer-cmd-new"]'
 - click: '[data-testid="explorer-new-typed-file"]'

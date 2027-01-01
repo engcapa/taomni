@@ -1,25 +1,13 @@
-use super::browser::REMOTE_BROWSER_LABEL;
 use crate::mobile::Core;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use tauri::Manager;
 
 const MAX_INPUT_BYTES: usize = 4096;
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct DesktopWindow {
-    pub id: String,
-    pub title: String,
-    pub app_name: String,
-    pub pid: u32,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    pub minimized: bool,
-    pub focused: bool,
-    pub kind: String,
-}
+mod targets;
+pub(super) use targets::ordinary_windows;
+use targets::retired_selector;
+pub use targets::{DesktopWindow, resolve_window};
 
 #[derive(Clone, Debug, Deserialize, Default)]
 pub struct WindowInputRequest {
@@ -102,57 +90,16 @@ pub fn parse_window_key(raw: &str) -> Result<WindowKey, String> {
     }
 }
 
-/// Resolves an exact window ID, 1-based list index, numeric ID, or unique case-insensitive substring.
-pub fn resolve_window<'a>(
-    windows: &'a [DesktopWindow],
-    selector: &str,
-) -> Result<&'a DesktopWindow, String> {
-    let trimmed = selector.trim();
-    if trimmed.is_empty() {
-        return Err("window_not_found".into());
-    }
-    if let Some(exact) = windows.iter().find(|w| w.id == trimmed) {
-        return Ok(exact);
-    }
-    if let Ok(index) = trimmed.parse::<usize>() {
-        if index >= 1 {
-            if let Some(by_idx) = windows.get(index - 1) {
-                return Ok(by_idx);
-            }
-        }
-        let win_id = format!("win:{trimmed}");
-        if let Some(by_win) = windows.iter().find(|w| w.id == win_id) {
-            return Ok(by_win);
-        }
-    }
-    let needle = trimmed.to_ascii_lowercase();
-    let matches: Vec<&DesktopWindow> = windows
-        .iter()
-        .filter(|w| {
-            w.title.to_ascii_lowercase().contains(&needle)
-                || w.app_name.to_ascii_lowercase().contains(&needle)
-                || w.id.to_ascii_lowercase().contains(&needle)
-        })
-        .collect();
-    if matches.len() == 1 {
-        Ok(matches[0])
-    } else if matches.is_empty() {
-        Err("window_not_found".into())
-    } else {
-        Err("ambiguous_window_target".into())
-    }
-}
-
 pub async fn list_windows(core: &Core) -> Result<Vec<DesktopWindow>, String> {
     #[cfg(test)]
     if let Some(driver) = core.state().legacy.mobile.desktop.test_driver() {
-        return driver.list_windows();
+        return driver.list_windows().map(ordinary_windows);
     }
     let Core::Desktop(app) = core else {
         return Err("desktop_required".into());
     };
     let app = app.clone();
-    tokio::task::spawn_blocking(move || collect_windows(&app))
+    tokio::task::spawn_blocking(move || ordinary_windows(collect_windows(&app)))
         .await
         .map_err(|_| "window_list_failed".to_string())
 }
@@ -163,15 +110,15 @@ pub async fn send_window_input(
     request: WindowInputRequest,
 ) -> Result<WindowInputResult, String> {
     let parsed_key = validate_window_input(&request)?;
+    let windows = list_windows(core).await?;
+    let target = resolve_window(&windows, window_id)?.clone();
     #[cfg(test)]
     if let Some(driver) = core.state().legacy.mobile.desktop.test_driver() {
-        return driver.send_window_input(window_id, &request);
+        return driver.send_window_input(&target.id, &request);
     }
     let Core::Desktop(app) = core else {
         return Err("desktop_required".into());
     };
-    let windows = list_windows(core).await?;
-    let target = resolve_window(&windows, window_id)?.clone();
 
     #[cfg(target_os = "macos")]
     if !taomni_capture::permissions::control_permission_granted() {
@@ -187,9 +134,15 @@ pub async fn send_window_input(
 
     let text = request.text;
     let submit = request.submit;
-    tokio::task::spawn_blocking(move || deliver_keyboard_input(&text, parsed_key, submit))
-        .await
-        .map_err(|_| "window_input_failed".to_string())??;
+    #[cfg(windows)]
+    let input_target = (app.clone(), target.clone());
+    tokio::task::spawn_blocking(move || {
+        #[cfg(windows)]
+        verify_foreground(&input_target.0, &input_target.1)?;
+        deliver_keyboard_input(&text, parsed_key, submit)
+    })
+    .await
+    .map_err(|_| "window_input_failed".to_string())??;
 
     Ok(WindowInputResult {
         ok: true,
@@ -204,18 +157,15 @@ fn collect_windows(app: &tauri::AppHandle) -> Vec<DesktopWindow> {
     let self_pid = std::process::id();
 
     let mut tauri_entries: Vec<_> = app.webview_windows().into_iter().collect();
-    // Put the remote browser window and main window ahead of secondary tabs.
-    tauri_entries.sort_by_key(|(label, _)| {
-        if label == REMOTE_BROWSER_LABEL {
-            (0usize, label.clone())
-        } else if label == "main" {
-            (1, label.clone())
-        } else {
-            (2, label.clone())
-        }
-    });
+    tauri_entries.sort_by_key(|(label, _)| (label != "main", label.clone()));
 
     for (label, win) in tauri_entries {
+        if retired_selector(&label) && !win.is_visible().unwrap_or(true) {
+            if let Ok(title) = win.title() {
+                own_titles.insert(title);
+            }
+            continue;
+        }
         if label.starts_with("screenshot-") || !win.is_visible().unwrap_or(true) {
             continue;
         }
@@ -234,12 +184,7 @@ fn collect_windows(app: &tauri::AppHandle) -> Vec<DesktopWindow> {
             height: size.map_or(0, |s| s.height),
             minimized: win.is_minimized().unwrap_or(false),
             focused: win.is_focused().unwrap_or(false),
-            kind: if label == REMOTE_BROWSER_LABEL {
-                "tauri_browser"
-            } else {
-                "tauri"
-            }
-            .into(),
+            kind: "tauri".into(),
         });
     }
 
@@ -259,7 +204,7 @@ fn collect_windows(app: &tauri::AppHandle) -> Vec<DesktopWindow> {
             if title.trim().is_empty() && app_name.trim().is_empty() {
                 continue;
             }
-            if pid == self_pid && !title.is_empty() && own_titles.contains(&title) {
+            if pid == self_pid && own_titles.contains(&title) {
                 continue;
             }
             windows.push(DesktopWindow {
@@ -284,6 +229,41 @@ fn collect_windows(app: &tauri::AppHandle) -> Vec<DesktopWindow> {
     windows
 }
 
+/// A focus request may succeed before Windows changes the foreground, or
+/// the original window may disappear during activation. Fail before sending
+/// keyboard input if the selected process and top-level HWND no longer match.
+#[cfg(windows)]
+fn verify_foreground(app: &tauri::AppHandle, target: &DesktopWindow) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let stale = || "window_not_found".to_string();
+    let expected = if let Some(label) = target.id.strip_prefix("tauri:") {
+        app.get_webview_window(label)
+            .ok_or_else(stale)?
+            .hwnd()
+            .map_err(|_| stale())?
+            .0 as usize
+    } else {
+        target
+            .id
+            .strip_prefix("win:")
+            .ok_or_else(stale)?
+            .parse::<u32>()
+            .map_err(|_| stale())? as usize
+    };
+    let mut pid = 0;
+    // SAFETY: the operating system supplies the handle, and the PID output
+    // resides on this thread's stack during the synchronous query.
+    let foreground = unsafe {
+        let hwnd = GetForegroundWindow();
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        hwnd
+    };
+    if expected == 0 || foreground.0 as usize != expected || pid == 0 || pid != target.pid {
+        return Err("window_focus_failed".into());
+    }
+    Ok(())
+}
+
 fn focus_target_window(app: &tauri::AppHandle, target: &DesktopWindow) -> Result<(), String> {
     if let Some(label) = target.id.strip_prefix("tauri:") {
         let win = app
@@ -294,6 +274,13 @@ fn focus_target_window(app: &tauri::AppHandle, target: &DesktopWindow) -> Result
         focus_tauri_os_handle(&win);
         win.set_focus()
             .map_err(|_| "window_focus_failed".to_string())?;
+        #[cfg(windows)]
+        {
+            let webview: &tauri::Webview = win.as_ref();
+            webview
+                .set_focus()
+                .map_err(|_| "window_focus_failed".to_string())?;
+        }
         return Ok(());
     }
     if let Some(raw) = target.id.strip_prefix("win:") {
@@ -354,46 +341,12 @@ fn focus_os_window(id: u32, _pid: u32) -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
-fn focus_x11_window(xid: u32) -> Result<(), String> {
-    use x11rb::connection::Connection;
-    use x11rb::protocol::xproto::{
-        CLIENT_MESSAGE_EVENT, ClientMessageData, ClientMessageEvent, ConfigureWindowAux,
-        ConnectionExt as _, EventMask, InputFocus, StackMode,
-    };
-
-    let (conn, screen_num) = x11rb::connect(None).map_err(|_| "window_focus_failed".to_string())?;
-    let screen = &conn.setup().roots[screen_num];
-    let _ = conn.map_window(xid);
-    let _ = conn.configure_window(xid, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
-    if let Ok(reply) = conn.intern_atom(false, b"_NET_ACTIVE_WINDOW") {
-        if let Ok(atom_reply) = reply.reply() {
-            let event = ClientMessageEvent {
-                response_type: CLIENT_MESSAGE_EVENT,
-                format: 32,
-                sequence: 0,
-                window: xid,
-                type_: atom_reply.atom,
-                data: ClientMessageData::from([2u32, x11rb::CURRENT_TIME, 0, 0, 0]),
-            };
-            let _ = conn.send_event(
-                false,
-                screen.root,
-                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
-                event,
-            );
-        }
-    }
-    conn.set_input_focus(InputFocus::PARENT, xid, x11rb::CURRENT_TIME)
-        .map_err(|_| "window_focus_failed".to_string())?
-        .check()
-        .map_err(|_| "window_focus_failed".to_string())?;
-    conn.flush()
-        .map_err(|_| "window_focus_failed".to_string())?;
-    Ok(())
-}
+mod focus_x11;
+#[cfg(target_os = "linux")]
+use focus_x11::focus_x11_window;
 
 #[cfg(target_os = "windows")]
-fn focus_os_window(id: u32, _pid: u32) -> Result<(), String> {
+fn focus_os_window(id: u32, pid: u32) -> Result<(), String> {
     use windows::Win32::Foundation::{HWND, LPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsWindowVisible};
     use windows::core::BOOL;
@@ -423,6 +376,16 @@ fn focus_os_window(id: u32, _pid: u32) -> Result<(), String> {
         )
     };
     let hwnd = search.found.ok_or_else(|| "window_not_found".to_string())?;
+    let mut owner_pid = 0;
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
+            hwnd,
+            Some(&mut owner_pid),
+        );
+    }
+    if pid == 0 || owner_pid != pid {
+        return Err("window_not_found".into());
+    }
     if focus_win32_hwnd(hwnd) {
         Ok(())
     } else {

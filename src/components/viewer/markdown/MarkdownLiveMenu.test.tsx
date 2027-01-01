@@ -1,26 +1,14 @@
+import { observeCoreLinkActions } from "../../../test/coreLinkActions";
 import { useRef } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { resetWebLinkState } from "../../../lib/browser/openWebLink";
+import { resetWebLinkState } from "../../../lib/webLinks/openWebLink";
 import { writeText } from "../../../lib/clipboard";
 import { MarkdownLiveMenu } from "./MarkdownLiveMenu";
 
-const linkIo = vi.hoisted(() => ({
-  browserRequestOpen: vi.fn(),
-  browserLinkTargetRead: vi.fn(),
-  openExternalUrl: vi.fn(),
-}));
+let links: ReturnType<typeof observeCoreLinkActions>;
 vi.mock("../../../lib/clipboard", () => ({ writeText: vi.fn(async () => undefined) }));
-vi.mock("../../../lib/ipc/browser", async (original) => ({
-  ...await original<typeof import("../../../lib/ipc/browser")>(),
-  browserRequestOpen: linkIo.browserRequestOpen,
-  browserLinkTargetRead: linkIo.browserLinkTargetRead,
-  listenBrowserPreferences: vi.fn(async () => () => {}),
-}));
-vi.mock("../../../lib/sftp", async (original) => ({
-  ...await original<typeof import("../../../lib/sftp")>(),
-  openExternalUrl: linkIo.openExternalUrl,
-}));
+
 
 function Document({ enabled = true }: { enabled?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
@@ -35,12 +23,11 @@ function Document({ enabled = true }: { enabled?: boolean }) {
 beforeEach(() => {
   resetWebLinkState();
   vi.clearAllMocks();
-  linkIo.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
-  linkIo.browserRequestOpen.mockResolvedValue({ operationId: "op", disposition: "focused" });
-  linkIo.openExternalUrl.mockResolvedValue(undefined);
+  links = observeCoreLinkActions();
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   window.getSelection()?.removeAllRanges();
   resetWebLinkState();
   vi.clearAllMocks();
@@ -85,20 +72,31 @@ it("offers the shared link menu for rendered anchors and dispatches the frozen l
   render(<LinkDocument />);
   fireEvent.contextMenu(screen.getByRole("link", { name: "Documentation" }));
   const internal = await screen.findByTestId("context-menu-item-web-open-internal");
-  expect(internal).toHaveAttribute("aria-checked", "true");
+  expect(internal).toHaveAttribute("aria-checked", "false");
   expect(screen.getByTestId("markdown-live-copy-selection")).toBeInTheDocument();
   fireEvent.click(internal);
-  await waitFor(() => expect(linkIo.browserRequestOpen).toHaveBeenCalledWith({
-    requestId: expect.stringMatching(/^web-link-/),
-    source: "markdown",
-    resource: { kind: "web", url: "https://example.test/docs?q=1" },
+  const href = "https://example.test/docs?q=1";
+  await waitFor(() => expect(links.review).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    href, pluginUnavailable: true,
+  })));
+  expect(links.prepare).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    requestId: expect.stringMatching(/^web-link-/), source: "markdown", target: "plugin", href,
   }));
-  expect(linkIo.openExternalUrl).not.toHaveBeenCalled();
+  await waitFor(() => expect(links.decide).toHaveBeenCalledExactlyOnceWith(expect.any(String), "cancel"));
+  expect(links.system).not.toHaveBeenCalled();
+  expect(links.direct).not.toHaveBeenCalled();
 
-  // Re-open the menu for the same anchor and pick the one-time system target.
   fireEvent.contextMenu(screen.getByRole("link", { name: "Documentation" }));
-  fireEvent.click(await screen.findByTestId("context-menu-item-web-open-system"));
-  await waitFor(() => expect(linkIo.openExternalUrl).toHaveBeenCalledWith("https://example.test/docs?q=1"));
+  const system = await screen.findByTestId("context-menu-item-web-open-system");
+  expect(system).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(system);
+  await waitFor(() => expect(links.system).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    requestId: expect.stringMatching(/^web-link-/), source: "markdown", target: "system", href,
+  })));
+  expect(links.prepare).toHaveBeenCalledTimes(2);
+  expect(links.prepare.mock.calls[0][0].requestId).not.toBe(links.prepare.mock.calls[1][0].requestId);
+  expect(links.review).toHaveBeenCalledTimes(1);
+  expect(links.direct).not.toHaveBeenCalled();
 });
 
 it("opens the link menu from Shift+F10 when the caret/selection is inside an anchor", async () => {

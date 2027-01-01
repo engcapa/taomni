@@ -111,6 +111,12 @@ export function collectErrorStripeMarks(state: EditorState, sources: ErrorStripe
     .sort((a, b) => a.line - b.line || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
 }
 
+interface PlacedMark {
+  button: HTMLButtonElement;
+  label: string;
+  top: number;
+}
+
 class ErrorStripeView implements PluginValue {
   private readonly dom: HTMLDivElement;
 
@@ -134,7 +140,7 @@ class ErrorStripeView implements PluginValue {
       this.render();
     } else if (update.docChanged || update.heightChanged || update.geometryChanged) {
       // Geometry changes on most keystrokes too (height map re-measure);
-      // rebuilding every mark then cost a full doc scan plus DOM churn per key.
+      // measuring every mark then costs a full doc scan per key.
       // Typing never pays for the TODO scan per keystroke; marks settle
       // shortly after the burst (the typing-latency budget stays intact).
       this.cancel();
@@ -150,48 +156,86 @@ class ErrorStripeView implements PluginValue {
     this.timer = null;
   }
 
+  private marks = new Map<string, PlacedMark>();
+
+  private createButton(kind: ErrorStripeKind, line: number): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.tabIndex = -1;
+    button.className = `cm-error-stripe-mark cm-error-stripe-${kind}`;
+    button.setAttribute("data-testid", "code-workspace-error-stripe-mark");
+    button.setAttribute("data-kind", kind);
+    button.setAttribute("data-line", String(line));
+    // Keep editor focus on mousedown and allow assistive clicks without it.
+    button.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      // A pending geometry refresh can outlive a deletion or a tab switch.
+      const view = this.view;
+      if (button.parentNode !== this.dom || line > view.state.doc.lines) return;
+      const target = view.state.doc.line(line);
+      view.dispatch({
+        selection: EditorSelection.cursor(target.from),
+        effects: EditorView.scrollIntoView(target.from, { y: "center" }),
+      });
+      view.focus();
+    });
+    return button;
+  }
+
   private render(): void {
     const view = this.view;
     const sources = view.state.field(errorStripeSourcesField, false) ?? EMPTY_SOURCES;
     const marks = collectErrorStripeMarks(view.state, sources);
     const total = Math.max(1, view.contentHeight);
-    this.dom.replaceChildren();
-    this.dom.setAttribute("data-mark-count", String(marks.length));
+    const next = new Map<string, PlacedMark>();
+
+    // Labels and height-map positions can change independently. Compare the
+    // numeric position before writing CSS since its serialized value can round.
     for (const mark of marks) {
-      const line = view.state.doc.line(mark.line + 1);
-      const block = view.lineBlockAt(line.from);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.tabIndex = -1;
-      button.className = `cm-error-stripe-mark cm-error-stripe-${mark.kind}`;
-      button.setAttribute("data-testid", "code-workspace-error-stripe-mark");
-      button.setAttribute("data-kind", mark.kind);
-      button.setAttribute("data-line", String(mark.line + 1));
-      button.title = `${mark.line + 1}: ${mark.label}`;
-      button.setAttribute("aria-label", `Line ${mark.line + 1}: ${mark.label}`);
-      button.style.top = `${Math.min(99.5, (block.top / total) * 100)}%`;
-      // mousedown keeps editor focus; the action runs on click so synthetic
-      // (assistive / automation) clicks work the same as a pointer.
-      button.addEventListener("mousedown", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      });
-      button.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const target = view.state.doc.line(mark.line + 1);
-        view.dispatch({
-          selection: EditorSelection.cursor(target.from),
-          effects: EditorView.scrollIntoView(target.from, { y: "center" }),
-        });
-        view.focus();
-      });
-      this.dom.appendChild(button);
+      const line = mark.line + 1;
+      const key = `${line}:${mark.kind}`;
+      const previous = this.marks.get(key);
+      const button = previous?.button ?? this.createButton(mark.kind, line);
+      const top = Math.min(99.5, (view.lineBlockAt(view.state.doc.line(line).from).top / total) * 100);
+      if (previous?.top !== top) button.style.top = `${top}%`;
+      if (previous?.label !== mark.label) {
+        button.title = `${line}: ${mark.label}`;
+        button.setAttribute("aria-label", `Line ${line}: ${mark.label}`);
+      }
+      next.set(key, { button, label: mark.label, top });
     }
+
+    if (this.dom.dataset.markCount !== String(next.size)) this.dom.dataset.markCount = String(next.size);
+    if (!this.marks.size && next.size) {
+      const fragment = document.createDocumentFragment();
+      for (const { button } of next.values()) fragment.appendChild(button);
+      this.dom.appendChild(fragment);
+    } else if (!next.size && this.marks.size) {
+      this.dom.replaceChildren();
+    } else {
+      // collectErrorStripeMarks always sorts by line and priority. Removing
+      // departed keys first leaves every surviving button in the right order.
+      for (const [key, { button }] of this.marks) {
+        if (!next.has(key)) button.remove();
+      }
+      let cursor = this.dom.firstChild;
+      for (const { button } of next.values()) {
+        if (button === cursor) cursor = button.nextSibling;
+        else this.dom.insertBefore(button, cursor);
+      }
+    }
+    this.marks = next;
   }
 
   destroy(): void {
     this.cancel();
+    this.marks.clear();
+    this.dom.replaceChildren();
     this.dom.remove();
   }
 }

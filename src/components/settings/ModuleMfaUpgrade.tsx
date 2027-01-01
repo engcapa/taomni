@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileUp, KeyRound, RotateCcw } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useT } from "../../lib/i18n";
 import { getMfaMigrationResult, migrateMfaAndRestart } from "../../lib/ipc/plugin";
 
@@ -17,7 +17,26 @@ export function ModuleMfaUpgrade({ eligible, installed = false }: { eligible: bo
   const [result, setResult] = useState<"complete" | "failed" | null>(null);
   const password = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
+  const retryFocus = useRef<HTMLInputElement | null>(null);
+  const errorId = useId();
+  const badPassword = error === "VAULT_BAD_PASSWORD";
+  const staleReview = error === "browser-exit-stale" || error === "browser-exit-window-timeout";
+  const message = badPassword ? t("settings.moduleUpgradeMfaPasswordError")
+    : staleReview ? t("html.exitCheckMessage") : error;
   const packageReady = installed || Boolean(archive.trim() && signature.trim());
+
+  useLayoutEffect(() => {
+    // A disabled fieldset cannot receive focus in WebKit. Wait for the
+    // committed form and leave a newer focus choice in another panel alone.
+    if (busy || !retryFocus.current) return;
+    const input = retryFocus.current;
+    retryFocus.current = null;
+    if (input !== password.current || !input.isConnected) return;
+    const { activeElement, body } = input.ownerDocument;
+    if (!activeElement || activeElement === body || input.form?.contains(activeElement)) {
+      input.focus();
+    }
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -57,11 +76,13 @@ export function ModuleMfaUpgrade({ eligible, installed = false }: { eligible: bo
     try {
       await migrateMfaAndRestart(installed ? undefined : archive, installed ? undefined : signature, masterPassword);
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : String(reason);
-      setError(message === "VAULT_BAD_PASSWORD" ? t("settings.moduleUpgradeMfaPasswordError") : message);
+      const detail = reason instanceof Error ? reason.message : String(reason);
+      if (password.current === input) {
+        setError(detail === "browser-exit-cancelled" ? null : detail);
+        retryFocus.current = input;
+      }
       pending.current = false;
       setBusy(false);
-      input.focus();
     }
   }
 
@@ -114,7 +135,12 @@ export function ModuleMfaUpgrade({ eligible, installed = false }: { eligible: bo
         <label className="block">
           {t("settings.moduleUpgradeMfaPassword")}
           <input ref={password} className="taomni-input mt-1 block w-full" type="password" autoComplete="current-password"
-            onInput={(event) => setHasPassword(event.currentTarget.value.length > 0)} data-testid="module-upgrade-mfa-password" />
+            aria-invalid={badPassword || undefined} aria-describedby={badPassword ? errorId : undefined}
+            onInput={(event) => {
+              if (badPassword) setError(null);
+              setHasPassword(event.currentTarget.value.length > 0);
+            }}
+            data-testid="module-upgrade-mfa-password" />
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" data-testid="module-upgrade-mfa-submit" className="taomni-btn inline-flex items-center gap-1 px-2.5 py-1"
@@ -125,7 +151,8 @@ export function ModuleMfaUpgrade({ eligible, installed = false }: { eligible: bo
         </div>
       </fieldset>
       {busy && <p role="status">{t("settings.moduleUpgradeWorking")}</p>}
-      {error && <p role="alert" data-testid="module-upgrade-mfa-error" className="break-words text-[var(--taomni-danger-text)]">{error}</p>}
+      {message && <p id={errorId} role="alert" data-testid="module-upgrade-mfa-error"
+        className="select-text break-words text-[var(--taomni-danger-text)]">{message}</p>}
     </form>}
   </div>;
 }

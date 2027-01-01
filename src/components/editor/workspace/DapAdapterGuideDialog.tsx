@@ -6,7 +6,7 @@ import {
   openWebLink,
   useWebLinkMenu,
   webLinkMenuPointForAnchor,
-} from "../../../lib/browser/openWebLink";
+} from "../../../lib/webLinks/openWebLink";
 import {
   Bug,
   Check,

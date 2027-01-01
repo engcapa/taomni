@@ -1,10 +1,12 @@
 import { readWindowTab } from "../../lib/pluginTabs";
 import { toolWorkspace } from "../../stores/app/tabSurface";
 import { ExplorerTabStrip } from "../../components/explorer/ExplorerTabStrip";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useT } from "../../lib/i18n";
 import { createPortal } from "react-dom";
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle, type PanelSize } from "react-resizable-panels";
 import { AboutDialog } from "../../components/AboutDialog";
+import { HtmlCloseDialog } from "../../components/viewer/localHtml/HtmlCloseDialog";
 import { CcAgentBridge } from "../../components/agent/CcAgentBridge";
 import { ChatDrawer } from "../../components/chat/ChatDrawer";
 import { ToolWindowRail } from "../../components/editor/workspace/panels/ToolWindowRail";
@@ -41,7 +43,6 @@ import { startWindowDrag } from "../../lib/windowDrag";
 import { t as tr } from "../../lib/i18n";
 import { loadResizableLayout, saveResizableLayout } from "../../lib/resizableLayout";
 import { TabContentRouter } from "./TabContentRouter";
-import { BrowserSurfaceSlot } from "./BrowserSurfaceSlot";
 import { useMainConnectionActions } from "./useMainConnectionActions";
 import { useMainLayoutChrome } from "./useMainLayoutChrome";
 import { useMainLayoutState } from "./useMainLayoutState";
@@ -66,7 +67,12 @@ export interface MainLayoutViewProps {
   utilityTabs: ReturnType<typeof useMainUtilityTabs>;
 }
 
+const HtmlPreviewSurface = lazy(() =>
+  import("../../components/viewer/localHtml/HtmlPreviewSurface").then(module => ({ default: module.HtmlPreviewSurface })),
+);
+
 export function MainLayoutView(props: MainLayoutViewProps) {
+  const t = useT();
   const { layout, chrome, menuActions, sessionActions, connections, terminals, windowLifecycle, workspaceOpening, utilityTabs } = props;
   const { pendingAuth } = layout;
   const activeSideTab = useAppStore((s) => s.activeSideTab);
@@ -85,7 +91,8 @@ export function MainLayoutView(props: MainLayoutViewProps) {
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, [activeSideTab]);
-  const railOnlyExplorer = (activeSideTab === "agents" && compactFleet) || activeSideTab === "explorer" || activeSideTab === "browser" || !!documentWorkspace;
+  const htmlPreview = activeSideTab === "html-preview";
+  const railOnlyExplorer = (activeSideTab === "agents" && compactFleet) || activeSideTab === "explorer" || htmlPreview || !!documentWorkspace;
   const setForceRailMerge = useWorkspaceRailStore((s) => s.setForceMerge);
   const openGlobalSearch = useWorkspaceUiStore((s) => s.openGlobalSearch);
   usePlatformShortcuts();
@@ -115,7 +122,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   // rail-only after U6. Both modes have no expanded sidebar content, so entering
   // them collapses the navigator instead of revealing an empty panel.
   useEffect(() => {
-    if (activeSideTab !== "home" && activeSideTab !== "explorer" && activeSideTab !== "browser") return;
+    if (activeSideTab !== "home" && activeSideTab !== "explorer" && activeSideTab !== "html-preview") return;
     useAppStore.getState().setSidebarCollapsed(true);
   }, [activeSideTab]);
 
@@ -280,7 +287,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
             leftSidebarCollapsed={sidebarCollapsed}
             onOpenGlobalSearch={openGlobalSearch}
             slotRef={layout.setTabActionSlot}
-            onBrowserTabStripHost={layout.setBrowserTabStripHost}
+            onHtmlTabStripHost={layout.setHtmlTabStripHost}
           />
         </div>
         {layout.quickConnectVisible && (
@@ -310,10 +317,16 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                   <ExplorerPlatformView visible={activeSideTab === "explorer"} onOpenTerminal={(path) => { void sessionActions.openLocalTab(undefined, undefined, undefined, undefined, path); }} />
                   {media && <ExplorerTabStrip key={media} workspace={media} />}
                   <DocumentWorkspacesView workspace={documentWorkspace ?? media} />
-                  <BrowserSurfaceSlot active={activeSideTab === "browser"} tabStripHost={layout.browserTabStripHost} />
+                  {htmlPreview && <Suspense fallback={(
+                    <div role="status" className="flex flex-1 items-center justify-center text-ui-body text-[var(--taomni-text-muted)]">
+                      {t("html.loading")}
+                    </div>
+                  )}>
+                    <HtmlPreviewSurface tabStripHost={layout.htmlTabStripHost} />
+                  </Suspense>}
                   <div data-testid="global-session-surface" className="flex min-h-0 flex-1 flex-col" style={{ display: activeSideTab === "workspaces" || activeSideTab === "agents" || railOnlyExplorer || media ? "none" : "flex" }}>
                   <TabContentRouter
-                    activeTab={activeSideTab === "home" || activeSideTab === "browser" || media ? undefined : layout.activeTab}
+                    activeTab={activeSideTab === "home" || htmlPreview || media ? undefined : layout.activeTab}
                     showHome={activeSideTab === "home"}
                     mailView={activeSideTab === "taoffice-mail"}
                     toolsView={activeSideTab === "tools"}
@@ -500,6 +513,8 @@ export function MainLayoutView(props: MainLayoutViewProps) {
           its own). */}
         {layout.nativeMenu && layout.importExport.previewNode}
 
+        {/* An inactive preview may still hold a draft during exit or restart. */}
+        <HtmlCloseDialog />
         {layout.appExitConfirmDialog}
         <ServersTabBlockedDialog />
       </div>

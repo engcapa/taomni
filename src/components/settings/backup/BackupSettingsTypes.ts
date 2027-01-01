@@ -1,4 +1,4 @@
-import type { BackupManifest } from "../../../lib/backup";
+import type { RestoreDialogState } from "./useBackupRestore";
 import type { useT } from "../../../lib/i18n";
 export interface BackupSettingsViewProps {
   t: ReturnType<typeof useT>;
@@ -22,22 +22,5 @@ export interface BackupSettingsViewProps {
   history: import("../../../lib/backup").BackupEntryInfo[];
   refreshHistory: () => Promise<void>;
   handleDeleteItem: (fileName: string) => Promise<void>;
-  restoreModalOpen: boolean;
-  archiveName: string;
-  dismissRestore: () => void;
-  inspecting: boolean;
-  manifest: BackupManifest | null;
-  vaultState: import("../../../lib/ipc").VaultStateKind;
-  restoreVaultPassword: string;
-  setRestoreVaultPassword: import("react").Dispatch<import("react").SetStateAction<string>>;
-  setInspectError: import("react").Dispatch<import("react").SetStateAction<string | null>>;
-  inspectError: string | null;
-  restorePassword: string;
-  setRestorePassword: import("react").Dispatch<import("react").SetStateAction<string>>;
-  handleRetryInspectWithPassword: () => Promise<void>;
-  relaunchError: string | null;
-  restartAfterRestore: () => Promise<void>;
-  restoreStaged: boolean;
-  restoring: boolean;
-  handleConfirmRestore: (confirmation: string, recoveryId?: string) => Promise<void>;
+  restore: RestoreDialogState | null;
 }

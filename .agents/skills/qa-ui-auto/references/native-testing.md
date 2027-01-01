@@ -18,6 +18,15 @@ return `0x80070005` even when desktop screen-capture permission is enabled.
 Inspect that evidence before attributing the failure to privacy policy. The
 harness never changes ACLs, tokens or privacy settings to make a test pass.
 
+For Windows restart/persistence cases, a closed WebDriver window is not proof
+of a normal application or engine exit. Hold just the verified application's
+and its direct WebView2 roots' read/synchronize handles across the real UI close.
+When CI uses its generated verbose logging wrapper, confirm its exact body and
+location, both run-owned loopback listeners, the configured driver image and
+the live launcher-to-driver chain. A command shell is never an application owner.
+Do not kill processes, inspect browser storage, or replace the post-relaunch
+independent server assertions with a harness marker.
+
 Desktop launch may show a window. Global OS input/IME tests also share the user's
 keyboard, pointer and focus: when the user is active on that desktop, agree a
 compact window for those steps or use a separate desktop/machine. WebDriver input
@@ -192,3 +201,26 @@ module, shared crates, lockfiles and packaging inputs with the checkout. Its
 receipt preserves `sourceSha` for the module and records `restoreCoreSourceSha`
 for the core. Run these cases in their own invocation. Hosted and release
 evidence uses the workflow's matching-source signed packages.
+
+
+#### Browser identity route disclosure (WKWebView bridge)
+
+TC-BROWSER-042 uses the real, focused `details > summary` in the open browser
+identity dialog. Constructed Enter activates that summary once on key-down;
+Space activates it on matching key-up. The QA bridge applies the native HTML
+default only to this original disclosure after its event was not consumed,
+with focus retained and no shortcut or IME composition. The product's own
+`<details>` implements the toggle. Neither a synthetic change to `open` nor a
+click on another selector, system window, or guest page can satisfy this
+case. This is packaged WKWebView shell evidence, not physical macOS keyboard
+evidence.
+
+For an explicitly dispatched, pinned, exact selected run with one shard, a single compatible
+macOS Intel release shard may keep its hosted allocation after producing the native archive.
+The producer and consumer are still distinct selections: their IDs, SHA, runner, architecture,
+case IDs/digests, profile and capabilities must agree with the signed-input plan. Start the
+consumer with a clean checkout of that SHA, re-download this invocation's immutable selection,
+separately produced signed Mail package when selected, and published native runtime. The usual
+runtime extraction, checks and independent per-case receipts remain mandatory. This changes
+allocation, not acceptance: a job that never receives its first runner provides no case evidence.
+Multi-shard, PR, other platform/runner or unreviewed-capability runs retain separate jobs.

@@ -118,6 +118,122 @@ it("discards a late archive inspection when the user opens another backup", asyn
   expect(screen.getByTestId("backup-restore-files")).toBeVisible();
 });
 
+it("warns about the ignored legacy Browser section of a mixed restore and clears it for the next archive", async () => {
+  const members = ["browser/portable-v1.json", "configs/tunnels.json"];
+  mocks.invoke.mockImplementation(async (cmd, args) => {
+    const response = await h.invoke(cmd, args);
+    if (cmd !== "backup_inspect") return response;
+    return {
+      ...response,
+      files: members.map(path => ({ path, sizeBytes: 70, sha256: "1".repeat(64) })),
+    };
+  });
+  render(<BackupSettingsPanel />);
+  const trigger = screen.getByTestId("backup-history-restore");
+  trigger.focus();
+  fireEvent.click(trigger);
+  const notice = await screen.findByText(/legacy browser data will not be imported/i);
+  const confirm = screen.getByTestId("backup-restore-confirm");
+  expect(confirm).toHaveAccessibleDescription(/legacy browser data will not be imported/i);
+  expect(confirm).toBeDisabled();
+  expect(screen.getByTestId("backup-restore-files")).toHaveTextContent("configs/tunnels.json");
+  expect(screen.getByTestId("backup-restore-files")).toHaveTextContent("browser/portable-v1.json");
+  fireEvent.keyDown(screen.getByTestId("backup-restore-cancel"), { key: "Escape" });
+  expect(trigger).toHaveFocus();
+  expect(notice).not.toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === "backup_stage_restore")).toBe(false);
+
+  members.pop();
+  fireEvent.click(trigger);
+  expect(await screen.findByTestId("backup-restore-files")).toHaveTextContent("browser/portable-v1.json");
+  expect(screen.queryByText(/legacy browser data will not be imported/i)).toBeNull();
+  expect(screen.getByTestId("backup-restore-confirm")).toHaveAccessibleDescription(/legacy browser data is the only content/i);
+  expect(screen.getByTestId("backup-restore-confirm")).not.toHaveAccessibleDescription(/restore the other files/i);
+});
+
+it("cannot use the direct restore path when an inspection returns no review identifier", async () => {
+  mocks.invoke.mockImplementation(async (cmd, args) => {
+    const result = await h.invoke(cmd, args);
+    return cmd === "backup_inspect" ? { ...result, reviewId: "" } : result;
+  });
+  render(<BackupSettingsPanel />);
+  fireEvent.click(screen.getByTestId("backup-history-restore"));
+  const name = await screen.findByTestId("backup-restore-name");
+  fireEvent.change(name, { target: { value: "legacy.taobak" } });
+  fireEvent.change(screen.getByTestId("backup-restore-vault-password"), { target: { value: "current" } });
+  fireEvent.click(screen.getByTestId("backup-restore-confirm"));
+  expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent(/inspect the file again/i);
+  expect(screen.getByTestId("backup-restore-confirm")).toBeDisabled();
+  expect(screen.getByTestId("backup-restore-cancel")).toHaveFocus();
+  expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === "backup_stage_restore")).toBe(false);
+  expect(mocks.relaunch).not.toHaveBeenCalled();
+});
+
+it("pins the inspected backup across Vault entry and requires a fresh review if the archive changes", async () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    let reviewId = "a".repeat(64);
+    mocks.invoke.mockImplementation(async (cmd, args) => {
+      if (cmd === "backup_stage_restore") throw new Error("BACKUP_REVIEW_CHANGED");
+      const result = await h.invoke(cmd, args);
+      if (cmd !== "backup_inspect") return result;
+      const paths = reviewId.startsWith("a")
+        ? ["browser/portable-v1.json", "configs/tunnels.json"]
+        : ["browser/portable-v1.json"];
+      return { ...result, reviewId, files: paths.map(path => ({ path, sizeBytes: 12, sha256: "2".repeat(64) })) };
+    });
+    render(<BackupSettingsPanel />);
+    const trigger = screen.getByTestId("backup-history-restore");
+    trigger.focus();
+    fireEvent.click(trigger);
+    const name = await screen.findByTestId("backup-restore-name");
+    const password = screen.getByTestId("backup-restore-vault-password");
+    expect(screen.getByText(/legacy browser data will not be imported/i)).toBeVisible();
+    act(() => setLocale("zh-CN"));
+    expect(screen.getByTestId("backup-restore-confirm")).toHaveAccessibleDescription(/不会导入旧版浏览器数据/);
+    act(() => setLocale("en"));
+    fireEvent.change(name, { target: { value: "legacy.taobak" } });
+    fireEvent.change(password, { target: { value: "current" } });
+    reviewId = "b".repeat(64);
+    const confirm = screen.getByTestId("backup-restore-confirm");
+    fireEvent.click(confirm);
+    expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent(/backup changed after inspection/i);
+    expect(screen.queryByText(/legacy browser data will not be imported/i)).toBeNull();
+    expect(mocks.invoke).toHaveBeenCalledWith("backup_stage_restore", expect.objectContaining({ reviewId: "a".repeat(64) }));
+    expect(confirm).toBeDisabled();
+    expect(name).toBeDisabled();
+    expect(password).toHaveValue("");
+    expect(password).toBeDisabled();
+    const cancel = screen.getByTestId("backup-restore-cancel");
+    expect(cancel).toHaveAccessibleDescription(/backup changed after inspection/i);
+    expect(cancel).toHaveFocus();
+    expect(cancel).toBeEnabled();
+    act(() => setLocale("zh-CN"));
+    expect(cancel).toHaveAccessibleDescription(/备份在检查后发生了变化/);
+    expect(cancel).toHaveFocus();
+    expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "backup_inspect")).toHaveLength(1);
+    act(() => setLocale("en"));
+    expect(mocks.relaunch).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("backup-restore-staged")).toBeNull();
+    fireEvent.click(cancel);
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
+    const freshName = await screen.findByTestId("backup-restore-name");
+    expect(freshName).toBeEnabled();
+    expect(freshName).toHaveValue("");
+    expect(screen.getByTestId("backup-restore-files")).not.toHaveTextContent("configs/tunnels.json");
+    expect(screen.queryByTestId("backup-restore-error")).toBeNull();
+    fireEvent.change(freshName, { target: { value: "legacy.taobak" } });
+    fireEvent.change(screen.getByTestId("backup-restore-vault-password"), { target: { value: "current" } });
+    fireEvent.click(screen.getByTestId("backup-restore-confirm"));
+    await screen.findByTestId("backup-restore-error");
+    expect(mocks.invoke).toHaveBeenCalledWith("backup_stage_restore", expect.objectContaining({ reviewId }));
+    expect(consoleError).not.toHaveBeenCalled();
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
 it("shows expected password rejection, then stages once and waits before relaunch", async () => {
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
@@ -190,10 +306,11 @@ it("cleans listeners registered after the panel was closed", async () => {
 });
 
 const token = "a".repeat(32);
+const archiveReview = "d".repeat(64);
 const archiveMember = { path: "databases/orchestration.db", sizeBytes: 4096, sha256: "b".repeat(64) };
 const reviewed = (review: unknown = token, files = [archiveMember]) => ({
   formatVersion: 1, appName: "Taomni", appVersion: "0.4.0", createdAt: 1788500000000,
-  backupScope: "core", encrypted: false, files, agentRestoreReview: review,
+  backupScope: "core", encrypted: false, files, reviewId: archiveReview, agentRestoreReview: review,
 });
 const withdrawCalls = () => mocks.invoke.mock.calls.filter(([name, args]) => name === "backup_inspect" && args.withdrawAgentReview);
 const stageCalls = () => mocks.invoke.mock.calls.filter(([name]) => name === "backup_stage_restore");
@@ -299,7 +416,7 @@ it("R391 preserves the Vault challenge, refuses a replaced archive and never sch
   await waitFor(() => expect(screen.getByTestId("backup-restore-error")).toHaveTextContent("review changed"));
   expect(stageCalls()).toHaveLength(2);
   expect(stageCalls()[1][1]).toEqual({
-    path: "/backups/legacy.taobak", password: null, vaultPassword: "current", agentRestoreReview: token,
+    path: "/backups/legacy.taobak", password: null, vaultPassword: "current", reviewId: archiveReview, agentRestoreReview: token,
   });
   expect(screen.queryByTestId("backup-restore-staged")).toBeNull();
   expect(screen.queryByTestId("backup-restore-files")).toBeNull();
@@ -320,11 +437,31 @@ it("R391 requires an authorized window and retains existing restore material wit
   expect(stageCalls()).toHaveLength(0);
 });
 
+it.each([true, false])("R1888 requires the complete Agent and legacy Browser inventory in the receipt (complete=%s)", async complete => {
+  const oldBrowser = { ...archiveMember, path: "browser/portable-v1.json", sha256: "e".repeat(64) };
+  const files = [archiveMember, oldBrowser];
+  const receipt = resumeReceipt();
+  reviewFixture(() => reviewed(token, files), () => ({
+    ...receipt, manifest: { ...receipt.manifest, files: complete ? files : [archiveMember] },
+  }));
+  expect(await screen.findByText(/legacy browser data will not be imported/i)).toBeVisible();
+  fireEvent.click(fillRestoreApproval());
+  expect(stageCalls()[0][1]).toMatchObject({ reviewId: archiveReview, agentRestoreReview: token });
+  if (complete) {
+    expect(await screen.findByTestId("backup-restore-staged")).toBeVisible();
+  } else {
+    expect(await screen.findByTestId("backup-restore-error")).toBeVisible();
+    expect(screen.queryByTestId("backup-restore-staged")).toBeNull();
+    expect(mocks.relaunch).not.toHaveBeenCalled();
+  }
+});
+
 const recovered = { id: "c".repeat(32), bytes: "4096", files: 1 };
 const resumePreview = () => ({ ...reviewed(), agentStagingRecovery: recovered });
 const resumeReceipt = () => {
   const manifest = { ...reviewed() };
   Reflect.deleteProperty(manifest, "agentRestoreReview");
+  Reflect.deleteProperty(manifest, "reviewId");
   return { manifest, restartRequired: true, message: "staged" };
 };
 
@@ -381,7 +518,7 @@ it("R396 binds explicit recovery and password approval to one unchanged inspecti
   await act(async () => { fireEvent.click(submit); });
   expect(stageCalls()).toEqual([["backup_stage_restore", {
     path: "/backups/legacy.taobak", password: null, vaultPassword: "current",
-    agentRestoreReview: token, agentStagingRecovery: recovered.id,
+    reviewId: archiveReview, agentRestoreReview: token, agentStagingRecovery: recovered.id,
   }]]);
   expect(renewed).toBeDisabled();
   expect(screen.getByTestId("backup-restore-vault-password")).toHaveValue("");

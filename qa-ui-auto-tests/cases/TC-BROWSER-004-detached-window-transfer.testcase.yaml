@@ -1,15 +1,13 @@
 id: TC-BROWSER-004
-title: 'Native browser mixed-tab transfer: loaded, deferred, local HTML and blank tabs between main and detached windows'
-description: 'AC-04 / AC-R05 / AC-R02 (native-only). Restores a two-tab group with Page A loaded and Docs deferred, then adds a local HTML tab
-  (B) and a blank tab (C). Moving the four-tab group triggers the shared dirty-draft transfer preflight for B: Cancel aborts with no detached
-  window and unchanged bytes; Discard proceeds. The detached window owns all four logical tabs once, keeps Page A active, keeps the deferred Docs
-  tab at zero new requests until selected, and makes the moved local tab ask for a fresh grant (default network blocked, no inherited preview/network).
-  Reattaching keeps four tabs and the Docs selection. Moving B alone leaves the other three in main, keeps one owner per logical tab, and reattaching
-  restores four tabs with unchanged bytes. R3 (S01/S07) adds a user-created pinned blank tab and two dirty local HTML tabs: Discard on report.html
-  then Cancel on batch.html aborts with all five tabs, drafts and bytes intact; after retry/discard the detached and reattached groups keep the
-  exact five tab IDs/order, pinned blank tab, active tab and a typed-but-unsubmitted address draft on the preserved user-created blank tab (Rust
-  placeholder tests cited in the native checklist). Failure rollback, cross-window application exit/timeout and leave/reload warning remain explicit
-  Rust/manual gaps.'
+title: Native transfers preserve independent web and offline groups, drafts and deferred loads
+description: >-
+  AC-04, AC-R02 and AC-R05. Restore Page A and a deferred Docs tab. Open the local report
+  and a manual blank in separate workspaces. Exercise cancellation and an accepted transfer
+  for the report, then move the three web tabs with their order, active address and load
+  counts. Move an inactive local document while keeping another live editor in main.
+  Return the child as pending references. Finally transfer two dirty reports, cancel the
+  second decision and verify both drafts. Confirm a new review, move and reattach both
+  groups independently, then check all five IDs, the pinned draft, file hashes and dismissal.
 modes:
 - native
 covers:
@@ -29,7 +27,10 @@ ui_standard:
 - UI-DND-05
 - UI-TAB-03
 - UI-WIN-02
-timeout_sec: 420
+- UI-DST-02
+- UI-DLG-04
+- UI-BTN-09
+timeout_sec: 510
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-browser-004
@@ -131,23 +132,25 @@ steps:
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - wait_for: '[data-testid="explorer-preview-open"]'
 - click: '[data-testid="explorer-preview-open"]'
-- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-document-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"][data-kind="local"]'
     equal: 1
+- record_browser_tabs: {label: local-group}
+- assert_browser_tabs: {label: local-group, count: 1, active_title_contains: report.html, phases: [ready], kinds: [local], surface_detached: false}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
 - click: '[data-testid="browser-new-tab"]'
 - wait_for: '[data-testid="browser-tab"][data-phase="blank"]'
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 4
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 3}
 - assert_visible: '[data-testid="browser-home"]'
 - click: '[data-testid="browser-tab"][data-kind="web"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Page A
     timeout_sec: 10
-- click: '[data-testid="browser-tab"][data-kind="local"]'
+- click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - click: '[data-testid="html-mode-split"]'
 - wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
@@ -158,12 +161,17 @@ steps:
     macos_key: Meta+End
 - type: <!-- R05_DIRTY_B -->
 - wait_for: '[data-testid="html-dirty-banner"]'
-- click: '[data-testid="browser-tab"][data-kind="web"]'
+- click: '[data-testid="side-tab-browser"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Page A
     timeout_sec: 10
-- click: '[data-testid="browser-move-group"]'
+- record_browser_tabs: {label: web-group}
+- assert_browser_tabs: {count: 3, kinds: [web, web, web], unique_ids: true, phase_counts: {blank: 1}, same_ids_as: web-group, surface_detached: false, active_title_contains: Page A}
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="html-detach-group"]'
 - wait_for: '[data-testid="browser-close-dialog"]'
 - assert_focus_on: '[data-testid="browser-close-cancel"]'
 - assert_attribute:
@@ -175,33 +183,40 @@ steps:
     contains: report.html
 - click: '[data-testid="browser-close-cancel"]'
 - assert_not_visible: '[data-testid="browser-close-dialog"]'
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 4
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: local-group, same_active_as: local-group, active_title_contains: report.html, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-source"]', contains: 'R05_DIRTY_B'}
 - assert_not_visible: '[data-testid="browser-close-dialog"]'
-- assert_not_visible: '[data-testid="browser-window"]'
+- assert_count: {selector: '[data-testid="browser-window"], [data-testid="html-preview-window"]', equal: 0}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
-- click: '[data-testid="browser-move-group"]'
+- click: '[data-testid="html-detach-group"]'
 - wait_for: '[data-testid="browser-close-dialog"]'
 - click: '[data-testid="browser-close-discard"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [pending], same_ids_as: local-group, same_active_as: local-group, active_title_contains: report.html, surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-address"]', equal: 0}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 60}
+- wait_for: '[data-testid="side-tab-browser"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"]', equal: 0}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
+- assert_browser_tabs: {count: 3, kinds: [web, web, web], unique_ids: true, phase_counts: {blank: 1}, same_ids_as: web-group, surface_detached: false, active_title_contains: Page A}
+- click: '[data-testid="browser-move-group"]'
 - switch_window:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 60
 - wait_for:
     selector: '[data-testid="browser-window"] [data-testid="browser-tab"][data-active="true"]'
     timeout_sec: 15
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 4
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 3}
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Page A
     timeout_sec: 15
-- assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
-    equal: 1
+- assert_browser_tabs: {count: 3, kinds: [web, web, web], unique_ids: true, phase_counts: {blank: 1}, same_ids_as: web-group, surface_detached: true, active_title_contains: Page A}
 - assert_site_requests:
     path: /docs
     count: 1
@@ -209,7 +224,7 @@ steps:
 - assert_site_quiescent:
     path: /docs
     idle_ms: 900
-- click: '[data-testid="browser-tab"][data-kind="local"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
 - wait_for: '[data-testid="html-needs-open"]'
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
@@ -220,6 +235,7 @@ steps:
     selector: '[data-testid="html-network-banner"]'
     contains: Network requests blocked
     timeout_sec: 10
+- switch_window: {selector: '[data-testid="browser-window"]', timeout_sec: 60}
 - click: '[data-testid="browser-tab"][data-phase="deferred"]'
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
@@ -229,20 +245,14 @@ steps:
     path: /docs
     count: 2
     timeout_sec: 15
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 4
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 3}
 - switch_window:
     selector: '[data-testid="browser-workspace"]'
     close_with: '[data-testid="browser-reattach"]'
     timeout_sec: 60
 - wait_for: '[data-testid="browser-workspace"]'
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 4
-- assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
-    equal: 1
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 3}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"]', equal: 0}
 - assert_text:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Docs
@@ -252,47 +262,58 @@ steps:
     selector: '[data-testid="browser-tab"][data-active="true"]'
     contains: Page A
     timeout_sec: 10
-- right_click: '[data-testid="browser-tab"][data-kind="local"]'
-- wait_for: '[data-testid="browser-tab-menu-move-detached"]'
-- click: '[data-testid="browser-tab-menu-move-detached"]'
-- switch_window:
-    selector: '[data-testid="browser-window"] [data-testid="browser-tab"][data-active="true"]'
-    timeout_sec: 60
-- wait_for: '[data-testid="browser-tab"][data-kind="local"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="html-return-to-main"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [pending], same_ids_as: local-group, same_active_as: local-group, active_title_contains: report.html, surface_detached: false}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="next.html"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="next.html"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="next.html"]'
+- record_browser_tabs: {label: local-pair}
+- assert_browser_tabs: {count: 2, kinds: [local, local], active_index: 1, active_title_contains: next.html, preserve_ids_from: local-group, unique_ids: true, surface_detached: false}
+- right_click: '[data-testid="html-document-tab"][data-active="false"]'
+- wait_for: '[data-testid="html-tab-menu-detach"]'
+- click: '[data-testid="html-tab-menu-detach"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-document-tab"][data-kind="local"]'
 - assert_count:
-    selector: '[data-testid="browser-tab"]'
+    selector: '[data-testid="html-document-tab"]'
     equal: 1
 - assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"][data-kind="local"]'
     equal: 1
 - wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [pending], same_ids_as: local-group, same_active_as: local-group, active_title_contains: report.html, surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
 - switch_window:
     selector: '[data-testid="sidebar-rail"]'
     timeout_sec: 20
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="next.html"]'
+- record_browser_tabs: {label: next-retained}
+- assert_browser_tabs: {count: 1, same_active_as: local-pair, active_title_contains: next.html, surface_detached: false}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/next.html', sha256: '${fixture.file_open_next_sha}'}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
+- assert_browser_tabs: {count: 3, kinds: [web, web, web], unique_ids: true, phase_counts: {blank: 1}, same_ids_as: web-group, surface_detached: false, active_title_contains: Page A}
 - assert_count:
     selector: '[data-testid="browser-tab"]'
     equal: 3
-- assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
-    equal: 0
-- switch_window:
-    selector: '[data-testid="browser-window"]'
-    timeout_sec: 20
-- switch_window:
-    selector: '[data-testid="browser-workspace"]'
-    close_with: '[data-testid="browser-reattach"]'
-    timeout_sec: 60
-- wait_for: '[data-testid="browser-workspace"]'
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 4
-- assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
-    equal: 1
-- assert_text:
-    selector: '[data-testid="browser-tab"][data-active="true"]'
-    contains: report.html
-    timeout_sec: 10
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"], [data-testid="html-document-tab"][data-active="true"]', equal: 0}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="html-return-to-main"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-document-workspace"]'
+- assert_count: {selector: '[data-testid="html-document-tab"]', equal: 2}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 2}
+- assert_text: {selector: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-title"]', contains: 'report.html'}
+- assert_browser_tabs: {count: 2, phases: [ready, pending], kinds: [local, local], active_index: 1, same_active_as: local-group, active_title_contains: report.html, preserve_ids_from: next-retained, unique_ids: true, surface_detached: false}
+- right_click: '[data-testid="html-document-tab"][data-active="false"]'
+- click: '[data-testid="html-tab-menu-close"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [pending], same_ids_as: local-group, same_active_as: local-group, active_title_contains: report.html, surface_detached: false}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/next.html', sha256: '${fixture.file_open_next_sha}'}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
@@ -301,27 +322,17 @@ steps:
 - assert_no_runtime_errors: null
 - record_browser_tabs:
     label: r3-start
-- assert_browser_tabs:
-    label: r3-start
-    count: 4
-    kinds:
-    - web
-    - web
-    - web
-    - local
-    active_kind: local
-    unique_ids: true
-    surface_detached: false
+- assert_browser_tabs: {label: r3-start, count: 1, same_ids_as: local-group, kinds: [local], active_kind: local, phases: [pending], unique_ids: true, surface_detached: false}
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-platform-view"]'
 - wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - wait_for: '[data-testid="explorer-preview-open"]'
 - click: '[data-testid="explorer-preview-open"]'
-- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-document-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"][data-kind="local"]'
     equal: 1
 - click: '[data-testid="side-tab-explorer"]'
 - wait_for: '[data-testid="explorer-platform-view"]'
@@ -329,29 +340,14 @@ steps:
 - click: '[data-testid="explorer-file-row"][data-name="batch.html"]'
 - wait_for: '[data-testid="explorer-preview-open"]'
 - click: '[data-testid="explorer-preview-open"]'
-- wait_for: '[data-testid="browser-workspace"]'
+- wait_for: '[data-testid="html-document-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"][data-kind="local"]'
     equal: 2
-- record_browser_tabs:
-    label: r3-five
-- assert_browser_tabs:
-    label: r3-five
-    count: 5
-    kinds:
-    - web
-    - web
-    - web
-    - local
-    - local
-    preserve_ids_from: r3-start
-    active_kind: local
-    phase_counts:
-      blank: 1
-    unique_ids: true
-    surface_detached: false
-- click: '[data-testid="browser-tab"]:nth-child(4)'
+- record_browser_tabs: {label: r3-files}
+- assert_browser_tabs: {label: r3-files, count: 2, kinds: [local, local], phases: [ready, ready], preserve_ids_from: r3-start, active_index: 1, active_kind: local, unique_ids: true, surface_detached: false}
+- click: '[data-testid="html-document-tab"]:nth-child(1) button[role="tab"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - click: '[data-testid="html-mode-split"]'
 - wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
@@ -362,7 +358,7 @@ steps:
     macos_key: Meta+End
 - type: <!-- S01_XFER_REPORT -->
 - wait_for: '[data-testid="html-dirty-banner"]'
-- click: '[data-testid="browser-tab"]:nth-child(5)'
+- click: '[data-testid="html-document-tab"]:nth-child(2) button[role="tab"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - click: '[data-testid="html-mode-split"]'
 - wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
@@ -379,7 +375,7 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/batch.html
     sha256: ${fixture.file_open_batch_sha}
-- click: '[data-testid="browser-move-group"]'
+- click: '[data-testid="html-detach-group"]'
 - wait_for: '[data-testid="browser-close-dialog"]'
 - assert_focus_on: '[data-testid="browser-close-cancel"]'
 - assert_attribute:
@@ -400,20 +396,18 @@ steps:
     timeout_sec: 10
 - click: '[data-testid="browser-close-cancel"]'
 - assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [ready, ready], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: false}
 - assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 5
-- assert_count:
-    selector: '[data-testid="browser-tab"][data-kind="local"]'
+    selector: '[data-testid="html-document-tab"][data-kind="local"]'
     equal: 2
-- assert_not_visible: '[data-testid="browser-window"]'
+- assert_count: {selector: '[data-testid="browser-window"], [data-testid="html-preview-window"]', equal: 0}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/batch.html
     sha256: ${fixture.file_open_batch_sha}
-- click: '[data-testid="browser-tab"]:nth-child(4)'
+- click: '[data-testid="html-document-tab"]:nth-child(1) button[role="tab"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - click: '[data-testid="html-mode-split"]'
 - wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
@@ -425,7 +419,7 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
-- click: '[data-testid="browser-tab"]:nth-child(5)'
+- click: '[data-testid="html-document-tab"]:nth-child(2) button[role="tab"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - click: '[data-testid="html-mode-split"]'
 - wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
@@ -437,6 +431,9 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/batch.html
     sha256: ${fixture.file_open_batch_sha}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
+- assert_browser_tabs: {count: 3, kinds: [web, web, web], unique_ids: true, phase_counts: {blank: 1}, same_ids_as: web-group, surface_detached: false, active_title_contains: Page A}
 - click: '[data-testid="browser-tab"]:nth-child(3)'
 - wait_for: '[data-testid="browser-home"]'
 - right_click: '[data-testid="browser-tab"]:nth-child(3)'
@@ -453,23 +450,11 @@ steps:
     value: https://draft.example/s07
 - record_browser_tabs:
     label: r3-pinned
-- assert_browser_tabs:
-    label: r3-pinned
-    count: 5
-    kinds:
-    - web
-    - web
-    - web
-    - local
-    - local
-    preserve_ids_from: r3-five
-    active_index: 2
-    active_kind: web
-    phase_counts:
-      blank: 1
-    unique_ids: true
-    surface_detached: false
-- click: '[data-testid="browser-move-group"]'
+- assert_browser_tabs: {label: r3-pinned, same_ids_as: web-group, count: 3, kinds: [web, web, web], unique_ids: true, phase_counts: {blank: 1}, active_index: 2, active_kind: web, surface_detached: false}
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="batch.html"]'
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [ready, ready], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: false}
+- click: '[data-testid="html-detach-group"]'
 - wait_for: '[data-testid="browser-close-dialog"]'
 - assert_text:
     selector: '[data-testid="browser-close-path"]'
@@ -480,32 +465,31 @@ steps:
     contains: batch.html
     timeout_sec: 10
 - click: '[data-testid="browser-close-discard"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [pending, pending], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-address"]', equal: 0}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 60}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"]', equal: 0}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
+- assert_visible: '[data-testid="browser-tab"]:nth-child(3)[data-phase="blank"][data-pinned="true"]'
+- click: '[data-testid="browser-address"]'
+- eval_readonly:
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value === 'https://draft.example/s07'
+    expect_truthy: true
+    timeout_sec: 10
+- click: '[data-testid="browser-move-group"]'
 - switch_window:
     selector: '[data-testid="browser-window"]'
     timeout_sec: 60
 - assert_visible: '[data-testid="browser-window"]'
 - wait_for: '[data-testid="browser-window"]:has([data-testid="browser-address"][value="https://draft.example/s07"]) [data-testid="browser-tab"]'
-- assert_count:
-    selector: '[data-testid="browser-tab"]'
-    equal: 5
+- assert_count: {selector: '[data-testid="browser-tab"]', equal: 3}
 - record_browser_tabs:
     label: r3-detached
-- assert_browser_tabs:
-    label: r3-detached
-    same_ids_as: r3-pinned
-    count: 5
-    kinds:
-    - web
-    - web
-    - web
-    - local
-    - local
-    active_index: 2
-    active_kind: web
-    phase_counts:
-      blank: 1
-    unique_ids: true
-    surface_detached: true
+- assert_browser_tabs: {label: r3-detached, same_ids_as: r3-pinned, same_active_as: r3-pinned, count: 3, kinds: [web, web, web], unique_ids: true, phase_counts: {blank: 1}, active_index: 2, active_kind: web, surface_detached: true}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
@@ -521,31 +505,23 @@ steps:
 - wait_for: '[data-testid="browser-tab"]'
 - record_browser_tabs:
     label: r3-merged
-- assert_browser_tabs:
-    label: r3-merged
-    same_ids_as: r3-detached
-    count: 5
-    kinds:
-    - web
-    - web
-    - web
-    - local
-    - local
-    active_index: 2
-    active_kind: web
-    phase_counts:
-      blank: 1
-    unique_ids: true
-    surface_detached: false
+- assert_browser_tabs: {label: r3-merged, same_ids_as: r3-detached, same_active_as: r3-detached, count: 3, kinds: [web, web, web], unique_ids: true, phase_counts: {blank: 1}, active_index: 2, active_kind: web, surface_detached: false}
 - assert_attribute:
     selector: '[data-testid="browser-tab"]:nth-child(3)'
     name: data-pinned
     equals: 'true'
 - click: '[data-testid="browser-address"]'
 - eval_readonly:
-    expression: document.querySelector('[data-testid\u003d"browser-address"]').value.includes('draft.example/s07')
+    expression: document.querySelector('[data-testid\u003d"browser-address"]').value === 'https://draft.example/s07'
     expect_truthy: true
     timeout_sec: 10
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [pending, pending], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: true}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="html-return-to-main"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [pending, pending], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: false}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("S01_XFER_")', expect_truthy: true}
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
@@ -556,371 +532,158 @@ steps:
 - screenshot: browser-s01-s07-transfer-ids.png
 - assert_no_runtime_errors: null
 verification:
-  review: pending
+  review: reviewed
   requirements:
   - id: R1
-    ui_standard:
-    - UI-DND-05
-    - UI-WIN-02
-    requirement: 'A mixed group (A loaded, D restored-deferred, B local HTML, C blank) moves to a detached window after a dirty-draft transfer
-      preflight: Cancel aborts with no transfer, Discard leaves disk unchanged and moves the whole group once; the detached window owns all four
-      tabs and selecting D triggers its deferred load once.'
-    actions:
-    - 6
-    - 7
-    - 9
-    - 11
-    - 12
-    - 14
-    - 18
-    - 20
-    - 24
-    - 26
-    - 33
-    - 37
-    - 38
-    - 40
-    - 42
-    - 46
-    - 52
-    - 54
-    - 56
-    - 57
-    - 58
-    - 60
-    - 62
-    - 67
-    - 73
-    - 75
-    - 76
-    - 83
-    - 86
-    - 89
-    - 93
+    requirement: 'Cancel a dirty report transfer without losing its draft. Discard in a new review and move the independent web pages. All four original IDs survive, the report requires an explicit reopen and Docs loads only when selected.'
+    ui_standard: [UI-DND-05, UI-TAB-03, UI-WIN-02, UI-DST-02, UI-DLG-04, UI-BTN-09]
+    actions: [6, 7, 9, 11, 12, 14, 18, 20, 24, 26, 33, 37, 38, 40, 42, 48, 50, 56, 58, 60, 61, 62, 64, 68, 71, 76, 83, 85, 86, 91, 94, 97, 98, 105, 108, 111, 112, 116, 123, 124, 128]
     checkpoints:
-    - step: 22
-      expectation: No /a request occurs during restart before confirmation.
-    - step: 23
-      expectation: No /docs request occurs during restart before confirmation.
-    - step: 27
-      expectation: After restore the previously active Page A loads.
-    - step: 28
-      expectation: Restore produces the two saved tabs.
-    - step: 29
-      expectation: The restored active Page A requests the origin once more.
-    - step: 30
-      expectation: The non-active restored tab stays deferred.
-    - step: 31
-      expectation: The deferred tab has not requested /docs since the pre-restart load.
-    - step: 32
-      expectation: The deferred tab remains quiescent until selected.
-    - step: 45
-      expectation: The local HTML tab opens in the same browser group.
-    - step: 48
-      expectation: 'The group now has four logical tabs: A, D, B and C.'
-    - step: 49
-      expectation: The fourth tab is a blank new-tab page.
-    - step: 51
-      expectation: Selecting A makes Page A active again.
-    - step: 59
-      expectation: Editing the local HTML source marks B dirty.
-    - step: 63
-      expectation: Moving the group with dirty B opens the shared close dialog.
-    - step: 64
-      expectation: The transfer preflight dialog focuses Cancel initially.
-    - step: 65
-      expectation: The preflight dialog metadata marks a transfer intent.
-    - step: 66
-      expectation: The preflight dialog names the dirty local HTML path.
-    - step: 68
-      expectation: Cancelling the transfer closes the dialog.
-    - step: 69
-      expectation: Cancelling the transfer keeps all four tabs in the source group.
-    - step: 70
-      expectation: No close prompt remains after the transfer cancel.
-    - step: 71
-      expectation: Cancelling the transfer opens no detached window.
-    - step: 72
-      expectation: Cancelling the transfer leaves the dirty local HTML file unchanged on disk.
-    - step: 77
-      expectation: Discarding the dirty draft lets the transfer open the detached window.
-    - step: 78
-      expectation: The detached window owns all four logical tabs exactly once.
-    - step: 79
-      expectation: The moved active Page A tab stays active in the detached window.
-    - step: 80
-      expectation: The local HTML tab was moved into the detached window.
-    - step: 81
-      expectation: Moving the group does not load the deferred tab.
-    - step: 82
-      expectation: The deferred tab stays quiescent after the move until selected.
-    - step: 84
-      expectation: The moved local HTML tab asks for a fresh open instead of inheriting its previous preview.
-    - step: 85
-      expectation: The moved local tab did not modify the file.
-    - step: 87
-      expectation: Explicitly reopening the moved local HTML shows its preview again.
-    - step: 88
-      expectation: The reopened local HTML keeps the default blocked network policy instead of inheriting a prior grant.
-    - step: 90
-      expectation: Selecting the deferred tab loads Docs.
-    - step: 91
-      expectation: Selecting the deferred tab triggers its origin request exactly once more.
-    - step: 92
-      expectation: Selecting the deferred tab keeps the four logical tabs deduplicated.
-    - step: 95
-      expectation: Reattaching merges all four tabs back into the main window.
-    - step: 96
-      expectation: The local HTML tab is back in the main window.
-    - step: 97
-      expectation: The reattached active tab remains Docs.
-    - step: 99
-      expectation: The original Page A tab remains selectable after reattach.
-    results:
-    - 22
-    - 23
-    - 27
-    - 28
-    - 29
-    - 30
-    - 31
-    - 32
-    - 45
-    - 48
-    - 49
-    - 51
-    - 59
-    - 63
-    - 64
-    - 65
-    - 66
-    - 68
-    - 69
-    - 70
-    - 71
-    - 72
-    - 77
-    - 78
-    - 79
-    - 80
-    - 81
-    - 82
-    - 84
-    - 85
-    - 87
-    - 88
-    - 90
-    - 91
-    - 92
-    - 95
-    - 96
-    - 97
-    - 99
+    - {step: 22, expectation: 'No /a request occurs during restart before confirmation.'}
+    - {step: 23, expectation: 'No /docs request occurs during restart before confirmation.'}
+    - {step: 27, expectation: 'After restore the previously active Page A loads.'}
+    - {step: 28, expectation: 'Restore produces the two saved tabs.'}
+    - {step: 29, expectation: 'The restored active Page A requests the origin once more.'}
+    - {step: 30, expectation: 'The non-active restored tab stays deferred.'}
+    - {step: 31, expectation: 'The deferred tab has not requested /docs since the pre-restart load.'}
+    - {step: 32, expectation: 'The deferred tab remains quiescent until selected.'}
+    - {step: 45, expectation: 'One local document is ready in the main window.'}
+    - {step: 47, expectation: 'The independent report is the only local tab.'}
+    - {step: 52, expectation: 'Three web tabs and the separate report now exist.'}
+    - {step: 53, expectation: 'The fourth tab is a blank new-tab page.'}
+    - {step: 55, expectation: 'Selecting A makes Page A active again.'}
+    - {step: 63, expectation: 'Editing the local HTML source marks B dirty.'}
+    - {step: 67, expectation: 'Two restored pages and a user blank have unique IDs with Page A active.'}
+    - {step: 70, expectation: 'Switching back preserves the unsaved report.'}
+    - {step: 72, expectation: 'Moving the group with dirty B opens the shared close dialog.'}
+    - {step: 73, expectation: 'The transfer preflight dialog focuses Cancel initially.'}
+    - {step: 74, expectation: 'The preflight dialog metadata marks a transfer intent.'}
+    - {step: 75, expectation: 'The preflight dialog names the dirty local HTML path.'}
+    - {step: 77, expectation: 'Cancelling the transfer closes the dialog.'}
+    - {step: 78, expectation: 'Cancel leaves the original document ready in main.'}
+    - {step: 79, expectation: 'The exact preflight draft remains editable.'}
+    - {step: 80, expectation: 'No close prompt remains after the transfer cancel.'}
+    - {step: 81, expectation: 'Neither transfer produced a child after cancellation.'}
+    - {step: 82, expectation: 'Cancelling the transfer leaves the dirty local HTML file unchanged on disk.'}
+    - {step: 88, expectation: 'The separate child owns the original report as a pending reference.'}
+    - {step: 89, expectation: 'No article opens on transfer.'}
+    - {step: 90, expectation: 'The document child never owns an online tab.'}
+    - {step: 92, expectation: 'Main returns to the source workspace.'}
+    - {step: 93, expectation: 'The reference left the main window.'}
+    - {step: 96, expectation: 'The original three web tabs are intact before moving.'}
+    - {step: 99, expectation: 'Discarding the dirty draft lets the transfer open the detached window.'}
+    - {step: 100, expectation: 'The online child contains exactly three web tabs.'}
+    - {step: 101, expectation: 'The moved active Page A tab stays active in the detached window.'}
+    - {step: 102, expectation: 'All original web IDs and the selected Page A are intact alongside the detached report.'}
+    - {step: 103, expectation: 'Moving the group does not load the deferred tab.'}
+    - {step: 104, expectation: 'The deferred tab stays quiescent after the move until selected.'}
+    - {step: 106, expectation: 'The moved local HTML tab asks for a fresh open instead of inheriting its previous preview.'}
+    - {step: 107, expectation: 'The moved local tab did not modify the file.'}
+    - {step: 109, expectation: 'Explicitly reopening the moved local HTML shows its preview again.'}
+    - {step: 110, expectation: 'The reopened local HTML keeps the default blocked network policy instead of inheriting a prior grant.'}
+    - {step: 113, expectation: 'Selecting the deferred tab loads Docs.'}
+    - {step: 114, expectation: 'Selecting the deferred tab triggers its origin request exactly once more.'}
+    - {step: 115, expectation: 'Selecting Docs never creates an extra web tab.'}
+    - {step: 118, expectation: 'Exactly three web tabs are back in main.'}
+    - {step: 119, expectation: 'The report is still exclusively in the separate child.'}
+    - {step: 120, expectation: 'The reattached active tab remains Docs.'}
+    - {step: 122, expectation: 'The original Page A tab remains selectable after reattach.'}
+    - {step: 126, expectation: 'The main window receives the original report ID as a pending reference.'}
+    - {step: 127, expectation: 'The return cannot load a frame.'}
+    - {step: 129, expectation: 'An explicit action reopens the same file.'}
+    results: [22, 23, 27, 28, 29, 30, 31, 32, 45, 47, 52, 53, 55, 63, 67, 70, 72, 73, 74, 75, 77, 78, 79, 80, 81, 82, 88, 89, 90, 92, 93, 96, 99, 100, 101, 102, 103, 104, 106, 107, 109, 110, 113, 114, 115, 118, 119, 120, 122, 126, 127, 129]
   - id: R2
-    ui_standard:
-    - UI-DND-05
-    - UI-TAB-03
-    - UI-WIN-02
-    requirement: A single non-active local HTML tab moves to its own detached window while the main window keeps the other three tabs, and reattaching
-      restores the single four-tab group without changing file bytes.
-    actions:
-    - 98
-    - 100
-    - 102
-    - 108
-    - 111
-    - 112
+    requirement: 'Detach only an inactive report. Keep the adjacent local file, all three web tabs and the contents of both files. Return to main without duplication or automatic activation.'
+    ui_standard: [UI-DND-05, UI-TAB-03, UI-WIN-02, UI-DST-02, UI-DLG-04, UI-BTN-09]
+    actions: [121, 130, 132, 136, 138, 146, 151, 156, 157, 163, 164]
     checkpoints:
-    - step: 105
-      expectation: The single-tab detached window owns exactly one tab.
-    - step: 106
-      expectation: The moved single tab is the local HTML tab.
-    - step: 107
-      expectation: The single moved local tab asks for a fresh open.
-    - step: 109
-      expectation: The main window keeps the other three tabs while the detached window is open.
-    - step: 110
-      expectation: The local tab exists only in the detached window, not also in the main window.
-    - step: 114
-      expectation: Reattaching the single tab restores the four-tab group in the main window.
-    - step: 115
-      expectation: The reattached local tab is present in the main group.
-    - step: 116
-      expectation: The main window's local report.html tab remains active after reattach (the local tab was active before re-attaching).
-    - step: 117
-      expectation: Transfer and reattach cycles leave the local HTML file unchanged.
-    - step: 118
-      expectation: Transfer cycles leave runtime errors empty.
-    results:
-    - 105
-    - 106
-    - 107
-    - 109
-    - 110
-    - 114
-    - 115
-    - 116
-    - 117
-    - 118
+    - {step: 135, expectation: 'The adjacent file is active before moving the inactive report.'}
+    - {step: 141, expectation: 'The single-tab detached window owns exactly one tab.'}
+    - {step: 142, expectation: 'The moved single tab is the local HTML tab.'}
+    - {step: 143, expectation: 'The single moved local tab asks for a fresh open.'}
+    - {step: 144, expectation: 'The detached reference has exactly the original report ID.'}
+    - {step: 145, expectation: 'The pending move does not mount a frame.'}
+    - {step: 147, expectation: 'The adjacent editor remains ready in main.'}
+    - {step: 149, expectation: 'The main editor keeps its original active identity.'}
+    - {step: 150, expectation: 'The retained file still matches its fixture digest.'}
+    - {step: 153, expectation: 'The original three web tabs are unchanged.'}
+    - {step: 154, expectation: 'The main window keeps the other three tabs while the detached window is open.'}
+    - {step: 155, expectation: 'The selected web surface owns no HTML document.'}
+    - {step: 159, expectation: 'The main document strip now contains the original pair.'}
+    - {step: 160, expectation: 'Both are local references.'}
+    - {step: 161, expectation: 'The moved report is active.'}
+    - {step: 162, expectation: 'The existing document remains live. The returned report is pending and selected.'}
+    - {step: 165, expectation: 'Closing the adjacent inactive document keeps the returned report pending.'}
+    - {step: 166, expectation: 'The adjacent file was never modified.'}
+    - {step: 167, expectation: 'Transfer and reattach cycles leave the local HTML file unchanged.'}
+    - {step: 168, expectation: 'Transfer cycles leave runtime errors empty.'}
+    results: [135, 141, 142, 143, 144, 145, 147, 149, 150, 153, 154, 155, 159, 160, 161, 162, 165, 166, 167, 168]
   - id: R3
-    ui_standard:
-    - UI-DND-05
-    - UI-TAB-03
-    - UI-WIN-02
-    requirement: 'With a user-created blank tab among five tabs and two dirty local HTML tabs (report.html, batch.html), moving the group prompts
-      per document: Discard on report.html then Cancel on batch.html aborts with all five tabs, both drafts and disk bytes intact. Pinning the
-      blank tab, retrying and discarding both detaches the exact same five tab IDs/order with the pinned blank and active local tab preserved,
-      and reattaching restores the same IDs/order/active tab without adding a placeholder page, while a typed-but-unsubmitted address draft on
-      the preserved user-created blank tab survives the round trip.'
-    actions:
-    - 123
-    - 132
-    - 143
-    - 151
-    - 161
-    - 167
-    - 169
-    - 176
-    - 183
-    - 190
-    - 194
-    - 197
-    - 198
-    - 201
-    - 204
-    - 206
-    - 215
-    - 216
-    - 222
+    requirement: 'The two-file dirty review remains atomic and separate from web transfer. Cancel preserves both drafts. Discard then moves both original references. Moving and returning three online pages retains the pinned address draft. Both groups return once with all five original IDs.'
+    ui_standard: [UI-DND-05, UI-TAB-03, UI-WIN-02, UI-DST-02, UI-DLG-04, UI-BTN-09]
+    actions: [173, 182, 193, 201, 211, 217, 219, 226, 233, 240, 243, 247, 250, 251, 254, 257, 260, 262, 263, 268, 270, 273, 275, 284, 285, 291, 293, 295]
     checkpoints:
-    - step: 122
-      expectation: At R3 start the main window owns the four known tabs with the local report tab active.
-    - step: 131
-      expectation: Reopening report.html keeps exactly one local tab.
-    - step: 140
-      expectation: Opening batch.html creates a second local tab.
-    - step: 142
-      expectation: The five-tab set preserves the earlier IDs/order, appends both local tabs, keeps the blank tab and makes the new local tab
-        active.
-    - step: 150
-      expectation: Editing report.html marks it dirty.
-    - step: 158
-      expectation: Editing batch.html marks it dirty.
-    - step: 159
-      expectation: The report draft edit leaves disk bytes unchanged.
-    - step: 160
-      expectation: The batch draft edit leaves disk bytes unchanged.
-    - step: 162
-      expectation: Moving the group with two dirty local tabs opens the transfer preflight.
-    - step: 163
-      expectation: The transfer preflight focuses Cancel initially.
-    - step: 164
-      expectation: The transfer dialog metadata marks a transfer intent.
-    - step: 165
-      expectation: The transfer dialog reports two dirty documents.
-    - step: 166
-      expectation: The first transfer prompt names report.html.
-    - step: 168
-      expectation: After Discard on report.html the prompt advances to batch.html.
-    - step: 170
-      expectation: Cancelling the batch transfer closes the dialog.
-    - step: 171
-      expectation: Cancelling the batch transfer keeps all five tabs.
-    - step: 172
-      expectation: Cancelling the batch transfer keeps both local tabs.
-    - step: 173
-      expectation: Cancelling the batch transfer opens no detached window.
-    - step: 174
-      expectation: Cancelling the batch transfer leaves report.html bytes unchanged.
-    - step: 175
-      expectation: Cancelling the batch transfer leaves batch.html bytes unchanged.
-    - step: 180
-      expectation: The earlier Discard intent did not clear report.html's dirty state.
-    - step: 181
-      expectation: report.html still contains its draft edit after the batch cancel.
-    - step: 182
-      expectation: report.html on disk is still unchanged.
-    - step: 187
-      expectation: batch.html kept its unsaved draft after the batch cancel.
-    - step: 188
-      expectation: batch.html still contains its draft edit after the batch cancel.
-    - step: 189
-      expectation: batch.html on disk is still unchanged.
-    - step: 196
-      expectation: The user-created blank tab is pinned before moving.
-    - step: 200
-      expectation: The pinned snapshot preserves all five tab IDs/order, keeps one blank tab and makes the blank tab active.
-    - step: 202
-      expectation: The retried transfer opens the shared preflight.
-    - step: 203
-      expectation: The first retried transfer prompt names report.html.
-    - step: 205
-      expectation: Discarding the first document advances the transfer prompt to batch.html.
-    - step: 208
-      expectation: Discarding both dirty documents opens the detached window.
-    - step: 210
-      expectation: The detached window owns all five tabs.
-    - step: 212
-      expectation: The detached window keeps the exact five source tab IDs/order, the pinned blank tab and the moved active blank tab.
-    - step: 213
-      expectation: Moving the group leaves report.html bytes unchanged on disk.
-    - step: 214
-      expectation: Moving the group leaves batch.html bytes unchanged on disk.
-    - step: 220
-      expectation: Reattaching restores exactly the same five tab IDs/order, the pinned blank tab and the active blank tab with no placeholder
-        page.
-    - step: 221
-      expectation: The user-created blank tab is still pinned after reattach.
-    - step: 223
-      expectation: After reattach the active blank tab's address bar still shows the typed but unsubmitted draft, proving the preserved tab ID
-        kept the user's address draft.
-    - step: 224
-      expectation: Reattach leaves report.html bytes unchanged on disk.
-    - step: 225
-      expectation: Reattach leaves batch.html bytes unchanged on disk.
-    - step: 226
-      expectation: The S01/S07 transfer cycle leaves runtime errors empty.
-    results:
-    - 142
-    - 150
-    - 158
-    - 162
-    - 163
-    - 164
-    - 165
-    - 166
-    - 168
-    - 170
-    - 171
-    - 172
-    - 173
-    - 174
-    - 175
-    - 180
-    - 181
-    - 182
-    - 187
-    - 188
-    - 189
-    - 196
-    - 200
-    - 203
-    - 205
-    - 208
-    - 210
-    - 212
-    - 220
-    - 221
-    - 223
-    - 224
-    - 225
-    - 226
+    - {step: 172, expectation: 'The original report remains pending alongside the three unchanged web pages.'}
+    - {step: 181, expectation: 'Reopening report.html keeps exactly one local tab.'}
+    - {step: 190, expectation: 'Opening batch.html creates a second local tab.'}
+    - {step: 192, expectation: 'The original report and second file have distinct ready IDs, with the latter active.'}
+    - {step: 200, expectation: 'Editing report.html marks it dirty.'}
+    - {step: 208, expectation: 'Editing batch.html marks it dirty.'}
+    - {step: 209, expectation: 'The report draft edit leaves disk bytes unchanged.'}
+    - {step: 210, expectation: 'The batch draft edit leaves disk bytes unchanged.'}
+    - {step: 212, expectation: 'Moving the group with two dirty local tabs opens the transfer preflight.'}
+    - {step: 213, expectation: 'The transfer preflight focuses Cancel initially.'}
+    - {step: 214, expectation: 'The transfer dialog metadata marks a transfer intent.'}
+    - {step: 215, expectation: 'The transfer dialog reports two dirty documents.'}
+    - {step: 216, expectation: 'The first transfer prompt names report.html.'}
+    - {step: 218, expectation: 'After Discard on report.html the prompt advances to batch.html.'}
+    - {step: 220, expectation: 'Cancelling the batch transfer closes the dialog.'}
+    - {step: 221, expectation: 'Cancel keeps the same pair and selected file.'}
+    - {step: 222, expectation: 'Cancelling the batch transfer keeps both local tabs.'}
+    - {step: 223, expectation: 'No new local or browser window is mounted in main.'}
+    - {step: 224, expectation: 'Cancelling the batch transfer leaves report.html bytes unchanged.'}
+    - {step: 225, expectation: 'Cancelling the batch transfer leaves batch.html bytes unchanged.'}
+    - {step: 230, expectation: 'The earlier Discard intent did not clear report.html''s dirty state.'}
+    - {step: 231, expectation: 'report.html still contains its draft edit after the batch cancel.'}
+    - {step: 232, expectation: 'report.html on disk is still unchanged.'}
+    - {step: 237, expectation: 'batch.html kept its unsaved draft after the batch cancel.'}
+    - {step: 238, expectation: 'batch.html still contains its draft edit after the batch cancel.'}
+    - {step: 239, expectation: 'batch.html on disk is still unchanged.'}
+    - {step: 242, expectation: 'All three original web tabs survive the cancelled review.'}
+    - {step: 249, expectation: 'The user-created blank tab is pinned before moving.'}
+    - {step: 253, expectation: 'The original web IDs and order are unchanged, with the user blank active.'}
+    - {step: 256, expectation: 'Both dirty documents are still in main.'}
+    - {step: 258, expectation: 'The retried transfer opens the shared preflight.'}
+    - {step: 259, expectation: 'The first retried transfer prompt names report.html.'}
+    - {step: 261, expectation: 'Discarding the first document advances the transfer prompt to batch.html.'}
+    - {step: 265, expectation: 'The detached document group holds both ordered IDs as pending references.'}
+    - {step: 266, expectation: 'Neither file reloads implicitly.'}
+    - {step: 267, expectation: 'The document child contains no web tab.'}
+    - {step: 269, expectation: 'The document group is no longer in main.'}
+    - {step: 272, expectation: 'The pinned blank was not replaced while reviewing documents.'}
+    - {step: 274, expectation: 'The uncommitted address survived the document review.'}
+    - {step: 277, expectation: 'Discarding both dirty documents opens the detached window.'}
+    - {step: 279, expectation: 'Exactly three web tabs are in the online child.'}
+    - {step: 281, expectation: 'The three web IDs, order and selected blank match the pinned group.'}
+    - {step: 282, expectation: 'Moving the group leaves report.html bytes unchanged on disk.'}
+    - {step: 283, expectation: 'Moving the group leaves batch.html bytes unchanged on disk.'}
+    - {step: 289, expectation: 'The three original online pages returned with the same order and selected pinned blank.'}
+    - {step: 290, expectation: 'The user-created blank tab is still pinned after reattach.'}
+    - {step: 292, expectation: 'After the one reattach and focus on the returned active blank tab, its address input must show exactly the original unsubmitted draft. Preserved tab IDs, an empty input or the committed address alone do not prove that the draft survived.'}
+    - {step: 294, expectation: 'The separate document child retained both pending IDs during the web round trip.'}
+    - {step: 297, expectation: 'Both pending references return in order with the same active document.'}
+    - {step: 298, expectation: 'Neither report auto-opens in main.'}
+    - {step: 299, expectation: 'The committed discard retired both drafts.'}
+    - {step: 300, expectation: 'Reattach leaves report.html bytes unchanged on disk.'}
+    - {step: 301, expectation: 'Reattach leaves batch.html bytes unchanged on disk.'}
+    - {step: 302, expectation: 'The S01/S07 transfer cycle leaves runtime errors empty.'}
+    results: [172, 181, 190, 192, 200, 208, 209, 210, 212, 213, 214, 215, 216, 218, 220, 221, 222, 223, 224, 225, 230, 231, 232, 237, 238, 239, 242, 249, 253, 256, 258, 259, 261, 265, 266, 267, 269, 272, 274, 277, 279, 281, 282, 283, 289, 290, 292, 294, 297, 298, 299, 300, 301, 302]
   visual:
   - check: Detached browser chrome, tab strip and reattach action remain legible in both themes.
     method: manual
     reason: Screenshot supports visual review; window ownership, request counts and file bytes are asserted functionally.
   native:
-  - check: Real WebKitGTK detached window transfer for mixed logical tabs (loaded web, deferred restore, local HTML needs-open, blank), draft
+  - check: Independent native window transfers for web pages and HTML references, draft
       transfer preflight and single-tab move/reattach with exactly one owner.
     method: automated
     reason: 'Native-only case: real Core window creation/reparent plus independent origin request counts, host file bytes and detached-window

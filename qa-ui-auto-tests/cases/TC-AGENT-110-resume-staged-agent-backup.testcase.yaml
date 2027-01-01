@@ -305,7 +305,9 @@ verification:
       inspect the original archive again, cancel once and verify identities and bytes. Approve again, require a new intent, restart
       and check frozen runs, fresh authority and retained safety copy. Reject an extra entry, file replacement, existing journal,
       expired review, Vault lock, second instance and stale return. Preserve all unverified material and restart only after matching
-      receipts.
+      receipts. Also change the reviewed archive while keeping its name, original staging and explicit recovery approval.
+      Confirm the old review cannot publish or replay an intent. Reopen the original, review both inventories and require
+      fresh consent. Retain redacted inventory counts and the actual restart outcome.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03

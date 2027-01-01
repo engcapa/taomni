@@ -1,0 +1,152 @@
+id: TC-BV2-OFFLINE-MAIL-001
+title: An HTML attachment opens as read-only source and expires on final close
+description: >-
+  TASK-01C. Use the ordinary Mail double-click and the explicit Notepad association
+  to inspect an HTML attachment from the loopback IMAP server. Check the original
+  bytes, reuse, deletion and fresh delivery. Refresh the Core permission after
+  the final close and confirm there is no preview access or pending review.
+modes: [native]
+native_platforms: [Windows, Linux]
+covers: [F-FILEOPEN-1, F-MAIL-5, F-BROWSER-1]
+fixtures: [reset_db, file_open_files, file_open_mail]
+tags: [p0, regression, local, native, mail, temporary-file, lifecycle]
+ui_standard: [UI-WIN-02, UI-SRF-01, UI-TAB-03, UI-DST-02, UI-BTN-09, UI-TAB-05, UI-BTN-04, UI-PAT-14]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-mail-source
+- seed_storage: {key: taomni.quickConnectVisible, value: 'true'}
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- wait_for: '[data-testid="file-open-association-html"]'
+- select_option: {selector: '[data-testid="file-open-association-html"]', value: notepad}
+- assert_attribute: {selector: '[data-testid="file-open-association-html"]', name: value, equals: 'notepad'}
+- eval_readonly: {expression: 'JSON.parse(localStorage.getItem("taomni.fileOpen.preferences.v1")).associations.htm === "notepad" && JSON.parse(localStorage.getItem("taomni.fileOpen.preferences.v1")).associations.html === "notepad"', expect_truthy: true}
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="settings-panel"]', state: hidden}
+- fill: {selector: '[data-testid="qc-input"]', value: '${fixture.mail_quick_connect}'}
+- click: '[data-testid="qc-submit"]'
+- wait_for: '[data-testid="mail-client-tab"]'
+- wait_for: {selector: '[data-testid="mail-message-row"][data-subject="Account-level AI policy"]', timeout_sec: 60}
+- click: '[data-testid="mail-message-row"][data-subject="Account-level AI policy"]'
+- wait_for: '[data-testid="mail-attachment-open"][data-name="policy.txt"]'
+- assert_count: {selector: '[data-testid="mail-attachment-open"]', equal: 2}
+- wait_for: '[data-testid="mail-attachment-open"][data-name="report.htm"]'
+- dblclick: '[data-testid="mail-attachment-open"][data-name="report.htm"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-readonly="true"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"] .cm-line'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-readonly"]', contains: Mail attachment}
+- assert_disabled: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-save"]'
+- assert_attribute: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"] .cm-content', name: contenteditable, equals: 'false'}
+- assert_items: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"] .cm-line', equals: ['<!doctype html>', '<meta charset="utf-8">', '<h1>Read-only IMAP report</h1>', '<p>Attachment source only.</p>', '']}
+- assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]', remember: first, sha256: '${fixture.file_open_mail_report_sha}'}
+- assert_count: {selector: '[data-testid="side-tab-html-preview"], [data-testid="html-preview"], [data-testid="html-frame"], [data-testid="browser-surface-slot"], [data-testid="browser-tab"]', equal: 0}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.notepad.recentFiles.v1") || "").includes("report.htm") && !(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "").includes("report.htm") && !(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("report.htm")', expect_truthy: true}
+- screenshot: mail-report-source.png
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-mail"]'
+- wait_for: '[data-testid="mail-attachment-open"][data-name="report.htm"]'
+- dblclick: '[data-testid="mail-attachment-open"][data-name="report.htm"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-readonly="true"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"] .cm-line'
+- assert_count: {selector: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"]', equal: 1}
+- assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]', same_path_as: first, sha256: '${fixture.file_open_mail_report_sha}'}
+- assert_count: {selector: '[data-testid="side-tab-html-preview"], [data-testid="html-preview"], [data-testid="html-frame"], [data-testid="browser-surface-slot"], [data-testid="browser-tab"]', equal: 0}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-readonly="true"]', state: detached}
+- assert_file_open_bytes: {remember: first, absent: true}
+- click: '[data-testid="side-tab-taoffice"]'
+- click: '[data-testid="taoffice-workspace-mail"]'
+- wait_for: '[data-testid="mail-attachment-open"][data-name="report.htm"]'
+- dblclick: '[data-testid="mail-attachment-open"][data-name="report.htm"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-readonly="true"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"] .cm-line'
+- assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]', remember: second, sha256: '${fixture.file_open_mail_report_sha}'}
+- assert_file_open_bytes: {remember: first, absent: true}
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"]', contains: 'Read-only IMAP report'}
+- assert_disabled: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-save"]'
+- assert_count: {selector: '[data-testid="side-tab-html-preview"], [data-testid="html-preview"], [data-testid="html-frame"], [data-testid="browser-surface-slot"], [data-testid="browser-tab"]', equal: 0}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-readonly="true"]', state: detached}
+- assert_file_open_bytes: {remember: second, absent: true}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.notepad.recentFiles.v1") || "").includes("report.htm") && !(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "").includes("report.htm") && !(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("report.htm")', expect_truthy: true}
+- assert_no_runtime_errors: null
+- screenshot: mail-report-closed.png
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- wait_for: '[data-testid="mail-html-permission"][aria-busy="false"]'
+- press: {selector: '[data-testid="mail-html-refresh"]', key: Enter}
+- assert_text: {selector: '[data-testid="mail-html-refreshed"]', contains: Permission refreshed.}
+- assert_attribute: {selector: '[data-testid="mail-html-state"]', name: data-state, equals: none}
+- assert_disabled: '[data-testid="mail-html-revoke"]'
+- assert_count: {selector: '[data-testid="mail-html-permission"] [role="alert"], [data-testid="html-preview"], [data-testid="html-frame"], [data-testid="confirm-dialog"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02-DELIVERY
+    requirement: The .htm association opens the selected MIME attachment as source in a single read-only editor.
+    ui_standard: [UI-WIN-02, UI-SRF-01, UI-TAB-03, UI-DST-02, UI-BTN-09]
+    actions: [1, 2, 3, 4, 5, 6, 8, 10, 13, 15, 16, 19, 23]
+    checkpoints:
+    - {step: 11, expectation: 'The notepad association is selected for HTML and HTM.'}
+    - {step: 12, expectation: 'Both HTML extensions are persisted for Notepad before opening any attachment.'}
+    - {step: 21, expectation: 'The text attachment and HTML attachment are both listed in the selected message.'}
+    - {step: 26, expectation: 'The read-only reason identifies Mail.'}
+    - {step: 27, expectation: 'The attachment cannot be overwritten.'}
+    - {step: 28, expectation: 'The source is non-editable.'}
+    - {step: 29, expectation: 'Notepad shows the markup itself in the original order.'}
+    - {step: 30, expectation: 'The only file in the observed temporary directory matches the HTML MIME part including line endings.'}
+    - {step: 31, expectation: 'No HTML preview, frame, or Browser tab opened.'}
+    - {step: 32, expectation: 'The temporary report was excluded from recents, drafts and recovery.'}
+    results: [11, 12, 21, 26, 27, 28, 29, 30, 31, 32]
+  - id: V-02-REUSE
+    requirement: A second open reuses the original path and tab while the editor is alive. Closing removes its directory.
+    ui_standard: [UI-TAB-03, UI-TAB-05, UI-BTN-09]
+    actions: [34, 35, 37, 43]
+    checkpoints:
+    - {step: 40, expectation: 'Returning through Mail does not duplicate the Notepad tab.'}
+    - {step: 41, expectation: 'The reopened viewer owns the same registered path and original bytes.'}
+    - {step: 42, expectation: 'No HTML preview, frame, or Browser tab opened.'}
+    - {step: 45, expectation: 'Closing the only viewer removes its file and directory.'}
+    results: [40, 41, 42, 45]
+  - id: V-02-RETIRE
+    requirement: The same message remains usable after cleanup. The next open obtains a new registered file without restoring the retired copy.
+    ui_standard: [UI-TAB-03, UI-TAB-05, UI-DST-02, UI-BTN-09]
+    actions: [46, 47, 49, 57]
+    checkpoints:
+    - {step: 52, expectation: 'The new directory contains the same complete attachment.'}
+    - {step: 53, expectation: 'The retired path remains absent while the new one is live.'}
+    - {step: 54, expectation: 'The new source is readable.'}
+    - {step: 55, expectation: 'The new copy cannot be overwritten.'}
+    - {step: 56, expectation: 'No HTML preview, frame, or Browser tab opened.'}
+    - {step: 59, expectation: 'The new file and directory are removed on final close.'}
+    - {step: 60, expectation: 'The temporary report was excluded from recents, drafts and recovery.'}
+    - {step: 61, expectation: 'Both downloads and the intervening reopen completed without runtime errors.'}
+    results: [52, 53, 54, 55, 56, 59, 60, 61]
+  - id: V-01C-SOURCE-PERMISSION
+    requirement: Viewing the MIME source through Notepad leaves no active or pending Core HTML permission.
+    ui_standard: [UI-BTN-04, UI-PAT-14]
+    actions: [63, 64, 66, 68]
+    checkpoints:
+    - {step: 69, expectation: 'A fresh native inspection completed after all three source opens.'}
+    - {step: 70, expectation: 'The current profile has no pending request, live document, session grant or durable permission.'}
+    - {step: 71, expectation: 'There is no permission or active preview to revoke.'}
+    - {step: 72, expectation: 'No inspection error, HTML document, preview frame or confirmation dialog is visible.'}
+    - {step: 73, expectation: 'Permission inspection and cleanup completed without runtime errors.'}
+    results: [69, 70, 71, 72, 73]
+  native:
+  - {check: Real Mail downloads and cleanup, method: automated, reason: Compare both actual Notepad paths with the MIME digest and require each directory to disappear.}
+  - check: Reopen the exact Mail HTML attachment in the main window after an approved transfer back from a separate window.
+    method: manual
+    reason: >-
+      Use the attended Windows procedure in qa-ui-auto-tests/native/browser-v2/mail/return-attachment.md.
+      A human must approve the native request. The automatic source-only checks cannot establish consent,
+      successful preview, or release after a round trip.
+  visual:
+  - {check: Notepad source and read-only controls, method: manual, reason: Inspect the attachment name and warning alongside the literal source.}

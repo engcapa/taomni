@@ -1,5 +1,7 @@
 # qa-ui-auto 三平台 GitHub Actions 设计
 
+> 修订（2026-12-26）：`qa-ui-auto-platforms.yml`、`e2e.yml`、`db-live-mysql.yml` 及诊断 workflow 已停用 `pull_request`/`push` 触发，仅保留 `workflow_dispatch` 与 `schedule`。PR 阶段不再运行 hosted QA，也不再生成 PR 计划；`development-case-contract` 改为本地检查。下文关于 PR 触发、PR 计划和 trusted 缓存的段落属于历史设计记录，以 `qa-ui-auto-tests/ci/README.md` 和当前 workflow 为准。
+
 ## 1. 目标、状态与已定范围
 
 本设计让同一套 `qa-ui-auto` YAML 在 Linux x64、Windows x64、macOS ARM64 上分别执行 browser/native，并支持手动触发、其他 workflow 调用、夜间执行，以及按代码修改或显式范围选例。复用现有 runner、隔离 QA app 和执行证据，不另建一套通过判定。

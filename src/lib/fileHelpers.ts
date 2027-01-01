@@ -31,21 +31,46 @@ function applyAccept(input: HTMLInputElement, accept: string): void {
   }
 }
 
-export function openTextFile(accept: string): Promise<string | null> {
+// WebKitGTK may collect a detached input while its native chooser is still
+// open. Keep it in the requesting document until a decision or page teardown.
+// A focus change alone does not mean the user cancelled.
+function chooseFile(accept: string): Promise<File | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
+    input.hidden = true;
     applyAccept(input, accept);
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) {
-        resolve(null);
-        return;
-      }
-      file.text().then(resolve).catch(reject);
-    };
-    input.click();
+    function cleanup() {
+      input.removeEventListener("change", selected);
+      input.removeEventListener("cancel", cancelled);
+      window.removeEventListener("pagehide", cancelled);
+      input.remove();
+    }
+    function selected() {
+      const file = input.files?.[0] ?? null;
+      cleanup();
+      resolve(file);
+    }
+    function cancelled() {
+      cleanup();
+      resolve(null);
+    }
+    input.addEventListener("change", selected);
+    input.addEventListener("cancel", cancelled);
+    window.addEventListener("pagehide", cancelled);
+    try {
+      document.body.append(input);
+      input.click();
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
   });
+}
+
+export async function openTextFile(accept: string): Promise<string | null> {
+  const file = await chooseFile(accept);
+  return file ? file.text() : null;
 }
 
 export interface OpenedTextFile {
@@ -53,38 +78,14 @@ export interface OpenedTextFile {
   text: string;
 }
 
-export function openTextFileWithName(accept: string): Promise<OpenedTextFile | null> {
-  return new Promise((resolve, reject) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    applyAccept(input, accept);
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) {
-        resolve(null);
-        return;
-      }
-      file.text().then((text) => resolve({ name: file.name, text })).catch(reject);
-    };
-    input.click();
-  });
+export async function openTextFileWithName(accept: string): Promise<OpenedTextFile | null> {
+  const file = await chooseFile(accept);
+  return file ? { name: file.name, text: await file.text() } : null;
 }
 
-export function openBinaryFile(accept: string): Promise<ArrayBuffer | null> {
-  return new Promise((resolve, reject) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    applyAccept(input, accept);
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) {
-        resolve(null);
-        return;
-      }
-      file.arrayBuffer().then(resolve).catch(reject);
-    };
-    input.click();
-  });
+export async function openBinaryFile(accept: string): Promise<ArrayBuffer | null> {
+  const file = await chooseFile(accept);
+  return file ? file.arrayBuffer() : null;
 }
 
 export async function downloadTextFile(filename: string, text: string, type: string): Promise<string | null> {

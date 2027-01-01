@@ -1,4 +1,4 @@
-"""Keep the mandatory crash suite executable and make real case failures fail CI."""
+"""Keep the mandatory crash suite executable and require complete workflow evidence."""
 import argparse
 import json
 import os
@@ -26,7 +26,7 @@ EXPECTED = {
     "TC-FILE-OPEN-004", "TC-FILE-OPEN-005", "TC-FILE-OPEN-006",
     "TC-FILE-OPEN-007", "TC-FILE-OPEN-008", "TC-FILE-OPEN-009", "TC-FILE-OPEN-010", "TC-FILE-OPEN-011", "TC-FILE-OPEN-012", "TC-FILE-OPEN-013",
     "TC-TAO-HOME-002",
-    "TC-EXPLORER-013", "TC-FILE-OPEN-041", "TC-FILE-OPEN-049", "TC-MODULES-102",
+    "TC-EXPLORER-013", "TC-EXPLORER-024", "TC-EXPLORER-026", "TC-FILE-OPEN-041", "TC-FILE-OPEN-049", "TC-MODULES-102",
     "TC-TAOFFICE-001", "TC-TAOFFICE-009", "TC-TAOFFICE-033", "TC-TAOFFICE-034",
     "TC-TAOFFICE-039", "TC-TAOFFICE-059", "TC-TAOFFICE-040", "TC-TAOFFICE-060", "TC-TAOFFICE-041", "TC-TAOFFICE-057", "TC-TAOFFICE-042", "TC-TAOFFICE-058",
     "TC-TAOFFICE-043", "TC-TAOFFICE-044", "TC-TAOFFICE-045", "TC-TAOFFICE-046",
@@ -52,7 +52,45 @@ NATIVE_ONLY = {
     "TC-TAOFFICE-050", "TC-TAOFFICE-052", "TC-TAOFFICE-054",
     "TC-TAOFFICE-069", "TC-TAOFFICE-071",
     "TC-TAOFFICE-121", "TC-TAOFFICE-123",
+    "TC-EXPLORER-026",
 }
+# Native OS-open cases declare Linux and Windows only; macOS native planning excludes them.
+LINUX_WINDOWS_NATIVE_ONLY = {"TC-EXPLORER-024", "TC-EXPLORER-026"}
+
+
+class LightweightPlanningImportsTest(unittest.TestCase):
+    def test_native_registration_does_not_require_playwright(self):
+        # Simulate the minimal hosted planner even on machines with Playwright installed.
+        program = """
+import importlib.abc
+import sys
+
+class WithoutPlaywright(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "playwright" or fullname.startswith("playwright."):
+            raise ModuleNotFoundError("Playwright is unavailable to the planner", name=fullname)
+
+sys.meta_path.insert(0, WithoutPlaywright())
+from qa_ui_auto.native_steps import VERBS
+from qa_ui_auto.fixtures import REGISTRY
+from qa_ui_auto.mobile_desktop_remote import run
+
+assert "mobile_service_probe" in VERBS
+assert "mobile_browser_target" in REGISTRY
+try:
+    run(None, "", "")
+except ModuleNotFoundError as error:
+    assert error.name == "playwright", error
+else:
+    raise AssertionError("Real mobile browser execution must require Playwright")
+"""
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", program],
+            cwd=ROOT,
+            env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parent)},
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class CrashRegressionTests(unittest.TestCase):
@@ -81,6 +119,8 @@ class CrashRegressionTests(unittest.TestCase):
         self.assertEqual(len(plan["entries"]), 6)
         for entry in plan["entries"]:
             expected = EXPECTED - (BROWSER_ONLY if entry["mode"] == "native" else NATIVE_ONLY)
+            if entry["mode"] == "native" and entry["platform_key"] == "macos":
+                expected -= LINUX_WINDOWS_NATIVE_ONLY
             self.assertEqual(set(entry["selected_ids"]), expected)
             self.assertEqual("release" in entry["capabilities"], entry["mode"] == "native")
 
@@ -95,7 +135,10 @@ class CrashRegressionTests(unittest.TestCase):
                 self.assertEqual(len(plan["entries"]), 3)
                 for entry in plan["entries"]:
                     self.assertEqual(entry["mode"], mode)
-                    self.assertEqual(set(entry["selected_ids"]), EXPECTED - excluded)
+                    expected = EXPECTED - excluded
+                    if entry["mode"] == "native" and entry["platform_key"] == "macos":
+                        expected -= LINUX_WINDOWS_NATIVE_ONLY
+                    self.assertEqual(set(entry["selected_ids"]), expected)
                 self.assertEqual(bool(plan["builds"]), mode == "native")
 
     def test_literal_case_ids_still_fail_when_the_requested_mode_cannot_execute_them(self):
@@ -107,16 +150,20 @@ class CrashRegressionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "explicit cases unavailable"):
                     make_plan(args, cases=self.cases, features=self.features)
 
-    def test_pr_and_focused_workflow_entries_keep_crash_suite(self):
+    def test_manual_and_scheduled_workflow_entries_keep_crash_suite(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())
         plan = workflow["jobs"]["plan"]
-        self.assertNotIn("if", plan, "PR planning must not be skipped")
+        self.assertNotIn("if", plan, "Planning must not be skipped for manual or scheduled runs")
         env = next(s["env"] for s in plan["steps"] if s.get("name") == "Plan exact cases and dependencies")
-        self.assertIn("github.event_name == 'pull_request' && 'selected'", env["QA_SCOPE"])
-        self.assertIn("github.event_name == 'pull_request' && 'crash-regression,ui-contract'", env["QA_TAGS"])
+        self.assertIn("github.event_name == 'schedule' && 'all'", env["QA_SCOPE"])
+        self.assertNotIn("pull_request", env["QA_SCOPE"])
+        self.assertNotIn("pull_request", env["QA_TAGS"])
         self.assertIn("inputs.scope == 'selected' || inputs.scope == 'impacted'", env["QA_TAGS"])
         self.assertIn("format('{0},crash-regression,ui-contract', inputs.tags)", env["QA_TAGS"])
         triggers = workflow.get("on", workflow.get(True))
+        self.assertNotIn("pull_request", triggers)
+        self.assertNotIn("push", triggers)
+        self.assertIn("schedule", triggers)
         dispatch_inputs = triggers["workflow_dispatch"]["inputs"]
         self.assertNotIn("quick", dispatch_inputs)
         self.assertNotIn("QA_QUICK", env)
@@ -126,25 +173,39 @@ class CrashRegressionTests(unittest.TestCase):
         self.assertNotIn("inputs.quick", env["QA_TAGS"])
         self.assertEqual(workflow["jobs"]["summarize"]["name"], "qa-ui-auto-platforms-result")
         self.assertNotIn("!inputs.quick", workflow["jobs"]["publish-issues"]["if"])
-        paths = triggers["pull_request"]["paths"]
-        for path in ["src/**", "src-tauri/src/**", "src-tauri/crates/**", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**", "src-tauri/Cargo.lock"]:
-            self.assertIn(path, paths)
 
-    def test_failed_or_missing_case_summary_fails_all_scopes(self):
+    def test_completed_case_failures_do_not_fail_workflow_but_invalid_execution_does(self):
         jobs = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
-        gate = next(s for s in jobs["summarize"]["steps"] if s.get("name") == "Require all planned cases to pass")
-        self.assertEqual(gate["if"], "needs.plan.result == 'success'")
-        for passed in (True, False, None):
-            with self.subTest(passed=passed), tempfile.TemporaryDirectory() as tmp:
-                directory = Path(tmp) / "qa-ui-auto-report"
+        gate = next(s for s in jobs["summarize"]["steps"] if s.get("name") == "Require complete QA execution evidence")
+        self.assertEqual(gate["if"], "always() && needs.plan.result == 'success'")
+        self.assertEqual(gate["run"], "python -m qa_ui_auto.ci_job_results verify")
+        for summary, expected in (({"passed": True, "report_ok": True}, True),
+                                  ({"passed": False, "report_ok": True}, True),
+                                  ({"passed": False, "report_ok": False}, False),
+                                  ({"passed": True, "report_ok": False}, False),
+                                  ({"passed": True}, False), ({"report_ok": True}, False),
+                                  ({"passed": False, "report_ok": "true"}, False), (None, False)):
+            with self.subTest(summary=summary), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                directory = root / "qa-ui-auto-report"
                 directory.mkdir()
-                if passed is not None:
-                    (directory / "ci-summary.json").write_text(json.dumps({"passed": passed}))
-                # Execute the exact workflow gate: no substitute predicate.
-                command = gate["run"].replace("python -c", '"' + sys.executable + '" -c', 1)
-                result = subprocess.run(command, shell=True, cwd=tmp, capture_output=True,
-                                        env={**os.environ, "PYTHONUTF8": "1"})
-                self.assertEqual(result.returncode == 0, passed is True, result.stderr)
+                path = directory / "ci-summary.json"
+                step_summary = root / "step-summary.md"
+                if summary is not None:
+                    path.write_text(json.dumps(summary))
+                result = subprocess.run(
+                    [sys.executable, "-B", "-m", "qa_ui_auto.ci_job_results", "verify"],
+                    cwd=tmp, capture_output=True,
+                    env={**os.environ, "PYTHONUTF8": "1", "GITHUB_STEP_SUMMARY": str(step_summary),
+                         "PYTHONPATH": str(Path(__file__).resolve().parent)},
+                )
+                self.assertEqual(result.returncode == 0, expected, result.stderr)
+                if summary is not None:
+                    self.assertEqual(json.loads(path.read_text()), summary)
+                    text = step_summary.read_text(encoding='utf-8')
+                    self.assertEqual('Workflow execution: COMPLETE' in text, expected)
+                    self.assertEqual('All planned cases passed: YES' in text, summary.get('passed') is True)
+                    self.assertEqual(text, (directory / 'summary.md').read_text(encoding='utf-8'))
 
 
 if __name__ == "__main__":

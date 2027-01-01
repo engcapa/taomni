@@ -149,6 +149,8 @@ pub fn mark_used(conn: &Connection, id: &str) -> Result<Option<MfaAccount>, Stri
 
 /// Remove every account and the key-check record (used after a lost key).
 pub fn reset(conn: &Connection) -> Result<(), String> {
-    conn.execute_batch("DELETE FROM mfa_accounts; DELETE FROM mfa_meta;")
-        .map_err(sql_err)
+    conn.execute_batch(
+        "DELETE FROM mfa_accounts; DELETE FROM mfa_meta; DROP TABLE IF EXISTS sync_heads_v1;",
+    )
+    .map_err(sql_err)
 }

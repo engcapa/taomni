@@ -72,7 +72,7 @@ pub(super) fn resolve_download_proxy(
     settings: &DownloadProxyConfig,
 ) -> Result<Option<ResolvedProxy>, String> {
     let app = if settings.mode == "app" {
-        AppProxyConfig::load(&crate::proxy::default_app_proxy_path())
+        AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path())?
     } else {
         AppProxyConfig::default()
     };

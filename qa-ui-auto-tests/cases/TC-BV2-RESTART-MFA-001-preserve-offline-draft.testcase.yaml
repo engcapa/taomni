@@ -1,0 +1,195 @@
+id: TC-BV2-RESTART-MFA-001
+title: A cancelled or refused MFA restart keeps the approved local document provisional
+description: >-
+  TASK-01A / V-03. Start with a real Vault, a legacy HOTP account and a modified
+  Explorer report. Cancel document review in Settings. Retry with a provisional
+  discard and prove that the real signature boundary refuses the untrusted
+  fixture. A third attempt must require a fresh review of the same draft. Check
+  the source, original bytes, exact owner and HOTP account after refusal.
+  Successful migration and helper relaunch need a separate signed input.
+modes: [native]
+native_platforms: [Windows, Linux]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-MFA-1, F-Modules-1, F-Confirm-1]
+fixtures: [reset_db, module_offline_archive, file_open_files]
+tags: [p0, regression, browser, local, lifecycle, mfa, native-boundary]
+ui_standard: [UI-DLG-10, UI-INP-02, UI-DLG-05]
+timeout_sec: 420
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
+- click: '[data-testid="side-tab-tools"]'
+- wait_for: '[data-testid="sidebar-tools-panel"]'
+- click: '[data-testid="sidebar-tool-mfa"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- fill: {selector: '[data-testid="vault-setup-pw1"]', value: qa-bv2-mfa-review}
+- fill: {selector: '[data-testid="vault-setup-pw2"]', value: qa-bv2-mfa-review}
+- click: '[data-testid="vault-setup-confirm"]'
+- wait_for: {selector: '[data-testid="mfa-empty"]', timeout_sec: 30}
+- click: '[data-testid="mfa-add"]'
+- wait_for: '[data-testid="mfa-add-dialog"][data-mode="secret"]'
+- fill: {selector: '[data-testid="mfa-add-issuer"]', value: Upgrade MFA}
+- fill: {selector: '[data-testid="mfa-add-secret"]', value: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ}
+- click: '[data-testid="mfa-add-advanced"]'
+- select_option: {selector: '[data-testid="mfa-add-kind"]', value: hotp}
+- click: '[data-testid="mfa-add-submit"]'
+- assert_text_equals: {selector: '[data-testid="mfa-account-code"]', equals: 755 224}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab-new-home"]'
+- click: '[data-testid="explorer-tab-new-home"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-file-row"][data-name="report.html"][aria-selected="true"]'
+- click: '[data-testid="explorer-tab"][data-active="true"] [data-testid="explorer-cmd-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"][data-phase="ready"]', equal: 1}
+- record_browser_tabs: {label: bv2-mfa-original}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: '<!-- BV2_MFA_DRAFT -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_MFA_DRAFT}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: '[data-testid="module-upgrade-mfa-open"]'
+- press: {selector: '[data-testid="module-upgrade-mfa-open"]', key: Enter}
+- wait_for: '[data-testid="module-upgrade-mfa-form"]'
+- assert_visible: '[data-testid="module-upgrade-mfa-submit"][disabled]'
+- assert_visible: '[data-testid="module-upgrade-mfa-choose-archive"]'
+- assert_visible: '[data-testid="module-upgrade-mfa-choose-signature"]'
+- fill: {selector: '[data-testid="module-upgrade-mfa-archive"]', value: '${fixture.module_untrusted_archive}'}
+- fill: {selector: '[data-testid="module-upgrade-mfa-signature"]', value: '${fixture.module_untrusted_signature_path}'}
+- fill: {selector: '[data-testid="module-upgrade-mfa-password"]', value: qa-bv2-mfa-review}
+- press: {selector: '[data-testid="module-upgrade-mfa-submit"]:not([disabled])', key: Enter}
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- click: '[data-testid="browser-close-cancel"]'
+- wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- wait_for: '[data-testid="module-upgrade-mfa-password"]:focus'
+- assert_focus_on: '[data-testid="module-upgrade-mfa-password"]'
+- assert_attribute: {selector: '[data-testid="module-upgrade-mfa-password"]', name: value, equals: ''}
+- assert_visible: '[data-testid="module-upgrade-mfa-submit"][disabled]'
+- assert_count: {selector: '[data-testid="module-upgrade-mfa-result"]', equal: 0}
+- assert_count: {selector: '[data-testid="module-upgrade-mfa-error"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- screenshot: mfa-cancelled.png
+- fill: {selector: '[data-testid="module-upgrade-mfa-password"]', value: qa-bv2-mfa-review}
+- press: {selector: '[data-testid="module-upgrade-mfa-submit"]:not([disabled])', key: Enter}
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- click: '[data-testid="browser-close-discard"]'
+- wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- assert_text: {selector: '[data-testid="module-upgrade-mfa-error"]', contains: signature, timeout_sec: 30}
+- assert_visible: '[data-testid="module-upgrade-mfa-submit"][disabled]'
+- assert_count: {selector: '[data-testid="module-upgrade-mfa-result"]', equal: 0}
+- assert_focus_on: '[data-testid="module-upgrade-mfa-password"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- screenshot: mfa-untrusted.png
+- fill: {selector: '[data-testid="module-upgrade-mfa-password"]', value: qa-bv2-mfa-review}
+- press: {selector: '[data-testid="module-upgrade-mfa-submit"]:not([disabled])', key: Enter}
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- click: '[data-testid="browser-close-cancel"]'
+- wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- wait_for: '[data-testid="module-upgrade-mfa-password"]:focus'
+- assert_focus_on: '[data-testid="module-upgrade-mfa-password"]'
+- assert_attribute: {selector: '[data-testid="module-upgrade-mfa-password"]', name: value, equals: ''}
+- assert_visible: '[data-testid="module-upgrade-mfa-submit"][disabled]'
+- assert_count: {selector: '[data-testid="module-upgrade-mfa-result"]', equal: 0}
+- assert_count: {selector: '[data-testid="module-upgrade-mfa-error"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- press: {selector: '[data-testid="module-upgrade-mfa-cancel"]', key: Enter}
+- assert_not_visible: '[data-testid="module-upgrade-mfa-form"]'
+- assert_visible: '[data-testid="module-upgrade-mfa-open"]'
+- assert_text_equals: {selector: '[data-testid="module-upgrade-candidates"] li', equals: mfa}
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_MFA_DRAFT}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- record_browser_tabs: {label: bv2-mfa-after-denial}
+- assert_browser_tabs: {label: bv2-mfa-after-denial, same_ids_as: bv2-mfa-original, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
+- assert_attribute: {selector: '[data-testid="html-document-tab"]', name: data-dirty, equals: 'true'}
+- screenshot: mfa-retained-report.png
+- click: '[data-testid="side-tab-tools"]'
+- wait_for: '[data-testid="sidebar-tools-panel"]'
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="mfa"]', equal: 1}
+- click: '[data-testid="tab-item"][data-tab-type="mfa"]'
+- assert_visible: '[data-testid="mfa-account-row"][data-issuer="Upgrade MFA"]'
+- assert_text_equals: {selector: '[data-testid="mfa-account-code"]', equals: 755 224}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-03-MFA-CANCEL
+    requirement: Cancelling the first restart review must clear the password, preserve the draft and allow retry without an error.
+    ui_standard: [UI-DLG-10, UI-INP-02, UI-DLG-05]
+    actions: [5, 9, 17, 30, 36, 38, 39, 40, 43, 47, 52, 53, 54, 55, 59]
+    checkpoints:
+    - {step: 18, expectation: The original HOTP account supplies its first code.}
+    - {step: 35, expectation: The report starts with the fixture digest.}
+    - {step: 42, expectation: The unsaved revision is visible before visiting Settings.}
+    - {step: 57, expectation: Enter requests application exit review before package verification.}
+    - {step: 58, expectation: The decision addresses the open report.}
+    - {step: 62, expectation: Keyboard focus returns to the original password field.}
+    - {step: 63, expectation: The password has been cleared.}
+    - {step: 64, expectation: Another submit requires fresh input.}
+    - {step: 65, expectation: No migration outcome is reported.}
+    - {step: 66, expectation: User cancellation shows no validation error or internal code.}
+    - {step: 67, expectation: Cancellation leaves the original file intact.}
+    results: [18, 35, 42, 57, 58, 62, 63, 64, 65, 66, 67]
+  - id: V-03-MFA-DENIED
+    requirement: Provisional discard must be reversible if native verification fails and must not approve a later retry.
+    ui_standard: [UI-DLG-10, UI-INP-02, UI-DLG-05]
+    actions: [69, 70, 74, 82, 83, 87]
+    checkpoints:
+    - {step: 72, expectation: The second restart requires document review again.}
+    - {step: 73, expectation: The pending choice still targets the report.}
+    - {step: 76, expectation: The invalid signature reaches the native refusal after provisional discard.}
+    - {step: 77, expectation: Submit requires fresh input after refusal.}
+    - {step: 78, expectation: The rejected package produces no completed migration.}
+    - {step: 79, expectation: Retry has keyboard focus in the original password field.}
+    - {step: 80, expectation: The signature failure leaves the file intact.}
+    - {step: 85, expectation: A third attempt obtains a new application exit decision.}
+    - {step: 86, expectation: The new decision names the same report.}
+    - {step: 90, expectation: Cancelling returns keyboard input to Settings.}
+    - {step: 91, expectation: Retry does not retain the password.}
+    - {step: 92, expectation: Submit is disabled after cancelling.}
+    - {step: 93, expectation: The migration result remains absent.}
+    - {step: 94, expectation: Neither the prior signature error nor a cancellation code remains.}
+    - {step: 95, expectation: Original file bytes still match.}
+    results: [72, 73, 76, 77, 78, 79, 80, 85, 86, 90, 91, 92, 93, 94, 95]
+  - id: V-03-MFA-RETAIN
+    requirement: The original offline owner and legacy MFA account remain usable in the same session.
+    ui_standard: [UI-DLG-10]
+    actions: [96, 100, 109, 112]
+    checkpoints:
+    - {step: 97, expectation: The form can still close.}
+    - {step: 99, expectation: The legacy account remains eligible.}
+    - {step: 102, expectation: The draft remains unsaved.}
+    - {step: 103, expectation: The same source marker survives both cancellations and the refusal.}
+    - {step: 104, expectation: The original report bytes remain unchanged.}
+    - {step: 106, expectation: The original local tab is active exactly once.}
+    - {step: 107, expectation: The original tab is still marked dirty.}
+    - {step: 111, expectation: Tools retains the singleton MFA tab.}
+    - {step: 113, expectation: The original issuer remains visible.}
+    - {step: 114, expectation: The HOTP code is unchanged.}
+    - {step: 115, expectation: No runtime error was recorded.}
+    results: [97, 99, 102, 103, 104, 106, 107, 111, 113, 114, 115]
+  native:
+  - {check: Document reservation and real archive verification, method: automated, reason: The QA desktop uses the real owner and the untrusted package fixture.}
+  - {check: Successful migration and process handoff, method: external, reason: A matching signed candidate is required separately.}
+  visual:
+  - {check: Recovery after refusal, method: manual, reason: Inspect the cancellation and refusal screenshots with the retained local source.}

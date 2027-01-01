@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useEffect } from "react";
 import { useAppStore } from "../../stores/appStore";
 import { useDocumentStore } from "../../stores/documentStore";
-import { readPendingLocalHtml } from "../browser/localHtmlRecovery";
+import { PENDING_LOCAL_HTML_KEY, PENDING_LOCAL_HTML_EVENT, readPendingLocalHtml } from "./localHtmlRecovery";
 const originalDocument = globalThis.document;
 beforeEach(() => {
   localStorage.clear(); useDocumentStore.setState({ documents: {} });
@@ -82,4 +82,35 @@ it("converts legacy HTML preview tabs into pending references and restores no HT
     const stored = JSON.parse(localStorage.getItem(VIEWER_TABS_KEY) ?? "{}");
     expect(stored.tabs.map((tab: { id: string }) => tab.id)).toEqual(["html-source", "note"]);
   });
+});
+
+it("keeps the viewer recovery source until the pending list is readable and preserves an imported snapshot", async () => {
+  vi.doMock("../../stores/appStore", () => ({ useAppStore }));
+  vi.doMock("../../stores/documentStore", () => ({ useDocumentStore }));
+  const { useViewerRecovery, VIEWER_TABS_KEY } = await import("./useViewerRecovery");
+  const original = JSON.stringify({ tabs: [
+    { id: "old", type: "file-viewer", title: "report.html", fileViewer: { path: "/docs/report.html", kind: "html" } },
+  ] });
+  const earlier = JSON.stringify([{ docKey: "/docs/a.html", path: "/docs/a.html", source: "local", origin: "viewer-tabs" }]);
+  localStorage.setItem(VIEWER_TABS_KEY, original);
+  localStorage.setItem(PENDING_LOCAL_HTML_KEY, earlier);
+  const get = Storage.prototype.getItem;
+  const storage = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+    if (key === PENDING_LOCAL_HTML_KEY) throw Error("unavailable");
+    return get.call(this, key);
+  });
+  try {
+    renderHook(() => useViewerRecovery());
+    window.dispatchEvent(new Event("pagehide"));
+    expect(localStorage.getItem(VIEWER_TABS_KEY)).toBe(original);
+    expect(useAppStore.getState().tabs.some((tab) => tab.id === "old")).toBe(false);
+  } finally { storage.mockRestore(); }
+  expect(localStorage.getItem(PENDING_LOCAL_HTML_KEY)).toBe(earlier);
+
+  const imported = JSON.stringify({ tabs: [], activeTabId: null, generation: 2 });
+  window.addEventListener(PENDING_LOCAL_HTML_EVENT, () => localStorage.setItem(VIEWER_TABS_KEY, imported), { once: true });
+  window.dispatchEvent(new Event("pagehide"));
+  window.dispatchEvent(new Event("pagehide"));
+  expect(readPendingLocalHtml().map((ref) => ref.path)).toEqual(["/docs/a.html", "/docs/report.html"]);
+  expect(localStorage.getItem(VIEWER_TABS_KEY)).toBe(imported);
 });

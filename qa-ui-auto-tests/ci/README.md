@@ -1,9 +1,13 @@
 # Hosted QA UI automation
 
 `.github/workflows/qa-ui-auto-platforms.yml` is independent of the existing E2E,
-native and release workflows. Product PRs now automatically execute the mandatory
-[crash regression suite](crash-regressions.md). Focused manual runs include it,
-and every scope fails when actual cases fail. Default runners are Ubuntu 24.04 x64, Windows 2025 x64
+native and release workflows. It runs only on manual `workflow_dispatch` and the
+scheduled nightly (`schedule`); pull-request and push triggers are disabled so
+product PRs no longer execute hosted QA. Manual `scope=selected` runs include the
+[crash regression suite](crash-regressions.md) and the ui-contract tag unless
+`exact_cases=true` selects explicit IDs without features or tags. The workflow
+requires complete execution evidence (`report_ok`). Case failures and recorded
+skips remain in the strict result (`passed`). Default runners are Ubuntu 24.04 x64, Windows 2025 x64
 and macOS 15 ARM64. Each can run browser and native cases. Linux native supports
 the optional desktop profiles below; release builds and packaging are unchanged.
 
@@ -76,15 +80,17 @@ account is verified by this probe.
 
 Collect `orchestration-linux-<sha>-<attempt>` and verify its raw logs and matching
 source/runner identity. These receipts supplement the three-platform UI cases
-(`TC-AGENT-001`–`035`, `TC-WS-011`, `TC-MOBILE-003` as applicable), not replace
+(use `python3 scripts/check-orchestration-coverage.py --case-ids` for numeric,
+named and companion cases, including `TC-MOBILE-024`). Also collect
 browser/native-release, `ui-contract`, full `crash-regression`, same-source
 signed coverage or real account/SSH/mobile-device checks. See the Agent [delivery
 ledger](../../docs-feature/taomni-agent-platform/delivery.md#progress) and
 the relevant case dependencies for the prerequisites not covered by this job.
 
-The workflow's collector starts after planning and prints each completed
-shard's raw case results. From a local checkout, start the same collector while
-planning or execution is still running. It uses the authenticated `gh` CLI,
+Each shard writes counts and non-passing IDs to its own job summary. The
+aggregate downloads the raw archives once. There is no hosted polling job subject
+to a six-hour timeout. To also download reports locally as they finish, start
+the monitor while planning or execution is still running. It uses the authenticated `gh` CLI,
 including older versions without `api --slurp`, and inherits proxy variables:
 
 ```sh
@@ -102,7 +108,9 @@ if a rerun has multiple selection artifacts, specify the intended `--artifact-ke
 Artifacts go to `qa-ui-auto-report/github/RUN_ID/live-shards/`, without waiting
 for the summary job. Existing report evidence is never overwritten: when
 starting another monitor for that run, choose a new `--destination` directory.
-The collection index records missing/blocked shards and timeout. Raw failed
+Once the run is terminal the monitor polls for late artifacts before marking
+even unexpanded shards missing. A failed transfer of an available artifact is
+still retried. The index records missing/blocked shards and timeout. Raw failed
 cases stay failed; downloading every artifact is not a passing test result.
 Review the original receipts, source/build identity and exact selected cases
 before claiming coverage.
@@ -229,6 +237,50 @@ all retain the chosen architecture; an Intel pass does not count as an ARM64
 pass. For example, append `-f macos_runner=macos-15-intel` to a platforms run.
 The allowed labels are fixed; arbitrary or self-hosted runners are rejected.
 
+Broad native sweeps keep prerequisite components together and partition them
+by invocation-signed inputs before balancing historical cost. A mixed four-way
+sweep reserves two shards per class when both represent at least 20% of work.
+Explicit serial selections, focused selected cases and modular release plans
+retain their existing selection and runtime identities. Weights for passing
+native cases from run 52103847374 were refreshed with refresh_qa_durations.py.
+
+Each module/target pair has separate build and signature evidence. A missing
+target cannot stall another platform's signature. The early matrix starts on runtime
+availability with up to four Linux and two Windows slots for broad signed runs.
+For long four-desktop Linux runs the second matrix can reuse four frontend
+slots as described below. Other extra matrices open up to four Linux and two
+Windows slots once their shared package producers finish. Neither path waits
+for the early matrix to finish. Consumers still check their own exact signed
+artifacts, including after a producer fails. If there is no intersection, the
+original bounded matrix runs without an unrelated barrier. Failures stay in
+the strict infrastructure gate. Native execution is serial inside each VM.
+
+On same-commit ARM64 `all` runs one unprivileged producer checks the runtime
+helpers and builds unsigned hosts in separate Cargo targets. Each standalone
+action uploads current, previous and roster variants. On pinned manual full
+runs the producer then runs native tests from a clean checkout. Bounded
+Linux checks release consumers on verified exports before those tests finish.
+When all four Apple hosts share this plan, one isolated signer checks every
+candidate and UI receipt before importing the fixed certificate. Each module
+keeps separate signed packages and Apple evidence. All exports, signatures and
+uploads must succeed. Lifecycle hosts are distinct. Handshakes use the current host.
+Pinned full runs without a release roster can share one keyless ARM64 VM for the
+two signed pairs (three-hour estimate). With a matching runtime and a five-hour
+budget including build time, the producer runs the legacy pair. On macOS 15 or 26
+with all four Linux profiles the image-specific runtime releases two consumers. They run
+independent previews before native services, and the first-upgrade consumer
+waits for its own signed inputs. Other eligible layouts use one consumer.
+All 15 host uploads still gate signing. Each shard keeps its checkout, inputs, execution
+and receipt. Frontend checkouts retain history and retry stalls.
+
+When GitHub confirms an ARM64 allocation failure, the summary can include
+`macos-capacity.json`. Each `inputs_by_shard` record is an exact manual dispatch
+input for one missing shard on the alternate ARM64 image. Verify the source
+branch still points at the recorded head and use each relevant input once.
+A paired recovery does not generate more retries. Recovery retains its own
+run, platform and receipts and cannot turn the original failed run green.
+Intel, modular release profiles and previously reported cases are excluded.
+
 For a manual QA package build, `qa-modular-packages.yml` accepts an optional
 `package_target` such as `windows-x86_64` or `darwin-aarch64`. The default
 `all` builds every target. This choice only affects manual packaging.
@@ -254,11 +306,17 @@ package set once after apt exit 100 (for example, a removed package version
 referenced by a stale mirror index). A failed refresh or second installation
 failure still blocks execution; tests are not skipped.
 
-`shards=auto` schedules up to four runners per platform/mode/Linux desktop
-profile. Dependencies remain together in their original order. Full suites use
-recorded case times from `durations.json` (main run 38133668943) to balance work;
-unknown cases receive conservative default weights. Update these estimates from
-actual summaries after suite changes; they are scheduling hints, never evidence.
+`shards=auto` keeps dependencies together in their original order. Parallel
+browser shards target 900 seconds per worker. Linux, Windows and macOS allow
+3/3/2 parallel shards for selected runs and 4/5/3 for other scopes, plus one
+serial shard for shared fixtures and dependency chains regardless of its cost.
+Native groups target 180 seconds for selected runs and 900 seconds otherwise,
+capped at four shards per group (two for selected macOS).
+Missing costs use the selected group's median with a floor of 15 seconds for
+browser and 30 for native. Refresh scheduling hints with
+`python .agents/skills/qa-ui-auto/scripts/refresh_qa_durations.py --reports DIR`
+using collected shard folders or original ZIP names to preserve group IDs.
+Only passed, non-dry-run samples update the baseline. Weights are never evidence.
 
 Native cases stay serial inside each runner. Independent `selected` native
 cases also fan out, up to four runners; a single case or dependency chain stays
@@ -282,22 +340,83 @@ verified independently. Imports preserve original identity and executable modes
 and never compile the app. Local build-cache verification remains unchanged.
 
 Each platform releases its consumers as soon as its own producer completes.
-macOS browser shards use their own matrix (`max-parallel: 3`) so native shards
-win the scarce account-wide macOS slots; scheduled runs also wait up to 20
-minutes for earlier same-workflow runs before planning (fail-open).
+Each native shard checks its own signed packages in one batch with a shared
+three-hour deadline. The batched ARM64 plan admits two early native jobs and
+three shared package calls. With four eligible browser and four native shards,
+each native VM runs one browser shard after uploading its native report. The
+two signed native jobs can then run concurrently after both signing waves.
+A browser with SSH/VNC fixtures follows a native shard without shared services.
+Each browser gets a separate checkout, original selection, Chromium, previews,
+services, supervisor, receipt and archive. If the core export is unavailable,
+the four browser shards still run in two browser-only allocations.
+Other signed runs keep their separate builders and bounded admission.
+
+On full four-desktop Linux runs with two long unsigned shards and two
+shorter signed shards per desktop, the first matrix starts four long
+shards at build completion. A second matrix can start four more once
+the four frontend contract jobs have finished. When at least three non-Mac
+browser shards each have less than half the estimated wall time of the
+shortest long shard, their completion frees three slots for the longest
+signed shards after shared signing. With five Linux and six Windows browser
+shards using the same six previews, three Linux slots run the longest estimates
+first and two Windows slots continue independently. Linux native can expand to
+11 as soon as Linux browsers finish. Both browser matrices must succeed.
+The remaining signed shards and four small dual-display jobs follow the long
+shards. Each runner verifies its inputs. Other layouts keep the original queues.
+
+The ARM64 export observer starts with the producer. Linux and Windows package
+matrices start after tool contracts finish or are skipped, regardless of outcome.
+Scheduled plans wait up to 20 minutes for earlier runs of this workflow (fail-open).
 Native matrices list longer estimated shards first. Rust RDP/dual-display
 contracts run once in a separate Ubuntu 22.04 job; the root Rust test binary
 uses the union of selected filters in one invocation. Tool contracts also run
 outside planning. Both contract jobs remain required by the final workflow
 result, including when all UI cases passed.
 
+### Reproduce the 50-case native timing run
+
+The [fixed sample](native-benchmark-50.txt) contains the 50 largest mean
+per-case durations in the three-way measured intersection of Linux Xvfb,
+Windows and macOS native at `f9e18baa8` (152 measured IDs). It includes
+backup, Java, RDP, audio, SSH/SFTP, MySQL and capture. No signed package
+fixtures are in this sample. Use the full run to measure those producers.
+
+```sh
+gh workflow run qa-ui-auto-platforms.yml --ref "$(git branch --show-current)" \
+  -f head="$(git rev-parse HEAD)" -f scope=selected -f exact_cases=true \
+  -f case_ids="$(paste -sd, qa-ui-auto-tests/ci/native-benchmark-50.txt)" \
+  -f platforms=linux,windows,macos -f modes=native -f native_release=true \
+  -f macos_runner=macos-26 -f linux_profiles=ubuntu-24.04-xvfb -f shards=auto \
+  -f run_rdp_unit_contracts=true -f publish_issues=false
+```
+
+Check that the branch still names this commit, all three groups contain the
+same 50 IDs and each has 50 terminal results. Measure from workflow creation
+to completion, including queues, build checks and aggregation. Report warm
+runtime hits separately from cold builds. Add `-f vendor_cache=rebuild-runtime`
+to reuse Cargo dependencies and force fresh app builds without reading or
+writing reusable app archives. This sample does not replace mandatory suites
+or establish a bound for arbitrary sets of 50 cases.
+
+For an exact manual Release selection pinned to the workflow commit, auto
+sharding keeps eligible ARM64 groups up to 20 estimated minutes on the build
+VM. For 20–30 minutes, a matching dispatch-branch runtime for the selected
+image, source and build recipe keeps the group on one Mac. This lookup only
+informs scheduling. The producer still verifies the archive or rebuilds it.
+On a miss with Linux native and two independent groups, a second Mac starts
+after the Linux build ends and waits for this run and attempt's export.
+Each consumer has a separate ID, clean checkout, original selection, verified
+runtime, serial execution and independent report. Explicit shard counts,
+unsupported capabilities and larger groups retain their existing schedules.
+
 When a dispatch branch has no retained artifact, build and contract producers
 also read the matching Cargo dependency archive published by the trusted
 default branch (completed `schedule`, `workflow_dispatch` or `push` runs only).
 A reusable archive saves a cold dependency compile even on a brand-new branch;
-the artifact key still covers manifests, toolchain, runner image and compile
-environment, and each restore is checksum-validated. Archives are retained for
-three days so the next nightly and the following workday can reuse them.
+the v2 key covers external lockfile packages, Cargo configuration, toolchain,
+runner label, profile and compile environment. Workspace versions and runner
+image revisions do not invalidate this dependency archive. Restores check the
+archive checksum and Cargo checks unit fingerprints. Retention is seven days.
 
 The vendored Cargo dependency cache experiment is enabled by default: the
 archive key adds a digest of `src-tauri/vendor`, vendored path dependencies are
@@ -310,7 +429,7 @@ switch republishes a new-key archive; later runs reuse it. Pass
 When the runtime misses, Cargo can still restore matching compiled dependencies.
 Linux contracts read the producer's Rust cache. The Windows helper contracts
 have their own cache. Direct manual runs against the selected branch's head
-retain the verified runtime for three days and Cargo dependencies for one day
+retain the verified runtime for three days and Cargo dependencies for seven days
 as workflow artifacts. Restore uses the same repository, branch and workflow.
 A dispatch can also restore compatible Actions caches from its workflow ref or
 the default branch. Each platform provisions a fresh build after a miss.
@@ -653,12 +772,45 @@ Read the run's **qa-ui-auto-platforms-result** summary and download
 `qa-summary-<invocation UUID>` and `qa-<platform>-<mode>-<invocation UUID>` artifacts.
 The UUID keeps multiple reusable calls within one caller isolated. The plan
 summary lists exact selected IDs, reasons and changed paths before execution. `selection.json` binds the selected commit, source,
-runner and case hashes. Raw runner summaries and receipts are not rewritten.
-Every scope requires `ci-summary.json.passed`. A failed or skipped planned
-case, missing evidence, native identity mismatch, failed setup or failed
-supporting job makes the final check fail. `build.log`, `runner.log`,
-`ci-outcome.json`, service/desktop readiness and screenshot metadata identify
-the failing phase. Each Actions run retains its original failures.
+runner and case hashes. The collector verifies the original ZIP digest and
+streams every file listed in the runner receipt to verify its size and SHA-256.
+The aggregate checks the runner label, architecture, workers, build
+profile and binary identity against the selection. It compares the runner
+exit code with the receipt and the completed supervisor record. A process
+interruption after writing a summary still fails the workflow. Original
+summaries and receipts remain unchanged.
+
+- `ci-summary.json.report_ok` must be `true` for the workflow to succeed. The
+  planned shards must complete with valid evidence; missing results or receipts,
+  native identity mismatch, failed setup, or a failed supporting job still
+  makes the workflow fail.
+- `ci-summary.json.passed` is the strict all-cases result. A failed or recorded
+  skipped planned case remains non-passing and appears in the original reports,
+  counts and failure list, but does not alone fail a completed workflow. A
+  green Actions run does not certify QA acceptance or release readiness; those
+  decisions still require passing evidence and review of coverage gaps.
+
+Both statuses are shown in the final Actions job summary. `build.log`,
+`runner.log`, `ci-outcome.json`, service/desktop readiness and screenshot
+metadata identify the failing phase. Each Actions run retains its original
+failures.
+
+The four frontend Vitest shards retain the original log plus the global selection,
+each shard's queued module IDs, terminal case results, raw exit codes and run
+identity. The aggregate requires disjoint shard selections whose union matches
+the global selection and reports planned, reported and unrun module counts. Verified
+product assertion failures and recorded skips make the strict `passed` result
+false without failing execution. An interrupted run, missing or overlapping
+shard, collection or suite-setup error, unhandled error, non-assertion error,
+or mismatched exit/result still fails the infrastructure gate. Other supporting
+build and QA-tool contracts remain strict; local `pnpm test` is unchanged.
+
+The Screenshot frontend packaging repair excludes unrelated Core `public/`
+assets from the signed module bundle. It does not change a product control,
+IPC or workflow, so no executable case definition changes are needed. The
+existing signed Screenshot OCR, recording, and update/rollback cases
+(`TC-MODULES-061`, `TC-MODULES-062`, `TC-MODULES-109`) retain their assertions;
+the artifact recovery contracts separately verify the build/cache boundary.
 
 Issue sync deduplicates
 by combination/case and updates the run link; it does not close issues from a

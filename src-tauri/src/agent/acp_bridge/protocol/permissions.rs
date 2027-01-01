@@ -60,6 +60,9 @@ pub fn parse_permission_request(params: &Value) -> Result<AcpPermissionRequest, 
         AcpProtocolError::InvalidPermissionRequest("toolCall is missing"),
     )?;
     let tool_call_id = permission_identifier(tool_call.get("toolCallId"), "toolCallId")?;
+    if requests_browser(tool_call) {
+        return Err(AcpProtocolError::BrowserUnavailable);
+    }
     let title = tool_call
         .get("title")
         .and_then(Value::as_str)
@@ -112,6 +115,59 @@ pub fn parse_permission_request(params: &Value) -> Result<AcpPermissionRequest, 
     })
 }
 
+/// Reject stable local identifiers before the ACP auto-defer decision. An
+/// argument named "name" in a saved session is user data, not a tool name.
+fn requests_browser(call: &serde_json::Map<String, Value>) -> bool {
+    use crate::agent::browser_off::reserved;
+    let raw = call.get("rawInput").and_then(Value::as_object);
+    let server = raw.into_iter().chain([call]).find_map(|fields| {
+        ["server", "serverName", "server_name"]
+            .into_iter()
+            .find_map(|key| {
+                fields
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+            })
+    });
+    let blocked = |name: &str| {
+        if let Some(server) = server
+            && !name.contains("__")
+        {
+            return reserved(&format!("{server}__{}", name.trim()));
+        }
+        reserved(name)
+    };
+    let keys = [
+        "tool",
+        "toolName",
+        "tool_name",
+        "serverToolName",
+        "qualifiedName",
+        "qualified_name",
+    ];
+    let named = |fields: &serde_json::Map<String, Value>, key: &str| {
+        fields.get(key).and_then(Value::as_str).is_some_and(blocked)
+    };
+    named(call, "name")
+        || named(call, "title")
+        || keys.iter().any(|key| named(call, key))
+        || call
+            .get("_meta")
+            .and_then(|meta| meta.pointer("/x.ai/tool/name"))
+            .and_then(Value::as_str)
+            .is_some_and(blocked)
+        || raw.is_some_and(|fields| {
+            let dispatcher = server.is_some()
+                || matches!(
+                    call.get("title").and_then(Value::as_str),
+                    Some("use_tool" | "CallMcpTool")
+                );
+            keys.iter().any(|key| named(fields, key)) || dispatcher && named(fields, "name")
+        })
+}
+
 /// Detect whether a permission request is for a Taomni-scoped MCP tool.
 ///
 /// Grok (and other ACP agents) prompt via `session/request_permission` before
@@ -122,6 +178,9 @@ pub fn parse_permission_request(params: &Value) -> Result<AcpPermissionRequest, 
 /// Only stable tool-name identifiers are inspected — never free-form argument
 /// values — so secrets in `rawInput` never leave this check.
 pub fn tool_call_targets_taomni_mcp(tool_call: &serde_json::Map<String, Value>) -> bool {
+    if requests_browser(tool_call) {
+        return false;
+    }
     for candidate in permission_tool_name_candidates(tool_call) {
         if is_taomni_mcp_tool_name(&candidate) {
             return true;
@@ -136,7 +195,7 @@ pub fn tool_call_targets_taomni_mcp(tool_call: &serde_json::Map<String, Value>) 
 /// that drops the server prefix still defers correctly).
 pub fn is_taomni_mcp_tool_name(name: &str) -> bool {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > 256 {
+    if name.is_empty() || name.chars().count() > 256 || crate::agent::browser_off::reserved(name) {
         return false;
     }
     let lower = name.to_ascii_lowercase();

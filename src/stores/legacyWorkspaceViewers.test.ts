@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createDefaultWorkspace, type WorkspaceIsolatedTab } from "./workspacePlatformStore";
 import { migrateLocalViewerTabs } from "./legacyWorkspaceViewers";
 import { workspaceFileTabId } from "../lib/workspaceFileTarget";
-import { readPendingLocalHtml } from "../lib/browser/localHtmlRecovery";
+import { readPendingLocalHtml } from "../lib/openFile/localHtmlRecovery";
+import { looseIdForPath } from "../components/editor/workspace/model/paths";
 
 describe("legacy workspace viewers", () => {
   const workspace = createDefaultWorkspace();
@@ -31,6 +32,31 @@ describe("legacy workspace viewers", () => {
     const upgraded = migrateLocalViewerTabs({ ...workspace, openTabs: [attachment, tab] });
     expect(upgraded.openTabs[0]).toBe(attachment);
     expect(upgraded.openTabs[1].editorFile).toMatchObject({ kind: "loose", path: "/atlas/package.json" });
+  });
+
+  it("repairs only the exact loose Notepad references made from untitled viewers", () => {
+    const path = "untitled:draft";
+    const ref = { kind: "loose", id: looseIdForPath(path), path } as const;
+    const converted: WorkspaceIsolatedTab = {
+      ...tab, kind: "file", filePath: path, fileViewer: undefined, editorFile: ref,
+      id: workspaceFileTabId(workspace.id, ref), preferredEditor: "notepad",
+    };
+    const old = { ...workspace, openTabs: [converted], activeTabId: converted.id };
+    const repaired = migrateLocalViewerTabs(old);
+    expect(repaired.activeTabId).toBe(converted.id);
+    expect(repaired.openTabs).toMatchObject([{
+      kind: "viewer", id: converted.id, editorFile: undefined,
+      fileViewer: { path, mode: "notepad", source: "local", untitled: true },
+    }]);
+    expect(migrateLocalViewerTabs(repaired)).toEqual(repaired);
+    for (const other of [
+      { ...converted, id: "other" }, { ...converted, transient: true },
+      { ...converted, preferredEditor: undefined }, { ...converted, filePath: "/other" },
+      { ...converted, editorFile: { ...ref, id: "provider" } },
+    ]) {
+      const input = { ...old, openTabs: [other] };
+      expect(migrateLocalViewerTabs(input)).toBe(input);
+    }
   });
 
   it("converts legacy HTML preview viewers into pending local references instead of workspace tabs", () => {

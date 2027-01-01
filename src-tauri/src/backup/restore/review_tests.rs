@@ -220,13 +220,22 @@ fn r391_full_manifest_and_original_path_survive_a_same_name_archive_substitution
     );
     let token = ticket(&book, &root, &path);
     assert!(
-        book.stage(&root, &path, None, None, &owner(), owner, || Ok(()))
+        book.stage(&root, &path, None, None, None, &owner(), owner, || Ok(()))
             .is_err()
     );
     fs::copy(&other, &path).unwrap();
     assert_eq!(
-        book.stage(&root, &path, None, Some(&token), &owner(), owner, || Ok(()))
-            .unwrap_err(),
+        book.stage(
+            &root,
+            &path,
+            None,
+            None,
+            Some(&token),
+            &owner(),
+            owner,
+            || Ok(())
+        )
+        .unwrap_err(),
         EXPIRED
     );
     no_publication(&root);
@@ -276,6 +285,7 @@ fn r391_legacy_archive_without_agent_keeps_its_original_wire_format_and_restore_
             &path,
             None,
             None,
+            None,
             &detached,
             || detached.clone(),
             || -> Result<()> { panic!("legacy guard") },
@@ -296,25 +306,52 @@ fn r391_commit_guard_rechecks_vault_and_preserves_pending_or_journal_material() 
     let book = Reviews::default();
     let token = ticket(&book, &root, &path);
     let calls = Cell::new(0);
-    let result = book.stage(&root, &path, None, Some(&token), &owner(), owner, || {
-        let n = calls.get();
-        calls.set(n + 1);
-        if n == 0 { Ok(()) } else { Err(EXPIRED.into()) }
-    });
+    let result = book.stage(
+        &root,
+        &path,
+        None,
+        None,
+        Some(&token),
+        &owner(),
+        owner,
+        || {
+            let n = calls.get();
+            calls.set(n + 1);
+            if n == 0 { Ok(()) } else { Err(EXPIRED.into()) }
+        },
+    );
     assert_eq!(result.unwrap_err(), EXPIRED);
     assert_eq!(calls.get(), 2);
     no_publication(&root);
     assert!(
-        book.stage(&root, &path, None, Some(&token), &owner(), owner, || Ok(()))
-            .is_err()
+        book.stage(
+            &root,
+            &path,
+            None,
+            None,
+            Some(&token),
+            &owner(),
+            owner,
+            || Ok(())
+        )
+        .is_err()
     );
     let token = ticket(&book, &root, &path);
     let pending = root.join(PENDING_RESTORE_DIR);
     Directory::create(&pending).unwrap();
     fs::write(pending.join("old"), b"keep").unwrap();
     assert!(
-        book.stage(&root, &path, None, Some(&token), &owner(), owner, || Ok(()))
-            .is_err()
+        book.stage(
+            &root,
+            &path,
+            None,
+            None,
+            Some(&token),
+            &owner(),
+            owner,
+            || Ok(())
+        )
+        .is_err()
     );
     assert_eq!(fs::read(pending.join("old")).unwrap(), b"keep");
     fs::write(root.join(JOURNAL_FILE), b"keep journal").unwrap();
@@ -342,8 +379,17 @@ fn r391_safety_preflight_rejects_orphaned_and_linked_files_before_a_new_intent()
         .write_all(b"orphan")
         .unwrap();
     assert!(
-        book.stage(&root, &path, None, Some(&token), &owner(), owner, || Ok(()))
-            .is_err()
+        book.stage(
+            &root,
+            &path,
+            None,
+            None,
+            Some(&token),
+            &owner(),
+            owner,
+            || Ok(())
+        )
+        .is_err()
     );
     no_publication(&root);
     assert_eq!(fs::read(&wal).unwrap(), b"orphan");
@@ -376,7 +422,16 @@ fn r391_safety_preflight_rejects_orphaned_and_linked_files_before_a_new_intent()
     fs::remove_file(&link).unwrap();
     let token = ticket(&book, &root, &path);
     let stage = book
-        .stage(&root, &path, None, Some(&token), &owner(), owner, || Ok(()))
+        .stage(
+            &root,
+            &path,
+            None,
+            None,
+            Some(&token),
+            &owner(),
+            owner,
+            || Ok(()),
+        )
         .unwrap();
     assert!(stage.restart_required);
     assert!(!root.join(DATABASE).exists());
@@ -495,6 +550,7 @@ fn r391_legacy_archive_preserves_an_unpaired_staging_tree_instead_of_deleting_it
             &path,
             None,
             None,
+            None,
             &owner(),
             owner,
             || -> Result<()> { panic!("not an Agent restore") }
@@ -505,6 +561,105 @@ fn r391_legacy_archive_preserves_an_unpaired_staging_tree_instead_of_deleting_it
     assert_eq!(fs::read(stage.join("previous")).unwrap(), b"older material");
     assert!(!root.join(RESTORE_INTENT_FILE).exists());
     assert!(!root.join(JOURNAL_FILE).exists());
+}
+
+#[test]
+fn r1886_archive_identity_and_agent_approval_are_both_checked_before_publication() {
+    let (tmp, root) = folder();
+    let path = archive(&tmp, "agent", true);
+    let book = Reviews::default();
+    let inspection = book.inspect(&root, &path, None, &owner(), owner).unwrap();
+    let id = inspection.review_id;
+    let token = inspection.agent_restore_review.unwrap();
+    assert_eq!(id.len(), 64);
+    let mismatched = if id.starts_with('0') { "1" } else { "0" }.repeat(64);
+    let attempt = |id: &str, approval: Option<&str>| {
+        book.stage(
+            &root,
+            &path,
+            None,
+            Some(id),
+            approval,
+            &owner(),
+            owner,
+            || Ok(()),
+        )
+    };
+    assert_eq!(
+        attempt(&mismatched, Some(&token)).unwrap_err(),
+        "BACKUP_REVIEW_CHANGED"
+    );
+    no_publication(&root);
+    assert_eq!(attempt(&id, Some(&token)).unwrap_err(), EXPIRED);
+    assert!(attempt(&id, None).is_err());
+    no_publication(&root);
+    let fresh = ticket(&book, &root, &path);
+    assert!(attempt(&id, Some(&fresh)).unwrap().restart_required);
+    let intent = fs::read_to_string(root.join(RESTORE_INTENT_FILE)).unwrap();
+    assert!(!intent.contains("reviewId") && !intent.contains(&fresh));
+}
+
+#[test]
+fn r1888_mixed_agent_archive_returns_full_receipt_and_excludes_legacy_browser_staging() {
+    use crate::backup::{
+        legacy_browser,
+        restore::{RestoreIntent, mixed_tests},
+    };
+    let (tmp, root) = folder();
+    let src = tmp.path().canonicalize().unwrap().join("mixed");
+    Directory::create(&src).unwrap();
+    let database = src.join(DATABASE);
+    OrchestrationStore::open_in_memory("mixed")
+        .unwrap()
+        .backup_to_path(&database)
+        .unwrap();
+    let portable = src.join("portable.json");
+    fs::write(&portable, mixed_tests::portable()).unwrap();
+    let path = src.join("mixed.taobak");
+    pack_staged_archive(
+        &[
+            StagedFile {
+                archive_path: agent::ARCHIVE.into(),
+                disk_path: database,
+            },
+            StagedFile {
+                archive_path: legacy_browser::MEMBER.into(),
+                disk_path: portable,
+            },
+        ],
+        "0.6.9",
+        "custom",
+        None,
+        &path,
+    )
+    .unwrap();
+    let book = Reviews::default();
+    let preview = book.inspect(&root, &path, None, &owner(), owner).unwrap();
+    let staged = book
+        .stage(
+            &root,
+            &path,
+            None,
+            Some(&preview.review_id),
+            preview.agent_restore_review.as_deref(),
+            &owner(),
+            owner,
+            || Ok(()),
+        )
+        .unwrap();
+    assert_eq!(staged.manifest, preview.manifest);
+    assert_eq!(staged.manifest.files.len(), 2);
+    assert!(staged.restart_required);
+    let intent: RestoreIntent =
+        serde_json::from_slice(&fs::read(root.join(RESTORE_INTENT_FILE)).unwrap()).unwrap();
+    assert_eq!(intent.manifest.files.len(), 1);
+    assert_eq!(intent.manifest.files[0].path, agent::ARCHIVE);
+    assert!(
+        root.join(PENDING_RESTORE_DIR)
+            .join(agent::ARCHIVE)
+            .is_file()
+    );
+    assert!(!root.join(PENDING_RESTORE_DIR).join("browser").exists());
 }
 
 #[path = "resume_review_tests.rs"]

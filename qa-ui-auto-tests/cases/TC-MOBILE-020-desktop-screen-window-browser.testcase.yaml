@@ -1,15 +1,16 @@
 id: TC-MOBILE-020
-title: Mobile Web enforces screen opt-in, opens server browser, and sends input to target window
+title: Mobile Web hides the retired browser and preserves the selected input window across refresh
 covers: [F-MOBILE-1]
 tags: [p0, mobile, desktop-remote]
+ui_standard: [UI-FRM-03, UI-FBK-04]
 modes: [browser]
 fixtures: [mobile_web]
 timeout_sec: 120
 description: >-
-  Pair Mobile Web at phone dimensions, verify the remote desktop screen stays blocked until
-  explicitly enabled on the host, open a URL in the managed server browser window, select and
-  refresh windows, deliver text and shortcut key inputs, then enable screen capture and inspect
-  multi-display PNG screen refreshes and auto-refresh state without layout overflow.
+  Pair at phone dimensions against an older peer that still lists a browser host and its
+  duplicate OS window. Verify that neither can be selected, no browser request is made,
+  and ordinary window text, Enter, shortcuts and independently enabled screen capture work.
+  Inspect multi-display refresh, image decoding and layout without overflow.
 steps:
 - set_viewport: {width: 390, height: 844}
 - open: ${fixture.mobile_endpoint}
@@ -26,25 +27,25 @@ steps:
 - screenshot: mobile-desktop-screen-blocked.png
 - click: '[data-testid="mobile-window-item"][data-window-id="win-term"]'
 - assert_items: {selector: '[data-testid="mobile-window-select"] option:checked', attribute: value, equals: [win-term]}
-- fill: {selector: '[data-testid="mobile-browser-url"]', value: 'http://127.0.0.1:4100/demo'}
-- click: '[data-testid="mobile-browser-open"]'
-- assert_text: {selector: '[data-testid="mobile-browser-status"]', contains: 'http://127.0.0.1:4100/demo'}
-- wait_for: '[data-testid="mobile-window-item"][data-window-id="tauri:mobile-remote-browser"]'
-- assert_items: {selector: '[data-testid="mobile-window-select"] option:checked', attribute: value, equals: ['tauri:mobile-remote-browser']}
-- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'BROWSER http://127.0.0.1:4100/demo'}
+- assert_count: {selector: '[data-testid="mobile-desktop-view"] [data-testid^="mobile-browser-"]', equal: 0}
 - click: '[data-testid="mobile-windows-refresh"]'
-- wait_for: '[data-testid="mobile-window-item"][data-window-id="tauri:mobile-remote-browser"]'
+- assert_count: {selector: '[data-testid="mobile-window-item"]', equal: 2}
+- assert_count: {selector: '[data-testid="mobile-window-select"] option[value="tauri:mobile-remote-browser"], [data-testid="mobile-window-select"] option[value="win:8033"]', equal: 0}
+- assert_items: {selector: '[data-testid="mobile-window-select"] option:checked', attribute: value, equals: [win-term]}
+- assert_file_not_contains: {path: '${fixture.mobile_receipt}', contains: 'BROWSER_REQUEST'}
+- click: '[data-testid="mobile-windows-refresh"]'
+- assert_items: {selector: '[data-testid="mobile-window-select"] option:checked', attribute: value, equals: [win-term]}
 - fill: {selector: '[data-testid="mobile-window-input"]', value: 'hello window 123'}
 - click: '[data-testid="mobile-window-send"]'
 - wait_for: '[data-testid="mobile-window-result"]'
-- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=tauri:mobile-remote-browser key=- submit=1 text=hello window 123'}
+- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=win-term key=- submit=1 text=hello window 123'}
 - click: '[data-testid="mobile-window-submit"]'
 - fill: {selector: '[data-testid="mobile-window-input"]', value: 'no enter text'}
 - click: '[data-testid="mobile-window-send"]'
-- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=tauri:mobile-remote-browser key=- submit=0 text=no enter text'}
+- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=win-term key=- submit=0 text=no enter text'}
 - click: '[data-testid="mobile-window-key-f5"]'
 - assert_text: {selector: '[data-testid="mobile-window-result"]', contains: 'f5'}
-- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=tauri:mobile-remote-browser key=f5 submit=0 text='}
+- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=win-term key=f5 submit=0 text='}
 - mobile_browser_probe: desktop-enable-screen
 - click: '[data-testid="mobile-desktop-refresh"]'
 - wait_for: '[data-testid="mobile-screen-image"]'
@@ -69,6 +70,20 @@ steps:
     expression: document.querySelector('img.desktop-screen-img').complete && document.querySelector('img.desktop-screen-img').naturalWidth > 0
     expect_truthy: true
 - assert_no_runtime_errors: null
+- assert_file_not_contains: {path: '${fixture.mobile_receipt}', contains: 'BROWSER_REQUEST'}
+- assert_count: {selector: '[data-testid="mobile-desktop-view"] [data-testid^="mobile-browser-"]', equal: 0}
+- assert_count: {selector: '[data-testid="mobile-window-item"][data-window-id="tauri:mobile-remote-browser"], [data-testid="mobile-window-item"][data-window-id="win:8033"]', equal: 0}
+- assert_file_not_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=tauri:mobile-remote-browser'}
+- assert_no_runtime_errors: null
+- click: '[data-testid="mobile-window-key-enter"]'
+- assert_text: {selector: '[data-testid="mobile-window-result"]', contains: 'enter'}
+- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=win-term key=enter submit=0 text='}
+- click: '[data-testid="mobile-window-key-backspace"]'
+- assert_text: {selector: '[data-testid="mobile-window-result"]', contains: 'backspace'}
+- assert_file_contains: {path: '${fixture.mobile_receipt}', contains: 'WIN_INPUT id=win-term key=backspace submit=0 text='}
+- assert_file_not_contains: {path: '${fixture.mobile_receipt}', contains: 'BROWSER_REQUEST'}
+- assert_no_runtime_errors: null
+
 verification:
   review: reviewed
   requirements:
@@ -82,27 +97,30 @@ verification:
     - {step: 12, expectation: Desktop window chips list available host windows.}
     results: [9, 10, 11, 12]
   - id: R2
-    requirement: Opening a URL on the server browser adds and selects the managed browser window and survives window-list refresh.
-    actions: [14, 16, 17, 22]
+    requirement: Hide the legacy browser host and duplicate OS entry. A refresh keeps the explicit terminal target.
+    ui_standard: [UI-FRM-03]
+    actions: [14, 17, 22]
     checkpoints:
     - {step: 15, expectation: Clicking a window chip updates the window selector.}
-    - {step: 18, expectation: Browser status confirms the requested URL opened on the server.}
-    - {step: 19, expectation: Managed server browser window option appears in the selector.}
-    - {step: 20, expectation: Managed server browser window is automatically selected.}
-    - {step: 21, expectation: Server receipt records BROWSER open for the target URL.}
-    - {step: 23, expectation: Refreshing windows retains the managed server browser window.}
-    results: [15, 18, 19, 20, 21, 23]
+    - {step: 16, expectation: No server navigation form or storage panel is mounted.}
+    - {step: 18, expectation: The two ordinary windows remain available.}
+    - {step: 19, expectation: Neither retired ID can be selected.}
+    - {step: 20, expectation: The terminal remains selected.}
+    - {step: 21, expectation: The fixture has received no navigation request.}
+    - {step: 23, expectation: A second refresh keeps the same terminal selected.}
+    results: [15, 16, 18, 19, 20, 21, 23]
   - id: R3
     requirement: Text input with Enter toggle and quick shortcut keys target the selected window and reach the host peer.
     actions: [24, 25, 28, 29, 30, 32]
     checkpoints:
     - {step: 26, expectation: Window input status feedback renders.}
-    - {step: 27, expectation: Receipt records text dispatch with submit=1 to tauri:mobile-remote-browser.}
+    - {step: 27, expectation: Receipt records text dispatch with submit=1 to win-term.}
     - {step: 31, expectation: Toggling submit off sends text with submit=0.}
     - {step: 33, expectation: Clicking F5 reports f5 key delivery in the result banner.}
     - {step: 34, expectation: Receipt records shortcut key f5 delivery to the target window.}
     results: [26, 27, 31, 33, 34]
   - id: R4
+    ui_standard: [UI-FBK-04]
     requirement: Enabling host screen opt-in unlocks valid PNG display capture, display switching, and auto-refresh cleanly.
     actions: [35, 36, 39, 42]
     checkpoints:
@@ -124,11 +142,32 @@ verification:
     - {step: 53, expectation: The refreshed PNG is loaded with positive pixel dimensions.}
     - {step: 54, expectation: No runtime errors occur after source switching.}
     results: [48, 51, 52, 53, 54]
+  - id: V-12
+    requirement: Enabling screen capture cannot restore the navigation form or send a request to the retired host.
+    actions: [17, 22, 35, 36, 49, 50]
+    checkpoints:
+    - {step: 55, expectation: The whole session made zero requests to the obsolete endpoint.}
+    - {step: 56, expectation: Neither navigation nor login storage controls appear.}
+    - {step: 57, expectation: No managed browser or duplicate OS chip is present.}
+    - {step: 58, expectation: No input reached the retired receiver.}
+    - {step: 59, expectation: The completed phone workflow reports no runtime errors.}
+    results: [55, 56, 57, 58, 59]
+  - id: R6
+    requirement: Explicit Enter and Backspace keys continue to target the selected terminal after screen refresh.
+    actions: [60, 63]
+    checkpoints:
+    - {step: 61, expectation: Enter dispatch is reported in the phone UI.}
+    - {step: 62, expectation: The peer received Enter once without an extra submit.}
+    - {step: 64, expectation: Backspace dispatch is reported in the phone UI.}
+    - {step: 65, expectation: The peer received Backspace for the same terminal.}
+    - {step: 66, expectation: Neither shortcut initiated browser navigation.}
+    - {step: 67, expectation: No runtime errors occurred.}
+    results: [61, 62, 64, 65, 66, 67]
   visual:
   - check: Blocked notice, window list, live PNG screen image, display selector and quick-key controls fit within 390x844 without overflow.
     method: automated
     reason: Phone viewport overflow checks, loaded naturalWidth image check, and blocked/live screenshots cover DesktopView layout in browser mode.
   native:
-  - check: OS screen capture, managed Tauri WebView browser window, and OS keystroke delivery.
+  - check: OS screen capture, refusal of the retired endpoint and OS keystroke delivery.
     method: not-applicable
-    reason: Browser mode exercises the deterministic HTTP peer; native OS capture, external WebviewWindow creation, and keyboard synthesis are owned by TC-MOBILE-021.
+    reason: TC-MOBILE-021 verifies OS capture and keystrokes. TC-BROWSER-033 independently verifies the retired endpoint before opt-in.

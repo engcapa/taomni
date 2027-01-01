@@ -10,6 +10,9 @@ pub struct ProfilePaths {
     pub config: PathBuf,
     pub cache: PathBuf,
     pub plugins: PathBuf,
+    /// Internal browser data namespace. Never supplied by renderer IPC and
+    /// never changes the app profile used for Vault, proxy, or quotas.
+    pub(crate) browser_partition: Option<PathBuf>,
 }
 
 impl ProfilePaths {
@@ -58,6 +61,7 @@ impl ProfilePaths {
             config,
             cache,
             plugins,
+            browser_partition: None,
         }
     }
 }

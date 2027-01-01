@@ -5,12 +5,12 @@ import { history, redo, undo } from "@codemirror/commands";
 import { fireEvent } from "@testing-library/react";
 import { liveMarkdown } from "./liveMarkdown";
 import type { MarkdownWidgetContext } from "./markdownWidgetContext";
-import { openWebLink } from "../../../lib/browser/openWebLink";
+import { openWebLink } from "../../../lib/webLinks/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 
 vi.mock("../../../lib/sftp", async (original) => ({ ...await original<typeof import("../../../lib/sftp")>(), openExternalUrl: vi.fn(async () => {}) }));
-vi.mock("../../../lib/browser/openWebLink", async (original) => ({
-  ...await original<typeof import("../../../lib/browser/openWebLink")>(),
+vi.mock("../../../lib/webLinks/openWebLink", async (original) => ({
+  ...await original<typeof import("../../../lib/webLinks/openWebLink")>(),
   openWebLink: vi.fn(async () => ({ ok: true, target: "internal", requestId: "test" })),
 }));
 

@@ -738,6 +738,7 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
+ "multer",
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
@@ -6460,6 +6461,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "multer"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin 0.9.9",
+ "version_check",
+]
+
+[[package]]
 name = "multimap"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11260,7 +11278,7 @@ dependencies = [
 
 [[package]]
 name = "taomni"
-version = "0.6.11"
+version = "0.6.14"
 dependencies = [
  "aes 0.9.3",
  "aes-gcm 0.10.3",
@@ -11288,7 +11306,6 @@ dependencies = [
  "crc32fast",
  "cross-krb5",
  "dirs 6.0.0",
- "dispatch2",
  "dwrote",
  "ed25519-dalek 2.2.0",
  "encoding_rs",
@@ -11330,14 +11347,12 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-core-audio-types",
- "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-core-media",
  "objc2-core-video",
  "objc2-foundation",
  "objc2-screen-capture-kit",
  "objc2-video-toolbox",
- "objc2-web-kit",
  "oracle",
  "pbkdf2 0.13.0",
  "pdf-extract",
@@ -11387,7 +11402,9 @@ dependencies = [
  "taomni",
  "taomni-agent-isolation",
  "taomni-asr-models",
+ "taomni-browser-routing",
  "taomni-capture",
+ "taomni-egress-forwarder",
  "taomni-file-search",
  "taomni-file-uri",
  "taomni-local-servers-engine",
@@ -11414,6 +11431,8 @@ dependencies = [
  "taomni-sockscap-api",
  "taomni-sockscap-xray",
  "taomni-sqlite-snapshot",
+ "taomni-storage",
+ "taomni-sync",
  "taomni-vnc-api",
  "taomni-vnc-engine",
  "taomni-vnc-key-protocol",
@@ -11500,6 +11519,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "taomni-browser-http1"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "http-body-util",
+ "httparse",
+ "hyper",
+ "hyper-util",
+ "tokio",
+ "tungstenite",
+]
+
+[[package]]
+name = "taomni-browser-routing"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "taomni-capture"
 version = "0.1.0"
 dependencies = [
@@ -11532,7 +11573,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-cli"
-version = "0.6.11"
+version = "0.6.14"
 dependencies = [
  "dom_query",
  "encoding_rs",
@@ -11566,6 +11607,19 @@ dependencies = [
  "tokio",
  "tokio-rustls 0.26.5",
  "tokio-util 0.7.20",
+]
+
+[[package]]
+name = "taomni-egress-forwarder"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "taomni-browser-http1",
+ "taomni-browser-routing",
+ "tokio",
+ "url",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -11824,6 +11878,7 @@ dependencies = [
 name = "taomni-plugin-mfa"
 version = "0.1.4"
 dependencies = [
+ "hex",
  "png 0.18.1",
  "quircs",
  "rusqlite",
@@ -11833,7 +11888,9 @@ dependencies = [
  "taomni-mfa-engine",
  "taomni-plugin-api",
  "taomni-plugin-sdk",
+ "taomni-sync",
  "tempfile",
+ "uuid",
  "zeroize",
 ]
 
@@ -11975,6 +12032,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "taomni-plugin-tao-browser"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "taomni-browser-routing",
+ "taomni-egress-forwarder",
+ "taomni-plugin-api",
+ "taomni-plugin-sdk",
+ "tempfile",
+ "tungstenite",
+ "url",
+ "uuid",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
 name = "taomni-plugin-taoffice-excel"
 version = "0.4.70"
 dependencies = [
@@ -12023,7 +12101,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-vnc-client"
-version = "0.1.4"
+version = "0.1.6"
 dependencies = [
  "futures",
  "serde",
@@ -12311,6 +12389,46 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "tempfile",
+]
+
+[[package]]
+name = "taomni-storage"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "hex",
+ "hkdf",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror 2.0.23",
+ "tokio",
+ "tokio-util 0.7.20",
+ "unicode-normalization",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "taomni-sync"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "base64 0.22.1",
+ "hkdf",
+ "hmac 0.13.0",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

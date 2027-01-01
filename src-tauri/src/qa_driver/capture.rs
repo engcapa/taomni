@@ -18,6 +18,9 @@ use tauri::Runtime;
 use tauri::WebviewWindow;
 use tokio::sync::oneshot;
 
+#[cfg(windows)]
+mod webview2;
+
 pub(super) fn screen_capture() -> Result<String, String> {
     #[cfg(target_os = "macos")]
     {
@@ -127,7 +130,18 @@ pub(super) async fn screenshot<R: Runtime>(
         }
         return error(format!("{last} (2 attempts)"));
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        let window = match state.current_window() {
+            Ok(window) => window,
+            Err(message) => return error(message),
+        };
+        match webview2::snapshot(&window).await {
+            Ok(png) => ok(Value::String(BASE64.encode(png))),
+            Err(message) => error(message),
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = state;
         error("WKWebView snapshot is only available on macOS")

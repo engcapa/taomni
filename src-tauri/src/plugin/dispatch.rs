@@ -108,7 +108,9 @@ impl PluginRegistry {
     ) -> Result<Value, PluginError> {
         // The desktop broker alone constructs the short-lived recipient.
         // Reject generic invocation before starting a host or admitting a key.
-        if slug == "mfa" && command == taomni_mfa_api::SSH_TOTP_METHOD {
+        if command.starts_with("sync/")
+            || (slug == "mfa" && command == taomni_mfa_api::SSH_TOTP_METHOD)
+        {
             return Err(PluginError::CommandDenied {
                 slug: slug.into(),
                 command: command.into(),
@@ -153,6 +155,12 @@ impl PluginRegistry {
         kind: OperationKind,
         deadline: Instant,
     ) -> Result<Value, PluginError> {
+        if command.starts_with("sync/") || kind == OperationKind::DatasetSync {
+            return Err(PluginError::CommandDenied {
+                slug: slug.into(),
+                command: command.into(),
+            });
+        }
         self.invoke_scoped_inner(slug, command, request_id, kind, deadline, |_| Ok(payload))
     }
 
@@ -199,6 +207,14 @@ impl PluginRegistry {
         deadline: Instant,
         prepare: impl FnOnce(&mut OperationPermit) -> Result<Value, PluginError>,
     ) -> Result<Value, PluginError> {
+        if (command.starts_with("sync/") || kind == OperationKind::DatasetSync)
+            && !(slug == "mfa" && command == "sync/replicate" && kind == OperationKind::DatasetSync)
+        {
+            return Err(PluginError::CommandDenied {
+                slug: slug.into(),
+                command: command.into(),
+            });
+        }
         let record = self.call_record(slug, command)?;
         let pending = self.begin_call(slug, request_id)?;
         if pending.cancelled() {
@@ -419,6 +435,7 @@ mod tests {
     fn renderer_cannot_choose_a_snapshot_destination_or_lifecycle_context() {
         let registry = PluginRegistry::new("unused");
         for method in [
+            "sync/replicate",
             "backup/prepare",
             "backup/snapshot",
             "backup/release",

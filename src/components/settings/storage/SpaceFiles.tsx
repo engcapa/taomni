@@ -1,0 +1,153 @@
+import { useCallback, useEffect, useState } from "react";
+import { useT } from "../../../lib/i18n";
+import { confirmAppDialog, promptAppDialog } from "../../../lib/appDialogs";
+import { storage, type Revision, type FileAction, type FileIndex, type Space } from "../../../lib/storage";
+import { Button } from "../../ui/Button";
+import { backupInput } from "../backup/BackupRangeEditor";
+import type { Task } from "./StoragePanel";
+
+type Props = { space: Space; serial: number; run: Task; disabled: boolean };
+const stamp = (v: Revision) => new Date(v.created).toLocaleString() + " · " + v.id.slice(0, 8);
+
+export function SpaceFiles({ space, serial, run, disabled }: Props) {
+  const t = useT();
+  const [files, setFiles] = useState<FileIndex>();
+  const [drafts, setDrafts] = useState<Revision[]>([]);
+  const [name, setName] = useState("");
+  const [history, setHistory] = useState<{ object: string; versions: Revision[]; more: boolean }>();
+  const [feedback, setFeedback] = useState("");
+  const id = space.id;
+  const refresh = useCallback(async () => {
+    if (!space.available) {
+      setFiles(undefined);
+      setHistory(undefined);
+      setDrafts(await storage.pending(id));
+      return;
+    }
+    try {
+      const data = await storage.list(id);
+      setFiles(data);
+      setDrafts(data.pending);
+    } catch (error) {
+      setFiles(undefined);
+      setDrafts(await storage.pending(id).catch(() => []));
+      throw error;
+    } finally {
+      setHistory(undefined);
+    }
+  }, [id, space.available]);
+
+  useEffect(() => { void run(refresh); }, [serial, refresh, run]);
+
+  function execute(action: FileAction, question?: string) {
+    void run(async () => {
+      if (question && !await confirmAppDialog({ message: question, danger: true })) return;
+      setFeedback("");
+      const copyOnly = action.kind === "export" || action.kind === "exportPending";
+      try {
+        await storage.file(id, action);
+        setFeedback(t("centralStorage.done"));
+        if (action.kind === "import") setName("");
+      } catch (error) {
+        // A failed transfer can still have an encrypted local revision.
+        if (!copyOnly) setDrafts(await storage.pending(id).catch(() => drafts));
+        throw error;
+      }
+      if (action.kind === "discard") setDrafts(await storage.pending(id));
+      else if (!copyOnly) await refresh();
+    });
+  }
+
+  function loadHistory(object: string, more = false) {
+    void run(async () => {
+      const previous = more && history?.object === object ? history.versions : [];
+      const result = await storage.history(id, object, previous.length);
+      setHistory({ object, versions: [...previous, ...result.versions], more: result.more });
+    });
+  }
+
+  function rename(v: Revision) {
+    void run(async () => {
+      const path = await promptAppDialog({ title: t("centralStorage.move"), label: t("centralStorage.name"), initialValue: v.path });
+      if (!path || path === v.path) return;
+      await storage.file(id, { kind: "update", object: v.object, path, parents: [v.id], change: { kind: "move" } });
+      await refresh();
+    });
+  }
+
+  const groups = new Map<string, Revision[]>();
+  for (const v of space.available ? files?.heads ?? [] : []) groups.set(v.object, [...groups.get(v.object) ?? [], v]);
+  function copy(v: Revision) {
+    return <Button data-testid="storage-copy" disabled={disabled} onClick={() => execute({ kind: "export", object: v.object, version: v.id })}>{t("centralStorage.copy")}</Button>;
+  }
+
+  function probe(multipart: boolean) {
+    void run(async () => {
+      if (!await confirmAppDialog({ message: t("centralStorage.probeNote"), danger: true })) return;
+      setFeedback("");
+      const result = await storage.probe(id, multipart);
+      setFeedback(t(result.sameFile && result.distinctVersions && result.historicalBytes && result.currentUnchanged ? "centralStorage.probeOk" : "centralStorage.probeFail"));
+    });
+  }
+
+  return <div className="space-y-3" data-testid="storage-files">
+    <p>{t(space.protection === "encrypted" ? "centralStorage.privateHint" : "centralStorage.publicHint")}</p>
+    {space.available && <><label className="grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2">{t("centralStorage.name")}
+      <input data-testid="storage-name" value={name} className={backupInput} disabled={disabled} placeholder={t("centralStorage.originalName")} onChange={(e) => setName(e.target.value)} />
+    </label>
+    <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button></>}
+    {feedback && <p role="status">{feedback}</p>}
+    {!!drafts.length && <div className="space-y-2 rounded border border-ui-warning-border bg-ui-warning-surface p-2">
+      <strong>{t("centralStorage.pending")}</strong>
+      {drafts.map((v) => <div key={v.id} className="flex flex-wrap items-center gap-2">
+        <span className="break-all">{v.path} · {stamp(v)}</span>
+        {v.change.kind === "save" && <Button data-testid="storage-save-draft" disabled={disabled} onClick={() => execute({ kind: "exportPending", operation: v.id })}>{t("centralStorage.copy")}</Button>}
+        <Button data-testid="storage-retry" disabled={disabled || !space.available} onClick={() => execute({ kind: "retry", operation: v.id })}>{t("centralStorage.retry")}</Button>
+        <Button data-testid="storage-discard" disabled={disabled} onClick={() => execute({ kind: "discard", operation: v.id }, t("centralStorage.discardNote"))}>{t("centralStorage.discard")}</Button>
+      </div>)}
+    </div>}
+    {files && !groups.size && <p className="text-theme-muted">{t("centralStorage.empty")}</p>}
+    {Array.from(groups, ([object, heads]) => {
+      const parents = heads.map((v) => v.id);
+      const current = heads[0];
+      const conflict = heads.length > 1;
+      return <div key={object} data-testid="storage-file" className="space-y-2 rounded-md border border-theme-border p-3">
+        {conflict && <p role="alert" data-testid="storage-conflict">{t("centralStorage.conflict")}</p>}
+        {heads.map((v) => <div key={v.id} className="space-y-2">
+          <strong className="break-all">{v.path}</strong>
+          <p className="text-theme-muted">{v.deleted ? t("centralStorage.deleted") : (v.size ?? 0).toLocaleString() + " B"} · {stamp(v)}</p>
+          <div className="flex flex-wrap gap-2">
+            {!v.deleted && copy(v)}
+            {!conflict && !v.deleted && <>
+              <Button data-testid="storage-save-next" disabled={disabled} onClick={() => execute({ kind: "import", object, path: v.path, parents })}>{t("centralStorage.next")}</Button>
+              <Button data-testid="storage-move" disabled={disabled} onClick={() => rename(v)}>{t("centralStorage.move")}</Button>
+            </>}
+            {conflict && !v.deleted && <Button data-testid="storage-resolve" disabled={disabled} onClick={() => execute({ kind: "update", object, parents, path: v.path, change: { kind: "resolve", from: v.id } }, v.path + " · " + stamp(v) + "\n" + t("centralStorage.resolveNote"))}>{t("centralStorage.resolve")}</Button>}
+          </div>
+        </div>)}
+        <div className="flex flex-wrap gap-2">
+          <Button data-testid="storage-history" disabled={disabled} onClick={() => history?.object === object ? setHistory(undefined) : loadHistory(object)}>{t(history?.object === object ? "centralStorage.close" : "centralStorage.history")}</Button>
+          {(!current.deleted || conflict) && <Button data-testid="storage-delete" disabled={disabled} onClick={() => execute({ kind: "update", object, path: current.path, parents, change: { kind: "remove" } }, current.path + "\n" + t("centralStorage.deleteNote"))}>{t("centralStorage.remove")}</Button>}
+        </div>
+        {history?.object === object && <section data-testid="storage-versions" className="space-y-2 border-t border-theme-border pt-2">
+          <strong>{t("centralStorage.history")}</strong>
+          {history.versions.map((v) => <div key={v.id} className="flex flex-wrap items-center gap-2">
+            <span className="break-all">{v.path} · {stamp(v)} · {v.writer.slice(0, 8)} · {v.deleted ? t("centralStorage.deleted") : (v.size ?? 0).toLocaleString() + " B"}</span>
+            {parents.includes(v.id) && <strong>{t("centralStorage.current")}</strong>}
+            {!v.deleted && copy(v)}
+            {!conflict && !v.deleted && current.id !== v.id &&
+              <Button data-testid="storage-restore" disabled={disabled} onClick={() => execute({ kind: "update", object, parents, path: current.path, change: { kind: "restore", from: v.id } }, current.path + "\n" + stamp(current) + " ← " + stamp(v) + "\n" + t("centralStorage.restoreNote"))}>{t("centralStorage.restore")}</Button>}
+          </div>)}
+          {history.more && <Button data-testid="storage-more" disabled={disabled} onClick={() => loadHistory(object, true)}>{t("centralStorage.more")}</Button>}
+        </section>}
+      </div>;
+    })}
+    {space.available && <details>
+      <summary className="cursor-pointer text-theme-muted">{t("centralStorage.diagnostics")}</summary>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button data-testid="storage-probe" disabled={disabled} onClick={() => probe(false)}>{t("centralStorage.probe")}</Button>
+        <Button data-testid="storage-probe-large" disabled={disabled} onClick={() => probe(true)}>{t("centralStorage.multipart")}</Button>
+      </div>
+    </details>}
+  </div>;
+}

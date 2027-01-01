@@ -11,6 +11,7 @@ pub mod failure;
 pub mod feishu;
 mod job_lifecycle;
 pub mod jobs;
+pub(crate) mod legacy_browser;
 mod local_jobs;
 mod mail_snapshot;
 pub mod manifest;
@@ -137,6 +138,7 @@ pub async fn backup_stage_restore(
     path: String,
     password: Option<String>,
     vault_password: Option<String>,
+    review_id: Option<String>,
     agent_restore_review: Option<String>,
     agent_staging_recovery: Option<String>,
 ) -> Result<StageRestoreResult, String> {
@@ -168,6 +170,7 @@ pub async fn backup_stage_restore(
                 &data,
                 &p,
                 password.as_deref(),
+                review_id.as_deref(),
                 (original, &confirmation),
                 &owner,
                 get_current,
@@ -178,6 +181,7 @@ pub async fn backup_stage_restore(
             &data,
             &p,
             password.as_deref(),
+            review_id.as_deref(),
             agent_restore_review.as_deref(),
             &owner,
             get_current,

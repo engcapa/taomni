@@ -1,8 +1,9 @@
 id: TC-MODULES-052
 title: A prepared legacy Mail package remains pending until Taomni starts again
 description: The preview fixture models a legacy profile whose Mail package is prepared by automatic provisioning. Settings
-  displays the next-start message across renderer reload. After a simulated import failure, the user resumes the installation.
-covers: [F-Modules-1]
+  leaves the catalog untouched during an unrelated local HTML search and displays the next-start message across renderer reload. After a simulated import failure, the user resumes the installation.
+covers: [F-Modules-1, F-FILEOPEN-1]
+ui_standard: [UI-FRM-04, UI-FBK-04, UI-BTN-04]
 tags: [p1, modules, upgrade, mail]
 modes: [browser]
 fixtures: [reset_db]
@@ -13,7 +14,13 @@ steps:
 - reload_window: null
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-testid="local-document-scripts"]'
+- assert_count: {selector: '[data-testid="module-marketplace-loading"], [data-testid="module-marketplace-card"], [data-testid="module-marketplace-checked"]', equal: 0}
+- assert_count: {selector: '[data-testid="module-marketplace"]', equal: 1}
+- assert_enabled: '[data-testid="module-marketplace-refresh"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: '[data-testid="module-marketplace-checked"]'
 - assert_text:
     selector: '[data-testid="module-marketplace-card"][data-module-id="taomni-plugin-mail"]'
     contains: Mail will import data from the previous version the next time Taomni opens.
@@ -44,25 +51,32 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: A prepared Mail package displays the next-start message and remains pending across renderer reload.
-    actions: [1, 2, 3, 5, 6, 9, 11, 12]
+    requirement: 'The local HTML search leaves the co-mounted marketplace idle. An explicit store search loads the prepared Mail package, preserving the next-start state across reload.'
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [1, 2, 3, 5, 6, 11, 15, 17, 18]
     checkpoints:
-    - {step: 7, expectation: The Mail card displays the next-start message after provisioning.}
-    - {step: 8, expectation: The prepared module has no installed version in the renderer.}
-    - {step: 13, expectation: Reloading the renderer keeps the next-start message.}
-    - {step: 14, expectation: Reloading the renderer leaves the module pending.}
-    results: [7, 8, 13, 14]
+    - {step: 7, expectation: 'The local document result is available in General.'}
+    - {step: 8, expectation: 'No catalog loading, module entry or completed refresh appeared during the unrelated search.'}
+    - {step: 9, expectation: 'The co-mounted store exists, so the empty observation is meaningful.'}
+    - {step: 10, expectation: 'The user can still refresh the catalog explicitly.'}
+    - {step: 12, expectation: 'A deliberate store search loads the catalog without an extra click.'}
+    - {step: 13, expectation: 'The Mail card displays the next-start message after provisioning.'}
+    - {step: 14, expectation: 'The prepared module has no installed version in the renderer.'}
+    - {step: 19, expectation: 'Reloading the renderer keeps the next-start message.'}
+    - {step: 20, expectation: 'Reloading the renderer leaves the module pending.'}
+    results: [7, 8, 9, 10, 12, 13, 14, 19, 20]
   - id: R2
-    requirement: An unsuccessful import shows the retry state. Resuming installation prepares Mail for the next start.
-    actions: [15, 16, 19]
+    requirement: 'An unsuccessful import shows the retry state. Resuming installation prepares Mail for the next start.'
+    ui_standard: [UI-BTN-04, UI-FBK-04]
+    actions: [21, 22, 25]
     checkpoints:
-    - {step: 17, expectation: The Mail card displays the import failure and recovery message.}
-    - {step: 18, expectation: The failed import leaves Mail pending.}
-    - {step: 20, expectation: Resuming installation restores the next-start message.}
-    - {step: 21, expectation: The Mail card clears the previous error after the retry.}
-    - {step: 22, expectation: The next-start state still has no installed version.}
-    - {step: 23, expectation: No renderer runtime errors occurred.}
-    results: [17, 18, 20, 21, 22, 23]
+    - {step: 23, expectation: 'The Mail card displays the import failure and recovery message.'}
+    - {step: 24, expectation: 'The failed import leaves Mail pending.'}
+    - {step: 26, expectation: 'Resuming installation restores the next-start message.'}
+    - {step: 27, expectation: 'The Mail card clears the previous error after the retry.'}
+    - {step: 28, expectation: 'The next-start state still has no installed version.'}
+    - {step: 29, expectation: 'No renderer runtime errors occurred.'}
+    results: [23, 24, 26, 27, 28, 29]
   native:
   - check: Starting the desktop with a closed profile applies the verified package and opens migrated mail.
     method: not-applicable

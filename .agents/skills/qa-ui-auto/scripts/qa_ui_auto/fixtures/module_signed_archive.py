@@ -138,7 +138,7 @@ def setup(ctx):
 
 def setup_mfa(ctx):
     signed_cases = {"TC-MODULES-038", "TC-MODULES-039", "TC-MODULES-044", "TC-MODULES-090",
-                    MFA_RESTORE_CASE, MFA_LIFECYCLE_CASE, *SIGNED_BACKUP_STATES}
+                    "TC-STORAGE-005", MFA_RESTORE_CASE, MFA_LIFECYCLE_CASE, *SIGNED_BACKUP_STATES}
     if ctx.case_id not in signed_cases or (ctx.cfg.get("app") or {}).get("mode") != "native":
         raise RuntimeError("Signed MFA input requires its registered native upgrade case")
     raw = os.environ.get("QA_SIGNED_MFA_ROOT")
@@ -161,7 +161,7 @@ def setup_mfa(ctx):
     detached.write_text(signature, encoding="utf-8")
     (owned / "provenance.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     ctx.values.update(mfa_signed_archive=destination.as_posix(), mfa_signed_signature=detached.as_posix(), mfa_signed_signature_text=signature)
-    if ctx.case_id == "TC-MODULES-090":
+    if ctx.case_id in {"TC-MODULES-090", "TC-STORAGE-005"}:
         root = isolated_data_root(ctx) / "plugins" / "mfa"
         ctx.values.update(
             mfa_signed_frontend=(root / "versions" / receipt["version"] / "frontend/index.js").as_posix(),
@@ -248,6 +248,7 @@ def setup_rdp(ctx):
 
 SIGNED_MAIL_CASES = {
     "TC-BROWSER-012",
+    "TC-BV2-LINK-MAIL-001",
     "TC-MODULES-101",
     MAIL_LIFECYCLE_CASE,
     "TC-MAIL-BULK-03", "TC-MODULES-059", "TC-MODULES-068", "TC-MODULES-070", "TC-MODULES-076",
@@ -267,7 +268,17 @@ def setup_mail(ctx):
     manifest = Path(__file__).resolve().parents[6] / "src-tauri/plugins/mail/module.json"
     expected = json.loads(manifest.read_text(encoding="utf-8"))
     version, frontend = expected["version"], expected["entry"]["frontend"]
-    receipt, archive, signature, _ = load_artifact(Path(raw), source, platform_key(), "mail", version=version)
+    from .. import browser_mail
+    platform_id = platform_key()
+    pinned = browser_mail.release_input(Path(raw), ctx.case_id, platform_id)
+    package_source = source
+    if pinned:
+        release_receipt, _ = browser_mail.release_profile(platform_id)
+        package_source = release_receipt["sourceSha"]
+        version, frontend = release_receipt["version"], "frontend/index.js"
+    receipt, archive, signature, _ = load_artifact(Path(raw), package_source, platform_id, "mail", version=version)
+    if pinned:
+        receipt["testedCoreSourceSha"] = source
     host = "taomni-plugin-mail.exe" if platform.system() == "Windows" else "taomni-plugin-mail"
     with zipfile.ZipFile(archive) as package:
         with package.open(host) as binary:
