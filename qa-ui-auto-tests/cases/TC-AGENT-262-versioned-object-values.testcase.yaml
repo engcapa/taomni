@@ -749,6 +749,9 @@ verification:
       px targets, disabled and busy reasons, focus return, Tab, Shift+Tab, Space, Escape and IME. Verify keyboard use with
       13 or more registered objects. No new dialog or global shortcut.
   native:
+  - check: Keep a regular object approval active and attempt to reuse it for a separate fixed-version path read after the original subscription changes.
+    method: external
+    reason: Ordinary size, listing, verification and flat field approvals never replace the independent version and path grant. Inspect request counts and the final audit state.
   - check: Verify the dedicated versioned MinIO fixture in a matching isolated Linux QA package
     method: external
     reason: Run orchestration_native_storage_versioned_public_paths_are_atomic_and_single_use with the nine isolated cases

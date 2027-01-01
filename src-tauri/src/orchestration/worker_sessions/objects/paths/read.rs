@@ -1,5 +1,5 @@
 use super::{
-    Leaf, Projection, Provider, Review, Scope, Set, Target, Values, Zeroizing, fields,
+    Leaf, Projection, Provider, Scope, Set, Target, Values, Zeroizing, fields,
     sessions::Failure::{self, Failed, Revoked},
 };
 use crate::orchestration::worker_sessions::objects::transport::{check_headers, one};
@@ -9,30 +9,6 @@ use serde::de::{DeserializeSeed, Error as _, MapAccess, Visitor};
 use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fmt};
-
-// Recheck the original live approval and its receipt at each network
-// boundary. Ordinary size, list, digest and flat reads keep their contract.
-pub(in crate::orchestration::worker_sessions::objects) fn current(
-    review: &Review,
-) -> Result<Option<String>, Failure> {
-    review.check().map_err(|_| Revoked)?;
-    if review.access.scope != Scope::ObjectPaths {
-        return Ok(None);
-    }
-    let owner = review.owner.upgrade().ok_or(Revoked)?;
-    let op = owner
-        .worker_sessions
-        .find(&review.access.dispatch)
-        .map_err(|_| Revoked)?
-        .ok_or(Revoked)?;
-    if !std::ptr::eq(review, op.approval.as_ref()) || op.stop.is_cancelled() {
-        return Err(Revoked);
-    }
-    let store = owner.store_guard().map_err(|_| Revoked)?;
-    op.verify_bound_receipt(&store, false)
-        .map_err(|_| Revoked)?;
-    Ok(Some(op.id.clone()))
-}
 
 // The SDK signs the version and conditional read together. Never append
 // a version after signing or hand a signed URL to a renderer or Worker.

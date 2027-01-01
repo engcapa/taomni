@@ -15,7 +15,7 @@ mod read;
 #[cfg(all(test, target_os = "linux"))]
 pub(in crate::orchestration::worker_sessions) use read::sample;
 #[cfg(target_os = "linux")]
-pub(super) use read::{consume, current, verify_query};
+pub(super) use read::{consume, verify_query};
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
 

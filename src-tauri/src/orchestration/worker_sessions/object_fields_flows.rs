@@ -14,13 +14,13 @@ fn selected(provider: &str) -> Value {
     row
 }
 
-fn fixture(provider: &str) -> Fixture {
+pub(super) fn fixture(provider: &str) -> Fixture {
     let row = selected(provider);
     objects::CATALOG.set(Some(json!([row]).to_string()));
     Fixture::setup(row, "synthetic-db-value")
 }
 
-fn output(op: &Operation) -> Projection {
+pub(super) fn output(op: &Operation) -> Projection {
     let t = &op.approval.remote().unwrap().source.target;
     objects::sample(t, &op.approval.token, PAYLOAD)
 }
@@ -46,8 +46,14 @@ async fn r591_verified_fields_need_the_exact_review_and_one_current_worker_claim
         assert_eq!(review["target"]["object"], selected(provider)["object"]);
         let op = f.storage_operation();
         let t = &op.approval.remote().unwrap().source.target;
-        assert!(op.publish(Projection::ObjectSize(21)).is_err());
-        assert!(op.publish(Projection::ObjectMatch(true)).is_err());
+        assert!(
+            op.publish(op.sample_storage(Observation::Size(21)))
+                .is_err()
+        );
+        assert!(
+            op.publish(op.sample_storage(Observation::Matches(true)))
+                .is_err()
+        );
         assert!(
             op.publish(objects::sample(t, "other-review", PAYLOAD))
                 .is_err()
@@ -199,7 +205,8 @@ async fn r591_verifying_the_same_bytes_does_not_authorize_a_field_read_or_expose
         op.publish(objects::sample(&hidden, &op.approval.token, PAYLOAD))
             .is_err()
     );
-    op.publish(Projection::ObjectMatch(true)).unwrap();
+    op.publish(op.sample_storage(Observation::Matches(true)))
+        .unwrap();
     assert!(!f.invoke(request(&op)).ok);
     let reply = f
         .invoke(json!({"action":OBJECT_VERIFY,"operationId":op.id}))

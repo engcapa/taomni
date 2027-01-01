@@ -258,6 +258,9 @@ verification:
     reason: Verify the long root digest, service, prefix and limits in both languages, themes and font endpoints. Check focus,
       cancellation, IME and Vault state changes.
   native:
+  - check: Request two pages from an approved prefix and interrupt the local approval after the first page. Approve a fresh listing and try the earlier operation ID while the second is ready.
+    method: external
+    reason: Block the old continuation and any partial projection. Only the current operation may release its bounded names and sizes once. No raw continuation marker may be returned.
   - check: Read-only listings with non-exportable cursors
     method: external
     reason: Use hosted loopback TLS MinIO to check 11 entries over two pages, the nine-item cap, forbidden prefix, denied content

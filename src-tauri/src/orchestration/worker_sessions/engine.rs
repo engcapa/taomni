@@ -125,6 +125,15 @@ impl Scope {
             Self::SshRevision | Self::SftpVerify | Self::SftpPublicText | Self::SftpRelease
         )
     }
+    // These four actions require the desktop confirmation and its exact
+    // receipt. ObjectPaths must also present its separate path grant.
+    pub(super) fn storage_inspection(self) -> bool {
+        matches!(
+            self,
+            Self::ObjectSize | Self::ObjectVerify | Self::ObjectList | Self::ObjectFields
+        )
+    }
+
     pub(super) fn bound_selection(self) -> bool {
         self.reviewed_redis()
             || matches!(
@@ -218,14 +227,7 @@ impl Scope {
                 | Self::SftpPublicText
         ) {
             super::REMOTE
-        } else if matches!(
-            self,
-            Self::ObjectSize
-                | Self::ObjectVerify
-                | Self::ObjectList
-                | Self::ObjectFields
-                | Self::ObjectPaths
-        ) {
+        } else if self.storage_inspection() || self == Self::ObjectPaths {
             super::STORAGE
         } else {
             super::COMMAND

@@ -1,4 +1,8 @@
-use super::{MAX_SIZE, Pin, Provider, Target, listing, paths};
+use super::{
+    MAX_SIZE, Pin, Provider, Target,
+    inspection::{Inspection, Observation, reading_id},
+    listing, paths,
+};
 use crate::orchestration::worker_sessions::{
     Failure::{self, *},
     Projection, Review,
@@ -245,7 +249,7 @@ pub(super) async fn consume(
     status: StatusCode,
     headers: &HeaderMap,
     body: Body,
-) -> Result<Projection> {
+) -> Result<Observation> {
     check_headers(pin, status, headers)?;
     if pin.paths.is_some()
         || pin.fields.is_some()
@@ -260,12 +264,12 @@ pub(super) async fn consume(
         return Err(Failed);
     }
     let Some(expected) = &pin.verify else {
-        return Ok(Projection::ObjectSize(size));
+        return Ok(Observation::Size(size));
     };
     // A different declared size proves inequality. Drop the connection
     // without reading any more of a potentially much larger object.
     if size != expected.bytes {
-        return Ok(Projection::ObjectMatch(false));
+        return Ok(Observation::Matches(false));
     }
     let mut bytes = 0u64;
     let mut hash = Sha256::new();
@@ -281,7 +285,7 @@ pub(super) async fn consume(
     if bytes != size {
         return Err(Failed);
     }
-    Ok(Projection::ObjectMatch(
+    Ok(Observation::Matches(
         hex::encode(hash.finalize()) == expected.sha256,
     ))
 }
@@ -351,7 +355,7 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
         .as_ref()
         .filter(|p| p.valid(target))
         .ok_or(Revoked)?;
-    let operation = paths::current(review)?;
+    let operation = reading_id(review)?;
     let ssl = tls(pin)?;
     let stream = remote.route.connect(target).await.map_err(|_| Route)?;
     let stream = ssl
@@ -364,7 +368,7 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
         .handshake::<_, Body>(TokioIo::new(stream))
         .await
         .map_err(|_| Failed)?;
-    paths::current(review)?;
+    reading_id(review)?;
     let request = {
         let _lock = review.gate.lock().map_err(|_| Revoked)?;
         let secret = remote.source.credential().map_err(|_| Revoked)?;
@@ -374,11 +378,12 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
         let query = pin.list.as_ref().map(|_| pages.query(pin)).transpose()?;
         pin.request_page(target, &secret, query.as_ref())?
     };
-    paths::current(review)?;
+    reading_id(review)?;
     // Drive the HTTP/1 connection in the caller. Cancellation drops every
     // future and the sole socket. No detached sender, redirect or retry.
     let exchange = async {
         let response = sender.send_request(request).await.map_err(|_| Failed)?;
+        reading_id(review)?;
         let (parts, body) = response.into_parts();
         if pin.list.is_some() {
             let query = pages.query(pin)?;
@@ -392,18 +397,15 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
             .await
             .map(Reply::Page)
         } else if pin.paths.is_some() {
-            let operation = operation.as_deref().ok_or(Revoked)?;
-            paths::current(review)?;
             let values = paths::consume(
                 target,
                 &review.token,
-                operation,
+                &operation,
                 parts.status,
                 &parts.headers,
                 Body::new(body),
             )
             .await?;
-            paths::current(review)?;
             Ok(Reply::Complete(values))
         } else if pin.fields.is_some() {
             super::fields::consume(
@@ -416,9 +418,10 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
             .await
             .map(Reply::Complete)
         } else {
-            consume(pin, parts.status, &parts.headers, Body::new(body))
-                .await
-                .map(Reply::Complete)
+            let value = consume(pin, parts.status, &parts.headers, Body::new(body)).await?;
+            Ok(Reply::Complete(Inspection::finish(
+                review, operation, value,
+            )))
         }
     };
     tokio::pin!(exchange);
@@ -433,10 +436,13 @@ async fn inspect(review: &Review) -> Result<Projection> {
     let mut pages = listing::Pages::default();
     loop {
         let batch = match exchange_once(review, &mut pages).await? {
-            Reply::Complete(projection) => return Ok(projection),
+            Reply::Complete(projection) => {
+                reading_id(review)?;
+                return Ok(projection);
+            }
             Reply::Page(batch) => batch,
         };
-        review.check().map_err(|_| Revoked)?;
+        reading_id(review)?;
         let remote = review.remote()?;
         let t = &remote.source.target;
         let pin = t.object.as_ref().ok_or(Revoked)?;
@@ -445,9 +451,13 @@ async fn inspect(review: &Review) -> Result<Projection> {
             let secret = remote.source.credential().map_err(|_| Revoked)?;
             pages.append(pin, batch, &t.principal, &secret)?
         };
-        review.check().map_err(|_| Revoked)?;
+        let operation = reading_id(review)?;
         if !more {
-            return Ok(Projection::ObjectList(pages.finish()));
+            return Ok(Inspection::finish(
+                review,
+                operation,
+                Observation::Listing(pages.finish()),
+            ));
         }
     }
 }

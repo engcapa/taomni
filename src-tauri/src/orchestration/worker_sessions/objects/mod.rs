@@ -9,12 +9,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod fields;
+pub(super) mod inspection;
 pub(super) mod paths;
 pub(super) use fields::Fields;
 mod listing;
 #[cfg(target_os = "linux")]
 mod transport;
-pub(super) use listing::Listing;
+use listing::Listing;
 #[cfg(target_os = "linux")]
 pub(super) use transport::read;
 

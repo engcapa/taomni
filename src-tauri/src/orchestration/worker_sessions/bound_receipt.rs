@@ -58,7 +58,10 @@ impl Operation {
                 return Err(denied());
             }
         }
-        if access.scope == Scope::PublicDirectory || access.scope.remote_comparison() {
+        if access.scope == Scope::PublicDirectory
+            || access.scope.remote_comparison()
+            || access.scope.storage_inspection()
+        {
             return self.verify_receipt_pair(store, ready);
         }
         if !access.scope.bound_selection() {

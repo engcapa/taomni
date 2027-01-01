@@ -241,6 +241,9 @@ verification:
     reason: Check long identifiers, the full object key and prefix, readable digests, both languages, both themes, font endpoints,
       keyboard, focus return, IME and Vault transition.
   native:
+  - check: On the isolated storage account, compare the same key twice, then withdraw the original grant before body completion and repeat just before claiming a ready result.
+    method: external
+    reason: Withdrawn reads release no comparison. Another action or operation must never claim the new boolean. Never send object bytes, signed addresses or observed digests.
   - check: Independent storage read with a restricted role
     method: external
     reason: Use the MinIO loopback fixture and separately verify the approved cloud provider with an isolated read-only account.

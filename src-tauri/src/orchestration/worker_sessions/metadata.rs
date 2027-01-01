@@ -69,11 +69,9 @@ pub(super) enum Projection {
     Release(super::ssh::Release),
     #[cfg(target_os = "linux")]
     PublicText(Box<super::ssh::public_text::Text>),
-    ObjectSize(u64),
-    ObjectMatch(bool),
+    ObjectInspection(super::objects::inspection::Inspection),
     ObjectFields(super::objects::Fields),
     ObjectPaths(super::objects::paths::Values),
-    ObjectList(super::objects::Listing),
 }
 impl Projection {
     pub(super) fn response(&self, t: &Target, id: &str) -> super::Result<Value> {
@@ -116,26 +114,12 @@ impl Projection {
                 Self::RemoteMatch(result),
                 Scope::SshTree | Scope::SshRevision | Scope::SftpVerify,
             ) => result.response(t, id),
-            (Self::ObjectSize(bytes), Scope::ObjectSize) if *bytes <= super::objects::MAX_SIZE => {
-                Ok(json!({"operationId":id,"action":action,"bytes":bytes}))
-            }
-            (Self::ObjectList(list), Scope::ObjectList) => {
-                let pin = t
-                    .object
-                    .as_ref()
-                    .filter(|pin| pin.valid(t))
-                    .ok_or_else(denied)?;
-                list.response(pin, id, action)
-            }
+            (
+                Self::ObjectInspection(value),
+                Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList,
+            ) => value.response(t, id),
             (Self::ObjectFields(fields), Scope::ObjectFields) => fields.response(t, id),
             (Self::ObjectPaths(values), Scope::ObjectPaths) => values.response(t, id),
-            (Self::ObjectMatch(same), Scope::ObjectVerify) => {
-                Ok(json!({"operationId":id,"action":action,"matches":same}))
-            }
-            #[cfg(target_os = "linux")]
-            (Self::Release(value), Scope::SftpRelease) => value.response(t, id),
-            #[cfg(target_os = "linux")]
-            (Self::PublicText(text), Scope::SftpPublicText) => text.response(t, id),
             (Self::HashFlags(values), Scope::RedisHashFlags) => values.response(t, id),
             (Self::SetMembers(values), Scope::RedisSetMembers) => values.response(t, id),
             (Self::PublicScores(values), Scope::RedisPublicScores) => values.response(t, id),

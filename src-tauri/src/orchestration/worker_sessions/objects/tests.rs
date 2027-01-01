@@ -1,5 +1,6 @@
+use super::inspection::Observation;
 use super::*;
-use crate::orchestration::worker_sessions::{Failure, Projection};
+use crate::orchestration::worker_sessions::Failure;
 use axum::body::Body;
 use hyper::{HeaderMap, Method, StatusCode};
 use sha2::{Digest, Sha256};
@@ -158,15 +159,15 @@ async fn r198_projection_requires_a_complete_single_identity_body_or_an_exact_he
         let ok = StatusCode::OK;
         assert!(matches!(
             transport::consume(&head, ok, &h, Body::empty()).await,
-            Ok(Projection::ObjectSize(4))
+            Ok(Observation::Size(4))
         ));
         assert!(matches!(
             transport::consume(&get, ok, &h, Body::from("test")).await,
-            Ok(Projection::ObjectMatch(true))
+            Ok(Observation::Matches(true))
         ));
         assert!(matches!(
             transport::consume(&get, ok, &h, Body::from("data")).await,
-            Ok(Projection::ObjectMatch(false))
+            Ok(Observation::Matches(false))
         ));
         for incorrect in ["tes", "tests"] {
             assert!(matches!(
@@ -215,7 +216,7 @@ async fn r198_projection_requires_a_complete_single_identity_body_or_an_exact_he
         large.insert("content-length", "20000000".parse().unwrap());
         assert!(matches!(
             transport::consume(&get, ok, &large, Body::empty()).await,
-            Ok(Projection::ObjectMatch(false))
+            Ok(Observation::Matches(false))
         ));
     }
 }
@@ -227,7 +228,7 @@ pub(in crate::orchestration::worker_sessions) fn list_entry(provider: &str) -> V
     row
 }
 
-pub(in crate::orchestration::worker_sessions) fn projection() -> Projection {
+pub(in crate::orchestration::worker_sessions) fn listing_sample() -> Observation {
     let t = parsed(&list_entry("minio"));
     let pin = t.object.as_ref().unwrap();
     let mut pages = listing::Pages::default();
@@ -240,5 +241,5 @@ pub(in crate::orchestration::worker_sessions) fn projection() -> Projection {
             .append(pin, batch, &t.principal, "synthetic-db-value")
             .unwrap()
     );
-    Projection::ObjectList(pages.finish())
+    Observation::Listing(pages.finish())
 }

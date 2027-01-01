@@ -178,7 +178,10 @@ async fn r1156_object_paths_one_original_operation_releases_only_public_aliases(
         let f = setup(provider);
         let op = operation(&f);
         let t = &op.approval.remote().unwrap().source.target;
-        assert!(op.publish(Projection::ObjectMatch(true)).is_err());
+        assert!(
+            op.publish(op.sample_storage(Observation::Matches(true)))
+                .is_err()
+        );
         assert!(
             op.publish(objects::paths::sample(t, "other-review", &op.id, BODY).unwrap())
                 .is_err()

@@ -241,6 +241,9 @@ verification:
     reason: Check long identifiers, the full object key and prefix, readable digests, both languages, both themes, font endpoints,
       keyboard, focus return, IME and Vault transition.
   native:
+  - check: Approve two size reads on the same object. After an approval change during connection, verify that no request uses the previous approval and a fresh approval gets its own size once.
+    method: external
+    reason: Require the original desktop audit and operation for each HEAD and worker claim. No response headers, URL or credential may leave Core.
   - check: Independent storage read with a restricted role
     method: external
     reason: Use the MinIO loopback fixture and separately verify the approved cloud provider with an isolated read-only account.

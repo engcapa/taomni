@@ -233,6 +233,7 @@ impl OrchestrationService {
                     || !oracle::bound(approval,output)
                     || !hbase_flags::bound(approval,output)
                     || !redis::scores::bound(approval,output)
+                    || !objects::inspection::bound(approval,&op.id,output)
                     || !objects::paths::bound(approval,output)
                     || !ssh::comparison::bound(approval,&op.id,output) {
                     return Err(denied());

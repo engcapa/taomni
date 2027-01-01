@@ -334,6 +334,9 @@ verification:
     reason: At minimum and maximum font sizes and in both themes verify all 16 field names, order and types. Test confirmation
       scrolling, focus return, one keyboard activation, IME completion, lock and original-window ownership.
   native:
+  - check: Change the original approval before the signed field request and repeat between the ready state and scalar collection on the same object.
+    method: external
+    reason: Each request and pickup requires its own intact approval, current credential and fixed target. Do not disclose any scalar from the withdrawn operation.
   - check: Verify a single restricted object with the hosted TLS fixture and matching CLI
     method: external
     reason: Require success, denial, changed digest, missing field and duplicate key in orchestration_native_ordered_json_fields_bind_the_verified_object_and_direct_claim

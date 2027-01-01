@@ -545,6 +545,7 @@ impl Operation {
         let scope = self.approval.access.scope;
         if scope.bound_selection()
             || scope.remote_comparison()
+            || scope.storage_inspection()
             || matches!(
                 scope,
                 Scope::TunnelHealth
@@ -607,6 +608,7 @@ impl Operation {
                     || !oracle::bound(review,&projection)
                     || !hbase_flags::bound(review,&projection)
                     || !redis::scores::bound(review,&projection)
+                    || !objects::inspection::bound(review,&self.id,&projection)
                     || !objects::paths::bound(review,&projection)
                     || !ssh::comparison::bound(review,&self.id,&projection) {
                     return Err(denied());
