@@ -26,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include "endpoint_udp.h"
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "dnsapi.lib")
@@ -40,6 +41,7 @@ struct Counts {
   std::atomic_ulong queries{}, udp{}, tcp{}, outside{}, malformed{}, datagrams{}, connects{}, sends{};
   std::atomic_ulong route_checks{}, connected_datagrams{};
   std::atomic_ulong udp_messages{}, tcp_posted{};
+  std::atomic_ulong udp_owner_matched{}, udp_owner_conflict{};
   std::atomic_ulong kernel_connects{}, kernel_sends{}, kernel_datagrams{};
   bool kernel = false, transport = false;
   std::set<std::pair<DWORD, uint64_t>> udp_endpoints;
@@ -170,10 +172,26 @@ void WINAPI Record(PEVENT_RECORD record) {
   auto& udp_endpoints = sample.udp_endpoints;
   const auto& header = record->EventHeader;
   if (IsEqualGUID(header.ProviderId, net)) return KernelEvent(record, selection);
-  if (!selection.Accept(header.ProcessId)) return;
   const auto id = header.EventDescriptor.Id;
+  const bool emitter = selection.Accept(header.ProcessId);
+  if (IsEqualGUID(header.ProviderId, tcpip) && id == 1169) {
+    const auto owner = endpoint_udp::Owner(record->UserData, record->UserDataLength,
+        header.Flags & EVENT_HEADER_FLAG_32_BIT_HEADER ? 4 : 8, header.EventDescriptor.Version);
+    if (!owner) {
+      if (emitter) ++sample.malformed;
+      return;
+    }
+    const bool owned = selection.Accept(*owner);
+    if (!emitter && !owned) return;
+    // A conflicting header is evidence to investigate. It cannot clear
+    // the strict veto, even if the kernel did not record a datagram.
+    ++sample.udp_messages;
+    if (owned) ++sample.udp_owner_matched;
+    else ++sample.udp_owner_conflict;
+    return;
+  }
+  if (!emitter) return;
   if (IsEqualGUID(header.ProviderId, tcpip)) {
-    if (id == 1169) ++sample.udp_messages;  // UdpEndpointSendMessages
     if (id == 1159) ++sample.tcp_posted;    // TcpSendPosted
     return;
   }
@@ -367,18 +385,21 @@ int Report(Selection& selection, bool ok, bool control) {
       "\"kernelConnects\":%lu,\"kernelSends\":%lu,\"kernelDatagrams\":%lu,"
       "\"otherOutside\":%lu,\"connectedDatagrams\":%lu,"
       "\"tcpPosted\":%lu,\"udpMessages\":%lu,\"datagramEvents\":%lu,"
+      "\"udpOwnerMatched\":%lu,\"udpOwnerConflict\":%lu,"
       "\"tcp\":%lu,\"udp\":%lu,\"dns\":%lu,\"outside\":%lu,\"malformed\":%lu}\n",
       ok ? "true" : "false", sample.kernel ? "true" : "false", sample.route_checks.load(),
       selection.Count(), retired ? "true" : "false", sample.transport ? "true" : "false",
       sample.kernel_connects.load(),sample.kernel_sends.load(),sample.kernel_datagrams.load(),
       sample.outside.load()-sample.route_checks.load(),sample.connected_datagrams.load(),
       sample.tcp_posted.load(), sample.udp_messages.load(),
-      sample.datagrams.load(), sample.tcp.load(),sample.udp.load(),sample.queries.load(),
+      sample.datagrams.load(),sample.udp_owner_matched.load(),sample.udp_owner_conflict.load(),
+      sample.tcp.load(),sample.udp.load(),sample.queries.load(),
       sample.outside.load(),sample.malformed.load());
   return (ok && retired && sample.tcp && sample.connects && sample.sends && !sample.outside &&
           !sample.malformed && sample.transport && sample.tcp_posted &&
           (control ? (sample.queries && sample.udp && sample.connected_datagrams &&
-                      sample.datagrams > sample.connected_datagrams && sample.udp_messages >= 2 &&
+                      sample.datagrams > sample.connected_datagrams && sample.udp_owner_matched >= 2 &&
+                      !sample.udp_owner_conflict &&
                       (!sample.kernel || (kernel_traffic && sample.kernel_datagrams >= 2)))
                    : (kernel_traffic && !sample.queries && !sample.datagrams && !sample.udp_messages))) ? 0 : 5;
 }

@@ -20,6 +20,7 @@ COUNTERS = {
     "kernelConnects", "kernelSends", "kernelDatagrams", "otherOutside", "connectedDatagrams",
     "tcpPosted", "udpMessages", "datagramEvents", "tcp", "udp", "dns", "outside", "malformed",
 }
+UDP_OWNERS = {"udpOwnerMatched", "udpOwnerConflict"}
 
 
 def require(value, message):
@@ -36,7 +37,9 @@ def counters(lines):
     rows = [json.loads(line) for line in lines if line.startswith("{")]
     require(len(rows) == 1, "Missing or ambiguous ETW counters")
     row, = rows
-    require(set(row) == COUNTERS, "Unexpected counter schema")
+    # Keep old failed observations readable. Never infer payload ownership
+    # from a previous observer that only recorded the ETW header.
+    require(set(row) in (COUNTERS, COUNTERS | UDP_OWNERS), "Unexpected counter schema")
     for name, value in row.items():
         if name in {"traceDrained", "kernelNetwork", "retired", "tcpip"}:
             require(value is True, f"Missing coverage for {name}")
@@ -44,6 +47,9 @@ def counters(lines):
             require(type(value) is int and value >= 0, "Invalid counter")
     require(row["malformed"] == 0 and row["outside"] == row["otherOutside"] + row["ipv6RouteChecks"],
             "Malformed or inconsistent ETW counters")
+    if UDP_OWNERS <= row.keys():
+        require(row["udpMessages"] == row["udpOwnerMatched"] + row["udpOwnerConflict"],
+                "Inconsistent UDP owner totals")
     return row
 
 
@@ -67,6 +73,10 @@ def observation(text, number):
             "Expected per-process reports")
     module = counters(section[section.index("module") + 1:section.index("engine")])
     engine = counters(section[section.index("engine") + 1:])
+    require(baseline.keys() == module.keys() == engine.keys(), "Mixed observer versions")
+    if "udpOwnerMatched" in baseline:
+        require(baseline["udpOwnerMatched"] >= 2 and not baseline["udpOwnerConflict"],
+                "UDP positive controls are not owned by the observer")
     _, _, host_status, engine_status = lines[end].split()
     require(host_status in {"0", "5"} and engine_status in {"0", "5"}, "Observer did not finish")
     return module, engine, [int(host_status), int(engine_status)]
@@ -110,17 +120,26 @@ def run_record(directory, plan):
 def describe(record, module, engine, statuses):
     hosts, launches = TOTALS[record["case"]]
     reasons = []
+    if "udpOwnerMatched" not in module:
+        reasons.append("missing-udp-owner-control")
     for role, row, minimum in (("host", module, hosts), ("engine", engine, launches * 5)):
         if row["observedProcesses"] < minimum:
             reasons.append(role + "-process-coverage")
         if not row["kernelSends"] or not row["tcpPosted"]:
             reasons.append(role + "-no-transmit-evidence")
-        if row["dns"] or row["kernelDatagrams"] or row["udpMessages"] or row["datagramEvents"]:
+        if any(row[key] for key in ("dns", "kernelDatagrams", "connectedDatagrams",
+                                    "udpMessages", "datagramEvents")):
             reasons.append(role + "-dns-or-udp")
+        if row.get("udpOwnerConflict"):
+            reasons.append(role + "-udp-owner-conflict")
         if row["otherOutside"]:
             reasons.append(role + "-outside")
         if row["ipv6RouteChecks"]:
             reasons.append(role + "-ipv6-route-check")
+    # A listening host can send replies without making a single outbound
+    # connection. Keep that gap distinct from an observed non-local endpoint.
+    if not module["kernelConnects"]:
+        reasons.append("host-connection-coverage")
     if engine["kernelConnects"] < launches:
         reasons.append("engine-connection-coverage")
     if any(statuses):
