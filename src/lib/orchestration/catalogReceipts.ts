@@ -34,7 +34,13 @@ export function checkedCatalogHistory(binding: DatabaseBinding, rows: DatabaseRe
   return advance(start, rows);
 }
 
-type Cancellation = { operationId: string; status: "revoked" | "cancelling" };
+export type CatalogCancellation = "revoked" | "cancelling";
+type Cancellation = { operationId: string; status: CatalogCancellation };
+
+export function checkCancellation(row: DatabaseRecord | undefined, status: CatalogCancellation) {
+  if (!row || row.state === "ready" || row.state === "reading" || row.state === "consumed"
+    || (status === "revoked" && row.state !== "revoked")) throw new Error();
+}
 
 // Core can return a shorter history, including no rows. An absent terminal
 // receipt is still final if it reappears. Keep only the current dispatch's
@@ -74,8 +80,7 @@ export function createCatalogReceipts(read: (binding: DatabaseBinding) => Promis
     if (cancellation) {
       const { operationId, status } = cancellation;
       const row = rows.find((item) => item.operationId === operationId && item.dispatchId === binding.dispatchId);
-      if (!row || row.state === "ready" || row.state === "reading" || row.state === "consumed"
-        || (status === "revoked" && row.state !== "revoked")) throw new Error();
+      checkCancellation(row, status);
     }
     owner = { ...binding };
     opened = verified?.observed && liveRecord(verified.observed) ? verified : undefined;
@@ -93,7 +98,7 @@ export function createCatalogReceipts(read: (binding: DatabaseBinding) => Promis
     return receipt.operationId;
   }
 
-  async function cancel(binding: DatabaseBinding, operationId: string) {
+  async function cancel(binding: DatabaseBinding, operationId: string, accepted?: (status: CatalogCancellation) => void) {
     const row = previous.find((item) => item.operationId === operationId && item.dispatchId === binding.dispatchId);
     if (cancellation || !matches(binding) || !row || (row.state !== "reading" && row.state !== "ready")
       || (row.state === "ready" && row.expiresAtMs <= Date.now())) throw new Error();
@@ -103,6 +108,7 @@ export function createCatalogReceipts(read: (binding: DatabaseBinding) => Promis
       throw new Error();
     }
     cancellation = { operationId, status: reply.status };
+    accepted?.(reply.status);
   }
 
   return { history, start, cancel };

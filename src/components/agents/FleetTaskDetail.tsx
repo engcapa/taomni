@@ -9,6 +9,7 @@ import { peerDescription, textApproval, workspaceAvailable, workspacePeer } from
 import { canApproveLocal, debugSeries, debugStep, localAction, localApprovals } from "../../lib/orchestration/localPlan";
 import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, remoteSessionAction } from "../../lib/orchestration/databaseSession";
+import { useSshTreeContinuity } from "./useSshTreeContinuity";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { FleetTaskNotice } from "./FleetTaskNotice";
 import { FleetTaskReference } from "./FleetTaskReference";
@@ -155,6 +156,7 @@ export function FleetTaskDetail({
   const sample = useWorktreeInput(task?.id, editTask === task?.id, !!busyAction);
   const attachment = useAcpDocument(task, run?.projectId, !textPending ? textPeer?.peerRef : undefined, !!busyAction);
   const database = selectedDatabase(task?.requestedScope);
+  const treeContinuity = useSshTreeContinuity(task, generation, epoch);
   const dbAllowed = useOrchestrationStore((s) => databaseTask(task, s.capabilities));
   const dbFailed = useOrchestrationStore((s) => s.error === "orch.error.sessionReadUnavailable");
   const job = localAction(task?.requestedScope);
@@ -577,7 +579,7 @@ export function FleetTaskDetail({
           generation={generation} epoch={epoch} action={job} task={task} readOnly={readOnly || !jobAllowed || run.state !== "active"} />}
       {database && !task.planOnly && label === "main" && !locked && connected && run &&
         <FleetDatabaseSession key={JSON.stringify([generation, epoch, task.id, task.revision, task.activeDispatchId, task.dispatchState, task.state, task.agentId, run.state, database, dbAllowed])}
-          generation={generation} epoch={epoch} task={task} readOnly={readOnly || !dbAllowed || run.state !== "active"} />}
+          treeContinuity={treeContinuity} generation={generation} epoch={epoch} task={task} readOnly={readOnly || !dbAllowed || run.state !== "active"} />}
       {connected && !readOnly && !locked && label === "main" && run && !task.planOnly &&
         <FleetSqliteReceipts key={JSON.stringify([generation, epoch, task.runId, task.id])}
           task={task} active={run.state === "active"} />}

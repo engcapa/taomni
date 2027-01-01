@@ -1,0 +1,211 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import type { DatabaseRecord } from "../../../lib/orchestration/databaseSession";
+import type { OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const locale = getLocale();
+const url = window.location.href;
+const get = (name: string) => screen.getByTestId("fleet-" + name);
+const absent = (name: string) => expect(screen.queryByTestId("fleet-" + name)).toBeNull();
+const click = (name: string) => act(async () => { fireEvent.click(get(name)); });
+const endpoint = "orchestration_remote_session";
+const binding = { generation: "browser-stub-gen-1", taskId: "T-141", dispatchId: "disp-141" };
+const original = "08e531c2-53ef-49d2-a628-26cf8a2e5313";
+const other = "a8e531c2-53ef-49d2-a628-26cf8a2e53a5";
+const calls = (type: string) => invoke.mock.calls.flatMap(([cmd, args]) =>
+  cmd === endpoint && args.request.command.type === type ? [args.request.command] : []);
+
+beforeEach(() => {
+  setLocale("en");
+  window.history.replaceState({}, "", "/?fleetFixture=ssh-session&sshTree=withdrawConflict");
+  resetOrchestrationStub();
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  fleet.setState(fleet.getInitialState(), true);
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vault.setState(vault.getInitialState(), true);
+  window.history.replaceState({}, "", url);
+  setLocale(locale);
+});
+
+function row(state: DatabaseRecord["state"], operationId = original): DatabaseRecord {
+  const now = Date.now();
+  return { operationId, state, dispatchId: binding.dispatchId, startedAtMs: now - 3000,
+    updatedAtMs: now - 1000, expiresAtMs: now + 45000 };
+}
+
+async function open(items?: DatabaseRecord[]) {
+  const history = { ...binding, status: "history", items: items ?? [] };
+  if (items) invoke.mockImplementation(async (cmd, args) =>
+    cmd === endpoint && args.request.command.type === "history" ? history : invokeOrchestration(cmd, args));
+  render(<AgentsPlatformView />);
+  await screen.findByTestId("fleet-task-item-T-141");
+  await click("task-item-T-141");
+  expect(get("db-history")).toHaveTextContent(original);
+  return history;
+}
+
+// Force the actual platform subscription to stay in flight for a render.
+// A same-batch subscription replacement alone never unmounts the tree panel.
+async function replaceSubscription(mode: "loading" | "offline" | "same" = "loading") {
+  const originalOwner = fleet.getState().subscriptionId!;
+  const snapshot = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+  snapshot.subscriptionId = mode === "same" ? originalOwner : originalOwner + "-replacement";
+  if (mode === "offline") act(() => fleet.setState({ connected: false, error: "orch.error.resyncRequired" }));
+  let release!: () => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(snapshot); }));
+  fireEvent.click(get(mode === "offline" ? "reconnect" : "refresh-btn"));
+  expect(fleet.getState().loading).toBe(true);
+  absent("db-session");
+  await act(async () => release());
+  expect(fleet.getState().subscriptionId).toBe(snapshot.subscriptionId);
+  expect(get("db-session")).toHaveTextContent("SSH project tree");
+}
+
+it.each(["loading", "offline"] as const)("does not grant the replacement subscriber a stop or withdrawal after %s", async (mode) => {
+  const before = row(mode === "loading" ? "reading" : "ready");
+  const history = await open([before]);
+  const stale = get("db-cancel");
+  expect(stale).toBeEnabled();
+  await replaceSubscription(mode);
+  expect(get("db-history")).toHaveTextContent(original);
+  expect(get("db-history")).toHaveTextContent("cannot confirm current access");
+  absent("db-cancel");
+  fireEvent.click(stale);
+  await click("db-refresh");
+  absent("db-cancel");
+  expect(calls("cancel")).toHaveLength(0);
+  history.items = [row("ready", other), { ...before, state: "revoked" }];
+  await click("db-refresh");
+  expect(get("db-history")).toHaveTextContent(other);
+  expect(get("db-cancel")).toHaveTextContent("Withdraw result");
+  history.items = history.items.map((item) => ({ ...item, state: "revoked" }));
+  invoke.mockResolvedValueOnce({ ...binding, operationId: other, status: "revoked" });
+  await click("db-cancel");
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: other }]);
+  expect(get("db-list")).toBeEnabled();
+  expect(calls("start")).toHaveLength(0);
+});
+
+it.each(["consumed", "revoked"] as const)("rejects a %s receipt returning ready after an empty page and subscription change", async (state) => {
+  const terminal = row(state);
+  const history = await open([terminal]);
+  expect(get("db-list")).toBeEnabled();
+  history.items = [];
+  await click("db-refresh");
+  history.items = [{ ...terminal, state: "ready" }];
+  await replaceSubscription();
+  expect(get("db-notice")).toHaveTextContent("Could not verify");
+  expect(get("db-history")).toBeEmptyDOMElement();
+  absent("db-cancel");
+  expect(get("db-list")).toBeDisabled();
+  history.items = [terminal];
+  await click("db-refresh");
+  expect(get("db-list")).toBeEnabled();
+  expect(get("db-history")).toHaveTextContent(original);
+  absent("db-notice");
+  expect(calls("cancel")).toHaveLength(0);
+});
+
+it("keeps the accepted withdrawal across a contradictory first read and a new subscription", async () => {
+  await open();
+  await click("db-cancel");
+  expect(get("db-notice")).toHaveTextContent("Could not verify");
+  await replaceSubscription();
+  expect(get("db-notice")).toHaveTextContent("Could not verify");
+  absent("db-cancel");
+  await click("db-refresh");
+  expect(get("db-notice")).toHaveTextContent("Could not verify");
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: original }]);
+});
+
+it("does not revoke a read on the same subscription when the original facts still agree", async () => {
+  const before = row("reading");
+  const history = await open([before]);
+  await replaceSubscription("same");
+  expect(get("db-cancel")).toHaveTextContent("Cancel read");
+  history.items = [{ ...before, state: "ready", updatedAtMs: before.updatedAtMs + 1 }];
+  await click("db-refresh");
+  expect(get("db-cancel")).toHaveTextContent("Withdraw result");
+  expect(get("db-history")).toHaveTextContent("original approval");
+  expect(get("db-history")).not.toHaveTextContent("comparison is ready");
+  expect(calls("start")).toHaveLength(0);
+});
+
+it("remembers an elapsed collection window across a same-owner refresh and local clock rollback", async () => {
+  const pending = row("ready");
+  await open([pending]);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(pending.expiresAtMs);
+  await click("db-cancel");
+  expect(get("db-notice")).toHaveTextContent("deadline has passed");
+  clock.mockReturnValue(pending.expiresAtMs - 1000);
+  await replaceSubscription("same");
+  absent("db-cancel");
+  expect(get("db-notice")).toHaveTextContent("deadline has passed");
+  expect(calls("cancel")).toHaveLength(0);
+});
+
+it("can follow a confirmed stop to cancellation while a replacement subscription cannot reverse it into consumption", async () => {
+  const before = row("reading");
+  const history = await open([before]);
+  invoke.mockResolvedValueOnce({ ...binding, operationId: original, status: "cancelling" });
+  history.items = [{ ...before, state: "consumed" }];
+  await click("db-cancel");
+  expect(get("db-notice")).toHaveTextContent("Could not verify");
+  await replaceSubscription();
+  expect(get("db-notice")).toHaveTextContent("Could not verify");
+  history.items = [{ ...before, state: "cancelling" }];
+  await click("db-refresh");
+  expect(get("db-history")).toHaveTextContent(original);
+  absent("db-cancel");
+  history.items = [{ ...before, state: "cancelled", updatedAtMs: before.updatedAtMs + 1 }];
+  await click("db-refresh");
+  expect(get("db-list")).toBeEnabled();
+  absent("db-notice");
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: original }]);
+});
+
+it("requires a returning record to preserve the original window without blocking another operation", async () => {
+  const pending = row("ready");
+  const history = await open([pending]);
+  history.items = [{ ...pending, expiresAtMs: pending.expiresAtMs + 1 }];
+  await replaceSubscription();
+  expect(get("db-notice")).toHaveTextContent("Could not verify");
+  absent("db-cancel");
+  history.items = [row("reading", other)];
+  await click("db-refresh");
+  expect(get("db-cancel")).toHaveTextContent("Cancel read");
+  absent("db-notice");
+  expect(calls("start")).toHaveLength(0);
+});
+
+it("does not attribute a late stop to the newly authorized operation on a replacement subscription", async () => {
+  const before = row("reading");
+  const history = await open([before]);
+  let release!: () => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => {
+    release = () => resolve({ ...binding, operationId: original, status: "cancelling" });
+  }));
+  fireEvent.click(get("db-cancel"));
+  history.items = [row("ready", other), { ...before, state: "consumed" }];
+  await replaceSubscription();
+  await act(async () => release());
+  await click("db-refresh");
+  expect(get("db-history")).toHaveTextContent(original);
+  expect(get("db-history")).toHaveTextContent(other);
+  absent("db-notice");
+  expect(get("db-cancel")).toHaveTextContent("Withdraw result");
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: original }]);
+});

@@ -5,6 +5,7 @@ import { catalogPanels, hasCatalogPanel } from "./catalogPanels";
 import { FleetHealthTunnel } from "./FleetHealthTunnel";
 import { FleetRedisSetMembers } from "./FleetRedisSetMembers";
 import { FleetSshAuthentication } from "./FleetSshAuthentication";
+import type { SshTreeContinuity } from "./useSshTreeContinuity";
 import { FleetSshTree, sshTreeOwner } from "./FleetSshTree";
 import { FleetSftpTextReview } from "./FleetSftpTextReview";
 import { startPublicText, textStatus } from "../../lib/orchestration/sftpPublicText";
@@ -34,6 +35,7 @@ import { endpoint, Picker, table, type Target } from "./FleetDatabaseTarget";
 import { Button } from "../ui/Button";
 
 interface Props {
+  treeContinuity?: SshTreeContinuity;
   generation: string;
   epoch: number;
   task: OrchestrationTask;

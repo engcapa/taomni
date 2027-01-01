@@ -18,7 +18,7 @@ import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
 import { endpoint, Picker } from "./FleetDatabaseTarget";
 import { active, security, type DisclosureTask } from "./useDisclosureOwner";
-import { useObservedOwner } from "./useObservedOwner";
+import { useSshTreeContinuity, type SshTreeContinuity } from "./useSshTreeContinuity";
 
 const { request } = operationApi("orchestration_remote_session");
 type Action = "list" | "review" | "refresh" | "cancel";
@@ -27,10 +27,11 @@ const tree = (row: RemoteTarget): row is TreeTarget => row.engine === "ssh" && "
 // Preserve the original tree check on the latest start even when the first
 // response already contains a terminal record. A different operation cannot
 // stand in for its receipt on a later poll or explicit refresh.
-function treeReceipts() {
+function treeReceipts(continuity: SshTreeContinuity["history"]) {
   let expected: string | undefined;
   const receipts = createCatalogReceipts(async (binding) => {
     const rows = await readRemoteHistory(binding);
+    continuity.verify(binding, rows);
     if (expected && !rows.some((row) => row.operationId === expected && row.dispatchId === binding.dispatchId)) throw new Error();
     return rows;
   }, request);
@@ -39,6 +40,7 @@ function treeReceipts() {
     async start(send: Parameters<typeof receipts.start>[0]) {
       expected = undefined;
       expected = await receipts.start(send);
+      if (continuity.known(expected)) throw new Error();
       return expected;
     },
   };
@@ -58,27 +60,26 @@ export function sshTreeOwner(state: OrchestrationUiState, taskId: string) {
 }
 
 type Props = DisclosureTask & { owner: string; currentOwner(): boolean };
-const subscriber = (s: OrchestrationUiState) => s.subscriptionId;
 
-// Remember only the last live operation and its local subscription revision.
-// The actual target, dialog and receipt state belong to the keyed panel.
-export function FleetSshTree({ panelKey, ...props }: Props & { panelKey: string }) {
-  const { revision } = useObservedOwner(props.task.id, subscriber);
-  const [source, setSource] = useState<{ operationId: string; revision: number }>();
-  const remember = (operationId: string) => setSource((last) =>
-    last?.operationId === operationId ? last : { operationId, revision });
-  const retired = source && source.revision !== revision ? source.operationId : undefined;
-  return <TreePanel key={panelKey} {...props} remember={remember} retired={retired} />;
+// The task detail outlives refresh, disconnection and a temporary loss of
+// tree permissions. A stand-alone panel has only its own mounted lifetime.
+export function FleetSshTree({ panelKey, treeContinuity, ...props }: Props & {
+  panelKey: string; treeContinuity?: SshTreeContinuity;
+}) {
+  const local = useSshTreeContinuity(treeContinuity ? undefined : props.task, props.generation, props.epoch);
+  const continuity = treeContinuity ?? local;
+  return continuity ? <TreePanel key={panelKey} {...props} continuity={continuity} /> : null;
 }
 
-function TreePanel(props: Props & { remember(id: string): void; retired?: string }) {
+function TreePanel(props: Props & { continuity: SshTreeContinuity }) {
+  const source = props.continuity;
   const { generation, task, epoch, owner, currentOwner } = props;
   const t = useT();
   const { locale } = useLocale();
   const permitted = fleet((s) => databaseTask(task, s.capabilities));
   const runnable = fleet((s) => active(s, props)) && permitted;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
-  const [receipts] = useState(treeReceipts);
+  const [receipts] = useState(() => treeReceipts(source.history));
   const [history, setHistory] = useState<DatabaseRecord[]>();
   const [targets, setTargets] = useState<TreeTarget[]>([]);
   const [target, select] = useState<TreeTarget>();
@@ -96,8 +97,9 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
   const review = useRef<HTMLButtonElement>(null);
   const live = history?.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
   const elapsed = useDeadline(live?.expiresAtMs);
-  const expired = !!live && (elapsed || closed === live.operationId);
-  const authorized = runnable && live && !expired && live.operationId !== props.retired
+  const known = live && source.history.known(live.operationId);
+  const expired = !!live && (elapsed || known?.expired || closed === live.operationId);
+  const authorized = runnable && live && !expired && known?.revision === source.revision
     && (!opened || opened.operationId === live.operationId);
   const previous = history?.some((row) => row.state === "ready" && row !== live);
   const visible = history?.filter((row) => row.state !== "ready" || row === live);
@@ -128,10 +130,8 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
 
   function accept(rows: DatabaseRecord[]) {
     const current = rows.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
-    if (current) {
-      props.remember(current.operationId);
-      clear();
-    }
+    source.history.confirmed(source.revision, binding, rows);
+    if (current) clear();
     setHistory(rows);
     return current;
   }
@@ -142,8 +142,11 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
   }, []);
 
   useLayoutEffect(() => {
-    if (live && elapsed) setClosed(live.operationId);
-  }, [live, elapsed]);
+    if (live && elapsed) {
+      if (known) known.expired = true;
+      setClosed(live.operationId);
+    }
+  }, [live, known, elapsed]);
 
   useEffect(() => {
     if (notice === "invalid") return;
@@ -213,7 +216,7 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
     setOpened(undefined);
     const operationId = await receipts.start((prior) => startTree(binding, ticket.review, selected, owner, ticket.hostChanged, prior));
     if (valid(true)) {
-      props.remember(operationId);
+      source.history.opened(source.revision, operationId);
       setOpened({ operationId, subtree: directory !== undefined });
     }
   }
@@ -225,7 +228,11 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
     // Core revalidates the tree approval and deadline even for a read in progress.
     if (kind === "cancel") {
       if (!authorized || !live || live.state === "cancelling") return;
-      if (Date.now() >= live.expiresAtMs) { setClosed(live.operationId); return; }
+      if (Date.now() >= live.expiresAtMs) {
+        if (known) known.expired = true;
+        setClosed(live.operationId);
+        return;
+      }
     }
     pending.current = true;
     serial.current++;
@@ -242,7 +249,9 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
       } else if (kind === "review" && target) {
         await approve(target);
       } else if (kind === "cancel" && live) {
-        await receipts.cancel(binding, live.operationId);
+        await receipts.cancel(binding, live.operationId, (status) => {
+          if (valid() && known) known.cancelled = status;
+        });
       } else {
         clear();
       }
