@@ -2,7 +2,7 @@ import { deepSeekAgent, safeDeepSeekText } from "./deepSeekReview";
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, redisScoresAction, hbaseAction, hbaseFlagsAction } from "./databaseSession";
+import { canPlanDatabase, remoteSessionAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, redisScoresAction, hbaseAction, hbaseFlagsAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, workspaceAvailable, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -107,7 +107,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || database || requestModel
       || input.workspaceAction !== undefined || optional.length
-      || (!remoteAction(input.remoteCheck) && !objectAction(input.remoteCheck))
+      || !remoteSessionAction(input.remoteCheck)
       || !canPlanDatabase(leadAgent, capabilities, input.remoteCheck)) return null;
     return [...requested, input.remoteCheck];
   }

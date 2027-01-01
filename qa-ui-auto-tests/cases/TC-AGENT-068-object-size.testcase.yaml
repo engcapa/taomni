@@ -92,6 +92,21 @@ steps:
 - assert_disabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-approve-object-size"]'
 - assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="fleet-new-run-objective"]'
+- press:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="agents-dispatch-open"]'
+- assert_visible: '[data-testid="fleet-approve-object-size"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-approve-object-size"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-approve-object-size"]'
 - assert_no_runtime_errors: null
@@ -198,6 +213,10 @@ verification:
     - UI-CHK-03
     - UI-INP-01
     - UI-I18N-01
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
     actions:
     - 32
     - 34
@@ -206,6 +225,9 @@ verification:
     - 40
     - 43
     - 45
+    - 48
+    - 54
+    - 56
     checkpoints:
     - step: 33
       expectation: Open the independent worker plan.
@@ -222,8 +244,24 @@ verification:
     - step: 44
       expectation: A new personal grant is available.
     - step: 46
-      expectation: Cancelling the plan retires the decision.
+      expectation: A new draft interrupts the original storage approval.
     - step: 47
+      expectation: Focus enters the required objective field in the new draft.
+    - step: 49
+      expectation: Escape closes the new draft only.
+    - step: 50
+      expectation: Closing the draft returns focus to the action that opened it.
+    - step: 51
+      expectation: The original object approval is visibly unchecked.
+    - step: 52
+      expectation: The previous choice no longer authorizes the read.
+    - step: 53
+      expectation: The original plan can still be cancelled.
+    - step: 55
+      expectation: Space selects a fresh personal approval for the original action.
+    - step: 57
+      expectation: Cancelling the plan retires the decision.
+    - step: 58
       expectation: The session view and plan remain safe after cancellation.
     results:
     - 33
@@ -235,6 +273,14 @@ verification:
     - 44
     - 46
     - 47
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 55
+    - 57
+    - 58
   visual:
   - check: Storage location and authority
     method: manual
@@ -256,6 +302,8 @@ ui_standard:
 - UI-CHK-01
 - UI-CHK-03
 - UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
 - UI-I18N-01
 - UI-INP-01
 - UI-KEY-01

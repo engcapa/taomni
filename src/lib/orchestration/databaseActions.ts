@@ -170,8 +170,10 @@ export const databaseOptions = {
 } as const;
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
-export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction || v === objectPathsAction;
+export const objectAction = (v: string | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction || v === objectPathsAction;
 export const remoteAction = (v: string | undefined) => v === healthAction || v === sshTreeAction || v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
+// Shared owner checks do not merge the SSH and object storage IPC endpoints.
+export const remoteSessionAction = (v: string | undefined) => remoteAction(v) || objectAction(v);
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction || v === redisHashAction || v === redisSetAction || v === redisScoresAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {

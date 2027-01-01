@@ -15,7 +15,7 @@ import { usageImportActions, type UsageImportActions } from "./usageImportAction
  */
 import { create } from "zustand";
 import { canApproveLocal, localAction, localCapabilities } from "../lib/orchestration/localPlan";
-import { databaseCapabilities, databaseTask, selectedDatabase, remoteAction } from "../lib/orchestration/databaseSession";
+import { databaseCapabilities, databaseTask, selectedDatabase, remoteSessionAction } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegateScope, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { ptyProgramOwner, ptyRequest, ptyScopes, ptyTaskOwner, terminalTask } from "./ptyOwner";
@@ -309,7 +309,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const requestedScope = planScope(input, get());
     if (!requestedScope) return false;
     const epoch = useVaultStore.getState().securityEpoch;
-    const remote = remoteAction(input.remoteCheck) ? input.remoteCheck : undefined;
+    const remote = remoteSessionAction(input.remoteCheck) ? input.remoteCheck : undefined;
     const beforeRemote = remote ? get() : null;
     const terminal = ptyPeerRef !== undefined;
     const program = terminal ? ptyProgramOwner(get(), leadAgent, false) : null;
@@ -433,12 +433,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
     const job = decision === "approve" && localAction(approvedScope);
     const branchEpoch = useVaultStore.getState().securityEpoch;
-    const remote = decision === "approve" && (approvedScope?.some(remoteAction)
-      || planned.some((task) => task.requestedScope?.some(remoteAction)));
+    const remote = decision === "approve" && (approvedScope?.some(remoteSessionAction)
+      || planned.some((task) => task.requestedScope?.some(remoteSessionAction)));
     const originalRemote = remote && planned.length === 1 ? remoteTaskOwner(state, planned[0].id) : null;
     if (remote) {
       const run = state.runs.find((item) => item.id === runId);
-      if (!database || !remoteAction(database) || planned.length !== 1 || !originalRemote
+      if (!database || !remoteSessionAction(database) || planned.length !== 1 || !originalRemote
         || state.error === "orch.error.sessionReadUnavailable" || !run || run.state !== "active"
         || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef
         || input || delegateReview || attachment) return false;

@@ -597,7 +597,7 @@ it.each(["ssh-revision", "sftp-verify"])("rechecks the %s draft and unsubmitted 
   expect(id("plan-cancel")).toBeEnabled();
 });
 
-it.each([sshRevisionAction, sftpVerifyAction])("blocks %s when the Vault or individual approval is unavailable", async (remoteCheck) => {
+it.each([sshRevisionAction, sftpVerifyAction] as const)("blocks %s when the Vault or individual approval is unavailable", async (remoteCheck) => {
   await fleet.getState().refresh();
   const plan = { ...treePlan, remoteCheck };
   const state = fleet.getState();
@@ -610,7 +610,7 @@ it.each([sshRevisionAction, sftpVerifyAction])("blocks %s when the Vault or indi
   expect(invoke).not.toHaveBeenCalled();
 });
 
-it.each([sshRevisionAction, sftpVerifyAction])("checks the %s request ID before refreshing or selecting a new task", async (remoteCheck) => {
+it.each([sshRevisionAction, sftpVerifyAction] as const)("checks the %s request ID before refreshing or selecting a new task", async (remoteCheck) => {
   await fleet.getState().refresh();
   const before = fleet.getState();
   invoke.mockClear().mockImplementationOnce(async (cmd, args) => ({

@@ -126,6 +126,21 @@ steps:
 - assert_disabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-approve-object-fields"]'
 - assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="fleet-new-run-objective"]'
+- press:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="agents-dispatch-open"]'
+- assert_visible: '[data-testid="fleet-approve-object-fields"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-approve-object-fields"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-approve-object-fields"]'
 - assert_disabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-plan-cancel"]'
@@ -275,6 +290,9 @@ verification:
     - UI-CHK-01
     - UI-CHK-03
     - UI-INP-01
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
     actions:
     - 42
     - 44
@@ -283,7 +301,10 @@ verification:
     - 53
     - 57
     - 59
-    - 61
+    - 62
+    - 68
+    - 70
+    - 72
     checkpoints:
     - step: 43
       expectation: The main window owns the new plan.
@@ -308,10 +329,26 @@ verification:
     - step: 58
       expectation: Field read permission has been checked.
     - step: 60
-      expectation: The permission is revocable before execution.
-    - step: 62
-      expectation: Cancelled plans have no pending permission.
+      expectation: A new draft interrupts the original storage approval.
+    - step: 61
+      expectation: Focus enters the required objective field in the new draft.
     - step: 63
+      expectation: Escape closes the new draft only.
+    - step: 64
+      expectation: Closing the draft returns focus to the action that opened it.
+    - step: 65
+      expectation: The original object approval is visibly unchecked.
+    - step: 66
+      expectation: The previous choice no longer authorizes the read.
+    - step: 67
+      expectation: The original plan can still be cancelled.
+    - step: 69
+      expectation: Space selects a fresh personal approval for the original action.
+    - step: 71
+      expectation: The permission is revocable before execution.
+    - step: 73
+      expectation: Cancelled plans have no pending permission.
+    - step: 74
       expectation: The entire approval lifecycle completes without renderer errors.
     results:
     - 43
@@ -326,8 +363,16 @@ verification:
     - 56
     - 58
     - 60
-    - 62
+    - 61
     - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 69
+    - 71
+    - 73
+    - 74
   visual:
   - check: Check long field lists, object identity and exact digest in English and Chinese
     method: manual
@@ -355,6 +400,8 @@ ui_standard:
 - UI-CHK-01
 - UI-CHK-03
 - UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
 - UI-I18N-01
 - UI-INP-01
 - UI-KEY-01

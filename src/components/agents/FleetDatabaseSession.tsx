@@ -15,7 +15,7 @@ import { useLocale, useT } from "../../lib/i18n";
 import {
   pgForeignKeyAction, validForeignKey, redisSetAction, validSetTarget,
   healthAction, isPublicHash, redisHashAction, startHashRead, bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, sshTreeAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, sshTreeAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, remoteSessionAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute,
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, isPublicRelease, readRemoteCatalog, readRemoteHistory, readRevisionHistory, remoteStatus, reviewRemote,
@@ -43,19 +43,20 @@ export function FleetDatabaseSession(props: Props) {
   const action = selectedDatabase(props.task.requestedScope);
   const membership = action === redisSetAction;
   const relationship = action === pgForeignKeyAction;
-  const remote = remoteAction(action);
-  const release = remote || action === redisHashAction || membership || relationship;
+  // Catalog panels own their more specific per-field reviews.
+  const observeSession = remoteSessionAction(action) && !hasCatalogPanel(action);
+  const release = observeSession || action === redisHashAction || membership || relationship;
   const owner = useOrchestrationStore((s) => release ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
-  const sessionOwner = useObservedOwner(remote ? props.task.id : undefined,
+  const sessionOwner = useObservedOwner(observeSession ? props.task.id : undefined,
     props.readOnly && action !== sshTreeAction ? remoteHistoryOwner : remoteTaskOwner);
-  if (remote && !sessionOwner.binding) return null;
+  if (observeSession && !sessionOwner.binding) return null;
   if (hasCatalogPanel(action)) {
     const Panel = catalogPanels[action];
     return <Panel {...props} />;
   }
   if (release && (!owner || !unlocked)) return null;
-  const identity = membership || relationship || remote ? JSON.stringify([owner, props.generation, props.epoch, props.task.id,
+  const identity = membership || relationship || observeSession ? JSON.stringify([owner, props.generation, props.epoch, props.task.id,
     props.task.runId, props.task.agentId, props.task.activeDispatchId, props.task.revision, props.readOnly, sessionOwner.binding]) : owner;
   if (action === healthAction && owner) return <FleetHealthTunnel key={identity} {...props}
     subscriber={owner} currentOwner={sessionOwner.current} />;
@@ -129,8 +130,8 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
   const live = (write = false) => {
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
-    if (remote && !currentOwner()) return false;
-    if ((remote || publication) && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
+    if ((remote || storage) && !currentOwner()) return false;
+    if ((remote || storage || publication) && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
     const now = fleet.tasks.find((item) => item.id === task.id);
     return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
       && epoch === vault.securityEpoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"

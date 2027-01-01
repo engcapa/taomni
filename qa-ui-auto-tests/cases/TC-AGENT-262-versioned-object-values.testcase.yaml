@@ -283,6 +283,21 @@ steps:
     selector: '[data-testid="fleet-approve-object-paths"]'
     key: Space
 - assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="fleet-new-run-objective"]'
+- press:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_focus_on: '[data-testid="agents-dispatch-open"]'
+- assert_visible: '[data-testid="fleet-approve-object-paths"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-approve-object-paths"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
 - press:
     selector: '[data-testid="fleet-approve-object-paths"]'
     key: Space
@@ -684,6 +699,7 @@ verification:
     - UI-DLG-06
     - UI-DLG-04
     - UI-INP-05
+    - UI-DLG-07
     actions:
     - 128
     - 130
@@ -694,7 +710,10 @@ verification:
     - 142
     - 146
     - 148
-    - 150
+    - 151
+    - 157
+    - 159
+    - 161
     checkpoints:
     - step: 129
       expectation: Use the ordinary plan surface.
@@ -721,10 +740,26 @@ verification:
     - step: 147
       expectation: An authorized plan may proceed.
     - step: 149
-      expectation: Withdrawing approval takes effect immediately.
-    - step: 151
-      expectation: Discard only the plan.
+      expectation: A new draft interrupts the original storage approval.
+    - step: 150
+      expectation: Focus enters the required objective field in the new draft.
     - step: 152
+      expectation: Escape closes the new draft only.
+    - step: 153
+      expectation: Closing the draft returns focus to the action that opened it.
+    - step: 154
+      expectation: The original object approval is visibly unchecked.
+    - step: 155
+      expectation: The previous choice no longer authorizes the read.
+    - step: 156
+      expectation: The original plan can still be cancelled.
+    - step: 158
+      expectation: Space selects a fresh personal approval for the original action.
+    - step: 160
+      expectation: Withdrawing approval takes effect immediately.
+    - step: 162
+      expectation: Discard only the plan.
+    - step: 163
       expectation: No runtime error or unhandled late result.
     results:
     - 129
@@ -740,8 +775,16 @@ verification:
     - 145
     - 147
     - 149
-    - 151
+    - 150
     - 152
+    - 153
+    - 154
+    - 155
+    - 156
+    - 158
+    - 160
+    - 162
+    - 163
   visual:
   - check: Review the inline nested values panel and existing plan dialog at both font-size endpoints under both themes
     method: manual
@@ -782,6 +825,7 @@ ui_standard:
 - UI-CTL-01
 - UI-DLG-04
 - UI-DLG-06
+- UI-DLG-07
 - UI-FOC-02
 - UI-FRM-01
 - UI-FRM-02

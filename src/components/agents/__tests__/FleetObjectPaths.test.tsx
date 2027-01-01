@@ -310,3 +310,23 @@ it("does not interpret spent pickup as proven delivery", async () => {
   expect(absent("cancel")).toBeNull();
   expect(calls("start")).toHaveLength(0);
 });
+
+it("does not restore the approved versioned path plan after a temporary subscription change", async () => {
+  await open();
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  change("new-run-project", "repo");
+  change("new-run-objective", "Review pinned versions");
+  fireEvent.click(item("request-object-paths"));
+  fireEvent.click(item("new-run-submit"));
+  fireEvent.click(await screen.findByTestId("fleet-approve-object-paths"));
+  expect(item("plan-approve")).toBeEnabled();
+  const state = fleet.getState();
+  act(() => {
+    fleet.setState({ subscriptionId: "different-window" });
+    fleet.setState(state, true);
+  });
+  expect(item("approve-object-paths")).not.toBeChecked();
+  expect(item("plan-approve")).toBeDisabled();
+  expect(calls("review")).toHaveLength(0);
+});

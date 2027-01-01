@@ -21,7 +21,7 @@ export {
   hbaseAction, hbaseFlagsAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
   redisSetAction, redisScoresAction, healthAction, sshTreeAction, sshRevisionAction, sftpTextAction, sftpReleaseAction,
   sftpVerifyAction, objectListAction, objectSizeAction, objectFieldsAction, objectPathsAction, objectVerifyAction,
-  databaseOptions, type DatabaseAction, databaseActions, objectAction, remoteAction,
+  databaseOptions, type DatabaseAction, databaseActions, objectAction, remoteAction, remoteSessionAction,
   redisAction, selectedDatabase, databaseCapabilities, canPlanDatabase,
 } from "./databaseActions";
 

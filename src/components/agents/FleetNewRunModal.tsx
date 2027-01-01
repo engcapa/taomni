@@ -4,7 +4,7 @@ import { deepSeekAgent, safeDeepSeekText } from "../../lib/orchestration/deepSee
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugSeries, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
-  sshTreeAction, healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectPathsAction, objectListAction, redisAction, remoteAction,
+  sshTreeAction, healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectPathsAction, objectListAction, redisAction, remoteAction, remoteSessionAction,
   redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, redisScoresAction, hbaseAction, hbaseFlagsAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -102,14 +102,14 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const invalidText = deepSeek ? !safeDeepSeekText(objective.trim(), 16384)
     : gemini && !safeGeminiText(objective.trim(), 16384);
   const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
-  const remote = remoteAction(dbDraft?.action) ? dbDraft?.action : undefined;
+  const remote = remoteSessionAction(dbDraft?.action) ? dbDraft?.action : undefined;
   const identifyPlan = useCallback((state: OrchestrationUiState, agent: string) =>
     remotePlanOwner(state, agent, remote), [remote]);
   const planOwner = useObservedOwner(leadAgent, identifyPlan);
-  const sessionBinding = (action: DatabaseAction) => remoteAction(action)
+  const sessionBinding = (action: DatabaseAction) => remoteSessionAction(action)
     ? JSON.stringify([dbBinding, subscriptionId, planOwner.binding]) : dbBinding;
   const canRequestDatabase = (action: DatabaseAction) => canRequestRedis && connected && !locked && !stale
-    && (!remoteAction(action) || !!planOwner.binding)
+    && (!remoteSessionAction(action) || !!planOwner.binding)
     && restoredObjective === undefined && canPlanDatabase(leadAgent, capabilities, action);
   const database = !!dbDraft && canRequestDatabase(dbDraft.action) && dbDraft.binding === sessionBinding(dbDraft.action);
   const jobOptions = localActions.filter((action) => !textOnly && connected && !locked && !stale
@@ -166,7 +166,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(branches ? { requestBranches: true } : {}),
         requestDocumentEdit: canPropose && documentEdit,
         ...(job ? isNote(job) ? { noteAction: job } : { workspaceAction: job } : {}),
-        ...(database && dbDraft && (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? { remoteCheck: dbDraft.action } : {}),
+        ...(database && dbDraft && remoteSessionAction(dbDraft.action) ? { remoteCheck: dbDraft.action } : {}),
         ...(database && dbDraft?.action === databaseAction ? { requestPostgres: true } : {}),
         ...(database && dbDraft?.action === pgForeignKeyAction ? { requestPostgresForeignKey: true } : {}),
         ...(database && dbDraft?.action === pgStatsAction ? { requestPostgresStats: true } : {}),
@@ -407,8 +407,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : dbDraft.action === redisHashAction ? "orchestration.redisHashHint"
             : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"
           : dbDraft.action === sshTreeAction ? "orchestration.sshTreeDraftChanged"
-          : remoteAction(dbDraft.action) ? "orchestration.remotePlanChanged"
-          : objectAction(dbDraft.action) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}
+          : remoteSessionAction(dbDraft.action) ? "orchestration.remotePlanChanged" : "orchestration.dbChanged")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-redis-version"
             checked={redis} disabled={exclusive || !connected || submitting} onChange={(e) => setRedis(e.target.checked)} />

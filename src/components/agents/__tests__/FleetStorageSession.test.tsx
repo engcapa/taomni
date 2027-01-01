@@ -26,6 +26,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/?fleetFixture=storage-session");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
@@ -421,4 +422,82 @@ it("rejects malformed, sensitive or replaced field selections even at the same o
       review: "ab77d7a4-3bde-4a96-877f-24daee60eaef", expiresAtMs: Date.now() + 30000 });
     await expect(reviewStorage(binding, target, route, objectFieldsAction)).rejects.toThrow();
   }
+});
+
+function interruptStorage(capability: string) {
+  const state = fleet.getState();
+  expect(state.capabilities).toContain(capability);
+  act(() => {
+    fleet.setState({ capabilities: state.capabilities.filter((value) => value !== capability) });
+    fleet.setState(state, true);
+  });
+}
+
+it.each(["storage.size", "storage.verify", "storage.list", "storage.fields"])(
+  "forgets the target and aborts the dialog after briefly losing %s", async (capability) => {
+    if (capability === "storage.fields") await loadFields();
+    else if (capability === "storage.list") {
+      window.history.replaceState({}, "", "/?fleetFixture=storage-session&prefixList=1");
+      await open();
+      fireEvent.click(id("db-list"));
+      await screen.findByTestId("fleet-db-target");
+      change("db-target", "e".repeat(64));
+    } else await load(capability === "storage.verify");
+    expect(id("storage-object")).toBeVisible();
+    fireEvent.click(id("db-review"));
+    await screen.findByTestId("confirm-dialog-message");
+    interruptStorage(capability);
+    expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+    expect(screen.queryByTestId("fleet-storage-object")).toBeNull();
+    expect(operations().some((op) => op.type === "start")).toBe(false);
+    await waitFor(() => expect(id("db-list")).toBeEnabled());
+    expect(screen.queryByTestId("fleet-db-target")).toBeNull();
+  },
+);
+
+it("requires a new storage choice after transient withdrawal during planning and approval", async () => {
+  await open();
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  change("new-run-project", "repo");
+  change("new-run-objective", "Read the approved release size");
+  fireEvent.click(id("request-object-size"));
+  interruptStorage("storage.size");
+  expect(id("new-run-submit")).toBeDisabled();
+  expect(id("new-run-modal")).toHaveTextContent("Remote access changed");
+  fireEvent.click(id("request-object-size"));
+  fireEvent.click(id("request-object-size"));
+  fireEvent.click(id("new-run-submit"));
+  fireEvent.click(await screen.findByTestId("fleet-approve-object-size"));
+  expect(id("plan-approve")).toBeEnabled();
+  interruptStorage("run.approve");
+  expect(id("approve-object-size")).not.toBeChecked();
+  expect(id("plan-approve")).toBeDisabled();
+  fireEvent.click(id("approve-object-size"));
+  const trigger = screen.getByTestId("agents-dispatch-open");
+  trigger.focus();
+  fireEvent.click(trigger);
+  const input = await screen.findByTestId("fleet-new-run-objective");
+  await waitFor(() => expect(input).toHaveFocus());
+  fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByTestId("fleet-new-run-modal")).toBeNull());
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(id("approve-object-size")).not.toBeChecked();
+  expect(id("plan-approve")).toBeDisabled();
+  expect(id("plan-cancel")).toBeEnabled();
+  expect(invoke.mock.calls.some(([, args]) => args?.request?.command === "run.approve")).toBe(false);
+});
+
+it("never accepts the previous storage plan receipt for a new plan", async () => {
+  await fleet.getState().refresh();
+  const before = fleet.getState();
+  invoke.mockImplementation(async (command, args) => {
+    const response = await invokeOrchestration<Record<string, unknown>>(command, args);
+    return args?.request?.command === "run.plan" ? { ...response, requestId: "retired" } : response;
+  });
+  expect(await before.createRunWithTasks({
+    objective: "Read only byte count", projectId: "repo", baseRef: "main", leadAgent: "Codex", remoteCheck: objectSizeAction,
+  })).toBe(false);
+  expect(fleet.getState().selectedTaskId).toBe(before.selectedTaskId);
+  expect(invoke.mock.calls.filter(([,args]) => args?.request?.command === "run.plan")).toHaveLength(1);
 });

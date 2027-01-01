@@ -8,7 +8,7 @@ import { useAcpDocument } from "./FleetAcpDocument";
 import { peerDescription, textApproval, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canApproveLocal, debugSeries, debugStep, localAction, localApprovals } from "../../lib/orchestration/localPlan";
 import { FleetLocalAction } from "./FleetLocalAction";
-import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
+import { databaseTask, databaseOptions, selectedDatabase, remoteSessionAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { FleetTaskNotice } from "./FleetTaskNotice";
 import { FleetSqliteReceipts } from "./FleetSqliteReceipts";
@@ -167,12 +167,12 @@ export function FleetTaskDetail({
     ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, job, headerAllowed, headersAllowed, stepsAllowed, renameAllowed]) : null;
   const jobPending = job && (!jobPlan || jobPlan !== jobTarget);
   useEffect(() => { setJobTarget(null); }, [jobPlan]);
-  const remoteOwner = useObservedOwner(remoteAction(database) && task?.planOnly ? task.id : undefined, remoteTaskOwner);
-  const ownerReady = !remoteAction(database) || !!remoteOwner.binding;
+  const remoteOwner = useObservedOwner(remoteSessionAction(database) && task?.planOnly ? task.id : undefined, remoteTaskOwner);
+  const ownerReady = !remoteSessionAction(database) || !!remoteOwner.binding;
   const dbPlan = connected && task && dbAllowed && label === "main" && !locked && !dbFailed && ownerReady
     ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, database, remoteOwner.binding]) : null;
   const [unconfirmedRemote, setUnconfirmedRemote] = useState<string | null>(null);
-  const remoteFailed = remoteAction(database) && !!dbPlan && unconfirmedRemote === dbPlan;
+  const remoteFailed = remoteSessionAction(database) && !!dbPlan && unconfirmedRemote === dbPlan;
   const dbPending = database && (remoteFailed || !dbPlan || dbPlan !== dbTarget);
   useEffect(() => { setDbTarget(null); }, [dbPlan]);
   const ptyPreset = useOrchestrationStore((s) => s.ptyPresets.find((p) => "pty:" + p.id === task?.agentId));
@@ -457,9 +457,9 @@ export function FleetTaskDetail({
           {database && !remoteFailed && (dbPlan ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid={"fleet-approve-" + databaseOptions[database].id}
               checked={dbTarget === dbPlan} disabled={Boolean(busyAction)}
-              onChange={(event) => setDbTarget(event.target.checked && (!remoteAction(database) || remoteOwner.current()) ? dbPlan : null)} />
+              onChange={(event) => setDbTarget(event.target.checked && (!remoteSessionAction(database) || remoteOwner.current()) ? dbPlan : null)} />
             {t(databaseOptions[database].approve)}
-          </label> : <p role="alert">{t(remoteAction(database) || objectAction(database) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>)}
+          </label> : <p role="alert">{t(remoteSessionAction(database) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>)}
           {delegation.control}
           {textPeer !== undefined && <p data-testid="fleet-acp-text-approval" className="break-words"
             role={textPending ? "alert" : "status"}>
@@ -515,7 +515,7 @@ export function FleetTaskDetail({
                 busy={busyAction === "plan-approve"}
                 disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (requestsModel && (!modelPlan || modelTarget !== modelPlan))}
                 onClick={() => {
-                  if ((remoteAction(database) && !remoteOwner.current()) || (terminal && !terminalOwner.current())
+                  if ((remoteSessionAction(database) && !remoteOwner.current()) || (terminal && !terminalOwner.current())
                     || !canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
                   const input = sample.submit();
                   if (sample.active && !input) return;
@@ -538,7 +538,7 @@ export function FleetTaskDetail({
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review, attachment.decision,
                     ...(input ? [input] as const : [] as const))
                     .then((ok) => {
-                      if (!ok && remoteAction(database) && remoteOwner.current()) setUnconfirmedRemote(dbPlan);
+                      if (!ok && remoteSessionAction(database) && remoteOwner.current()) setUnconfirmedRemote(dbPlan);
                       if (!ok && attachment.decision) attachment.failed();
                       if (input) sample.resolved(ok);
                     })

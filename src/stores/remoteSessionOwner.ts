@@ -1,5 +1,5 @@
 import { readAcpPeer } from "../lib/orchestration/acpPeer";
-import { canPlanDatabase, databaseTask, remoteAction, selectedDatabase, type DatabaseAction } from "../lib/orchestration/databaseSession";
+import { canPlanDatabase, databaseTask, remoteSessionAction, selectedDatabase, type DatabaseAction } from "../lib/orchestration/databaseSession";
 import type { OrchestrationUiState as State } from "./orchestrationStore";
 import { withObservedOwner, type Subscribe } from "./observedOwner";
 import { useVaultStore } from "./vaultStore";
@@ -19,7 +19,7 @@ function authority(state: State, agent: string, refreshing = false) {
 export function remotePlanOwner(state: State, agent: string, action?: DatabaseAction) {
   const owner = authority(state, agent);
   if (!owner || !state.capabilities.includes("run.approve") || !state.capabilities.includes("run.plan")
-    || (action !== undefined && (!remoteAction(action) || !canPlanDatabase(agent, state.capabilities, action)))) return null;
+    || (action !== undefined && (!remoteSessionAction(action) || !canPlanDatabase(agent, state.capabilities, action)))) return null;
   return JSON.stringify([owner, state.subscriptionId, state.selectedTaskId, agent, action]);
 }
 
@@ -27,7 +27,7 @@ function target(state: State, id: string, history = false) {
   const tasks = state.tasks.filter((t) => t.id === id);
   const task = tasks[0];
   const action = selectedDatabase(task?.requestedScope);
-  if (tasks.length !== 1 || !task || !/^(0|[1-9][0-9]{0,18})$/.test(task.revision) || !remoteAction(action)
+  if (tasks.length !== 1 || !task || !/^(0|[1-9][0-9]{0,18})$/.test(task.revision) || !remoteSessionAction(action)
     || task.requestedScope?.length !== 2 || !task.requestedScope.includes("worktree:read")
     || task.parentTaskId != null) return null;
   const permitted = databaseTask(task, state.capabilities);
@@ -67,7 +67,7 @@ export function remoteTaskOwner(state: State, id: string, selected = true, histo
 export async function refreshRemote(
   subscribe: Subscribe, get: () => State, agent: string, action: DatabaseAction, approved?: string,
 ) {
-  if (!remoteAction(action)) return false;
+  if (!remoteSessionAction(action)) return false;
   const before = get();
   const original = approved ? target(before, approved) : null;
   let installed: string | undefined;
