@@ -44,7 +44,9 @@ pub(super) fn dispatch_command(
     pin: Option<Result<(String, String), OrchestrationError>>,
     host: &DispatchHostContext,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
-    let mutating = !is_read_only_command(&req.command);
+    // The private preview uses the writer and Vault guards, but a retry
+    // must re-authorize its batch. Never cache or replay the previous count.
+    let cache_receipt = !is_read_only_command(&req.command) && req.command != "handoff.omitted";
     // Check the entire transport identity before idempotency lookup. A
     // cached restore or race receipt may include private worktree paths.
     let main_owner =
@@ -55,6 +57,7 @@ pub(super) fn dispatch_command(
             || matches!(
                 req.command.as_str(),
                 "handoff.prepare"
+                    | "handoff.omitted"
                     | "handoff.confirm"
                     | "checkpoint.capture"
                     | "checkpoint.restore"
@@ -97,7 +100,7 @@ pub(super) fn dispatch_command(
     } else {
         None
     };
-    if mutating {
+    if cache_receipt {
         match store.idempotency_check(
             &format!("{}:{}", principal.channel, principal.subject),
             &req.command,
@@ -624,6 +627,9 @@ pub(super) fn dispatch_command(
                 input.approval_id,
             )
         }
+        "handoff.omitted" => {
+            return super::handoff_rt::review::omitted::read(store, principal, req, host, now);
+        }
         "gate.create" => task_gate::execute(
             store,
             principal,
@@ -710,7 +716,7 @@ pub(super) fn dispatch_command(
         _ => super::dispatch_ext::dispatch_extended_command(store, principal, req, now, host)?,
     };
 
-    if mutating {
+    if cache_receipt {
         let sanitized = sanitize_receipt_for_idempotency(&req.command, &result);
         let receipt_to_store = match &domain_binding {
             Some(binding) => super::domain_replay::protect(

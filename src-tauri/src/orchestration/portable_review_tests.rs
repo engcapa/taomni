@@ -3,6 +3,9 @@
 use super::*;
 use crate::orchestration::portable_source::tests::fixture;
 
+#[path = "handoff_omitted_tests.rs"]
+mod omitted_tests;
+
 fn plan(lead: &str, batches: usize) -> Fixture {
     let (svc, run, source, target) = fixture(lead, true, batches);
     Fixture {

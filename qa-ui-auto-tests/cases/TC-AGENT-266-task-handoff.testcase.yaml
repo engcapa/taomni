@@ -624,4 +624,12 @@ verification:
       the Vault or withdraw before confirming. Require no unauthorized disclosure or new delivery. Interrupt after
       enqueue and verify one durable pending item, then the original authorized consumer and no automatic fallback.
       Preserve counts and categories only. Real model processing and token accounting need separate evidence.
+  - check: Reinspect one budget omission while the original portable review still awaits confirmation.
+    method: external
+    reason: In a separately authorized isolated build with synthetic batches, use the same unlocked main owner.
+      Check an omitted count against the approved source. Try an included item, an earlier batch outside the last 32,
+      another window, an expired or replaced preview, a changed artifact, a revoked grant and the same request
+      after withdrawal or delivery. Only an eligible omitted item may return its verified count and original byte
+      length. Inspect the original deadline, payload, events and mailbox to confirm no renewal, cached answer,
+      extra delivery, batch identifier, path or annotation text. Confirm the unchanged original preview separately.
 ui_standard: *id001

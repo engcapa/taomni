@@ -137,6 +137,7 @@ fn is_forbidden_internal_tool(tool: &str) -> bool {
             | "task.create"
             | "gate.create"
             | "gate.resolve"
+            | "handoff.omitted"
             | "approval.decide"
             | "approval.transfer"
             | "delegate_status"
@@ -153,6 +154,14 @@ fn is_forbidden_internal_tool(tool: &str) -> bool {
     ) || lower.starts_with("plugin.")
         || lower.starts_with("ssh.")
         || lower.starts_with("im.")
+}
+
+#[test]
+fn r2629_external_mcp_never_exposes_owner_omission_counts() {
+    for name in ["handoff.omitted", "  HANDOFF.OMITTED\n", "Handoff.Omitted"] {
+        assert!(is_forbidden_internal_tool(name));
+    }
+    assert!(!is_forbidden_internal_tool("runs.read"));
 }
 
 fn authenticate_request(

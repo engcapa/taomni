@@ -526,6 +526,7 @@ impl OrchestrationStore {
                             "model.geminiQuestionOnly".to_owned(),
                             "diff.reanchor".to_owned(),
                             "race.select".to_owned(),
+                            "handoff.omitted".to_owned(),
                             "feed.links".to_owned(),
                             "billing.deliveryPickup".to_owned(),
                             "billing.settlementWindow".to_owned(),

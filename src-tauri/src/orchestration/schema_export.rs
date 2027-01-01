@@ -46,6 +46,7 @@ pub const COMMANDS: &[&str] = &[
     "usage.pricing_refresh",
     "usage.billing_import",
     "handoff.prepare",
+    "handoff.omitted",
     "handoff.confirm",
     "handoff.ack",
     "checkpoint.capture",

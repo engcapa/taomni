@@ -95,6 +95,8 @@ impl<'a> Owner<'a> {
 #[path = "handoff_fields.rs"]
 mod fields;
 use fields::Field;
+#[path = "handoff_omitted.rs"]
+pub(in crate::orchestration) mod omitted;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -144,6 +146,7 @@ struct Extract {
     source_revision: u64,
     items: Vec<HandoffItem>,
     proof: Value,
+    omitted_count: Option<u16>,
 }
 
 impl Selection {
@@ -154,6 +157,7 @@ impl Selection {
         subject: &str,
         created: i64,
         now: i64,
+        omitted_id: Option<&str>,
     ) -> Result<Extract> {
         let mut expires = created.checked_add(TTL).ok_or_else(changed)?;
         if !(created..expires).contains(&now)
@@ -270,6 +274,7 @@ impl Selection {
             now,
         )
         .map_err(|_| changed())?;
+        let mut omitted_count = None;
         let items = if let Some(options) = &self.portable {
             if facts.state != "completed" || agent != "Codex" {
                 return Err(changed());
@@ -281,8 +286,12 @@ impl Selection {
                 &self.target_thread,
                 now,
             )?;
+            let requested = omitted_id.and_then(|id| omitted::pick(&projection, id));
             let (items, report) = portable_handoff::pack(&self.source_task_id, options, projection)
                 .ok_or_else(changed)?;
+            if let Some(id) = omitted_id {
+                omitted_count = requested.filter(|n| omitted::matches(&report, id, *n));
+            }
             proof["portable"] = json!(report);
             items
         } else {
@@ -301,6 +310,7 @@ impl Selection {
             source_revision: u64::try_from(revision).map_err(|_| changed())?,
             items,
             proof,
+            omitted_count,
         })
     }
 }
@@ -313,7 +323,7 @@ pub(super) fn prepare(
     now: i64,
 ) -> Result<Value> {
     let selection: Selection = serde_json::from_value(params.clone()).map_err(|_| invalid())?;
-    let data = selection.extract(store, owner, subject, now, now)?;
+    let data = selection.extract(store, owner, subject, now, now, None)?;
     let pending:bool=store.conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM handoffs WHERE source_task_id=?1 AND delivery_state='pending')",
         [&selection.source_task_id],|row|row.get(0),
@@ -379,7 +389,8 @@ pub(super) fn recheck(
     payload: &Value,
     created: i64,
     now: i64,
-) -> Result<()> {
+    omitted_id: Option<&str>,
+) -> Result<Option<u16>> {
     let selection: Selection =
         serde_json::from_value(payload["review"]["selection"].clone()).map_err(|_| changed())?;
     if selection.run_id != run
@@ -388,7 +399,7 @@ pub(super) fn recheck(
     {
         return Err(changed());
     }
-    let live = selection.extract(store, owner, subject, created, now)?;
+    let live = selection.extract(store, owner, subject, created, now, omitted_id)?;
     let signed = compute_handoff_hash(
         id,
         source,
@@ -405,7 +416,7 @@ pub(super) fn recheck(
     {
         return Err(changed());
     }
-    Ok(())
+    Ok(live.omitted_count)
 }
 
 pub(in crate::orchestration) fn dispatch(
