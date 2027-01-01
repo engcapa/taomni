@@ -236,6 +236,9 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
         }}
         edit={(draft) => { cancel(); patch({ draft, editing: true, preview: undefined, error: false }); }}
         go={() => void resolve(current.draft)} cancel={cancel} />
+      {tabs.length >= 32 && <div className="tb-notice" role="status">
+        {t("32 tabs open. Close a tab to open another.", "已打开 32 个标签页，关闭一个后可再新建。")}
+      </div>}
       {bookmarks && !current.ephemeral && <BookmarkDialog panel={panel} anchor={bookmarks}
         close={() => setBookmarks(null)} open={(url) => void resolve(url)} />}
       {privateRevision === state.revision && <ConfirmDialog title={t("Open a private tab?", "新建无痕标签？")}

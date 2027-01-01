@@ -10,22 +10,37 @@ type Sites = {
   open: (url: string) => void;
 };
 
+function bookmarkLabel(title: string, url: string) {
+  try {
+    const address = new URL(url);
+    const automatic = !title || title === url || title.replace(/\/$/, "") === address.origin;
+    if (!automatic) return { name: title, detail: address.host };
+    const path = address.pathname + address.search + address.hash;
+    return { name: address.host, detail: path === "/" ? "" : path };
+  } catch {
+    return { name: title || url, detail: "" };
+  }
+}
+
 function Bookmarks({ panel: { t, identity, save, busy }, open }: Sites) {
   if (!identity.bookmarks.length) return <p className="tb-empty">
     {t("Use the star in the address bar to save a page here.", "点击地址栏的星标，把网页收藏到这里。")}
   </p>;
   return <ul className="tb-sites">
-    {identity.bookmarks.map(({ title, url }) => <li key={url}>
-      <Button variant="ghost" disabled={!identity.enabled || busy} data-taomni-tooltip={url}
-        onClick={() => open(url)}><Star size={14} aria-hidden="true" />
-        <bdi>{title || url}</bdi>
-        {title !== url && <span dir="ltr">{url}</span>}
-      </Button>
-      <IconButton label={t("Remove bookmark", "移除书签") + " · " + (title || url)}
-        disabled={busy} className="tb-remove" onClick={() => void save({ action: "unbookmark", url })}>
-        <X size={14} />
-      </IconButton>
-    </li>)}
+    {identity.bookmarks.map(({ title, url }) => {
+      const { name, detail } = bookmarkLabel(title, url);
+      return <li key={url}>
+        <Button variant="ghost" disabled={!identity.enabled || busy} data-taomni-tooltip={url}
+          onClick={() => open(url)}><Star size={14} aria-hidden="true" />
+          <bdi>{name}</bdi>
+          {detail && <span dir="ltr">{detail}</span>}
+        </Button>
+        <IconButton label={t("Remove bookmark", "移除书签") + " · " + url}
+          disabled={busy} className="tb-remove" onClick={() => void save({ action: "unbookmark", url })}>
+          <X size={14} />
+        </IconButton>
+      </li>;
+    })}
   </ul>;
 }
 

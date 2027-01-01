@@ -43,6 +43,8 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://example.test'}
 - click: '[data-testid="bv2-star"]'
 - wait_for: '[data-testid="bv2-star"][aria-pressed=true]'
+- assert_text_equals: {selector: '[data-testid="bv2-home"] .tb-sites li bdi', equals: 'example.test'}
+- assert_text_equals: {selector: '[data-testid="bv2-home"] .tb-sites li span', equals: '/path'}
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-pin"]'
 - assert_count: {selector: '[data-testid="bv2-tab-strip"] [data-pinned=true] [role=tab][aria-selected=true]', equal: 1}
@@ -118,7 +120,7 @@ verification:
   - id: V-06-PREVIEW
     requirement: Explicit address preview and private drafts stay isolated and disabling removes the renderer.
     ui_standard: [UI-INP-02, UI-FOC-02, UI-PNL-04, UI-ICO-05, UI-MNU-02, UI-SRF-01]
-    actions: [22, 27, 28, 29, 31, 33, 34, 36, 41, 44, 45, 46, 49, 50, 51, 53, 54, 55, 56, 58, 60, 61, 63, 65, 67, 69, 71, 72, 73, 75, 77, 79, 80, 81, 82]
+    actions: [22, 27, 28, 29, 31, 35, 36, 38, 43, 46, 47, 48, 51, 52, 53, 55, 56, 57, 58, 60, 62, 63, 65, 67, 69, 71, 73, 74, 75, 77, 79, 81, 82, 83, 84]
     checkpoints:
     - {step: 23, expectation: The workbench mounts from Settings.}
     - {step: 24, expectation: The new tab opens in the workspace.}
@@ -126,30 +128,32 @@ verification:
     - {step: 26, expectation: The navigation controls remain visible and unavailable without a loaded page.}
     - {step: 30, expectation: Only the selected origin appears as a preview.}
     - {step: 32, expectation: The current destination is bookmarked by this identity.}
-    - {step: 35, expectation: Pinning preserves the current tab.}
-    - {step: 37, expectation: The new address input has focus.}
-    - {step: 38, expectation: The private draft is blank.}
-    - {step: 39, expectation: The previous destination is absent.}
-    - {step: 40, expectation: Private tabs show neither bookmark actions nor recent sites.}
-    - {step: 42, expectation: Closing the private tab restores the pinned address.}
-    - {step: 43, expectation: The saved bookmark still belongs to the original identity.}
-    - {step: 47, expectation: The Work identity created in Settings is available from the workbench.}
-    - {step: 48, expectation: The second identity does not inherit bookmarks.}
-    - {step: 52, expectation: Escape returns focus to the toolbar menu trigger.}
-    - {step: 57, expectation: The unconfigured custom selection persists without navigation.}
-    - {step: 59, expectation: Identity controls are active.}
-    - {step: 62, expectation: The search template editor retains its draft.}
-    - {step: 64, expectation: Privacy settings are active.}
-    - {step: 66, expectation: Download preferences are active.}
-    - {step: 68, expectation: About is active.}
-    - {step: 70, expectation: The identity retains its original draft after a settings round trip.}
-    - {step: 74, expectation: A second address can be previewed while browsing remains blocked.}
-    - {step: 76, expectation: Home restores the sibling draft without navigating.}
-    - {step: 78, expectation: End reselects the saved tab preview.}
-    - {step: 83, expectation: Disabled module shows the management notice.}
-    - {step: 84, expectation: No active renderer remains.}
-    - {step: 85, expectation: The shell has no runtime errors.}
-    results: [23, 24, 25, 26, 30, 32, 35, 37, 38, 39, 40, 42, 43, 47, 48, 52, 57, 59, 62, 64, 66, 68, 70, 74, 76, 78, 83, 84, 85]
+    - {step: 33, expectation: The bookmark displays the hostname only once.}
+    - {step: 34, expectation: The path remains visible separately from the site name.}
+    - {step: 37, expectation: Pinning preserves the current tab.}
+    - {step: 39, expectation: The new address input has focus.}
+    - {step: 40, expectation: The private draft is blank.}
+    - {step: 41, expectation: The previous destination is absent.}
+    - {step: 42, expectation: Private tabs show neither bookmark actions nor recent sites.}
+    - {step: 44, expectation: Closing the private tab restores the pinned address.}
+    - {step: 45, expectation: The saved bookmark still belongs to the original identity.}
+    - {step: 49, expectation: The Work identity created in Settings is available from the workbench.}
+    - {step: 50, expectation: The second identity does not inherit bookmarks.}
+    - {step: 54, expectation: Escape returns focus to the toolbar menu trigger.}
+    - {step: 59, expectation: The unconfigured custom selection persists without navigation.}
+    - {step: 61, expectation: Identity controls are active.}
+    - {step: 64, expectation: The search template editor retains its draft.}
+    - {step: 66, expectation: Privacy settings are active.}
+    - {step: 68, expectation: Download preferences are active.}
+    - {step: 70, expectation: About is active.}
+    - {step: 72, expectation: The identity retains its original draft after a settings round trip.}
+    - {step: 76, expectation: A second address can be previewed while browsing remains blocked.}
+    - {step: 78, expectation: Home restores the sibling draft without navigating.}
+    - {step: 80, expectation: End reselects the saved tab preview.}
+    - {step: 85, expectation: Disabled module shows the management notice.}
+    - {step: 86, expectation: No active renderer remains.}
+    - {step: 87, expectation: The shell has no runtime errors.}
+    results: [23, 24, 25, 26, 30, 32, 33, 34, 37, 39, 40, 41, 42, 44, 45, 49, 50, 54, 59, 61, 64, 66, 68, 70, 72, 76, 78, 80, 85, 86, 87]
   native:
   - {check: Signed browser settings and storage, method: external, reason: Real profile leases and package identity require an isolated native runner.}
   visual:

@@ -132,8 +132,7 @@ export function TabStrip({ t, tabs, selected, select, close, add, addPrivate, mo
     </IconButton>
     <IconButton label={t("New private tab · Direct", "新建无痕标签 · 直连")} data-testid="bv2-private"
       disabled={full} onClick={addPrivate}><VenetianMask size={14} /></IconButton>
-    {full && <span role="status">{t("32 tab limit", "最多 32 个标签")}</span>}
-    <div className="tb-tab-menu">
+    <div className="tb-tab-menu" data-taomni-tooltip={t("All tabs", "全部标签页")}>
       <ModuleActionMenu label={t("All tabs", "全部标签页")} testId="bv2-all-tabs" closeLabel={t("Close", "关闭")}
         items={tabs.map((tab) => ({
           label: tabName(tab, t), role: "menuitemradio", checked: tab.id === selected,

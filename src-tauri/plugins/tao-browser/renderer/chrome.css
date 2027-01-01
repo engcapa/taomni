@@ -35,10 +35,11 @@
 }
 .tb-rail { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tb-rail::-webkit-scrollbar { display: none; }
-.tb-document-tabs { gap: 2px; }
+.tb-document-tabs { gap: 2px; width: max-content; }
 .tb-tab {
   position: relative;
-  flex: 0 1 13rem;
+  flex: none;
+  width: clamp(120px, 14cqi, 184px);
   min-width: 104px;
   max-width: 13rem;
   padding: 2px;
@@ -46,7 +47,7 @@
   border: 1px solid transparent;
   border-bottom: 0;
 }
-.tb-tab[data-pinned=true] { flex-basis: 8rem; }
+.tb-tab[data-pinned=true] { width: 128px; }
 .tb-tab:hover { background: var(--taomni-control-hover); }
 .tb-tab[data-current=true] {
   background: var(--taomni-tab-active);
@@ -75,7 +76,11 @@
   white-space: nowrap;
 }
 .tb-tab[data-current=false]:not(:hover, :focus-within) .tb-close { visibility: hidden; }
-.tb-tab-menu { margin-inline-start: auto; margin-inline-end: var(--taomni-plugin-window-inset, 0px); }
+.tb-tab-menu {
+  flex: none;
+  margin-inline-start: auto;
+  margin-inline-end: var(--taomni-plugin-window-inset, 0px);
+}
 .tb-nav {
   gap: 8px;
   padding: 4px 8px;
@@ -228,7 +233,7 @@
   .tb-identity .taomni-select-trigger { padding-inline: 24px 2px; gap: 0; }
   .tb-identity .taomni-select-trigger svg { width: 10px; }
   .tb-location { gap: 2px; padding-inline: 4px; }
-  .tb-location > svg, .tb-location .tb-star { display: none; }
+  .tb-location > svg, .tb-browsing .tb-location .tb-star { display: none; }
   .tb-travel { border: 0; padding: 0; }
   .tb-strip { padding-inline: 2px; }
 }
