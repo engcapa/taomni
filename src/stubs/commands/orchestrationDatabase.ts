@@ -269,6 +269,12 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
     ...binding, status: "review", target, review, route: command.route, hostChanged: !sftp || selection === "host" || text === "host", expiresAtMs: Date.now() + 60000,
   };
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
+  if (tree && command.type === "start" && command.review === review
+    && new URLSearchParams(location.search).get("sshTree") === "stale") {
+    // The operation is already in the visible history. No connection is opened.
+    return { ...binding, status: "started", review, treeTarget: target.targetRef,
+      operationId: "56c313b9-99ba-4266-80ad-421c341c8cee", expiresAtMs: Date.now() + 45_000 };
+  }
   throw new Error("A real SSH session is required");
 }
 

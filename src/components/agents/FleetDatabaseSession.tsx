@@ -19,7 +19,7 @@ import {
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, isPublicRelease, readRemoteCatalog, readRemoteHistory, readRevisionHistory, remoteStatus, reviewRemote,
-  startTree, startRelease, isPublicText, readPublicTextHistory,
+  checkedTreeHistory, type TreeStart, startTree, startRelease, isPublicText, readPublicTextHistory,
 } from "../../lib/orchestration/remoteSession";
 import {
   cancelStorage, decideStorage, readStorageCatalog, readStorageHistory, reviewStorage, storageStatus, type ObjectField,
@@ -81,6 +81,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
   const mounted = useRef(false);
   const operation = useRef(0);
   const pending = useRef(false);
+  const treeStart = useRef<TreeStart | undefined>(undefined);
   const dialog = useRef<AbortController | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
@@ -154,8 +155,14 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
     return () => { mounted.current = false; operation.current++; dialog.current?.abort(); };
   }, []);
 
+  function acceptHistory(rows: DatabaseRecord[]) {
+    if (tree && treeStart.current) treeStart.current = checkedTreeHistory(treeStart.current, rows);
+    setHistory(rows);
+  }
+
   // A poll never replaces an explicit action or a newer task snapshot.
   useEffect(() => {
+    if (tree && notice === "invalid") return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ticket = operation.current;
@@ -164,7 +171,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
       try {
         const rows = await readHistory(binding);
         if (stopped || !live() || ticket !== operation.current) return;
-        setHistory(rows);
+        acceptHistory(rows);
         if (rows.some(liveRecord)) timer = setTimeout(() => void poll(), 1400);
       } catch {
         if (!stopped && live() && ticket === operation.current) {
@@ -300,12 +307,18 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
         }
         if (!live(true)) return;
         if (Date.now() >= ticket.expiresAtMs) throw new Error();
-        started = storage ? await decideStorage(binding, ticket.review, ok)
+        if (tree && ok) {
+          if (!releaseOwner || !("ssh" in target) || !history) throw new Error();
+          treeStart.current = undefined;
+          const receipt = await startTree(binding, ticket.review, target, releaseOwner, ticket.hostChanged, history);
+          if (!live(true)) return;
+          treeStart.current = receipt;
+          started = receipt.operationId;
+        } else started = storage ? await decideStorage(binding, ticket.review, ok)
           : key && releaseOwner ? await decideForeignKey(binding, key, route, releaseOwner, ticket.review, ok)
           : set && releaseOwner ? await decideSet(binding, set, route, releaseOwner, ticket.review, ok)
           : ok && hash && releaseOwner ? await startHashRead(binding, ticket.review, releaseOwner, hash)
           : ok && bulletin ? await startPublicText(binding, ticket.review, bulletin, ticket.hostChanged)
-          : ok && tree && releaseOwner && "ssh" in target ? await startTree(binding, ticket.review, target, releaseOwner, ticket.hostChanged)
           : ok && published ? await startRelease(binding, ticket.review, published, ticket.hostChanged)
           : remote ? await decideRemote(binding, ticket.review, ok, ok && ticket.hostChanged)
           : await decideDatabase(binding, ticket.review, ok);
@@ -319,7 +332,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
       const rows = await readHistory(binding);
       if (!live()) return;
       if (started && !rows.some((row) => row.operationId === started && row.dispatchId === binding.dispatchId)) throw new Error();
-      setHistory(rows);
+      acceptHistory(rows);
     } catch {
       if (live()) {
         clear();
@@ -382,6 +395,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
         : hashing && notice === "invalid" ? "orchestration.redisHashUnknown"
         : publication && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
         : text && notice === "invalid" ? "orchestration.sftpTextUnknown"
+        : tree && notice === "invalid" ? "orchestration.sshTreeUnconfirmed"
         : notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
     </p>}
     {runnable && !active && targets.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2">

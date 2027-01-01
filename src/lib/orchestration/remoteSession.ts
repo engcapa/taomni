@@ -1,5 +1,5 @@
 import {
-  databaseStates, hostname, readDatabaseHistory, sshTreeAction, sshRevisionAction, sftpVerifyAction, sftpReleaseAction, sftpTextAction, validDatabaseRoute,
+  databaseStates, hostname, liveRecord, readDatabaseHistory, sshTreeAction, sshRevisionAction, sftpVerifyAction, sftpReleaseAction, sftpTextAction, validDatabaseRoute,
   type DatabaseAction, type DatabaseRecord, type DatabaseRoute,
 } from "./databaseSession";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
@@ -153,11 +153,33 @@ export async function reviewRemote(binding: OperationBinding, selected: RemoteTa
   return { review, expiresAtMs, hostChanged };
 }
 
+export interface TreeStart {
+  operationId: string;
+  dispatchId: string;
+  notBeforeMs: number;
+  expiresAtMs: number;
+  observed?: DatabaseRecord;
+}
+
+// Core writes the operation deadline to the receipt at creation. A later
+// read may advance its state, but cannot move the original time window.
+export function checkedTreeHistory(start: TreeStart, rows: DatabaseRecord[]): TreeStart {
+  const item = rows.find((row) => row.operationId === start.operationId);
+  const previous = start.observed;
+  if (!item || item.dispatchId !== start.dispatchId || item.expiresAtMs !== start.expiresAtMs
+    || item.startedAtMs < start.notBeforeMs || item.updatedAtMs < item.startedAtMs || item.updatedAtMs > Date.now()
+    || ((item.state === "ready" || item.state === "consumed") && item.updatedAtMs >= item.expiresAtMs)
+    || (previous && (previous.startedAtMs !== item.startedAtMs || previous.updatedAtMs > item.updatedAtMs
+      || (!liveRecord(previous) && (previous.state !== item.state || previous.updatedAtMs !== item.updatedAtMs))))) throw new Error();
+  return { ...start, observed: { ...item } };
+}
+
 export async function startTree(binding: OperationBinding, review: string, target: RemoteTarget,
-  treeOwner: string, changed: boolean) {
-  if (!uuid(review) || !validTarget(target, sshTreeAction) || !validTreeOwner(treeOwner)
+  treeOwner: string, changed: boolean, previous: DatabaseRecord[]): Promise<TreeStart> {
+  if (!binding.dispatchId || !uuid(review) || !validTarget(target, sshTreeAction) || !validTreeOwner(treeOwner)
     || !("expectedTree" in target.ssh) || typeof changed !== "boolean") throw new Error();
   const { root, hostKeySha256, expectedTree } = target.ssh;
+  const notBeforeMs = Date.now();
   const reply = await api.request<{
     status: string; review: string; operationId: string; expiresAtMs: number; treeTarget: string;
   }>(binding, {
@@ -165,9 +187,10 @@ export async function startTree(binding: OperationBinding, review: string, targe
     acknowledgeTree: { confirmed: true, treeOwner, targetRef: target.targetRef, root, hostKeySha256, expectedTree },
   }, 5);
   if (reply.status !== "started" || reply.review !== review || !uuid(reply.operationId)
+    || reply.operationId === review || previous.some((row) => row.operationId === reply.operationId)
     || reply.treeTarget !== target.targetRef || !time(reply.expiresAtMs)
     || reply.expiresAtMs > Date.now() + 90000 || reply.expiresAtMs <= Date.now()) throw new Error();
-  return reply.operationId;
+  return { operationId: reply.operationId, dispatchId: binding.dispatchId, expiresAtMs: reply.expiresAtMs, notBeforeMs };
 }
 
 // Only a reviewed public release uses this extra disclosure. Never attach

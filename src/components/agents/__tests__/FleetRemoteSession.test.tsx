@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import { databaseCapabilities, sshTreeAction, sshRevisionAction, sftpVerifyAction, readDatabaseCatalog } from "../../../lib/orchestration/databaseSession";
-import { readRemoteCatalog, reviewRemote, startTree } from "../../../lib/orchestration/remoteSession";
+import { checkedTreeHistory, readRemoteCatalog, reviewRemote, startTree } from "../../../lib/orchestration/remoteSession";
 import { planScope } from "../../../lib/orchestration/runPlan";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -198,6 +198,92 @@ it("requires the tree grant even after accepting the host key and sends only the
   expect(JSON.stringify(fleet.getState())).not.toContain(ssh.expectedTree);
 });
 
+const familiar = "56c313b9-99ba-4266-80ad-421c341c8cee";
+const fresh = "08e531c2-53ef-49d2-a628-26cf8a2e5313";
+
+function treeHistory(fault: string) {
+  let received = 0;
+  let startedAtMs = 0;
+  invoke.mockImplementation(async (cmd, args) => {
+    const command = args?.request?.command;
+    if (cmd !== "orchestration_remote_session") return invokeOrchestration(cmd, args);
+    const operationId = fault === "reused" ? familiar : fresh;
+    if (command.type === "start") {
+      startedAtMs = Date.now();
+      return { ...binding, status: "started", operationId, review: command.review,
+        treeTarget: treeTarget().targetRef, expiresAtMs: startedAtMs + 45000 };
+    }
+    if (command.type === "history" && startedAtMs) {
+      received++;
+      const start = fault === "before approval" ? startedAtMs - 10000 : startedAtMs;
+      const altered = fault === "deadline" || (fault === "poll" && received > 1);
+      return { ...binding, status: "history", items: [{ operationId, dispatchId: binding.dispatchId,
+        startedAtMs: start, updatedAtMs: fault === "backwards" ? start - 1 : start,
+        expiresAtMs: startedAtMs + (altered ? 44000 : 45000), state: "permissions" }] };
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  return () => received;
+}
+
+it.each(["reused", "deadline", "before approval", "backwards", "poll"])(
+  "does not confirm an SSH tree comparison from a changed %s receipt", async (fault) => {
+    await reviewTree();
+    const reads = treeHistory(fault);
+    await act(async () => { accept(); });
+    expect(screen.queryByTestId("fleet-db-notice")).toHaveTextContent("Could not verify");
+    expect(id("db-history")).toBeEmptyDOMElement();
+    expect(id("db-list")).toBeDisabled();
+    expect(reads()).toBe(fault === "reused" ? 0 : fault === "poll" ? 2 : 1);
+    expect(operations().filter((op) => op.type === "start")).toHaveLength(1);
+  },
+);
+
+it("requires an explicit history refresh when the tree preview reuses the old operation", async () => {
+  await reviewTree();
+  window.history.replaceState({}, "", "/?fleetFixture=ssh-session&sshTree=stale");
+  const previous = operations().filter((op) => op.type === "history").length;
+  await act(async () => { accept(); });
+  expect(id("db-notice")).toHaveTextContent("without reconnecting");
+  expect(id("db-history")).toBeEmptyDOMElement();
+  expect(operations().filter((op) => op.type === "history")).toHaveLength(previous);
+  await act(async () => { fireEvent.click(id("db-refresh")); });
+  expect(id("db-history")).toHaveTextContent(familiar);
+  expect(id("db-list")).toBeEnabled();
+  expect(operations().filter((op) => op.type === "start")).toHaveLength(1);
+});
+
+it("keeps live tree reads on the same timeline and never reopens a terminal record", () => {
+  const now = Date.now();
+  const request = { operationId: fresh, dispatchId: binding.dispatchId, expiresAtMs: now + 41000, notBeforeMs: now - 1000 };
+  const row = { operationId: fresh, dispatchId: binding.dispatchId, expiresAtMs: request.expiresAtMs,
+    startedAtMs: now - 500, updatedAtMs: now - 400, state: "reading" as const };
+  const active = checkedTreeHistory(request, [row]);
+  const ready = { ...row, state: "ready" as const, updatedAtMs: now - 300 };
+  const read = checkedTreeHistory(active, [ready]);
+  const used = { ...row, state: "consumed" as const, updatedAtMs: now - 200 };
+  const completed = checkedTreeHistory(read, [used]);
+  expect(checkedTreeHistory(completed, [used])).toEqual(completed);
+  expect(() => checkedTreeHistory(read, [row])).toThrow();
+  expect(() => checkedTreeHistory(read, [{ ...used, startedAtMs: now - 600 }])).toThrow();
+  expect(() => checkedTreeHistory(read, [{ ...used, dispatchId: "other" }])).toThrow();
+  expect(() => checkedTreeHistory(completed, [{ ...ready, updatedAtMs: now }])).toThrow();
+  expect(() => checkedTreeHistory(active, [])).toThrow();
+  expect(() => checkedTreeHistory(active, [{ ...used, updatedAtMs: now + 10000 }])).toThrow();
+});
+
+it("accepts a matching tree receipt across an automatic poll and a manual refresh", async () => {
+  await reviewTree();
+  const reads = treeHistory("valid");
+  await act(async () => { accept(); });
+  expect(id("db-history")).toHaveTextContent(fresh);
+  await act(async () => { fireEvent.click(id("db-refresh")); });
+  expect(reads()).toBeGreaterThan(2);
+  expect(id("db-history")).toHaveTextContent(fresh);
+  expect(screen.queryByTestId("fleet-db-notice")).toBeNull();
+  expect(operations().filter((op) => op.type === "start")).toHaveLength(1);
+});
+
 it.each(["subscription", "vault", "capability", "epoch"])("withdraws an SSH tree review on %s change", async (change) => {
   await reviewTree();
   act(() => {
@@ -259,12 +345,12 @@ it("rejects mixed pins, duplicate principals and stale or substituted tree recei
     await expect(reviewRemote(binding, target, route, sshTreeAction, "main")).rejects.toThrow();
   }
   const start = { ...binding, status: "started", review, operationId, expiresAtMs, treeTarget: target.targetRef };
-  for (const patch of [{ review: operationId }, { treeTarget: "b".repeat(64) }, { expiresAtMs: 1 }, { oid: "x" }]) {
+  for (const patch of [{ review: operationId }, { operationId: review }, { treeTarget: "b".repeat(64) }, { expiresAtMs: 1 }, { oid: "x" }]) {
     invoke.mockResolvedValueOnce({ ...start, ...patch });
-    await expect(startTree(binding, review, target, "main", false)).rejects.toThrow();
+    await expect(startTree(binding, review, target, "main", false, [])).rejects.toThrow();
   }
   invoke.mockResolvedValueOnce(start);
-  expect(await startTree(binding, review, target, "main", false)).toBe(operationId);
+  expect(await startTree(binding, review, target, "main", false, [])).toMatchObject({ operationId, expiresAtMs, dispatchId: binding.dispatchId });
 });
 
 const treePlan = {
