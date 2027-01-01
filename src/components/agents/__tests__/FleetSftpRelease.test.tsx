@@ -256,3 +256,19 @@ it("accepts only the exact correlated start receipt and never retries an unknown
     expect(commands("start")).toHaveLength(attempts + 1);
   }
 });
+
+it("discards prior consent when the original subscription is restored within one render", async () => {
+  await open();
+  await load();
+  await disclose();
+  const stale = screen.getByTestId("confirm-dialog-confirm");
+  const subscriptionId = fleet.getState().subscriptionId;
+  act(() => {
+    fleet.setState({ subscriptionId: "other" });
+    fleet.setState({ subscriptionId });
+  });
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  fireEvent.click(stale);
+  expect(absent("sftp-release-consent")).toBeNull();
+  expect(commands("start")).toHaveLength(0);
+});

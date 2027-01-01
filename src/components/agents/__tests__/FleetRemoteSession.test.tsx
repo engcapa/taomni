@@ -26,6 +26,7 @@ const accept = () => fireEvent.click(screen.getByTestId("confirm-dialog-confirm"
 beforeEach(() => {
   window.history.replaceState({}, "", "/?fleetFixture=ssh-session");
   setLocale("en");
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   fleet.setState(fleet.getInitialState(), true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
@@ -344,7 +345,7 @@ it("requires exact tree intent and refuses a stale approval result without reloa
   expect(fleet.getState().subscriptionId).toBe("replaced");
 });
 
-function temporaryTreeLoss(cause: string) {
+function temporaryOwnerLoss(cause: string) {
   const before = fleet.getState();
   const user = vault.getState();
   try {
@@ -372,7 +373,7 @@ it.each(["subscription", "vault", "capability", "generation", "task", "project",
   "revokes the tree comparison on transient %s loss and requires a new target", async (cause) => {
     await reviewTree();
     const stale = screen.getByTestId("confirm-dialog-confirm");
-    act(() => temporaryTreeLoss(cause));
+    act(() => temporaryOwnerLoss(cause));
     await waitFor(() => expect(screen.queryByTestId("confirm-dialog-message")).toBeNull());
     fireEvent.click(stale);
     expect(screen.queryByTestId("fleet-remote-pin")).toBeNull();
@@ -404,7 +405,7 @@ it("cannot reopen the original target from a delayed tree catalog after transien
   });
   fireEvent.click(id("db-list"));
   await waitFor(() => expect(finish).toBeTypeOf("function"));
-  act(() => temporaryTreeLoss("vault"));
+  act(() => temporaryOwnerLoss("vault"));
   await act(async () => { finish(); });
   expect(screen.queryByTestId("fleet-db-target")).toBeNull();
   expect(id("db-list")).toBeEnabled();
@@ -419,7 +420,7 @@ it("invalidates the selected tree draft and the independent approval across tran
   change("new-run-objective", treePlan.objective);
   fireEvent.click(id("request-ssh-tree"));
   expect(id("new-run-submit")).toBeEnabled();
-  act(() => temporaryTreeLoss("subscription"));
+  act(() => temporaryOwnerLoss("subscription"));
   expect(id("new-run-submit")).toBeDisabled();
   expect(screen.getByText(/Clear the tree selection/)).toBeVisible();
   expect(id("request-ssh-tree")).toBeChecked();
@@ -429,7 +430,7 @@ it("invalidates the selected tree draft and the independent approval across tran
   fireEvent.click(id("new-run-submit"));
   fireEvent.click(await screen.findByTestId("fleet-approve-ssh-tree"));
   expect(id("plan-approve")).toBeEnabled();
-  act(() => temporaryTreeLoss("project"));
+  act(() => temporaryOwnerLoss("project"));
   expect(id("approve-ssh-tree")).not.toBeChecked();
   expect(id("plan-approve")).toBeDisabled();
   expect(id("plan-cancel")).toBeEnabled();
@@ -444,7 +445,7 @@ it.each(["subscription", "generation", "vault", "capability", "hidden", "receipt
       const issued = await invokeOrchestration<{ requestId: string; result: { taskId: string } }>(cmd, args);
       if (cause === "receipt") issued.requestId = "other";
       else if (cause === "task-switch") issued.result.taskId = "T-141";
-      else temporaryTreeLoss(cause);
+      else temporaryOwnerLoss(cause);
       return issued;
     });
     expect(await fleet.getState().createRunWithTasks(treePlan)).toBe(false);
@@ -463,7 +464,7 @@ it.each(["receipt", "vault", "subscription", "task", "project", "ambiguous", "ca
     invoke.mockClear().mockImplementationOnce(async (cmd, args) => {
       const issued = await invokeOrchestration<{ requestId: string }>(cmd, args);
       if (cause === "receipt") issued.requestId = "other";
-      else temporaryTreeLoss(cause);
+      else temporaryOwnerLoss(cause);
       return issued;
     });
     expect(await before.approvePlan(original.runId, "approve", treePlan.projectId, "main", ["worktree:read", sshTreeAction])).toBe(false);
@@ -486,7 +487,7 @@ it("accepts only the refreshed original tree task after an acknowledged grant", 
   expect(fleet.getState().selectedTaskId).toBe(task.id);
 });
 
-it.each(["vault", "subscription", "new run", "duplicate", "older revision", "no revision", "different task"])(
+it.each(["vault", "subscription", "new run", "duplicate", "older revision", "no revision", "different task", "swapped scope"])(
   "rejects %s substitution during the refresh following a tree approval", async (change) => {
     treeMode();
     await fleet.getState().refresh();
@@ -496,10 +497,11 @@ it.each(["vault", "subscription", "new run", "duplicate", "older revision", "no 
     invoke.mockImplementation(async (cmd, args) => {
       if (cmd !== "orchestration_subscribe") return invokeOrchestration(cmd, args);
       const snap = await invokeOrchestration<Pick<typeof before, "tasks" | "runs">>(cmd, args);
-      if (change === "vault" || change === "subscription") temporaryTreeLoss(change);
+      if (change === "vault" || change === "subscription") temporaryOwnerLoss(change);
       const current = snap.tasks.find((t) => t.id === task.id)!;
       if (change === "new run") snap.runs = snap.runs.map((r) => r.id === task.runId ? { ...r, createdAtMs: r.createdAtMs + 1 } : r);
       if (change === "duplicate") snap.tasks.push({ ...current });
+      if (change === "swapped scope") current.requestedScope = ["worktree:read", sshRevisionAction];
       if (change === "different task") current.createdAtMs += 1;
       if (change === "older revision") current.revision = "0";
       if (change === "no revision") current.revision = "";
@@ -545,4 +547,99 @@ it.each(["run.plan", "run.approve"])("consumes tree consent when %s returns the 
   expect(submit).toBeDisabled();
   fireEvent.click(submit);
   expect(invoke.mock.calls.filter(([, args]) => args?.request?.command === command)).toHaveLength(1);
+});
+
+it.each(["ssh-revision", "sftp-verify"])("withdraws a pending %s target during a transient owner change", async (mode) => {
+  const sftp = mode === "sftp-verify";
+  await load(sftp);
+  fireEvent.click(id("db-review"));
+  const stale = await screen.findByTestId("confirm-dialog-confirm");
+  act(() => temporaryOwnerLoss(sftp ? "vault" : "subscription"));
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(screen.queryByTestId("fleet-remote-pin")).toBeNull();
+  fireEvent.click(stale);
+  expect(operations().filter((c) => c.type === "start")).toHaveLength(0);
+  await waitFor(() => expect(id("db-list")).toBeEnabled());
+});
+
+it.each(["ssh-revision", "sftp-verify"])("rechecks the %s draft and unsubmitted approval after transient loss", async (mode) => {
+  await open(false);
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  change("new-run-project", "sample");
+  change("new-run-objective", "Check a public release");
+  fireEvent.click(id("request-" + mode));
+  expect(id("new-run-submit")).toBeEnabled();
+  const before = fleet.getState().capabilities;
+  const capability = mode === "ssh-revision" ? "ssh.revision" : "sftp.verify";
+  act(() => {
+    fleet.setState({ capabilities: before.filter((item) => item !== capability) });
+    fleet.setState({ capabilities: before });
+  });
+  expect(id("new-run-submit")).toBeDisabled();
+  expect(id("request-" + mode)).toBeChecked();
+  fireEvent.click(id("request-" + mode));
+  fireEvent.click(id("request-" + mode));
+  fireEvent.click(id("new-run-submit"));
+  fireEvent.click(await screen.findByTestId("fleet-approve-" + mode));
+  expect(id("plan-approve")).toBeEnabled();
+  act(() => temporaryOwnerLoss("hidden"));
+  expect(id("approve-" + mode)).not.toBeChecked();
+  expect(id("plan-approve")).toBeDisabled();
+  expect(id("plan-cancel")).toBeEnabled();
+  fireEvent.click(id("approve-" + mode));
+  expect(id("plan-approve")).toBeEnabled();
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  fireEvent.keyDown(await screen.findByTestId("fleet-new-run-objective"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByTestId("fleet-new-run-modal")).toBeNull());
+  expect(id("approve-" + mode)).not.toBeChecked();
+  expect(id("plan-approve")).toBeDisabled();
+  expect(id("plan-cancel")).toBeEnabled();
+});
+
+it.each([sshRevisionAction, sftpVerifyAction])("blocks %s when the Vault or individual approval is unavailable", async (remoteCheck) => {
+  await fleet.getState().refresh();
+  const plan = { ...treePlan, remoteCheck };
+  const state = fleet.getState();
+  invoke.mockClear();
+  vault.setState({ state: "empty" });
+  expect(await state.createRunWithTasks(plan)).toBe(false);
+  vault.setState({ state: "unlocked" });
+  fleet.setState({ capabilities: state.capabilities.filter((key) => key !== "run.approve") });
+  expect(await state.createRunWithTasks(plan)).toBe(false);
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it.each([sshRevisionAction, sftpVerifyAction])("checks the %s request ID before refreshing or selecting a new task", async (remoteCheck) => {
+  await fleet.getState().refresh();
+  const before = fleet.getState();
+  invoke.mockClear().mockImplementationOnce(async (cmd, args) => ({
+    ...await invokeOrchestration<object>(cmd, args), requestId: "prior",
+  }));
+  expect(await before.createRunWithTasks({ ...treePlan, remoteCheck })).toBe(false);
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(fleet.getState().selectedTaskId).toBe(before.selectedTaskId);
+});
+
+it.each(["run.plan", "run.approve"])("does not accept an SFTP task in place of an SSH %s receipt", async (phase) => {
+  await fleet.getState().refresh();
+  const input = { ...treePlan, remoteCheck: sshRevisionAction } as const;
+  const state = fleet.getState();
+  if (phase === "run.approve") expect(await state.createRunWithTasks(input)).toBe(true);
+  const before = fleet.getState();
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd !== "orchestration_subscribe") return invokeOrchestration(cmd, args);
+    const result = await invokeOrchestration<Pick<typeof before, "tasks">>(cmd, args);
+    const refreshed = result.tasks.find((t) => t.requestedScope?.includes(sshRevisionAction) && t.id !== "T-141")!;
+    refreshed.requestedScope = ["worktree:read", sftpVerifyAction];
+    return result;
+  });
+  if (phase === "run.plan") {
+    expect(await before.createRunWithTasks(input)).toBe(false);
+    expect(fleet.getState().selectedTaskId).toBe(before.selectedTaskId);
+  } else {
+    const task = before.tasks.find((t) => t.id === before.selectedTaskId)!;
+    expect(await before.approvePlan(task.runId, "approve", input.projectId, "main", ["worktree:read", sshRevisionAction])).toBe(false);
+  }
+  expect(invoke.mock.calls.filter(([, args]) => args?.request?.command === phase)).toHaveLength(1);
 });

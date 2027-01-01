@@ -389,6 +389,12 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Interrupt the tree approval refresh by hiding the main window and briefly replacing its subscription.
+    method: external
+    reason: A revision or file scope on the updated task must invalidate the tree decision even if both capabilities are present.
+  - check: Restore the same Vault state and permission before the next render. Repeat during planning and approval, including an unrelated request ID.
+    method: external
+    reason: Use the matching native build and a restricted account. Check the original dispatch, run and task after refresh. Record any write already accepted before interruption. Never repeat it from the stale view.
   - check: Hide and restore the owning window or revoke and restore permission while the catalog, host key or tree decision is open.
     method: external
     reason: Require a fresh target and both decisions even for a loss shorter than a repaint. Record that no stale confirmation releases credentials.

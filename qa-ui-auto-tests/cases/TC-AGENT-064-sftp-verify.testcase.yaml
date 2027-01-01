@@ -91,6 +91,18 @@ steps:
 - assert_disabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-approve-sftp-verify"]'
 - assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- press:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-approve-sftp-verify"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-approve-sftp-verify"]'
 - assert_no_runtime_errors: null
@@ -189,7 +201,7 @@ verification:
     - 29
     - 31
   - id: R3
-    requirement: Plan a single independent worker action and require destination-specific approval.
+    requirement: Require fresh destination approval after opening and dismissing another plan. Keep cancellation available.
     ui_standard:
     - UI-BTN-01
     - UI-BTN-04
@@ -197,6 +209,8 @@ verification:
     - UI-CHK-03
     - UI-INP-01
     - UI-I18N-01
+    - UI-KEY-01
+    - UI-DLG-06
     actions:
     - 32
     - 34
@@ -205,6 +219,9 @@ verification:
     - 40
     - 43
     - 45
+    - 47
+    - 51
+    - 53
     checkpoints:
     - step: 33
       expectation: The independent plan entry opens.
@@ -221,8 +238,18 @@ verification:
     - step: 44
       expectation: The grant is confirmed for the original action only.
     - step: 46
+      expectation: A new draft interrupts the original approval.
+    - step: 48
+      expectation: Escape closes only the new draft.
+    - step: 49
+      expectation: The old check mark no longer authorizes approval.
+    - step: 50
+      expectation: Cancelling the original plan remains available.
+    - step: 52
+      expectation: Space selects a fresh approval for the same scope.
+    - step: 54
       expectation: Cancelled work cannot retain the old personal approval.
-    - step: 47
+    - step: 55
       expectation: Catalog, confirmation and shutdown leave the desktop operational.
     results:
     - 33
@@ -233,13 +260,24 @@ verification:
     - 42
     - 44
     - 46
-    - 47
+    - 48
+    - 49
+    - 50
+    - 52
+    - 54
+    - 55
   visual:
   - check: Endpoint, path and digest
     method: manual
     reason: Check complete fingerprints, wrapped text, both languages, font endpoints, both themes, keyboard focus, dialog stacking,
       IME and Vault transition.
   native:
+  - check: Interrupt file verification or catalog delivery by hiding the main window and briefly replacing its subscription.
+    method: external
+    reason: Never reuse the old size, digest, identity or selected route. A new catalog must be read before another verification.
+  - check: Restore the same Vault state and permission before the next render. Repeat during planning and approval, including an unrelated request ID.
+    method: external
+    reason: Use the matching native build and a restricted account. Check the original dispatch, run and task after refresh. Record any write already accepted before interruption. Never repeat it from the stale view.
   - check: Revoke the SFTP verification receipt before opening, reading and claiming the file. No digest or bytes may be returned.
     method: external
     reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.

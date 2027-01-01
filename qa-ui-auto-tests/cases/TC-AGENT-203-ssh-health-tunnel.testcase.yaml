@@ -499,6 +499,12 @@ verification:
     reason: Check English and Chinese, both themes and font-size limits. Verify focus after cancellation, keyboard completion,
       IME, locking, the owning window and changed dispatch.
   native:
+  - check: Interrupt listening confirmation or the separate ready check by hiding the main window and briefly replacing its subscription.
+    method: external
+    reason: Discard any target and opening consent. Refresh the original tunnel state and verify that no extra request was issued.
+  - check: Restore the same Vault state and permission before the next render. Repeat during planning and approval, including an unrelated request ID.
+    method: external
+    reason: Use the matching native build and a restricted account. Check the original dispatch, run and task after refresh. Record any write already accepted before interruption. Never repeat it from the stale view.
   - check: Verify the fixed public endpoint and independent SSH and CLI lifecycle on hosted Linux
     method: external
     reason: Run all eight isolated OpenSSH scenarios. Record the actual address, authorization, expiry and service request counts.

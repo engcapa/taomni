@@ -216,3 +216,16 @@ it("checks every returned identifier and never treats a login result as the subm
   await expect(authorizeAuthentication(binding, owner, { ...preview, expiresAtMs: Date.now() - 1 })).rejects.toThrow();
   expect(calls("authorizeAuthentication")).toHaveLength(0);
 });
+
+it("discards prior consent when the original subscription is restored within one render", async () => {
+  await inspect();
+  const stale = screen.getByTestId("confirm-dialog-confirm");
+  const subscriptionId = fleet.getState().subscriptionId;
+  act(() => {
+    fleet.setState({ subscriptionId: "other" });
+    fleet.setState({ subscriptionId });
+  });
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  fireEvent.click(stale);
+  expect(calls("authorizeAuthentication")).toHaveLength(0);
+});

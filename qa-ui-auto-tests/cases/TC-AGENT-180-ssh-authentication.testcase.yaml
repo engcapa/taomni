@@ -595,6 +595,12 @@ verification:
       themes and font-size endpoints. Test Tab, Enter, Escape, repeated keys, IME in the proxy field, main-window ownership,
       hidden-window withdrawal and focus after expiry. Verify platform keys and native controls separately.
   native:
+  - check: Interrupt challenge review or second-factor confirmation by hiding the main window and briefly replacing its subscription.
+    method: external
+    reason: The earlier dialog cannot submit a factor or claim a login. Recheck the original operation and its current state.
+  - check: Restore the same Vault state and permission before the next render. Repeat during planning and approval, including an unrelated request ID.
+    method: external
+    reason: Use the matching native build and a restricted account. Check the original dispatch, run and task after refresh. Record any write already accepted before interruption. Never repeat it from the stale view.
   - check: Preserve the original MFA round through status checks and block credential reuse
     method: external
     reason: On the matching Linux SSH fixture observe the original reading operation while the main user is deciding and while the factor is submitted. Confirm no repeated password exchange or early revision delivery. Require the same live connection and original subscription for the answer and verify stale and revoked approvals are rejected. Never record codes, prompts or credentials.

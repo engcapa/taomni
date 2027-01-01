@@ -22,6 +22,7 @@ interface Props {
   epoch: number;
   readOnly: boolean;
   subscriber: string;
+  currentOwner: () => boolean;
 }
 type Status = { history: DatabaseRecord[]; row?: DatabaseRecord; lease?: HealthLease };
 type Intent = "refresh" | "list" | "start" | "read" | "stop";
@@ -32,7 +33,7 @@ const states = {
   reading: "orchestration.healthReading", closed: "orchestration.healthClosed",
 } as const;
 
-export function FleetHealthTunnel({ generation, task, subscriber, epoch, readOnly }: Props) {
+export function FleetHealthTunnel({ generation, task, subscriber, epoch, readOnly, currentOwner }: Props) {
   const t = useT();
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState<Intent>();
@@ -62,7 +63,7 @@ export function FleetHealthTunnel({ generation, task, subscriber, epoch, readOnl
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
     const current = fleet.tasks.find((item) => item.id === task.id);
-    return active.current && id === sequence.current && allowed && !document.hidden
+    return active.current && currentOwner() && id === sequence.current && allowed && !document.hidden
       && vault.state === "unlocked" && !vault.transitionPending && !vault.requiresUnlock && vault.securityEpoch === epoch
       && fleet.connected && fleet.windowLabel === "main" && fleet.subscriptionId === subscriber && fleet.generation === generation
       && !!current && current.runId === task.runId && current.revision === task.revision && current.agentId === task.agentId

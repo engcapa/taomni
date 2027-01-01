@@ -1,4 +1,4 @@
-import { treeTaskOwner } from "../../stores/sshTreeOwner";
+import { remoteHistoryOwner, remoteTaskOwner } from "../../stores/remoteSessionOwner";
 import { useObservedOwner } from "./useObservedOwner";
 import { useEffect, useRef, useState } from "react";
 import { catalogPanels, hasCatalogPanel } from "./catalogPanels";
@@ -43,25 +43,27 @@ export function FleetDatabaseSession(props: Props) {
   const action = selectedDatabase(props.task.requestedScope);
   const membership = action === redisSetAction;
   const relationship = action === pgForeignKeyAction;
-  const release = action === sshTreeAction || action === healthAction || action === sftpReleaseAction || action === sftpTextAction || action === redisHashAction || membership || relationship;
-  const owner = useOrchestrationStore((s) => release || action === sshRevisionAction ? s.subscriptionId : null);
+  const remote = remoteAction(action);
+  const release = remote || action === redisHashAction || membership || relationship;
+  const owner = useOrchestrationStore((s) => release ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
-  const treeOwner = useObservedOwner(action === sshTreeAction ? props.task.id : undefined, treeTaskOwner);
-  if (action === sshTreeAction && !treeOwner.binding) return null;
+  const sessionOwner = useObservedOwner(remote ? props.task.id : undefined,
+    props.readOnly && action !== sshTreeAction ? remoteHistoryOwner : remoteTaskOwner);
+  if (remote && !sessionOwner.binding) return null;
   if (hasCatalogPanel(action)) {
     const Panel = catalogPanels[action];
     return <Panel {...props} />;
   }
   if (release && (!owner || !unlocked)) return null;
-  if (action === healthAction && owner) return <FleetHealthTunnel {...props} subscriber={owner}
-    key={JSON.stringify([owner, props.generation, props.epoch, props.task.id, props.task.activeDispatchId, props.task.revision])} />;
-  const identity = membership || relationship || action === sshTreeAction ? JSON.stringify([owner, props.generation, props.epoch, props.task.id,
-    props.task.runId, props.task.agentId, props.task.activeDispatchId, props.task.revision, props.readOnly, treeOwner.binding]) : owner;
-  return <SessionPanel key={identity} {...props} releaseOwner={owner} currentTree={treeOwner.current} />;
+  const identity = membership || relationship || remote ? JSON.stringify([owner, props.generation, props.epoch, props.task.id,
+    props.task.runId, props.task.agentId, props.task.activeDispatchId, props.task.revision, props.readOnly, sessionOwner.binding]) : owner;
+  if (action === healthAction && owner) return <FleetHealthTunnel key={identity} {...props}
+    subscriber={owner} currentOwner={sessionOwner.current} />;
+  return <SessionPanel key={identity} {...props} releaseOwner={owner} currentOwner={sessionOwner.current} />;
 }
 
-function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, currentTree }: Props & {
-  releaseOwner: string | null; currentTree: () => boolean;
+function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, currentOwner }: Props & {
+  releaseOwner: string | null; currentOwner: () => boolean;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -127,9 +129,8 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
   const live = (write = false) => {
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
-    if (revisionCheck && releaseOwner !== fleet.subscriptionId) return false;
-    if (tree && !currentTree()) return false;
-    if ((tree || publication || (write && enrolled)) && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
+    if (remote && !currentOwner()) return false;
+    if ((remote || publication) && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
     const now = fleet.tasks.find((item) => item.id === task.id);
     return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
       && epoch === vault.securityEpoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"

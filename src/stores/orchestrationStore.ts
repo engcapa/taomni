@@ -15,12 +15,12 @@ import { usageImportActions, type UsageImportActions } from "./usageImportAction
  */
 import { create } from "zustand";
 import { canApproveLocal, localAction, localCapabilities } from "../lib/orchestration/localPlan";
-import { databaseCapabilities, databaseTask, selectedDatabase, sshTreeAction } from "../lib/orchestration/databaseSession";
+import { databaseCapabilities, databaseTask, selectedDatabase, remoteAction } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegateScope, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { ptyProgramOwner, ptyRequest, ptyScopes, ptyTaskOwner, terminalTask } from "./ptyOwner";
 import { ownedRequest, withObservedOwner } from "./observedOwner";
-import { refreshTree, treePlanOwner, treeTaskOwner } from "./sshTreeOwner";
+import { refreshRemote, remotePlanOwner, remoteTaskOwner } from "./remoteSessionOwner";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
 import { readAcpPeer, textApproval, workspaceAvailable, workspacePeer, type AcpPeer } from "../lib/orchestration/acpPeer";
 import {
@@ -309,12 +309,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const requestedScope = planScope(input, get());
     if (!requestedScope) return false;
     const epoch = useVaultStore.getState().securityEpoch;
-    const tree = input.remoteCheck === sshTreeAction;
-    const beforeTree = tree ? get() : null;
+    const remote = remoteAction(input.remoteCheck) ? input.remoteCheck : undefined;
+    const beforeRemote = remote ? get() : null;
     const terminal = ptyPeerRef !== undefined;
     const program = terminal ? ptyProgramOwner(get(), leadAgent, false) : null;
     if (terminal && !program) return false;
-    const boundPlan = tree || terminal;
+    const boundPlan = !!remote || terminal;
     const available = () => {
       const vault = useVaultStore.getState();
       return vault.securityEpoch === epoch && (boundPlan ? vault.state === "unlocked" : vault.state !== "locked")
@@ -335,7 +335,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       leadAgent: leadAgent.trim() || "Claude Code",
     }, requestId);
     const runResp = terminal ? await ptyRequest(api.subscribe, () => ptyProgramOwner(get(), leadAgent), submit)
-      : tree ? await ownedRequest(api.subscribe, () => treePlanOwner(get(), leadAgent), "ssh-tree-plan-", submit)
+      : remote ? await ownedRequest(api.subscribe, () => remotePlanOwner(get(), leadAgent, remote), "remote-plan-", submit)
       : await submit();
     if (!runResp || generation !== get().generation) return false;
     if (boundPlan && (get().subscriptionId !== subscription || !currentPlan())) return false;
@@ -352,10 +352,10 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
           return true;
         });
         if (!refreshed) return false;
-      } else if (tree) {
-        if (!runResp.result.taskId || beforeTree?.runs.some((r) => r.id === runId)
-          || beforeTree?.tasks.some((t) => t.id === runResp.result?.taskId || t.runId === runId)
-          || !await refreshTree(api.subscribe, get, leadAgent)) return false;
+      } else if (remote) {
+        if (!runResp.result.taskId || beforeRemote?.runs.some((r) => r.id === runId)
+          || beforeRemote?.tasks.some((t) => t.id === runResp.result?.taskId || t.runId === runId)
+          || !await refreshRemote(api.subscribe, get, leadAgent, remote)) return false;
       } else await get().refresh();
       if (generation !== get().generation || (boundPlan && !currentPlan())) return false;
       if (boundPlan) {
@@ -365,7 +365,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         const run = latest.runs.find((item) => item.id === runId);
         if (!id || !task?.planOnly || task.runId !== runId || task.agentId !== leadAgent
           || run?.projectId !== trimmedProject || run.objective !== trimmed || run.baseRef !== (baseRef.trim() || "main")
-          || (tree ? !treeTaskOwner(latest, id, false)
+          || (remote ? selectedDatabase(task.requestedScope) !== remote || !remoteTaskOwner(latest, id, false)
             : !ptyTaskOwner(latest, id, false) || ptyProgramOwner(latest, leadAgent, false) !== program)) return false;
       }
       set({ compactDetail: true, selectedTaskId: runResp.result.taskId ?? null, page: "feed", filter: "all", searchQuery: "", newRunOpen: false });
@@ -433,12 +433,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
     const job = decision === "approve" && localAction(approvedScope);
     const branchEpoch = useVaultStore.getState().securityEpoch;
-    const tree = decision === "approve" && (approvedScope?.includes(sshTreeAction)
-      || planned.some((task) => task.requestedScope?.includes(sshTreeAction)));
-    const originalTree = tree && planned.length === 1 ? treeTaskOwner(state, planned[0].id) : null;
-    if (tree) {
+    const remote = decision === "approve" && (approvedScope?.some(remoteAction)
+      || planned.some((task) => task.requestedScope?.some(remoteAction)));
+    const originalRemote = remote && planned.length === 1 ? remoteTaskOwner(state, planned[0].id) : null;
+    if (remote) {
       const run = state.runs.find((item) => item.id === runId);
-      if (database !== sshTreeAction || planned.length !== 1 || !originalTree
+      if (!database || !remoteAction(database) || planned.length !== 1 || !originalRemote
         || state.error === "orch.error.sessionReadUnavailable" || !run || run.state !== "active"
         || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef
         || input || delegateReview || attachment) return false;
@@ -518,7 +518,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         || !ptyScopes(approvedScope) || input || delegateReview || attachment || !ptyTaskOwner(state, planned[0].id)) return false;
     }
     const resp = terminal ? await ptyRequest(api.subscribe, () => ptyTaskOwner(get(), planned[0].id), submit)
-      : tree ? await ownedRequest(api.subscribe, () => treeTaskOwner(get(), planned[0].id), "ssh-tree-approve-", submit)
+      : remote ? await ownedRequest(api.subscribe, () => remoteTaskOwner(get(), planned[0].id), "remote-approve-", submit)
       : await submit();
     if (!resp) return false;
     if (terminal && resp.ok && (resp.result?.runId !== runId || resp.result.decision !== "approve"
@@ -526,7 +526,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       await get().refresh();
       return false;
     }
-    if (generation !== get().generation || (tree && originalTree !== treeTaskOwner(get(), planned[0].id))) return false;
+    if (generation !== get().generation || (remote && originalRemote !== remoteTaskOwner(get(), planned[0].id))) return false;
     if (input && (resp.error?.code === "IPC" || (resp.ok && (!inputAcknowledged(input, resp.result)
       || !sameInput(input.target, inputTarget(get(), useVaultStore.getState(), input.target.taskId)))))) {
       set({ error: "orch.error.inputReceiptMissing" });
@@ -554,7 +554,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       set({ error: input ? "orch.error.inputRejected" : resp.error?.messageKey ?? "orch.error.planApproveFailed" });
       return false;
     }
-    if (tree) return !!await refreshTree(api.subscribe, get, planned[0].agentId, planned[0].id);
+    if (remote && database) return !!await refreshRemote(api.subscribe, get, planned[0].agentId, database, planned[0].id);
     await get().refresh();
     return true;
   },

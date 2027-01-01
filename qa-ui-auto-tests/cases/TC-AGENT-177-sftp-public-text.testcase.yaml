@@ -717,6 +717,12 @@ verification:
       both themes and locales, font-size endpoints, keyboard traversal, Space, Escape, return focus and IME during proxy edits.
       Check AppKit and native shortcut delivery separately.
   native:
+  - check: Interrupt the second read or public text decision by hiding the main window and briefly replacing its subscription.
+    method: external
+    reason: Remove the body and decision immediately. Withdraw the original operation from history after loss of the read grant.
+  - check: Restore the same Vault state and permission before the next render. Repeat during planning and approval, including an unrelated request ID.
+    method: external
+    reason: Use the matching native build and a restricted account. Check the original dispatch, run and task after refresh. Record any write already accepted before interruption. Never repeat it from the stale view.
   - check: Keep session status readable across the text review without granting a new credential exchange
     method: external
     reason: On the matching Linux QA host observe only reading while the body is held and after the second decision. Do not reopen the connection before that exact decision is taken. Remove or alter its receipt during the independent read and confirm that neither the text nor a ready response is delivered. Verify unchanged text can be collected once with both approvals.

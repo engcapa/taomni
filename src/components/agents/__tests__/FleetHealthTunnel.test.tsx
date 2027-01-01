@@ -207,3 +207,16 @@ it("rejects catalog substitutions and cross-scope credentials before authenticat
     await expect(discoverHealth(binding)).rejects.toThrow();
   }
 });
+
+it("discards prior consent when the original subscription is restored within one render", async () => {
+  await prepare();
+  const stale = screen.getByTestId("confirm-dialog-confirm");
+  const subscriptionId = fleet.getState().subscriptionId;
+  act(() => {
+    fleet.setState({ subscriptionId: "other" });
+    fleet.setState({ subscriptionId });
+  });
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  fireEvent.click(stale);
+  expect(actions("start")).toHaveLength(0);
+});

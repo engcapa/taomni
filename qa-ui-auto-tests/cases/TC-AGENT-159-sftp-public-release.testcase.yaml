@@ -683,6 +683,12 @@ verification:
       Tab order, Space on the checkbox, Escape on each dialog and visible return focus. Exercise IME while editing proxy fields.
       Verify actual AppKit focus and shortcut delivery separately.
   native:
+  - check: Interrupt release consent or the host decision by hiding the main window and briefly replacing its subscription.
+    method: external
+    reason: Discard the old release checkbox, file metadata and dialog. Inspect a fresh publication before allowing disclosure.
+  - check: Restore the same Vault state and permission before the next render. Repeat during planning and approval, including an unrelated request ID.
+    method: external
+    reason: Use the matching native build and a restricted account. Check the original dispatch, run and task after refresh. Record any write already accepted before interruption. Never repeat it from the stale view.
   - check: Stop a release metadata read when the original operation or its audit is no longer current. No release fields may survive.
     method: external
     reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.

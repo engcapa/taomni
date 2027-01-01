@@ -63,9 +63,15 @@ async function open(mode = "sample") {
   else if (mode !== "checking") await ready("sftp-text-open");
 }
 
+// The preview waits for native WebCrypto and, on success, a fresh catalog.
+// Let this specific asynchronous decision finish under concurrent builds.
+function previewOutcome(name: "body" | "notice") {
+  return screen.findByTestId("fleet-sftp-text-" + name, {}, { timeout: 5000 });
+}
+
 async function show() {
   click("sftp-text-open");
-  expect((await ready("sftp-text-body")).textContent).toBe(sampleText);
+  expect((await previewOutcome("body")).textContent).toBe(sampleText);
   expect(id("sftp-text-body").childElementCount).toBe(0);
   expect(id("sftp-text-body").tagName).toBe("PRE");
   expect(id("sftp-text-identity")).toHaveTextContent("bulletin_reader@bulletin.invalid:22");
@@ -215,7 +221,7 @@ it("forgets the preview and aborts the original dialog on Vault lock or an owner
 it("rejects same-length substituted content before displaying any untrusted text", async () => {
   await open("mismatch");
   click("sftp-text-open");
-  expect(await ready("sftp-text-notice")).toHaveTextContent("Could not verify");
+  expect(await previewOutcome("notice")).toHaveTextContent("Could not verify");
   expect(absent("sftp-text-body")).toBeNull();
   expect(commands("authorizePublicText")).toHaveLength(0);
 });
@@ -392,5 +398,33 @@ it("accepts the first visible SFTP preview click on mount and after a Vault tran
   expect(commands("previewPublicText")).toHaveLength(2);
   expect((await ready("sftp-text-body")).textContent).toBe(sampleText);
   expect(id("sftp-text-share")).not.toBeChecked();
+  expect(commands("authorizePublicText")).toHaveLength(0);
+});
+
+it("discards prior consent when the original subscription is restored within one render", async () => {
+  await open();
+  await show();
+  await secondDialog();
+  const stale = screen.getByTestId("confirm-dialog-confirm");
+  const subscriptionId = fleet.getState().subscriptionId;
+  act(() => {
+    fleet.setState({ subscriptionId: "other" });
+    fleet.setState({ subscriptionId });
+  });
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  fireEvent.click(stale);
+  expect(absent("sftp-text-body")).toBeNull();
+  expect(commands("authorizePublicText")).toHaveLength(0);
+});
+
+it("withdraws the original text without displaying its body when permission to plan a new read is lost", async () => {
+  await open();
+  await show();
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "sftp.publicText") }));
+  expect(absent("sftp-text-body")).toBeNull();
+  expect(absent("sftp-text-open")).toBeNull();
+  await ready("db-cancel");
+  await act(async () => { click("db-cancel"); });
+  expect(commands("cancel")).toEqual([{ type: "cancel", operationId: op }]);
   expect(commands("authorizePublicText")).toHaveLength(0);
 });

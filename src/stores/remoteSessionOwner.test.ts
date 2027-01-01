@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { useOrchestrationStore as fleet, type OrchestrationUiState } from "./orchestrationStore";
 import { useVaultStore as vault } from "./vaultStore";
-import { refreshTree, treePlanOwner, treeTaskOwner } from "./sshTreeOwner";
+import { refreshRemote, remotePlanOwner, remoteTaskOwner } from "./remoteSessionOwner";
 import { sshTreeAction } from "../lib/orchestration/databaseSession";
 
 const peer = { name: "Example", version: "1", peerRef: "a".repeat(64) };
 const other = { ...peer, peerRef: "b".repeat(64) };
 const agent = "acp-v2";
-const current = () => treePlanOwner(fleet.getState(), agent);
+const current = () => remotePlanOwner(fleet.getState(), agent, sshTreeAction);
 
 beforeEach(() => {
   vault.setState({ state: "unlocked", transitionPending: false, requiresUnlock: false });
@@ -31,19 +31,19 @@ afterEach(() => {
 
 it("binds the SSH draft and grant to the chosen ACP peer only", () => {
   const initial = current();
-  const task = treeTaskOwner(fleet.getState(), "T");
+  const task = remoteTaskOwner(fleet.getState(), "T");
   expect(initial).toBeTruthy();
   expect(task).toBeTruthy();
-  const otherAgent = () => treePlanOwner(fleet.getState(), "Codex");
+  const otherAgent = () => remotePlanOwner(fleet.getState(), "Codex", sshTreeAction);
   const unaffected = otherAgent();
   fleet.setState({ acpV2Peer: other });
   expect(current()).not.toBe(initial);
-  expect(treeTaskOwner(fleet.getState(), "T")).not.toBe(task);
+  expect(remoteTaskOwner(fleet.getState(), "T")).not.toBe(task);
   expect(otherAgent()).toBe(unaffected);
   for (const acpV2Peer of [null, { ...peer, peerRef: "" }, { ...peer, isolation: "linux-bwrap-text-v1" as const }]) {
     fleet.setState({ acpV2Peer });
     expect(current()).toBeNull();
-    expect(treeTaskOwner(fleet.getState(), "T")).toBeNull();
+    expect(remoteTaskOwner(fleet.getState(), "T")).toBeNull();
   }
 });
 
@@ -54,5 +54,5 @@ it("cannot rebind a tree plan when the configured peer is briefly replaced while
     fleet.setState({ acpV2Peer: peer });
     fleet.setState({ loading: false, subscriptionId: "B" });
   } });
-  expect(await refreshTree(fleet.subscribe, fleet.getState, agent)).toBeFalsy();
+  expect(await refreshRemote(fleet.subscribe, fleet.getState, agent, sshTreeAction)).toBeFalsy();
 });

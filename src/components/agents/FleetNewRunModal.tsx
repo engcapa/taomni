@@ -1,4 +1,4 @@
-import { treePlanOwner } from "../../stores/sshTreeOwner";
+import { remotePlanOwner } from "../../stores/remoteSessionOwner";
 import { useObservedOwner } from "./useObservedOwner";
 import { deepSeekAgent, safeDeepSeekText } from "../../lib/orchestration/deepSeekReview";
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
@@ -17,8 +17,8 @@ import { validPrompt } from "../../lib/orchestration/ptyReview";
 import { useVaultStore } from "../../stores/vaultStore";
 import { geminiAgent, safeGeminiText } from "../../lib/orchestration/geminiReview";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
-import { useEffect, useState } from "react";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { useCallback, useEffect, useState } from "react";
+import { useOrchestrationStore, type OrchestrationUiState } from "../../stores/orchestrationStore";
 import { isProject } from "../../lib/orchestration/workspaceProject";
 import { isLanguage } from "../../lib/orchestration/languageJob";
 import { useT } from "../../lib/i18n";
@@ -81,7 +81,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     ? "orchestration.acpWorkspaceReadOnly" : "orchestration.acpTextOnly";
   const stale = (terminal || v2 || deepSeek) && (!binding || pinned !== binding || (terminal && !terminalOwner.binding));
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
-  const [treeUnconfirmed, setTreeUnconfirmed] = useState(false);
+  const [remoteUnconfirmed, setRemoteUnconfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const program = usePtyProgramCheck(stale ? undefined : preset, submitting, terminalOwner.current);
   const canRequestRedis = !deepSeek && !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
@@ -102,11 +102,14 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const invalidText = deepSeek ? !safeDeepSeekText(objective.trim(), 16384)
     : gemini && !safeGeminiText(objective.trim(), 16384);
   const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
-  const treeOwner = useObservedOwner(leadAgent, treePlanOwner);
-  const sessionBinding = (action: DatabaseAction) => action === sshTreeAction
-    ? JSON.stringify([dbBinding, subscriptionId, treeOwner.binding]) : dbBinding;
+  const remote = remoteAction(dbDraft?.action) ? dbDraft?.action : undefined;
+  const identifyPlan = useCallback((state: OrchestrationUiState, agent: string) =>
+    remotePlanOwner(state, agent, remote), [remote]);
+  const planOwner = useObservedOwner(leadAgent, identifyPlan);
+  const sessionBinding = (action: DatabaseAction) => remoteAction(action)
+    ? JSON.stringify([dbBinding, subscriptionId, planOwner.binding]) : dbBinding;
   const canRequestDatabase = (action: DatabaseAction) => canRequestRedis && connected && !locked && !stale
-    && (action !== sshTreeAction || !!treeOwner.binding)
+    && (!remoteAction(action) || !!planOwner.binding)
     && restoredObjective === undefined && canPlanDatabase(leadAgent, capabilities, action);
   const database = !!dbDraft && canRequestDatabase(dbDraft.action) && dbDraft.binding === sessionBinding(dbDraft.action);
   const jobOptions = localActions.filter((action) => !textOnly && connected && !locked && !stale
@@ -121,7 +124,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
-  const valid = !treeUnconfirmed && connected && (!deepSeek || selectedModel) && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+  const valid = !remoteUnconfirmed && connected && (!deepSeek || selectedModel) && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
     (!builtIn || (canInspect && trimmedProject.startsWith("/")));
 
   const chooseAgent = (agent: string) => {
@@ -150,7 +153,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
 
   const handleDispatch = async () => {
     if (!valid || submitting || (terminal && !terminalOwner.current())
-      || (dbDraft?.action === sshTreeAction && !treeOwner.current())) return;
+      || (remote && !planOwner.current())) return;
     setSubmitting(true);
     try {
       const ok = await onSubmit({
@@ -191,7 +194,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(v2 && peer ? { acpPeerRef: peer.peerRef } : {}),
         ...(preset ? { ptyPeerRef: preset.peerRef } : {}),
       });
-      if (!ok && dbDraft?.action === sshTreeAction && treeOwner.current()) setTreeUnconfirmed(true);
+      if (!ok && remote && planOwner.current()) setRemoteUnconfirmed(true);
     } finally {
       setSubmitting(false);
     }
@@ -376,8 +379,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               onChange={(event) => setDbDraft(event.target.checked ? { action, binding: sessionBinding(action) } : undefined)} />
             {t(databaseOptions[action].plan)}
           </label>)}
-        {treeUnconfirmed && <p role="alert">{t("orchestration.sshTreeUnconfirmed")}</p>}
-        {dbDraft && !treeUnconfirmed && <p role={database ? "status" : "alert"}>{t(database
+        {remoteUnconfirmed && <p role="alert">{t("orchestration.remotePlanUnconfirmed")}</p>}
+        {dbDraft && !remoteUnconfirmed && <p role={database ? "status" : "alert"}>{t(database
           ? dbDraft.action === objectPathsAction ? "orchestration.objectPathsHint"
             : dbDraft.action === objectFieldsAction ? "orchestration.objectFieldsHint"
             : dbDraft.action === objectListAction ? "orchestration.objectListHint"
@@ -404,7 +407,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : dbDraft.action === redisHashAction ? "orchestration.redisHashHint"
             : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"
           : dbDraft.action === sshTreeAction ? "orchestration.sshTreeDraftChanged"
-          : (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}
+          : remoteAction(dbDraft.action) ? "orchestration.remotePlanChanged"
+          : objectAction(dbDraft.action) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-redis-version"
             checked={redis} disabled={exclusive || !connected || submitting} onChange={(e) => setRedis(e.target.checked)} />

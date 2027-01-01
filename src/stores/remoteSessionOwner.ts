@@ -1,5 +1,5 @@
 import { readAcpPeer } from "../lib/orchestration/acpPeer";
-import { canPlanDatabase, databaseTask, sshTreeAction } from "../lib/orchestration/databaseSession";
+import { canPlanDatabase, databaseTask, remoteAction, selectedDatabase, type DatabaseAction } from "../lib/orchestration/databaseSession";
 import type { OrchestrationUiState as State } from "./orchestrationStore";
 import { withObservedOwner, type Subscribe } from "./observedOwner";
 import { useVaultStore } from "./vaultStore";
@@ -14,28 +14,41 @@ function authority(state: State, agent: string, refreshing = false) {
   return [state.generation, vault.securityEpoch, state.page, state.newRunOpen, peer];
 }
 
-export function treePlanOwner(state: State, agent: string) {
+// Before a draft is selected the editor observes the common authority.
+// Once chosen, losing that specific capability consumes the choice too.
+export function remotePlanOwner(state: State, agent: string, action?: DatabaseAction) {
   const owner = authority(state, agent);
-  return owner && canPlanDatabase(agent, state.capabilities, sshTreeAction) && state.capabilities.includes("run.approve")
-    ? JSON.stringify([owner, state.subscriptionId, state.selectedTaskId, agent]) : null;
+  if (!owner || !state.capabilities.includes("run.approve") || !state.capabilities.includes("run.plan")
+    || (action !== undefined && (!remoteAction(action) || !canPlanDatabase(agent, state.capabilities, action)))) return null;
+  return JSON.stringify([owner, state.subscriptionId, state.selectedTaskId, agent, action]);
 }
 
-function target(state: State, id: string) {
+function target(state: State, id: string, history = false) {
   const tasks = state.tasks.filter((t) => t.id === id);
   const task = tasks[0];
-  if (tasks.length !== 1 || !task || !/^(0|[1-9][0-9]{0,18})$/.test(task.revision) || !databaseTask(task, state.capabilities)
-    || !task.requestedScope?.includes(sshTreeAction) || task.parentTaskId != null) return null;
+  const action = selectedDatabase(task?.requestedScope);
+  if (tasks.length !== 1 || !task || !/^(0|[1-9][0-9]{0,18})$/.test(task.revision) || !remoteAction(action)
+    || task.requestedScope?.length !== 2 || !task.requestedScope.includes("worktree:read")
+    || task.parentTaskId != null) return null;
+  const permitted = databaseTask(task, state.capabilities);
+  if (!permitted && (!history || task.planOnly)) return null;
   const runs = state.runs.filter((r) => r.id === task.runId);
   const run = runs[0];
   if (runs.length !== 1 || !run) return null;
   const identity = [run.id, run.createdAtMs, run.leadAgent, run.projectId, run.baseRef, run.objective,
-    run.policyVersion, task.id, task.agentId, task.createdAtMs];
-  return { task, run, identity };
+    run.policyVersion, task.id, task.agentId, task.createdAtMs, action, permitted];
+  return { task, run, identity, action };
 }
 
-export function treeTaskOwner(state: State, id: string, selected = true) {
+// A lost planning capability must discard targets and dialogs, but the
+// original owner can still see and stop a pending operation in read-only mode.
+export function remoteHistoryOwner(state: State, id: string) {
+  return remoteTaskOwner(state, id, true, true);
+}
+
+export function remoteTaskOwner(state: State, id: string, selected = true, history = false) {
   if (selected && (state.page !== "feed" || state.newRunOpen || state.selectedTaskId !== id)) return null;
-  const match = target(state, id);
+  const match = target(state, id, history);
   if (!match) return null;
   const { task, run, identity } = match;
   const owner = authority(state, task.agentId);
@@ -51,16 +64,17 @@ export function treeTaskOwner(state: State, id: string, selected = true) {
 
 // A subscribe response replaces the subscription and can advance the approved task.
 // Keep observing the old context while loading, then verify the installed identity.
-export async function refreshTree(
-  subscribe: Subscribe, get: () => State, agent: string, approved?: string,
+export async function refreshRemote(
+  subscribe: Subscribe, get: () => State, agent: string, action: DatabaseAction, approved?: string,
 ) {
+  if (!remoteAction(action)) return false;
   const before = get();
   const original = approved ? target(before, approved) : null;
   let installed: string | undefined;
   const read = () => {
     const state = get();
     const owner = authority(state, agent, true);
-    if (!owner || !state.capabilities.includes("run.approve") || !canPlanDatabase(agent, state.capabilities, sshTreeAction)
+    if (!owner || !state.capabilities.includes("run.approve") || !canPlanDatabase(agent, state.capabilities, action)
       || (state.loading && state.subscriptionId !== before.subscriptionId)
       || ((state.loading || before.selectedTaskId) && state.selectedTaskId !== before.selectedTaskId)) return null;
     if (state.loading && installed) return null;
@@ -70,7 +84,7 @@ export async function refreshTree(
     if (installed && state.subscriptionId !== installed) return null;
     if (approved) {
       const next = target(state, approved);
-      if (!original || !next || next.run.state !== "active" || JSON.stringify(next.identity) !== JSON.stringify(original.identity)
+      if (!original || !next || next.action !== action || next.run.state !== "active" || JSON.stringify(next.identity) !== JSON.stringify(original.identity)
         || (state.loading && (!next.task.planOnly || next.task.revision !== original.task.revision || next.task.activeDispatchId))
         || state.tasks.some((t) => t.runId === next.run.id && t.id !== approved)) return null;
     }
@@ -83,6 +97,6 @@ export async function refreshTree(
     if (!approved) return true;
     const next = target(state, approved);
     return !!original && !!next && !next.task.planOnly && BigInt(next.task.revision) > BigInt(original.task.revision)
-      && !!treeTaskOwner(state, approved);
+      && !!remoteTaskOwner(state, approved);
   });
 }
