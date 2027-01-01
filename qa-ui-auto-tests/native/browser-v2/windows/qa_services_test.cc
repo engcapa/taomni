@@ -21,6 +21,11 @@ int main() {
   static_assert(!qa::AllowedChild("unknown", "", ""));
   for (const auto& service : qa::kRefusedServices) {
     if (qa::AllowedChild("utility", service.name, "service")) return 4;
+    // Being able to refuse a request before launch must never admit the
+    // corresponding process. Metrics has its own one-shot refusal rule.
+    if (tao_browser::MayDenyUtility("utility", service.name) !=
+        (service.name != "chrome.mojom.ProcessorMetrics")) return 25;
+    if (tao_browser::MayDenyUtility("renderer", service.name)) return 26;
     const std::string_view event = qa::RefusedServiceEvent(service.name);
     if (event != service.event || !event.starts_with("launch other-") ||
         event.size() > 64 || event.find_first_not_of("abcdefghijklmnopqrstuvwxyz- ") !=
@@ -28,12 +33,14 @@ int main() {
       return 1;
     }
     const std::string invalid = std::string(service.name) + " --unknown";
+    if (tao_browser::MayDenyUtility("utility", invalid)) return 27;
     if (std::string_view(qa::RefusedServiceEvent(invalid)) != "launch other-utility") {
       return 2;
     }
   }
   for (const auto name : {"", "unknown", "network.mojom.NetworkService",
                           "storage.mojom.StorageService"}) {
+    if (tao_browser::MayDenyUtility("utility", name)) return 28;
     if (std::string_view(qa::RefusedServiceEvent(name)) != "launch other-utility") {
       return 3;
     }

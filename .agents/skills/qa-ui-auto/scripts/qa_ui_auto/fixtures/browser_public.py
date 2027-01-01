@@ -13,6 +13,7 @@ from native_build import ROOT, QA_APP_ID, verify_identity
 from tauri_webdriver import native_binary
 from .backup_policy import isolated_data_root
 from .browser_cef_surface import ORIGIN
+from .browser_public_report import write_report
 from ..provenance import digest_file
 from ..steps import StepError
 
@@ -114,7 +115,7 @@ const row = {
   origin: surface?.querySelector("bdi")?.textContent || "",
   document: Number(surface?.dataset.documentSequence || 0),
   loading: surface?.getAttribute("aria-busy") !== "false",
-  error: root.querySelector("[data-page-failure]")?.dataset.pageFailure ||
+  pageError: root.querySelector("[data-page-failure]")?.dataset.pageFailure ||
     root.querySelector("[data-navigation-error]")?.dataset.navigationError ||
     (root.querySelector("[role=alert]") ? "workbench" : ""),
   frame: Number(canvas?.dataset.frame || 0),
@@ -155,6 +156,8 @@ def observe(ctx, capture=False):
     row = ctx.session.execute(OBSERVE.replace("CAPTURE", "true" if capture else "false"))
     if not isinstance(row, dict):
         raise StepError("The public workspace disappeared")
+    # The WebDriver protocol reserves a top-level 'error' for transport failures.
+    row["error"] = row.pop("pageError")
     row["lease"] = os.path.lexists(ctx.fixture_context.workbench_marker)
     return row
 
@@ -177,11 +180,13 @@ def visit(ctx, key):
         time.sleep(0.25)
     row = observe(ctx, capture=True)
     preview = row.pop("preview", "")
-    if preview and len(preview) <= 400000:
+    recorded = 0 < len(preview) <= 400000
+    if recorded:
         with (Path(ctx.case_dir) / ("public-" + key + ".png")).open("xb") as stream:
             stream.write(base64.b64decode(preview, validate=True))
     return dict(key=key, url=SITES[key], seconds=round(time.monotonic() - start, 2),
-                passed=bool(ready is not None and accepted(key, row) and preview), **row)
+                passed=bool(ready is not None and now - ready >= 0.8 and accepted(key, row) and recorded),
+                **row)
 
 
 def run(ctx, phase):
@@ -218,9 +223,10 @@ def run(ctx, phase):
     if phase != "complete" or len(rows) != 20:
         raise StepError("Incomplete public site matrix")
     failed = [row["key"] for row in rows if not (row["passed"] and row.get("released"))]
+    record = dict(platform=platform.system(), package=owner.public_digest, sites=rows, failed=failed)
     with (folder / "public-matrix.json").open("x", encoding="utf8") as stream:
-        json.dump(dict(platform=platform.system(), package=owner.public_digest, sites=rows,
-                       failed=failed), stream, indent=2)
+        json.dump(record, stream, indent=2)
+    write_report(folder, record)
     if failed:
         raise StepError("Public navigation failed for " + ", ".join(failed))
     return "Verified all 20 HTTPS documents, native surfaces and profile releases"

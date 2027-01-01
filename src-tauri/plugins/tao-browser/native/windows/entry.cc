@@ -70,7 +70,8 @@ class Installed final {
     lease.route.kind = Route::Kind::Relay;
     lease.route.relay_port = relay_port_;
     lease.network_startup = startup;
-    lease.loopback_only = true;
+    lease.public_web = public_web_;
+    lease.loopback_only = !public_web_;
     lease.local_workbench = !public_web_;
     lease.compact_gpu_directory = true;
     lease.network = WindowsNetworkSandbox::StandardAppContainer;

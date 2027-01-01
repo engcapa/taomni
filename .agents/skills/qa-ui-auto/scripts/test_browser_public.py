@@ -45,6 +45,61 @@ class PublicWorkbench(unittest.TestCase):
         self.assertEqual(case["steps"][-2:], [{"assert_browser_public": "complete"},
                                               {"assert_no_runtime_errors": None}])
 
+    def test_site_failure_is_reported_without_a_webdriver_error_envelope(self):
+        with TemporaryDirectory() as root:
+            owner = SimpleNamespace(workbench_marker=Path(root) / "absent")
+            ctx = SimpleNamespace(fixture_context=owner, session=Mock())
+            ctx.session.execute.return_value = {"pageError": "certificate"}
+            result = public.observe(ctx)
+            self.assertEqual(result, {"error": "certificate", "lease": False})
+            script = ctx.session.execute.call_args.args[0]
+            self.assertIn("pageError:", script)
+            self.assertNotIn(" error:", script)
+
+    def test_unix_snapshot_is_bound_to_the_qa_archive_and_cannot_carry_user_data(self):
+        name = "bv2-package-0123456789abcdef"
+        identity = {"profile": "release", "identifier": public.QA_APP_ID}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "qa-ui-auto-report/_local" / name / "installed" / public.QA_APP_ID
+            module = source / "plugins/tao-browser"
+            active = module / "versions/0.1.0"
+            proof = active / ".taomni-trust"
+            proof.mkdir(parents=True)
+            (module / "active.json").write_text('{"activeVersion":"0.1.0"}', encoding="utf8")
+            manifest = dict(id="taomni-plugin-tao-browser", version="0.1.0", permissions=["network.egress"])
+            (active / "module.json").write_text(json.dumps(manifest), encoding="utf8")
+            (proof / "signature.minisig").write_bytes(b"test proof")
+            archive = proof / "package.taomni-plugin"
+            archive.write_bytes(b"test input")
+            digest = public.digest_file(archive)
+            for platform in ("Linux", "Darwin"):
+                owner = SimpleNamespace(case_id=public.CASE, fixtures=("reset_db", "browser_public"),
+                                        values={}, cfg={"app": {"mode": "native"}})
+                data = root / platform
+                with (patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC="1",
+                                 TAOMNI_QA_BROWSER_PUBLIC_SNAPSHOT=name,
+                                 TAOMNI_QA_BROWSER_PUBLIC_SHA256=digest),
+                      patch.object(public, "ROOT", root),
+                      patch.object(public.platform, "system", return_value=platform),
+                      patch.object(public, "native_binary"),
+                      patch.object(public, "verify_identity", return_value=identity),
+                      patch.object(public, "isolated_data_root", return_value=data)):
+                    (module / "data").mkdir()
+                    with self.assertRaisesRegex(StepError, "clean installed"):
+                        public.setup(owner)
+                    (module / "data").rmdir()
+                    with patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC_SHA256="0" * 64):
+                        with self.assertRaisesRegex(StepError, "signed proof"):
+                            public.setup(owner)
+                    self.assertFalse(data.exists())
+                    public.setup(owner)
+                    self.assertEqual(owner.public_digest, digest)
+                    self.assertEqual(len(owner.values), 20)
+                    self.assertTrue((data / "plugins/tao-browser/active.json").is_file())
+                    with self.assertRaisesRegex(StepError, "clean installed"):
+                        public.setup(owner)
+
     def test_requires_destination_document_pixels_and_lease_together(self):
         good = dict(origin="https://cn.bing.com/", tabs=1, surfaces=1, document=1,
                     loading=False, error="", lease=True, frame=4, colors=11, detail=903,
@@ -69,6 +124,12 @@ class PublicWorkbench(unittest.TestCase):
             report = json.loads((Path(root) / "public-matrix.json").read_bytes())
             self.assertEqual(report["failed"], ["bing", "gov"])
             self.assertEqual(len(report["sites"]), 20)
+            html = (Path(root) / "public-matrix.html").read_text(encoding="utf8")
+            self.assertEqual(html.count("<article>"), 20)
+            self.assertIn("18 / 20", html)
+            self.assertIn("default-src 'none'", html)
+            self.assertNotIn("<script", html)
+            self.assertNotIn('src="http', html)
             owner.public_open = True
             with self.assertRaisesRegex(StepError, "Close"):
                 public.run(ctx, "complete")

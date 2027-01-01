@@ -150,7 +150,17 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     const auto service = args->GetSwitchValue("utility-sub-type");
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");
     const auto role = ChildRole(type.ToString(), service.ToString(), sandbox.ToString());
-    if (role == Role::Refused) std::_Exit(76);
+    if (role == Role::Refused) {
+#ifdef _WIN32
+      // A public site can prompt Chromium to request a utility outside our
+      // approved roles. Deny the child before launch, keeping the existing
+      // sandboxed page alive. A malformed or critical launch remains fatal.
+      if (lease_.public_web && network_.Standard() &&
+          MayDenyUtility(type.ToString(), service.ToString()) &&
+          RefuseExecutable(args)) return;
+#endif
+      std::_Exit(76);
+    }
 #ifdef _WIN32
     if (role == Role::Network) {
       if (!network_.BeginLaunch()) std::_Exit(79);
@@ -265,6 +275,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
 #ifdef _WIN32
   const bool standard = lease.network == WindowsNetworkSandbox::StandardAppContainer;
+  if (lease.public_web && (!standard || lease.loopback_only || lease.local_workbench ||
+      !lease.child_launch || lease.route.kind != Route::Kind::Relay || lease.route.relay_port < 1024))
+    return 70;
   if (!sandbox_info || !lease.network_verified || ((lease.loopback_only || lease.compact_gpu_directory) && !standard) ||
       (standard && (!lease.graphics_verified || lease.network_startup.empty() ||
                     lease.network_startup == lease.root_cache)) ||

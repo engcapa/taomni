@@ -10,6 +10,28 @@ namespace tao_browser {
 // nor an unsuccessful child launch may switch the isolation policy.
 enum class WindowsNetworkSandbox { LowPrivilege, StandardAppContainer };
 
+// This permits only refusing a launch. It never authorizes a new service.
+// Preserve the existing hard stop for incorrect critical service sandboxes
+// and the separate, one-shot rejection policy for ProcessorMetrics.
+constexpr bool MayDenyUtility(std::string_view type, std::string_view service) {
+  constexpr std::string_view marker = ".mojom.";
+  const auto pos = service.find(marker);
+  return type == "utility" && pos != std::string_view::npos && pos > 0 &&
+         pos + marker.size() < service.size() && service.size() <= 128 &&
+         service.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.") ==
+             std::string_view::npos &&
+         service != "network.mojom.NetworkService" && service != "storage.mojom.StorageService" &&
+         service != "chrome.mojom.ProcessorMetrics";
+}
+
+static_assert(MayDenyUtility("utility", "audio.mojom.AudioService"));
+static_assert(!MayDenyUtility("renderer", "audio.mojom.AudioService"));
+static_assert(!MayDenyUtility("utility", "network.mojom.NetworkService"));
+static_assert(!MayDenyUtility("utility", "storage.mojom.StorageService"));
+static_assert(!MayDenyUtility("utility", "chrome.mojom.ProcessorMetrics"));
+static_assert(!MayDenyUtility("utility", "unknown"));
+static_assert(!MayDenyUtility("utility", "bad.mojom.name/arg"));
+
 class WindowsNetworkPolicy {
  public:
   explicit WindowsNetworkPolicy(WindowsNetworkSandbox requested = WindowsNetworkSandbox::LowPrivilege)
