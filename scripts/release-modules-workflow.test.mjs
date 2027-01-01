@@ -166,6 +166,16 @@ test("reusable packaging keeps independent artifact names and skips standalone p
   assert.match(workflow, /rehearsal = os\.environ\['PACKAGE_ONLY'\] == 'true' and not os\.environ\['RELEASE_TAG'\]\.strip\(\)/);
 });
 
+test("macOS plugin signing uses Intel capacity without changing the build target", () => {
+  const signer = workflow.split("\n  sign:\n")[1].split("    steps:")[0];
+  assert.match(signer, /needs.source.outputs.macos_runner == 'macos-15' && 'macos-15-intel' \|\| needs.source.outputs.macos_runner/);
+  assert.doesNotMatch(signer, /matrix.platform == 'darwin-x86_64'/);
+  assert.match(workflow, /'os': macos_runner, 'target': 'aarch64-apple-darwin'/);
+  const signing = readFileSync(join(repoRoot, "scripts/sign-macos-module-host.sh"), "utf8");
+  assert.ok(signing.includes('lipo -archs "$host_binary"'));
+  assert.ok(signing.includes('codesign --verify --strict "$host_binary"'));
+});
+
 test("QA and release build Linux modules on the core glibc baseline and check the staged binaries", () => {
   const qa = readFileSync(new URL("../.github/workflows/qa-modular-packages.yml", import.meta.url), "utf8");
   for (const source of [qa, workflow]) {

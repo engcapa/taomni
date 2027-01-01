@@ -394,7 +394,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix: ${{ fromJSON(needs.source.outputs.matrix) }}
-    runs-on: ${{ needs.source.outputs.package != '' && startsWith(matrix.platform, 'darwin-') && (matrix.platform == 'darwin-x86_64' && needs.source.outputs.macos_runner == 'macos-15' && 'macos-15-intel' || needs.source.outputs.macos_runner) || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.source.outputs.package != '' && startsWith(matrix.platform, 'darwin-') && (needs.source.outputs.macos_runner == 'macos-15' && 'macos-15-intel' || needs.source.outputs.macos_runner) || 'ubuntu-24.04' }}
     timeout-minutes: 25
     steps:
       - name: Checkout trusted signing tooling
