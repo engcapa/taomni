@@ -2,9 +2,11 @@
 //! run(), inside the SAME write transaction as the application tables. Network
 //! calls are always made after that transaction has committed.
 mod body;
+mod history;
 mod journal;
 mod key;
 mod merge;
+mod partial;
 pub use key::Key;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -58,12 +60,29 @@ pub struct Approval {
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
     Status,
+    LocalChanges,
+    /// Authenticates a historical snapshot in the owning process. Unlike
+    /// Receive it never advances heads or changes the pending outbox.
+    Verify {
+        packet: Packet,
+    },
     Receive {
         packet: Packet,
     },
     Plan {
         listed: BTreeSet<Uuid>,
         approval: Option<Approval>,
+    },
+    /// A confirmed replica may advance unrelated records without accepting
+    /// a deletion or resolving a conflict on the user's behalf.
+    Advance {
+        listed: BTreeSet<Uuid>,
+        proof: String,
+    },
+    Restore {
+        listed: BTreeSet<Uuid>,
+        packet: Packet,
+        proof: Option<String>,
     },
     Ack {
         op: Uuid,
@@ -73,6 +92,10 @@ pub enum Action {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
+    #[serde(default)]
+    pub current: Option<Uuid>,
+    #[serde(default)]
+    pub local_changes: usize,
     pub known: BTreeSet<Uuid>,
     pub pending: Option<Packet>,
     pub review: Option<Review>,
@@ -93,6 +116,14 @@ pub struct Review {
     #[serde(default)]
     pub merged_bodies: usize,
     pub conflicts: Vec<Conflict>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_count: Option<usize>,
+    #[serde(default)]
+    pub deferred: usize,
+    #[serde(default)]
+    pub tag_conflict: bool,
+    #[serde(default)]
+    pub checkpoint: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -137,6 +168,12 @@ pub trait Replica {
 struct Cell {
     rev: Uuid,
     value: String,
+    // An independently published branch can incorporate an individual field
+    // without observing the entire foreign snapshot. Old snapshots omit both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    observed: BTreeSet<Uuid>,
 }
 impl Drop for Cell {
     fn drop(&mut self) {
@@ -163,9 +200,12 @@ impl Snapshot {
             || self.rows.iter().any(|(id, row)| {
                 id.is_empty()
                     || !matches!(row.get(LIVE).map(|c| c.value.as_str()), Some("0" | "1"))
-                    || row
-                        .values()
-                        .any(|c| c.rev != op && !self.parents.contains(&c.rev))
+                    || row.values().any(|c| {
+                        (c.rev != op && !self.parents.contains(&c.rev))
+                            || c.source.is_some_and(|id| id.is_nil() || id == c.rev)
+                            || c.observed.contains(&Uuid::nil())
+                            || c.observed.contains(&c.origin())
+                    })
             })
         {
             return Err("INTEGRITY".into());

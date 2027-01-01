@@ -234,3 +234,35 @@ fn test_verify_master_password_lifecycle() {
     assert!(v.verify_master_password(Some(PW)).is_ok());
     assert_eq!(v.status().unwrap().state, VaultStateKind::Unlocked);
 }
+
+#[test]
+fn private_fixed_keys_and_bound_readers_keep_distinct_resolution_and_revocation_rules() {
+    let storage = storage_access::KEY_ID;
+    assert!(private_fixed_entry(storage) && is_protected_entry(storage));
+    for kind in [
+        None,
+        Some("storage_device_protection"),
+        Some("ssh-password"),
+    ] {
+        assert!(!reference_permitted(storage, kind));
+        assert!(!reference_permitted(
+            document_drafts::PDF_DRAFT_KEY_ID,
+            kind
+        ));
+    }
+    for (prefix, kind) in [
+        ("agent.hbase.flag.", "hbase-status-token"),
+        ("agent.hbase.flags.", "hbase-public-flags-token"),
+        ("agent.oracle.metadata.", "oracle-catalog-token"),
+    ] {
+        let id = format!("{prefix}{}", "a".repeat(64));
+        assert!(private_fixed_entry(&id));
+        assert!(!is_protected_entry(&id));
+        assert!(!reference_permitted(&id, None));
+        assert!(!reference_permitted(&id, Some("storage_device_protection")));
+        assert!(!reference_permitted(storage, Some(kind)));
+        assert!(reference_permitted(&id, Some(kind)));
+    }
+    assert!(!private_fixed_entry("ordinary"));
+    assert!(reference_permitted("ordinary", None));
+}

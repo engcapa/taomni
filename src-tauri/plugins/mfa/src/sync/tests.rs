@@ -185,3 +185,160 @@ fn redacted_concurrent_metadata_can_be_resolved_through_tagged_host_rpc() {
             .any(|x| x.kind == OtpKind::Totp && x.note == "private one")
     );
 }
+
+#[test]
+fn restoring_a_totp_snapshot_does_not_restore_hotp_or_expose_seeds() {
+    let code = Key::generate(Kind::Totp).unwrap();
+    let a = Device::new(5, &code);
+    let saved = a.add("totp");
+    let hotp = a.add("hotp");
+    let packet = a.apply().unwrap();
+    a.db.execute("DELETE FROM mfa_accounts WHERE id=?", [&saved])
+        .unwrap();
+    a.apply().unwrap();
+    let action = |proof| Action::Restore {
+        listed: a.call(Action::Status).unwrap().known,
+        packet: taomni_sync::Packet {
+            op: packet.op,
+            data: packet.data.clone(),
+        },
+        proof,
+    };
+    let preview = a.call(action(None)).unwrap().review.unwrap();
+    assert_eq!((preview.additions, preview.excluded), (1, 1));
+    assert_eq!(store::count_accounts(&a.db).unwrap(), 1);
+    let restored = a.call(action(Some(preview.proof))).unwrap();
+    assert!(restored.pending.is_some());
+    assert_eq!(store::count_accounts(&a.db).unwrap(), 2);
+    assert!(store::get_sealed(&a.db, &hotp).unwrap().is_some());
+    let totp = store::list_sealed(&a.db)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.account.kind == OtpKind::Totp)
+        .unwrap();
+    assert_eq!(
+        otp::encode_base32(&store::open_secret(&a.vault, &totp).unwrap()),
+        SEED
+    );
+}
+
+#[test]
+fn migration_checks_history_inside_owner_without_importing_or_draining_queue() {
+    let code = Key::generate(Kind::Totp).unwrap();
+    let a = Device::new(1, &code);
+    let b = Device::new(2, &code);
+    a.add("hotp");
+    a.add("totp");
+    let old = a.apply().unwrap();
+    let local = b.add("totp");
+    let counter = b.add("hotp");
+    store::increment_counter(&b.db, &counter).unwrap();
+    let preview = b.plan(None).review.unwrap();
+    let outbox = b
+        .plan(Some(Approval {
+            proof: preview.proof,
+            ..Default::default()
+        }))
+        .pending
+        .unwrap();
+    let changes = b.db.total_changes();
+    let verify = |op: Uuid| {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "type":"run","id":b.id,"wrapped":b.wrapped,
+            "action":{"action":"verify","packet":{"op":op,"data":old.data}}
+        }))
+        .unwrap();
+        execute(&b.db, &b.vault, request)
+    };
+    let verified = verify(old.op).unwrap();
+    assert!(!verified.to_string().contains(SEED));
+    assert!(!verified.to_string().contains(&old.data));
+    let outcome: Outcome = serde_json::from_value(verified).unwrap();
+    assert_eq!(outcome.known, std::collections::BTreeSet::from([old.op]));
+    assert!(outcome.pending.is_none() && outcome.review.is_none() && outcome.changed.is_empty());
+    assert!(verify(Uuid::new_v4()).is_err());
+    let state = b.call(Action::Status).unwrap();
+    assert_eq!(state.known, std::collections::BTreeSet::from([outbox.op]));
+    assert!(state.pending.unwrap().data == outbox.data);
+    assert_eq!(
+        store::get_account(&b.db, &counter)
+            .unwrap()
+            .unwrap()
+            .counter,
+        43
+    );
+    assert!(store::get_account(&b.db, &local).unwrap().is_some());
+    assert_eq!(changes, b.db.total_changes());
+
+    // Rewrapping is a local grant operation. It cannot acknowledge the old
+    // outbox, change the space ID or invalidate the pre-switch credential.
+    let new_grant = execute(
+        &b.db,
+        &b.vault,
+        Request::Pair {
+            id: b.id,
+            code: code.to_string(),
+        },
+    )
+    .unwrap();
+    let new_grant = new_grant.as_str().unwrap();
+    assert!(new_grant != b.wrapped);
+    let readback = execute(
+        &b.db,
+        &b.vault,
+        Request::Run {
+            id: b.id,
+            wrapped: new_grant.into(),
+            action: Action::Status,
+        },
+    )
+    .unwrap();
+    let state: Outcome = serde_json::from_value(readback).unwrap();
+    assert!(state.pending.unwrap().data == outbox.data);
+    assert!(b.call(Action::Status).unwrap().pending.unwrap().data == outbox.data);
+    assert_eq!(b.db.total_changes(), changes);
+    store::reset(&b.db).unwrap();
+    for grant in [new_grant, b.wrapped.as_str()] {
+        assert!(
+            execute(
+                &b.db,
+                &b.vault,
+                Request::Recover {
+                    id: b.id,
+                    wrapped: grant.into()
+                }
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn recover_returns_only_the_bound_code_and_honors_reset_epoch() {
+    let code = Key::generate(Kind::Totp).unwrap();
+    let a = Device::new(1, &code);
+    let b = Device::new(2, &code);
+    a.add("hotp");
+    a.add("totp");
+    let recover = |host: &Device, id| {
+        execute(
+            &host.db,
+            &host.vault,
+            Request::Recover {
+                id,
+                wrapped: a.wrapped.clone(),
+            },
+        )
+    };
+    assert!(recover(&a, a.id).unwrap().as_str() == Some(code.as_str()));
+    assert!(recover(&a, Uuid::new_v4()).is_err());
+    assert!(recover(&b, a.id).is_err());
+    store::meta_set(&a.db, EPOCH, Uuid::new_v4().as_bytes()).unwrap();
+    assert!(recover(&a, a.id).is_err());
+    assert!(
+        serde_json::from_value::<Request>(serde_json::json!({
+            "type":"run","id":a.id,"wrapped":a.wrapped,"action":{"action":"recover"}
+        }))
+        .is_err()
+    );
+}

@@ -316,6 +316,9 @@ pub fn run() {
                 // A later main WebView cannot reuse a retired proxy editor token.
                 let app_for_main_events = app.handle().clone();
                 main_window.on_window_event(move |event| {
+                    if matches!(event, tauri::WindowEvent::Focused(false) | tauri::WindowEvent::Destroyed) {
+                        app_for_main_events.state::<storage::StorageJobs>().invalidate_prompts();
+                    }
                     if let tauri::WindowEvent::Destroyed = event {
                         if let Some(state) = app_for_main_events.try_state::<AppState>() {
                             state.core.proxy_editor.clear();

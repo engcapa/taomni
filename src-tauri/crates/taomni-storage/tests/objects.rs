@@ -83,3 +83,35 @@ async fn never_downgrade_atomic_requests_and_drop_io_at_the_deadline() {
     ctx.cancel.cancel();
     assert_eq!(ctx.check(), Err(Error::Cancelled));
 }
+
+#[tokio::test]
+async fn managed_publication_checks_the_session_after_staging_before_any_upload() {
+    struct Deny(Uuid);
+    #[async_trait::async_trait]
+    impl AppendGuard for Deny {
+        async fn authorize(&self, namespace: Uuid, _: &Context) -> Result<()> {
+            assert_eq!(namespace, self.0);
+            Err(Error::VaultLocked)
+        }
+    }
+    let remote = Arc::new(Memory::default());
+    let dir = tempfile::tempdir().unwrap();
+    let id = Uuid::new_v4();
+    let store = remote
+        .bind(id, dir.path())
+        .await
+        .guarded(Arc::new(Deny(id)));
+    let path = dir.path().join("queued");
+    fs::write(&path, b"staged").unwrap();
+    let upload = Upload {
+        path: &path,
+        operation: Uuid::new_v4(),
+        fingerprint: Fingerprint::of_bytes(b"staged"),
+    };
+    assert_eq!(
+        store.append("x", &upload, &Context::default()).await,
+        Err(Error::VaultLocked)
+    );
+    assert!(remote.files.lock().unwrap().is_empty());
+    assert_eq!(fs::read(path).unwrap(), b"staged");
+}

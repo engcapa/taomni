@@ -675,6 +675,11 @@ verification:
       Vault revisions, original task, lease mismatch, one pickup, dropped acknowledgement, restart and backup. Verify gate
       refusal on macOS and Windows, keyboard and IME separately. Keep source, runner, product version, case and binary digests
       without login data, private identifiers or business rows.
+  - check: Keep the Oracle catalog reader separate from the shared storage device key
+    method: external
+    reason: Use an isolated signed QA build with both services enrolled. Check that ordinary fixed-key reads, writes and
+      generic credential resolution cannot access either secret. Revoke only this reader and confirm a pending pickup fails,
+      storage remains enrolled and no secret appears in the evidence.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

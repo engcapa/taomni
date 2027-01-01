@@ -168,7 +168,7 @@ async fn replicate(
                 .replicate_mfa(args, password.as_ref().map(|p| p.as_str()), deadline())
                 .map_err(error)
         };
-        if password.is_some() {
+        if password.is_some() && payload["type"] == "pair" {
             let first = invoke(payload.clone());
             if !first.as_ref().is_err_and(|e| e == INITIALIZATION_REQUIRED) {
                 return first;
@@ -197,6 +197,7 @@ async fn replicate(
         | "DUPLICATE_TOTP"
         | "CONFLICT"
         | "PENDING_WRITES"
+        | "SYNC_FIRST"
         | "VAULT_LOCKED"
         | "VAULT_BAD_PASSWORD"
         | "VAULT_PASSWORD_REQUIRED"
@@ -235,6 +236,33 @@ pub(crate) async fn sync(
         )
         .await?,
     )
+}
+
+/// The original dataset code is unwrapped exclusively by its signed owner.
+/// Old hosts keep their ordinary pairing/sync behavior and cannot fall back
+/// to initializing an empty database for this request.
+pub(crate) async fn recover_sync(
+    state: &AppState,
+    id: uuid::Uuid,
+    wrapped: &str,
+    password: zeroize::Zeroizing<String>,
+) -> Result<zeroize::Zeroizing<String>, String> {
+    let record = state.plugins.get("mfa").ok_or("MFA_UNAVAILABLE")?;
+    if !semver::Version::parse(&record.manifest.version)
+        .is_ok_and(|v| v >= semver::Version::new(0, 1, 6))
+    {
+        return Err("MFA_UPGRADE_REQUIRED".into());
+    }
+    let result = replicate(
+        state,
+        json!({"type":"recover","id":id,"wrapped":wrapped}),
+        Some(password),
+    )
+    .await?;
+    match result {
+        Value::String(code) => Ok(zeroize::Zeroizing::new(code)),
+        _ => Err("INTEGRITY".into()),
+    }
 }
 
 pub(crate) async fn export(

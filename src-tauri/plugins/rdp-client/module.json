@@ -3,7 +3,7 @@
   "slug": "rdp-client",
   "name": "RDP Client",
   "description": "Connect to remote desktops with RDP, including RD Gateway, clipboard, audio and drive redirection.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "coreApiVersion": "1",
   "kind": "remote-client",
   "status": "stable",

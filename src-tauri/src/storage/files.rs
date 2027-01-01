@@ -1,4 +1,6 @@
+mod recovery;
 use super::Action;
+pub(super) use recovery::recover_files;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use taomni_storage::{Change, Context, Error, Mutation, Result, Version, VersionedStore};
@@ -90,6 +92,10 @@ pub(super) async fn execute(
     ctx: &Context,
 ) -> Result<Value> {
     match action {
+        Action::Unlink { object } => {
+            store.unlink(object)?;
+            return Ok(Value::Null);
+        }
         Action::Pending => {
             return Ok(json!(
                 store.pending()?.iter().map(summary).collect::<Vec<_>>()
@@ -131,13 +137,45 @@ pub(super) async fn execute(
         }
         _ => {}
     }
-    let catalog = store.catalog(ctx).await?;
+    // Save against the last authenticated view first, before doing any IO
+    // with Drive. Publishing performs an independent online parent check.
+    let local_first = matches!(action, Action::SaveText { .. } | Action::Import { .. });
+    let cached = store.cached_catalog();
+    if let Action::ReadText {
+        object, version, ..
+    } = &action
+        && let Ok(view) = &cached
+        && let Ok(record) = view.get(*object, *version)
+        && let Ok(text) = store.local_text(record, ctx).await
+    {
+        ctx.check()?;
+        return Ok(Value::String(text));
+    }
+    let (base, offline) = match (local_first, cached) {
+        (true, Ok(cached)) => (cached, false),
+        (_, cache) => match store.catalog(ctx).await {
+            Ok(online) => (online, false),
+            Err(e) if transient(&e) && !ctx.cancel.is_cancelled() => (cache?, true),
+            Err(e) => return Err(e),
+        },
+    };
+    let catalog = store.editing_catalog(base)?;
+    let import_link = matches!(action, Action::Import { link: true, .. });
     let (request, source) = match action {
         Action::ReadText {
             object, version, ..
         } => {
             let record = catalog.get(object, version)?;
-            let text = store.read_text(record, ctx).await?;
+            let text = if offline || store.is_queued(record.id)? {
+                store.local_text(record, ctx).await?
+            } else {
+                match store.read_text(record, ctx).await {
+                    Err(e) if transient(&e) && !ctx.cancel.is_cancelled() => {
+                        store.local_text(record, ctx).await?
+                    }
+                    result => result?,
+                }
+            };
             return Ok(Value::String(text));
         }
         Action::SaveText {
@@ -160,21 +198,52 @@ pub(super) async fn execute(
             };
             store.permit_retry(operation)?;
             let text = zeroize::Zeroizing::new(text);
-            if let Err(e) = store.stage_text(&catalog, change, &text, ctx).await {
-                store.pause(operation)?;
-                return Err(e);
+            let record = match store.stage_text(&catalog, change, &text, ctx).await {
+                Ok(v) => v,
+                Err(e) => {
+                    store.pause(operation)?;
+                    return Err(e);
+                }
+            };
+            return deliver(store, record, ctx, offline).await;
+        }
+        Action::Link {
+            object,
+            version,
+            existing,
+        } => {
+            let record = catalog.current(object)?;
+            if record.id != version || store.is_queued(version)? {
+                return Err(Error::Stale);
             }
-            return Ok(summary(&publish(store, operation, ctx).await?));
+            let path = if existing {
+                let source = pick(window, None, ctx).await?;
+                super::admit(app, window).map_err(|_| Error::Permission)?;
+                allowed(app, &source, false)?;
+                source
+            } else {
+                let target = destination(app, window, record, ctx).await?;
+                store.export(record, &target, ctx).await?;
+                target
+            };
+            allowed(app, &path, false)?;
+            store.link(record, &path, ctx).await?;
+            return Ok(Value::Null);
         }
         Action::List => {
             let mut heads = vec![];
             for id in catalog.objects() {
                 for v in catalog.heads(id) {
-                    heads.push(summary(catalog.get(id, v)?));
+                    let mut head = summary(catalog.get(id, v)?);
+                    head["queued"] = json!(store.is_queued(v)?);
+                    heads.push(head);
                 }
             }
             let pending = store.pending()?.iter().map(summary).collect::<Vec<_>>();
-            return Ok(json!({"heads":heads,"pending":pending}));
+            let links = store.links()?.into_iter().map(|link|
+                json!({"object":link.object,"version":link.version,"path":link.path,"staged":link.staged})
+            ).collect::<Vec<_>>();
+            return Ok(json!({"heads":heads,"pending":pending,"offline":offline,"links":links}));
         }
         Action::History { object, offset } => {
             let page = catalog.history(object, offset, 51);
@@ -186,7 +255,11 @@ pub(super) async fn execute(
             object,
             path,
             parents,
+            link,
         } => {
+            if link && (object.is_some() || !parents.is_empty()) {
+                return Err(Error::Invalid);
+            }
             let source = pick(window, None, ctx).await?;
             ctx.check()?;
             super::admit(app, window).map_err(|_| Error::Permission)?;
@@ -235,7 +308,16 @@ pub(super) async fn execute(
         }
         _ => return Err(Error::Invalid),
     };
-    stage_and_publish(store, &catalog, request, source.as_deref(), ctx).await
+    stage_and_publish(
+        store,
+        &catalog,
+        request,
+        source.as_deref(),
+        ctx,
+        offline,
+        import_link,
+    )
+    .await
 }
 
 pub(super) async fn stage_and_publish(
@@ -244,14 +326,50 @@ pub(super) async fn stage_and_publish(
     request: Mutation,
     source: Option<&Path>,
     ctx: &Context,
+    offline: bool,
+    link: bool,
 ) -> Result<Value> {
     let op = request.operation;
     store.permit_retry(op)?;
-    if let Err(e) = store.stage(catalog, request, source, ctx).await {
+    let record = match store.stage(catalog, request, source, ctx).await {
+        Ok(v) => v,
+        Err(e) => {
+            store.pause(op)?;
+            return Err(e);
+        }
+    };
+    if link
+        && let Err(e) = store
+            .link(&record, source.ok_or(Error::Invalid)?, ctx)
+            .await
+    {
         store.pause(op)?;
         return Err(e);
     }
-    Ok(summary(&publish(store, op, ctx).await?))
+    deliver(store, record, ctx, offline).await
+}
+
+async fn deliver(
+    store: &VersionedStore,
+    record: Version,
+    ctx: &Context,
+    offline: bool,
+) -> Result<Value> {
+    let mut queued = offline;
+    for parent in &record.parents {
+        queued |= store.is_queued(*parent)?;
+    }
+    if !queued {
+        match publish(store, record.id, ctx).await {
+            Ok(saved) => return Ok(summary(&saved)),
+            Err(e) if transient(&e) && !ctx.cancel.is_cancelled() => {}
+            Err(e) => return Err(e),
+        }
+    }
+    ctx.check()?;
+    let mut draft = summary(&record);
+    draft["queued"] = json!(true);
+    Ok(draft)
 }
 
 fn transient(e: &Error) -> bool {

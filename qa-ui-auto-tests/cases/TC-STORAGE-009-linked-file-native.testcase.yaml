@@ -1,0 +1,183 @@
+id: TC-STORAGE-009
+title: Link a local file, resume an offline cloud edit and keep the file after unlinking
+description: Real file dialogs, bidirectional updates, persistent drafts and disconnection through the loopback provider.
+covers: [F-STORAGE-1]
+ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03, UI-CHK-03, UI-OTH-03]
+tags: [settings, storage, p0]
+modes: [native]
+native_platforms: [Linux, Windows, macOS]
+fixtures: [reset_db, backup_cloud, file_open_files]
+timeout_sec: 410
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- click: '[data-testid="settings-language-en"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-proxy"]:enabled'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: none}
+- wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-create"]:enabled'
+- wait_for: '[data-testid="storage-code-saved"]'
+- assert_disabled: '[data-testid="storage-bind"]'
+- click: '[data-testid="storage-code-saved"]'
+- click: '[data-testid="storage-bind"]:enabled'
+- wait_for: {selector: '[data-testid="storage-save-as"]:enabled', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-files"]', contains: Names and content are encrypted}
+- assert_attribute: {selector: '[data-testid="storage-files-auto"]', name: aria-checked, equals: 'false'}
+- click: '[data-testid="storage-import-link"]:enabled'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_count: {selector: '[data-testid="storage-linked"]', equal: 0}
+- click: '[data-testid="storage-import-link"]:enabled'
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/notes.txt', trigger: '[data-testid="confirm-dialog-confirm"]'}
+- wait_for: {selector: '[data-testid="storage-linked"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-linked"]', contains: notes.txt}
+- host_write_file: {path: '${fixture.file_open_root}/notes.txt', text: EditOnDisk}
+- click: '[data-testid="storage-files-now"]:enabled'
+- wait_for: {selector: '[data-testid="storage-edit-text"]:enabled', timeout_sec: 45}
+- click: '[data-testid="storage-edit-text"]:enabled'
+- wait_for: '[data-testid="storage-editor-pane"] .cm-content'
+- assert_text: {selector: '[data-testid="storage-editor-pane"]', contains: EditOnDisk}
+- host_write_file: {path: '${fixture.backup_service_mode}', text: storage-offline}
+- fill: {selector: '[data-testid="storage-editor-pane"] .cm-content', value: DisconnectedEdit}
+- click: '[data-testid="storage-editor-save"]:enabled'
+- wait_for: {selector: '[data-testid="storage-editor-close"]:enabled', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-editor-status"]', contains: Waiting to upload}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: storage_offline, timeout_sec: 30}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- wait_for: {selector: '[data-testid="storage-offline"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-file-queued"]', contains: Waiting to upload}
+- click: '[data-testid="storage-edit-text"]:enabled'
+- wait_for: '[data-testid="storage-editor-pane"] .cm-content'
+- assert_text: {selector: '[data-testid="storage-editor-pane"]', contains: DisconnectedEdit}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- assert_file_contains: {path: '${fixture.file_open_root}/notes.txt', contains: EditOnDisk}
+- host_write_file: {path: '${fixture.backup_service_mode}', text: normal}
+- click: '[data-testid="storage-files-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="storage-files-auto"][aria-checked="true"]:not([aria-busy="true"])'
+- assert_file_contains: {path: '${fixture.file_open_root}/notes.txt', contains: DisconnectedEdit, timeout_sec: 75}
+- click: '[data-testid="storage-files-auto"][aria-checked="true"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="storage-files-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-unlink"]:enabled'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="storage-link"]:enabled'
+- assert_count: {selector: '[data-testid="storage-linked"]', equal: 0}
+- assert_file_contains: {path: '${fixture.file_open_root}/notes.txt', contains: DisconnectedEdit}
+- click: '[data-testid="storage-link"]:enabled'
+- native_file_dialog: {kind: open, action: choose, path: '${fixture.file_open_root}/notes.txt', trigger: '[data-testid="confirm-dialog-confirm"]'}
+- wait_for: '[data-testid="storage-unlink"]:enabled'
+- click: '[data-testid="storage-unlink"]:enabled'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="storage-download-link"]:enabled'
+- native_file_dialog: {kind: save, action: choose, path: '${fixture.file_open_root}/new-link.txt', trigger: '[data-testid="confirm-dialog-confirm"]'}
+- wait_for: '[data-testid="storage-unlink"]:enabled'
+- assert_text: {selector: '[data-testid="storage-linked"]', contains: new-link.txt}
+- assert_file_contains: {path: '${fixture.file_open_root}/new-link.txt', contains: DisconnectedEdit}
+- click: '[data-testid="storage-files-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="storage-files-auto"][aria-checked="true"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-edit-text"]:enabled'
+- wait_for: '[data-testid="storage-editor-pane"] .cm-content'
+- assert_text_equals: {selector: '[data-testid="storage-editor-pane"] .cm-content', equals: DisconnectedEdit}
+- host_write_file: {path: '${fixture.file_open_root}/new-link.txt', text: First}
+- assert_text_equals: {selector: '[data-testid="storage-editor-pane"] .cm-content', equals: First, timeout_sec: 60}
+- assert_text: {selector: '[data-testid="storage-editor-peer"]', contains: Updated from another device}
+- fill: {selector: '[data-testid="storage-editor-pane"] .cm-content', value: Fi}
+- assert_text_equals: {selector: '[data-testid="storage-editor-pane"] .cm-content', equals: Fi}
+- host_write_file: {path: '${fixture.file_open_root}/new-link.txt', text: PeerChange}
+- assert_text: {selector: '[data-testid="storage-editor-peer"]', contains: Your edits are preserved, timeout_sec: 60}
+- assert_text_equals: {selector: '[data-testid="storage-editor-pane"] .cm-content', equals: Fi}
+- type: rst
+- assert_text_equals: {selector: '[data-testid="storage-editor-pane"] .cm-content', equals: First}
+- click: '[data-testid="storage-editor-save"]:enabled'
+- wait_for: '[data-testid="storage-editor"] [role="alert"]'
+- assert_text_equals: {selector: '[data-testid="storage-editor-pane"] .cm-content', equals: First}
+- click: '[data-testid="storage-editor-copy"]:enabled'
+- fill: {selector: '[data-testid="storage-editor-path"]', value: preserved.txt}
+- click: '[data-testid="storage-editor-save"]:enabled'
+- wait_for: {selector: '[data-testid="storage-editor-copy"]:enabled', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-editor-status"]', contains: Version saved}
+- assert_text_equals: {selector: '[data-testid="storage-editor-pane"] .cm-content', equals: First}
+- assert_file_contains: {path: '${fixture.file_open_root}/new-link.txt', contains: PeerChange}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Native paths and persistent byte equality
+    method: automated
+    reason: The file chooser runs on the host and assertions inspect the selected files directly.
+  visual:
+  - check: Local queue and consent controls
+    method: automated
+    reason: Check the selected path, disabled pairing and waiting state.
+  requirements:
+  - id: R1
+    requirement: Linking a real file requires confirmation. A manual sync sends edits made to the selected file.
+    ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
+    actions: [8, 10, 12, 17, 18, 21, 22, 26, 27, 29, 30, 33, 34, 36]
+    checkpoints:
+    - {step: 14, expectation: Recoverable listing failure}
+    - {step: 15, expectation: Existing grant refreshed}
+    - {step: 16, expectation: Fixture failure observed}
+    - {step: 20, expectation: Recovery code must be acknowledged}
+    - {step: 24, expectation: Protected space created}
+    - {step: 25, expectation: Automatic linking is off by default}
+    - {step: 28, expectation: Cancelling does not create a link}
+    - {step: 32, expectation: Native file selected}
+    - {step: 38, expectation: Cloud text reflects disk change}
+    results: [14, 15, 16, 20, 24, 25, 28, 32, 38]
+  - id: R2
+    requirement: An offline save is recoverable and reconnecting updates the selected file with opt-in automatic sync.
+    ui_standard: [UI-OTH-03, UI-CHK-03]
+    actions: [39, 40, 41, 45, 48, 51, 53, 54, 57]
+    checkpoints:
+    - {step: 43, expectation: Local queue is visible in the editor}
+    - {step: 44, expectation: Real service unavailable}
+    - {step: 46, expectation: Cached view shown}
+    - {step: 47, expectation: File is marked as waiting}
+    - {step: 50, expectation: Draft reopens offline}
+    - {step: 52, expectation: Original file has not changed}
+    - {step: 55, expectation: Automatic mode explicitly enabled}
+    - {step: 56, expectation: Host file contains the reconnected edit}
+    - {step: 58, expectation: Automatic mode disabled again}
+    results: [43, 44, 46, 47, 50, 52, 55, 56, 58]
+  - id: R3
+    requirement: Unlinking keeps the local copy. Both matching an existing file and downloading to a new path work.
+    ui_standard: [UI-DLG-04]
+    actions: [59, 60, 64, 65, 67, 68, 69, 70]
+    checkpoints:
+    - {step: 62, expectation: Link removed}
+    - {step: 63, expectation: Original retained}
+    - {step: 66, expectation: Matching local file linked again}
+    - {step: 72, expectation: Newly selected location visible}
+    - {step: 73, expectation: Download matches latest content}
+    results: [62, 63, 66, 72, 73]
+
+  - id: R4
+    requirement: A fresh head reloads clean text while a peer update between Fi and rst preserves every typed character and the remote original.
+    ui_standard: [UI-FRM-06, UI-OTH-03]
+    actions: [74, 76, 79, 82, 84, 87, 89, 92, 93, 94, 99]
+    checkpoints:
+    - {step: 78, expectation: Cached text opens intact}
+    - {step: 80, expectation: New clean text loaded from the linked file}
+    - {step: 81, expectation: Clean refresh announced}
+    - {step: 83, expectation: First two characters entered}
+    - {step: 85, expectation: Peer change announced without replacing the draft}
+    - {step: 86, expectation: Intermediate text unchanged}
+    - {step: 88, expectation: All five characters survive deferred rendering}
+    - {step: 90, expectation: Outdated parent rejected}
+    - {step: 91, expectation: All characters remain after rejection}
+    - {step: 96, expectation: New copy saved}
+    - {step: 97, expectation: Full saved text remains visible}
+    - {step: 98, expectation: Independent linked edit retained}
+    - {step: 100, expectation: No runtime errors}
+    results: [78, 80, 81, 83, 85, 86, 88, 90, 91, 96, 97, 98, 100]

@@ -3,7 +3,9 @@ mod background;
 mod connection;
 mod datasets;
 mod files;
+mod inventory;
 mod jobs;
+mod security;
 pub(crate) use jobs::StorageJobs;
 
 use crate::backup::{
@@ -57,6 +59,7 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
         .spaces
         .iter()
         .chain(settings.datasets.iter().map(|d| &d.space))
+        .chain(settings.stores.iter().map(|s| &s.binding))
     {
         if !connections
             .iter()
@@ -71,8 +74,9 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
         .iter()
         .map(|s| {
             json!({
-                "id":s.id,"connection":s.connection,"folder":s.folder,"protection":s.protection,
-                "available":config.connections.iter().any(|c|s.check(c).is_ok())
+                "id":s.id,"connection":s.connection,"folder":s.folder,"protection":s.protection,"managed":s.managed,
+                "available":config.connections.iter().any(|c|s.check(c).is_ok()),
+                "automatic":settings.automatic_files.contains(&s.id)
             })
         })
         .collect();
@@ -81,13 +85,23 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
         .iter()
         .map(|d| {
             json!({
-                "id":d.space.id,"connection":d.space.connection,"kind":d.kind,"confirmed":d.confirmed,"automatic":d.automatic,"recovering":d.recovering,
+                "id":d.space.id,"connection":d.space.connection,"kind":d.kind,"folder":d.space.folder,"managed":d.space.managed,"confirmed":d.confirmed,"automatic":d.automatic,"recovering":d.recovering,
                 "available":config.connections.iter().any(|c|d.space.check(c).is_ok())
             })
         })
         .collect();
+    let stores: Vec<_> = settings
+        .stores
+        .iter()
+        .map(|s| {
+            json!({
+        "id":s.binding.id,"connection":s.binding.connection,"folder":s.binding.folder,
+        "parent":s.parent,"device":s.device,"generation":s.generation,"revision":s.revision,
+        "bound":s.phase=="bound"})
+        })
+        .collect();
     Ok(
-        json!({"health":health,"datasets":datasets,"spaces":spaces,"connections":connections,"proxy":settings.proxy,"active":active}),
+        json!({"health":health,"stores":stores,"datasets":datasets,"spaces":spaces,"connections":connections,"proxy":settings.proxy,"active":active}),
     )
 }
 
@@ -127,6 +141,18 @@ pub(crate) async fn storage_cancel(
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum Request {
+    Inventory,
+    Security {
+        connection: String,
+        action: Box<security::Command>,
+    },
+    SyncNow {
+        id: Uuid,
+    },
+    AutomaticFiles {
+        id: Uuid,
+        enabled: bool,
+    },
     Wake {
         changed: Option<taomni_sync::Kind>,
     },
@@ -167,6 +193,14 @@ pub(crate) enum Action {
         text: String,
         task: Uuid,
     },
+    Link {
+        object: Uuid,
+        version: Uuid,
+        existing: bool,
+    },
+    Unlink {
+        object: Uuid,
+    },
     Downloads,
     StopDownload {
         operation: Uuid,
@@ -181,6 +215,8 @@ pub(crate) enum Action {
         offset: usize,
     },
     Import {
+        #[serde(default)]
+        link: bool,
         object: Option<Uuid>,
         path: String,
         parents: Vec<Uuid>,
@@ -214,6 +250,9 @@ pub(crate) async fn storage_run(
     request: Request,
 ) -> Result<Value, String> {
     admit(&app, &window)?;
+    if matches!(request, Request::Inventory) {
+        return inventory::inventory(&app).await;
+    }
     if let Request::Wake { changed } = request {
         app.state::<StorageJobs>().worker().wake(&app, changed)?;
         return Ok(Value::Null);
@@ -229,7 +268,22 @@ pub(crate) async fn storage_run(
     // applying an approval. Never retry a command whose effects may have begun.
     let jobs = app.state::<StorageJobs>();
     let _foreground = jobs.worker().foreground().await?;
-    let lease = StorageJobs::acquire_for(&app, task)?;
+    let _editor_turn = if matches!(
+        &request,
+        Request::Space {
+            action: Action::List | Action::ReadText { .. } | Action::SaveText { .. },
+            ..
+        }
+    ) {
+        Some(jobs.editor_turn().await?)
+    } else {
+        None
+    };
+    if let Request::SyncNow { id } = request {
+        jobs.worker().sync_now(&app, id).await?;
+        return Ok(Value::Null);
+    }
+    let lease = StorageJobs::acquire_for(&app, task, false)?;
     let ctx = &lease.ctx;
     let mut settings = Settings::load(&app)?;
     let config = control::load(&app)?;
@@ -242,9 +296,45 @@ pub(crate) async fn storage_run(
             .ok_or("AUTH_REQUIRED")
     };
     match request {
-        Request::Wake { .. } => unreachable!(),
+        Request::Wake { .. } | Request::Inventory | Request::SyncNow { .. } => unreachable!(),
+        Request::Security { connection, action } => {
+            security::Access {
+                app: &app,
+                window: &window,
+                config: &config,
+                profile: writer,
+                connection: &connection,
+                ctx,
+            }
+            .execute(&mut settings, *action)
+            .await
+        }
+        Request::AutomaticFiles { id, enabled } => {
+            let binding = settings
+                .spaces
+                .iter()
+                .find(|s| s.id == id)
+                .ok_or("NOT_FOUND")?;
+            if enabled {
+                binding.check(lookup(&binding.connection)?)?;
+                settings.automatic_files.insert(id);
+            } else {
+                settings.automatic_files.remove(&id);
+            }
+            settings.save(&app)?;
+            if enabled {
+                jobs.worker().wake(&app, None)?;
+            }
+            Ok(Value::Null)
+        }
         Request::Dataset { action } => {
-            datasets::execute(&app, &mut settings, &config, writer, action, ctx).await
+            let start = matches!(&action, datasets::Command::Automatic { enabled: true, .. });
+            let result =
+                datasets::execute(&app, &mut settings, &config, writer, action, ctx).await?;
+            if start {
+                jobs.worker().wake(&app, None)?;
+            }
+            Ok(result)
         }
         Request::Proxy { proxy } => {
             crate::backup::network::client(&app.state::<crate::state::AppState>(), &proxy)
@@ -322,6 +412,7 @@ pub(crate) async fn storage_run(
                 tenant_key: conn.tenant_key.clone(),
                 folder,
                 protection: space.protection(),
+                managed: None,
             });
             settings.save(&app)?;
             Ok(json!({"id":id}))
@@ -348,12 +439,9 @@ pub(crate) async fn storage_run(
                         }
                     }
                 }
-                connection::credentials(writer, id, |entry| match entry.delete_credential() {
-                    Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-                    Err(_) => Err("KEY_REQUIRED".into()),
-                })
-                .await?;
+                security::secrets::remove(writer, binding, true).await?;
                 settings.spaces.retain(|s| s.id != id);
+                settings.automatic_files.remove(&id);
                 settings.save(&app)?;
                 if dir.is_dir() {
                     std::fs::remove_dir_all(dir).map_err(|_| "LOCAL_IO")?
@@ -363,6 +451,7 @@ pub(crate) async fn storage_run(
             if matches!(
                 action,
                 Action::Downloads
+                    | Action::Unlink { .. }
                     | Action::StopDownload { .. }
                     | Action::Pending
                     | Action::ExportPending { .. }
@@ -386,9 +475,15 @@ pub(crate) async fn storage_run(
                         .map_err(|e| e.to_string())?
                 ));
             }
-            files::execute(&app, &window, &space, action, ctx)
+            let result = files::execute(&app, &window, &space, action, ctx)
                 .await
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string())?;
+            // Keep durable saves moving even if the originating WebView closes
+            // before dispatching its status event.
+            if result.get("queued").and_then(Value::as_bool) == Some(true) {
+                jobs.worker().wake(&app, None)?;
+            }
+            Ok(result)
         }
     }
 }

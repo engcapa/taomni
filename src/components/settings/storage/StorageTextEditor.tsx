@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { useT } from "../../../lib/i18n";
-import { storage, type Revision, type Space, type StorageStatus } from "../../../lib/storage";
+import { storage, type Revision, type Space, type StorageStatus, type StorageHealth } from "../../../lib/storage";
+import { syncViewDocumentText } from "../../../lib/notepad/cm6/splitSync";
+import { watchStorage } from "../../../lib/storageSignals";
 import { openSettingsSection } from "../../../lib/settingsNavigation";
 import { useNotepadPreferences } from "../../../stores/notepadPreferences";
 import { useNotepadStore } from "../../../stores/notepadStore";
@@ -21,8 +23,8 @@ const empty: never[] = [];
 
 // This pane intentionally has no local document path, backup queue, session
 // serializer or recent-files entry. The only commit target is the pinned space.
-export function StorageTextEditor({ source, close }: {
-  source: OpenDocument; close: (changed: boolean) => void;
+export function StorageTextEditor({ source, close, health }: {
+  source: OpenDocument; health?: StorageHealth; close: (changed: boolean) => void;
 }) {
   const t = useT();
   const [spaces, setSpaces] = useState<Space[]>(source.cloud ? [source.cloud.space] : []);
@@ -43,7 +45,20 @@ export function StorageTextEditor({ source, close }: {
   const view = useRef<EditorView | null>(null);
   const busy = useRef(false);
   const changed = useRef(false);
-  const dirty = text !== base.content;
+  const [remote, setRemote] = useState<"changed" | "loaded" | "multiple" | "deleted" | "">("");
+  const [standalone, setStandalone] = useState<StorageHealth>();
+  const changeEpoch = useRef(0);
+  const composing = useRef(false);
+  const priorHeads = useRef("");
+  const report = health ?? standalone;
+  const generation = report && (!report.error || report.heads.length) ? report.heads.join("/") : "";
+  // Re-typing the old bytes once a peer change has arrived is still an
+  // intentional edit. Keep the draft pinned until it is saved or discarded.
+  const [held, setHeld] = useState(false);
+  const dirty = held || text !== base.content;
+  const editedSince = useEffectEvent((epoch: number) => dirty || changeEpoch.current !== epoch ||
+    composing.current || !!view.current?.composing ||
+    (!!view.current && view.current.state.doc.toString() !== base.content));
   const oversize = text.length > EDIT_LIMIT || (text.length > EDIT_LIMIT / 3 && new TextEncoder().encode(encodeText(base, text)).length > EDIT_LIMIT);
   const canSave = loaded && !!space && !!path.trim() && !task && !historical && !oversize && (!version || dirty);
   const prefs = useNotepadPreferences();
@@ -102,6 +117,68 @@ export function StorageTextEditor({ source, close }: {
     return () => { window.clearInterval(timer); live = false; };
   }, [task]);
 
+  // Save-as can also open this editor from outside Settings.
+  useEffect(() => {
+    if (source.cloud || !space || !version) return;
+    let live = true;
+    const stop = watchStorage(() => {
+      void storage.status().then((s) => { if (live) setStandalone(s.health?.[space.id]); }).catch(() => {});
+    });
+    return () => { live = false; stop(); };
+  }, [source, space, version]);
+
+  useEffect(() => {
+    if (!loaded || !version || !space || historical || task || confirm || !generation) return;
+    // A status report from before our save cannot describe a new peer edit.
+    // Reading that old listing here used to compete with the next keystroke's save.
+    if (generation === priorHeads.current && !version.queued) return;
+    if (report?.heads.includes(version.id) && !report.conflicts) {
+      if (version.queued) setVersion({ ...version, queued: false });
+      return;
+    }
+    if (version.queued && report?.pending) return;
+    const epoch = changeEpoch.current;
+    let live = true;
+    let timer: number;
+    const refresh = async () => {
+      const data = await storage.list(space.id);
+      if (!live || data.offline || busy.current) return;
+      const heads = data.heads.filter((v) => v.object === version.object);
+      const preserve = (state: "changed" | "deleted" | "multiple") => {
+        if (editedSince(epoch)) setHeld(true);
+        else if (state === "changed") return false;
+        setRemote(state);
+        return true;
+      };
+      if (heads.length > 1) { preserve("multiple"); return; }
+      const latest = heads[0];
+      if (!latest || latest.deleted) { preserve("deleted"); return; }
+      if (latest.id === version.id || latest.queued || preserve("changed")) return;
+      const raw = await storage.readText(space.id, latest, crypto.randomUUID());
+      if (!live || busy.current) return;
+      if (preserve("changed")) return;
+      // Verify the live buffer in the same turn as the CM transaction.
+      // React's last rendered content can lag IME and native key events.
+      const decoded = decodeText(raw);
+      syncViewDocumentText(view.current, decoded.content);
+      setText(decoded.content);
+      setBase(decoded);
+      setVersion(latest);
+      setPath(latest.path);
+      setSaved(false);
+      setError("");
+      setRemote("loaded");
+      changed.current = true;
+    };
+    const check = () => void refresh().catch((e) => {
+      if (!live) return;
+      if (String(e) === "STORAGE_BUSY") timer = window.setTimeout(check, 1000);
+      else setRemote("changed");
+    });
+    timer = window.setTimeout(check, 200);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [generation, report?.conflicts, report?.pending, version, space, loaded, historical, task, confirm]);
+
   async function save() {
     if (!canSave || !space || busy.current) return;
     busy.current = true;
@@ -114,6 +191,9 @@ export function StorageTextEditor({ source, close }: {
     const raw = encodeText(base, view.current?.state.doc.toString() ?? text);
     try {
       const next = await storage.saveText(space.id, path, raw, version, id);
+      priorHeads.current = generation;
+      setHeld(false);
+      setRemote("");
       setVersion(next);
       setPath(next.path);
       setBase(decodeText(raw));
@@ -143,13 +223,16 @@ export function StorageTextEditor({ source, close }: {
       {active && active.task === task && <Button data-testid="storage-editor-cancel"
         onClick={() => void storage.cancel(active.id).catch((e) => setError(describe(e)))}>{t("centralStorage.cancel")}</Button>}
       {version && loaded && <Button data-testid="storage-editor-copy" disabled={!!task} onClick={() => {
-        setHistorical(false); setVersion(null); setPath(""); setError(""); setSaved(false);
+        setRemote(""); setHistorical(false); setVersion(null); setPath(""); setError(""); setSaved(false);
       }}>{t("centralStorage.asNew")}</Button>}
       <Button data-testid="storage-editor-save" variant="primary" disabled={!canSave} onClick={() => void save()}>
         {t(version ? "centralStorage.next" : "centralStorage.upload")}
       </Button>
     </>}>
-    <div aria-busy={!!task} className="space-y-2 text-ui-small" onKeyDownCapture={(event) => {
+    <div aria-busy={!!task} className="space-y-2 text-ui-small"
+      onCompositionStartCapture={() => { composing.current = true; changeEpoch.current++; }}
+      onCompositionEndCapture={() => { composing.current = false; }}
+      onKeyDownCapture={(event) => {
       if (event.nativeEvent.isComposing || event.keyCode === 229 || confirm) return;
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
         event.preventDefault(); event.stopPropagation(); void save();
@@ -174,15 +257,19 @@ export function StorageTextEditor({ source, close }: {
           showLineNumbers={prefs.showLineNumbers} fontSizePx={prefs.fontSize} insertMode={insert}
           virtualSpace={false} showChangeHistory={false} symbols={rendering}
           bookmarks={bookmarks} marks={empty} activeMatch={null}
-          onChange={(v) => { setText(v); setSaved(false); }}
+          onChange={(v) => { changeEpoch.current++; setText(v); setSaved(false); setRemote((r) => r === "loaded" ? "" : r); }}
           onCursorMetrics={nothing} onToggleBookmark={(n) => setBookmarks((v) => v.includes(n) ? v.filter((x) => x !== n) : [...v, n])}
           onToggleInsertMode={setInsert} onViewReady={(_, current) => { view.current = current; }} onFocusPane={nothing} />
       </div>}
       <p role="status" data-testid="storage-editor-status">
         {task ? t("centralStorage.busy") : confirm ? t("centralStorage.unsaved") : historical ? t("centralStorage.oldVersion")
+          : !dirty && version?.queued ? t("centralStorage.queuedFile")
           : saved ? t("centralStorage.savedText") : dirty ? t("centralStorage.unsaved") : t("centralStorage.editorHint")}
         {active?.task === task && ` · ${active.done.toLocaleString()} B` + (active.total ? ` / ${active.total.toLocaleString()} B · ${Math.floor(active.done * 100 / active.total)}%` : "")}
       </p>
+      {remote && <p role="status" data-testid="storage-editor-peer" className={remote === "loaded" ? "text-theme-muted" : "text-ui-warning"}>
+        {t("centralStorage.peer_" + remote)}
+      </p>}
       {(oversize || error) && <p role="alert" className="select-text text-ui-danger">{oversize ? t("centralStorage.textOnly") : error}</p>}
     </div>
   </Modal>;

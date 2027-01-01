@@ -1,0 +1,189 @@
+id: TC-STORAGE-011
+title: 'Join an existing store and authorize a subsequent device'
+description: 'The Example folder contains one synthetic unbound store. A second receive yields a receipt. A subsequent request requires a new explicit decision.'
+covers: [F-STORAGE-1]
+tags: [storage, settings, security, p1]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 140
+ui_standard: [UI-A11Y-03, UI-BTN-03, UI-CHK-03, UI-DLG-04, UI-DLG-07, UI-FRM-01, UI-FRM-06, UI-INP-04]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-connect"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-folder"]:enabled'
+- wait_for: '[data-testid="storage-up"]:enabled'
+- click: '[data-testid="storage-up"]:enabled'
+- wait_for: '[data-testid="storage-folder"]:enabled'
+- assert_count: {selector: '[data-testid="storage-up"]', equal: 0}
+- click: '[data-testid="storage-folder"]:enabled'
+- wait_for: '[data-testid="storage-up"]:enabled'
+- click: '[data-testid="storage-security-open"]:enabled'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-storage-disposable
+- wait_for: '[data-testid="storage-security-discover"]:enabled'
+- assert_text: {selector: '[data-testid="storage-security-path"]', contains: 'Example'}
+- click: '[data-testid="storage-security-discover"]:enabled'
+- wait_for: '[data-testid="storage-pair-request"]:enabled'
+- assert_count: {selector: '[data-testid="storage-security-prepare"]', equal: 0}
+- assert_count: {selector: '[data-testid="storage-security-catalog"]', equal: 0}
+- click: '[data-testid="storage-pair-request"]:enabled'
+- assert_focus_on: '[data-testid="storage-pair-name"]'
+- press: Escape
+- assert_focus_on: '[data-testid="storage-pair-request"]'
+- click: '[data-testid="storage-pair-request"]:enabled'
+- click: '[data-testid="storage-pair-cancel"]:enabled'
+- assert_count: {selector: '[data-testid="storage-pair-dialog"]', equal: 0}
+- click: '[data-testid="storage-pair-request"]:enabled'
+- wait_for: '[data-testid="storage-pair-password"]'
+- fill: {selector: '[data-testid="storage-pair-name"]', value: 'Fixture B'}
+- fill: {selector: '[data-testid="storage-pair-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-pair-submit"]:enabled'
+- wait_for: '[data-testid="storage-pair-qr"]'
+- assert_visible: '[data-testid="storage-pair-check"]'
+- assert_visible: '[data-testid="storage-pair-qr"]'
+- click: '[data-testid="storage-pair-cancel-request"]:enabled'
+- wait_for: '[data-testid="storage-pair-request"]:enabled'
+- assert_text: {selector: '[data-testid="storage-pair-status"]', contains: 'Request cancelled'}
+- assert_count: {selector: '[data-testid="storage-pair-qr"]', equal: 0}
+- click: '[data-testid="storage-pair-request"]:enabled'
+- wait_for: '[data-testid="storage-pair-password"]'
+- fill: {selector: '[data-testid="storage-pair-name"]', value: 'Fixture B'}
+- fill: {selector: '[data-testid="storage-pair-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-pair-submit"]:enabled'
+- wait_for: '[data-testid="storage-pair-qr"]'
+- click: '[data-testid="storage-security-open"]:enabled'
+- click: '[data-testid="storage-security-open"]:enabled'
+- click: '[data-testid="storage-security-discover"]:enabled'
+- wait_for: '[data-testid="storage-pair-receive"]:enabled'
+- assert_visible: '[data-testid="storage-pair-qr"]'
+- click: '[data-testid="storage-pair-receive"]:enabled'
+- wait_for: '[data-testid="storage-pair-password"]'
+- fill: {selector: '[data-testid="storage-pair-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-pair-submit"]:enabled'
+- wait_for: '[data-testid="storage-pair-receive"]:enabled'
+- assert_text: {selector: '[data-testid="storage-pair-status"]', contains: 'Waiting for approval'}
+- assert_count: {selector: '[data-testid="storage-security-catalog"]', equal: 0}
+- click: '[data-testid="storage-pair-receive"]:enabled'
+- wait_for: '[data-testid="storage-pair-password"]'
+- fill: {selector: '[data-testid="storage-pair-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-pair-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-catalog"]:enabled'
+- assert_count: {selector: '[data-testid="storage-pair-qr"]', equal: 0}
+- click: '[data-testid="storage-security-catalog"]:enabled'
+- wait_for: '[data-testid="storage-security-items"]'
+- assert_count: {selector: '[data-testid="storage-security-item"]', equal: 3}
+- assert_count: {selector: '[data-testid="storage-security-enable"]', equal: 3}
+- click: '[data-testid="storage-pair-requests"]:enabled'
+- wait_for: '[data-testid="storage-pair-compared"]'
+- assert_disabled: '[data-testid="storage-pair-approve"]'
+- assert_enabled: '[data-testid="storage-pair-reject"]'
+- assert_enabled: '[data-testid="storage-pair-camera"]'
+- assert_enabled: '[data-testid="storage-pair-image"]'
+- browser_fake_camera: {mode: denied}
+- click: '[data-testid="storage-pair-camera"]:enabled'
+- wait_for: '[data-testid="storage-pair-scan-error"]'
+- assert_text: {selector: '[data-testid="storage-pair-scan-error"]', contains: 'Camera unavailable'}
+- assert_disabled: '[data-testid="storage-pair-approve"]'
+- click: '[data-testid="storage-pair-image"]:enabled'
+- upload_file: {selector: '[data-testid="storage-pair-file"]', path: qa-ui-auto-tests/synthetic-fixtures/mfa/not-otp.png}
+- wait_for: '[data-testid="storage-pair-image"]:enabled'
+- assert_text: {selector: '[data-testid="storage-pair-scan-error"]', contains: 'does not match'}
+- assert_disabled: '[data-testid="storage-pair-approve"]'
+- click: '[data-testid="storage-pair-compared"]:enabled'
+- assert_enabled: '[data-testid="storage-pair-approve"]'
+- click: '[data-testid="storage-pair-approve"]:enabled'
+- wait_for: '[data-testid="storage-pair-password"]'
+- fill: {selector: '[data-testid="storage-pair-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-pair-submit"]:enabled'
+- wait_for: '[data-testid="storage-pair-decision"]'
+- assert_text: {selector: '[data-testid="storage-pair-decision"]', contains: 'Approved'}
+- assert_count: {selector: '[data-testid="storage-pair-approve"]', equal: 0}
+- click: '[data-testid="storage-pair-requests"]:enabled'
+- wait_for: '[data-testid="storage-pair-requests"]:enabled'
+- assert_text: {selector: '[data-testid="storage-pair-decision"]', contains: 'Device joined'}
+- click: '[data-testid="storage-security-enable"][data-scope="notes"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Review existing data'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- wait_for: '[data-testid="storage-sync-notes"]'
+- assert_count: {selector: '[data-testid="storage-security-enable"]', equal: 2}
+- assert_count: {selector: '[data-testid="storage-auto"]', equal: 0}
+- assert_count: {selector: '[data-testid="storage-sync-totp"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Real Feishu, device permissions, OS dialogs and persistent keys
+    method: manual
+    reason: The browser exercises renderer transitions with an isolated synthetic store. Native and live evidence must be collected separately.
+  visual:
+  - check: Visible controls and state changes
+    method: automated
+    reason: 'Action state, masking and completion are asserted through the rendered controls.'
+  requirements:
+  - id: R1
+    ui_standard: [UI-DLG-04, UI-DLG-07, UI-FRM-01, UI-BTN-03]
+    requirement: 'Find the existing store and cancel both a credential prompt and a submitted request.'
+    actions: [3, 5, 6, 7, 8, 10, 13, 15, 17, 20, 24, 26, 28, 29, 31, 33, 34, 35, 39]
+    checkpoints:
+    - {step: 12, expectation: 'Returning to the Drive root clears the selected subfolder.'}
+    - {step: 19, expectation: 'The approval target is under the selected folder.'}
+    - {step: 22, expectation: 'Discovery gives priority to the existing store.'}
+    - {step: 23, expectation: 'Drive access alone exposes no managed items.'}
+    - {step: 25, expectation: 'Initial focus is on the requesting device name.'}
+    - {step: 27, expectation: 'Escape restores focus to the request button.'}
+    - {step: 30, expectation: 'Cancelling a local approval form submits no request.'}
+    - {step: 37, expectation: 'The new device displays the manual comparison information.'}
+    - {step: 38, expectation: 'The new device also offers a QR challenge.'}
+    - {step: 41, expectation: 'A submitted request can be withdrawn.'}
+    - {step: 42, expectation: 'Cancellation removes the QR code.'}
+    results: [12, 19, 22, 23, 25, 27, 30, 37, 38, 41, 42]
+  - id: R2
+    ui_standard: [UI-A11Y-03, UI-FRM-06, UI-INP-04]
+    requirement: 'Resume the current request, remain unbound while waiting, and join only after a second local verification.'
+    actions: [43, 45, 46, 47, 49, 50, 51, 54, 56, 57, 61, 63, 64, 67]
+    checkpoints:
+    - {step: 53, expectation: 'Reopening the store resumes the pending request.'}
+    - {step: 59, expectation: 'An unanswered request remains pending.'}
+    - {step: 60, expectation: 'The device is still unbound.'}
+    - {step: 66, expectation: 'The completed challenge is no longer visible.'}
+    - {step: 69, expectation: 'The joined device can now choose among three managed items.'}
+    - {step: 70, expectation: 'Joining leaves sync choices disabled until the user opts in.'}
+    results: [53, 59, 60, 66, 69, 70]
+  - id: R3
+    ui_standard: [UI-CHK-03, UI-BTN-03, UI-A11Y-03]
+    requirement: 'Compare both screens, authorize a third device explicitly and distinguish approval from the join receipt.'
+    actions: [71, 78, 82, 83, 87, 89, 91, 92, 96]
+    checkpoints:
+    - {step: 73, expectation: 'The approving device requires a comparison.'}
+    - {step: 74, expectation: 'An unrecognized device can be rejected immediately.'}
+    - {step: 75, expectation: 'Camera scanning is available as an alternative.'}
+    - {step: 76, expectation: 'The image picker is available on a desktop without a camera.'}
+    - {step: 80, expectation: 'A denied camera request offers another comparison method.'}
+    - {step: 81, expectation: 'Camera denial cannot authorize the device.'}
+    - {step: 85, expectation: 'A QR image unrelated to the request is rejected.'}
+    - {step: 86, expectation: 'A mismatched scan must not authorize a device.'}
+    - {step: 88, expectation: 'Confirming the comparison enables the decision.'}
+    - {step: 94, expectation: 'Approval still awaits a receipt.'}
+    - {step: 95, expectation: 'A consumed request cannot be approved again.'}
+    - {step: 98, expectation: 'Refreshing loads the new device receipt.'}
+    results: [73, 74, 75, 76, 80, 81, 85, 86, 88, 94, 95, 98]
+  - id: R4
+    ui_standard: [UI-FRM-01, UI-BTN-03, UI-A11Y-03]
+    requirement: 'Enable one managed item and require a separate merge review before syncing.'
+    actions: [99, 101, 102, 105]
+    checkpoints:
+    - {step: 104, expectation: 'Enabling an item starts a separate first-merge review.'}
+    - {step: 107, expectation: 'Only Notes was enabled. The TOTP and file spaces remain unbound.'}
+    - {step: 108, expectation: 'Postponing the first merge does not enable automatic sync.'}
+    - {step: 109, expectation: 'MFA data remains opt-in.'}
+    - {step: 110, expectation: 'No uncaught renderer errors occurred.'}
+    results: [104, 107, 108, 109, 110]

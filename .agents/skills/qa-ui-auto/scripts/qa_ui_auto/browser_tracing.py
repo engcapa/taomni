@@ -5,8 +5,13 @@ import sys
 import time
 from typing import Any
 
+from .storage_evidence import PRIVATE_CASES
+
 
 def start(context: Any, case: dict) -> dict:
+    if case.get("id") in PRIVATE_CASES:
+        # Even traces without screenshots record fill arguments.
+        return {"started": False, "screenshots": False, "snapshots": False, "sources": False}
     # Playwright captures the entire DOM around each locator action. The CPU
     # profiles show captureSnapshot/visitNode inside measured frame gaps. Keep
     # action/network/console tracing, but exclude this observer work from file
@@ -60,7 +65,8 @@ def finish(context: Any, evidence: Any, case_dir: Path, report_root: Path,
                 cleanup["page_errors"].append(type(error).__name__)
     released = time.monotonic()
     seconds["pages"] = released - detached
-    stop(context, case_dir, report_root, failure, cleanup=cleanup)
+    if case_dir.name not in PRIVATE_CASES:
+        stop(context, case_dir, report_root, failure, cleanup=cleanup)
     exported = time.monotonic()
     seconds["trace"] = exported - released
     try:

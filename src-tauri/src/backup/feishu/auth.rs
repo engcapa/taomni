@@ -107,9 +107,19 @@ pub async fn access_token_after_rejection(
     .await
 }
 
+fn invalidate_if_current(stored: &mut ConnectionSecrets, rejected: &str) -> bool {
+    if stored.access_token != rejected || stored.refresh_in_flight || stored.authorization_required
+    {
+        return false;
+    }
+    stored.authorization_required = true;
+    true
+}
+
 pub async fn require_authorization(
     app: &tauri::AppHandle,
     target: &BackupTarget,
+    rejected: &str,
     cancel: &CancellationToken,
 ) -> Result<(), String> {
     let id = target
@@ -119,7 +129,11 @@ pub async fn require_authorization(
     let _lock = lock(app, id, cancel).await?;
     let profile = control::load(app)?.device.id;
     let mut stored = credentials::get_connection(&profile, id)?;
-    stored.authorization_required = true;
+    // A delayed second 401 can arrive after storage refreshed or the user
+    // reauthorized. Invalidate only the exact grant used for this request.
+    if !invalidate_if_current(&mut stored, rejected) {
+        return Ok(());
+    }
     credentials::put_connection(&profile, id, &stored)?;
     let _ = app.emit("backup-connection-changed", id);
     Ok(())
@@ -171,12 +185,10 @@ async fn access_token_inner(
     if cancel.is_cancelled() {
         return Err(device_flow::CANCELLED.into());
     }
+    let flow = FlowClient::for_app(client.clone(), app)?;
     stored.refresh_in_flight = true;
     credentials::put_connection(&config.device.id, id, &stored)?;
-    match FlowClient::for_app(client.clone(), app)?
-        .refresh(&conn.app_id, &stored, cancel)
-        .await
-    {
+    match flow.refresh(&conn.app_id, &stored, cancel).await {
         Ok(mut refreshed) => {
             refreshed.app_id = conn.app_id;
             refreshed.app_secret = stored.app_secret.clone();
@@ -255,6 +267,18 @@ mod shared_grant {
         s.refresh_expires_at = now_ms() + 900_000;
         s.granted_scopes = required_scopes().into();
         s
+    }
+
+    #[test]
+    fn a_delayed_backup_rejection_cannot_invalidate_the_new_storage_grant() {
+        let mut stored = valid();
+        assert!(!invalidate_if_current(&mut stored, "old"));
+        assert!(!requires_refresh(&stored, None).unwrap());
+        stored.refresh_in_flight = true;
+        assert!(!invalidate_if_current(&mut stored, "current"));
+        stored.refresh_in_flight = false;
+        assert!(invalidate_if_current(&mut stored, "current"));
+        assert!(requires_refresh(&stored, None).is_err());
     }
 
     #[test]

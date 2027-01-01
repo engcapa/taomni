@@ -541,6 +541,11 @@ verification:
       Check only names and booleans reach the original companion once. Verify gate refusal on Windows and macOS and check
       keyboard, IME and focus delivery separately. Record source, platform, runner and case and binary digests without credentials,
       row keys or results.
+  - check: Keep the HBase public status reader separate from the shared storage device key
+    method: external
+    reason: Use an isolated signed QA build with both services enrolled. Check that ordinary fixed-key reads, writes and
+      generic credential resolution cannot access either secret. Revoke only this reader and confirm a pending pickup fails,
+      storage remains enrolled and no secret appears in the evidence.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

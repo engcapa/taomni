@@ -10,6 +10,7 @@ pub(crate) mod migration_check;
 mod password_key;
 mod passwords;
 pub mod plugin_access;
+mod storage_access;
 pub use commands::*;
 pub(crate) use core_access::MfaKeyAction;
 pub(crate) use data_access::{VaultDataAccess, VaultRoutePublication, VaultRouteRevision};
@@ -45,7 +46,7 @@ pub const MFA_DATA_KEY_ENTRY_ID: &str = "mfa.data-key-v1";
 pub fn is_protected_entry(id: &str) -> bool {
     matches!(
         id,
-        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID
+        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID | storage_access::KEY_ID
     )
 }
 
@@ -84,6 +85,20 @@ struct VaultInner {
     /// Nonsecret crypto metadata at the successful unlock, excluding mutable
     /// timestamps. Compared under this mutex and an outer operation lease.
     root_revision: Option<db::MetaRow>,
+    storage_session: Uuid,
+}
+
+// Dedicated service tokens may be revoked by deleting the entry. A
+// wrapping key must also be protected against deletion. Keep the separate
+// protection on delete and share only the generic fixed-access boundary.
+fn private_fixed_entry(id: &str) -> bool {
+    id == storage_access::KEY_ID || agent_reader::reserved(id)
+}
+
+fn reference_permitted(id: &str, kind: Option<&str>) -> bool {
+    id != document_drafts::PDF_DRAFT_KEY_ID
+        && id != storage_access::KEY_ID
+        && agent_reader::accepts(id, kind)
 }
 
 impl Vault {
@@ -95,6 +110,7 @@ impl Vault {
                 conn,
                 root_key: None,
                 root_revision: None,
+                storage_session: Uuid::new_v4(),
             }),
         })
     }
@@ -222,7 +238,7 @@ impl Vault {
         label: &str,
         plaintext: &str,
     ) -> Result<(), String> {
-        if agent_reader::reserved(id) {
+        if private_fixed_entry(id) {
             return Err(ERR_VAULT_ENTRY_PROTECTED.into());
         }
         self.with_sensitive_data(OperationKind::WriteData, |inner| {
@@ -248,7 +264,7 @@ impl Vault {
     }
 
     pub fn get_fixed(&self, id: &str) -> Result<Option<Zeroizing<String>>, String> {
-        if agent_reader::reserved(id) {
+        if private_fixed_entry(id) {
             return Err(ERR_VAULT_ENTRY_PROTECTED.into());
         }
         self.with_sensitive_data(OperationKind::ReadData, |inner| {
@@ -328,9 +344,7 @@ impl Vault {
                 .ok_or_else(|| ERR_VAULT_LOCKED.to_string())?;
             let entry = db::get_entry(&inner.conn, id)
                 .map_err(|e| e.to_string())?
-                .filter(|_| {
-                    id != document_drafts::PDF_DRAFT_KEY_ID && agent_reader::accepts(id, kind)
-                })
+                .filter(|_| reference_permitted(id, kind))
                 .filter(|entry| kind.is_none_or(|kind| entry.kind == kind))
                 .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
             let nonce: [u8; crypto::NONCE_LEN] = entry

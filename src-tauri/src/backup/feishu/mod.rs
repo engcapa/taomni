@@ -2,6 +2,7 @@ pub mod auth;
 mod auth_connect;
 mod auth_service;
 mod auth_session;
+mod authenticated;
 pub mod cli_config;
 mod cli_secret;
 mod device_flow;
@@ -12,10 +13,9 @@ use super::{
     manifest::file_sha256,
     model::*,
     provider::{DestinationProvider, TransferContext},
-    transfer,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::path::Path;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
@@ -49,66 +49,6 @@ struct UploadCheckpoint {
 }
 
 impl FeishuProvider {
-    async fn send<F: Fn() -> reqwest::RequestBuilder>(
-        &self,
-        build: F,
-        read_only: bool,
-        ctx: &TransferContext,
-    ) -> Result<Value, String> {
-        let bearer = self.bearer.lock().await.clone();
-        let result = request::json(
-            |token| build().bearer_auth(token),
-            bearer,
-            |rejected| self.refresh(rejected, ctx),
-            read_only,
-            ctx,
-        )
-        .await;
-        if result.as_ref().err().is_some_and(|e| {
-            super::failure::classify(e) == super::failure::FailureKind::Authorization
-        }) {
-            auth::require_authorization(&self.app, &self.target, &ctx.cancel).await?;
-        }
-        result
-    }
-
-    async fn refresh(&self, rejected: String, ctx: &TransferContext) -> Result<String, String> {
-        let token = auth::access_token_after_rejection(
-            &self.app,
-            &self.target,
-            &self.client,
-            &ctx.cancel,
-            &rejected,
-        )
-        .await?;
-        *self.bearer.lock().await = token.clone();
-        Ok(token)
-    }
-
-    async fn download_file(
-        &self,
-        token: &str,
-        path: &Path,
-        ctx: &TransferContext,
-    ) -> Result<(), String> {
-        let bearer = self.bearer.lock().await.clone();
-        let result = transfer::download_with_refresh(
-            &self.client,
-            &format!("{}/files/{token}/download", self.base),
-            &bearer,
-            token,
-            path,
-            ctx,
-            |rejected| self.refresh(rejected, ctx),
-        )
-        .await;
-        if result.as_ref().err().is_some_and(|e| {
-            super::failure::classify(e) == super::failure::FailureKind::Authorization
-        }) {
-            auth::require_authorization(&self.app, &self.target, &ctx.cancel).await?;
-        }
-        result
-    }
     async fn children(
         &self,
         folder: &str,

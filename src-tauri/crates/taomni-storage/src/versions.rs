@@ -1,4 +1,8 @@
 mod editor;
+mod exports;
+mod links;
+mod offline;
+pub use links::{LinkChange, LocalLink};
 mod recovery;
 use crate::{
     Catalog, Context, Error, Fingerprint, ObjectStore, Protection, Result, SpaceKey, Upload,
@@ -260,6 +264,7 @@ impl VersionedStore {
                 fs::File::create(path)?;
             }
         }
+        self.cache_catalog(&catalog, None)?;
         Ok(catalog)
     }
 
@@ -432,12 +437,34 @@ impl VersionedStore {
             // On a local failure the next publish reconciles the pending op.
             fs::File::create(self.objects.work.join("seen").join(digest))?.sync_all()?;
         }
-        self.discard(op)?;
+        self.cache_catalog(&catalog, Some(&version))?;
+        self.cache_payload(&version, ctx).await?;
+        self.acknowledge_link(&version)?;
+        self.remove_pending(op)?;
         Ok(version)
     }
 
     /// Does not delete remote content, even if a previous upload was uncertain.
     pub fn discard(&self, op: Uuid) -> Result<()> {
+        if self.pending()?.iter().any(|p| p.parents.contains(&op)) {
+            return Err(Error::Dependent);
+        }
+        let (pending, _) = self.read_pending(op)?;
+        if self.local(pending.object_id, "link").try_exists()? {
+            let link = self.read_link(pending.object_id)?;
+            if link.staged == Some(op) {
+                return Err(Error::Diverged);
+            }
+            // An unpublished "upload and link" has no previous cloud head.
+            // Discarding its only draft must also release the selected path.
+            if link.version == op && pending.parents.is_empty() {
+                self.unlink(pending.object_id)?;
+            }
+        }
+        self.remove_pending(op)
+    }
+
+    fn remove_pending(&self, op: Uuid) -> Result<()> {
         self.objects.require_write()?;
         for ext in ["resume", "pending", "payload"] {
             if let Err(e) = fs::remove_file(self.local(op, ext))
@@ -446,66 +473,6 @@ impl VersionedStore {
                 return Err(Error::Local);
             }
         }
-        Ok(())
-    }
-
-    /// The destination is chosen by the trusted host. Verify in a sibling
-    /// temporary file, then publish without clobbering an existing local file.
-    pub async fn export(&self, version: &Version, destination: &Path, ctx: &Context) -> Result<()> {
-        let content = version.content.as_ref().ok_or(Error::Missing)?;
-        let (file, actual) = self
-            .objects
-            .read(&content.key, content.wire.length, ctx)
-            .await?;
-        if actual != content.wire {
-            return Err(Error::Integrity);
-        }
-        self.write_verified(content, &file, destination, ctx).await
-    }
-
-    /// Save a frozen local draft without fetching the current head. This is
-    /// also available when the base has advanced and publishing is stale.
-    pub async fn export_pending(&self, op: Uuid, destination: &Path, ctx: &Context) -> Result<()> {
-        let (record, _) = self.read_pending(op)?;
-        let content = record
-            .content
-            .as_ref()
-            .filter(|v| v.id == op)
-            .ok_or(Error::Missing)?;
-        let file = self.local(op, "payload");
-        if Fingerprint::of_file(&file, ctx).await? != content.wire {
-            return Err(Error::Integrity);
-        }
-        self.write_verified(content, &file, destination, ctx).await
-    }
-
-    async fn write_verified(
-        &self,
-        content: &Content,
-        file: &Path,
-        destination: &Path,
-        ctx: &Context,
-    ) -> Result<()> {
-        let temp = scratch(destination.parent().ok_or(Error::Invalid)?)?;
-        let mode = match self.protection() {
-            Protection::Encrypted => Transform::Decrypt(content.clear.length),
-            Protection::Original => Transform::Plain,
-        };
-        let clear = self
-            .key
-            .transform(content.id, file, &temp, mode, ctx)
-            .await?;
-        if clear != content.clear {
-            return Err(Error::Integrity);
-        }
-        ctx.check()?;
-        temp.persist_noclobber(destination).map_err(|e| {
-            if e.error.kind() == std::io::ErrorKind::AlreadyExists {
-                Error::NameConflict
-            } else {
-                Error::Local
-            }
-        })?;
         Ok(())
     }
 }

@@ -11,6 +11,7 @@ import { backupInput } from "../backup/BackupRangeEditor";
 import { SpacePicker } from "./SpacePicker";
 import { DatasetList, useReview } from "./Datasets";
 import { SpaceFiles } from "./SpaceFiles";
+import { SyncControls } from "./SyncControls";
 
 export type Task = (work: () => Promise<void>) => Promise<void>;
 export const field = "grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2 text-xs text-theme-muted";
@@ -29,7 +30,7 @@ export function StoragePanel() {
   const sessions = useBackupControlStore((s) => s.sessions);
   const authorizing = sessions.some(authBlocking);
   const active = status?.active;
-  const blocked = busy || !!active || authorizing;
+  const blocked = busy || (!!active && !active.background) || authorizing;
   const current = status?.connections.find((c) => c.id === connection);
   const spaces = status?.spaces.filter((s) => s.connection === connection) ?? [];
   const space = spaces.find((s) => s.id === selected);
@@ -146,10 +147,11 @@ export function StoragePanel() {
         <Button variant={current?.registered ? "default" : "primary"} data-testid="storage-connect" disabled={blocked || custom || current?.detached} onClick={() => connect()}>{t(current?.registered ? "centralStorage.reauth" : "centralStorage.connect")}</Button>
         {current && <Button data-testid="storage-add-connection" disabled={blocked || custom} onClick={() => connect(true)}>{t("centralStorage.newAccount")}</Button>}
       </div>
+      {!custom && <SpacePicker key={JSON.stringify([connection, current?.registered, current?.account])} account={connection} spaces={spaces}
+        stores={status.stores?.filter((store) => store.connection === connection) ?? []} connection={current?.registered ? connection : ""}
+        datasets={status.datasets ?? []} disabled={blocked} run={run} preview={review.open} select={setSelected} />}
       {(current?.registered || current?.detached || spaces.length > 0) && !custom && <>
-        {current?.registered && <SpacePicker key={connection} connection={connection} disabled={blocked} run={run} select={setSelected}
-          datasets={status.datasets ?? []} preview={review.open} />}
-        <DatasetList datasets={(status.datasets ?? []).filter((d) => d.connection === connection)} disabled={blocked} run={run} preview={review.open} />
+        <DatasetList health={status.health} datasets={(status.datasets ?? []).filter((d) => d.connection === connection)} disabled={blocked} run={run} preview={review.open} />
         {review.dialog}
         {spaces.length > 0 && <label className={field}>{t("centralStorage.space")}
           <select data-testid="storage-space" className={backupInput} value={selected} disabled={blocked} onChange={(e) => { setSelected(e.target.value); setError(""); }}>
@@ -159,6 +161,7 @@ export function StoragePanel() {
         </label>}
         {space && <div className="space-y-3">
           {!space.available && <p role="alert">{t("centralStorage.IDENTITY_CHANGED")}</p>}
+          <SyncControls source={space} health={status.health?.[space.id]} disabled={blocked} run={run} />
           <div className="flex flex-wrap gap-2">
             <Button data-testid="storage-refresh" disabled={blocked || !space.available} onClick={() => setSerial((v) => v + 1)}>{t("centralStorage.refresh")}</Button>
             <Button data-testid="storage-leave" disabled={blocked} onClick={() => void run(async () => {

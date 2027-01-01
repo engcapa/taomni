@@ -1,6 +1,7 @@
 //! Core owns connection identity, network and OS keychain. Business tables and
 //! the encrypted checkpoint are committed together by their respective owners.
 use super::connection::{self, Binding, Settings};
+use super::security::secrets;
 use crate::{backup::model::ControlConfig, state::AppState};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -10,8 +11,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod timeline;
 mod transport;
-const SERVICE: &str = "taomni.dataset.v1";
+pub(super) use transport::inspect;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Dataset {
@@ -41,6 +43,9 @@ pub(crate) enum Command {
         create: bool,
         code: String,
         password: Option<String>,
+        // Only the native managed catalog may supply an authenticated store ID.
+        #[serde(skip)]
+        managed: Option<Uuid>,
     },
     Automatic {
         id: Uuid,
@@ -49,6 +54,15 @@ pub(crate) enum Command {
     Review {
         id: Uuid,
         approval: Option<Approval>,
+    },
+    History {
+        id: Uuid,
+        offset: usize,
+    },
+    Restore {
+        id: Uuid,
+        version: Uuid,
+        proof: Option<String>,
     },
     Leave {
         id: Uuid,
@@ -60,9 +74,24 @@ struct Owner<'a> {
     kind: Kind,
     id: Uuid,
     grant: Zeroizing<String>,
+    session: Option<Uuid>,
 }
+fn vault_session(app: &AppHandle, required: bool) -> Result<Option<Uuid>> {
+    required
+        .then(|| app.state::<AppState>().core.vault.storage_session())
+        .transpose()
+}
+
 impl Owner<'_> {
+    fn check(&self) -> Result<()> {
+        if vault_session(self.app, self.session.is_some())? != self.session {
+            return Err("VAULT_LOCKED".into());
+        }
+        Ok(())
+    }
+
     async fn run(&self, action: Action) -> Result<Outcome> {
+        self.check()?;
         let out = match self.kind {
             Kind::Notes => {
                 let key = Key::parse(Kind::Notes, &self.grant)?;
@@ -104,6 +133,7 @@ impl Owner<'_> {
                 }
             }
         }
+        self.check()?;
         Ok(out)
     }
 }
@@ -116,6 +146,18 @@ pub(super) async fn execute(
     command: Command,
     ctx: &Context,
 ) -> Result<Value> {
+    execute_checked(app, settings, config, profile, command, ctx, || Ok(())).await
+}
+
+pub(super) async fn execute_checked(
+    app: &AppHandle,
+    settings: &mut Settings,
+    config: &ControlConfig,
+    profile: Uuid,
+    command: Command,
+    ctx: &Context,
+    authorize: impl Fn() -> Result<()> + Send + Sync,
+) -> Result<Value> {
     let lookup = |id: &str| {
         config
             .connections
@@ -126,16 +168,14 @@ pub(super) async fn execute(
     match command {
         Command::Code { dataset } => Ok(Value::String(Key::generate(dataset)?.to_string())),
         Command::Leave { id } => {
-            if !settings.datasets.iter().any(|d| d.space.id == id) {
-                return Err("NOT_FOUND".into());
-            }
+            let dataset = settings
+                .datasets
+                .iter()
+                .find(|d| d.space.id == id)
+                .ok_or("NOT_FOUND")?;
             // Detaching never issues a remote tombstone. Retain the encrypted
             // checkpoint and any pending packet for a later explicit re-pair.
-            connection::keychain(SERVICE, profile, id, |e| match e.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-                Err(_) => Err("KEY_REQUIRED".into()),
-            })
-            .await?;
+            secrets::remove(profile, &dataset.space, false).await?;
             settings.datasets.retain(|d| d.space.id != id);
             settings.save(app)?;
             Ok(Value::Null)
@@ -147,6 +187,7 @@ pub(super) async fn execute(
             create,
             code,
             password,
+            managed,
         } => {
             let code = Zeroizing::new(code);
             let password = Zeroizing::new(password.unwrap_or_default());
@@ -159,6 +200,7 @@ pub(super) async fn execute(
                 return Err("NAME_CONFLICT".into());
             }
             let conn = lookup(&connection)?;
+            let session = vault_session(app, managed.is_some())?;
             let grant = match dataset {
                 Kind::Notes => code,
                 Kind::Totp => Zeroizing::new(
@@ -166,7 +208,7 @@ pub(super) async fn execute(
                         .await?,
                 ),
             };
-            let folder = if create {
+            let folder = if create && managed.is_none() {
                 let parent = connection::drive(app, &settings.proxy, conn, &folder).await?;
                 let name = format!("taomni-sync-v1-{}", id.simple());
                 let dirs: Vec<_> = parent
@@ -197,29 +239,30 @@ pub(super) async fn execute(
                 kind: dataset,
                 id,
                 grant,
+                session,
             };
             let review = transport::sync(&owner, &objects, create, None, ctx).await?;
             ctx.check().map_err(|e| e.to_string())?;
-            let grant = owner.grant;
-            connection::keychain(SERVICE, profile, id, move |e| {
-                e.set_password(&grant).map_err(|_| "KEY_REQUIRED".into())
-            })
-            .await?;
+            authorize()?;
+            let space = Binding {
+                id,
+                connection,
+                app_id: conn.app_id.clone(),
+                account_id: conn.account_id.clone(),
+                tenant_key: conn.tenant_key.clone(),
+                folder,
+                protection: Protection::Encrypted,
+                managed,
+            };
+            secrets::save(app, profile, &space, false, &owner.grant).await?;
+            authorize()?;
             settings.datasets.push(Dataset {
                 kind: dataset,
                 creating: create,
                 confirmed: false,
                 automatic: false,
                 recovering: false,
-                space: Binding {
-                    id,
-                    connection,
-                    app_id: conn.app_id.clone(),
-                    account_id: conn.account_id.clone(),
-                    tenant_key: conn.tenant_key.clone(),
-                    folder,
-                    protection: Protection::Encrypted,
-                },
+                space,
             });
             settings.save(app)?;
             Ok(json!({"id":id,"review":review}))
@@ -237,7 +280,9 @@ pub(super) async fn execute(
             settings.save(app)?;
             Ok(Value::Null)
         }
-        Command::Review { id, approval } => {
+        cmd @ (Command::Review { id, .. }
+        | Command::History { id, .. }
+        | Command::Restore { id, .. }) => {
             let index = settings
                 .datasets
                 .iter()
@@ -248,26 +293,48 @@ pub(super) async fn execute(
             let conn = lookup(&binding.connection)?;
             binding.check(conn)?;
             let provider = connection::drive(app, &settings.proxy, conn, &binding.folder).await?;
-            let objects = connection::objects(app, provider, id).await?;
-            let grant = connection::keychain(SERVICE, profile, id, |e| {
-                e.get_password()
-                    .map(Zeroizing::new)
-                    .map_err(|_| "KEY_REQUIRED".into())
-            })
-            .await?;
+            let objects = super::security::gate::guarded(
+                app,
+                connection::objects(app, provider, id).await?,
+                binding,
+                profile,
+            )?;
+            let session = vault_session(app, binding.managed.is_some())?;
+            let grant = secrets::load(app, profile, binding, false).await?;
             let owner = Owner {
                 app,
                 kind: dataset.kind,
                 id,
                 grant,
+                session,
             };
-            let commit = approval.is_some();
+            if !dataset.confirmed && !matches!(cmd, Command::Review { .. }) {
+                return Err("FIRST_REVIEW".into());
+            }
+            if let Command::History { offset, .. } = cmd {
+                return timeline::page(&owner, &objects, offset, ctx).await;
+            }
+            let commit = matches!(
+                cmd,
+                Command::Review {
+                    approval: Some(_),
+                    ..
+                } | Command::Restore { proof: Some(_), .. }
+            );
             let creating = dataset.creating;
             if commit {
                 settings.datasets[index].recovering = true;
                 settings.save(app)?;
             }
-            let result = transport::sync(&owner, &objects, creating, approval, ctx).await;
+            let result = match cmd {
+                Command::Restore { version, proof, .. } => {
+                    transport::restore(&owner, &objects, version, proof, ctx).await
+                }
+                Command::Review { approval, .. } => {
+                    transport::sync(&owner, &objects, creating, approval, ctx).await
+                }
+                _ => unreachable!(),
+            };
             if ctx.cancel.is_cancelled() || matches!(&result, Err(e) if e=="CANCELLED") {
                 settings.datasets[index].recovering = false;
                 settings.datasets[index].automatic = false;
@@ -290,13 +357,16 @@ pub(super) async fn execute(
 }
 
 fn safe_to_commit(review: &taomni_sync::Review) -> Result<bool> {
+    if review.tag_conflict {
+        return Err("TAG_CONFLICT".into());
+    }
     if !review.conflicts.is_empty() {
         return Err("CONFLICT".into());
     }
     if review.removals > 0 || review.deletions > 0 {
         return Err("DELETE_REVIEW".into());
     }
-    Ok(review.uploads > 0 || review.additions > 0 || review.updates > 0)
+    Ok(review.checkpoint || review.uploads > 0 || review.additions > 0 || review.updates > 0)
 }
 
 pub(super) async fn background(
@@ -306,7 +376,7 @@ pub(super) async fn background(
     profile: Uuid,
     id: Uuid,
     ctx: &Context,
-    pending: &mut usize,
+    (pending, once): (&mut usize, bool),
 ) -> Result<()> {
     let index = settings
         .datasets
@@ -322,34 +392,53 @@ pub(super) async fn background(
         .ok_or("AUTH_REQUIRED")?;
     binding.check(conn)?;
     let provider = connection::drive(app, &settings.proxy, conn, &binding.folder).await?;
-    let objects = connection::objects(app, provider, id).await?;
-    let automatic = dataset.confirmed && dataset.automatic && !dataset.creating;
+    let objects = super::security::gate::guarded(
+        app,
+        connection::objects(app, provider, id).await?,
+        binding,
+        profile,
+    )?;
+    if once && !dataset.confirmed {
+        return Err("FIRST_REVIEW".into());
+    }
+    let automatic = dataset.confirmed && (once || dataset.automatic) && !dataset.creating;
     if !automatic && !dataset.recovering {
         // Manual mode checks availability without decrypting any records.
         objects.list("s1-", ctx).await.map_err(|e| e.to_string())?;
         return Ok(());
     }
     *pending = usize::from(dataset.recovering);
-    let grant = connection::keychain(SERVICE, profile, id, |entry| {
-        entry
-            .get_password()
-            .map(Zeroizing::new)
-            .map_err(|_| "KEY_REQUIRED".into())
-    })
-    .await?;
+    let session = vault_session(app, binding.managed.is_some())?;
+    let grant = secrets::load(app, profile, binding, false).await?;
     let owner = Owner {
         app,
         kind: dataset.kind,
         id,
         grant,
+        session,
     };
     if !automatic && owner.run(Action::Status).await?.pending.is_none() {
         settings.datasets[index].recovering = false;
         return settings.save(app);
     }
-    let preview = transport::sync(&owner, &objects, dataset.creating, None, ctx).await?;
+    let preview = match transport::sync(&owner, &objects, dataset.creating, None, ctx).await {
+        Ok(preview) => preview,
+        Err(e) => {
+            if !ctx.cancel.is_cancelled()
+                && let Ok(state) = owner.run(Action::LocalChanges).await
+            {
+                *pending = state.local_changes;
+            }
+            return Err(e);
+        }
+    };
     if dataset.recovering {
-        settings.datasets[index].recovering = false;
+        let recovered = &mut settings.datasets[index];
+        // A pending immutable first packet can only exist after the original
+        // local confirmation transaction committed. Its replay just succeeded.
+        recovered.confirmed = true;
+        recovered.creating = false;
+        recovered.recovering = false;
         settings.save(app)?;
     }
     *pending = 0;
@@ -357,8 +446,14 @@ pub(super) async fn background(
         return Ok(());
     }
     *pending = preview.uploads + preview.additions + preview.updates + preview.deletions;
-    if !safe_to_commit(&preview)? {
-        return Ok(());
+    match safe_to_commit(&preview) {
+        Ok(false) => return Ok(()),
+        Err(reason) => {
+            let held = transport::advance(&owner, &objects, preview.proof, ctx).await?;
+            *pending = held.deferred;
+            return Err(reason);
+        }
+        Ok(true) => {}
     }
     ctx.check().map_err(|e| e.to_string())?;
     // Re-list and recheck the exact proof in the owner's transaction. Neither
@@ -373,54 +468,4 @@ pub(super) async fn background(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn automatic_approval_never_resolves_conflicts_or_propagates_deletions() {
-        let mut review = taomni_sync::Review::default();
-        assert!(!safe_to_commit(&review).unwrap());
-        review.updates = 1;
-        assert!(safe_to_commit(&review).unwrap());
-        review.deletions = 1;
-        assert_eq!(safe_to_commit(&review).unwrap_err(), "DELETE_REVIEW");
-        review.deletions = 0;
-        review.removals = 1;
-        assert_eq!(safe_to_commit(&review).unwrap_err(), "DELETE_REVIEW");
-        review.conflicts.push(taomni_sync::Conflict {
-            label: String::new(),
-            field: "body".into(),
-            base: None,
-            options: vec![],
-            sources: vec![],
-        });
-        assert_eq!(safe_to_commit(&review).unwrap_err(), "CONFLICT");
-    }
-
-    #[test]
-    fn json_review_preserves_nonempty_choices_across_both_tagged_envelopes() {
-        let id = Uuid::new_v4();
-        let request: crate::storage::Request = serde_json::from_value(json!({
-            "kind":"dataset","action":{"op":"review","id":id,
-                "approval":{"proof":"preview","choices":{"0":1,"10":0}}}
-        }))
-        .unwrap();
-        let crate::storage::Request::Dataset {
-            action: Command::Review { approval, .. },
-        } = request
-        else {
-            panic!()
-        };
-        let action: Action =
-            serde_json::from_value(json!({"action":"plan","listed":[id],"approval":approval}))
-                .unwrap();
-        let Action::Plan {
-            approval: Some(a), ..
-        } = action
-        else {
-            panic!()
-        };
-        assert_eq!(a.choices["0"], 1);
-        assert_eq!(a.choices["10"], 0);
-    }
-}
+mod tests;
