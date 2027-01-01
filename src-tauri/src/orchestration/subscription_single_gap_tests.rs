@@ -98,7 +98,11 @@ fn r1992_never_used_policy_keeps_its_own_ceiling_across_two_to_twelve_approvals(
 fn r1993_single_gap_rejects_other_dates_multiple_departures_and_substituted_consent() {
     let f = paid_gap();
     let before = status(&f.d);
-    for depth in [1, 2, 4, 13] {
+    // Invalid wire depths are refused before an operation can be opened.
+    for depth in [1, 13] {
+        malformed_renewal(ask_gap(&f, 1, depth, 100));
+    }
+    for depth in [2, 4] {
         assert!(inspect(&f.d, ask_gap(&f, 1, depth, 100)).is_err());
     }
     for mode in [
@@ -130,7 +134,11 @@ fn r1993_single_gap_rejects_other_dates_multiple_departures_and_substituted_cons
             }
             _ => op["consents"][1]["original"]["earlier"]["remainingNano"] = json!("250"),
         }
-        assert!(renewal(&f.d, op).is_err());
+        if variant == 2 {
+            malformed_renewal(op);
+        } else {
+            assert!(renewal(&f.d, op).is_err());
+        }
         assert_eq!(status(&f.d), before);
     }
     let mut multiple = mixed(3);
