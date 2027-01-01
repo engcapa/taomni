@@ -29,6 +29,9 @@ pub(super) struct Census {
     pub(super) gpu: Option<u32>,
     pub(super) observed: BTreeMap<u32, u8>,
     held: BTreeMap<u32, OwnedHandle>,
+    // A renderer still applying its restricted token cannot receive a
+    // page. Pin its PID while checking every other member of the Job.
+    lockdown: BTreeMap<u32, OwnedHandle>,
     pub(super) connected: bool,
     pub(super) samples: u32,
 }
@@ -41,6 +44,7 @@ impl Census {
             gpu: None,
             observed: BTreeMap::new(),
             held: BTreeMap::new(),
+            lockdown: BTreeMap::new(),
             connected: false,
             samples: 0,
         }
@@ -111,6 +115,10 @@ impl Census {
         Ok(process)
     }
 
+    pub(super) fn pending(&self) -> usize {
+        self.lockdown.len()
+    }
+
     pub(super) fn check(
         &mut self,
         runtime: &Runtime,
@@ -119,6 +127,9 @@ impl Census {
         gpu_required: bool,
     ) -> io::Result<()> {
         let pids = self.members()?;
+        if self.lockdown.keys().any(|pid| !pids.contains(pid)) {
+            return Err(failed());
+        }
         let (mut network, mut gpu) = (None, None);
         for &pid in &pids {
             if pid == self.browser {
@@ -127,11 +138,24 @@ impl Census {
             let identify = || {
                 let process = self.process(pid, runtime)?;
                 let role = role(&arguments(&process)?, &runtime.startup)?;
-                security::child(&process, role, runtime, profile)?;
-                Ok::<_, io::Error>((process, role))
+                match security::child(&process, role, runtime, profile) {
+                    Ok(()) => Ok((process, role, true)),
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        // A previously admitted process cannot return to startup.
+                        if role != b'r' || self.observed.contains_key(&pid) {
+                            return Err(failed());
+                        }
+                        Ok((process, role, false))
+                    }
+                    Err(e) => Err(e),
+                }
             };
             let (process, role) = match identify() {
-                Ok(verified) => verified,
+                Ok((process, _, false)) => {
+                    self.lockdown.entry(pid).or_insert(process);
+                    continue;
+                }
+                Ok((process, role, true)) => (process, role),
                 Err(error) => {
                     // A tab may close between the Job snapshot and querying
                     // its token. Only tolerate a previously verified renderer
@@ -148,7 +172,9 @@ impl Census {
                     return Err(error);
                 }
             };
-            if self.observed.get(&pid).is_some_and(|r| *r != role) {
+            if self.observed.get(&pid).is_some_and(|r| *r != role)
+                || (self.lockdown.remove(&pid).is_some() && role != b'r')
+            {
                 return Err(failed());
             }
             match role {
@@ -174,6 +200,9 @@ impl Census {
         self.network = network;
         self.gpu = gpu;
         self.samples += 1;
+        if !self.lockdown.is_empty() {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
         Ok(())
     }
 
@@ -190,6 +219,7 @@ impl Census {
             )
         } == 0
             || info.ActiveProcesses != 0
+            || !self.lockdown.is_empty()
             || info.TotalProcesses as usize != self.observed.len() + 1
             || self.samples < 2
             || self.gpu.is_none()

@@ -8,6 +8,9 @@ pub(super) struct HttpOrigin {
     port: u16,
     tunnel: bool,
     denied: AtomicBool,
+    // Serialize the upstream handshake, not the lifetime of a tunnel.
+    // A new admitted session creates a new restriction and can try again.
+    pub(super) tunnel_failed: tokio::sync::Mutex<bool>,
 }
 
 impl HttpOrigin {
@@ -20,6 +23,7 @@ impl HttpOrigin {
             port: parsed.port,
             tunnel: false,
             denied: AtomicBool::new(false),
+            tunnel_failed: tokio::sync::Mutex::new(false),
         })
     }
 
@@ -41,6 +45,7 @@ impl HttpOrigin {
             port,
             tunnel: true,
             denied: AtomicBool::new(false),
+            tunnel_failed: tokio::sync::Mutex::new(false),
         })
     }
 
@@ -152,6 +157,18 @@ mod tests {
             "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         );
         assert!(!relay.denied_origin());
+        let mut retry = TcpStream::connect(relay.addr()).unwrap();
+        retry
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        write!(retry, "CONNECT 127.0.0.1:39287 HTTP/1.1\r\nHost: 127.0.0.1:39287\r\nProxy-Authorization: {auth}\r\n\r\n").unwrap();
+        let mut second = String::new();
+        retry.read_to_string(&mut second).unwrap();
+        assert_eq!(second, response);
+        assert_eq!(
+            upstream.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
     }
 
     #[test]

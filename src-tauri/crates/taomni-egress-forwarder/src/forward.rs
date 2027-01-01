@@ -264,36 +264,36 @@ pub(super) async fn handle_client(
             respond(&mut client, "403 Forbidden", &[]).await;
             return Ok(());
         }
-        let (mut upstream_stream, upstream_leftover) = match upstream.kind {
-            UpstreamKind::Http => {
-                match http_open_tunnel(&upstream, &format!("{}:{port}", host_for_url(&host))).await
-                {
-                    Ok(pair) => pair,
-                    Err(_) if restriction.is_some() => {
-                        // A pinned CONNECT must finish with an explicit tunnel
-                        // failure. EOF looks like an empty origin response and
-                        // can trigger a retry in Chromium. Never relay the
-                        // upstream body or a proxy authentication challenge.
-                        respond(&mut client, "502 Bad Gateway", &[]).await;
-                        return Ok(());
-                    }
-                    Err(_) => {
-                        // Fail closed by closing the client connection without an
-                        // HTTP response: WebKit then reports load-failed and the
-                        // trusted browser error view (PROXY_FAILED) is shown rather
-                        // than a bare proxy 502 page.
-                        return Ok(());
-                    }
-                }
-            }
-            UpstreamKind::Socks5 => match socks5_open_tunnel(&upstream, &host, port).await {
-                Ok(stream) => (stream, Vec::new()),
-                Err(_) => {
-                    // Let the native engine report a transport failure, not a synthetic page.
-                    return Ok(());
-                }
-            },
+        let mut handshake = match &restriction {
+            Some(scope) => Some(scope.tunnel_failed.lock().await),
+            None => None,
         };
+        if handshake.as_deref() == Some(&true) {
+            drop(handshake);
+            respond(&mut client, "502 Bad Gateway", &[]).await;
+            return Ok(());
+        }
+        let result = match upstream.kind {
+            UpstreamKind::Http => {
+                http_open_tunnel(&upstream, &format!("{}:{port}", host_for_url(&host))).await
+            }
+            UpstreamKind::Socks5 => socks5_open_tunnel(&upstream, &host, port)
+                .await
+                .map(|stream| (stream, Vec::new())),
+        };
+        let Ok((mut upstream_stream, upstream_leftover)) = result else {
+            // A pinned CEF session must finish with a tunnel failure. EOF
+            // looks like an empty origin response and can cause retries.
+            // Never expose proxy headers or error bodies to the renderer.
+            if let Some(failed) = handshake.as_deref_mut() {
+                *failed = true;
+                drop(handshake);
+                respond(&mut client, "502 Bad Gateway", &[]).await;
+            }
+            // Other clients, including WebKit, expect a transport failure.
+            return Ok(());
+        };
+        drop(handshake);
         if !matches!(
             tokio::time::timeout(
                 HEAD_TIMEOUT,

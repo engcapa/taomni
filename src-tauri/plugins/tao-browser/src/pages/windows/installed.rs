@@ -267,7 +267,7 @@ impl Watch {
             return Err(failed());
         }
         if self.signals()? || self.last.elapsed() >= Duration::from_millis(45) {
-            let until = Instant::now() + Duration::from_millis(900);
+            let start = Instant::now();
             loop {
                 let result = self.check(true);
                 // A second launch can be announced between draining the pipe
@@ -280,13 +280,22 @@ impl Watch {
                     .values()
                     .filter(|&&r| r == b'r')
                     .count();
-                let pending = observed < self.reports[3] as usize;
+                let announced = self.reports[3] as usize;
+                let settling = self.census.pending();
+                let pending = observed < announced;
+                let limit = renderer_limit(announced, observed, settling)?;
                 match result {
                     Ok(()) if !pending && !more => break,
-                    Err(e) if !pending || e.kind() != io::ErrorKind::WouldBlock => return Err(e),
+                    Err(e) if e.kind() != io::ErrorKind::WouldBlock || settling == 0 => {
+                        return Err(e);
+                    }
                     _ => {}
                 }
-                if Instant::now() >= until {
+                if start.elapsed() >= limit {
+                    #[cfg(test)]
+                    eprintln!(
+                        "renderer timeout verified={observed} pending={settling} announced={announced}"
+                    );
                     return Err(failed());
                 }
                 // The engine mutex stays locked, so neither page commands
@@ -297,6 +306,21 @@ impl Watch {
         Ok(())
     }
 }
+// A live renderer pinned in our Job can need the same time as the GPU
+// and network service to finish startup. A missing or unannounced process
+// never benefits from that token-verification window.
+fn renderer_limit(announced: usize, observed: usize, settling: usize) -> io::Result<Duration> {
+    let remaining = announced.checked_sub(observed).ok_or_else(failed)?;
+    if settling > remaining {
+        return Err(failed());
+    }
+    Ok(if settling != 0 && settling == remaining {
+        Duration::from_secs(4)
+    } else {
+        Duration::from_millis(900)
+    })
+}
+
 struct Active {
     watch: Mutex<Watch>,
     first: Owner,
@@ -487,6 +511,17 @@ impl Supervisor for Installed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_pinned_pending_renderers_can_use_the_token_startup_interval() {
+        assert_eq!(renderer_limit(2, 1, 1).unwrap(), Duration::from_secs(4));
+        assert_eq!(renderer_limit(2, 0, 2).unwrap(), Duration::from_secs(4));
+        assert_eq!(renderer_limit(2, 0, 1).unwrap(), Duration::from_millis(900));
+        assert_eq!(renderer_limit(2, 1, 0).unwrap(), Duration::from_millis(900));
+        assert!(renderer_limit(0, 0, 1).is_err());
+        assert!(renderer_limit(1, 1, 1).is_err());
+        assert!(renderer_limit(0, 1, 0).is_err());
+    }
+
     #[test]
     fn tls_access_requires_the_exact_pinned_loopback_origin() {
         let allowed = |raw: &str| pinned_tls(&Url::parse(raw).unwrap(), [39181, 39182]);
