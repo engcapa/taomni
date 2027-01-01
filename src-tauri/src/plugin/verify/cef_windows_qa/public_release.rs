@@ -1,9 +1,13 @@
 //! Exercise normal package admission without a workbench key, site, or port.
 //! The disposable signing identity exists only in the unit-test build.
 use super::*;
+use crate::plugin::host::{HostProcess, HostProfileConfig};
 use taomni_browser_routing::windows_release;
+use taomni_profile_locks::{PluginSlug, ProfileRoot};
 
-fn verified_payload() -> (VerifiedPackage, SignatureVerifier) {
+mod lifecycle;
+
+fn rehearsal_root() -> PathBuf {
     let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
@@ -14,6 +18,14 @@ fn verified_payload() -> (VerifiedPackage, SignatureVerifier) {
         .canonicalize()
         .unwrap();
     assert!(root.starts_with(&base));
+    root
+}
+
+fn verified_payload() -> (VerifiedPackage, SignatureVerifier) {
+    verified_at(&rehearsal_root())
+}
+
+fn verified_at(root: &Path) -> (VerifiedPackage, SignatureVerifier) {
     let proof = root.join("test-only");
     let archive = proof.join("browser.taomni-plugin");
     let detached = fs::read_to_string(proof.join("browser.minisig")).unwrap();
@@ -43,6 +55,25 @@ fn verified_payload() -> (VerifiedPackage, SignatureVerifier) {
     );
     assert_eq!(package.checksums.len(), 241);
     (package, verifier)
+}
+
+fn start_host(
+    config: HostProfileConfig,
+    manifest: &ModuleManifest,
+    directory: &Path,
+) -> HostProcess {
+    HostProcess::start_profiled(
+        config,
+        &manifest.id,
+        &manifest.version,
+        &directory.join(windows_release::HOST),
+        directory,
+        &manifest.commands.iter().cloned().collect::<Vec<_>>(),
+        &manifest.permissions.iter().cloned().collect::<Vec<_>>(),
+        Default::default(),
+        None,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -78,10 +109,8 @@ fn browser_release_install() {
 #[test]
 #[ignore = "explicit Windows public-network rehearsal, verified release host and isolated profile"]
 fn browser_release_public() {
-    use crate::plugin::host::{HostProcess, HostProfileConfig};
     use serde_json::json;
     use std::time::{Duration, Instant};
-    use taomni_profile_locks::{PluginSlug, ProfileRoot};
 
     assert_eq!(
         std::env::var("TAOMNI_QA_BROWSER_PUBLIC").as_deref(),
@@ -101,22 +130,15 @@ fn browser_release_public() {
     installer.activate(SLUG, &manifest.version).unwrap();
     let verified = verify_installed_with(&directory, host_platform(), &verifier).unwrap();
     assert_eq!(manifest, &verified);
-    let mut host = HostProcess::start_profiled(
+    let mut host = start_host(
         HostProfileConfig::new(
             profile,
             PluginSlug::parse(SLUG).unwrap(),
             generation.clone(),
         ),
-        &manifest.id,
-        &manifest.version,
-        &directory.join(windows_release::HOST),
+        manifest,
         &directory,
-        &manifest.commands.iter().cloned().collect::<Vec<_>>(),
-        &manifest.permissions.iter().cloned().collect::<Vec<_>>(),
-        Default::default(),
-        None,
-    )
-    .unwrap();
+    );
     let state = host.invoke("browser/state", Some(json!({}))).unwrap();
     assert_eq!(state["engine"], "ready");
     let owner = json!({

@@ -126,6 +126,20 @@ mod tests {
     #[ignore = "requires a disposable full release-layout payload"]
     fn browser_rehearsal() {
         let root = std::path::PathBuf::from(std::env::var_os("TAOMNI_BROWSER_REHEARSAL").unwrap());
+        sign_rehearsal(&root, &ReleaseSigner::test_key());
+    }
+
+    #[test]
+    #[ignore = "requires two disposable full release-layout payloads"]
+    fn browser_upgrade_rehearsal() {
+        let root = std::path::PathBuf::from(std::env::var_os("TAOMNI_BROWSER_REHEARSAL").unwrap());
+        let signer = ReleaseSigner::test_key();
+        for stage in ["initial", "upgrade"] {
+            sign_rehearsal(&root.join(stage), &signer);
+        }
+    }
+
+    fn sign_rehearsal(root: &Path, signer: &ReleaseSigner) {
         let payload = root.join("payload");
         let input = inspect_browser(&payload).unwrap();
         let manifest: Value =
@@ -135,7 +149,6 @@ mod tests {
         damaged.insert("runtime/libcef.dll".into(), "0".repeat(64));
         assert!(!windows::payload_allowed(&damaged, false));
         assert!(!windows::payload_allowed(&files, true));
-        let signer = ReleaseSigner::test_key();
         if input["releaseDeclarationMatches"] == false {
             assert!(authorize(&payload, windows::PLATFORM, &manifest, &files).is_err());
         }

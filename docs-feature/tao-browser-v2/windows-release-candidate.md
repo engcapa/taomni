@@ -39,6 +39,21 @@ Windows x64 首发候选支持普通 HTTP 和 HTTPS 公网浏览。地址栏不�
 - public207 用同一份包复测，先释放宿主，再由正式安装器执行卸载。确认卸载状态、版本与运行目录消失、偏好设置逐字节保留，最终清理新建的隔离资料。观察到从发出导航请求到收到取样包含 179 色的画面为 2,796 ms。单次观察不能用于推算 p95。测试记录与签名材料保留在本地，不进入发行目录。
 - 工作台 `1d339ce7c` 的签名 QA 版本通过 22 个公网首页、代理和 TLS、真实键鼠与精确中文输入检查。该版本另有 [Linux 与 macOS 专项](https://github.com/engcapa/taomni/actions/runs/53120326345)。两端原生合计 18/18，界面 32/34。TC-BV2-DRAFT-002 在[旧基线](https://github.com/engcapa/taomni/actions/runs/53114584769)和当前两端均停在第 3 步，找不到已移除的入口。跨窗草稿移交未通过。该工作流未执行 Windows 发行包。
 
+## 双版本离线演练
+
+在同一台 Windows x64 设备上，使用上述 0.1.0 宿主，从隔离源码副本编译 0.1.1 宿主。版本工具只对副本的模块清单和 Cargo 版本做补丁升级，锁文件只有该包的版本变更。两个宿主均启用 `windows-cef-release`。逐项核对两份归档中的 240 项校验值，差异仅为宿主和模块清单。两份归档分别包含自己的 SHA256SUMS，前端与 236 个运行文件完全一致。
+
+| 演练对象 | SHA-256 |
+| --- | --- |
+| 0.1.1 Windows 宿主 | `f0dcd92d67bf899aafb53c4dda892ef717640e84a5b99680089b39f9b9887327` |
+| 0.1.1 测试包，198,760,250 字节 | `efea71ec9527af93936fcfa9b0958315977db9142d0b0ef7dcb3757e83f2d5a4` |
+
+[打包测试](../../scripts/plugin-package/src/browser.rs)的 `browser_upgrade_rehearsal` 从 `TAOMNI_BROWSER_REHEARSAL` 下的 `initial/payload` 和 `upgrade/payload` 读取两份组装结果，使用同一个一次性签名身份，测试输出分别放在相邻的 `test-only` 目录。Core 的[切换测试](../../src-tauri/src/plugin/verify/cef_windows_qa/public_release/lifecycle.rs)限定在仓库的本地 QA 目录，分别通过 `TAOMNI_BROWSER_RELEASE_HOST_SHA256` 和 `TAOMNI_BROWSER_UPGRADE_HOST_SHA256` 对照编译产物。两项测试都需显式选择，不向桌面程序提供测试密钥。
+
+本次 `browser_release_upgrade_rollback` 通过。正式公钥拒绝了两份测试签名。Core 使用同一个测试公钥验证两版安装内容，每次从磁盘重新读取活动指针，通过实际宿主 IPC 确认 0.1.0 → 0.1.1 → 0.1.0。初次启动经 `browser/edit` 创建第二个身份。升级和回退后，宿主返回的全部设置和偏好文件字节均与初次保存结果一致。常规降级校验拒绝旧版。破坏旧版运行清单后回退前的验签失败，活动指针仍指向新版。恢复原文件并验签后才显式执行回退。本次临时资料已移除。
+
+演练覆盖 Core 安装器、验签、版本指针与宿主握手。它不打开网页，未经过正式在线目录与最终发行密钥，也不代替已发布版本的整机升级与回退。
+
 ## 上线前
 
 保留 [G-CEF-01 的逐项评审](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前)。需补齐整机异常退出、跨屏 DPI、性能样本和预算批准，以及许可、安全更新和支持范围评审。内核观察的 13 次 IPv6 选址均未发包，严格检查仍保留引擎退出码 5，详见[内核记录](windows-installed-workbench.md)。不可将本机结果外推到 Windows 10。
