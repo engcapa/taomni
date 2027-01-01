@@ -13,13 +13,24 @@ tags:
 - regression
 timeout_sec: 150
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&settlement=valid&billingWindow=changed
+- open: ${cfg.app.base_url}/?fleetFixture=usage-pricing&settlement=valid&billingWindow=changed&pauseHistory=1
 - vault_first_run: qa-agent-billing-01
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="agents-platform-view"]'
 - click: '[data-testid="fleet-tab-usage"]'
 - wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-billing-history"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Checking statements
+- assert_enabled: '[data-testid="usage-billing-hide"]'
+- press:
+    selector: '[data-testid="usage-billing-hide"]'
+    key: Escape
+- assert_not_visible: '[data-testid="usage-billing-hide"]'
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_focus_on: '[data-testid="usage-billing-history"]'
 - click: '[data-testid="usage-billing-history"]'
 - assert_text:
     selector: '[data-testid="usage-billing-subtotals"]'
@@ -66,7 +77,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Read the latest statements individually before offering a combined review on the last page.
+    requirement: Dismiss a pending read with Escape and recheck the latest statements before offering a combined review.
     ui_standard:
     - UI-A11Y-02
     - UI-BTN-01
@@ -81,6 +92,8 @@ verification:
     - 6
     - 8
     - 11
+    - 15
+    - 18
     checkpoints:
     - step: 3
       expectation: The main window is ready.
@@ -89,12 +102,22 @@ verification:
     - step: 7
       expectation: The usage ledger is available.
     - step: 9
-      expectation: Only the first twelve charges are settled.
+      expectation: The first page is still awaiting a result.
     - step: 10
-      expectation: A forward cursor prevents whole-history review.
+      expectation: It is possible to withdraw the request locally.
     - step: 12
-      expectation: The last statement is pending.
+      expectation: Escape closes this review while the result is outstanding.
     - step: 13
+      expectation: No late page has been exposed.
+    - step: 14
+      expectation: Focus returns to the original history action.
+    - step: 16
+      expectation: Only the first twelve charges are settled.
+    - step: 17
+      expectation: A forward cursor prevents whole-history review.
+    - step: 19
+      expectation: The last statement is pending.
+    - step: 20
       expectation: The count includes the first page and the last row.
     results:
     - 3
@@ -104,6 +127,11 @@ verification:
     - 10
     - 12
     - 13
+    - 14
+    - 16
+    - 17
+    - 19
+    - 20
   - id: R2
     requirement: Reject a changed final position and require manual recovery.
     ui_standard:
@@ -114,27 +142,27 @@ verification:
     - UI-KEY-01
     - UI-PAT-06
     actions:
-    - 14
+    - 21
     checkpoints:
-    - step: 15
+    - step: 22
       expectation: A changed cursor reports that the history must be refreshed.
-    - step: 16
+    - step: 23
       expectation: No per-page or combined amount survives.
-    - step: 17
+    - step: 24
       expectation: There is no cached row.
-    - step: 18
+    - step: 25
       expectation: The invalidated position cannot be followed.
-    - step: 19
+    - step: 26
       expectation: A new combined read requires another walk through the pages.
-    - step: 20
+    - step: 27
       expectation: The owner can refresh from the start.
     results:
-    - 15
-    - 16
-    - 17
-    - 18
-    - 19
-    - 20
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
   - id: R3
     requirement: Reverify every current revision in one read and remove all amounts on dismissal.
     ui_standard:
@@ -145,45 +173,45 @@ verification:
     - UI-KEY-01
     - UI-PAT-06
     actions:
-    - 21
-    - 23
-    - 25
+    - 28
+    - 30
     - 32
+    - 39
     checkpoints:
-    - step: 22
-      expectation: A new first page permits navigation.
-    - step: 24
-      expectation: The last page offers another review.
-    - step: 26
-      expectation: All thirteen statements are covered by one result.
-    - step: 27
-      expectation: Only settled charges contribute to the debit.
-    - step: 28
-      expectation: The hold is shown separately.
     - step: 29
-      expectation: Individual rows have been removed.
-    - step: 30
-      expectation: Reviewing individual rows requires a new read.
+      expectation: A new first page permits navigation.
     - step: 31
-      expectation: The first page action receives focus.
+      expectation: The last page offers another review.
     - step: 33
-      expectation: Dismissal removes all amounts.
+      expectation: All thirteen statements are covered by one result.
     - step: 34
-      expectation: Keyboard focus returns to the original action.
+      expectation: Only settled charges contribute to the debit.
     - step: 35
+      expectation: The hold is shown separately.
+    - step: 36
+      expectation: Individual rows have been removed.
+    - step: 37
+      expectation: Reviewing individual rows requires a new read.
+    - step: 38
+      expectation: The first page action receives focus.
+    - step: 40
+      expectation: Dismissal removes all amounts.
+    - step: 41
+      expectation: Keyboard focus returns to the original action.
+    - step: 42
       expectation: The renderer reported no errors.
     results:
-    - 22
-    - 24
-    - 26
-    - 27
-    - 28
     - 29
-    - 30
     - 31
     - 33
     - 34
     - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    - 41
+    - 42
   visual:
   - check: Check large charges, long account labels, both languages and focus order
     method: manual
@@ -193,7 +221,8 @@ verification:
   - check: Reconcile independently signed statements in a disposable unlocked profile
     method: external
     reason: Compare 13, 24, 25, 48 and 49 current invoices across periods, accounts, FX quotes and plans.
-      Verify the last cursor, an intervening revision, an invalid signature, a revoked issuer, a changed
+      Hide a pending read and reopen before the first result arrives. Check that a late success or failure cannot change
+      the new review. Verify the last cursor, an intervening revision, an invalid signature, a revoked issuer, a changed
       reservation and a Vault lock during publication. Confirm the persisted ledger never changes on read.
       Use a separate observer window. Keep redacted observations only.
 ui_standard:

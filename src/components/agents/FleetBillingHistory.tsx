@@ -3,7 +3,7 @@ import { verifiesSettlement, type Settlement } from "../../lib/orchestration/bil
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
 import { fields } from "../../lib/orchestration/workerOperation";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { validBilledCeiling, type BilledCeiling } from "../../lib/orchestration/chargeCeiling";
 import { Button } from "../ui/Button";
@@ -223,7 +223,8 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
   const count = complete && settlement && position && page && !page.next
     ? position.offset + page.items.length + page.unavailable : 0;
   const [state, setState] = useState<"idle" | "busy" | "loaded" | "failed">("idle");
-  const pending = useRef(false);
+  const pending = useRef<Read | null>(null);
+  const restoreFocus = useRef(false);
   const first = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const previous = useRef<HTMLButtonElement>(null);
@@ -233,7 +234,10 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
   const active = useRef(false);
   useEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
+    return () => {
+      active.current = false;
+      pending.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -241,6 +245,24 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
     const trigger = paging === "previous" ? previous : paging === "next" ? next : first;
     (trigger.current ?? first.current)?.focus();
   }, [paging, busy]);
+
+  // The IPC is read-only and may still complete. Retire its right to
+  // publish immediately, even when another read starts before it finishes.
+  function dismiss() {
+    pending.current = null;
+    restoreFocus.current = true;
+    setLoaded(undefined);
+    setTotals(undefined);
+    setState("idle");
+    setOpened(false);
+    setPaging(undefined);
+  }
+
+  useLayoutEffect(() => {
+    if (state !== "idle" || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (owned()) first.current?.focus();
+  }, [state, owned]);
 
   function back(current: Cursor) {
     // Core rejects offset zero. Reread page one with a null cursor, then
@@ -252,7 +274,8 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
 
   async function load(request: Read) {
     if (pending.current || !active.current || !owned()) return;
-    pending.current = true;
+    pending.current = request;
+    const current = () => active.current && pending.current === request && owned();
     setPaging(request.kind);
     setLoaded(undefined);
     setTotals(undefined);
@@ -263,7 +286,7 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
         const result = await invoke<WindowResult>("orchestration_billing_history", {
           generation, cursor: request.cursor, review: "settlementWindowV1",
         });
-        if (!active.current || !owned()) return;
+        if (!current()) return;
         // Keep only per-account summaries. Neither the full set of rows nor
         // any figures from previously visited pages survive this read.
         setTotals(verifyWindow(result, generation, request.cursor, request.count));
@@ -271,7 +294,7 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
         const result = await invoke<Page>("orchestration_billing_history", {
           generation, cursor, ...(settlement ? { review: "settlementV1" } : {}),
         });
-        if (!active.current || !owned()) return;
+        if (!current()) return;
         if (!matches(result, generation, cursor, settlement)
           || (request.kind === "previous" && (result.next?.offset !== request.returnTo.offset
             || result.next.watermark !== request.returnTo.watermark))) {
@@ -283,13 +306,20 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
       setOpened(true);
       setState("loaded");
     } catch {
-      if (active.current && owned()) setState("failed");
+      if (current()) setState("failed");
     } finally {
-      pending.current = false;
+      if (pending.current === request) pending.current = null;
     }
   }
 
-  return <div className="space-y-2">
+  return <div className="space-y-2" onKeyDown={(event) => {
+    if ((!busy && !opened) || event.key !== "Escape" || event.defaultPrevented || event.repeat
+      || event.nativeEvent.isComposing || event.keyCode === 229 || event.metaKey || event.altKey
+      || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismiss();
+  }}>
     <div className="flex flex-wrap items-center gap-2">
       <Button data-testid="usage-billing-history" ref={first} busy={busy && paging === "first"}
         disabled={busy} onClick={() => void load({ kind: "first", cursor: null })}>
@@ -308,14 +338,9 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
           onClick={() => position && void load({ kind: "all", cursor: position, count })}>
           {busy ? t("orchestration.billLoading") : t("orchestration.billVerifyAll", { count })}
         </Button>}
-      {opened && <Button data-testid="usage-billing-hide" onClick={() => {
-        setLoaded(undefined);
-        setTotals(undefined);
-        setState("idle");
-        setOpened(false);
-        setPaging(undefined);
-        first.current?.focus();
-      }} disabled={busy}>{t("orchestration.billHide")}</Button>}
+      {(opened || busy) && <Button data-testid="usage-billing-hide" onClick={dismiss}>
+        {t("orchestration.billHide")}
+      </Button>}
       <span data-testid="usage-billing-history-status" role={state === "failed" ? "alert" : "status"}>
         {page && (position || page.next) && <>{t("orchestration.billPageNumber", {
           page: 1 + (position?.offset ?? 0) / PAGE_SIZE,

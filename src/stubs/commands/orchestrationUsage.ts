@@ -46,6 +46,7 @@ const mismatchSeen = new WeakSet<object>();
 const invalidRateSeen = new WeakSet<object>();
 const extraStatementSeen = new WeakSet<object>();
 const changedWindow = new WeakSet<object>();
+const pausedHistory = new WeakMap<object, (() => void) | null>();
 
 function windowFixture(args: Record<string, unknown>, generation: string, owner: object) {
   const end = { watermark: "13", offset: 12 };
@@ -73,6 +74,16 @@ function windowFixture(args: Record<string, unknown>, generation: string, owner:
 export function billingHistoryFixture(args: Record<string, unknown>, generation: string, owner: object) {
   if (!usagePricingFixture() || args.generation !== generation) {
     throw new Error("Billing history unavailable in preview");
+  }
+  // Reopening releases a previously hidden read without a timing race.
+  if (new URLSearchParams(location.search).get("pauseHistory") === "1") {
+    if (!pausedHistory.has(owner)) {
+      return new Promise<never>((_, reject) => {
+        pausedHistory.set(owner, () => reject(new Error("Superseded history")));
+      });
+    }
+    pausedHistory.get(owner)?.();
+    pausedHistory.set(owner, null);
   }
   if (new URLSearchParams(location.search).get("billingWindow") === "changed") {
     return windowFixture(args, generation, owner);

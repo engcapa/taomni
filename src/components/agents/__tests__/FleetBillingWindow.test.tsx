@@ -174,3 +174,79 @@ it.each([48, 49])("checks the final position for a ledger of %i current statemen
   fireEvent.click(screen.getByTestId(all));
   expect(await screen.findByTestId(panel)).toHaveTextContent("Settled (48) · USD 12");
 });
+
+const hide = "usage-billing-hide";
+const openAction = "usage-billing-history";
+
+it.each(["resolved", "rejected"])("retires a hidden read without unlocking the next request when the old one is %s", async (outcome) => {
+  render(<FleetUsageView tasks={[]} />);
+  let finish!: () => void;
+  let resume!: (value: unknown) => void;
+  const response = await invokeOrchestration(history, { generation, cursor: null, review: "settlementV1" });
+  invoke.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    finish = () => outcome === "resolved" ? resolve(response) : reject(new Error("private account"));
+  }));
+  open();
+  const dismiss = screen.getByTestId(hide);
+  expect(dismiss).toBeEnabled();
+  dismiss.focus();
+  fireEvent.click(dismiss);
+  expect(screen.getByTestId(openAction)).toHaveFocus();
+  expect(screen.queryByTestId(hide)).toBeNull();
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { resume = resolve; }));
+  open();
+  await act(async () => finish());
+  expect(screen.getByTestId(openAction)).toHaveAttribute("aria-busy", "true");
+  expect(screen.queryByTestId(page)).toBeNull();
+  expect(screen.queryByText(/History unavailable/)).toBeNull();
+  expect(screen.queryByText(/private account/)).toBeNull();
+  open();
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === history)).toHaveLength(2);
+  await act(async () => resume(response));
+  expect(await screen.findByTestId(page)).toHaveTextContent("sample-receipt-1");
+});
+
+it("only lets a plain Escape inside this reader dismiss the active total", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const action = await openLast();
+  const current = await whole();
+  let resolve!: (value: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  fireEvent.click(action);
+  const dismiss = screen.getByTestId(hide);
+  expect(dismiss).toBeEnabled();
+  dismiss.focus();
+  for (const extra of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }, { ctrlKey: true },
+    { altKey: true }, { metaKey: true }, { shiftKey: true }]) {
+    fireEvent.keyDown(dismiss, { key: "Escape", ...extra });
+    expect(screen.getByTestId(hide)).toBeEnabled();
+  }
+  fireEvent.keyDown(screen.getByTestId("usage-billing-statement"), { key: "Escape" });
+  expect(screen.getByTestId(hide)).toBeEnabled();
+  expect(fireEvent.keyDown(dismiss, { key: "Escape" })).toBe(false);
+  expect(screen.getByTestId(openAction)).toHaveFocus();
+  expect(screen.queryByTestId(hide)).toBeNull();
+  open();
+  await screen.findByTestId(next);
+  await act(async () => resolve({ ...current, end: cursor }));
+  expect(screen.getByTestId(panel)).toHaveTextContent("Verified on this page only");
+  expect(screen.getByTestId(panel)).not.toHaveTextContent("Verified all");
+  expect(screen.getByTestId(next)).toBeEnabled();
+});
+
+it("allows a pending continuation to be hidden without publishing its rows or moving focus later", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  const action = await screen.findByTestId(next);
+  const response = await invokeOrchestration(history, { generation, cursor, review: "settlementV1" });
+  let resume!: (value: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { resume = resolve; }));
+  fireEvent.click(action);
+  expect(screen.getByTestId(hide)).toBeEnabled();
+  fireEvent.click(screen.getByTestId(hide));
+  const input = screen.getByTestId("usage-billing-statement");
+  input.focus();
+  await act(async () => resume(response));
+  expect(input).toHaveFocus();
+  for (const id of [page, panel, all, previous, hide]) expect(screen.queryByTestId(id)).toBeNull();
+});
