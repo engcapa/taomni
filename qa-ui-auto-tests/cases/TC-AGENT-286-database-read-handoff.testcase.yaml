@@ -513,6 +513,12 @@ verification:
       separately. Verify one approval and receipt, zero raw results and one consumed mailbox message without operation, target
       or dispatch identifiers from the database read. Check lease rotation, restart, rollback, Vault lock, tighter scope, new operation,
       timeout and cancellation separately.
+  - check: Compare the original task creation time and approved read window at preparation and confirmation.
+    method: external
+    reason: Use a disposable profile and independently recorded task and Worker events on the same build. Require the
+      read to begin at or after task creation and finish before or at preview. Reject a changed creation time even
+      if the new value still precedes the read. In a fresh valid run verify only the chosen classification reaches
+      the receiver, with no source timestamps. Keep separate evidence of enqueue and independent consumption.
   - check: Compare the active owner, replacement subscription, task pair and review at the actual desktop boundary.
     method: external
     reason: In isolated profiles change one field, remove a previously observed review, replace a dispatch or duplicate

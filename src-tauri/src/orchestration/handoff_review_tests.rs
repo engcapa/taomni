@@ -573,3 +573,138 @@ fn r1176_delivery_is_atomic_even_if_the_mailbox_write_fails() {
     assert!(f.confirm("recover", &view, "native").ok);
     assert_eq!(f.counts(), (1, 1, 1));
 }
+
+#[test]
+fn r1896_diagnostic_read_must_fit_the_source_task_and_original_review_window() {
+    let f = Fixture::setup();
+    f.update(
+        r#"UPDATE tasks SET state='running',created_at=1000,updated_at=1001,
+            requested_scope_json='["worktree:read","db.postgres.describe"]' WHERE id=?1"#,
+        &f.source,
+    );
+    let mut input = f.query();
+    input["fields"] = json!(["readIssue"]);
+    let mut receipt = Evidence {
+        task: f.source.clone(),
+        run: f.run.clone(),
+        revision: input["sourceRevision"].as_str().unwrap().parse().unwrap(),
+        code: "postgresRoute",
+        expires: 91_000,
+        source: json!({"dispatchId":"d","operationId":"op"}),
+    };
+    let mut store = f.svc.store_guard().unwrap();
+    for (start, end, ttl) in [
+        (json!(999), json!(1001), 90_999),
+        (json!(1001), json!(1000), 91_000),
+        (json!(1000), json!(1003), 91_000),
+        (json!(1000), json!(1001), 91_001),
+        (Value::Null, json!(1001), 91_000),
+        (json!(1000), json!("1001"), 91_000),
+    ] {
+        receipt.source["startedAtMs"] = start;
+        receipt.source["finishedAtMs"] = end;
+        receipt.expires = ttl;
+        let owner = Owner {
+            instance: "unit",
+            vault: 1,
+            diagnostic_read: Some(&receipt),
+        };
+        let error = prepare(&mut store, owner, &f.human.subject, &input, 1002).unwrap_err();
+        assert_eq!(error.code, ErrorCode::PreviewStale);
+    }
+    drop(store);
+    assert_eq!(f.counts(), (0, 0, 0));
+}
+
+#[test]
+fn r1897_diagnostic_confirmation_rechecks_creation_even_if_the_read_still_fits() {
+    for (action, field, code) in [
+        ("db.postgres.describe", "readIssue", "postgresPermissions"),
+        ("db.mysql.describe", "mysqlReadIssue", "mysqlRoute"),
+    ] {
+        let f = Fixture::setup();
+        let scope = json!(["worktree:read", action]).to_string();
+        f.svc.store_guard().unwrap().conn.execute("UPDATE tasks SET state='running',created_at=1000,updated_at=1001,requested_scope_json=?1 WHERE id=?2",
+            params![scope, f.source]).unwrap();
+        let mut input = f.query();
+        input["fields"] = json!([field]);
+        let receipt = Evidence {
+            task: f.source.clone(),
+            run: f.run.clone(),
+            revision: input["sourceRevision"].as_str().unwrap().parse().unwrap(),
+            code,
+            expires: 91_000,
+            source: json!({"dispatchId":"d","operationId":"op","startedAtMs":1000,"finishedAtMs":1001}),
+        };
+        let owner = Owner {
+            instance: "unit",
+            vault: 1,
+            diagnostic_read: Some(&receipt),
+        };
+        let mut store = f.svc.store_guard().unwrap();
+        let view = prepare(&mut store, owner, &f.human.subject, &input, 1002).unwrap();
+        assert_eq!(view["selectedItems"][0]["content"], code);
+        assert!(view.get("sourceCreatedAt").is_none());
+        let id = view["handoffId"].as_str().unwrap();
+        let hash = view["previewHash"].as_str().unwrap();
+        for created in [999_i64, 1001] {
+            store
+                .conn
+                .execute(
+                    "UPDATE tasks SET created_at=?1 WHERE id=?2",
+                    params![created, f.source],
+                )
+                .unwrap();
+            let error = store
+                .confirm_and_deliver_handoff(
+                    PrincipalRole::Human,
+                    &f.human.subject,
+                    id,
+                    &f.target,
+                    hash,
+                    "native",
+                    &f.run,
+                    1003,
+                    owner,
+                )
+                .unwrap_err();
+            assert_eq!(error.code, ErrorCode::PreviewStale);
+        }
+        drop(store);
+        assert_eq!(f.counts(), (1, 0, 0));
+
+        // Restore the original fixture and explicitly prepare a new review.
+        f.update("UPDATE tasks SET created_at=1000 WHERE id=?1", &f.source);
+        let mut store = f.svc.store_guard().unwrap();
+        let fresh = prepare(&mut store, owner, &f.human.subject, &input, 1004).unwrap();
+        let (state, _, _) = store
+            .confirm_and_deliver_handoff(
+                PrincipalRole::Human,
+                &f.human.subject,
+                fresh["handoffId"].as_str().unwrap(),
+                &f.target,
+                fresh["previewHash"].as_str().unwrap(),
+                "native",
+                &f.run,
+                1005,
+                owner,
+            )
+            .unwrap();
+        assert_eq!(state, "pending");
+        let message: String = store
+            .conn
+            .query_row(
+                "SELECT payload_ref FROM messages WHERE message_type='handoff.summary'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!message.contains("sourceCreatedAt") && !message.contains("sourceRead"));
+        assert_eq!(
+            serde_json::from_str::<Value>(&message).unwrap()["items"],
+            fresh["selectedItems"]
+        );
+        drop(store);
+        assert_eq!(f.counts(), (2, 1, 1));
+    }
+}

@@ -147,6 +147,8 @@ orchestration::git_branch_read::retained::index::tests::r1571_parallel_tables_do
 orchestration::git_branch_read::retained::index::tests::r1572_rejects_untrusted_boundaries_gaps_partial_totals_and_nonterminal_markers
 orchestration::git_branch_read::retained::index::tests::r1573_v4_each_block_must_start_with_a_complete_independent_name
 orchestration::git_branch_read::retained::index::tests::r1574_interrupting_the_offset_walk_never_yields_a_partial_index
+orchestration::handoff_rt::review::tests::r1896_diagnostic_read_must_fit_the_source_task_and_original_review_window
+orchestration::handoff_rt::review::tests::r1897_diagnostic_confirmation_rechecks_creation_even_if_the_read_still_fits
 orchestration::history_index::tests::groups::sources::changes::r1346_different_run_traffic_is_safe_but_reverted_audit_edits_revoke_access
 orchestration::history_index::tests::groups::sources::changes::r1346_failed_last_receipt_or_in_transaction_tampering_rolls_back_the_whole_group
 orchestration::history_index::tests::groups::sources::changes::r1346_hidden_twenty_first_posting_and_cross_run_substitution_cannot_publish

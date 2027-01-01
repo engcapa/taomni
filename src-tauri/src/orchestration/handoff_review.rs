@@ -210,15 +210,21 @@ impl Selection {
         }
         let diagnostic = if self.fields.iter().any(Field::diagnostic) {
             let read = owner.diagnostic_read.ok_or_else(changed)?;
+            // The Worker authenticates the receipt and its lease. The writer
+            // also owns the task timeline, on both prepare and confirmation.
+            let began = read.source["startedAtMs"].as_i64().ok_or_else(changed)?;
+            let finished = read.source["finishedAtMs"].as_i64().ok_or_else(changed)?;
             if self.purpose != "diagnose"
                 || read.task != self.source_task_id
                 || read.run != self.run_id
                 || read.revision != revision
                 || facts.state != "running"
                 || now >= read.expires
-                || read.source["finishedAtMs"]
-                    .as_i64()
-                    .is_none_or(|v| v > created)
+                || began <= 0
+                || began < start
+                || finished < began
+                || finished > created
+                || read.expires > began.saturating_add(90_000)
             {
                 return Err(changed());
             }
@@ -236,6 +242,9 @@ impl Selection {
             "sourceState":facts.state,"sourceUpdatedAt":end,
             "targetEpoch":epoch.to_string(),"consumer":consumer.to_string(),"createdAtMs":created,"expiresAtMs":expires});
         if let Some(read) = diagnostic {
+            // A changed creation timestamp may still precede this read.
+            // Bind the original value without copying it to the recipient.
+            proof["sourceCreatedAt"] = json!(start);
             proof["sourceRead"] = read.source.clone();
         }
         Ok(Extract {
