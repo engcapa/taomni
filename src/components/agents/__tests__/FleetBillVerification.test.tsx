@@ -117,3 +117,54 @@ it("can refresh a rejected history page without publishing a stale or malformed 
     expect(screen.queryByTestId("usage-billing-next")).toBeNull();
   }
 });
+
+it.each([
+  { label: "nested data", result: { ...receipt, ceiling: { totalNanoUsd: "132", breached: false, login: "private" } } },
+  { label: "unexpected envelope", metadata: { statement: "private" } },
+  { label: "non-canonical sequence", metadata: { seq: "01" } },
+  { label: "overflow sequence", metadata: { seq: "18446744073709551616" } },
+  { label: "numeric sequence", metadata: { seq: 1 } },
+])("keeps a signed statement unconfirmed for $label", async (sample) => {
+  render(<FleetUsageView tasks={[]} />);
+  const signed = input("EUR");
+  fireEvent.change(field(), { target: { value: signed } });
+  invoke.mockImplementationOnce(async (_, args) => ({
+    ok: true, requestId: args.request.requestId, seq: "1", result: "result" in sample ? sample.result : receipt,
+    ...("metadata" in sample ? sample.metadata : {}),
+  }));
+  fireEvent.click(submit());
+  await screen.findByText(/Statement not confirmed/);
+  expect(field()).toHaveValue(signed);
+  expect(screen.getByTestId("usage-batch-open")).toBeDisabled();
+  expect(screen.queryByText(/private/)).toBeNull();
+  expect(invoke.mock.calls.filter(([, args]) => args?.request?.command === "usage.billing_import")).toHaveLength(1);
+});
+
+it.each(["0", "18446744073709551615"])("accepts a canonical Core sequence of %s on a matching charge", async (seq) => {
+  render(<FleetUsageView tasks={[]} />);
+  fireEvent.change(field(), { target: { value: input("EUR") } });
+  invoke.mockImplementationOnce(async (_, args) => ({
+    ok: true, requestId: args.request.requestId, seq,
+    result: { ...receipt, ceiling: { totalNanoUsd: "132", breached: false } },
+  }));
+  fireEvent.click(submit());
+  await screen.findByText(/budget reconciled/);
+  expect(field()).toHaveValue("");
+});
+
+it("leaves the entered amount for manual review when the preview adds an unrequested ceiling field", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-pricing&currencyMismatch=1&billingImport=extra");
+  const signed = JSON.stringify({ payload: JSON.stringify({
+    receiptId: "qa-receipt", dispatchId: "sample", revision: 1, currency: "EUR",
+    totalNano: "129", usdSettlement: { totalNano: "132" },
+  }), signatureHex: "0".repeat(128) });
+  render(<FleetUsageView tasks={[]} />);
+  fireEvent.change(field(), { target: { value: signed } });
+  fireEvent.click(submit());
+  await screen.findByText(/Statement not confirmed/);
+  expect(field()).toHaveValue(signed);
+  expect(screen.getByTestId("usage-batch-open")).toBeDisabled();
+  fireEvent.keyDown(field(), { key: "Escape" });
+  expect(field()).toHaveValue("");
+  expect(submit()).toBeDisabled();
+});

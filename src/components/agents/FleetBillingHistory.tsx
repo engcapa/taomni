@@ -49,7 +49,7 @@ function readable(item: Charge, settlement: boolean) {
     && (item.planId === null ? item.coveredNano === null : billingIdentifier(item.planId) && validNano(item.coveredNano))
     && BigInt(item.grossNano) - BigInt(item.discountNano) - BigInt(item.coveredNano ?? "0") === BigInt(item.totalNano)
     && verifiesSettlement(item, settlement)
-    && (item.ceiling == null || fields(item.ceiling, 2)) && validBilledCeiling(item.ceiling, item.budgetNano)
+    && validBilledCeiling(item.ceiling, item.budgetNano)
     && (item.currency !== "USD" || item.budgetNano === item.totalNano) && typeof item.held === "boolean";
 }
 

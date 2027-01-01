@@ -112,7 +112,7 @@ function validItem(item: Item, expected: Expected, usd: boolean) {
   if (!fields(item, 12) || item.receiptId !== expected.receiptId || item.dispatchId !== expected.dispatchId
     || !equalAmounts(item, expected)
     || typeof item.held !== "boolean" || typeof item.replay !== "boolean"
-    || (item.ceiling !== null && !fields(item.ceiling, 2)) || !validBilledCeiling(item.ceiling, item.budgetNano)) return false;
+    || item.ceiling === undefined || !validBilledCeiling(item.ceiling, item.budgetNano)) return false;
   const prior = item.prior;
   if (prior === null) return !item.replay;
   if (!fields(prior, 6) || !validNano(prior.revision) || prior.revision === "0"

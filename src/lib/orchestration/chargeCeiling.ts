@@ -19,7 +19,8 @@ export function validCeiling(value: ChargeCeiling | undefined | null): boolean {
 }
 
 export function validBilledCeiling(value: BilledCeiling | undefined | null, nanoUsd: string | undefined): boolean {
-  return value == null || (positive(value.totalNanoUsd) && typeof value.breached === "boolean"
+  return value == null || (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 2
+    && positive(value.totalNanoUsd) && typeof value.breached === "boolean"
     && typeof nanoUsd === "string" && /^(0|[1-9]\d{0,38})$/.test(nanoUsd)
     && (value.breached || BigInt(nanoUsd) <= BigInt(value.totalNanoUsd)));
 }

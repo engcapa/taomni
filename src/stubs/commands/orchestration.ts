@@ -534,6 +534,16 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       const phone = phoneInvitationFixture(state, params, requestId);
       if (phone) return phone as unknown as T;
     }
+    if (command === "usage.billing_import" && usagePricingFixture()
+      && new URLSearchParams(location.search).get("billingImport") === "extra") {
+      // Deliberately impossible response for the negative renderer case.
+      // No signed input is parsed or persisted in the preview.
+      return { ok: true, requestId, seq: "1", result: {
+        receiptId: "qa-receipt", dispatchId: "sample", revision: 1, currency: "EUR",
+        totalNano: "129", budgetNano: "132", held: false,
+        ceiling: { totalNanoUsd: "132", breached: false, unexpected: true },
+      } } as T;
+    }
     const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);
     if (budgetFixture) return budgetFixture as unknown as T;
 
