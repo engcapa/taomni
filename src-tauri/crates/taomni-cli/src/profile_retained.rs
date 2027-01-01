@@ -2,7 +2,14 @@
 //! Accept no filename for the journal, no repair flag and no consent token.
 use super::{ExitCode, closed_member, failure};
 
-pub(super) const MODE: &str = "--agent-retained-members";
+#[path = "profile_retained_record.rs"]
+mod record;
+
+const MODE: &str = "--agent-retained-members";
+
+pub(super) fn handles(args: &[String]) -> bool {
+    matches!(args.first().map(String::as_str), Some(MODE | record::MODE))
+}
 
 fn option(args: &[String]) -> Option<([u8; 32], &str)> {
     let [mode, input, tail @ ..] = args else {
@@ -16,6 +23,9 @@ fn option(args: &[String]) -> Option<([u8; 32], &str)> {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|value| value == record::MODE) {
+        return record::run(args);
+    }
     match option(args) {
         None => failure("INVALID_INPUT", 2),
         #[cfg(not(windows))]

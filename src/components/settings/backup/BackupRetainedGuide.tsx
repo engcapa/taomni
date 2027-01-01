@@ -2,6 +2,7 @@
 // enters this view. Each choice is discarded with its evidence branch.
 import { useState } from "react";
 import { useT } from "../../../lib/i18n";
+import { BackupRetainedRecord } from "./BackupRetainedRecord";
 
 function selection(el: HTMLSelectElement) {
   return el.selectedIndex < 0 ? "unknown" : el.value;
@@ -59,11 +60,12 @@ function AccessHistory() {
         value={history} onChange={(event) => setHistory(selection(event.currentTarget))}>
         <option value="">{t("orchestration.retainedChoose")}</option>
         <option value="verified">{t("orchestration.retainedKnown")}</option>
+        <option value="record">{t("orchestration.retainedRecordMissing")}</option>
         <option value="writable">{t("orchestration.retainedWritable")}</option>
         <option value="unknown">{t("orchestration.retainedUnsure")}</option>
       </select>
     </label>
-    {history === "verified" ? <Comparison /> : history && (
+    {history === "verified" ? <Comparison /> : history === "record" ? <BackupRetainedRecord /> : history && (
       <p role="alert" className="text-ui-warning">{t("orchestration.retainedHistoryStop")}</p>
     )}
   </>;

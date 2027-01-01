@@ -197,3 +197,140 @@ it.each(["Escape", "hidden", "Vault", "epoch"])("forgets the retained reply afte
   missing("comparison");
   missing("result");
 });
+
+function checkRecord() {
+  open();
+  pick("controls", "absent");
+  pick("source", "independent");
+  pick("history", "record");
+}
+
+it("separates a retained record check from the live comparison when a required file is missing", () => {
+  checkRecord();
+  missing("comparison");
+  missing("record");
+  missing("record-result");
+  expect(retained("generation")).toHaveAccessibleName("Where did you obtain the original profile generation?");
+  expect(guide()).toHaveTextContent("cannot verify the current profile, files, access rights or missing controls");
+  for (const uncertain of ["derived", "unknown", "other"]) {
+    pick("generation", uncertain);
+    expect(guide()).toHaveTextContent("Never infer it from a file");
+    missing("record");
+    missing("record-result");
+  }
+  pick("generation", "independent");
+  expect(retained("record").textContent).toBe(
+    'taomni-cli orchestration profile-privacy --agent-retained-record --original-journal-stdin --commit-sha256 "<independent-digest>" --original-generation "<independent-generation>" --verified-independent-record --json',
+  );
+  expect(guide().querySelector("input, textarea, button")).toBeNull();
+  expect(guide()).not.toHaveTextContent("--profile-dir");
+  expect(guide()).not.toHaveTextContent("--confirm-review");
+  expect(guide()).not.toHaveTextContent("controlsAbsent=true");
+  expect(guide()).toHaveTextContent("Never paste the journal into a terminal");
+  expect(guide()).toHaveTextContent("exit code 0, ok=true, scope=agent-retained-record");
+  expect(guide()).toHaveTextContent("digestMatched=true, generationMatched=true, layoutMatched=true");
+  expect(guide()).toHaveTextContent("profileChecked=false, filesChecked=false, applied=false and restoreAuthorized=false");
+  expect(guide()).toHaveTextContent("record.members entry by ordinal and name");
+  expect(guide()).toHaveTextContent("Keep gaps in the original numbering");
+  expect(retained("record-result")).toHaveAccessibleName("What did the record check report?");
+  pick("record-result", "matched");
+  const result = retained("record-outcome");
+  expect(result).toHaveAttribute("role", "status");
+  expect(result).toHaveTextContent("no permission to restore, restart, change access or clean up");
+  expect(guide().querySelector("code")).toBeNull();
+  missing("comparison");
+  missing("result");
+  missing("members");
+  act(() => setLocale("zh-CN"));
+  expect(result).toHaveTextContent("仅确认留存字节、代次与记录布局相符");
+  expect(guide()).toHaveTextContent("保留原编号空位");
+});
+
+it("identifies original-stream, generation, digest and layout failures without offering repair", () => {
+  checkRecord();
+  pick("generation", "independent");
+  const reasons = [
+    ["terminal", "ORIGINAL_JOURNAL_STREAM_REQUIRED", "cannot supply the original byte stream"],
+    ["stream", "RETAINED_RECORD_STREAM_INVALID", "Never truncate the stream"],
+    ["digest", "RETAINED_RECORD_DIGEST_MISMATCH", "Do not calculate a replacement digest"],
+    ["generation", "RETAINED_RECORD_GENERATION_MISMATCH", "substitute a generation"],
+    ["layout", "RETAINED_RECORD_LAYOUT_UNVERIFIED", "Never fill a gap"],
+    ["unknown", "Other error", "Do not switch to a repair command"],
+    ["unrecognized", "Other error", "Do not switch to a repair command"],
+  ];
+  for (const [value, code, answer] of reasons) {
+    expect(retained("record-result")).toHaveTextContent(code);
+    pick("record-result", value);
+    expect(retained("record-outcome")).toHaveAttribute("role", "alert");
+    expect(retained("record-outcome")).toHaveTextContent(answer);
+    expect(guide().querySelector("code, input, textarea, button")).toBeNull();
+    missing("result");
+  }
+});
+
+it("discards a retained report when any independent declaration changes or the owner returns to a live check", () => {
+  checkRecord();
+  pick("generation", "independent");
+  pick("record-result", "matched");
+  pick("generation", "derived");
+  missing("record-outcome");
+  missing("record");
+  pick("generation", "independent");
+  expect(retained("record-result")).toHaveValue("");
+  pick("history", "verified");
+  missing("generation");
+  missing("record");
+  expect(retained("comparison")).toHaveTextContent("--agent-retained-members");
+  pick("result", "private");
+  counts("1", "1", "0", "0");
+  pick("history", "record");
+  missing("outcome");
+  missing("comparison");
+  expect(retained("generation")).toHaveValue("");
+  pick("generation", "independent");
+  pick("history", "writable");
+  missing("record");
+  missing("generation");
+  pick("history", "record");
+  pick("generation", "independent");
+  pick("source", "derived");
+  missing("record");
+  missing("history");
+  pick("source", "independent");
+  pick("history", "record");
+  pick("generation", "independent");
+  pick("controls", "present");
+  missing("record");
+  missing("source");
+  fireEvent.change(problem(), { target: { value: "primary" } });
+  expect(guide()).toHaveTextContent("check the record alone");
+  expect(guide().querySelector("code")).toBeNull();
+});
+
+it.each(["Escape", "hidden", "Vault", "epoch"])("removes the independent record template after %s", (cause) => {
+  checkRecord();
+  pick("generation", "independent");
+  expect(retained("record")).toBeInTheDocument();
+  if (cause === "Escape") {
+    fireEvent.keyDown(retained("record-result"), { key: "Escape", isComposing: true });
+    expect(retained("record")).toBeInTheDocument();
+    fireEvent.keyDown(retained("record-result"), { key: "Escape" });
+    expect(toggle()).toHaveFocus();
+  } else act(() => {
+    const previous = vault.getState();
+    if (cause === "hidden") {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      hidden.mockRestore();
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    if (cause === "Vault") vault.setState({ state: "locked" });
+    if (cause === "epoch") vault.setState({ securityEpoch: previous.securityEpoch + 1 });
+    vault.setState(previous, true);
+  });
+  missing("record");
+  expect(toggle()).toHaveAttribute("aria-expanded", "false");
+  open();
+  expect(retained("controls")).toHaveValue("");
+  missing("generation");
+});

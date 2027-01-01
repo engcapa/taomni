@@ -25,23 +25,29 @@ fn count(raw: &str, max: usize) -> Option<usize> {
     (n <= max && n.to_string() == raw).then_some(n)
 }
 
+pub(super) fn witness(hash: &str) -> Option<[u8; 32]> {
+    if hash.len() != 64
+        || !hash
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return None;
+    }
+    let mut digest = [0u8; 32];
+    hex::decode_to_slice(hash.as_bytes(), &mut digest).ok()?;
+    (digest != [0; 32]).then_some(digest)
+}
+
 pub(super) fn original(args: &[String]) -> Option<([u8; 32], &str, Option<&str>)> {
     let [flag, hash, declaration, rest @ ..] = args else {
         return None;
     };
-    if flag != "--commit-sha256"
-        || declaration != "--verified-independent-record"
-        || hash.len() != 64
-        || !hash
-            .bytes()
-            .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
-    {
+    if flag != "--commit-sha256" || declaration != "--verified-independent-record" {
         return None;
     }
-    let mut witness = [0u8; 32];
-    hex::decode_to_slice(hash.as_bytes(), &mut witness).ok()?;
+    let digest = witness(hash)?;
     let (profile, token) = parse(rest)?;
-    (witness != [0; 32] && token != Some(hash.as_str())).then_some((witness, profile, token))
+    (token != Some(hash.as_str())).then_some((digest, profile, token))
 }
 
 fn option(args: &[String]) -> Option<Action<'_>> {

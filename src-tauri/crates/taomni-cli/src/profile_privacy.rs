@@ -68,7 +68,7 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
-    if args.first().is_some_and(|value| value == retained::MODE) {
+    if retained::handles(args) {
         return retained::run(args);
     }
     if args.first().is_some_and(|arg| {

@@ -14,6 +14,7 @@ mod copies;
 #[path = "windows_uncommitted_inputs.rs"]
 mod inputs;
 pub use crate::committed_journal::inputs::{InputMember, InputPhase, InputReview, InputSource};
+pub use crate::committed_journal::retained::{RecordError, RetainedRecord};
 pub use crate::committed_journal::staged_copies::{CopyFamily, CopyMember};
 pub use copies::{
     BeforeRotation, CopiesReview, OriginalPosition, review_closed_copies, review_original_copies,
@@ -269,4 +270,21 @@ pub fn inspect_retained_members(
         return Err(unsafe_object());
     }
     Ok((review, progress, guarded))
+}
+
+/// Diagnose the separately retained stream even when the original profile
+/// cannot be pinned. This entry point never accepts or opens a profile path.
+pub fn inspect_retained_record(
+    input: impl std::io::Read,
+    commit: [u8; 32],
+    generation: &str,
+) -> Result<RetainedRecord, RecordError> {
+    use crate::committed_journal::retained::{compare_record, read_exact_record};
+    use sha2::{Digest, Sha256};
+    let mut raw = zeroize::Zeroizing::new(Vec::new());
+    if !read_exact_record(input, &mut raw) {
+        return Err(RecordError::Stream);
+    }
+    let observed: [u8; 32] = Sha256::digest(raw.as_slice()).into();
+    compare_record(&raw, commit, observed, generation)
 }

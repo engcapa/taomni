@@ -1,0 +1,459 @@
+id: TC-AGENT-RETAINED-RECORD-01
+title: Check retained Windows restore evidence when a required file is missing
+description: Use synthetic Settings choices only. The browser never supplies a real path, generation, digest or journal and never
+  starts a CLI or restores a profile.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- vault_setup_from_settings: qa-agent-retained-record-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: primary
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Never promote a sidecar
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: check the record alone
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- assert_not_visible: '[data-testid="backup-retained-record-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: retained
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: present
+- assert_not_visible: '[data-testid="backup-retained-source"]'
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: absent
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: derived
+- assert_not_visible: '[data-testid="backup-retained-history"]'
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: independent
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: writable
+- assert_not_visible: '[data-testid="backup-retained-generation"]'
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: record
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: cannot verify the current profile
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- assert_not_visible: '[data-testid="backup-retained-record-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-generation"]'
+    value: derived
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Never infer it from a file
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- assert_not_visible: '[data-testid="backup-retained-record-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-generation"]'
+    value: independent
+- assert_text:
+    selector: '[data-testid="backup-retained-record"]'
+    contains: --agent-retained-record --original-journal-stdin
+- assert_text:
+    selector: '[data-testid="backup-retained-record"]'
+    contains: --commit-sha256 "<independent-digest>" --original-generation "<independent-generation>" --verified-independent-record
+      --json
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- assert_not_visible: '[data-testid="backup-retained-result"]'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: exit code 0, ok=true, scope=agent-retained-record
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: digestMatched=true, generationMatched=true, layoutMatched=true
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: profileChecked=false, filesChecked=false, applied=false and restoreAuthorized=false
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Keep gaps in the original numbering
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: matched
+- assert_text:
+    selector: '[data-testid="backup-retained-record-outcome"]'
+    contains: no permission to restore, restart, change access or clean up
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- assert_not_visible: '[data-testid="backup-retained-members"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: terminal
+- assert_text:
+    selector: '[data-testid="backup-retained-record-outcome"]'
+    contains: cannot supply the original byte stream
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: stream
+- assert_text:
+    selector: '[data-testid="backup-retained-record-outcome"]'
+    contains: Never truncate the stream
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: digest
+- assert_text:
+    selector: '[data-testid="backup-retained-record-outcome"]'
+    contains: Do not calculate a replacement digest
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: generation
+- assert_text:
+    selector: '[data-testid="backup-retained-record-outcome"]'
+    contains: substitute a generation
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: layout
+- assert_text:
+    selector: '[data-testid="backup-retained-record-outcome"]'
+    contains: Never fill a gap
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-retained-record-outcome"]'
+    contains: Do not switch to a repair command
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: verified
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- assert_not_visible: '[data-testid="backup-retained-record-outcome"]'
+- assert_text:
+    selector: '[data-testid="backup-retained-comparison"]'
+    contains: --agent-retained-members
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: record
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- assert_not_visible: '[data-testid="backup-retained-record-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-generation"]'
+    value: independent
+- assert_text:
+    selector: '[data-testid="backup-retained-record"]'
+    contains: --agent-retained-record --original-journal-stdin
+- assert_text:
+    selector: '[data-testid="backup-retained-record"]'
+    contains: --commit-sha256 "<independent-digest>" --original-generation "<independent-generation>" --verified-independent-record
+      --json
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- assert_not_visible: '[data-testid="backup-retained-result"]'
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-retained-record"]'
+- assert_not_visible: '[data-testid="backup-retained-record-outcome"]'
+- assert_not_visible: '[data-testid="backup-retained-generation"]'
+- press:
+    selector: '[data-testid="backup-retained-controls"]'
+    key: Escape
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Reach the Windows guide and keep missing or untrusted evidence outside the diagnostic.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-03
+    - UI-SEL-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 7
+    - 8
+    - 10
+    - 12
+    - 17
+    - 18
+    - 20
+    - 21
+    - 23
+    - 24
+    - 26
+    - 30
+    checkpoints:
+    - step: 2
+      expectation: The initial window displays the dashboard.
+    - step: 6
+      expectation: The original owner can return to settings.
+    - step: 9
+      expectation: The isolated Windows fixture exposes the backup recovery guide.
+    - step: 11
+      expectation: The original stage selection has focus.
+    - step: 13
+      expectation: The missing primary remains an empty position.
+    - step: 14
+      expectation: The stop text explains when independent evidence can be checked.
+    - step: 15
+      expectation: No original stream command is offered.
+    - step: 16
+      expectation: No earlier interpretation survives.
+    - step: 19
+      expectation: No original record can override a surviving control.
+    - step: 22
+      expectation: A newly computed digest cannot establish the old commit.
+    - step: 25
+      expectation: Prior write access stops the procedure.
+    - step: 27
+      expectation: The operator sees the limit before answering the generation question.
+    - step: 28
+      expectation: No original stream command is offered.
+    - step: 29
+      expectation: No earlier interpretation survives.
+    - step: 31
+      expectation: An unverified generation stops the procedure.
+    - step: 32
+      expectation: No original stream command is offered.
+    - step: 33
+      expectation: No earlier interpretation survives.
+    results:
+    - 2
+    - 6
+    - 9
+    - 11
+    - 13
+    - 14
+    - 15
+    - 16
+    - 19
+    - 22
+    - 25
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 33
+  - id: R2
+    requirement: Use independent evidence and interpret only a record-specific read-only result.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 34
+    - 43
+    checkpoints:
+    - step: 35
+      expectation: The diagnostic accepts original bytes only through redirection.
+    - step: 36
+      expectation: The template uses independent placeholders. It ends without a profile path or approval token.
+    - step: 37
+      expectation: The profile comparison cannot run from this branch.
+    - step: 38
+      expectation: A live profile reply cannot be entered here.
+    - step: 39
+      expectation: A successful comparison uses its own reply scope.
+    - step: 40
+      expectation: All three checks must agree.
+    - step: 41
+      expectation: The operator cannot treat this result as a live profile inspection or permission grant.
+    - step: 42
+      expectation: The original order includes empty positions.
+    - step: 44
+      expectation: The record can only be kept for independent review.
+    - step: 45
+      expectation: A recorded answer removes the command template.
+    - step: 46
+      expectation: No live publication counts appear.
+    results:
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 44
+    - 45
+    - 46
+  - id: R3
+    requirement: Classify incomplete, mismatched and unsupported records without a repair path.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 47
+    - 50
+    - 53
+    - 56
+    - 59
+    - 62
+    checkpoints:
+    - step: 48
+      expectation: The operator sees a specific reason to stop.
+    - step: 49
+      expectation: An error never offers an automatic retry.
+    - step: 51
+      expectation: The operator sees a specific reason to stop.
+    - step: 52
+      expectation: An error never offers an automatic retry.
+    - step: 54
+      expectation: The operator sees a specific reason to stop.
+    - step: 55
+      expectation: An error never offers an automatic retry.
+    - step: 57
+      expectation: The operator sees a specific reason to stop.
+    - step: 58
+      expectation: An error never offers an automatic retry.
+    - step: 60
+      expectation: The operator sees a specific reason to stop.
+    - step: 61
+      expectation: An error never offers an automatic retry.
+    - step: 63
+      expectation: The operator sees a specific reason to stop.
+    - step: 64
+      expectation: An error never offers an automatic retry.
+    results:
+    - 48
+    - 49
+    - 51
+    - 52
+    - 54
+    - 55
+    - 57
+    - 58
+    - 60
+    - 61
+    - 63
+    - 64
+  - id: R4
+    requirement: Withdraw previous answers when switching modes and restore focus after Escape.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 65
+    - 69
+    - 72
+    - 77
+    - 81
+    checkpoints:
+    - step: 66
+      expectation: No original stream command is offered.
+    - step: 67
+      expectation: No earlier interpretation survives.
+    - step: 68
+      expectation: The original read-only profile comparison remains a separate choice.
+    - step: 70
+      expectation: No original stream command is offered.
+    - step: 71
+      expectation: No earlier interpretation survives.
+    - step: 73
+      expectation: The diagnostic accepts original bytes only through redirection.
+    - step: 74
+      expectation: The template uses independent placeholders. It ends without a profile path or approval token.
+    - step: 75
+      expectation: The profile comparison cannot run from this branch.
+    - step: 76
+      expectation: A live profile reply cannot be entered here.
+    - step: 78
+      expectation: No original stream command is offered.
+    - step: 79
+      expectation: No earlier interpretation survives.
+    - step: 80
+      expectation: Changing the control inventory clears every later answer.
+    - step: 82
+      expectation: Escape closes the settings guide.
+    - step: 83
+      expectation: The opener regains focus.
+    - step: 84
+      expectation: No renderer exception occurred during the offline instructions.
+    results:
+    - 66
+    - 67
+    - 68
+    - 70
+    - 71
+    - 73
+    - 74
+    - 75
+    - 76
+    - 78
+    - 79
+    - 80
+    - 82
+    - 83
+    - 84
+  visual:
+  - check: Check the generation and result labels in English and Chinese, including long error codes and command wrapping.
+    method: manual
+    reason: Review light and dark themes, keyboard focus, large text and screen reader announcements in narrow and wide windows.
+  native:
+  - check: Use an authorized isolated Windows account and purpose-built historical records to check the offline CLI independently.
+    method: external
+    reason: Redirect synthetic original bytes and independent evidence. Include a missing primary, wrong digest or generation,
+      unsupported layout and interrupted streams. Trace file access to confirm no profile or journal destination is opened and
+      no permission changes are attempted. Verify the separate live comparison still requires complete evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-03
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01
