@@ -1,11 +1,13 @@
 """Offline checks for the pinned workbench archive and restored installation."""
 import hashlib
+import json
 from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from product_package import PROFILE, VERSIONS, snapshot
+from product_package import HOST, PLATFORM, PLUGIN, PROFILE, VERSIONS, snapshot, workbench_manifest
 from product_stage import unsigned
 
 
@@ -24,6 +26,22 @@ class WorkbenchPackageTests(unittest.TestCase):
             proof.parent.mkdir(parents=True)
             proof.write_bytes(version.encode())
             self.proofs[key] = {"sha256": hashlib.sha256(proof.read_bytes()).hexdigest()}
+
+    def test_workbench_uses_exact_release_permissions_for_both_versions(self):
+        for name, version in VERSIONS.items():
+            manifest = workbench_manifest(name)
+            self.assertEqual(manifest["version"], version)
+            self.assertEqual(manifest["permissions"], ["fs.dataDir", "network.egress"])
+            self.assertEqual(manifest["entry"]["host"], HOST)
+            self.assertEqual(manifest["platforms"], [PLATFORM])
+            self.assertEqual(manifest["name"], "Tao Browser (isolated QA)")
+        source = json.loads((PLUGIN / "module.json").read_bytes())
+        for change in ({"permissions": ["fs.dataDir"]}, {"status": "provisional"},
+                       {"permissions": source["permissions"] + ["network.egress"]},
+                       {"platforms": [PLATFORM, "linux-x86_64"]}):
+            (self.root / "module.json").write_text(json.dumps(source | change), encoding="utf8")
+            with patch("product_package.PLUGIN", self.root), self.assertRaises(ValueError):
+                workbench_manifest("workbench")
 
     def test_snapshot_preserves_both_activation_proofs_and_omits_user_data(self):
         (self.root / "data").mkdir()

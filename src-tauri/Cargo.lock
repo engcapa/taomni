@@ -11278,7 +11278,7 @@ dependencies = [
 
 [[package]]
 name = "taomni"
-version = "0.6.14"
+version = "0.6.15"
 dependencies = [
  "aes 0.9.3",
  "aes-gcm 0.10.3",
@@ -11574,7 +11574,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-cli"
-version = "0.6.14"
+version = "0.6.15"
 dependencies = [
  "dom_query",
  "encoding_rs",

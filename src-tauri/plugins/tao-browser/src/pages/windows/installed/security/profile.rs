@@ -1,5 +1,6 @@
 //! Own only the new network container derived from our random installation.
-//! Never adopt an existing profile. Windows handles creation and removal.
+//! Never adopt an existing profile for a new session. Recovery requires
+//! independent proof of the previous creation and an empty container.
 use super::{failed, sid_text};
 use crate::store::{redirected, unique};
 use std::{
@@ -70,14 +71,41 @@ fn inspect(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn location(id: &str) -> io::Result<PathBuf> {
+    let suffix = id.strip_prefix("cr.sb.net").ok_or_else(failed)?;
+    if suffix.len() != 40 || !suffix.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(failed());
+    }
+    // Windows materializes the profile using its lowercase package name.
+    Ok(local()?.join(id.to_ascii_lowercase()))
+}
+
+pub(super) fn retire_interrupted(
+    id: &str,
+    verify: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let folder = location(id)?;
+    verify(&folder)?;
+    // SAFETY: the verified folder belongs to this exact random installation.
+    // No profile is created, adopted, or looked up by a supplied SID.
+    let name: Vec<_> = id.encode_utf16().chain([0]).collect();
+    let result = unsafe { DeleteAppContainerProfile(name.as_ptr()) };
+    if result != 0 {
+        return Err(io::Error::from_raw_os_error(result));
+    }
+    if folder.try_exists()? {
+        return Err(failed());
+    }
+    Ok(())
+}
+
 impl Profile {
+    pub(super) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     pub(super) fn new(id: &str, expected: &str) -> io::Result<Self> {
-        let suffix = id.strip_prefix("cr.sb.net").ok_or_else(failed)?;
-        if suffix.len() != 40 || !suffix.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(failed());
-        }
-        // Windows materializes the profile using its lowercase package name.
-        let folder = local()?.join(id.to_ascii_lowercase());
+        let folder = location(id)?;
         if folder.try_exists()? {
             return Err(failed());
         }

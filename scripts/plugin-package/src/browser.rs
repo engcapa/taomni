@@ -65,7 +65,7 @@ pub(super) fn authorize(
 ) -> Result<()> {
     ensure!(
         matches_source(manifest, DECLARATION)?,
-        "G-CEF-01 blocks release signing for Tao Browser until the trusted Windows declaration is stable"
+        "browser payload does not match the trusted stable Windows declaration"
     );
     check(payload, platform, manifest, files)
 }
@@ -127,6 +127,37 @@ mod tests {
     fn browser_rehearsal() {
         let root = std::path::PathBuf::from(std::env::var_os("TAOMNI_BROWSER_REHEARSAL").unwrap());
         sign_rehearsal(&root, &ReleaseSigner::test_key());
+    }
+
+    #[test]
+    #[ignore = "requires the full reviewed Windows payload and its source revision"]
+    fn browser_stable_package() {
+        let root = std::path::PathBuf::from(std::env::var_os("TAOMNI_BROWSER_REHEARSAL").unwrap());
+        let source = std::env::var("TAOMNI_BROWSER_REHEARSAL_COMMIT").unwrap();
+        let payload = root.join("payload");
+        let inspection = inspect_browser(&payload).unwrap();
+        assert_eq!(inspection["releaseDeclarationMatches"], true);
+        let signer = ReleaseSigner::test_key();
+        let output = root.join("test-only");
+        fs::create_dir(&output).unwrap();
+        // Exercise the real declaration and packaging checks. Do not leave
+        // test signatures with publishable names or uploadable receipts.
+        let staging = tempfile::tempdir_in(&output).unwrap();
+        let package = staging.path().join("archive");
+        let receipt =
+            crate::package(&payload, windows::PLATFORM, &package, &source, &signer).unwrap();
+        assert_eq!(receipt["sourceSha"], source);
+        let archive = package.join(receipt["archive"].as_str().unwrap());
+        let signature = package.join(receipt["signature"].as_str().unwrap());
+        assert_eq!(sha256(&archive).unwrap(), receipt["sha256"]);
+        fs::rename(archive, output.join("browser.taomni-plugin")).unwrap();
+        fs::rename(signature, output.join("browser.minisig")).unwrap();
+        fs::write(
+            output.join("browser.pub"),
+            STANDARD.encode(signer.test_public_key()),
+        )
+        .unwrap();
+        println!("Rehearsal with an ephemeral key: {receipt}");
     }
 
     #[test]

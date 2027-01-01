@@ -210,6 +210,15 @@ pub(crate) struct Context {
 }
 
 impl Context {
+    #[cfg(all(
+        windows,
+        target_arch = "x86_64",
+        any(test, feature = "windows-cef-candidate")
+    ))]
+    pub(super) fn runtime_nonce(&self) -> io::Result<Uuid> {
+        Uuid::parse_str(&self.root.nonce).map_err(|_| denied())
+    }
+
     pub(super) fn root(&self) -> &Path {
         &self.root.path
     }

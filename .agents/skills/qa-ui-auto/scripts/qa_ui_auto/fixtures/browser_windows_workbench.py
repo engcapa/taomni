@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import stat
 import threading
 import time
 
@@ -82,6 +83,7 @@ def setup(owner):
     server.module = owner.workbench_host
     server.expected = "document.taomni.test:" + str(server.server_port)
     server.seen, server.unexpected = [], False
+    server.initial_lease = None
     owner.values["workbench_site"] = "http://" + server.expected
     owner.workbench = server
     owner.workbench_phase = 0
@@ -188,6 +190,23 @@ return {pixel, surfaces:canvases.length, tabs:area.querySelectorAll('[role=tab]'
 """
 
 
+def verify_active_lease(marker, server, phase):
+    # The host exclusively locks the nonce. Check the file identity without
+    # reading it or relying on the redirected contents of a reparse point.
+    info = marker.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size != 36
+            or not info.st_ino or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise StepError("Unexpected CEF lease file")
+    identity = info.st_dev, info.st_ino, getattr(info, "st_birthtime_ns", info.st_ctime_ns)
+    if phase == "first":
+        server.initial_lease = identity
+    elif phase == "reopened":
+        if server.initial_lease is None or identity == server.initial_lease:
+            raise StepError("Restart did not renew the CEF profile lease")
+    elif identity != server.initial_lease:
+        raise StepError(f"CEF profile lease changed at {phase}")
+
+
 def run(ctx, phase):
     owner = ctx.fixture_context
     if (owner.case_id != CASE or owner.workbench_phase >= len(PHASES)
@@ -215,6 +234,9 @@ def run(ctx, phase):
         if time.monotonic() - previous > (55 if phase in {"first", "reopened"} else 25):
             raise StepError(f"Unexpected workbench state at {phase}, observed {server.seen}, {result}")
         time.sleep(0.1)
+    if count:
+        verify_active_lease(owner.workbench_marker, server, phase)
+        result["leaseIdentity"] = {"first": "acquired", "reopened": "renewed"}.get(phase, "retained")
     if phase == "input":
         if os.getenv("TAOMNI_QA_CEF_WINDOWS_OS_INPUT") != "1":
             raise StepError("Real keyboard and IME verification requires foreground opt-in")
