@@ -370,6 +370,9 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Switch to the next issuer and include the prior issuer receipt under the same sequence in the new signed feed.
+    method: external
+    reason: A sequence in a different issuer namespace cannot restore an old publisher receipt. Inspect the original price gap and the currently authorized publication separately.
   - check: Replay the exact release handover on an isolated Linux build
     method: external
     reason: Use two independently provisioned public pins and signed feeds. Check one millisecond before the transfer,

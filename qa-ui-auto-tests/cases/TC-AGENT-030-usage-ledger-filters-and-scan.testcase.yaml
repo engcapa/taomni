@@ -406,6 +406,9 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme; both themes and UI font-size 10/18 endpoints remain separate visual checks.
   native:
+  - check: Refresh a real signed feed on a disposable restored profile missing one receipt. Repeat with revoked trust, a changed proxy, a Vault transition and a substituted envelope.
+    method: external
+    reason: Use the original local witness and the same issuer. Commit the archived receipt and current edition together or preserve the current pointer and the gap. Verify no historical price, request or budget change.
   - check: Refuse unsafe pricing routes before updating the saved record or beginning a network request
     method: external
     reason: In the authorized disposable profile use only synthetic addresses and an isolated endpoint. Submit a custom

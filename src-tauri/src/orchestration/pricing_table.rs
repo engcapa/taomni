@@ -356,7 +356,8 @@ impl OrchestrationStore {
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM usage_pricing_current c
              JOIN usage_pricing_windows w ON w.id=c.window_id
-             JOIN signed_price_receipts r ON r.pricing_version=w.pricing_version)",
+             LEFT JOIN signed_price_receipts r ON r.pricing_version=w.pricing_version
+             WHERE w.pricing_version GLOB 'signed:*' OR r.pricing_version IS NOT NULL)",
                 [],
                 |r| r.get(0),
             )

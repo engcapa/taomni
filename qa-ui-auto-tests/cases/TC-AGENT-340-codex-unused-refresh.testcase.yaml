@@ -358,6 +358,9 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Compare short and 64-window signed histories before loss, after an incomplete restore and after exact retransmission. Repeat with an unknown version, second loss or changed audit.
+    method: external
+    reason: The unused refresh is checked without charging it. Do not mint an old window on a new profile or accept a second restoration. Require the original timestamps, immutable rates and complete receipt.
   - check: Verify independent original dispatch pins, intermediate catalog validation, revocation and release after final
       usage and exit.
     method: external

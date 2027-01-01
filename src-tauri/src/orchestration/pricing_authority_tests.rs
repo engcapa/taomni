@@ -161,3 +161,6 @@ mod lifetimes;
 
 #[path = "pricing_responses_tests.rs"]
 pub(in crate::orchestration) mod responses;
+
+#[path = "pricing_receipt_recovery_tests.rs"]
+mod restore;

@@ -14,6 +14,8 @@ use serde::Deserialize;
 
 #[path = "pricing_handover.rs"]
 mod policy;
+#[path = "pricing_receipt_recovery.rs"]
+mod recovery;
 use policy::Policy;
 
 const PREFIX: &str = "signed:";
@@ -90,6 +92,8 @@ struct Manifest {
     #[serde(default, deserialize_with = "service_mode")]
     responses_pricing: Option<ServicePricing>,
     rates: Vec<ModelPriceRate>,
+    #[serde(default, deserialize_with = "recovery::archive")]
+    restore_receipt: Option<recovery::Archive>,
 }
 
 struct CacheWritePricing;
@@ -196,6 +200,7 @@ impl OrchestrationStore {
         if let Some(policy) = config.filter(|config| config.owns(endpoint)) {
             let raw = std::str::from_utf8(body).map_err(|_| invalid())?;
             let m = policy.verify(raw, endpoint, now)?;
+            recovery::check_sequence(self, &m)?;
             let version = m.version();
             let last: Option<(i64, String)> = self
                 .conn
@@ -224,12 +229,17 @@ impl OrchestrationStore {
             if exists != last.is_some_and(|(seq, _)| seq == m.sequence) {
                 return Err(invalid());
             }
+            recovery::restore(self, &policy, &m, now)?;
             self.save_verified_pricing(&version, &m.rates, now, m.valid_until_ms)?;
             if !exists {
-                self.conn.execute(
+                let inserted = self.conn.execute(
                     "INSERT INTO signed_price_receipts(pricing_version,issuer,sequence,envelope)
                      VALUES(?1,?2,?3,?4)",params![version,m.issuer,m.sequence,raw]
                 ).map_err(|e|store_err("record signed price receipt",e))?;
+                if inserted != 1 {
+                    return Err(invalid());
+                }
+                recovery::witness(self, &version, raw, now)?;
             }
             return Ok((version, m.rates.len()));
         }

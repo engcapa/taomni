@@ -97,6 +97,17 @@ impl TestCatalog {
         s.latest_pricing_snapshot().window_id.unwrap()
     }
 
+    pub(in crate::orchestration) fn retransmit_second(
+        &self,
+        s: &mut OrchestrationStore,
+        old: &str,
+    ) {
+        let mut next = catalog("model", 400, 4);
+        next["restoreReceipt"] = json!({"sequence":2, "envelope":old});
+        s.publish_price_response(SOURCE, &sign(&self.0, next), 400)
+            .unwrap();
+    }
+
     pub(in crate::orchestration) fn revoke(&self) {
         self.0.pin(1, true);
     }

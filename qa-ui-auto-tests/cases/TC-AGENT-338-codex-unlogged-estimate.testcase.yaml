@@ -522,6 +522,9 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Recover a missing intermediate price receipt with the dispatch record intact but no independent Codex log, then repeat without the dispatch pin.
+    method: external
+    reason: The first run may regain only the marked estimate and keeps its whole reservation. Neither case authorizes settlement. Never invent an original dispatch pin or a provider amount.
   - check: Follow an approved account across at least four pages, then allow a late provider statement to change the original ledger.
     method: external
     reason: Check each turn once, verify the stale continuation is refused and restart at the first turn.

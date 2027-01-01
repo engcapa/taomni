@@ -401,6 +401,9 @@ verification:
     method: manual
     reason: Verify keyboard activation, IME, return of focus and legibility of every amount under light and dark themes.
   native:
+  - check: Have the pinned feed retransmit an exact older receipt from two original priced requests. Reopen the isolated profile after successful refresh and after a failed write.
+    method: external
+    reason: The original verified rate must remain attached to each original window. Neither the latest rate nor an unsigned response can stand in for the missing receipt.
   - check: Reconcile the original Codex responses across a signed price refresh and supervised exit.
     method: external
     reason: Match independent log records and gateway timings in their original account. Repeat across a boundary, after revocation

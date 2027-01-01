@@ -115,3 +115,36 @@ fn r1738_long_journals_charge_bytes_per_refresh_but_do_not_restrict_the_original
         );
     }
 }
+
+#[test]
+fn r1779_a_recovered_middle_receipt_does_not_price_refreshes_or_replace_a_dispatch_pin() {
+    for n in [3, 64] {
+        let (issuer, mut db, first, last) = repeated(n);
+        let raw: String = db
+            .conn
+            .query_row(
+                "SELECT envelope FROM signed_price_receipts WHERE sequence=2",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        db.conn
+            .execute_batch(
+                "DROP TRIGGER retain_signed_price_receipts;
+             DELETE FROM signed_price_receipts WHERE sequence=2;",
+            )
+            .unwrap();
+        assert!(separated(first, last).finish(&db, 2).is_none());
+        issuer.retransmit_second(&mut db, &raw);
+        let quote = separated(first, last).finish(&db, 2).unwrap();
+        assert_eq!(quote.amounts.len(), 2);
+        assert_eq!(quote.amounts["first"], 168);
+        assert_eq!(quote.amounts["third"], 334);
+        assert_eq!(quote.nano, 502);
+        let mut no_pin = separated(first, last);
+        no_pin.0.get_mut(&first).unwrap()[0].pinned_at_dispatch = false;
+        assert!(no_pin.finish(&db, 2).is_none());
+        issuer.revoke();
+        assert!(separated(first, last).finish(&db, 2).is_none());
+    }
+}
