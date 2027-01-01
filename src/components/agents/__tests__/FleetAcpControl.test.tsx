@@ -472,3 +472,92 @@ it("refuses a legacy review or another archive and clears the modal when authori
   expect(query("inspect")).toBeNull();
   expect(query("tree-history")).toBeNull();
 });
+
+function reducedDirect() {
+  const current = liveOnly();
+  return { ...current, items: current.items.slice(1),
+    unavailable: { reported: true, terminals: 1, toolCalls: 0, subagents: 0, other: 0 } };
+}
+
+it("reviews remaining direct controls after a terminal loses cancellation without promoting its history", async () => {
+  mixed();
+  invoke.mockResolvedValueOnce(reducedDirect());
+  await act(async () => { fireEvent.click(control("inspect")); });
+  expect(control("direct-unavailable")).toHaveTextContent("Terminals 1 · Tool calls 0 · Child sessions 0");
+  expect(control("direct-unavailable")).toHaveTextContent("does not confirm completion");
+  expect(control("background-history")).toHaveTextContent("Already finished at reconnection · Terminals 2");
+  expect(screen.queryByRole("option", { name: "Terminal #1" })).toBeNull();
+  expect(screen.getByRole("option", { name: "Tool call #2" })).toBeEnabled();
+  expect(control("cancel")).toBeDisabled();
+  expect(await choose("2")).toHaveTextContent("Tool call #2");
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  invoke.mockResolvedValueOnce(receipt(2, "toolCall", "accepted"));
+  await submit();
+  expect(control("notice")).toHaveTextContent("The item may still be running");
+  expect(control("inspect")).toHaveFocus();
+  expect(query("direct-unavailable")).toBeNull();
+  expect(query("choice")).toBeNull();
+  expect(calls()[1][1]).toEqual({ request: { ...request,
+    answer: { review: report().review, ordinal: 2, confirmed: true } } });
+  expect(screen.getByTestId("fleet-task-stop")).toBeEnabled();
+  const checked = reducedDirect();
+  checked.items[0].attempted = true;
+  invoke.mockResolvedValueOnce(checked);
+  await read();
+  expect(screen.getByRole("option", { name: /Tool call #2/ })).toBeDisabled();
+  expect(control("choice")).toHaveValue("");
+  expect(control("cancel")).toBeDisabled();
+  expect(calls().filter(([, args]) => args.request.answer)).toHaveLength(1);
+});
+
+it("distinguishes empty direct controls from a confirmed exit and requires a fresh personal choice", async () => {
+  mixed();
+  invoke.mockResolvedValueOnce({ ...liveOnly(), items: [], unavailable: rootCounts });
+  await act(async () => { fireEvent.click(control("inspect")); });
+  expect(control("direct-unavailable")).toHaveTextContent("Terminals 1 · Tool calls 1 · Child sessions 1");
+  expect(screen.getByText("No current background item has a verified cancellation option.")).toBeVisible();
+  expect(control("background-recovered")).toHaveTextContent("execution slot stays reserved");
+  expect(query("choice")).toBeNull();
+  expect(query("cancel")).toBeNull();
+  expect(query("notice")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(control("direct-unavailable")).toHaveTextContent("终端 1 · 工具调用 1 · 子会话 1");
+  expect(control("direct-unavailable")).toHaveTextContent("无法据此确认工作已结束");
+  invoke.mockResolvedValueOnce(liveOnly());
+  await read();
+  expect(query("direct-unavailable")).toBeNull();
+  expect(control("choice")).toHaveValue("");
+  expect(control("cancel")).toBeDisabled();
+  expect(calls().map(([, args]) => args)).toEqual([{ request }, { request }]);
+});
+
+it("withdraws partial direct controls on transient authority loss and refuses a mismatched retry", async () => {
+  mixed();
+  invoke.mockResolvedValueOnce(reducedDirect());
+  await act(async () => { fireEvent.click(control("inspect")); });
+  expect(control("direct-unavailable")).toBeInTheDocument();
+  await choose("3");
+  const old = screen.getByTestId("confirm-dialog-confirm");
+  const access = fleet.getState().capabilities;
+  await act(async () => {
+    fleet.setState({ capabilities: access.filter((key) => key !== "acp.cancel") });
+    fleet.setState({ capabilities: access });
+    fireEvent.click(old);
+  });
+  expect(query("direct-unavailable")).toBeNull();
+  expect(query("choice")).toBeNull();
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(calls()).toHaveLength(1);
+  const stale = reducedDirect();
+  stale.unavailable.terminals = 0;
+  stale.unavailable.toolCalls = 1;
+  invoke.mockResolvedValueOnce(stale);
+  await act(async () => { fireEvent.click(control("inspect")); });
+  expect(control("notice")).toHaveTextContent("could not be verified");
+  expect(query("direct-unavailable")).toBeNull();
+  expect(query("choice")).toBeNull();
+  invoke.mockResolvedValueOnce(reducedDirect());
+  await read();
+  expect(control("cancel")).toBeDisabled();
+  expect(calls()).toHaveLength(3);
+});

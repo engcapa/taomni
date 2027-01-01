@@ -466,3 +466,108 @@ fn r441_signal_and_cancelled_outcomes_are_distinct_and_must_be_replayed_verbatim
 
 #[path = "acp_history_limit_tests.rs"]
 mod limits;
+
+#[test]
+fn r2396_recovered_direct_counts_exclude_withdrawn_controls_until_a_fresh_decision() {
+    let mut next = restored(&disconnect(&mut retained()));
+    let initial = next.inspect("owner".into(), 20).unwrap();
+    assert!(initial.get("unavailable").is_none());
+    let mut revoke = terminal();
+    revoke["capabilities"] = Value::Null;
+    send(&mut next, ROOT, revoke).unwrap();
+    assert!(next.drain().is_empty());
+    assert!(
+        next.select(initial["review"].as_str().unwrap(), 2, "owner", 21)
+            .is_err()
+    );
+    let changed = next.inspect("owner".into(), 22).unwrap();
+    assert_eq!(
+        changed["unavailable"],
+        json!({"reported":true,"terminals":1,"toolCalls":0,"subagents":0,"other":0})
+    );
+    assert_eq!(
+        changed["items"],
+        json!([
+            {"kind":"toolCall","ordinal":2,"parent":0,"attempted":false},
+            {"kind":"subagent","ordinal":3,"parent":0,"attempted":false}
+        ])
+    );
+    for private in [
+        TERM, TOOL, CHILD, PAST_TERM, PAST_TOOL, PAST_CHILD, CHILD_MSG, MSG,
+    ] {
+        assert!(!changed.to_string().contains(private));
+    }
+    let token = changed["review"].as_str().unwrap();
+    assert!(next.select(token, 1, "owner", 23).is_err());
+    assert!(next.select(token, 2, "another", 23).is_err());
+    let selected = next.select(token, 2, "owner", 23).unwrap();
+    assert_eq!(selected.params["toolCallId"], TOOL);
+    let requested = next.inspect("owner".into(), 24).unwrap();
+    assert_eq!(requested["items"][0]["attempted"], true);
+    assert_eq!(requested["unavailable"], changed["unavailable"]);
+    send(&mut next, ROOT, terminal()).unwrap();
+    assert!(!next.current(&selected, 25));
+    assert!(
+        next.select(requested["review"].as_str().unwrap(), 3, "owner", 25)
+            .is_err()
+    );
+    let fresh = next.inspect("owner".into(), 26).unwrap();
+    assert!(fresh.get("unavailable").is_none());
+    assert_eq!(fresh["items"][1]["attempted"], true);
+    let review = fresh["review"].as_str().unwrap();
+    assert!(next.select(review, 2, "owner", 27).is_err());
+    assert!(next.select(review, 1, "owner", 27).is_ok());
+}
+
+#[test]
+fn r2397_recovered_direct_counts_follow_root_removals_without_releasing_a_held_slot() {
+    let mut next = restored(&disconnect(&mut retained()));
+    send(&mut next, ROOT, exit()).unwrap();
+    send(&mut next, ROOT, finish()).unwrap();
+    let mut revoke = child();
+    revoke["capabilities"] = json!({});
+    send(&mut next, ROOT, revoke).unwrap();
+    assert!(next.drain().is_empty());
+    let pending = next.inspect("owner".into(), 20).unwrap();
+    assert_eq!(pending["items"], json!([]));
+    assert_eq!(
+        pending["unavailable"],
+        json!({"reported":true,"terminals":1,"toolCalls":1,"subagents":1,"other":0})
+    );
+    for n in 1..=3 {
+        assert!(
+            next.select(pending["review"].as_str().unwrap(), n, "owner", 21)
+                .is_err()
+        );
+    }
+    let mut smaller = snapshot();
+    smaller["background"] = json!([{"type":"subagent","sessionId":CHILD}]);
+    send(&mut next, ROOT, smaller).unwrap();
+    assert!(
+        matches!(next.drain().as_slice(), [AdapterEvent::AcpBackground{activity:Some(a)}]
+        if a.terminals == 0 && a.tool_calls == 0 && a.subagents == 1)
+    );
+    let reduced = next.inspect("owner".into(), 22).unwrap();
+    assert_eq!(reduced["items"], json!([]));
+    assert_eq!(
+        reduced["unavailable"],
+        json!({
+            "reported":true,"terminals":0,"toolCalls":0,"subagents":1,"other":0
+        })
+    );
+    assert!(next.protecting_background());
+    assert_eq!(next.recovered_history().unwrap().terminals, 1);
+    send(&mut next, ROOT, child()).unwrap();
+    let restored = next.inspect("owner".into(), 23).unwrap();
+    assert!(restored.get("unavailable").is_none());
+    assert_eq!(
+        restored["items"],
+        json!([
+            {"kind":"subagent","ordinal":3,"parent":0,"attempted":false}
+        ])
+    );
+    assert!(
+        next.select(restored["review"].as_str().unwrap(), 3, "owner", 24)
+            .is_ok()
+    );
+}

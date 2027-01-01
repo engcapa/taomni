@@ -83,6 +83,10 @@ struct Item {
 }
 
 impl Item {
+    fn control_visible(&self) -> bool {
+        self.phase == Phase::Running && self.cancel
+    }
+
     fn update_phase(&mut self, kind: Kind, phase: Phase) {
         if kind == Kind::Child {
             if phase == Phase::Ended {
@@ -319,7 +323,7 @@ impl Entities {
                 let Some(item) = self.items.get(key) else {
                     continue;
                 };
-                if item.phase == Phase::Running && item.cancel {
+                if item.control_visible() {
                     entries.push((key, item, parent));
                 }
                 if key.kind == Kind::Child && self.parents.get(&key.native) == Some(key) {
@@ -346,6 +350,10 @@ impl Entities {
         let view = if let Some(tree) = self.tree_review()? {
             let mut value = view;
             value["tree"] = tree;
+            value
+        } else if let Some(counts) = self.unavailable_direct()? {
+            let mut value = view;
+            value["unavailable"] = json!(counts);
             value
         } else {
             view

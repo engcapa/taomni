@@ -45,16 +45,6 @@ function context(task: OrchestrationTask | undefined) {
   ]);
 }
 
-function currentMembers(task: OrchestrationTask | undefined, view: AcpView) {
-  if (!task) return false;
-  if (task.acpRecoveredHistory === undefined) return true;
-  const live = task.acpBackground;
-  if (!live || live.other || task.acpRecovery !== "reconnected"
-    || view.items.some((item) => item.parent !== 0 || item.ordinal > 32)) return false;
-  const count = (kind: AcpItem["kind"]) => view.items.filter((item) => item.kind === kind).length;
-  return live.terminals === count("terminal") && live.toolCalls === count("toolCall") && live.subagents === count("subagent");
-}
-
 export function FleetAcpControl({ task }: { task: OrchestrationTask }) {
   const generation = useOrchestrationStore((s) => s.generation);
   const peer = useOrchestrationStore((s) => s.acpV2Peer?.peerRef);
@@ -140,10 +130,12 @@ function Control({ target, epoch, session, peer }: Props) {
       const reply = await invoke(command, { request: target });
       if (!owner.current(decision)) return;
       const task = useOrchestrationStore.getState().tasks.find((row) => row.id === target.taskId);
-      const tree = task?.acpRecoveredTree && task.acpBackground
-        ? { summary: task.acpRecoveredTree, live: task.acpBackground } : undefined;
-      const snapshot = acpView(reply, target, tree);
-      if (snapshot && currentMembers(task, snapshot)) {
+      if (!task?.acpBackground) throw new Error();
+      const { acpBackground: live, acpRecoveredTree: summary, acpRecoveredHistory: history } = task;
+      if ((summary && history) || ((summary || history) && task.acpRecovery !== "reconnected")) throw new Error();
+      const scope = summary ? { summary, live } : history ? { history, live } : undefined;
+      const snapshot = acpView(reply, target, scope);
+      if (snapshot) {
         if (snapshot.expiresAtMs > Date.now() && !owner.verified(decision)) return;
         reviewed.current = snapshot;
         setView(snapshot);
@@ -216,6 +208,11 @@ function Control({ target, epoch, session, peer }: Props) {
         </li>)}
       </ul>
     </section>}
+    {view?.unavailable && !expired && <p data-testid="fleet-acp-direct-unavailable" role="status">
+      {t("orchestration.acpDirectUnavailable", {
+        terminals: view.unavailable.terminals, toolCalls: view.unavailable.toolCalls, subagents: view.unavailable.subagents,
+      })}
+    </p>}
     {view && !expired && !items && <p role="status">{t("orchestration.acpEmpty")}</p>}
     {items && <>
       <p>{t("orchestration.acpInfo")}</p>

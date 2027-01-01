@@ -5692,6 +5692,7 @@
 - `[data-testid="fleet-pty-fail"]` — interactive [optional] — F-WS-6.fleet-pty-fail
 - `[data-testid="fleet-acp-inspect"]` — interactive [optional] — F-WS-6.fleet-acp-inspect
 - `[data-testid="fleet-acp-choice"]` — interactive [optional] — F-WS-6.fleet-acp-choice
+- `[data-testid="fleet-acp-direct-unavailable"]` — display [optional] — F-WS-6.fleet-acp-direct-unavailable
 - `[data-testid="fleet-acp-cancel"]` — interactive [optional] — F-WS-6.fleet-acp-cancel
 - `[data-testid="fleet-request-ssh-health"]` — interactive [optional] — F-WS-6.fleet-request-ssh-health
 - `[data-testid="fleet-approve-ssh-health"]` — interactive [optional] — F-WS-6.fleet-approve-ssh-health

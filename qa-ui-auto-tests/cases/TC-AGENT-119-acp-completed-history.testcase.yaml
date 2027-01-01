@@ -210,6 +210,100 @@ steps:
 - click: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-plan-approve"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-recovery&backgroundResume=1&backgroundHistoryResume=1&resident=1&directOptions=remaining
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-history"]'
+    contains: Already finished at reconnection · Terminals 2
+- assert_not_visible: '[data-testid="fleet-acp-direct-unavailable"]'
+- press:
+    selector: '[data-testid="fleet-acp-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-acp-direct-unavailable"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-direct-unavailable"]'
+    contains: Terminals 1 · Tool calls 0 · Child sessions 0
+- assert_text:
+    selector: '[data-testid="fleet-acp-direct-unavailable"]'
+    contains: does not confirm completion
+- assert_text:
+    selector: '[data-testid="fleet-acp-choice"]'
+    contains: 'Tool call #2'
+- assert_text:
+    selector: '[data-testid="fleet-acp-choice"]'
+    contains: 'Child session #3'
+- assert_disabled: '[data-testid="fleet-acp-cancel"]'
+- select_option:
+    selector: '[data-testid="fleet-acp-choice"]'
+    value: '2'
+- press:
+    selector: '[data-testid="fleet-acp-cancel"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Tool call #2'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="fleet-acp-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-history"]'
+    contains: Terminals 2
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-acp-direct-unavailable"]'
+- assert_not_visible: '[data-testid="fleet-acp-choice"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-recovery&backgroundResume=1&backgroundHistoryResume=1&resident=1&directOptions=none
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-history"]'
+    contains: Already finished at reconnection · Terminals 2
+- assert_not_visible: '[data-testid="fleet-acp-direct-unavailable"]'
+- press:
+    selector: '[data-testid="fleet-acp-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-acp-direct-unavailable"]'
+    contains: Terminals 1 · Tool calls 1 · Child sessions 1
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: No current background item has a verified cancellation option
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: The execution slot stays reserved
+- assert_not_visible: '[data-testid="fleet-acp-choice"]'
+- assert_not_visible: '[data-testid="fleet-acp-cancel"]'
+- assert_enabled: '[data-testid="fleet-acp-inspect"]'
+- assert_not_visible: '[data-testid="fleet-acp-notice"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-recovery&backgroundResume=1&backgroundHistoryResume=1&resident=1&directOptions=mismatch
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-history"]'
+    contains: Already finished at reconnection · Terminals 2
+- assert_not_visible: '[data-testid="fleet-acp-direct-unavailable"]'
+- press:
+    selector: '[data-testid="fleet-acp-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-acp-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-acp-direct-unavailable"]'
+- assert_not_visible: '[data-testid="fleet-acp-choice"]'
+- assert_not_visible: '[data-testid="fleet-acp-cancel"]'
+- assert_enabled: '[data-testid="fleet-acp-inspect"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -514,6 +608,52 @@ verification:
     - 97
     - 99
     - 100
+  - id: R6
+    requirement: After verified direct recovery keep only independently accounted cancellation choices.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-SEL-01]
+    actions: [101, 103, 105, 108, 115, 116, 119, 123, 127, 129, 131, 134, 143, 145, 147, 150]
+    results: [102, 104, 106, 107, 109, 110, 111, 112, 113, 114, 117, 118, 120, 121, 122, 124, 125, 126, 128, 130, 132, 133, 135, 136, 137, 138, 139, 140, 141, 142, 144, 146, 148, 149, 151, 152, 153, 154, 155, 156]
+    checkpoints:
+    - {step: 102, expectation: The local preview is ready.}
+    - {step: 104, expectation: The reconnected sample is present.}
+    - {step: 106, expectation: Original finished work remains separately counted.}
+    - {step: 107, expectation: Historical counts alone cannot explain a missing option.}
+    - {step: 109, expectation: A fresh review accounts for one unavailable direct terminal.}
+    - {step: 110, expectation: Only the unavailable terminal is excluded.}
+    - {step: 111, expectation: An excluded control cannot prove a process exited.}
+    - {step: 112, expectation: The existing tool ordinal is unchanged.}
+    - {step: 113, expectation: The child still has an independent cancellation option.}
+    - {step: 114, expectation: The remaining items are never selected by default.}
+    - {step: 117, expectation: Only the chosen tool enters the personal review.}
+    - {step: 118, expectation: The safe action receives initial focus.}
+    - {step: 120, expectation: Escape dismisses the personal decision.}
+    - {step: 121, expectation: Focus returns to the original cancellation control.}
+    - {step: 122, expectation: Dismissing a review never changes recorded history.}
+    - {step: 124, expectation: The other task cannot reuse the direct counts.}
+    - {step: 125, expectation: The other task has no inherited selection.}
+    - {step: 126, expectation: The partial example closes without errors.}
+    - {step: 128, expectation: The local preview is ready.}
+    - {step: 130, expectation: The reconnected sample is present.}
+    - {step: 132, expectation: Original finished work remains separately counted.}
+    - {step: 133, expectation: Historical counts alone cannot explain a missing option.}
+    - {step: 135, expectation: An entirely unavailable list still has exact counts.}
+    - {step: 136, expectation: The current absence of choices is explicit.}
+    - {step: 137, expectation: The held execution slot stays separate from cancellation options.}
+    - {step: 138, expectation: An empty control set cannot be selected.}
+    - {step: 139, expectation: An empty control set cannot request cancellation.}
+    - {step: 140, expectation: The owner may request a new inspection.}
+    - {step: 141, expectation: A verified empty set is distinct from a failed review.}
+    - {step: 142, expectation: The empty example finishes without errors.}
+    - {step: 144, expectation: The local preview is ready.}
+    - {step: 146, expectation: The reconnected sample is present.}
+    - {step: 148, expectation: Original finished work remains separately counted.}
+    - {step: 149, expectation: Historical counts alone cannot explain a missing option.}
+    - {step: 151, expectation: A tool count cannot explain an absent terminal.}
+    - {step: 152, expectation: A mismatched count is never published.}
+    - {step: 153, expectation: A partial list with the wrong counts offers no action.}
+    - {step: 154, expectation: A failed review cannot cancel any item.}
+    - {step: 155, expectation: The owner may check again with a new request.}
+    - {step: 156, expectation: The rejected example finishes without errors.}
   visual:
   - check: Check the active background counts and both variations of the peer policy
     method: manual
@@ -542,6 +682,14 @@ verification:
       message, matching live identities, renewed cancellation capabilities, target-specific cancellation, individual exits
       and final empty state. Check concurrent stop, Vault lock and revoked authority. Ensure no new command, prompt, version
       fallback, duplicate debit or leaked child identifier. Preserve unverified outcomes as unresolved.
+  - check: Direct cancellation options while the root still lists an unavailable item
+    method: external
+    reason: >-
+      On the original Linux main window after a verified mixed replay withdraw the cancellation option for one
+      terminal. Repeat with the terminal exiting before the next root update. Keep the tool and child running.
+      Check exact per-kind counts and compare a fresh request for the tool with its original ordinal. Reject
+      an old review and a detached window. Exclude the withdrawn item and all archived identities. Recheck
+      an empty list and a shrinking root. Verify independent exit and slot records before claiming completion.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

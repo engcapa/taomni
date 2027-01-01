@@ -18,6 +18,7 @@ export interface AcpView extends AcpTarget {
   expiresAtMs: number;
   items: AcpItem[];
   tree?: AcpTreeView;
+  unavailable?: AcpCounts;
 }
 
 export interface AcpCounts {
@@ -50,6 +51,11 @@ export interface AcpTreeView {
   version: 1 | 2 | 3;
   closed?: AcpTreeArchive;
   nodes: AcpTreeNode[];
+}
+
+interface DirectScope {
+  history: AcpCounts;
+  live: AcpCounts;
 }
 
 interface TreeScope {
@@ -165,9 +171,27 @@ function same(view: AcpTarget, target: AcpTarget) {
   return !!view && view.taskId === target.taskId && view.dispatchId === target.dispatchId && view.generation === target.generation;
 }
 
-export function acpView(value: unknown, target: AcpTarget, tree?: TreeScope): AcpView | null {
+// After a mixed replay the root can still list a finished item or one
+// without a cancellation option. Only a current, per-kind accounting from
+// the inspecting actor can explain missing controls. History never does.
+function directMembers(view: AcpView, { live, history }: DirectScope) {
+  if (!validCounts(live) || !validCounts(history) || treeSize(live) + treeSize(history) > 32) return false;
+  const visible = { terminals: 0, toolCalls: 0, subagents: 0 };
+  for (const item of view.items) {
+    if (item.parent !== 0 || item.ordinal > 32) return false;
+    visible[countKey[item.kind]]++;
+  }
+  return categories.every((kind) => live[kind] === visible[kind] + (view.unavailable?.[kind] ?? 0));
+}
+
+export function acpView(value: unknown, target: AcpTarget, scope?: TreeScope | DirectScope): AcpView | null {
   const view = value as AcpView;
-  if (!same(view, target) || Object.keys(view).length !== (tree ? 8 : 7) || view.status !== "available"
+  if (!same(view, target)) return null;
+  const tree = scope && "summary" in scope ? scope : undefined;
+  const direct = scope && "history" in scope ? scope : undefined;
+  const missing = Object.hasOwn(view, "unavailable");
+  if ((tree && direct) || (missing && (!direct || !view.unavailable || !validCounts(view.unavailable)))) return null;
+  if (Object.keys(view).length !== (tree || missing ? 8 : 7) || view.status !== "available"
     || !uuid(view.review) || !Number.isSafeInteger(view.expiresAtMs) || view.expiresAtMs < 0
     || view.expiresAtMs > Date.now() + 60_000 || !Array.isArray(view.items) || view.items.length > 4096) return null;
   const seen = new Map<number, AcpItem>();
@@ -187,6 +211,7 @@ export function acpView(value: unknown, target: AcpTarget, tree?: TreeScope): Ac
     }
   }
   if (tree && !verifyTree(view, tree)) return null;
+  if (direct && !directMembers(view, direct)) return null;
   return structuredClone(view);
 }
 

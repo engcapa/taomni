@@ -3,6 +3,52 @@
 use super::*;
 
 impl Entities {
+    // A direct survivor can lose cancellation or finish before the next
+    // complete root report. Account for those entries under the same actor
+    // lock as visible(), without exposing their IDs, ordinals or outcomes.
+    pub(in crate::orchestration::acp_actor::v2::entities) fn unavailable_direct(
+        &self,
+    ) -> Result<Option<AcpActivity>> {
+        let Some(trace) = self.tracker.as_ref().filter(|v| !v.released) else {
+            return Ok(None);
+        };
+        let Some(expected) = trace.expected.as_ref().filter(|v| v.archive.is_some()) else {
+            return Ok(None);
+        };
+        let root = self.lists.get(&self.root).ok_or_else(invalid)?;
+        if !trace.attached
+            || trace.rejected
+            || trace.tree.is_some()
+            || !self.resume
+            || !expected.belongs_to(&self.root)
+            || root.is_empty()
+            || root.len() != trace.listed.len()
+            || root.len() != self.listed
+            || root.len() > MAX_ACTIVE
+        {
+            return Err(invalid());
+        }
+        let mut missing = AcpActivity::default();
+        for key in root {
+            if key.owner != self.root
+                || trace.listed.get(&key.native) != Some(&key.kind)
+                || expected.members.get(&key.native) != Some(&key.kind)
+            {
+                return Err(invalid());
+            }
+            let item = self.items.get(key).ok_or_else(invalid)?;
+            if !item.control_visible() {
+                missing.reported = true;
+                match key.kind {
+                    Kind::Terminal => missing.terminals += 1,
+                    Kind::Tool => missing.tool_calls += 1,
+                    Kind::Child => missing.subagents += 1,
+                }
+            }
+        }
+        Ok(missing.reported.then_some(missing))
+    }
+
     pub(in crate::orchestration::acp_actor::v2) fn enable_background(&mut self) {
         self.tracker = Some(Tracker::default());
     }

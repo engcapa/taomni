@@ -273,12 +273,22 @@ export function acpControlFixture(args: Record<string, unknown>, generation: str
     && params.get("backgroundHistoryResume") === "1" && request?.generation === generation
     && request.taskId === "T-142" && request.dispatchId === "disp-142" && request.answer === undefined
     && request.foreground === undefined) {
+    const available = [
+      { kind: "terminal", ordinal: 1, parent: 0, attempted: false },
+      { kind: "toolCall", ordinal: 2, parent: 0, attempted: false },
+      { kind: "subagent", ordinal: 3, parent: 0, attempted: false },
+    ];
+    const mode = params.get("directOptions");
+    const all = mode === "none";
+    const partial = all || mode === "remaining" || mode === "mismatch";
     return { generation, taskId: request.taskId, dispatchId: request.dispatchId, status: "available",
-      review: crypto.randomUUID(), expiresAtMs: Date.now() + 60_000, items: [
-        { kind: "terminal", ordinal: 1, parent: 0, attempted: false },
-        { kind: "toolCall", ordinal: 2, parent: 0, attempted: false },
-        { kind: "subagent", ordinal: 3, parent: 0, attempted: false },
-      ] };
+      review: crypto.randomUUID(), expiresAtMs: Date.now() + 60_000,
+      items: all ? [] : partial ? available.slice(1) : available,
+      ...(partial && { unavailable: {
+        reported: true, terminals: mode === "mismatch" ? 0 : 1, toolCalls: all || mode === "mismatch" ? 1 : 0,
+        subagents: all ? 1 : 0, other: 0,
+      } }),
+    };
   }
   if (new URLSearchParams(window.location.search).get("fleetFixture") === "acp-interrupt"
     && request?.generation === generation && request.foreground === true && request.answer === undefined
