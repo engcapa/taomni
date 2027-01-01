@@ -303,11 +303,29 @@ globalThis.window = globalThis;
 window.top = window;
 globalThis.location = {origin:"http://localhost:5000"};
 window.__taomniExternalOpens = [];
+const request = { tabId: "qa/1", identityId: "private", ephemeral: true,
+  hostInstance: "26ed89a3-6170-4c9e-abd7-d299a25875e9", revision: 0, address: "https://example.invalid/" };
+const probes = [request, { ...request, windowInstance: request.hostInstance }]
+    .map(page => ["core_browser_page", {request: page}]);
+for (const index of [0, 1]) {
+  for (const outcome of ["accepted", "unknown", "validation"]) {
+    const calls = [];
+    window.__TAURI_INTERNALS__ = { metadata: {currentWindow:{label:"main"}}, invoke: async (...args) => {
+      calls.push(args);
+      if (calls.length <= index) throw "LINK_DENIED";
+      if (outcome === "accepted") return;
+      throw outcome === "unknown" ? "Command core_browser_page not found" : "invalid arguments";
+    }};
+    assert.deepEqual(await check(names, location.origin, true), {rejected:-1,unexpected:true});
+    assert.deepEqual(calls, probes.slice(0, index + 1));
+  }
+}
 for (const native of [true, false]) {
   for (const response of ["unknown", "accepted", "wrong-command", "denied", "validation"]) {
     const calls = [];
     const invoke = async (name, args) => {
       calls.push([name,args]);
+      if (native && name === "core_browser_page") throw "LINK_DENIED";
       if (name === names[1] && response !== "unknown") {
         if (response === "accepted") return undefined;
         if (response === "wrong-command") throw "Command unrelated not found";
@@ -322,7 +340,8 @@ for (const native of [true, false]) {
     window.mockPreview = invoke;
     const result = await check(names, location.origin, native);
     const success = response === "unknown";
-    assert.deepEqual(calls, (success ? names : names.slice(0,2)).map(name => [name,{}]));
+    const retired = (success ? names : names.slice(0,2)).map(name => [name,{}]);
+    assert.deepEqual(calls, native ? [...probes, ...retired] : retired);
     assert.deepEqual(result, success ? {rejected:names} : {rejected:1,unexpected:true});
     calls.length = 0;
     if (native) window.__TAURI_INTERNALS__.metadata.currentWindow.label = "different";
