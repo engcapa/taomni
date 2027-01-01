@@ -9,11 +9,15 @@ use crate::orchestration::{
 use std::sync::atomic::{AtomicU64, Ordering};
 use tempfile::TempDir;
 
-const ACTIVATION_CAPABILITIES: [&str; 4] = [
+const ACTIVATION_CAPABILITIES: [&str; 8] = [
     "plugin.ownerActivation",
     "plugin.ownerVisioActivation",
     "plugin.ownerWordActivation",
     "plugin.ownerPptActivation",
+    "plugin.ownerImageReview",
+    "plugin.ownerWordReview",
+    "plugin.ownerPptReview",
+    "plugin.ownerVisioReview",
 ];
 
 pub(super) fn client(

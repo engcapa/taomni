@@ -6,6 +6,11 @@ export const imageReviewCapability = "plugin.ownerImageReview";
 export const visioActivationCapability = "plugin.ownerVisioActivation";
 export const wordActivationCapability = "plugin.ownerWordActivation";
 export const pptActivationCapability = "plugin.ownerPptActivation";
+export const editorReviewCapabilities = {
+  "taoffice-word": "plugin.ownerWordReview",
+  "taoffice-ppt": "plugin.ownerPptReview",
+  "taoffice-visio": "plugin.ownerVisioReview",
+} as const;
 export const moduleActivationCommand = "plugin_owner_activation";
 export const modulePermission = "fs.readUserFile";
 
@@ -45,14 +50,15 @@ export interface ModuleReview {
 
 export type ModuleReading = { status: "enabled" | "disabled"; package: ModuleEvidence } | { status: "unavailable" };
 type Applied = { status: "activated"; package: ModuleEvidence };
-export type DisableReview = Omit<ModuleReview, "status"> & { status: "reviewDisable" };
+export type DisableReview = Omit<ModuleReview, "status"> & { status: "reviewDisable" | "reviewDisableEditor" };
 type Refusal = { status: "exclusiveRequired" | "alreadyUsed" | "busy" };
-type Deactivated = { status: "deactivated"; package: ModuleEvidence };
+type Deactivated = { status: "deactivated" | "deactivatedEditor"; package: ModuleEvidence };
 type Reply = ModuleReading | ModuleReview | Applied | { status: "cancelled" }
-  | DisableReview | Refusal | Deactivated | { status: "cancelledDisable" };
+  | DisableReview | Refusal | Deactivated | { status: "cancelledDisable" | "cancelledDisableEditor" };
 
-type Command = { type: "inspect" | "review" | "cancel" | "reviewDisable" | "cancelDisable" }
-  | { type: "disable"; approval: {
+type Command = { type: "inspect" | "review" | "cancel" | "reviewDisable" | "cancelDisable"
+    | "reviewDisableEditor" | "cancelDisableEditor" }
+  | { type: "disable" | "disableEditor"; approval: {
     evidence: ModuleEvidence & { confirmation: string; confirmed: true };
     exclusiveSession: true;
     preserveData: true;
@@ -106,7 +112,7 @@ function reading(binding: ActivationBinding, reply: Reply): ModuleReading {
 }
 
 function reviewValid(
-  binding: ActivationBinding, reply: ModuleReview | DisableReview, purpose: "review" | "reviewDisable" = "review",
+  binding: ActivationBinding, reply: ModuleReview | DisableReview, purpose: "review" | DisableReview["status"] = "review",
 ) {
   const now = Date.now();
   return fields(reply, 4) && reply.status === purpose && uuid(reply.confirmation)
@@ -141,42 +147,67 @@ export async function enableModule(binding: ActivationBinding, review: ModuleRev
   return reply;
 }
 
-function requireImage(binding: ActivationBinding) {
-  if (!valid(binding) || binding.module !== "taoffice-image") throw new Error();
+// Choose the command family at the call site. An editor cannot use legacy
+// Image consent, even if an older client knows its activation target.
+function requireDisable(binding: ActivationBinding, editor: boolean) {
+  if (!valid(binding) || !(editor ? Object.hasOwn(editorReviewCapabilities, binding.module)
+    : binding.module === "taoffice-image")) throw new Error();
 }
 
-export async function reviewImageDisable(binding: ActivationBinding): Promise<DisableReview | Refusal | ModuleReading> {
-  requireImage(binding);
-  const reply = await request(binding, { type: "reviewDisable" });
-  if (reply.status === "reviewDisable" && reviewValid(binding, reply, "reviewDisable")) return reply;
+async function requestDisable(
+  binding: ActivationBinding, editor: boolean,
+): Promise<DisableReview | Refusal | ModuleReading> {
+  requireDisable(binding, editor);
+  const type = editor ? "reviewDisableEditor" : "reviewDisable";
+  const reply = await request(binding, { type });
+  if ((reply.status === "reviewDisable" || reply.status === "reviewDisableEditor")
+    && reviewValid(binding, reply, type)) return reply;
   if ((reply.status === "exclusiveRequired" || reply.status === "alreadyUsed" || reply.status === "busy")
     && fields(reply, 1)) return reply;
   if (reply.status === "disabled" || reply.status === "unavailable") return reading(binding, reply);
   throw new Error();
 }
 
-export async function cancelImageDisable(binding: ActivationBinding) {
-  requireImage(binding);
-  const reply = await request(binding, { type: "cancelDisable" });
-  if (!fields(reply, 1) || reply.status !== "cancelledDisable") throw new Error();
+export const reviewImageDisable = (binding: ActivationBinding) => requestDisable(binding, false);
+export const reviewEditorDisable = (binding: ActivationBinding) => requestDisable(binding, true);
+
+async function cancelDisable(binding: ActivationBinding, editor: boolean) {
+  requireDisable(binding, editor);
+  const reply = await request(binding, { type: editor ? "cancelDisableEditor" : "cancelDisable" });
+  if (!fields(reply, 1) || reply.status !== (editor ? "cancelledDisableEditor" : "cancelledDisable")) throw new Error();
 }
 
-export async function disableImage(
-  binding: ActivationBinding, review: DisableReview, exclusiveSession: boolean, preserveData: boolean,
+export const cancelImageDisable = (binding: ActivationBinding) => cancelDisable(binding, false);
+export const cancelEditorDisable = (binding: ActivationBinding) => cancelDisable(binding, true);
+
+async function commitDisable(
+  editor: boolean, binding: ActivationBinding, review: DisableReview, exclusiveSession: boolean, preserveData: boolean,
 ): Promise<Deactivated> {
-  requireImage(binding);
-  if (exclusiveSession !== true || preserveData !== true || !reviewValid(binding, review, "reviewDisable")) {
-    throw new Error();
-  }
+  requireDisable(binding, editor);
+  if (exclusiveSession !== true || preserveData !== true
+    || !reviewValid(binding, review, editor ? "reviewDisableEditor" : "reviewDisable")) throw new Error();
   const expected = { ...review.package };
   const reply = await request(binding, {
-    type: "disable",
+    type: editor ? "disableEditor" : "disable",
     approval: {
       evidence: { ...expected, confirmation: review.confirmation, confirmed: true },
       exclusiveSession, preserveData,
     },
   });
-  if (!fields(reply, 2) || reply.status !== "deactivated" || !reviewed(binding, reply.package)
-    || !sameModule(expected, reply.package)) throw new Error();
+  if (!fields(reply, 2) || (reply.status !== "deactivated" && reply.status !== "deactivatedEditor")
+    || reply.status !== (editor ? "deactivatedEditor" : "deactivated")
+    || !reviewed(binding, reply.package) || !sameModule(expected, reply.package)) throw new Error();
   return reply;
+}
+
+export function disableImage(
+  binding: ActivationBinding, review: DisableReview, exclusiveSession: boolean, preserveData: boolean,
+) {
+  return commitDisable(false, binding, review, exclusiveSession, preserveData);
+}
+
+export function disableEditor(
+  binding: ActivationBinding, review: DisableReview, exclusiveSession: boolean, preserveData: boolean,
+) {
+  return commitDisable(true, binding, review, exclusiveSession, preserveData);
 }

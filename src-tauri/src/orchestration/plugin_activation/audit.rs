@@ -20,7 +20,7 @@ impl Decision {
             Self::Reviewed => "reviewed",
             Self::Cancelled => "cancelled-before-approval",
             Self::Approved => "approved-once",
-            Self::Observed if intent == Intent::DisableImage => "verified-disabled",
+            Self::Observed if intent != Intent::Enable => "verified-disabled",
             Self::Observed => "verified-enabled",
             Self::Unconfirmed => "outcome-unconfirmed",
         }

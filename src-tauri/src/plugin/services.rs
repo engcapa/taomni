@@ -32,7 +32,7 @@ pub(crate) struct PluginCoreServices {
     // The backend owns Vault beyond CoreState; keep its profile ownership too.
     _profile: Arc<ProfileRuntimeLeases>,
     // Sticky across Settings toggles, registry scans and WebView replacement.
-    pub(super) image_used: AtomicBool,
+    pub(super) used_renderers: AtomicUsize,
 }
 
 impl std::fmt::Debug for PluginCoreServices {
@@ -107,7 +107,7 @@ impl PluginCoreServices {
             quiescence,
             resume_after_quiescence: AtomicBool::new(false),
             _profile: profile,
-            image_used: AtomicBool::new(false),
+            used_renderers: AtomicUsize::new(0),
         })
     }
 

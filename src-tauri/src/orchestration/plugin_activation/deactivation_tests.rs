@@ -32,7 +32,11 @@ pub(super) fn disable(view: &Value) -> Action {
 
 fn prepare(c: &Client) -> Value {
     c.owned(|p| p.begin(&c.owner)).unwrap();
-    let ticket = Ticket::new(c.owner.clone(), Proof::detached_verified(Target::Image)).unwrap();
+    let ticket = Ticket::new(
+        c.owner.clone(),
+        Proof::detached_verified(c.owner.binding.module),
+    )
+    .unwrap();
     let view = c.response(ticket.view());
     c.record(Decision::Reviewed, Some(&ticket.proof)).unwrap();
     c.owned(|p| p.publish(ticket)).unwrap();
@@ -302,4 +306,170 @@ fn r1476_orphaned_image_approval_cannot_be_reapplied_after_reopen() {
         )
         .unwrap();
     assert_eq!(seen, 0);
+}
+
+const EDITORS: [Target; 3] = [Target::Word, Target::Ppt, Target::Visio];
+
+fn editor(target: Target) -> (TempDir, Client) {
+    let (tmp, mut c) = fixture();
+    c.owner.binding.module = target;
+    c.owner.intent = Intent::DisableEditor;
+    (tmp, c)
+}
+
+fn editor_command(view: &Value) -> Value {
+    let mut data = command(view);
+    data["type"] = json!("disableEditor");
+    data
+}
+
+#[test]
+fn r2346_editor_deactivation_and_image_commands_never_authorize_each_other_or_pdf() {
+    for target in [Target::Image, Target::Pdf] {
+        let (_tmp, c) = editor(target);
+        assert!(Ticket::new(c.owner.clone(), Proof::detached_verified(target)).is_err());
+        assert!(c.run(Action::ReviewDisableEditor {}).is_err());
+        assert!(c.run(Action::CancelDisableEditor {}).is_err());
+    }
+    for target in EDITORS {
+        let (_tmp, mut c) = editor(target);
+        assert!(Ticket::new(c.owner.clone(), Proof::detached(target)).is_err());
+        assert_eq!(
+            c.run(Action::ReviewDisableEditor {}).unwrap()["result"],
+            json!({"status":"unavailable"})
+        );
+        let view = prepare(&c);
+        assert_eq!(view["result"]["status"], "reviewDisableEditor");
+        assert_eq!(view["result"]["package"]["moduleId"], target.id());
+        assert_eq!(view["result"]["package"]["version"], target.version());
+        let request = editor_command(&view);
+        assert!(c.run(disable(&view)).is_err());
+        c.owner.intent = Intent::DisableImage;
+        assert!(c.run(disable(&view)).is_err());
+        assert!(c.run(Action::ReviewDisable {}).is_err());
+        assert!(c.run(Action::CancelDisable {}).is_err());
+        c.owner.intent = Intent::DisableEditor;
+        let other = if target == Target::Word {
+            Target::Visio
+        } else {
+            Target::Word
+        };
+        c.owner.binding.module = other;
+        assert!(
+            c.run(serde_json::from_value(request.clone()).unwrap())
+                .is_err()
+        );
+        assert!(c.run(Action::CancelDisableEditor {}).is_err());
+        c.owner.binding.module = target;
+        assert_eq!(
+            c.run(Action::CancelDisableEditor {}).unwrap()["result"]["status"],
+            "cancelledDisableEditor"
+        );
+        assert!(c.run(serde_json::from_value(request).unwrap()).is_err());
+        assert_eq!(c.owner.intent.observed_status(), "deactivatedEditor");
+    }
+}
+
+#[test]
+fn r2346_editor_approval_requires_the_original_module_signature_version_and_both_declarations() {
+    for field in [
+        "moduleId",
+        "version",
+        "permission",
+        "archiveSha256",
+        "confirmation",
+        "confirmed",
+        "preserveData",
+        "exclusiveSession",
+    ] {
+        let (_tmp, c) = editor(Target::Ppt);
+        let view = prepare(&c);
+        let mut data = editor_command(&view);
+        match field {
+            "exclusiveSession" | "preserveData" => data["approval"][field] = json!(false),
+            "confirmed" => data["approval"]["evidence"][field] = json!(false),
+            _ => data["approval"]["evidence"][field] = json!("different"),
+        }
+        assert!(c.run(serde_json::from_value(data).unwrap()).is_err());
+        assert!(
+            c.run(serde_json::from_value(editor_command(&view)).unwrap())
+                .is_err()
+        );
+        assert!(!c.registry.root().exists());
+        let store = c.service.store_guard().unwrap();
+        let decisions: String = store.conn.query_row(
+            "SELECT group_concat(decision,',') FROM audit_log WHERE policy='person-only.module.disable.v1/taoffice-ppt@0.3.65'",
+            [], |r| r.get(0)).unwrap();
+        assert_eq!(decisions, "reviewed");
+    }
+}
+
+#[test]
+fn r2346_changed_renderer_subscription_or_vault_retires_editor_consent() {
+    for cause in ["renderer", "subscription", "vault"] {
+        let (_tmp, c) = editor(Target::Visio);
+        let view = prepare(&c);
+        assert!(Owner::capture(&c.service, "detached", 11, c.owner.binding.clone()).is_err());
+        match cause {
+            "renderer" => {
+                let session::Window::Fixture(id) = &c.window else {
+                    unreachable!()
+                };
+                id.store(12, Ordering::Release);
+            }
+            "subscription" => assert!(
+                c.service
+                    .unsubscribe_window(&c.owner.binding.subscription_id, "main")
+            ),
+            _ => {
+                c.service.on_vault_locked(now_ms()).unwrap();
+                c.service.on_vault_unlocked();
+            }
+        }
+        assert!(
+            c.run(serde_json::from_value(editor_command(&view)).unwrap())
+                .is_err()
+        );
+        let mut next = super::tests::client(c.service.clone(), c.registry.clone(), Target::Visio);
+        next.owner.intent = Intent::DisableEditor;
+        assert!(
+            next.run(serde_json::from_value(editor_command(&view)).unwrap())
+                .is_err()
+        );
+        assert!(!c.registry.root().exists());
+    }
+}
+
+#[test]
+fn r2346_only_a_fresh_disabled_editor_readback_can_complete_the_existing_signed_policy() {
+    for target in EDITORS {
+        let (_tmp, c) = editor(target);
+        let view = prepare(&c);
+        let Action::DisableEditor { approval } =
+            serde_json::from_value(editor_command(&view)).unwrap()
+        else {
+            unreachable!()
+        };
+        let ticket = c
+            .owned(|p| p.claim(&c.owner, &approval.into_approval()))
+            .unwrap();
+        c.record(Decision::Approved, Some(&ticket.proof)).unwrap();
+        assert!(c.record(Decision::Observed, Some(&ticket.proof)).is_err());
+        assert!(
+            c.record(Decision::Observed, Some(&Proof::detached(Target::Image)))
+                .is_err()
+        );
+        c.record(Decision::Observed, Some(&Proof::detached(target)))
+            .unwrap();
+        let policy = format!(
+            "person-only.module.disable.v1/{}@{}",
+            target.slug(),
+            target.version()
+        );
+        let store = c.service.store_guard().unwrap();
+        let observed: i64 = store.conn.query_row(
+            "SELECT count(*) FROM audit_log WHERE actor='desktop-human' AND policy=?1 AND decision='verified-disabled'",
+            [policy],|row|row.get(0)).unwrap();
+        assert_eq!(observed, 1);
+    }
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  cancelEditorDisable, disableEditor, reviewEditorDisable,
   cancelImageDisable, cancelModuleReview, disableImage, enableModule, inspectModule, moduleActivationCommand,
   reviewImageDisable, reviewModule, type ActivationBinding, type DisableReview, type ModuleEvidence, type ModuleReview,
 } from "./moduleActivation";
@@ -170,5 +171,60 @@ it("never retries unknown publication or cancellation through a general lifecycl
   await expect(cancelImageDisable(binding)).rejects.toThrow();
   expect(invoke.mock.calls.map(([name, args]) => [name, args.request.command.type])).toEqual([
     [moduleActivationCommand, "disable"], [moduleActivationCommand, "cancelDisable"],
+  ]);
+});
+
+const documentOwner: ActivationBinding = { ...binding, module: "taoffice-word" };
+const editor = { ...item, moduleId: "taomni-plugin-taoffice-word", version: "0.6.55" };
+const consent: DisableReview = { ...review, status: "reviewDisableEditor", package: editor };
+const editorReply = (result: unknown) => invoke.mockResolvedValueOnce({ binding: documentOwner, result });
+
+it("keeps every Image and editor operation separate and excludes PDF and unknown targets", async () => {
+  for (const module of ["taoffice-image", "taoffice-pdf", "taoffice-project", "taoffice-excel", "constructor"]) {
+    const owner = { ...binding, module } as ActivationBinding;
+    await expect(reviewEditorDisable(owner)).rejects.toThrow();
+    await expect(cancelEditorDisable(owner)).rejects.toThrow();
+    await expect(disableEditor(owner, consent, true, true)).rejects.toThrow();
+  }
+  for (const module of ["taoffice-visio", "taoffice-ppt", "taoffice-word"] as const) {
+    const owner = { ...binding, module };
+    await expect(reviewImageDisable(owner)).rejects.toThrow();
+    await expect(cancelImageDisable(owner)).rejects.toThrow();
+    await expect(disableImage(owner, consent, true, true)).rejects.toThrow();
+  }
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("rejects editor review replies for a different operation, identity, grant, purpose or deadline", async () => {
+  for (const delta of [{ subscriptionId: binding.subscriptionId.replace("0001", "0004") },
+    { generation: "next" }, { module: "taoffice-ppt" }, { operation: review.confirmation }]) {
+    invoke.mockResolvedValueOnce({ binding: { ...documentOwner, ...delta }, result: consent });
+    await expect(reviewEditorDisable(documentOwner)).rejects.toThrow();
+  }
+  for (const delta of [{ status: "reviewDisable" }, { status: "review" }, { expiresAtMs: now + 60_001 },
+    { package: item }, { package: { ...editor, permission: "fs.writeUserFile" } }, { path: "private" },
+    { package: { ...editor, version: "0.6.54" } }]) {
+    editorReply({ ...consent, ...delta });
+    await expect(reviewEditorDisable(documentOwner)).rejects.toThrow();
+  }
+});
+
+it("refuses stale or partial editor consent before asking Core and never borrows an Image receipt", async () => {
+  for (const invalid of [{ ...consent, expiresAtMs: now }, { ...consent, package: item },
+    { ...review, package: editor }, { ...consent, package: { ...editor, version: "0.6.54" } }]) {
+    await expect(disableEditor(documentOwner, invalid, true, true)).rejects.toThrow();
+  }
+  await expect(disableEditor(documentOwner, consent, true, false)).rejects.toThrow();
+  await expect(disableEditor(documentOwner, consent, false, true)).rejects.toThrow();
+  expect(invoke).not.toHaveBeenCalled();
+  editorReply({ status: "cancelledDisable" });
+  await expect(cancelEditorDisable(documentOwner)).rejects.toThrow();
+  for (const result of [{ status: "deactivated", package: editor }, { status: "disabled", package: editor },
+    { status: "deactivatedEditor", package: { ...editor, archiveSha256: "b".repeat(64) } }]) {
+    editorReply(result);
+    await expect(disableEditor(documentOwner, consent, true, true)).rejects.toThrow();
+  }
+  expect(invoke.mock.calls.map(([, args]) => args.request.command.type)).toEqual([
+    "cancelDisableEditor", "disableEditor", "disableEditor", "disableEditor",
   ]);
 });

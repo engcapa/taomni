@@ -1,4 +1,4 @@
-//! One explicitly enabled, signed Image renderer. No document session,
+//! Only explicitly enabled signed renderers. No document session,
 //! binary transfer, renderer load or host may be drained by this operation.
 use super::*;
 use taomni_profile_locks::{PluginDataLease, PluginSlug};
@@ -11,9 +11,23 @@ pub(crate) enum Eligibility {
     Busy,
 }
 
+// Slots live only for this process. The same table defines admission and
+// sticky use, so a new Target cannot silently bypass its access marker.
+const RENDERERS: [Target; 4] = [Target::Image, Target::Word, Target::Ppt, Target::Visio];
+
+impl Target {
+    pub(super) fn supports_disable(self) -> bool {
+        RENDERERS.contains(&self)
+    }
+
+    pub(crate) fn editor_disable(self) -> bool {
+        self != Self::Image && self.supports_disable()
+    }
+}
+
 impl Proof {
     pub(super) fn authorizes_disable(&self, checked: &Self) -> bool {
-        self.target == Target::Image
+        self.target.supports_disable()
             && self.enabled
             && checked.enabled
             && self.same_source(checked)
@@ -25,7 +39,7 @@ impl Proof {
     pub(crate) fn observed_disabled(&self, fresh: &Self) -> bool {
         // A disable retains the original cache object, which is inaccessible
         // through enabled_record. A scan or re-enable would replace that object.
-        self.target == Target::Image
+        self.target.supports_disable()
             && self.enabled
             && !fresh.enabled
             && self.same_source(fresh)
@@ -38,25 +52,30 @@ impl Proof {
 impl PluginRegistry {
     /// Mark even a failed attempt once it could race access. Never depend on
     /// a renderer close notification or the lifetime of an individual tab.
-    pub(crate) fn note_image_access(&self, slug: &str) {
-        if slug == Target::Image.slug()
-            && let Some(services) = &self.services
+    pub(crate) fn note_renderer_access(&self, slug: &str) {
+        if let Some(services) = &self.services
+            && let Some(slot) = RENDERERS.iter().position(|target| target.slug() == slug)
         {
-            services.image_used.store(true, Ordering::SeqCst);
+            services
+                .used_renderers
+                .fetch_or(1 << slot, Ordering::SeqCst);
         }
     }
 
-    fn image_status(&self) -> Eligibility {
+    fn renderer_status(&self, target: Target) -> Eligibility {
+        let Some(slot) = RENDERERS.iter().position(|t| *t == target) else {
+            return Eligibility::Busy;
+        };
         let Some(services) = &self.services else {
             return Eligibility::ExclusiveRequired;
         };
         if !services.exclusive_module_review() {
             return Eligibility::ExclusiveRequired;
         }
-        if services.image_used.load(Ordering::SeqCst) {
+        if services.used_renderers.load(Ordering::SeqCst) & (1 << slot) != 0 {
             return Eligibility::AlreadyUsed;
         }
-        let slug = Target::Image.slug();
+        let slug = target.slug();
         if self.available().is_err()
             || !self
                 .root()
@@ -76,36 +95,38 @@ impl PluginRegistry {
 
     /// Rehearse the exclusive data claim under the same lifecycle gate as
     /// publication. An available preview never substitutes for a fresh claim.
-    pub(crate) fn image_disable_eligibility(&self) -> Eligibility {
+    pub(crate) fn disable_eligibility(&self, target: Target) -> Eligibility {
         let Ok(_gate) = self.lifecycle.try_lock() else {
             return Eligibility::Busy;
         };
-        let status = self.image_status();
-        if status == Eligibility::Available && IdleImage::claim(self).is_err() {
+        let status = self.renderer_status(target);
+        if status == Eligibility::Available && IdleRenderer::claim(self, target).is_err() {
             return Eligibility::Busy;
         }
         status
     }
 }
 
-pub(super) struct IdleImage<'a> {
+pub(super) struct IdleRenderer<'a> {
     registry: &'a PluginRegistry,
     lease: PluginDataLease,
     slug: PluginSlug,
+    target: Target,
 }
 
-impl<'a> IdleImage<'a> {
-    pub(super) fn claim(registry: &'a PluginRegistry) -> Result<Self> {
-        if registry.image_status() != Eligibility::Available {
+impl<'a> IdleRenderer<'a> {
+    pub(super) fn claim(registry: &'a PluginRegistry, target: Target) -> Result<Self> {
+        if registry.renderer_status(target) != Eligibility::Available {
             return Err(denied());
         }
         let services = registry.services.as_ref().ok_or_else(denied)?;
-        let slug = PluginSlug::parse(Target::Image.slug()).map_err(|_| denied())?;
+        let slug = PluginSlug::parse(target.slug()).map_err(|_| denied())?;
         let lease = PluginDataLease::try_acquire(&services.root, &slug).map_err(|_| denied())?;
         let guard = Self {
             registry,
             lease,
             slug,
+            target,
         };
         guard.ensure_current()?;
         Ok(guard)
@@ -114,7 +135,7 @@ impl<'a> IdleImage<'a> {
     // No record lookup here. At publication the registry records write
     // guard is held, fencing any new document reader until after rename.
     pub(super) fn ensure_current(&self) -> Result<()> {
-        if self.registry.image_status() != Eligibility::Available
+        if self.registry.renderer_status(self.target) != Eligibility::Available
             || !self
                 .registry
                 .services

@@ -246,7 +246,7 @@ impl PluginRegistry {
         }
         // Mark before returning a package or releasing the lifecycle gate.
         // A partially delivered ESM entry may outlive its tab or a registry scan.
-        self.note_image_access(slug);
+        self.note_renderer_access(slug);
         let directory = self.active_directory(slug)?;
         let trust = self
             .frontend_trust

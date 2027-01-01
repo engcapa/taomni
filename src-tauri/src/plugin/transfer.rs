@@ -76,7 +76,7 @@ fn require_transfer_access(
         .ok_or("revoked: Module has no current binary transfer access")?;
     // This can outlive the lifecycle guard. Do not let an owner review
     // race a binary transfer, even before the token is registered.
-    registry.note_image_access(slug);
+    registry.note_renderer_access(slug);
     let dir = transfer_dir(registry, &record.manifest.slug);
     prepare_dir(&dir)?;
     Ok(dir)

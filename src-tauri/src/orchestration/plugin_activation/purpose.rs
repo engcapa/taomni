@@ -7,6 +7,7 @@ use super::{Action, Proof, Target};
 pub(super) enum Intent {
     Enable,
     DisableImage,
+    DisableEditor,
 }
 
 impl Action {
@@ -18,45 +19,55 @@ impl Action {
             Self::ReviewDisable {} | Self::CancelDisable {} | Self::Disable { .. } => {
                 Intent::DisableImage
             }
+            Self::ReviewDisableEditor {}
+            | Self::CancelDisableEditor {}
+            | Self::DisableEditor { .. } => Intent::DisableEditor,
         }
     }
 }
 
 impl Intent {
     pub(super) fn before(self) -> bool {
-        self == Self::DisableImage
+        self != Self::Enable
     }
     pub(super) fn supports(self, target: Target) -> bool {
-        self == Self::Enable || target == Target::Image
+        match self {
+            Self::Enable => true,
+            Self::DisableImage => target == Target::Image,
+            Self::DisableEditor => target.editor_disable(),
+        }
     }
     pub(super) fn policy(self) -> &'static str {
         match self {
             Self::Enable => "enable",
-            Self::DisableImage => "disable",
+            Self::DisableImage | Self::DisableEditor => "disable",
         }
     }
     pub(super) fn review(self) -> &'static str {
         match self {
             Self::Enable => "review",
             Self::DisableImage => "reviewDisable",
+            Self::DisableEditor => "reviewDisableEditor",
         }
     }
     pub(super) fn cancelled(self) -> &'static str {
         match self {
             Self::Enable => "cancelled",
             Self::DisableImage => "cancelledDisable",
+            Self::DisableEditor => "cancelledDisableEditor",
         }
     }
     pub(super) fn observed_status(self) -> &'static str {
         match self {
             Self::Enable => "activated",
             Self::DisableImage => "deactivated",
+            Self::DisableEditor => "deactivatedEditor",
         }
     }
     pub(super) fn observed(self, original: &Proof, fresh: &Proof) -> bool {
         match self {
             Self::Enable => original.observed_enabled(fresh),
-            Self::DisableImage => original.observed_disabled(fresh),
+            Self::DisableImage | Self::DisableEditor => original.observed_disabled(fresh),
         }
     }
 }

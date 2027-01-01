@@ -53,8 +53,11 @@ pub(super) fn preferences(bytes: &[u8], target: Target) -> Result<(bool, Vec<u8>
 
 // next is the complete, unambiguous canonical preferences map from an
 // explicitly enabled source. A disabled or missing source is never extended.
-pub(super) fn image_disabled(next: &[u8]) -> Result<Vec<u8>> {
-    let (enabled, bytes) = set_preference(next, Target::Image, false)?;
+pub(super) fn disabled(next: &[u8], target: Target) -> Result<Vec<u8>> {
+    if !target.supports_disable() {
+        return Err(denied());
+    }
+    let (enabled, bytes) = set_preference(next, target, false)?;
     if !enabled {
         return Err(denied());
     }

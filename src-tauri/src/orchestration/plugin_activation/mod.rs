@@ -70,6 +70,9 @@ enum Action {
     ReviewDisable {},
     CancelDisable {},
     Disable { approval: consent::DisableApproval },
+    ReviewDisableEditor {},
+    CancelDisableEditor {},
+    DisableEditor { approval: consent::DisableApproval },
 }
 
 #[derive(Deserialize)]
@@ -126,8 +129,8 @@ impl Client {
                 });
             }
         };
-        if self.owner.intent == Intent::DisableImage {
-            let status = match self.registry.image_disable_eligibility() {
+        if self.owner.intent != Intent::Enable {
+            let status = match self.registry.disable_eligibility(target) {
                 Eligibility::Available => None,
                 Eligibility::ExclusiveRequired => Some("exclusiveRequired"),
                 Eligibility::AlreadyUsed => Some("alreadyUsed"),
@@ -197,14 +200,14 @@ impl Client {
                 self.registry
                     .enable_owner_activation(&ticket.proof, live, original, publish)
             }
-            Intent::DisableImage => {
+            Intent::DisableImage | Intent::DisableEditor => {
                 self.registry
-                    .disable_owner_image(&ticket.proof, live, original, publish)
+                    .disable_owner_renderer(&ticket.proof, live, original, publish)
             }
         };
         // Lifecycle locking is over. Drain only after publication, including
         // when the subsequent identity check could not confirm the outcome.
-        let drained = self.owner.intent != Intent::DisableImage
+        let drained = self.owner.intent == Intent::Enable
             || !published
             || self
                 .service
@@ -250,10 +253,16 @@ impl Client {
         self.owned(|_| Ok(()))?;
         match command {
             Action::Inspect {} => self.inspect(false),
-            Action::Review {} | Action::ReviewDisable {} => self.inspect(true),
-            Action::Cancel {} | Action::CancelDisable {} => self.cancel(),
+            Action::Review {} | Action::ReviewDisable {} | Action::ReviewDisableEditor {} => {
+                self.inspect(true)
+            }
+            Action::Cancel {} | Action::CancelDisable {} | Action::CancelDisableEditor {} => {
+                self.cancel()
+            }
             Action::Enable { approval } => self.submit(approval),
-            Action::Disable { approval } => self.submit(approval.into_approval()),
+            Action::Disable { approval } | Action::DisableEditor { approval } => {
+                self.submit(approval.into_approval())
+            }
         }
     }
 }

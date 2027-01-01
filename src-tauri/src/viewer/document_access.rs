@@ -18,7 +18,7 @@ pub(crate) fn approved_path(
     // Mark before consulting the enabled record. The final disable check
     // holds that record exclusively through publication. An earlier reader
     // blocks the decision, a later reader can only see the disabled state.
-    registry.note_image_access(slug);
+    registry.note_renderer_access(slug);
     if !registry.get(slug).is_some_and(|record| {
         record.state == LifecycleState::Enabled
             && record.manifest.version == version

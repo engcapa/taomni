@@ -1,8 +1,8 @@
 //! Owner-only signed renderer decisions. A separate exclusive desktop may
-//! disable one unused Image renderer. Never installs or issues host commands.
+//! disable one unused signed renderer. Never installs or issues host commands.
 mod deactivation;
 pub(crate) use deactivation::Eligibility;
-use deactivation::IdleImage;
+use deactivation::IdleRenderer;
 mod evidence;
 mod target;
 #[cfg(test)]
@@ -121,14 +121,14 @@ pub(crate) struct Publication<'a> {
     permit: &'a CoreOperationPermit,
     destination: PathBuf,
     staged: NamedTempFile,
-    idle: Option<&'a IdleImage<'a>>,
+    idle: Option<&'a IdleRenderer<'a>>,
 }
 
 impl Publication<'_> {
     pub(crate) fn commit(self) -> Result<PluginRecord> {
         self.permit
             .with_current(|| {
-                // The image reader cannot pass enabled_record while the
+                // A document reader cannot pass enabled_record while the
                 // transition owns the write gate. Recheck leases at rename.
                 if let Some(guard) = &self.idle {
                     guard.ensure_current()?;
@@ -269,7 +269,7 @@ impl PluginRegistry {
         self.change_owner_state(original, true, live, recheck_document, authorize)
     }
 
-    pub(crate) fn disable_owner_image(
+    pub(crate) fn disable_owner_renderer(
         &self,
         original: &Proof,
         live: impl Fn() -> bool,
@@ -287,7 +287,7 @@ impl PluginRegistry {
         recheck_document: impl FnOnce() -> bool,
         authorize: impl FnOnce(Publication<'_>) -> Result<PluginRecord>,
     ) -> Result<PluginRecord> {
-        if enable == original.enabled || !enable && original.target != Target::Image {
+        if enable == original.enabled || !enable && !original.target.supports_disable() {
             return Err(denied());
         }
         let checked = self.checked_activation(original.target, &live)?;
@@ -317,12 +317,12 @@ impl PluginRegistry {
         let idle = if enable {
             None
         } else {
-            Some(IdleImage::claim(self)?)
+            Some(IdleRenderer::claim(self, original.target)?)
         };
         let next = if enable {
             current.registration.next.clone()
         } else {
-            evidence::image_disabled(&current.registration.next)?
+            evidence::disabled(&current.registration.next, original.target)?
         };
         // Only an unpredictable, private, same-directory file is prepared.
         // Never follow state.json.tmp or replay another caller's pending file.

@@ -187,6 +187,9 @@ impl OrchestrationService {
                 // Advertises the review protocol only. The native launch mode,
                 // renderer activity and data lease are checked independently.
                 snapshot.capabilities.push("plugin.ownerImageReview".into());
+                snapshot.capabilities.push("plugin.ownerWordReview".into());
+                snapshot.capabilities.push("plugin.ownerPptReview".into());
+                snapshot.capabilities.push("plugin.ownerVisioReview".into());
             }
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             snapshot.capabilities.push("provider.clineAcpProbe".into());

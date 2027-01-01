@@ -26,7 +26,7 @@ fn r1476_image_deactivation_changes_only_the_original_explicit_true_preference()
     let original = br#"{"calculator":false,"taoffice-pdf":true,"taoffice-image":true}"#;
     let (enabled, next) = evidence::preferences(original, Target::Image).unwrap();
     assert!(enabled);
-    let disabled = evidence::image_disabled(&next).unwrap();
+    let disabled = evidence::disabled(&next, Target::Image).unwrap();
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&disabled).unwrap(),
         json!({
@@ -45,7 +45,7 @@ fn r1476_image_deactivation_changes_only_the_original_explicit_true_preference()
         r#"{"taoffice-pdf":true}"#,
         r#"{"taoffice-image":true,"../other":false}"#,
     ] {
-        assert!(evidence::image_disabled(bad.as_bytes()).is_err());
+        assert!(evidence::disabled(bad.as_bytes(), Target::Image).is_err());
     }
 }
 
@@ -118,20 +118,26 @@ fn r1476_registered_image_access_is_sticky_across_registry_clones_and_does_not_b
     let h = fixture();
     let registry = &h.registry;
     let clone = registry.clone();
-    assert_eq!(registry.image_disable_eligibility(), Eligibility::Available);
-    clone.note_image_access(Target::Pdf.slug());
-    assert_eq!(registry.image_disable_eligibility(), Eligibility::Available);
-    clone.note_image_access(Target::Image.slug());
     assert_eq!(
-        registry.image_disable_eligibility(),
+        registry.disable_eligibility(Target::Image),
+        Eligibility::Available
+    );
+    clone.note_renderer_access(Target::Pdf.slug());
+    assert_eq!(
+        registry.disable_eligibility(Target::Image),
+        Eligibility::Available
+    );
+    clone.note_renderer_access(Target::Image.slug());
+    assert_eq!(
+        registry.disable_eligibility(Target::Image),
         Eligibility::AlreadyUsed
     );
     drop(clone);
     assert_eq!(
-        registry.image_disable_eligibility(),
+        registry.disable_eligibility(Target::Image),
         Eligibility::AlreadyUsed
     );
-    assert!(IdleImage::claim(registry).is_err());
+    assert!(IdleRenderer::claim(registry, Target::Image).is_err());
 }
 
 #[test]
@@ -139,7 +145,7 @@ fn r1476_image_decision_can_neither_bypass_a_data_lease_nor_borrow_a_headless_lo
     for mode in [StartupMode::Desktop, StartupMode::Headless] {
         let h = VaultHarness::open_mode(tempfile::tempdir().unwrap(), mode);
         assert_eq!(
-            h.registry.image_disable_eligibility(),
+            h.registry.disable_eligibility(Target::Image),
             Eligibility::ExclusiveRequired
         );
     }
@@ -147,11 +153,14 @@ fn r1476_image_decision_can_neither_bypass_a_data_lease_nor_borrow_a_headless_lo
     let profile = taomni_profile_locks::ProfileRoot::prepare(h.root.path()).unwrap();
     let slug = PluginSlug::parse(Target::Image.slug()).unwrap();
     let held = PluginDataLease::try_acquire(&profile, &slug).unwrap();
-    assert_eq!(h.registry.image_disable_eligibility(), Eligibility::Busy);
+    assert_eq!(
+        h.registry.disable_eligibility(Target::Image),
+        Eligibility::Busy
+    );
     drop(held);
-    let guard = IdleImage::claim(&h.registry).unwrap();
+    let guard = IdleRenderer::claim(&h.registry, Target::Image).unwrap();
     assert!(PluginDataLease::try_acquire(&profile, &slug).is_err());
-    h.registry.note_image_access(Target::Image.slug());
+    h.registry.note_renderer_access(Target::Image.slug());
     assert!(guard.ensure_current().is_err());
     drop(guard);
     assert!(PluginDataLease::try_acquire(&profile, &slug).is_ok());
@@ -161,13 +170,19 @@ fn r1476_image_decision_can_neither_bypass_a_data_lease_nor_borrow_a_headless_lo
 fn r1476_preview_does_not_borrow_a_busy_lifecycle_or_quiescing_registry() {
     let h = fixture();
     let lock = h.registry.lifecycle.lock().unwrap();
-    assert_eq!(h.registry.image_disable_eligibility(), Eligibility::Busy);
+    assert_eq!(
+        h.registry.disable_eligibility(Target::Image),
+        Eligibility::Busy
+    );
     drop(lock);
     h.registry.quiescence.store(1, Ordering::SeqCst);
-    assert_eq!(h.registry.image_disable_eligibility(), Eligibility::Busy);
+    assert_eq!(
+        h.registry.disable_eligibility(Target::Image),
+        Eligibility::Busy
+    );
     h.registry.quiescence.store(0, Ordering::SeqCst);
     assert_eq!(
-        h.registry.image_disable_eligibility(),
+        h.registry.disable_eligibility(Target::Image),
         Eligibility::Available
     );
 }
@@ -203,4 +218,168 @@ fn r1476_failed_state_publication_leaves_the_enabled_record_and_data_flags_uncha
     assert_eq!(updated.state, LifecycleState::Disabled);
     assert_eq!(updated.manifest, original.manifest);
     assert_eq!(registry.get(slug).unwrap(), updated);
+}
+
+const EDITORS: [Target; 3] = [Target::Word, Target::Ppt, Target::Visio];
+
+#[test]
+fn r2346_only_an_explicit_editor_preference_changes_and_its_installed_identity_must_match() {
+    let enabled = json!({"taoffice-image":true, "taoffice-word":true, "taoffice-ppt":true,
+                         "taoffice-visio":true, "taoffice-pdf":true, "other":false});
+    let source = serde_json::to_vec(&enabled).unwrap();
+    assert!(evidence::disabled(&source, Target::Pdf).is_err());
+    for target in EDITORS {
+        let disabled = evidence::disabled(&source, target).unwrap();
+        let mut expected = enabled.clone();
+        expected[target.slug()] = json!(false);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&disabled).unwrap(),
+            expected
+        );
+        assert!(evidence::disabled(&disabled, target).is_err());
+        assert!(evidence::disabled(br#"{"taoffice-image":true}"#, target).is_err());
+        let cache = Arc::new(PackageTrust::default());
+        let proof = |target| Proof {
+            target,
+            ..original(&cache)
+        };
+        let first = proof(target);
+        assert!(first.authorizes_disable(&proof(target)));
+        for other in RENDERERS.into_iter().filter(|v| *v != target) {
+            assert!(!first.authorizes_disable(&proof(other)));
+        }
+        let mut after = proof(target);
+        after.enabled = false;
+        after.preference = [1; 32];
+        assert!(first.observed_disabled(&after));
+        after.archive = "b".repeat(64);
+        assert!(!first.observed_disabled(&after));
+    }
+}
+
+#[test]
+fn r2346_each_editor_requires_its_own_unused_exclusive_data_lease_through_publication() {
+    for mode in [StartupMode::Desktop, StartupMode::Headless] {
+        let h = VaultHarness::open_mode(tempfile::tempdir().unwrap(), mode);
+        for target in EDITORS {
+            assert_eq!(
+                h.registry.disable_eligibility(target),
+                Eligibility::ExclusiveRequired
+            );
+        }
+    }
+    let h = fixture();
+    let root = taomni_profile_locks::ProfileRoot::prepare(h.root.path()).unwrap();
+    assert!(IdleRenderer::claim(&h.registry, Target::Pdf).is_err());
+    for target in EDITORS {
+        let slug = PluginSlug::parse(target.slug()).unwrap();
+        let lease = PluginDataLease::try_acquire(&root, &slug).unwrap();
+        assert_eq!(h.registry.disable_eligibility(target), Eligibility::Busy);
+        drop(lease);
+        assert_eq!(
+            h.registry.disable_eligibility(target),
+            Eligibility::Available
+        );
+        let idle = IdleRenderer::claim(&h.registry, target).unwrap();
+        assert!(PluginDataLease::try_acquire(&root, &slug).is_err());
+        h.registry.clone().note_renderer_access(target.slug());
+        assert!(idle.ensure_current().is_err());
+        drop(idle);
+        assert_eq!(
+            h.registry.disable_eligibility(target),
+            Eligibility::AlreadyUsed
+        );
+    }
+    assert_eq!(
+        h.registry.disable_eligibility(Target::Image),
+        Eligibility::Available
+    );
+}
+
+#[test]
+fn r2346_loading_reading_editing_or_starting_a_transfer_marks_only_that_editor_in_all_windows() {
+    for (target, raw, ext) in [
+        (
+            Target::Word,
+            include_str!("../../../plugins/taoffice-word/module.json"),
+            "docx",
+        ),
+        (
+            Target::Ppt,
+            include_str!("../../../plugins/taoffice-ppt/module.json"),
+            "pptx",
+        ),
+        (
+            Target::Visio,
+            include_str!("../../../plugins/taoffice-visio/module.json"),
+            "drawio",
+        ),
+    ] {
+        for probe in ["renderer", "read", "edit", "transfer"] {
+            let h = fixture();
+            let registry = h.registry.clone();
+            let slug = target.slug();
+            let version = target.version();
+            registry.records.write().unwrap().insert(
+                slug.to_owned(),
+                PluginRecord {
+                    manifest: serde_json::from_str(raw).unwrap(),
+                    state: LifecycleState::Enabled,
+                    reason: None,
+                    previous_version: None,
+                    rollback_until: None,
+                    data_retained: true,
+                },
+            );
+            assert_eq!(
+                h.registry.disable_eligibility(target),
+                Eligibility::Available
+            );
+            match probe {
+                "renderer" => {
+                    // No signed assembly is installed. Even this failed attempt sticks.
+                    assert!(
+                        registry
+                            .frontend_asset(slug, version, "frontend/index.js")
+                            .is_err()
+                    );
+                }
+                "read" => {
+                    let file = h.root.path().join(format!("example.{ext}"));
+                    std::fs::write(&file, b"local fixture").unwrap();
+                    crate::viewer::document_access::approved_path(
+                        &registry,
+                        &[],
+                        file.to_str().unwrap(),
+                        slug,
+                        version,
+                    )
+                    .unwrap();
+                }
+                "edit" => {
+                    let access = registry.with_document_access(slug, version, Ok).unwrap();
+                    assert!(access.original && access.drafts);
+                }
+                _ => {
+                    // Reach the transfer check but do not register or write a token.
+                    assert!(
+                        crate::plugin::transfer::write_chunk(&registry, slug, None, 1, b"x", None)
+                            .is_err()
+                    );
+                }
+            }
+            drop(registry);
+            assert_eq!(
+                h.registry.disable_eligibility(target),
+                Eligibility::AlreadyUsed,
+                "{slug} {probe}"
+            );
+            for other in RENDERERS.into_iter().filter(|v| *v != target) {
+                assert_eq!(
+                    h.registry.disable_eligibility(other),
+                    Eligibility::Available
+                );
+            }
+        }
+    }
 }

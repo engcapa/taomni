@@ -1,4 +1,13 @@
 export const moduleActivationEN = {
+  moduleEditorReviewScope: "Review one signed, installed module at a time. The change applies to this profile across windows and restarts. Only an explicitly enabled, unused module with a separate deactivation review can be disabled here. This review never installs a package or opens a document.",
+  moduleEditorDisableScope: "Save your work, close all {name} documents and quit every instance using this profile. Start the desktop app with --exclusive-module-review as its only argument. Keep the editor closed in every window. After the review, quit and reopen normally.",
+  moduleEditorDisableSession: "I am using this profile exclusively and have kept {name} closed in every window since startup.",
+  moduleEditorDisableEffect: "Disabling this editor stops new file access through it. The installed version, document versions and drafts stay on this device. Files are neither saved nor closed by this action.",
+  moduleEditorReviewing: "Checking exclusive startup, editor use and the same signed package…",
+  moduleEditorSubmitting: "Disabling the editor and checking the signed package and saved setting…",
+  moduleEditorUsed: "This editor was already requested in a window. Closing a tab cannot reset this check. Save your work and restart in exclusive mode with the editor closed.",
+  moduleEditorBusy: "The app cannot confirm that this editor is idle. Wait for other module operations to finish and check the current state again.",
+  moduleEditorUnconfirmed: "Deactivation could not be confirmed. This editor may already be disabled. Check the current state again before starting another review.",
   moduleReviewBoth: "Review document modules",
   moduleReviewScope: "You can enable a signed, disabled document module or disable an unused Image module. The change applies to this profile across windows and restarts. This review never installs a package or opens a file.",
   moduleReviewReady: "Select a module and check its saved state.",
@@ -61,6 +70,15 @@ export const moduleActivationEN = {
 };
 
 export const moduleActivationZHCN: typeof moduleActivationEN = {
+  moduleEditorReviewScope: "每次只核对一个已安装的签名模块。更改对当前配置的所有窗口生效，重启后仍保留。仅在模块已明确启用、本次启动后未取用且支持单独核对禁用时，才可在此禁用。本操作不会安装包或打开文档。",
+  moduleEditorDisableScope: "请先保存工作，关闭所有 {name} 文档，再退出使用此配置的全部实例。仅带 --exclusive-module-review 参数启动桌面程序。所有窗口都不要打开此编辑器。核对结束后退出并正常启动。",
+  moduleEditorDisableSession: "我确认独占使用此配置，且从本次启动起，所有窗口均未打开 {name}。",
+  moduleEditorDisableEffect: "禁用后无法再通过此编辑器访问文件。已安装版本、文档版本和草稿仍保留在本机。本操作不会保存或关闭文件。",
+  moduleEditorReviewing: "正在核实独占启动、编辑器使用情况和原签名包…",
+  moduleEditorSubmitting: "正在禁用编辑器并复核签名包和保存的设置…",
+  moduleEditorUsed: "本次启动后已有窗口请求过此编辑器。关闭标签页也无法重置此状态。请保存工作，重新独占启动并保持编辑器关闭。",
+  moduleEditorBusy: "无法确认此编辑器处于空闲状态。请等待其他模块操作结束，再检查当前状态。",
+  moduleEditorUnconfirmed: "尚未确认禁用结果。此编辑器可能已禁用，请先检查当前状态，再决定是否重新核对。",
   moduleReviewBoth: "核对文档模块",
   moduleReviewScope: "此处可启用已签名且明确禁用的文档模块，也可禁用本次启动后未取用的图像模块。更改在当前配置的各窗口及重启后生效。核对不会安装新包或打开文件。",
   moduleReviewReady: "请选择模块并检查已保存的状态。",
