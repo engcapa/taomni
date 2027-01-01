@@ -1,16 +1,19 @@
 """Checks of the local HTML observation contract, separate from app QA evidence."""
 from copy import deepcopy
+import errno
 import json
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import Mock, patch
 
 import yaml
 
-from qa_ui_auto.fixtures.html_network_test import Servers, check_listeners, fixture_files
+from qa_ui_auto.fixtures.html_network_test import Servers, check_listeners, check_reserved_port, fixture_files
 from qa_ui_auto.html_offline_observation import (
     NATIVE, PARENT, OBSERVATIONS, READ, STATES, check_lifecycle, matches,
     verify_controls, verify_interval, verify_receiver,
@@ -30,6 +33,32 @@ def focused():
 
 
 class OfflineObservations(unittest.TestCase):
+    def test_unsupported_acceptconn_requires_actual_loopback_refusal(self):
+        with socket.socket() as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            unsupported = Mock(wraps=reserved)
+            unsupported.getsockopt.side_effect = OSError(errno.ENOPROTOOPT, "unsupported")
+            check_reserved_port(unsupported)
+            reserved.listen()
+            with self.assertRaisesRegex(RuntimeError, "accepted a connection"):
+                check_reserved_port(unsupported)
+
+    def test_unavailable_endpoint_rejects_uncertain_results(self):
+        endpoint = Mock()
+        endpoint.getsockopt.side_effect = OSError(errno.EBADF, "closed")
+        with self.assertRaises(OSError):
+            check_reserved_port(endpoint)
+        endpoint.getsockopt.side_effect = OSError(errno.ENOPROTOOPT, "unsupported")
+        endpoint.getsockname.return_value = ("192.0.2.1", 30004)
+        with self.assertRaisesRegex(RuntimeError, "loopback"):
+            check_reserved_port(endpoint)
+        endpoint.getsockname.return_value = ("127.0.0.1", 30004)
+        with patch("qa_ui_auto.fixtures.html_network_test.socket.socket") as client:
+            probe = client.return_value.__enter__.return_value
+            probe.connect.side_effect = TimeoutError("no answer")
+            with self.assertRaises(TimeoutError):
+                check_reserved_port(endpoint)
+
     def test_control_matrix_rejects_missing_evidence_and_any_new_listener_event(self):
         with tempfile.TemporaryDirectory() as tmp:
             server = Servers(Path(tmp), "receipt")

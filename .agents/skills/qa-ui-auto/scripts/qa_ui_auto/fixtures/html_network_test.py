@@ -6,6 +6,7 @@ setup failure is a failed fixture, not a passing skip.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import http.client
 import json
@@ -222,7 +223,29 @@ def check_listeners(servers: Servers) -> None:
                 raise RuntimeError("HTML network listener failed its own positive control")
         finally:
             client.close()
-    if servers.invalid.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
+    check_reserved_port(servers.invalid)
+
+
+def check_reserved_port(reserved: socket.socket) -> None:
+    """Keep the reservation open and require positive evidence that it cannot accept."""
+    try:
+        listening = reserved.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+    except OSError as failure:
+        # Darwin can expose the constant while rejecting the socket option.
+        # Only a refused TCP connection proves the negative control here.
+        if failure.errno != errno.ENOPROTOOPT:
+            raise
+        host, port = reserved.getsockname()
+        if host != "127.0.0.1" or not port:
+            raise RuntimeError("invalid loopback port reservation") from failure
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.settimeout(5)
+            try:
+                probe.connect((host, port))
+            except ConnectionRefusedError:
+                return
+        raise RuntimeError("reserved unavailable proxy port accepted a connection") from failure
+    if listening:
         raise RuntimeError("reserved unavailable proxy port unexpectedly listens")
 
 

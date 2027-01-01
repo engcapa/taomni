@@ -7,6 +7,8 @@ description: >-
   preference, re-open a fresh document with it on and off and check the effective policy.
   Browser observes the VFS. Native requires the actual file, isolated receiver, boundary and
   painted resource controls.
+  The fixture checks all three listener routes and keeps the unused proxy port bound.
+  If the OS rejects SO_ACCEPTCONN, a loopback connection must be explicitly refused.
 modes:
 - browser
 - native
