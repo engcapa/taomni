@@ -236,6 +236,39 @@ steps:
 - click: '[data-testid="fleet-retained-cancel"]'
 - assert_focus_on: '[data-testid="fleet-retained-open"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-retained-open"]'
+- wait_for: '[data-testid="fleet-retained-modal"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: Baseline recorded
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- press:
+    selector: '[data-testid="fleet-retained-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-retained-modal"]'
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- click: '[data-testid="fleet-retained-open"]'
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: Baseline recorded
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- assert_not_visible: '[data-testid="fleet-retained-receipt"]'
+- click: '[data-testid="fleet-retained-cancel"]'
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -649,6 +682,36 @@ verification:
     - 141
     - 143
     - 144
+  - id: R5
+    requirement: Withdrawing a read decision on a saved checkout retains the baseline and requires fresh consent.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-CHK-01, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-KEY-01, UI-FOC-02, UI-SEL-01]
+    actions: [145, 147, 148, 150, 152, 155, 157, 158, 163]
+    results: [146, 149, 151, 153, 154, 156, 159, 160, 161, 162, 164, 165]
+    checkpoints:
+    - step: 146
+      expectation: The original owner opens the refreshed checkout inventory.
+    - step: 149
+      expectation: The saved baseline is still present.
+    - step: 151
+      expectation: Only explicit consent permits the comparison.
+    - step: 153
+      expectation: Escape withdraws that decision and closes the dialog.
+    - step: 154
+      expectation: Focus returns to the original action.
+    - step: 156
+      expectation: Reopening requires a new selection.
+    - step: 159
+      expectation: Cancelling a read left the existing baseline intact.
+    - step: 160
+      expectation: The prior consent cannot authorize this new comparison.
+    - step: 161
+      expectation: No duplicate baseline action is offered.
+    - step: 162
+      expectation: The old save receipt remains hidden.
+    - step: 164
+      expectation: Cancelling again returns focus to the launcher.
+    - step: 165
+      expectation: No runtime errors occurred.
   visual:
   - check: Check the two consent steps in the original main window
     method: manual
@@ -671,6 +734,12 @@ verification:
       replacement, symlinks, offline volume and a restored copy. Keep Git files, branch, locks, backup and original cleanup
       unchanged. Verify the successful local audit includes no contents, individual names, paths or lock reason. Confirm
       Windows and an older client have no new control.
+  - check: Confirm the retained probe timestamp and single dismissal
+    method: external
+    reason: In disposable Linux profiles verify the original cleanup intent, archive and existing baseline were all
+      recorded by the start of the 60-second probe. Exercise clean and previously changed trees. During cancellation
+      lock the Vault before dismissal returns. Check that only the original ticket is dismissed once and that the late
+      reply cannot change a replacement inspection. Cancel after an actual save and check the baseline by reopening.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

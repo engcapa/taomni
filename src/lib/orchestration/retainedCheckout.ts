@@ -3,6 +3,10 @@ import { safePath, validId, type ArchiveTarget } from "./artifactRetirement";
 import { fields, time, uuid } from "./workerOperation";
 import type { Checkout } from "./worktreeRecovery";
 
+// Core starts the clock before reading the cleanup intent and any earlier
+// baseline. The same deadline survives the comparison and the final save.
+export const checkoutProbeStart = (expiresAtMs: number) => expiresAtMs - 60_000;
+
 const reasons = [
   "noOrigin", "detached", "otherReceipt", "notQuarantined", "dependency", "unverified",
   "offline", "missing", "baselineMissing", "partial", "identity", "busy", "linkage", "unsupported",
@@ -86,6 +90,7 @@ function blocked(item: Protected, id: string) {
 
 function local(value: string) {
   return safePath(value) && value.startsWith("/") && !/[\\\u061c\u2060-\u206f]/.test(value)
+    && new TextEncoder().encode(value).length <= 4096
     && !value.slice(1).split("/").some((part) => !part || part === "." || part === "..");
 }
 
@@ -97,15 +102,16 @@ function basis(view: Bound, tree: boolean, sameAs?: Inspection) {
 
 function validate(target: ArchiveTarget, view: Inspection, tree: boolean) {
   const now = Date.now();
+  const start = checkoutProbeStart(view.expiresAtMs);
   if (!fields(view, tree ? 20 : 18) || !basis(view, tree)
     || (tree && (view.checkpointAtMs ?? Infinity) > view.startedAtMs) || view.status !== "inspection" || !bound(target, view)
     || !validId(view.taskId) || !validId(view.dispatchId) || !validId(view.worktreeId)
     || view.worktreeId !== "wt-" + view.dispatchId || view.quarantined !== true
     || view.limitEntries !== 128 || view.limitBytes !== 16777216 || typeof view.gitLocked !== "boolean"
-    || !uuid(view.review) || !time(view.expiresAtMs) || view.expiresAtMs > now + 60000 || view.expiresAtMs <= now
-    || !time(view.startedAtMs) || view.startedAtMs > now
+    || !uuid(view.review) || !time(view.expiresAtMs) || start > now || view.expiresAtMs <= now
+    || !time(view.startedAtMs) || view.startedAtMs > start
     || (view.previousAtMs !== null && (!time(view.previousAtMs) || view.previousAtMs < view.startedAtMs
-      || view.previousAtMs > now))
+      || view.previousAtMs > start))
     || !local(view.checkout) || !local(view.repoRoot) || view.checkout === view.repoRoot
     || view.checkout.startsWith(view.repoRoot + "/") || view.repoRoot.startsWith(view.checkout + "/")
     || !view.checkout.endsWith("/" + target.runId + "/" + view.dispatchId)
@@ -171,7 +177,7 @@ export async function keepRetained(target: ArchiveTarget, view: Inspection, data
     || result.filesChanged !== false || result.cleanupPending !== true || result.quarantined !== true
     || result.gitLocked !== view.gitLocked || result.files !== data.files || result.bytes !== data.bytes
     || !time(result.recordedAtMs) || result.recordedAtMs < view.startedAtMs || result.recordedAtMs > Date.now()
-    || result.recordedAtMs < view.expiresAtMs - 60000 || result.recordedAtMs >= view.expiresAtMs) throw new Error();
+    || result.recordedAtMs < checkoutProbeStart(view.expiresAtMs) || result.recordedAtMs >= view.expiresAtMs) throw new Error();
   return result;
 }
 

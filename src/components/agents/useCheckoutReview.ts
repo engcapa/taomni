@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
+import { checkoutProbeStart } from "../../lib/orchestration/retainedCheckout";
 import { listCheckouts, type Checkout, type Inventory } from "../../lib/orchestration/worktreeRecovery";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -77,6 +78,14 @@ export function useCheckoutReview<
     if (review) void api.dismiss(target, review).catch(() => {});
   }
 
+  function dismissTicket() {
+    // A Vault transition may unmount us while the original dismissal is
+    // pending. Take this exact route once, before yielding to the IPC.
+    const dismiss = ticket.current;
+    ticket.current = undefined;
+    return dismiss?.();
+  }
+
   function relinquish() {
     release.current?.();
     release.current = undefined;
@@ -84,8 +93,7 @@ export function useCheckoutReview<
 
   useLayoutEffect(() => () => {
     ++version.current;
-    void ticket.current?.().catch(() => {});
-    ticket.current = undefined;
+    void dismissTicket()?.catch(() => {});
     relinquish();
   }, [target.generation, target.runId, epoch, subscription]);
 
@@ -155,7 +163,10 @@ export function useCheckoutReview<
         if (!current(request)) {
           if (!blocked(view)) revoke(view.review);
         } else if (blocked(view)) protect(view);
-        else {
+        else if (!page || page.archivedAtMs > checkoutProbeStart(view.expiresAtMs)) {
+          revoke(view.review);
+          close("changed");
+        } else {
           ticket.current = () => api.dismiss(target, view.review);
           setInspection(view);
         }
@@ -175,14 +186,14 @@ export function useCheckoutReview<
         if (blocked(receipt)) protect(receipt);
         else close(receipt);
       } else if (step === "cancel" || step === "back") {
-        await ticket.current?.();
+        await dismissTicket();
         if (!current(request)) return;
         if (step === "cancel") close();
         else reset();
       }
     } catch {
       if (current(request)) {
-        if (step === "compare" || step === "keep") void ticket.current?.().catch(() => {});
+        if (step === "compare" || step === "keep") void dismissTicket()?.catch(() => {});
         close(step === "keep" || active === "keep" ? "uncertain" : "changed");
       }
     } finally {
