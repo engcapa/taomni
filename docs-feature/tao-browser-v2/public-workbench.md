@@ -34,6 +34,14 @@ python -m qa_ui_auto run --mode native --config <本机隔离配置> --filter TC
 
 第一批站点中的高德地图和阿里云曾导致渲染进程退出，后面的站点无法继续测试。为独立验证退出与回收，保留这两个站点为 [TC-BV2-PUBLIC-002](../../qa-ui-auto-tests/cases/TC-BV2-PUBLIC-002-amap-renderer.testcase.yaml) 和 [TC-BV2-PUBLIC-003](../../qa-ui-auto-tests/cases/TC-BV2-PUBLIC-003-aliyun-renderer.testcase.yaml)。主用例中地图和云服务改用百度地图和腾讯云。两个独立用例也支持三端，使用相同的联网授权、运行命令和断言，每次替换过滤器中的用例 ID，分别开启新桌面和空资料目录。主用例通过不能代替这两个崩溃回归的结论。
 
+## GitHub Linux 和 macOS 的公网准备检查
+
+手动运行 [Native QA Smoke](../../.github/workflows/qa-native.yml) 并单独选择 `browser_public_preflight`。此选项默认关闭。执行环境为 Ubuntu 24.04 和 macOS 15。工作流只给准备检查步骤分配联网标记，不授予插件权限，也不修改日常测试的出网范围。
+
+检查使用三个公网用例的同一份站点表。更改站点之前必须复核列表摘要。每站使用公开地址和系统验证的 HTTPS 连接，只请求固定首页，不跟随重定向，不发送 Cookie，不加载子资源，不保留响应正文。每端的 `browser-public-preflight.json` 区分解析、连接、证书、HTTP 状态和非空 HTML。外部网站的拒绝或跳转单独记录。没有任何响应时准备检查失败。
+
+此任务报告 `nativeCasesExecuted=0`，不能作为 CEF 打开页面或工作台操作的证据。空白 CEF 诊断也不能代替已安装引擎。完整用例要求本平台插件实现已安装引擎入口、Core 能验证对应平台的联网包，且隔离桌面有来源匹配的安装快照。普通工作流不注入 `TAOMNI_QA_BROWSER_PUBLIC`。
+
 ## 2027-01-01 Windows 本机记录
 
 测试环境为 Windows x64、CEF 158.0.7、D3D11 和独立的 `com.taomni.app.qa`。沿用应用默认直连，不引入第三方测试代理。公网场景与 [原有本地回环和内核观察](windows-installed-workbench.md)分别记录。公网复测不改变严格内核判定、发行签名或跨平台资格。
