@@ -1,11 +1,21 @@
 // Test the actual fixed renderer policy without starting CEF or using a page.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createContext, Script } from "node:vm";
 
-const source = readFileSync(new URL(
-  "../../../../src-tauri/plugins/tao-browser/native/windows_renderer.h", import.meta.url,
+// The platform jobs run this policy directly with Node. The desktop suite
+// discovers the same file under Vitest. Register all four assertions with
+// the active runner so neither command drops the sandbox checks.
+const { test } = process.env.VITEST
+  ? await import("vitest")
+  : createRequire(import.meta.url)("node:test");
+
+const source = readFileSync(resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../../src-tauri/plugins/tao-browser/native/windows_renderer.h",
 ), "utf8");
 const literal = source.match(/kTransportPolicy\[\] = R"JS\(([\s\S]+?)\)JS";/);
 assert.ok(literal);
