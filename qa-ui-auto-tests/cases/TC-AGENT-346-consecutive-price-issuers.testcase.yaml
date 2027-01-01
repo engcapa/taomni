@@ -2,7 +2,8 @@ id: TC-AGENT-346
 title: Review consecutive changes of Codex price issuer across an unused window
 description: Review two price issuer changes for an unlogged hold and a separate logged turn. Check the two original subtotals,
   the independent debit and removal of the note. Renderer fixtures cannot establish signer trust or billing. Reject matching
-  totals that cannot be split across the reported requests.
+  totals that cannot be split across the reported requests. Filter multiple turns by price issuer history and compare fully
+  matched signed turns in USD.
 modes:
 - browser
 covers:
@@ -218,6 +219,135 @@ steps:
 - assert_not_visible: '[data-testid="fleet-login-response-reference"]'
 - assert_not_visible: '[data-testid="fleet-login-response-budget"]'
 - assert_not_visible: '[data-testid="fleet-login-issuer-change"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=chain&responseWindowBatch=1
+- *id001
+- *id002
+- *id003
+- *id004
+- *id005
+- *id006
+- *id007
+- *id008
+- *id009
+- *id010
+- *id011
+- *id012
+- *id013
+- *id014
+- assert_text:
+    selector: '[data-testid="fleet-login-window-filter"]'
+    contains: 'Two or more issuer changes (2)'
+- assert_not_visible: '[data-testid="fleet-login-window-summary"]'
+- select_option:
+    selector: '[data-testid="fleet-login-window-filter"]'
+    value: 'chain'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Matched turns 2 · Included windows 3'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Without a log · Requests 1 · Provisional USD 0.000000251'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'With logs · Requests 2 · Reference USD 0.0000003'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Turn 1 · Windows 2 · USD 0.000000251'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Turn 5 · Windows 2, 3 · USD 0.0000003'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Whole signed turns 1 · Reference USD 0.0000008 · Budget debit USD 0.000000799'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Signed difference USD -0.000000001'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: 'The budget hold stays in place'
+- select_option:
+    selector: '[data-testid="fleet-login-window-filter"]'
+    value: 'issuer'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'With logs · Requests 3 · Reference USD 0.000000551'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Whole signed turns 2 · Reference USD 0.000002111 · Budget debit USD 0.000002111'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Signed difference USD 0'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Above 1 · Below 1 · Equal 0'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: 'EUR 0.0000012 · Signed settlement USD 0.000001312'
+- select_option:
+    selector: '[data-testid="fleet-login-window-filter"]'
+    value: 'unused'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Matched turns 3 · Included windows 3'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Turn 6 · Windows 2 · USD 0'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Whole signed turns 1 · Reference USD 0.0000008'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: 'Extra records or unassigned usage'
+- select_option:
+    selector: '[data-testid="fleet-login-window-filter"]'
+    value: 'split'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Matched turns 4 · Included windows 9'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'With logs · Requests 7 · Reference USD 0.000003673'
+- select_option:
+    selector: '[data-testid="fleet-login-window-filter"]'
+    value: 'issuer'
+- select_option:
+    selector: '[data-testid="fleet-login-origin-filter"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Matched turns 1 · Included windows 1'
+- select_option:
+    selector: '[data-testid="fleet-login-page-filter"]'
+    value: 'statement'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'No turns match these filters'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-filter"]'
+    contains: 'Issuer change (0)'
+- select_option:
+    selector: '[data-testid="fleet-login-origin-filter"]'
+    value: '2'
+- assert_text:
+    selector: '[data-testid="fleet-login-window-summary"]'
+    contains: 'Matched turns 2 · Included windows 3'
+- assert_text:
+    selector: '[data-testid="fleet-login-origin-summary"]'
+    contains: 'Shown 2'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: 'No. 5 · Turn 5555555555555555'
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: 'Signed invoice v6'
+- assert_not_visible: '[data-testid="fleet-login-window-filter"]'
+- assert_not_visible: '[data-testid="fleet-login-window-summary"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-evidence-active"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -543,6 +673,93 @@ verification:
       expectation: The invalid change count stays hidden.
     - step: 120
       expectation: The renderer handles the invalid price without a runtime error.
+  - id: R4
+    requirement: Locate original price windows on the verified account page and reconcile only complete signed turns.
+    ui_standard: *id015
+    actions: [121, 122, 124, 126, 127, 129, 131, 135, 138, 147, 153, 158, 161, 162, 164, 167,
+      171, 175]
+    results: [123, 125, 128, 130, 132, 133, 134, 136, 137, 139, 140, 141, 142, 143, 144, 145,
+      146, 148, 149, 150, 151, 152, 154, 155, 156, 157, 159, 160, 163, 165, 166, 168,
+      169, 170, 172, 173, 174, 176, 177]
+    checkpoints:
+    - step: 123
+      expectation: The profile is ready.
+    - step: 125
+      expectation: Agent settings are available.
+    - step: 128
+      expectation: The login reader is available.
+    - step: 130
+      expectation: Switching providers clears the previous page.
+    - step: 132
+      expectation: The active Codex account can be inspected.
+    - step: 133
+      expectation: No prices appear before opening the account.
+    - step: 134
+      expectation: An unopened account has no issuer history.
+    - step: 136
+      expectation: The page contains two turns with repeated handovers.
+    - step: 137
+      expectation: There is no window selection by default.
+    - step: 139
+      expectation: Count each turn once and include only its used windows following a transfer.
+    - step: 140
+      expectation: The hold contributes one provisional request.
+    - step: 141
+      expectation: The two logged requests use two distinct prices.
+    - step: 142
+      expectation: Two changes in one gap lead to the same original second window.
+    - step: 143
+      expectation: The later signed turn retains its original number and both applicable windows.
+    - step: 144
+      expectation: The signed amount covers the complete fifth turn once.
+    - step: 145
+      expectation: The debit is one nanodollar below the full reference amount.
+    - step: 146
+      expectation: The original provisional turn retains its hold.
+    - step: 148
+      expectation: A single handover adds the original third turn to the selection.
+    - step: 149
+      expectation: The two signed turns reconcile in USD.
+    - step: 150
+      expectation: The two opposing differences cancel exactly.
+    - step: 151
+      expectation: Both differing turns remain visible despite the zero balance.
+    - step: 152
+      expectation: The original foreign invoice and USD budget debit stay distinct.
+    - step: 154
+      expectation: An unused intermediate price contributes no amount of its own.
+    - step: 155
+      expectation: A genuinely free window remains visible.
+    - step: 156
+      expectation: Extra logs disqualify the sixth turn from a full signed comparison.
+    - step: 157
+      expectation: The excluded turn still explains the coverage gap.
+    - step: 159
+      expectation: All four original turns and their nine windows are visible.
+    - step: 160
+      expectation: All seven logged requests use exact integer prices.
+    - step: 163
+      expectation: The original credential selects only the provisional turn.
+    - step: 165
+      expectation: An empty intersection keeps the current filters available for correction.
+    - step: 166
+      expectation: The selected handover category now has zero matching turns.
+    - step: 168
+      expectation: Changing the credential restores the two signed turns.
+    - step: 169
+      expectation: The credential subtotal reports the visible turn count.
+    - step: 170
+      expectation: The original fifth turn retains its visible number after filtering.
+    - step: 172
+      expectation: The next page shows its own signed turn.
+    - step: 173
+      expectation: No price selector is offered without window evidence.
+    - step: 174
+      expectation: No subtotal carries over to another page.
+    - step: 176
+      expectation: Closing the review returns focus to its opening control.
+    - step: 177
+      expectation: The combined review and page change produce no runtime errors.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual

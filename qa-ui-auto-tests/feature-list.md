@@ -20215,6 +20215,14 @@ controls:
   selector: '[data-testid="fleet-login-message-cache"]'
   kind: display
   optional: true
+- id: fleet-login-window-filter
+  selector: '[data-testid="fleet-login-window-filter"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-window-summary
+  selector: '[data-testid="fleet-login-window-summary"]'
+  kind: display
+  optional: true
 - id: fleet-login-origin-filter
   selector: '[data-testid="fleet-login-origin-filter"]'
   kind: interactive
@@ -27455,6 +27463,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2366–R2370 的 TC-AGENT-346 按已用计价窗口、跳过的价格和签发方变更筛选，显示原序号，分列窗口小计与整轮结算。
 
 R2361–R2365 的 TC-AGENT-298 在 42 项目录中核对各 PTY 程序的实际输入次数、屏幕快照与会话回看条件，筛选不改变当前选择。
 

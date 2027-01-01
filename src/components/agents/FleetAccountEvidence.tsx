@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { pageDebits, type TurnFilter } from "../../lib/orchestration/accountPageDebits";
+import { accountPriceWindows, type WindowFilter } from "../../lib/orchestration/accountPriceWindows";
 import type { Catalog, Identity } from "../../lib/orchestration/providerAccounts";
 import {
   createAccountOrigins, readAccountEvidence, type AccountPage, type AccountTurn, type ResponseEstimate,
@@ -9,6 +10,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { usd as decimal } from "./budgetPeriod";
+import { FleetResponseWindows, signedDelta } from "./FleetResponseWindows";
 
 const statusKeys = {
   reserved: "orchestration.evidenceReserved",
@@ -154,13 +156,14 @@ function GatewayCounts({ usage, turn }: TurnUsage) {
   </div>;
 }
 
-function Row({ turn, position }: { turn: AccountTurn; position: number }) {
+function Row({ turn, position, numbered }: { turn: AccountTurn; position: number; numbered: boolean }) {
   const t = useT();
   const bill = turn.invoice;
+  const title = t("orchestration.evidenceTurn", {
+    ref: turn.turnRef.slice(0, 16), instance: turn.instanceAlias, version: turn.credentialGeneration,
+  });
   return <li value={position} className="space-y-1 break-words border-t border-[var(--taomni-card-border)] pt-2 tabular-nums">
-    <p className="break-all font-medium">{t("orchestration.evidenceTurn", {
-      ref: turn.turnRef.slice(0, 16), instance: turn.instanceAlias, version: turn.credentialGeneration,
-    })}</p>
+    <p className="break-all font-medium">{numbered ? t("orchestration.pageWindowTitle", { position, title }) : title}</p>
     {!turn.sameCredential && <p>{t("orchestration.evidenceEarlier")}</p>}
     <p>{t("orchestration.evidenceScopes", {
       status: t(statusKeys[turn.status]), scopes: turn.scopes, held: turn.heldScopes,
@@ -190,12 +193,6 @@ const filterLabels = {
   unlogged: "orchestration.pageUnlogged",
   previous: "orchestration.pagePrevious",
 } as const;
-
-function signedDelta(debit: string, reference: string) {
-  const delta = BigInt(debit) - BigInt(reference);
-  if (delta === 0n) return "0";
-  return delta > 0n ? "+" + decimal(delta.toString()) : "-" + decimal((-delta).toString());
-}
 
 type Totals = NonNullable<ReturnType<typeof pageDebits>>;
 
@@ -242,13 +239,16 @@ function PageLedger({ page }: { page: AccountPage }) {
   const t = useT();
   const [filter, setFilter] = useState<TurnFilter>("all");
   const [source, setSource] = useState("all");
+  const [windowFilter, setWindowFilter] = useState<WindowFilter>("all");
   const summary = pageDebits(page.items);
   if (!summary) return <p role="alert">{t("orchestration.evidenceError")}</p>;
   const { counts, origins } = summary;
   const origin = origins.find(({ id }) => id === source);
   const subtotal = origin && pageDebits(origin.items);
   if (source !== "all" && !subtotal) return <p role="alert">{t("orchestration.evidenceError")}</p>;
-  const visible = summary.matching(filter, origin);
+  const selection = accountPriceWindows(summary, filter, origin, windowFilter);
+  if (!selection) return <p role="alert">{t("orchestration.evidenceError")}</p>;
+  const { visible } = selection;
   const describe = (entry: Totals["origins"][number]) => t("orchestration.pageOriginName", {
     instance: entry.instanceAlias, version: entry.credentialGeneration,
   });
@@ -290,19 +290,20 @@ function PageLedger({ page }: { page: AccountPage }) {
         </option>)}
       </select>
     </label>}
+    <FleetResponseWindows selection={selection} choice={windowFilter} choose={setWindowFilter} offset={page.offset} />
     {origin && subtotal && <div data-testid="fleet-login-origin-summary"
       className="space-y-1 break-words border-l-2 border-[var(--taomni-card-border)] pl-2 tabular-nums">
       <p className="font-medium">{describe(origin)}</p>
       <p role="status">
         {t("orchestration.pageOriginTotals", { count: subtotal.counts.all, shown: visible.length })}
-        {!visible.length && <span className="block">{t("orchestration.pageOriginNoMatch")}</span>}
+        {!visible.length && windowFilter === "all" && <span className="block">{t("orchestration.pageOriginNoMatch")}</span>}
       </p>
       <Settled summary={subtotal} scoped />
       <ResponseSummary summary={subtotal} />
     </div>}
     <ol className="space-y-2" data-testid="fleet-login-evidence-list" start={page.offset + 1}>
       {visible.map(({ turn, index }) => (
-        <Row key={turn.turnRef} turn={turn} position={page.offset + index + 1} />
+        <Row key={turn.turnRef} turn={turn} position={page.offset + index + 1} numbered={windowFilter !== "all"} />
       ))}
     </ol>
   </>;

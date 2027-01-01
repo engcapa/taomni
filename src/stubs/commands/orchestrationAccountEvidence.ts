@@ -157,6 +157,44 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
     if (items[2]) items[2].gatewayUsage = {
       requests: 3, measured: 2, inputTokens: null, outputTokens: null, cacheRead: null, cacheWrite: null, reasoning: null,
     };
+    if (query.get("responseWindowBatch") === "1" && estimate === "chain" && !comparison
+      && items[0].gatewayUsage.responsesEstimate && items[5]) {
+      const { responsesEstimate: provisional, ...meter } = items[0].gatewayUsage;
+      const service = meter.responsesService;
+      // Keep the provisional first turn. The two complete signed turns have
+      // opposite one-nanodollar differences. The last has an extra log row.
+      items[2].settledNano = "1312";
+      items[2].invoice = { revision: "2", meteredAtMs: Date.UTC(2025, 0, 3),
+        currency: "EUR", totalNano: "1200", budgetNano: "1312" };
+      items[2].gatewayUsage = { ...meter, responsesComparison: {
+        agree: 2, different: 0, partial: 0, service, referenceNanoUsd: "1311", referenceWindows: [
+          { requests: 1, referenceNanoUsd: "1060" },
+          { requests: 1, referenceNanoUsd: "251", afterIssuerChange: true },
+        ],
+      } };
+      const tiers = { default: 2, priority: 1, flex: 0, scale: 0, fast: 0, ultrafast: 0, auto: 0 };
+      items[4].settledNano = "799";
+      items[4].records = 3;
+      items[4].invoice = { revision: "1", meteredAtMs: Date.UTC(2025, 0, 5),
+        currency: "USD", totalNano: "799", budgetNano: "799" };
+      items[4].gatewayUsage = { ...meter, requests: 3, measured: 3, responsesService: tiers, responsesComparison: {
+        agree: 3, different: 0, partial: 0, service: tiers, referenceNanoUsd: "800", referenceWindows: [
+          { requests: 1, referenceNanoUsd: "500" },
+          { requests: 1, referenceNanoUsd: "100", issuerChanges: 1 },
+          { requests: 1, referenceNanoUsd: "200", afterUnusedRefresh: true, issuerChanges: 1 },
+        ],
+      } };
+      items[5].records = 3;
+      items[5].invoice = { revision: "1", meteredAtMs: Date.UTC(2025, 0, 6),
+        currency: "USD", totalNano: "8000000", budgetNano: "8000000" };
+      items[5].gatewayUsage = { ...meter, responsesComparison: {
+        agree: 2, different: 0, partial: 0, service, referenceNanoUsd: provisional.referenceNanoUsd,
+        referenceWindows: [
+          { requests: 1, referenceNanoUsd: provisional.referenceNanoUsd },
+          { requests: 1, referenceNanoUsd: "0", afterUnusedRefresh: true },
+        ],
+      } };
+    }
   }
   // The successor sees a new signed debit on page one. Page two wrongly
   // loses a statement already disclosed under the previous credential.
