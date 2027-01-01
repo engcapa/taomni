@@ -4588,6 +4588,11 @@
 - `[data-testid="fleet-history-clear"]` — interactive [optional] — F-WS-6.fleet-history-clear
 - `[data-testid="fleet-history-error"]` — display [optional] — F-WS-6.fleet-history-error
 - `[data-testid^="fleet-history-task-"]` — interactive [optional] — F-WS-6.fleet-history-task
+  ↳ `[data-testid="fleet-history-task-compare-1-1"]` — alias
+  ↳ `[data-testid="fleet-history-task-compare-2-1"]` — alias
+  ↳ `[data-testid="fleet-history-task-index-1-1"]` — alias
+  ↳ `[data-testid="fleet-history-task-sources-1-1"]` — alias
+  ↳ `[data-testid="fleet-history-task-sources-2-1"]` — alias
 - `[data-testid="fleet-history-results"]` — display [optional] — F-WS-6.fleet-history-results
 - `[data-testid="fleet-index-open"]` — interactive [optional] — F-WS-6.fleet-index-open
 - `[data-testid="fleet-index-source"]` — interactive [optional] — F-WS-6.fleet-index-source

@@ -19254,6 +19254,12 @@ controls:
   selector: '[data-testid^="fleet-history-task-"]'
   kind: interactive
   optional: true
+  aliases:
+  - '[data-testid="fleet-history-task-compare-1-1"]'
+  - '[data-testid="fleet-history-task-compare-2-1"]'
+  - '[data-testid="fleet-history-task-index-1-1"]'
+  - '[data-testid="fleet-history-task-sources-1-1"]'
+  - '[data-testid="fleet-history-task-sources-2-1"]'
 - id: fleet-history-results
   selector: '[data-testid="fleet-history-results"]'
   kind: display
