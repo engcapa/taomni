@@ -11,6 +11,14 @@ impl super::contract::OrchestrationRequest {
         self.command == "usage.summary" && self.params.get("dispatchAttribution").is_some()
     }
 
+    pub(super) fn requests_historical_review(&self) -> bool {
+        matches!(
+            self.command.as_str(),
+            "review.annotate" | "review.resolve" | "review.discard" | "review.send"
+        ) && (self.params.get("reanchor").is_some()
+            || self.params.get("currentSnapshotId").is_some())
+    }
+
     pub(super) fn requests_budget_history(&self) -> bool {
         self.command == "budget.status"
             && (self.params.get("historyBeforeMs").is_some()

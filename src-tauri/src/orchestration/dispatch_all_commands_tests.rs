@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 #[path = "mail_authority_tests.rs"]
 mod mail_authority_tests;
+#[path = "review_owner_tests.rs"]
+mod review_owner_tests;
 
 fn human() -> AuthenticatedPrincipal {
     AuthenticatedPrincipal::desktop_human("main", now_ms())

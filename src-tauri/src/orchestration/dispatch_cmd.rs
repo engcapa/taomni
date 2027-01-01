@@ -46,10 +46,13 @@ pub(super) fn dispatch_command(
     // cached restore may include a private worktree path.
     let main_owner =
         principal == &AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms);
-    if matches!(
-        req.command.as_str(),
-        "handoff.prepare" | "handoff.confirm" | "checkpoint.capture" | "checkpoint.restore"
-    ) && !main_owner
+    let historical_review = req.requests_historical_review();
+    if !main_owner
+        && (historical_review
+            || matches!(
+                req.command.as_str(),
+                "handoff.prepare" | "handoff.confirm" | "checkpoint.capture" | "checkpoint.restore"
+            ))
     {
         return Err(OrchestrationError::new(
             ErrorCode::Unauthorized,
@@ -64,6 +67,13 @@ pub(super) fn dispatch_command(
             ErrorCode::VaultLocked,
             true,
             "orch.error.vaultLocked",
+        ));
+    }
+    if historical_review && req.params["generation"].as_str() != Some(store.generation()) {
+        return Err(OrchestrationError::new(
+            ErrorCode::PreviewStale,
+            false,
+            "orch.error.previewStale",
         ));
     }
     if req.command == "im.ingest" {

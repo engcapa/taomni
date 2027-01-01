@@ -186,6 +186,17 @@ verification:
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+  - check: Historical diff annotations retain their original range and delivery batch
+    method: external
+    reason: >-
+      On a hosted packaged desktop, retain a sent note and a draft on file A. Preserve two
+      consecutive worktree attempts including a second file B. Verify only an unambiguous
+      range moves automatically. Move an outdated note explicitly to a current modified
+      range, restart and inspect one resolved original with its original batch plus a
+      separate unsent draft. Verify resolving a second historical note creates no draft.
+      Replay after changing the current snapshot, principal, generation, or Vault state
+      and check that no event, draft, or recipient delivery is added. Record the build
+      and redacted counts only.
 ui_standard:
 - UI-BTN-03
 - UI-LST-01

@@ -13,6 +13,9 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use uuid::Uuid;
 
+#[path = "review_ranges.rs"]
+pub(super) mod ranges;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DiffLineEntry {
@@ -86,14 +89,7 @@ pub fn capture_git_diff_snapshot(
     };
 
     let lines = compute_structured_diff_lines(&base_content, &reviewed_content);
-    let next_rev: u32 = store
-        .conn
-        .query_row(
-            "SELECT COALESCE(MAX(revision), 0) + 1 FROM review_snapshots WHERE task_id = ?1",
-            [task_id],
-            |r| r.get(0),
-        )
-        .unwrap_or(1);
+    let next_rev = ranges::next_revision(store, task_id)?;
 
     let snapshot_id = format!(
         "snap-{}-r{}-{}",
@@ -238,39 +234,35 @@ impl OrchestrationStore {
             let row: (String, Option<String>, String, String, String) = conn
                 .query_row(
                     "SELECT file_path, old_path, base_blob, reviewed_blob, diff_lines_json
-                     FROM review_snapshots WHERE snapshot_id = ?1",
-                    [sid],
+                     FROM review_snapshots WHERE snapshot_id = ?1 AND task_id=?2",
+                    [sid, task_id],
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .map_err(|e| store_err("load review snapshot", e))?;
-            let entries: Vec<DiffLineEntry> = serde_json::from_str(&row.4).unwrap_or_default();
-            let modified_lines: Vec<String> = entries
-                .into_iter()
-                .filter(|e| e.kind != "del")
-                .map(|e| e.text)
-                .collect();
+            let modified_lines = ranges::modified(&row.4).unwrap_or_default();
             Ok((row.0, row.1, row.2, row.3, modified_lines))
         };
 
-        let (old_path_str, _, _, _, old_lines) = load_lines(&self.conn, old_snapshot_id)?;
-        let (new_path_str, new_old_path, new_base_blob, new_rev_blob, new_lines) =
+        let (old_path_str, _, old_base, old_blob, old_lines) =
+            load_lines(&self.conn, old_snapshot_id)?;
+        let (new_path_str, _, new_base_blob, new_rev_blob, new_lines) =
             load_lines(&self.conn, new_snapshot_id)?;
 
-        // File must match either directly or via an explicit Git rename (`old_path == old_path_str`).
-        let path_matches =
-            new_path_str == old_path_str || new_old_path.as_deref() == Some(old_path_str.as_str());
+        let path_matches = ranges::same_file(self, task_id, old_snapshot_id, new_snapshot_id)?;
 
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, side, start_line, end_line FROM reviews
+                "SELECT id, side, start_line, end_line,
+                        file_path=?3 AND base_blob=?4 AND reviewed_blob=?5 FROM reviews
                  WHERE task_id = ?1 AND snapshot_id = ?2 AND state IN ('draft','sent')",
             )
             .map_err(|e| store_err("query reviews to remap", e))?;
-        let items: Vec<(String, String, i64, i64)> = stmt
-            .query_map(params![task_id, old_snapshot_id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-            })
+        let items: Vec<(String, String, i64, i64, bool)> = stmt
+            .query_map(
+                params![task_id, old_snapshot_id, old_path_str, old_base, old_blob],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
             .map_err(|e| store_err("map reviews", e))?
             .filter_map(Result::ok)
             .collect();
@@ -278,15 +270,25 @@ impl OrchestrationStore {
 
         let mut remapped_ids = Vec::new();
         let mut outdated_ids = Vec::new();
-        for (id, side_str, start_line, end_line) in items {
+        for (id, side_str, start_line, end_line, original) in items {
             let side = match side_str.as_str() {
                 "base" => DiffSide::Base,
                 "file" => DiffSide::File,
                 _ => DiffSide::Modified,
             };
-            if !path_matches {
+            if !path_matches
+                || !original
+                || (side_str != "file"
+                    && (side_str != "modified"
+                        || start_line < 1
+                        || end_line < start_line
+                        || end_line > old_lines.len() as i64))
+            {
                 self.conn
-                    .execute("UPDATE reviews SET state = 'outdated' WHERE id = ?1", [&id])
+                    .execute(
+                        "UPDATE reviews SET state='outdated', revision=revision+1 WHERE id=?1",
+                        [&id],
+                    )
                     .map_err(|e| store_err("mark review outdated", e))?;
                 outdated_ids.push(id);
                 continue;
@@ -318,7 +320,7 @@ impl OrchestrationStore {
                         .execute(
                             "UPDATE reviews SET snapshot_id = ?2, file_path = ?3,
                              base_blob = ?4, reviewed_blob = ?5, start_line = ?6, end_line = ?7,
-                             revision = revision + 1 WHERE id = ?1",
+                             hunk_hash=?5,revision = revision + 1 WHERE id = ?1",
                             params![
                                 id,
                                 new_snapshot_id,
@@ -335,7 +337,10 @@ impl OrchestrationStore {
                 RemapOutcome::Outdated { .. } => {
                     // Retain old snapshot_id & line numbers so UI can display side-by-side comparison!
                     self.conn
-                        .execute("UPDATE reviews SET state = 'outdated' WHERE id = ?1", [&id])
+                        .execute(
+                            "UPDATE reviews SET state='outdated', revision=revision+1 WHERE id=?1",
+                            [&id],
+                        )
                         .map_err(|e| store_err("mark outdated", e))?;
                     outdated_ids.push(id);
                 }

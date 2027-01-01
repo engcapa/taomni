@@ -14,6 +14,8 @@ use uuid::Uuid;
 
 #[path = "plan_permissions.rs"]
 mod permissions;
+#[path = "review_reanchor.rs"]
+mod reanchor;
 pub(super) use permissions::is_optional_plan_scope;
 
 fn looks_like_filesystem_path(raw: &str) -> bool {
@@ -566,9 +568,15 @@ impl OrchestrationStore {
             .conn
             .prepare(
                 "SELECT r.id, r.task_id, r.snapshot_id, r.file_path, r.start_line, r.end_line,
-                        r.body, r.state, r.base_blob, r.reviewed_blob,
-                        (SELECT s.diff_lines_json FROM review_snapshots s WHERE s.snapshot_id = r.snapshot_id)
-                 FROM reviews r ORDER BY r.created_at, r.rowid",
+                        r.body, CASE WHEN r.state IN ('draft','sent') AND EXISTS(
+                          SELECT 1 FROM review_snapshots n WHERE n.task_id=r.task_id AND n.revision>s.revision
+                            AND (n.file_path=s.file_path OR n.old_path=s.file_path))
+                          THEN 'outdated' ELSE r.state END, r.base_blob, r.reviewed_blob,
+                        s.diff_lines_json,r.revision,r.side
+                 FROM reviews r LEFT JOIN review_snapshots s ON s.snapshot_id=r.snapshot_id
+                    AND s.task_id=r.task_id AND s.file_path=r.file_path
+                    AND s.base_blob=r.base_blob AND s.reviewed_blob=r.reviewed_blob
+                 ORDER BY r.created_at, r.rowid",
             )
             .map_err(|e| store_err("read annotations", e))?;
         let rows = stmt
@@ -576,22 +584,11 @@ impl OrchestrationStore {
                 let start_line: i64 = r.get(4)?;
                 let end_line: i64 = r.get(5)?;
                 let state: String = r.get(7)?;
-                let snap_lines_raw: Option<String> = r.get(10)?;
-                let original_snippet = if state == "outdated" {
-                    snap_lines_raw
-                        .and_then(|raw| serde_json::from_str::<Vec<Value>>(&raw).ok())
-                        .map(|entries| {
-                            entries
-                                .into_iter()
-                                .filter(|e| e["kind"] != "del")
-                                .filter(|e| {
-                                    let ln = e["line"].as_i64().unwrap_or(0);
-                                    ln >= start_line && ln <= end_line
-                                })
-                                .filter_map(|e| e["text"].as_str().map(ToOwned::to_owned))
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        })
+                let side: String = r.get(12)?;
+                let original_snippet = if state == "outdated" && side == "modified" {
+                    r.get::<_, Option<String>>(10)?.and_then(|raw| {
+                        super::diff_review::ranges::snippet(&raw, start_line, end_line)
+                    })
                 } else {
                     None
                 };
@@ -606,6 +603,8 @@ impl OrchestrationStore {
                     "status": state,
                     "baseBlob": r.get::<_, String>(8)?,
                     "reviewedBlob": r.get::<_, String>(9)?,
+                    "revision":r.get::<_,i64>(11)?.to_string(),
+                    "side":side,
                     "originalSnippet": original_snippet
                 }))
             })
@@ -621,6 +620,9 @@ impl OrchestrationStore {
         subject: &str,
         now: i64,
     ) -> Result<(String, u64)> {
+        if p.get("reanchor").is_some() || p.get("currentSnapshotId").is_some() {
+            return reanchor::apply(self, cmd, p, subject, now);
+        }
         let task_id = p["taskId"].as_str().ok_or_else(stale)?;
         let tasks = self.list_tasks_json(None)?;
         let task = tasks

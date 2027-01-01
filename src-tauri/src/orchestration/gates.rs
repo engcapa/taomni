@@ -499,6 +499,7 @@ impl OrchestrationStore {
                             "model.geminiDialog".to_owned(),
                             #[cfg(target_os = "linux")]
                             "model.geminiQuestionOnly".to_owned(),
+                            "diff.reanchor".to_owned(),
                             "billing.deliveryPickup".to_owned(),
                             "billing.settlementWindow".to_owned(),
                             "billing.settlementExtended".to_owned(),

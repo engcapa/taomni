@@ -434,7 +434,7 @@ impl WorktreeManager {
         let mut snapshot_ids = Vec::new();
         for rel in changed_files {
             if let Ok(snap) = service.commit(|s| {
-                super::diff_review::capture_git_diff_snapshot(
+                let snap = super::diff_review::capture_git_diff_snapshot(
                     s,
                     task_id,
                     &worktree.worktree_path,
@@ -442,7 +442,11 @@ impl WorktreeManager {
                     &rel,
                     None,
                     now,
-                )
+                )?;
+                if fully_preserved {
+                    s.preserve_review_anchors(&snap, now)?;
+                }
+                Ok(snap)
             }) {
                 snapshot_ids.push(snap.snapshot_id);
             }
