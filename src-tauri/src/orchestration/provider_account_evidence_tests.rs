@@ -358,19 +358,28 @@ fn r361_not_a_mutation_path_and_no_stale_authentication_or_missing_session_can_p
 
 #[test]
 fn r381_late_login_link_restores_original_hold_without_charging_the_new_account() {
+    check_late_login_hold("scan", Some("native-b"), "request-b");
+}
+
+#[test]
+fn r2409_late_duplicate_request_keeps_the_original_signed_floor_off_the_second_account() {
+    check_late_login_hold("claude_jsonl", None, "request-1");
+}
+
+fn check_late_login_hold(source: &str, old_turn: Option<&str>, late_request: &str) {
     let d = Data::new(1, true);
     d.fence(false);
     d.bill(1);
     d.fence(true);
-    // Legacy data attributed to the first dispatch using request-1 before
-    // the second account had supplied its native turn.
+    // The second account can supply either a conflicting native turn or
+    // the very same provider request as a transcript with no turn.
     let now = d.now + 15000;
     d.svc.commit(|s| {
         s.conn.execute(
             "INSERT INTO usage_records(record_key,source_kind,provider_instance,account_scope,model,
              session_id,turn_id,request_id,dispatch_id,usage_quality,price_quality,reported_cost_nano,input_tokens,observed_at_ms,updated_at_ms)
-             VALUES('legacy','scan','claude-code','same-label','model','session','native-b','request-1',?1,'confirmed','unknown','2',4,?2,?2)",
-            params![d.dispatch,now]
+             VALUES('legacy',?3,'claude-code','same-label','model','session',?4,'request-1',?1,'confirmed','unknown','2',4,?2,?2)",
+            params![d.dispatch,now,source,old_turn]
         ).unwrap();
         s.reconcile_dispatch_budgets_from_ledger(&d.dispatch,now)
     }).unwrap();
@@ -401,7 +410,7 @@ fn r381_late_login_link_restores_original_hold_without_charging_the_new_account(
              VALUES('provider-session-two',?1,'claude-code','fixture','same-label','session','second',?2)",
             params![id,now+5]
         ).unwrap();
-        s.record_reservation_request_link(&id,"turn-1",Some("turn-1"),Some("native-b"),Some("request-b"),now+6)?;
+        s.record_reservation_request_link(&id,"turn-1",Some("turn-1"),Some("native-b"),Some(late_request),now+6)?;
         Ok(id)
     }).unwrap();
     for pass in 0..2 {

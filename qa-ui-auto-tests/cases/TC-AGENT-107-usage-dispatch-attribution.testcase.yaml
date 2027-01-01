@@ -149,6 +149,9 @@ steps:
 - assert_text:
     selector: '[data-testid="usage-dispatch-warning"]'
     contains: 'hold the affected budget for review'
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: 'If a log matches multiple dispatches, check the request and turn on the original account.'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -364,8 +367,10 @@ verification:
     - step: 69
       expectation: Unresolved dispatch evidence still requires review.
     - step: 70
+      expectation: A shared request is a reason to verify the original turn, without revealing account or dispatch identifiers.
+    - step: 71
       expectation: No uncaught renderer or promise errors occurred.
-    results: [58, 59, 60, 62, 63, 64, 66, 68, 69, 70]
+    results: [58, 59, 60, 62, 63, 64, 66, 68, 69, 70, 71]
   visual:
   - check: Compare the three counts and their separate explanations
     method: manual
@@ -387,6 +392,14 @@ verification:
       the contradictory observation unassigned and link only the consistent record. Repeat after restarting and after a delayed
       link. Retain redacted ledger counts and an account evidence read for each account on Linux. Verify no account is selected
       implicitly.
+  - check: Recheck a late duplicate across two originally signed accounts
+    method: external
+    reason: In an isolated profile with two approved logins, settle A using a signed final invoice and a transcript
+      whose request uniquely matches A. Reuse the provider, label and native session on B and add the same request.
+      Verify that a shared local turn or a missing turn now puts the old record in the conflicting group. Preserve
+      its original dispatch, invoice and hold across restart. B must retain its own reservation without a transferred
+      charge. A fresh ambiguous record stays unassigned. A distinct native turn selecting A or an explicitly attributed
+      live event stays linked. Compare redacted source totals, account evidence and budget states before and after.
   - check: Verify rollback, conservative holds and signed settlement
     method: external
     reason: For a real authorized Codex transcript, insert a conflicting confirmation as the second entry of one scan batch.

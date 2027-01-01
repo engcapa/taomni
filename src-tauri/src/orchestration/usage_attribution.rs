@@ -174,10 +174,12 @@ impl OrchestrationStore {
         Ok(Some(owner.to_owned()))
     }
 
-    // A later request or turn link can contradict a previously attached
-    // charge. Retain the original link for provenance and the conservative
-    // hold, but exclude it from the account's meter and settlement. On the
-    // usual unshared session, the outer index lookup skips the CTE entirely.
+    // The JSONL scanners have no explicit dispatch. A formerly unique match
+    // can become ambiguous without excluding the old owner. Recheck the same
+    // uniqueness condition as a fresh import, including session-only fallback.
+    // Direct events retain their explicit owner unless positively contradicted.
+    // Preserve the original row and its conservative hold in either dispute.
+    // On an unshared session the outer index lookup skips the CTE entirely.
     pub(in crate::orchestration) fn disputed_usage_sql() -> String {
         format!("CASE WHEN u.dispatch_id IS NULL THEN 0
             WHEN u.source_kind='codex_jsonl' AND u.usage_quality IN ('ambiguous','unallocated','snapshot') THEN 1
@@ -187,7 +189,10 @@ impl OrchestrationStore {
               AND x.dispatch_id!=u.dispatch_id)
             THEN (WITH evidence_input(provider,scope,sid,rid,tid) AS
               (VALUES(u.provider_instance,u.account_scope,u.session_id,u.request_id,u.turn_id)), {ELIGIBILITY}
-              SELECT (by_request OR by_turn) AND NOT EXISTS(SELECT 1 FROM eligible WHERE did=u.dispatch_id)
+              SELECT CASE WHEN u.source_kind IN ('codex_jsonl','claude_jsonl')
+                THEN (SELECT count(*)!=1 OR min(did)!=u.dispatch_id FROM eligible)
+                ELSE (by_request OR by_turn) AND NOT EXISTS(SELECT 1 FROM eligible WHERE did=u.dispatch_id)
+              END
               FROM evidence) ELSE 0 END")
     }
 

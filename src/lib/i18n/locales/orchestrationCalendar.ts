@@ -25,7 +25,7 @@ export const calendarEN = {
   usagePendingExplanation: "Unassigned records count toward usage. They need a matching dispatch before settlement.",
   usagePendingMixed: "Check the original account turn for unassigned usage. Only usage with a matching dispatch can settle a task.",
   usagePendingUncertain: "The summary cannot show whether any unassigned records need a dispatch. Check the original account turn.",
-  usageDisputeExplanation: "Conflicting links keep their original dispatch and hold the affected budget for review.",
+  usageDisputeExplanation: "Conflicting links keep their original dispatch and hold the affected budget for review. If a log matches multiple dispatches, check the request and turn on the original account.",
   usageModelHeading: "Model",
   usageRecordsHeading: "Records",
 };
@@ -57,7 +57,7 @@ export const calendarZHCN: typeof calendarEN = {
   usagePendingExplanation: "未关联记录已计入总用量，匹配派发后才能用于结算。",
   usagePendingMixed: "请核对原账户回合中的未关联用量。只有匹配到派发的用量才能参与任务结算。",
   usagePendingUncertain: "仅凭汇总无法判断未关联记录中是否有用量需要匹配派发。请核对原账户的回合明细。",
-  usageDisputeExplanation: "关联冲突的记录保留原派发，相关预算暂时冻结，等待复核。",
+  usageDisputeExplanation: "关联冲突的记录保留原派发，相关预算暂时冻结，等待复核。同一条日志匹配多个派发时，请到原账户核对请求和回合。",
   usageModelHeading: "模型",
   usageRecordsHeading: "记录数",
 };

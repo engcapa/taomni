@@ -54,6 +54,7 @@ it("counts every token once and shows separate unresolved groups without changin
   expect(block).toHaveTextContent("Records with conflicting links · 1 · " + (8600).toLocaleString());
   expect(get(warning)).toHaveTextContent("count toward usage");
   expect(get(warning)).toHaveTextContent("hold the affected budget");
+  expect(get(warning)).toHaveTextContent("If a log matches multiple dispatches, check the request and turn on the original account.");
   expect(get("usage-meter-evidence")).toHaveTextContent("Ambiguous records 0");
   const profile = get("usage-messages-coverage");
   expect(profile).toHaveTextContent("Priority 1 · Batch 0 · Unknown 1 · Conflicts 1");
@@ -69,6 +70,7 @@ it("counts every token once and shows separate unresolved groups without changin
   expect(block).toHaveTextContent("派发关联冲突");
   expect(get("usage-cache-lifetimes")).toHaveTextContent("时长未知 300 · 时长冲突 1 条");
   expect(get(warning)).toHaveTextContent("相关预算暂时冻结");
+  expect(get(warning)).toHaveTextContent("同一条日志匹配多个派发时，请到原账户核对请求和回合。");
   expect(get(warning)).toHaveTextContent("已计入总用量");
 });
 

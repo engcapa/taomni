@@ -164,6 +164,99 @@ fn r381_duplicate_request_uses_intersection_and_never_merges_by_default_label() 
 }
 
 #[test]
+fn r2406_late_duplicate_uses_the_same_uniqueness_rule_as_a_fresh_transcript() {
+    let mut s = paired(true);
+    let row = input("early", "request-a", "turn-1");
+    s.upsert_canonical_usage(&row, 101).unwrap();
+    s.upsert_canonical_usage(&input("distinct", "request-a", "native-a"), 102)
+        .unwrap();
+    assert_eq!(summary(&s, None)["dispatchAttribution"]["linkedRecords"], 2);
+
+    // The native turn still selects A. The repeated local turn no longer does.
+    s.record_reservation_turn_link("b", "turn-1", Some("native-b"), Some("request-a"), 103)
+        .unwrap();
+    let mut fresh = row.clone();
+    fresh.record_key = "late".into();
+    s.upsert_canonical_usage(&fresh, 104).unwrap();
+    assert_eq!(owner(&s, "late"), None);
+    assert_eq!(
+        s.upsert_canonical_usage(&row, 105).unwrap_err().message_key,
+        "orch.error.usageReconciliationAmbiguous"
+    );
+    let mut cross = row;
+    cross.dispatch_id = Some("b".into());
+    assert_eq!(
+        s.upsert_canonical_usage(&cross, 106)
+            .unwrap_err()
+            .message_key,
+        "orch.error.usageAttributionMismatch"
+    );
+    s.reconcile_all_settled_dispatch_budgets(107).unwrap();
+    assert_eq!(owner(&s, "early").as_deref(), Some("a"));
+    assert_eq!(owner(&s, "distinct").as_deref(), Some("a"));
+    let report = summary(&s, None);
+    assert_eq!(
+        report["dispatchAttribution"],
+        json!({"generation":"usage",
+        "linkedRecords":1,"linkedTokens":20,"unassignedRecords":1,"unassignedTokens":20,
+        "disputedRecords":1,"disputedTokens":20})
+    );
+    assert_eq!(report["totalTokens"], 60);
+    assert_eq!(report["knownReportedNanoUsd"], "6");
+}
+
+#[test]
+fn r2407_explicit_realtime_owner_survives_a_tie_but_a_scan_cannot_inherit_it() {
+    let mut s = paired(true);
+    let mut live = input("live", "request-a", "turn-1");
+    live.dispatch_id = Some("a".into());
+    live.source_kind = "realtime_provisional".into();
+    live.usage_quality = "provisional".into();
+    s.upsert_canonical_usage(&live, 101).unwrap();
+    s.record_reservation_turn_link("b", "turn-1", Some("native-b"), Some("request-a"), 102)
+        .unwrap();
+    let scan = input("scan", "request-a", "turn-1");
+    assert_eq!(
+        s.upsert_canonical_usage(&scan, 103)
+            .unwrap_err()
+            .message_key,
+        "orch.error.usageReconciliationAmbiguous"
+    );
+    assert_eq!(owner(&s, "live").as_deref(), Some("a"));
+    let report = summary(&s, None);
+    assert_eq!(report["dispatchAttribution"]["linkedRecords"], 1);
+    assert_eq!(report["dispatchAttribution"]["disputedRecords"], 0);
+    assert_eq!(report["totalTokens"], 20);
+}
+
+#[test]
+fn r2408_session_fallback_expires_only_within_the_same_scope_and_can_regain_unique_proof() {
+    let mut s = paired(false);
+    s.conn
+        .execute(
+            "UPDATE sessions SET profile_ref='other' WHERE dispatch_id='b'",
+            [],
+        )
+        .unwrap();
+    let row = input("session-only", "new-request", "new-turn");
+    s.upsert_canonical_usage(&row, 101).unwrap();
+    assert_eq!(owner(&s, "session-only").as_deref(), Some("a"));
+    assert_eq!(summary(&s, None)["dispatchAttribution"]["linkedRecords"], 1);
+    s.conn.execute("INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,workspace_identity,updated_at)
+        VALUES('s-b-shared','b','codex','1','same-label','reused','wt-b',102)", []).unwrap();
+    s.backfill_usage_dispatch_attribution("reused", "b", 102)
+        .unwrap();
+    assert_eq!(
+        summary(&s, None)["dispatchAttribution"]["disputedRecords"],
+        1
+    );
+    assert_eq!(owner(&s, "session-only").as_deref(), Some("a"));
+    s.record_reservation_turn_link("a", "turn-1", Some("new-turn"), Some("new-request"), 103)
+        .unwrap();
+    assert_eq!(summary(&s, None)["dispatchAttribution"]["linkedRecords"], 1);
+}
+
+#[test]
 fn r381_pending_rows_rebind_only_on_matching_links_and_disputed_provenance_survives_corrections() {
     let mut s = paired(false);
     let disputed = input("late", "request-a", "native-b");
