@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest, type OrchestrationTask } from "../../lib/orchestration/ipc";
@@ -10,6 +10,9 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { usd } from "./budgetPeriod";
 import { useDeadline } from "./FleetApproval";
+import {
+  assignmentSlot, assignmentWrite, beginAssignment, finishAssignment, recheckAssignment, watchAssignments, type AssignmentWrite,
+} from "./coordinatorSubmission";
 
 type Fleet = ReturnType<typeof useOrchestrationStore.getState>;
 type Vault = ReturnType<typeof useVaultStore.getState>;
@@ -19,6 +22,7 @@ const status = {
   denied: "orchestration.subDenied",
   uncertain: "orchestration.subUnknown",
   sending: "orchestration.subSent",
+  waiting: "orchestration.subWaiting",
 } as const;
 
 function unlocked(vault: Vault, epoch: number) {
@@ -27,10 +31,16 @@ function unlocked(vault: Vault, epoch: number) {
 
 function offer(fleet: Fleet, generation: string, parent: string) {
   if (!generation || fleet.generation !== generation || !fleet.connected || fleet.windowLabel !== "main"
-    || fleet.selectedTaskId !== parent) return null;
-  const task = fleet.tasks.find((t) => t.id === parent);
-  if (!task || !fleet.runs.some((run) => run.id === task.runId && run.state === "active")
-    || (task.agentId === "acp-v2" && !fleet.acpV2Peer)) return null;
+    || !fleet.subscriptionId || fleet.page !== "feed" || fleet.selectedTaskId !== parent) return null;
+  const parents = fleet.tasks.filter((task) => task.id === parent);
+  const task = parents[0];
+  if (!task || parents.length !== 1 || !task.activeDispatchId
+    || fleet.tasks.some((row) => row.id !== parent && row.activeDispatchId === task.activeDispatchId)
+    || fleet.approvals.some((row) => row.dispatchId === task.activeDispatchId && row.state === "open")
+    || fleet.questions.some((row) => row.dispatchId === task.activeDispatchId && row.status === "open")
+    || (task.agentId === "acp-v2" && (!fleet.acpV2Peer || fleet.acpV2Peer.isolation))) return null;
+  const runs = fleet.runs.filter((row) => row.id === task.runId);
+  if (runs.length !== 1 || runs[0].state !== "active") return null;
   return subCoordinatorOffer(task, fleet.capabilities);
 }
 
@@ -57,7 +67,10 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const route = useRef<HTMLInputElement>(null);
   const agentConsent = useRef<HTMLInputElement>(null);
   const loginConsent = useRef<HTMLInputElement>(null);
-  const last = useRef(JSON.stringify(alternate));
+  const original = JSON.stringify(view);
+  const routeKey = JSON.stringify(choice);
+  const slot = assignmentSlot(generation, view);
+  const write = useSyncExternalStore(watchAssignments, () => assignmentWrite(slot.key));
   const [reviewed, setReviewed] = useState(false);
   const [settledOk, setSettledOk] = useState(false);
   const settledConsent = useRef<HTMLInputElement>(null);
@@ -66,7 +79,8 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const [unusedOk, setUnusedOk] = useState(false);
   const unusedConsent = useRef<HTMLInputElement>(null);
   const [agreed, setAgreed] = useState(false);
-  const [result, setResult] = useState<keyof typeof status>();
+  const [local, setResult] = useState<keyof typeof status>();
+  const result = !write ? local : !write.pending ? "uncertain" : local === "sending" ? "sending" : "waiting";
   const loading = useOrchestrationStore((s) => s.loading);
   const expired = useDeadline(view.expiresAtMs);
   const input = useRef<HTMLInputElement>(null);
@@ -76,9 +90,12 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const dialog = useRef<AbortController | null>(null);
   const sent = useRef(false);
   const sequence = useRef(0);
+  const revision = useRef(0);
+  const rendered = revision.current;
   const valid = validCoordinatorTitle(title);
   const turn = usd(view.turnNano);
   const limit = usd(view.limitNano);
+  const dispatch = t("orchestration.subDispatch", { run: view.runId, dispatch: view.dispatchId, revision: view.revision });
   const siblings = view.siblings;
   const settled = siblings?.some((row) => row.state === "completed" || row.leaf?.state === "completed");
   const settlement = settled && t("orchestration.branchCharges");
@@ -116,10 +133,10 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
     const task = fleet.tasks.find((row) => row.id === view.parentTaskId);
     const offerNow = offer(fleet, generation, view.parentTaskId);
     const next = task && offerNow && alternateOffer(task, offerNow, fleet.capabilities);
-    return sequence.current === id && unlocked(useVaultStore.getState(), epoch)
+    return sequence.current === id && !document.hidden && unlocked(useVaultStore.getState(), epoch)
       && (view.agentId !== "acp-v2" || fleet.acpV2Peer?.peerRef === peer)
-      && JSON.stringify(offerNow) === JSON.stringify(view)
-      && (!different || (!!choice && JSON.stringify(next) === JSON.stringify(choice)));
+      && JSON.stringify(offerNow) === original && JSON.stringify(view) === original
+      && (!different || (!!choice && JSON.stringify(next) === routeKey && JSON.stringify(choice) === routeKey));
   }
 
   function clearConsent() {
@@ -132,60 +149,64 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
     setUnusedOk(false);
   }
 
-  function reset() {
+  function withdraw() {
+    revision.current++;
     dialog.current?.abort();
     dialog.current = null;
     if (!sent.current) sequence.current++;
+  }
+
+  function reset() {
+    withdraw();
     setTitle("");
     setDifferent(false);
     clearConsent();
   }
 
   useLayoutEffect(() => {
-    const key = JSON.stringify(alternate);
-    if (last.current === key) return;
-    last.current = key;
-    if (!different) return;
-    if (sent.current) {
-      sequence.current++;
-      setResult((previous) => previous === "sending" ? "uncertain" : previous);
-    }
-    reset();
-  }, [alternate, different]);
-
-  useEffect(() => {
-    const hide = () => {
-      if (!document.hidden) return;
-      if (sent.current) {
-        sequence.current++;
-        setResult((previous) => previous === "sending" ? "uncertain" : previous);
-      }
+    // A same-owner refresh can renew the subscription. A gap in authority
+    // invalidates the original consent even if React batches its restoration.
+    const observe = () => {
+      if (current(sequence.current)) return;
+      sent.current = false;
+      setResult(undefined);
       reset();
     };
-    document.addEventListener("visibilitychange", hide);
+    const off = useOrchestrationStore.subscribe(observe);
+    const unwatch = useVaultStore.subscribe(observe);
+    document.addEventListener("visibilitychange", observe);
     return () => {
       sequence.current++;
       dialog.current?.abort();
-      document.removeEventListener("visibilitychange", hide);
+      off();
+      unwatch();
+      document.removeEventListener("visibilitychange", observe);
     };
-  }, []);
+  }, [generation, epoch, peer, original, different, routeKey]);
+
+  useLayoutEffect(() => {
+    if (write && !sent.current) reset();
+  }, [write]);
 
   useEffect(() => {
     if (expired) reset();
   }, [expired]);
 
   async function confirm() {
-    if (!valid || !agreed || needsReview || loading || document.hidden || expired || sent.current || dialog.current || !current(sequence.current)) return;
+    if (rendered !== revision.current || !valid || !agreed || needsReview || loading || expired || sent.current || dialog.current
+      || assignmentWrite(slot.key) || !current(sequence.current)) return;
     const id = ++sequence.current;
     const controller = new AbortController();
     dialog.current = controller;
     let timer: number | undefined;
+    let submitted: AssignmentWrite | undefined;
+    let acknowledged = false;
     try {
       const label = t("orchestration.subConfirm");
       const question = t("orchestration.subQuestion", { task: view.parentTaskId, agent: target, title, turn, limit });
       const accepted = await confirmAppDialog({
         title: label, confirmLabel: label, danger: true, signal: controller.signal,
-        message: [question, routeInfo, loginInfo, capacity, ...(branches ?? []), settlement, closure, unusedReview].filter(Boolean).join("\n"),
+        message: [question, dispatch, routeInfo, loginInfo, capacity, ...(branches ?? []), settlement, closure, unusedReview].filter(Boolean).join("\n"),
       });
       if (!accepted || controller.signal.aborted || !current(id) || document.hidden
         || useOrchestrationStore.getState().loading || input.current?.value !== title || !consent.current?.checked
@@ -196,6 +217,9 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
         || different !== !!route.current?.checked
         || (choice && (!agentConsent.current?.checked || !loginConsent.current?.checked))) return;
       const requestId = "task-create-" + crypto.randomUUID();
+      const existing = new Set(useOrchestrationStore.getState().tasks.map((task) => task.id));
+      submitted = beginAssignment(slot);
+      if (!submitted) return;
       sent.current = true;
       setTitle("");
       clearConsent();
@@ -207,31 +231,50 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
       }, 15_000);
       const response = await orchestrationRequest("task.create", coordinatorParameters(view, title, choice), requestId);
       if (!current(id)) return;
-      const outcome = coordinatorReceipt(response, requestId, view.parentTaskId, siblings);
+      const outcome = coordinatorReceipt(response, requestId, view.parentTaskId, siblings, existing);
+      acknowledged = outcome !== "uncertain";
       setResult(outcome);
       if (outcome === "created") void useOrchestrationStore.getState().refresh();
     } catch {
       if (current(id)) setResult("uncertain");
     } finally {
       window.clearTimeout(timer);
+      if (submitted) finishAssignment(submitted, acknowledged);
       if (dialog.current === controller) dialog.current = null;
       if (current(id) && !sent.current && !document.hidden) review.current?.focus({ preventScroll: true });
     }
   }
 
-  return <fieldset data-testid="fleet-sub" aria-busy={result === "sending"}
+  async function reload() {
+    const before = useOrchestrationStore.getState();
+    const id = sequence.current;
+    if (before.loading || document.hidden || write?.pending || assignmentWrite(slot.key) !== write) return;
+    await before.refresh();
+    const state = useOrchestrationStore.getState();
+    if (state.loading || state.tasks === before.tasks || document.hidden || !unlocked(useVaultStore.getState(), epoch)
+      || !offer(state, generation, view.parentTaskId)) return;
+    if (write) recheckAssignment(write);
+    if (current(id)) {
+      sent.current = false;
+      setResult(undefined);
+      reset();
+    }
+  }
+
+  return <fieldset data-testid="fleet-sub" aria-busy={!!write?.pending} onChangeCapture={withdraw}
     className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-sm text-[var(--taomni-text)] [overflow-wrap:anywhere]">
     <legend className="font-medium">{t(siblings ? "orchestration.branchAdd" : "orchestration.subLead")}</legend>
     {expired || result ? <>
       <p role="status" data-testid="fleet-sub-status">
         {t(result === "sending" && expired ? status.uncertain : result ? status[result] : "orchestration.subExpired")}
+        {result === "waiting" && local === "uncertain" && <> {t(status.uncertain)}</>}
       </p>
-      {(expired || result !== "sending") && <Button data-testid="fleet-sub-reload" disabled={loading}
-        onClick={() => void useOrchestrationStore.getState().refresh()}>{t("orchestration.subReload")}</Button>}
+      {!write?.pending && <Button data-testid="fleet-sub-reload" disabled={loading}
+        onClick={() => void reload()}>{t("orchestration.subReload")}</Button>}
     </> : <>
       <p data-testid="fleet-sub-source">{t("orchestration.subOwner", {
         agent: view.agentId, task: view.parentTaskId, time: new Date(view.expiresAtMs).toLocaleString(),
-      })}</p>
+      })} · {dispatch}</p>
       <p data-testid="fleet-sub-scope">{t("orchestration.subScope")}</p>
       <p data-testid="fleet-sub-budget">{t("orchestration.subBudget", { limit, turn, committed: usd(view.committedNano) })}</p>
       {branches && <>

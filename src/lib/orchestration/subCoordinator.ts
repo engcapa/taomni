@@ -154,15 +154,20 @@ export function coordinatorParameters(view: SubCoordinator, title: string, alter
   };
 }
 
-export function coordinatorReceipt(raw: unknown, id: string, parent: string, siblings?: CoordinatorBranch[]) {
+export function coordinatorReceipt(
+  raw: unknown, id: string, parent: string, siblings?: CoordinatorBranch[], existing?: ReadonlySet<string>,
+) {
   const response = raw as { ok?: boolean; requestId?: string; error?: { code?: string };
     result?: { taskId?: string; state?: string }; seq?: string; next?: string };
+  const exact = (value: unknown, fields: string[]) => value && typeof value === "object" && !Array.isArray(value)
+    && Object.keys(value).length === fields.length && fields.every((field) => Object.hasOwn(value, field));
   if (!response || response.requestId !== id) return "uncertain";
-  if (response.ok === false && !response.result && !response.seq
+  if (response.ok === false && exact(response, ["requestId", "ok", "error"])
     && (response.error?.code === "SCOPE_DENIED" || response.error?.code === "PREVIEW_STALE")) return "denied";
   const result = response.result;
-  return response.ok === true && !response.error && positive(response.seq) && response.next === "claim_or_observe"
-    && result && Object.keys(result).length === 2 && result.state === "ready" && typeof result.taskId === "string"
-    && /^task-[a-f0-9]{32}$/.test(result.taskId) && result.taskId !== parent
+  return response.ok === true && exact(response, ["requestId", "ok", "seq", "result", "next"])
+    && positive(response.seq) && response.next === "claim_or_observe"
+    && result && exact(result, ["taskId", "state"]) && result.state === "ready" && typeof result.taskId === "string"
+    && /^task-[a-f0-9]{32}$/.test(result.taskId) && result.taskId !== parent && !existing?.has(result.taskId)
     && !siblings?.some((row) => row.taskId === result.taskId || row.leaf?.taskId === result.taskId) ? "created" : "uncertain";
 }

@@ -70,6 +70,17 @@ it("distinguishes a refusal from an ambiguous write and requires the original ne
   expect(classify({ ok: false, requestId: "create", error: { code: "IPC" } })).toBe("uncertain");
 });
 
+it("rejects contradictory or recycled assignment receipts without claiming a refusal", () => {
+  const taskId = "task-" + "0".repeat(32);
+  const created = { requestId: "create", ok: true, seq: "25", next: "claim_or_observe", result: { taskId, state: "ready" } };
+  const denied = { requestId: "create", ok: false, error: { code: "SCOPE_DENIED" } };
+  for (const reply of [
+    { ...created, error: false }, { ...created, draft: "omitted" },
+    { ...denied, next: "claim_or_observe" }, { ...denied, result: false }, { ...denied, seq: 0 },
+  ]) expect(coordinatorReceipt(reply, "create", "parent")).toBe("uncertain");
+  expect(coordinatorReceipt(created, "create", "parent", undefined, new Set([taskId]))).toBe("uncertain");
+});
+
 const branchTitle = "Read the public introduction";
 const prior = { taskId: "task-" + "c".repeat(32), state: "ready" as const, leaf: null };
 const leaf = { taskId: "task-" + "b".repeat(32), state: "ready" as const };

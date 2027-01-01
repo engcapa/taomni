@@ -152,6 +152,42 @@ steps:
 - assert_disabled: '[data-testid="fleet-sub-agree"]'
 - assert_disabled: '[data-testid="fleet-sub-review"]'
 - assert_no_runtime_errors: null
+- assert_text:
+    selector: '[data-testid="fleet-sub-source"]'
+    contains: Run run-billing-1 · Dispatch disp-141 · Parent revision 1
+- assert_enabled: '[data-testid="fleet-task-stop"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Inspect the public contributor guide
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Run run-billing-1 · Dispatch disp-141 · Parent revision 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Assign Codex under task T-141
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-refresh-btn"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-sub-clear"]:disabled'
+- assert_text:
+    selector: '[data-testid="fleet-sub-source"]'
+    contains: Run run-billing-1 · Dispatch disp-141 · Parent revision 1
+- assert_disabled: '[data-testid="fleet-sub-agree"]'
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- assert_not_visible: '[data-testid="fleet-sub-status"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -415,6 +451,25 @@ verification:
     - 71
     - 72
     - 73
+  - id: R5
+    requirement: Check the exact parent and dispatch twice and clear consent on a changed grant expiry.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-CHK-01, UI-DLG-06, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [76, 77, 79, 83, 85]
+    results: [74, 75, 78, 80, 81, 82, 84, 86, 87, 88, 89, 90, 91]
+    checkpoints:
+    - {step: 74, expectation: The parent revision and dispatch are shown before making a decision.}
+    - {step: 75, expectation: Stopping the parent remains a separate action.}
+    - {step: 78, expectation: All required permissions have been selected.}
+    - {step: 80, expectation: The owner can compare the final assignment.}
+    - {step: 81, expectation: The original run and dispatch match the previous disclosure.}
+    - {step: 82, expectation: The final dialog names the selected agent and parent.}
+    - {step: 84, expectation: Cancellation restores focus without sending the assignment.}
+    - {step: 86, expectation: The new offer has actually cleared the previous goal and consent.}
+    - {step: 87, expectation: The refreshed slot still belongs to this parent.}
+    - {step: 88, expectation: The example issues a changed expiration and drops the old goal.}
+    - {step: 89, expectation: No approval can be reused.}
+    - {step: 90, expectation: Cancellation and refresh did not submit an assignment.}
+    - {step: 91, expectation: The owner flow finishes without renderer errors.}
   visual:
   - check: Inspect the main-window editor, disclosure and confirmation
     method: manual
@@ -431,6 +486,9 @@ verification:
     reason: On Linux, check Task creation and exactly one ready receipt, a dropped acknowledgement, concurrent root activity, process
       exit, Vault lock, restart and missing authority. Check detached and mobile denial, and absent activation on macOS and Windows.
       Verify durable holds and audit without disclosing the goal in audit fields.
+  - check: Match a single subordinate request to its original dispatch
+    method: external
+    reason: In the Linux main window interrupt access and restore it before accepting the old decision. Withhold a separate creation reply while switching between tasks. Verify the parent can be stopped and no second request is sent. Require the original request to settle and a fresh inspection before retry. Reject stale task IDs and conflicting replies.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

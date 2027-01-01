@@ -380,7 +380,7 @@ export function subscriptionFixture(
         planOnly: false, revision: "4", dispatchState: "active" as const, slotHeld: false,
       } : {}),
       ...(fixture === "sub-coordinator" && task.id === "T-141" ? {
-        agentId: "Codex", planOnly: false, dispatchState: "active" as const, attemptCount: 1,
+        agentId: "Codex", planOnly: false, dispatchState: "active" as const, attemptCount: 1, uiKind: "work" as const,
         requestedScope: ["worktree:read", "delegate.task", "delegate.status"],
         ...coordinatorPreview(task, coordinators),
       } : {}),
@@ -456,7 +456,8 @@ export function subscriptionFixture(
         lines,
       },
     })),
-    approvals: recovery || approvalDelivery || job || databaseReview || ptyReview || ptyExit || fixture === "acp-interrupt" ? [] : structuredClone(state.approvals),
+    approvals: recovery || approvalDelivery || job || databaseReview || ptyReview || ptyExit || fixture === "acp-interrupt" ? []
+      : structuredClone(fixture === "sub-coordinator" ? state.approvals.filter((row) => row.dispatchId !== "disp-141") : state.approvals),
     questions: recovery || approvalDelivery || job || databaseReview || ptyReview || ptyExit || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
       personalMail: fixture === "personal-mail",
