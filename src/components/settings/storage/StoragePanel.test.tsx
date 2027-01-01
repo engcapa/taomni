@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { backupHarness, deferred } from "../../../test/backupHarness";
 import { setLocale } from "../../../lib/i18n";
 import { storage, type StorageStatus } from "../../../lib/storage";
+import { SpaceFiles } from "./SpaceFiles";
 import { storageStub } from "../../../stubs/storageStub";
 import { StoragePanel } from "./StoragePanel";
 import { BackupAuthorizationBanner } from "../backup/BackupAuthorizationBanner";
@@ -241,4 +242,23 @@ it("requires the first approved baseline before opting into background sync", as
   await waitFor(() => expect(get("auto")).toHaveAttribute("aria-checked", "true"));
   await click("auto");
   await waitFor(() => expect(get("auto")).toHaveAttribute("aria-checked", "false"));
+});
+
+it("keeps the displayed list offline and waits for the active operation before fetching new heads", async () => {
+  const space = { available: true, id: "s", protection: "encrypted", connection: "f", folder: "dir" } as const;
+  const health = { heads: [] as string[], conflicts: 0, pending: 0, error: null };
+  const run = async (work: () => Promise<void>) => work();
+  vi.spyOn(storage, "downloads").mockResolvedValue([]);
+  const list = vi.spyOn(storage, "list").mockResolvedValue({ heads: [], pending: [] });
+  const props = { space, run, disabled: false, serial: 0 };
+  const view = render(<SpaceFiles {...props} />);
+  await waitFor(() => expect(get("save-as")).toBeEnabled());
+  view.rerender(<SpaceFiles {...props} health={{ ...health, error: "NETWORK" }} />);
+  view.rerender(<SpaceFiles {...props} health={health} />);
+  const updated = { ...health, heads: ["second"] };
+  view.rerender(<SpaceFiles {...props} disabled health={updated} />);
+  await act(async () => {});
+  expect(list).toHaveBeenCalledTimes(1);
+  view.rerender(<SpaceFiles {...props} health={updated} />);
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
 });

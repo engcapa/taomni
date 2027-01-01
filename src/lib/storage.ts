@@ -93,7 +93,7 @@ export const storage = {
   readText: (id: string, version: Revision, task: string) => space<string>(id, { kind: "readText", object: version.object, version: version.id, task }),
   saveText: (id: string, path: string, text: string, version: Revision | null, task: string) =>
     space<Revision>(id, { kind: "saveText", object: version?.object ?? null, base: version?.id ?? null, path, text, task }),
-  wake: () => request<void>({ kind: "wake" }),
+  wake: (changed?: DatasetKind) => request<void>({ kind: "wake", changed }),
   automatic: (id: string, enabled: boolean) => dataset<void>({ op: "automatic", id, enabled }),
   downloads: (id: string) => space<{ id: string; version: string }[]>(id, { kind: "downloads" }),
   syncCode: (kind: DatasetKind) => dataset<string>({ op: "code", dataset: kind }),

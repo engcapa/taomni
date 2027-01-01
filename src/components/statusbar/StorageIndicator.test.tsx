@@ -25,7 +25,8 @@ function bound(): StorageStatus {
 
 it("prioritizes authorization and conflict warnings across spaces and counts queued work", () => {
   const data = bound();
-  const state = () => summarize(data, false, new Set(["notes"]));
+  data.health!.n.pending = 1;
+  const state = () => summarize(data, false);
   expect(state()).toEqual({ label: "statusWaiting", pending: 3 });
   data.health!.n.error = "NETWORK";
   expect(state().label).toBe("statusOffline");
@@ -48,9 +49,11 @@ it("recovers at startup and reconnect, wakes for enabled owners and releases lis
   expect(wake).toHaveBeenCalledTimes(1);
   publishNotesChange("a");
   expect(wake).toHaveBeenCalledTimes(2);
+  expect(wake).toHaveBeenLastCalledWith("notes");
   data.datasets![1].automatic = true;
   fireEvent(window, new Event(MFA_COMMITTED));
   expect(wake).toHaveBeenCalledTimes(3);
+  expect(wake).toHaveBeenLastCalledWith("totp");
   fireEvent(window, new Event("offline"));
   expect(indicator).toHaveAttribute("data-state", "statusOffline");
   fireEvent(window, new Event("online"));

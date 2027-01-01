@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog, promptAppDialog } from "../../../lib/appDialogs";
 import { storage, type Revision, type FileAction, type FileIndex, type StorageHealth, type Space } from "../../../lib/storage";
@@ -44,10 +44,22 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
     }
   }, [id, space.available]);
 
-  // A successful background pass changes this key only for new heads or
-  // a queue transition. Do not reset the open history on every health check.
+  // A background report can arrive while a foreground task owns the lock.
+  // Defer it until the task ends. A failed probe must not discard open history.
+  const handled = useRef<{ request: string; generation: string } | null>(null);
   const generation = health && !health.error ? [health.pending, ...health.heads].join("/") : "";
-  useEffect(() => { void run(refresh); }, [serial, refresh, run, generation]);
+  const displayed = files
+    ? [drafts.length + downloads.length, ...files.heads.map((v) => v.id).sort()].join("/")
+    : "";
+  useEffect(() => {
+    if (disabled || editor) return;
+    const request = [id, space.available, serial].join("/");
+    const previous = handled.current;
+    handled.current = { request, generation };
+    if (previous?.request === request &&
+      (!generation || generation === previous.generation || generation === displayed)) return;
+    void run(refresh);
+  }, [serial, refresh, run, generation, disabled, editor, displayed, id, space.available]);
 
   function execute(action: FileAction, question?: string) {
     void run(async () => {

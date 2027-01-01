@@ -127,7 +127,9 @@ pub(crate) async fn storage_cancel(
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum Request {
-    Wake,
+    Wake {
+        changed: Option<taomni_sync::Kind>,
+    },
     Dataset {
         action: datasets::Command,
     },
@@ -212,8 +214,8 @@ pub(crate) async fn storage_run(
     request: Request,
 ) -> Result<Value, String> {
     admit(&app, &window)?;
-    if matches!(request, Request::Wake) {
-        app.state::<StorageJobs>().worker().wake(&app);
+    if let Request::Wake { changed } = request {
+        app.state::<StorageJobs>().worker().wake(&app, changed)?;
         return Ok(Value::Null);
     }
     let task = match &request {
@@ -236,7 +238,7 @@ pub(crate) async fn storage_run(
             .ok_or("AUTH_REQUIRED")
     };
     match request {
-        Request::Wake => unreachable!(),
+        Request::Wake { .. } => unreachable!(),
         Request::Dataset { action } => {
             datasets::execute(&app, &mut settings, &config, writer, action, ctx).await
         }

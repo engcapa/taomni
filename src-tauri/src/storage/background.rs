@@ -25,19 +25,71 @@ pub(super) struct Health {
     pub heads: Vec<Uuid>,
 }
 
+// Associate each save with the dataset that owns it. Only a successful pass
+// begun after that save can acknowledge it. A later save, an unrelated space,
+// a failed connection or a UI reload must not erase the waiting indicator.
+#[derive(Default)]
+struct Reports {
+    latest: BTreeMap<Uuid, Health>,
+    dirty: BTreeMap<Uuid, Uuid>,
+}
+
+impl Reports {
+    fn changed(&mut self, id: Uuid) {
+        self.dirty.insert(id, Uuid::new_v4());
+    }
+
+    fn snapshot(&self) -> BTreeMap<Uuid, Health> {
+        let mut health = self.latest.clone();
+        for id in self.dirty.keys() {
+            let entry = health.entry(*id).or_default();
+            entry.pending = entry.pending.max(1);
+        }
+        health
+    }
+
+    fn finish(&mut self, id: Uuid, observed: Option<Uuid>, health: Health) {
+        if health.error.is_none() && observed.is_some() && self.dirty.get(&id) == observed.as_ref()
+        {
+            self.dirty.remove(&id);
+        }
+        self.latest.insert(id, health);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Worker {
     started: AtomicBool,
     wake: Notify,
-    reports: Mutex<BTreeMap<Uuid, Health>>,
+    reports: Mutex<Reports>,
 }
 
 impl Worker {
     pub(super) fn snapshot(&self) -> BTreeMap<Uuid, Health> {
-        self.reports.lock().map(|m| m.clone()).unwrap_or_default()
+        self.reports
+            .lock()
+            .map(|m| m.snapshot())
+            .unwrap_or_default()
     }
 
-    pub(super) fn wake(self: &Arc<Self>, app: &AppHandle) {
+    pub(super) fn wake(
+        self: &Arc<Self>,
+        app: &AppHandle,
+        changed: Option<taomni_sync::Kind>,
+    ) -> Result<(), String> {
+        if let Some(kind) = changed {
+            let settings = Settings::load(app)?;
+            let mut reports = self.reports.lock().map_err(|_| "LOCAL_IO")?;
+            for d in settings
+                .datasets
+                .iter()
+                .filter(|d| d.kind == kind && d.automatic)
+            {
+                reports.changed(d.space.id);
+            }
+            drop(reports);
+            signal(app);
+        }
         if !self.started.swap(true, Ordering::AcqRel) {
             let worker = self.clone();
             let app = app.clone();
@@ -46,6 +98,7 @@ impl Worker {
             });
         }
         self.wake.notify_one();
+        Ok(())
     }
 
     async fn run(&self, app: AppHandle) {
@@ -77,18 +130,26 @@ impl Worker {
                 .chain(settings.datasets.iter().map(|d| d.space.id))
                 .collect::<Vec<_>>();
             if let Ok(mut reports) = self.reports.lock() {
-                reports.retain(|id, _| ids.contains(id))
+                reports.latest.retain(|id, _| ids.contains(id));
+                reports.dirty.retain(|id, _| {
+                    settings
+                        .datasets
+                        .iter()
+                        .any(|d| d.space.id == *id && d.automatic)
+                });
             }
             let mut retry = false;
             for id in ids {
+                let observed = self
+                    .reports
+                    .lock()
+                    .ok()
+                    .and_then(|r| r.dirty.get(&id).copied());
                 let mut health = Health::default();
                 let result = process(&app, id, &mut health).await;
                 if let Err(code) = result {
                     if code == "STORAGE_BUSY" {
                         retry = true;
-                        continue;
-                    }
-                    if code == "NOT_FOUND" {
                         continue;
                     }
                     retry |= matches!(
@@ -103,7 +164,7 @@ impl Worker {
                     health.error = Some(code);
                 }
                 if let Ok(mut reports) = self.reports.lock() {
-                    reports.insert(id, health);
+                    reports.finish(id, observed, health);
                 }
                 signal(&app);
                 // Give foreground work a turn between spaces.
@@ -218,4 +279,28 @@ fn transient_delay_is_bounded_and_clears_after_success() {
     assert_eq!(backoff(10, true), 20);
     assert_eq!(backoff(60, true), 60);
     assert_eq!(backoff(20, false), 90);
+}
+
+#[test]
+fn only_successful_matching_passes_acknowledge_changes() {
+    let id = Uuid::new_v4();
+    let mut reports = Reports::default();
+    reports.changed(id);
+    let first = reports.dirty.get(&id).copied();
+    reports.finish(Uuid::new_v4(), None, Health::default());
+    assert_eq!(reports.snapshot()[&id].pending, 1);
+    reports.finish(
+        id,
+        first,
+        Health {
+            error: Some("NETWORK".into()),
+            ..Default::default()
+        },
+    );
+    assert_eq!(reports.snapshot()[&id].pending, 1);
+    reports.changed(id);
+    reports.finish(id, first, Health::default());
+    assert_eq!(reports.snapshot()[&id].pending, 1);
+    reports.finish(id, reports.dirty.get(&id).copied(), Health::default());
+    assert_eq!(reports.snapshot()[&id].pending, 0);
 }

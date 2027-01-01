@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
 import { Cloud, CloudOff, CloudAlert, CloudSync } from "lucide-react";
 import { useT } from "../../lib/i18n";
-import { storage, type StorageStatus } from "../../lib/storage";
+import { storage, type DatasetKind, type StorageStatus } from "../../lib/storage";
 import { MFA_COMMITTED, watchStorage } from "../../lib/storageSignals";
 import { subscribeNotesChanges } from "../../lib/notes/notesChanges";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 
-export function summarize(status: StorageStatus, offline: boolean, dirty: Set<string>) {
+export function summarize(status: StorageStatus, offline: boolean) {
   const sources = [...status.spaces, ...(status.datasets ?? [])];
   const health = sources.map((s) => status.health?.[s.id]);
   const errors = health.map((h) => h?.error);
   let pending = 0;
   sources.forEach((s, i) => {
-    const local = "kind" in s && (s.recovering || (s.automatic && dirty.has(s.kind)));
+    const local = "kind" in s && s.recovering;
     pending += Math.max(health[i]?.pending ?? 0, local ? 1 : 0);
   });
   const manual = status.datasets?.some((d) => !d.automatic);
@@ -33,7 +33,6 @@ export function summarize(status: StorageStatus, offline: boolean, dirty: Set<st
 export function StorageIndicator() {
   const t = useT();
   const [status, setStatus] = useState<StorageStatus>();
-  const [dirty, setDirty] = useState(new Set<string>());
   const [offline, setOffline] = useState(!navigator.onLine);
   useEffect(() => {
     let disposed = false;
@@ -48,13 +47,11 @@ export function StorageIndicator() {
         current = next;
         setStatus(next);
         if (requestPass && (next.spaces.length || next.datasets?.length)) wake();
-        if (!next.active && !requestPass) setDirty(new Set());
       } catch { /* The shell may predate the native service during startup. */ }
     }
-    const changed = (kind: string) => {
+    const changed = (kind: DatasetKind) => {
       if (!current?.datasets?.some((d) => d.kind === kind && d.automatic)) return;
-      setDirty((v) => new Set(v).add(kind));
-      wake();
+      void storage.wake(kind).catch(() => {});
     };
     const mfa = () => changed("totp");
     const online = () => { setOffline(false); void refresh(true); };
@@ -75,7 +72,7 @@ export function StorageIndicator() {
     };
   }, []);
   if (!status || (!status.spaces.length && !status.datasets?.length)) return null;
-  const { label, pending } = summarize(status, offline, dirty);
+  const { label, pending } = summarize(status, offline);
   const warning = ["statusAttention", "statusOffline", "statusAuth", "statusLocked", "statusConflict"].includes(label);
   const Icon = label === "statusOffline" ? CloudOff : warning ? CloudAlert : status.active ? CloudSync : Cloud;
   return <button type="button" data-testid="storage-indicator" data-state={label}
