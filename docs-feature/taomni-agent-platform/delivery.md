@@ -35,6 +35,8 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R3001–R3005 · 原 OFS 对象位置见证**。[开发检查点](rounds-3001-3005.md)。原 pack 和 idx、完整依赖及两个采集点分别核实，旧 loose/direct 模式不变；真实可丢弃 Git 源码定向 53/53。仅内部证据基础，未开放 OFS 的本人入口、复制、恢复或清理，未执行完整 Native。
+
 **R2986–R2990 · 原 LSP 活动历史的 master 与独立 Worker 事件**。[开发检查点](rounds-2986-2990.md)。原八种 language mode/recipe/phase/exit/start 与独立唯一本人审批及原/current event；矛盾 selected page 拒绝、不可遗漏 missing job，保留原 terminal/unrelated/owner-line/late cancel，不扩 DAP。独立复核 actual v32/v40 SQLite 5/5 两 serde，七个原 LSP 用例外验增量，真实 Native/clangd/CLI 未验。
 
 **R2981–R2985 · 原本机预览已接受 socket 的退役写 fence**。[开发检查点](rounds-2981-2985.md)。原 lease/owner/epoch/monotonic deadline 独立短 fence，lock/shutdown 先 retire 后公布 global veto、监听 join 在外，已接受 partial request 撤回后零新字节，先前 OS-accepted 不可召回。真实 disposable loopback baseline226 bytes→4/4，独立审查，TC203原100步不变及本机预览外验；完整 Native service/实际 SSH tunnel 待验。

@@ -4,6 +4,8 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
+**R3001–R3005 开发增量**　[原 OFS pack/idx 及完整依赖位置](rounds-3001-3005.md)。真实可丢弃 Git 源码定向 53/53；仅内部见证，旧 loose/direct 不能代用，没有 OFS 产品用例、独立本人入口或 Native 验收。
+
 **R2986–R2990 开发增量**　[原 LSP active history 独立 receipts](rounds-2986-2990.md)。八种原 LSP mode 严格原 job/master/reading-current canonical event，原 selected page 坏项拒绝、原 DAP/terminal/line 不改；actual v32/v40 SQL 两配置5/5、独立窄复核，七原 LSP 用例增加外验，真实 Native/clangd/CLI 仍待。
 
 **R2981–R2985 开发增量**　[独立原 local-preview socket 退役](rounds-2981-2985.md)。TC-AGENT-203(B) 原100不变，新增真实 partial GET stop/lock/shutdown zero new bytes 外验，实际 isolated localhost4/4，完整 Native service/R2985 和真实 SSH tunnel 待，原已送 bytes 不可召回。
