@@ -8,6 +8,9 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
+#[path = "race_artifact.rs"]
+mod artifact;
+
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
 fn corrupt() -> OrchestrationError {
@@ -353,6 +356,7 @@ fn selected_history(store: &OrchestrationStore, rows: &mut [Value]) {
             continue;
         };
         fields.remove("raceSelection");
+        fields.remove("raceArtifact");
         if row["state"] == "completed" && row["openRaceId"].is_null() {
             if let Some(id) = row["id"].as_str() {
                 positions
@@ -374,6 +378,7 @@ fn selected_history(store: &OrchestrationStore, rows: &mut [Value]) {
     ) else {
         return;
     };
+    let mut winners = Vec::new();
     for decision in records.flatten() {
         let Some(&Some(index)) = positions.get(&decision.winner) else {
             continue;
@@ -384,12 +389,16 @@ fn selected_history(store: &OrchestrationStore, rows: &mut [Value]) {
         if rows[index]["runId"] != candidate.run {
             continue;
         }
+        if let Some(key) = artifact::lookup(index, &decision, &candidate) {
+            winners.push(key);
+        }
         rows[index]["raceSelection"] = json!({
             "raceId":decision.race, "dispatchId":candidate.dispatch, "selectedAtMs":decision.time, "eventSeq":decision.seq.to_string(),
             "contestantCount":candidate.contestants.len(),
             "preservedLosingWorktreeCount":count
         });
     }
+    artifact::project(store, rows, &winners);
 }
 
 /// Only called on the private main subscription. A partial, invalid or

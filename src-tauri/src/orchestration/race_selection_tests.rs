@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 const RACE: &str = "race-123456abcdef";
 
-fn fixture() -> (OrchestrationStore, Vec<RaceContestant>) {
+pub(super) fn fixture() -> (OrchestrationStore, Vec<RaceContestant>) {
     let store = OrchestrationStore::open_in_memory("g").unwrap();
     let members = seed(&store);
     (store, members)

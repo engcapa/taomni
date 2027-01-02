@@ -380,10 +380,58 @@ it.each(["en", "zh-CN"] as const)("reopens the recorded winner without replaying
   expect(record).toHaveTextContent(lang === "en" ? "Other worktrees kept at selection time · 2" : "登记时保留了 2 个其他工作树");
   expect(record).toHaveTextContent(lang === "en" ? "does not merge" : "不会合并或发布");
   expect(record).not.toHaveTextContent(/qa-private|Compare callbacks|race\/preview/);
+  expect(get("artifact")).toHaveTextContent(lang === "en" ? "Artifact registration · Complete" : "制品登记 · 完整");
+  expect(get("artifact")).toHaveTextContent(lang === "en" ? "Local files and merge readiness were not checked" : "未核验本地内容或合入条件");
+  expect(fleet.getState().tasks.every((row) => !("raceArtifact" in row))).toBe(true);
   absent("receipt");
   absent("choose");
   act(() => vault.setState({ state: "locked" }));
   absent("history");
+  absent("artifact");
+  act(() => vault.setState({ state: "unlocked" }));
+  absent("artifact");
+  await act(async () => fleet.getState().refresh());
+  expect(get("artifact")).toHaveTextContent(lang === "en" ? "Complete" : "完整");
+  expect(submissions()).toHaveLength(1);
+});
+
+it("updates the registration independently and hides a mismatched dispatch after renewal", async () => {
+  await open();
+  await review();
+  confirm();
+  await screen.findByTestId("fleet-race-receipt");
+  fireEvent.click(el("tools-close"));
+  fireEvent.click(el("run-tools"));
+  expect(await screen.findByTestId("fleet-race-artifact")).toHaveTextContent("Artifact registration · Partial");
+  for (const [status, message] of [
+    ["missing", "No record for this winning dispatch"], ["conflict", "Conflicting records"],
+  ] as const) {
+    invoke.mockImplementation(async (cmd, args) => {
+      const reply = await invokeOrchestration<OrchestrationSubscriptionSnapshot>(cmd, args);
+      if (cmd === "orchestration_subscribe") {
+        for (const task of reply.tasks) {
+          if (task.raceArtifact) task.raceArtifact.status = status;
+        }
+      }
+      return reply;
+    });
+    await act(async () => fleet.getState().refresh());
+    expect(get("history")).toHaveTextContent("disp-cedar");
+    expect(get("artifact")).toHaveTextContent(message);
+    absent("choose");
+  }
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration<OrchestrationSubscriptionSnapshot>(cmd, args);
+    if (cmd === "orchestration_subscribe") {
+      for (const task of reply.tasks) {
+        if (task.raceArtifact) task.raceArtifact.dispatchId = "another";
+      }
+    }
+    return reply;
+  });
+  await act(async () => fleet.getState().refresh());
+  expect(get("history")).toHaveTextContent("disp-cedar");
+  absent("artifact");
   expect(submissions()).toHaveLength(1);
 });
 

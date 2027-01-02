@@ -116,6 +116,7 @@ export interface OrchestrationTask {
   openRaceId?: string | null;
   raceDispatchId?: string | null;
   raceSelection?: import("./raceHistory").RaceSelectionRecord;
+  raceArtifact?: import("./raceArtifact").RaceArtifactRecord;
   handoffSource?: boolean;
   handoffTarget?: boolean;
   feedLinks?: import("./feedLinks").FeedLinks;

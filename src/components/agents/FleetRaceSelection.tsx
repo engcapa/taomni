@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { getLocale, useT } from "../../lib/i18n";
+import { artifactStatus } from "../../lib/orchestration/raceArtifact";
 import { raceHistory, agreesWithHistory } from "../../lib/orchestration/raceHistory";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { preservedCount, raceClosed, raceGroups, type Contest, type RaceChoice } from "../../lib/orchestration/raceSelection";
@@ -55,6 +56,7 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
   const owner = useObservedOwner(taskId, context);
   const tasks = fleet((state) => state.tasks);
   const watermark = fleet((state) => state.watermarkSeq);
+  const artifacts = fleet((state) => state.raceArtifacts);
   const [selection, setSelection] = useState<{ binding: string; raceId: string; task: string }>();
   const [receipt, setReceipt] = useState<Receipt>();
   const [working, setWorking] = useState<string>();
@@ -157,7 +159,8 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
   // A pending command still requires its original receipt. Display historical
   // evidence separately when reopening the tools or a later subscription.
   const history = busy || working ? [] : raceHistory(tasks, runId, watermark)
-    .filter((record) => record.raceId !== notice?.choice.raceId);
+    .filter((record) => record.raceId !== notice?.choice.raceId)
+    .map((record) => ({ ...record, status: artifactStatus(artifacts, record, runId) }));
   if (!groups.length && !notice && !history.length) return waiting || null;
   const uncertain = notice && notice.count === undefined;
   return <section data-testid="fleet-race-selection" aria-labelledby={heading}
@@ -206,6 +209,12 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
             when: new Date(record.selectedAtMs).toLocaleString(getLocale()),
             size: record.contestantCount, count: record.preservedLosingWorktreeCount,
           })}</p>
+          {record.status && <p data-testid="fleet-race-artifact">
+            {record.status === "complete" ? t("orchestration.raceArtifactComplete")
+              : record.status === "partial" ? t("orchestration.raceArtifactPartial")
+              : record.status === "missing" ? t("orchestration.raceArtifactMissing")
+              : t("orchestration.raceArtifactConflict")}
+          </p>}
         </li>)}
       </ul>
       <p className="text-[var(--taomni-text-muted)]">{t("orchestration.raceHistoryEffect")}</p>

@@ -14,12 +14,22 @@ function cursor(raw: unknown): raw is string {
   return typeof raw === "string" && /^[1-9]\d{0,18}$/.test(raw) && BigInt(raw) <= 9223372036854775807n;
 }
 
-type Winner = RaceSelectionRecord & { winnerTaskId: string };
+export type RaceWinner = RaceSelectionRecord & { winnerTaskId: string };
+
+export function raceHistory(tasks: Task[], runId: string, watermark: string): RaceWinner[] {
+  if (!identifier(runId)) return [];
+  return confirmed(tasks, watermark, runId).sort((a, b) => BigInt(a.eventSeq) > BigInt(b.eventSeq) ? -1 : 1);
+}
+
+// Build one index for a private subscription, without a full table scan per Run.
+export function historyForSnapshot(tasks: Task[], watermark: string) {
+  return new Map(confirmed(tasks, watermark).map((item) => [item.winnerTaskId, item]));
+}
 
 // Count collisions across the entire snapshot, including rows that will
 // otherwise be rejected. A stale duplicate must not identify a winner.
-export function raceHistory(tasks: Task[], runId: string, watermark: string): Winner[] {
-  if (!identifier(runId) || !cursor(watermark)) return [];
+function confirmed(tasks: Task[], watermark: string, runId?: string): RaceWinner[] {
+  if (!cursor(watermark)) return [];
   const seen = new Set<string>();
   const duplicates = new Set<string>();
   function mark(kind: string, id: unknown) {
@@ -36,11 +46,12 @@ export function raceHistory(tasks: Task[], runId: string, watermark: string): Wi
     mark("dispatch:", task.raceSelection?.dispatchId);
     mark("event:", task.raceSelection?.eventSeq);
   }
-  const history: Winner[] = [];
+  const history: RaceWinner[] = [];
   for (const task of tasks) {
     const item = task.raceSelection;
     if (!item || typeof item !== "object" || Array.isArray(item) || Object.keys(item).length !== 6
-      || task.runId !== runId || !identifier(task.id) || !completed(task) || task.parentTaskId != null
+      || (runId === undefined ? !identifier(task.runId) : task.runId !== runId)
+      || !identifier(task.id) || !completed(task) || task.parentTaskId != null
       || task.openRaceId !== null || task.raceDispatchId != null || task.planOnly !== false
       || !Array.isArray(task.requestedScope) || task.requestedScope.length !== 2
       || !task.requestedScope.includes("worktree:read") || !task.requestedScope.includes("worktree:write")) continue;
@@ -54,7 +65,7 @@ export function raceHistory(tasks: Task[], runId: string, watermark: string): Wi
       || duplicates.has("race:" + raceId) || duplicates.has("event:" + eventSeq)) continue;
     history.push({ raceId, winnerTaskId: task.id, dispatchId, selectedAtMs, eventSeq, contestantCount, preservedLosingWorktreeCount: count });
   }
-  return history.sort((a, b) => BigInt(a.eventSeq) > BigInt(b.eventSeq) ? -1 : 1);
+  return history;
 }
 
 export function agreesWithHistory(

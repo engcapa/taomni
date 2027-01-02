@@ -6,6 +6,7 @@ const enabled = () => new URLSearchParams(location.search).get("fleetFixture") =
 const settled = new WeakMap<StubState, { winner: string; selectedAtMs: number; eventSeq: string }>();
 const raceId = "race-preview-01";
 const runId = "run-billing-1";
+let subscription = 0;
 
 function contestants(state: StubState): OrchestrationTask[] {
   const createdAtMs = state.runs[0].createdAtMs + 100;
@@ -21,6 +22,9 @@ function contestants(state: StubState): OrchestrationTask[] {
       ...(selection?.winner === "T-20" + (index + 1) ? { raceSelection: {
         raceId, dispatchId: "disp-" + model, selectedAtMs: selection.selectedAtMs, eventSeq: selection.eventSeq,
         contestantCount: 3, preservedLosingWorktreeCount: 2,
+      }, raceArtifact: {
+        generation: state.generation, runId, taskId: selection.winner, raceId,
+        dispatchId: "disp-" + model, eventSeq: selection.eventSeq, status: index === 0 ? "partial" : "complete",
       } } : {}),
       ...(!settled.has(state) && done ? { raceDispatchId: "disp-" + model } : {}),
       activeDispatchId: null, slotHeld: false, dispatchState: null,
@@ -33,6 +37,7 @@ export function withRaceFixture(state: StubState, snapshot: OrchestrationSubscri
   if (!enabled()) return snapshot;
   return {
     ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select"],
+    subscriptionId: "sub-" + (++subscription).toString(16).padStart(32, "0"),
     tasks: [...snapshot.tasks, ...contestants(state)],
   };
 }
