@@ -5671,6 +5671,7 @@
 
 ## settings/backup (F-BACKUP-1)
 
+- `[data-testid="backup-settings-panel"]` — display — F-BACKUP-1.backup-settings-panel
 - `[data-testid="backup-global-includeBrowserHistory"]` — interactive — F-BACKUP-1.backup-global-browser-history
 - `[data-testid="backup-global-include-mail"]` — interactive — F-BACKUP-1.backup-global-include-mail
 - `[data-testid="backup-auto-enabled"]` — interactive — F-BACKUP-1.auto-toggle
