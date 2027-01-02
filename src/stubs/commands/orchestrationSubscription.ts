@@ -281,6 +281,7 @@ export function subscriptionFixture(
           ...(new URLSearchParams(location.search).get("conflictRecovery") === "1" ? ["worktree.conflictRecovery"] : []),
           ...(new URLSearchParams(location.search).get("copyReconciliation") === "1" ? ["worktree.copyReconciliation"] : []),
           ...(new URLSearchParams(location.search).get("retainedConflicts") === "1" ? ["worktree.retainedConflicts"] : []),
+          ...(new URLSearchParams(location.search).get("retainedPackedConflicts") === "1" ? ["worktree.retainedPackedConflicts"] : []),
           ...(new URLSearchParams(location.search).get("registration") === "1" ? ["worktree.registration"] : []),
           ...(new URLSearchParams(location.search).get("unregistered") === "1" ? ["worktree.unregistered"] : [])] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
