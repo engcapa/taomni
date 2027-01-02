@@ -351,3 +351,45 @@ describe("offline VFS authority and resource lifetime", () => {
     expect(await send("pending")).toEqual([]);
   });
 });
+
+describe("Browser QA local document access", () => {
+  const key = "taomni.core.localHtmlAccess.v1";
+  const all = { resources: true, scripts: true, network: true };
+  const off = { resources: false, scripts: false, network: false };
+  const persist = (revision: number, access: typeof all) => {
+    localStorage.setItem(key, JSON.stringify({ revision, access }));
+  };
+
+  it("defaults to all three rights for a selected file, revokes old blobs and waits for reload before granting", async () => {
+    const { preview } = await open({ source: "local" });
+    expect(preview).toMatchObject({ allowNetwork: true, allowScripts: true, allowResources: true });
+    expect((await html(0)).body.textContent).toContain("Demo");
+    persist(1, { ...all, network: false });
+    const [offline] = await snapshot();
+    expect(offline).toMatchObject({ id: preview.id, allowNetwork: false, allowScripts: true, allowResources: true });
+    expect(offline.generation).toBeGreaterThan(preview.generation);
+    expect(offline.token).not.toBe(preview.token);
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith(preview.url);
+    await expect(send("reload", version(preview))).rejects.toMatchObject({ code: "STALE_OWNER" });
+    persist(2, { ...off, network: true });
+    const [inert] = await snapshot();
+    expect(inert).toMatchObject({ id: preview.id, allowNetwork: false, allowScripts: false, allowResources: false });
+    expect(URL.revokeObjectURL).toHaveBeenLastCalledWith(offline.url);
+    persist(3, all);
+    expect(await snapshot()).toEqual([inert]);
+    const reloaded = await send<LocalHtmlPreview>("reload", version(inert));
+    expect(reloaded).toMatchObject({ id: preview.id, allowNetwork: true, allowScripts: true, allowResources: true });
+    expect(reloaded.token).not.toBe(inert.token);
+    expect(URL.revokeObjectURL).toHaveBeenLastCalledWith(inert.url);
+  });
+
+  it("does not apply selected-file choices to workspace documents and fails closed on corrupt settings", async () => {
+    const { preview } = await open();
+    expect(preview).toMatchObject({ source: "workspace", allowNetwork: false, allowScripts: false, allowResources: true });
+    persist(1, off);
+    expect(await snapshot()).toEqual([preview]);
+    localStorage.setItem(key, JSON.stringify({ revision: 2, access: { ...all, network: "yes" } }));
+    await expect(open({ source: "local" })).rejects.toThrow("DOCUMENT_POLICY_STORAGE");
+    expect(await snapshot()).toEqual([preview]);
+  });
+});
