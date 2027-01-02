@@ -80,6 +80,32 @@ it("sends a bound page through the real channel parser and invalidates the strea
   expect(events.at(-1)?.kind).toBe("crashed");
 });
 
+it("requests one page menu per secondary click with the active document and surface coordinates", async () => {
+  const signal = new AbortController().signal;
+  const port = pagePort(await open(request("tools"), signal, signal, () => true));
+  const menus: unknown[] = [];
+  port.subscribe((event) => {
+    if (event.kind === "paint") port.acknowledge(event.frame);
+    if (event.kind === "context") menus.push(event.menu);
+  });
+  port.visible(true, 4, 4);
+  await Promise.resolve();
+  const right = { kind: "pointer", x: 2, y: 1, button: 2, action: "up" } as const;
+  port.send({ ...right, button: 0 });
+  port.send({ ...right, action: "down" });
+  port.send({ ...right, x: 4 });
+  expect(menus).toEqual([]);
+  port.send(right);
+  expect(menus).toEqual([{ token: 1, document: 1, flags: 0, x: 2, y: 1 }]);
+  port.command("reload");
+  port.send({ ...right, x: 1, y: 3 });
+  expect(menus.at(-1)).toEqual({ token: 2, document: 2, flags: 0, x: 1, y: 3 });
+  port.visible(false, 4, 4);
+  port.send(right);
+  expect(menus).toHaveLength(2);
+  expect(await port.close(false)).toBe(true);
+});
+
 it("requires fresh private review and never serializes a diagnostic session or one-shot decision", async () => {
   const signal = new AbortController().signal;
   const first = request("no-store", true);
