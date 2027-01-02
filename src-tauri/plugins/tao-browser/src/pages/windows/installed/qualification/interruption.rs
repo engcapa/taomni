@@ -57,6 +57,8 @@ fn isolated_host() {
         .pages
         .bind(Arc::new(Windows(Arc::new(Installed {
             fixtures: true,
+            _orphaned: Vec::new(),
+            quarantined: false,
             peers: None,
             generation: id,
             install,
@@ -139,4 +141,53 @@ fn interrupted_host_reopens() {
     assert_eq!(fs::read(&user_file).unwrap(), id.as_bytes());
     eprintln!("Fresh document verified, prior runtime retired and profile retained");
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+#[ignore = "requires the verified CEF 158 inventory and temporary installation approval"]
+fn failed_exit_preserves_the_verified_runtime_until_cold_recovery() {
+    let (install, index) = install();
+    let generation = Uuid::new_v4();
+    let owner = Uuid::new_v4();
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().canonicalize().unwrap();
+    let marker = data.join(".cef-owner");
+    let preserved = data.join("user-data");
+    fs::write(&preserved, b"keep").unwrap();
+    fs::write(&marker, owner.to_string()).unwrap();
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&marker)
+        .unwrap();
+    lock.try_lock().unwrap();
+    let runtime = Arc::new(Runtime::create(&index, &install, &data, generation, owner).unwrap());
+    let base = runtime.directory.parent().unwrap().to_path_buf();
+    let mut job = Job::new().unwrap();
+    job.hold(runtime.clone()).unwrap();
+    let watch = Watch {
+        census: Census::new(job.observation_handle().unwrap(), std::process::id()),
+        runtime: Some(runtime),
+        profile: data.join("cef"),
+        devices: false,
+        pipe: lock.try_clone().unwrap(),
+        reports: [0; 6],
+        last: Instant::now(),
+        closed: 0,
+        failed: true,
+    };
+    job.finish().unwrap();
+    drop(watch);
+    assert!(base.join(".taomni-runtime-owner").is_file());
+    assert!(runtime::recover_or_pin(&data, generation, &index).is_err());
+    drop(lock);
+    assert!(runtime::recover_or_pin(&data, Uuid::new_v4(), &index).is_err());
+    assert!(marker.is_file() && base.is_dir());
+    assert!(
+        runtime::recover_or_pin(&data, generation, &index)
+            .unwrap()
+            .is_none()
+    );
+    assert!(!marker.exists() && !base.exists());
+    assert_eq!(fs::read(preserved).unwrap(), b"keep");
 }

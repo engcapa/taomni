@@ -34,6 +34,10 @@ struct Installed {
     generation: Uuid,
     install: PathBuf,
     index: Inventory,
+    // Deny reuse, replacement and deletion of an orphaned legacy lease.
+    // Other profiles and module management do not depend on its runtime.
+    _orphaned: Vec<File>,
+    quarantined: bool,
 }
 impl Installed {
     fn locate(generation: Uuid, root: &Path, pin: &str) -> io::Result<Self> {
@@ -53,9 +57,26 @@ impl Installed {
         }
         let index = Inventory::load(&install, pin)?;
         let data = profile.join("plugins/tao-browser/data");
-        runtime::recover(&data, generation, &index)?;
-        super::super::owners::recover(&data, |base| runtime::recover(base, generation, &index))?;
+        let mut orphaned = Vec::new();
+        let mut primary = false;
+        let mut recover = |base: &Path| {
+            if let Some(marker) = runtime::recover_or_pin(base, generation, &index)? {
+                primary |= base == data;
+                orphaned.push(marker);
+            }
+            Ok(())
+        };
+        // Primary V2 profiles can still own secondary caches. Do not even
+        // migrate such a cache while the primary lease remains unproved.
+        // A live, malformed or otherwise unverified owner blocks every
+        // engine. The already authenticated host can still show settings.
+        let quarantined = recover(&data)
+            .and_then(|()| super::super::owners::recover(&data, recover))
+            .is_err()
+            || primary;
         Ok(Self {
+            _orphaned: orphaned,
+            quarantined,
             fixtures,
             peers: if cfg!(feature = "windows-cef-comparison")
                 && super::super::bootstrap::restricted_control(&data)?
@@ -197,6 +218,17 @@ struct Watch {
     closed: u32,
     failed: bool,
 }
+impl Drop for Watch {
+    fn drop(&mut self) {
+        // Successful verify_exit took this slot. Before admission the Job
+        // still pins the runtime and is solely responsible for draining it.
+        // After Job::finish, a retained slot means a protocol or exit failure.
+        if let Some(runtime) = self.runtime.as_mut().and_then(Arc::get_mut) {
+            runtime.leave_for_recovery();
+        }
+    }
+}
+
 impl Watch {
     fn intent(&mut self, signal: u8) -> io::Result<()> {
         #[cfg(test)]
@@ -468,6 +500,9 @@ impl Observer for Active {
     }
 }
 impl Supervisor for Installed {
+    fn profile_blocked(&self) -> bool {
+        self.quarantined
+    }
     fn diagnostic_blocked(&self) -> Option<&'static str> {
         diagnostic::blocked(self)
     }
@@ -545,7 +580,8 @@ impl Supervisor for Installed {
     }
     fn launch(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
         let public = crate::profile::ordinary_page(req.initial);
-        if !self.current(req.owner.generation)
+        if self.quarantined
+            || !self.current(req.owner.generation)
             || !(public || (self.fixtures && fixture(&self.index, req.initial)))
         {
             return Err(failed());

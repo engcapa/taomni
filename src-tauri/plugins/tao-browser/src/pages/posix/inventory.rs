@@ -169,6 +169,9 @@ fn app_root(base: &Path, diagnostic: bool) -> PathBuf {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod orphan;
+
 const MARKER: &str = ".cef-owner";
 const LOCK: &str = ".cef-execution";
 const RUNTIME: &str = ".cef-runtime-";
@@ -280,18 +283,30 @@ impl Runtime {
     }
 }
 
+fn present(path: &Path) -> io::Result<bool> {
+    match path.symlink_metadata() {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 pub(super) fn recover(parent: &Path) -> io::Result<()> {
     if !ordinary(parent) {
         return Err(failed());
     }
     let marker = parent.join(MARKER);
     let record = parent.join(LOCK);
-    if !record.try_exists()? {
-        // An unrecorded owner is never taken over on a timer.
-        if marker.try_exists()? {
-            return Err(failed());
+    if !present(&record)? {
+        if !present(&marker)? {
+            return Ok(());
         }
-        return Ok(());
+        // V2.1 predated execution proofs. Only Linux has a separately
+        // verified census for its installed executable and surviving helpers.
+        #[cfg(target_os = "linux")]
+        return orphan::recover(parent);
+        #[cfg(not(target_os = "linux"))]
+        return Err(failed());
     }
     let owner = file(&marker, 36)?;
     owner.try_lock().map_err(|_| failed())?;
@@ -341,5 +356,45 @@ mod tests {
         assert!(read(&root.join("link"), 8).is_err());
         fs::hard_link(&path, root.join("hard")).unwrap();
         assert!(read(&path, 8).is_err());
+    }
+
+    #[test]
+    fn quarantined_profile_can_load_module_settings_but_no_page_or_diagnostic() {
+        use super::super::{Installed, Platform};
+        use std::sync::Arc;
+        use taomni_browser_routing::portable::Network;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut session = crate::Session::open(&tmp.path().canonicalize().unwrap()).unwrap();
+        let data = session.store.data_path().to_owned();
+        fs::write(data.join(MARKER), b"foreign").unwrap();
+        let host = Arc::new(Installed {
+            quarantined: recover(&data).is_err(),
+            restricted: true,
+            comparison: false,
+            generation: session.pages.generation,
+            data: data.clone(),
+            inventory: Arc::new(Inventory {
+                schema: 3,
+                cef: String::new(),
+                platform: system::PLATFORM.into(),
+                files: BTreeMap::new(),
+                source: data.clone(),
+            }),
+            display: Err("test-display"),
+        });
+        assert!(host.profile_blocked());
+        assert!(host.route(&Network::Direct).is_err());
+        assert_eq!(
+            host.diagnostic_blocked(&Network::Direct),
+            Some("browser-profile-quarantined")
+        );
+        session.pages.bind(host).unwrap();
+        let state = session.state();
+        assert_eq!(state["engine"], "blocked");
+        assert_eq!(state["reason"], "browser-profile-quarantined");
+        assert!(state["settings"].is_object());
+        assert!(!session.pages.ready());
+        assert_eq!(session.pages.route(&Network::Direct).unwrap(), "blocked");
+        assert_eq!(fs::read(data.join(MARKER)).unwrap(), b"foreign");
     }
 }

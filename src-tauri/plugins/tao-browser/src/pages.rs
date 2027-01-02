@@ -223,6 +223,11 @@ pub(super) trait EngineLease: Send {
 }
 
 pub(super) trait Platform: Send + Sync {
+    // A signed module can serve settings even when ownership of a previous
+    // CEF profile has not been settled. Never issue a page in that state.
+    fn profile_blocked(&self) -> bool {
+        false
+    }
     fn current(&self, generation: Uuid) -> bool;
     fn reviewed_launch(&self) -> bool {
         false
@@ -298,9 +303,9 @@ impl Pages {
     }
 
     fn qualified(&self) -> Option<&Arc<dyn Platform>> {
-        self.platform
-            .as_ref()
-            .filter(|p| p.current(self.generation) && self.owners.available())
+        self.platform.as_ref().filter(|p| {
+            p.current(self.generation) && !p.profile_blocked() && self.owners.available()
+        })
     }
 
     pub(super) fn retirements(&self) -> Value {
@@ -314,6 +319,9 @@ impl Pages {
             .is_none_or(|p| !p.current(self.generation))
         {
             return Some("G-CEF-01");
+        }
+        if self.platform.as_ref().is_some_and(|p| p.profile_blocked()) {
+            return Some("browser-profile-quarantined");
         }
         self.owners.blocked()
     }

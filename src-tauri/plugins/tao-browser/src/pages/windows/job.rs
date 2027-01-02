@@ -49,6 +49,18 @@ pub struct Job {
     runtime: std::sync::Mutex<Option<std::sync::Arc<super::installed::Runtime>>>,
 }
 
+impl Drop for Job {
+    fn drop(&mut self) {
+        // An unconfirmed drain leaves the runtime pinned in the Job. Retain
+        // recovery evidence even if the admission observer already failed.
+        // The Job handle still closes before the runtime and WFP handles.
+        let slot = self.runtime.get_mut().unwrap_or_else(|e| e.into_inner());
+        if let Some(runtime) = slot.as_mut().and_then(std::sync::Arc::get_mut) {
+            runtime.leave_for_recovery();
+        }
+    }
+}
+
 fn private(handle: &impl AsRawHandle) -> bool {
     let mut flags = 0;
     // SAFETY: the owner keeps the handle live and flags is writable.

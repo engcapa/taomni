@@ -54,3 +54,31 @@ fn rejects_foreign_marker_paths_and_nonempty_profiles() {
     dispose(exclusive(&marker).unwrap()).unwrap();
     assert!(!marker.exists());
 }
+
+#[test]
+fn orphaned_legacy_marker_is_never_disposed_replaced_or_reused() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let data = root.join("data");
+    fs::create_dir(&data).unwrap();
+    let marker = data.join(MARKER);
+    let owner = Uuid::new_v4();
+    fs::write(&marker, owner.to_string()).unwrap();
+    let active = File::open(&marker).unwrap();
+    let original = key(&active).unwrap();
+    assert!(pin_missing(&data, &root).is_err());
+    drop(active);
+    let pinned = pin_missing(&data, &root).unwrap();
+    assert!(key(&pinned).unwrap() == original);
+    assert!(File::create_new(&marker).is_err());
+    assert!(fs::remove_file(&marker).is_err());
+    assert!(fs::rename(&marker, root.join("replacement")).is_err());
+    assert!(exclusive(&marker).is_err());
+    drop(pinned);
+    assert_eq!(fs::read_to_string(&marker).unwrap(), owner.to_string());
+    fs::create_dir(root.join(name(owner).unwrap())).unwrap();
+    assert!(pin_missing(&data, &root).is_err());
+    fs::write(&marker, "../other").unwrap();
+    assert!(pin_missing(&data, &root).is_err());
+    assert_eq!(fs::read_to_string(marker).unwrap(), "../other");
+}

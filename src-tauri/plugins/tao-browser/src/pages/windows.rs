@@ -40,6 +40,9 @@ fn failed() -> io::Error {
 /// The caller holds the signed installation, route snapshot, profile and
 /// platform approval. Invalidating any of them must invalidate this owner.
 pub trait Supervisor: Send + Sync {
+    fn profile_blocked(&self) -> bool {
+        false
+    }
     fn current(&self, generation: Uuid) -> bool;
     fn reviewed_launch(&self) -> bool {
         false
@@ -191,6 +194,9 @@ fn approve_token(
 }
 
 impl Platform for Windows {
+    fn profile_blocked(&self) -> bool {
+        self.0.profile_blocked()
+    }
     fn reviewed_launch(&self) -> bool {
         self.0.reviewed_launch()
     }

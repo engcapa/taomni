@@ -18,7 +18,9 @@ use std::{
 use uuid::Uuid;
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
 mod recovery;
+#[cfg(all(test, feature = "windows-cef-local-qualification"))]
 pub(super) use recovery::recover;
+pub(super) use recovery::recover_or_pin;
 
 const EXECUTABLE: &str = "taomni_browser.exe";
 const NAMES: &str = "7ca2d707e2876a033c4fbfb3f468790e79873529a23e7cda208ff0a1a337ddb6";
@@ -194,6 +196,14 @@ pub(in crate::pages::windows) struct Runtime {
 }
 
 impl Runtime {
+    // The Job or signed client did not prove an orderly close. Keep the
+    // complete evidence required by recover(), including the AppContainer.
+    // File and WFP handles still drop normally after the Job closes.
+    pub(in crate::pages::windows) fn leave_for_recovery(&mut self) {
+        self.temp.disable_cleanup(true);
+        self.sid.leave_for_recovery();
+    }
+
     pub(super) fn executable(&self) -> io::Result<&File> {
         self.locked.get(EXECUTABLE).ok_or_else(failed)
     }

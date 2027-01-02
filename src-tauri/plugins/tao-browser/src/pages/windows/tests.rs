@@ -84,3 +84,30 @@ fn ordinary_supervisors_cannot_admit_diagnostics_or_convert_a_failed_launch() {
         "unsupported"
     );
 }
+
+#[test]
+fn a_quarantined_owner_still_binds_the_settings_host_but_cannot_start_an_engine() {
+    struct Quarantined(Uuid);
+    impl Supervisor for Quarantined {
+        fn current(&self, generation: Uuid) -> bool {
+            generation == self.0
+        }
+        fn profile_blocked(&self) -> bool {
+            true
+        }
+        fn application(&self) -> AppPolicy<'_> {
+            AppPolicy::Unavailable
+        }
+        fn launch(&self, _: &mut Job, _: Launch<'_>) -> io::Result<Attached> {
+            panic!("unverified owners must never launch a process")
+        }
+    }
+    let generation = Uuid::new_v4();
+    let mut pages = Pages::blocked(generation);
+    pages
+        .bind(Arc::new(Windows(Arc::new(Quarantined(generation)))))
+        .unwrap();
+    assert!(!pages.ready());
+    assert_eq!(pages.blocked_reason(), Some("browser-profile-quarantined"));
+    assert_eq!(pages.route(&Network::Direct).unwrap(), "blocked");
+}

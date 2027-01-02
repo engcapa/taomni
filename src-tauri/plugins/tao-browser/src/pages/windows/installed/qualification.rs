@@ -299,6 +299,8 @@ fn installed_engine_navigates_two_pages_and_closes() {
         .pages
         .bind(Arc::new(Windows(Arc::new(Installed {
             fixtures: true,
+            _orphaned: Vec::new(),
+            quarantined: false,
             peers: None,
             generation,
             install,

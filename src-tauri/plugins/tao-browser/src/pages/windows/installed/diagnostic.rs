@@ -22,6 +22,9 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 pub(super) fn blocked(host: &Installed) -> Option<&'static str> {
+    if host.quarantined {
+        return Some("browser-profile-quarantined");
+    }
     if host.fixtures || (!cfg!(feature = "windows-cef-release") && host.peers.is_none()) {
         return Some("restricted-comparison");
     }

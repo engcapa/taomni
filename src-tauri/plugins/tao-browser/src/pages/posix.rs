@@ -20,6 +20,7 @@ fn failed() -> io::Error {
 }
 
 struct Installed {
+    quarantined: bool,
     restricted: bool,
     comparison: bool,
     generation: Uuid,
@@ -43,10 +44,14 @@ impl Installed {
         }
         let inventory = Arc::new(inventory::Inventory::load(&install, pin)?);
         let data = base.join("data");
-        inventory::recover(&data)?;
-        owners::recover(&data, inventory::recover)?;
+        // The executable and signed inventory above must always validate.
+        // A profile recovery failure blocks CEF, not the settings host.
+        let quarantined = inventory::recover(&data)
+            .and_then(|()| owners::recover(&data, inventory::recover))
+            .is_err();
         let comparison = super::bootstrap::restricted_control(&data)?;
         Ok(Self {
+            quarantined,
             comparison,
             restricted: comparison
                 || cfg!(target_os = "macos")
@@ -59,6 +64,9 @@ impl Installed {
     }
 
     fn available(&self) -> Option<&'static str> {
+        if self.quarantined {
+            return Some("browser-profile-quarantined");
+        }
         self.display
             .as_ref()
             .err()
@@ -84,6 +92,9 @@ pub fn serve_installed() -> io::Result<()> {
 }
 
 impl Platform for Installed {
+    fn profile_blocked(&self) -> bool {
+        self.quarantined
+    }
     fn reviewed_launch(&self) -> bool {
         true
     }

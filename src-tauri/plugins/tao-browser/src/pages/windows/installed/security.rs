@@ -86,6 +86,10 @@ fn sid_text(sid: PSID) -> io::Result<String> {
 mod profile;
 pub(super) struct PackageSid(String, profile::Profile);
 impl PackageSid {
+    pub(super) fn leave_for_recovery(&mut self) {
+        self.1.leave_for_recovery();
+    }
+
     pub(super) fn folder(&self) -> &Path {
         self.1.folder()
     }

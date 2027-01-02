@@ -122,6 +122,49 @@ export function useTranslator(): Translate {
   return (en, zh) => locale.startsWith("zh") ? zh : en;
 }
 
+// The startup path wraps a failed spawn as InternalError. An existing host
+// uses the plugin API timeout / crash codes directly. Never display raw RPC
+// text, which can include local paths or a failed handshake.
+function controlFailure(cause: unknown, reading: boolean) {
+  const message = cause instanceof Error ? cause.message : "";
+  const code = cause instanceof Error && "code" in cause ? cause.code : undefined;
+  const startup = "plugin host is unavailable for tao-browser: ";
+  if (code === -32007 || (code === -32603 && message === startup + "plugin host request timed out")) {
+    return "browser-host-timeout";
+  }
+  if (code === -32008 || (code === -32603 && message === startup + "plugin host exited unexpectedly")) {
+    return "browser-host-exited";
+  }
+  if (code === -32004) return "browser-host-permission";
+  if (code === -32001 || code === -32002) return "browser-host-version";
+  const reason = message.replace(/^tao-browser: plugin host RPC failed \(-32009\): /, "");
+  if (["browser-stale", "browser-cleanup-pending", "browser-write-failed"].includes(reason)) return reason;
+  return reading ? "browser-host-read" : "unavailable";
+}
+
+async function readState(api: Api, signal: AbortSignal, cold: boolean) {
+  const read = () => api.invoke<State>("browser/state", undefined, { signal });
+  try {
+    return await read();
+  } catch (cause) {
+    const reason = controlFailure(cause, true);
+    // Only repeat a cold, read-only query. A lost established session still
+    // needs explicit reconnection. Never resubmit edits, URLs or approvals.
+    if (!cold || signal.aborted || !["browser-host-timeout", "browser-host-exited"].includes(reason)) throw cause;
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        window.clearTimeout(timer);
+        signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      const timer = window.setTimeout(finish, 500);
+      signal.addEventListener("abort", finish, { once: true });
+    });
+    if (signal.aborted) throw cause;
+    return read();
+  }
+}
+
 export function useControl(api: Api, active: boolean) {
   const [state, setState] = useState<State>();
   const [error, setError] = useState("");
@@ -138,14 +181,16 @@ export function useControl(api: Api, active: boolean) {
     setError("");
     setBusy(true);
     try {
-      const next = await api.invoke<State>(method, params, { signal: controller.signal });
+      const next = method === "browser/state"
+        ? await readState(api, controller.signal, !state)
+        : await api.invoke<State>(method, params, { signal: controller.signal });
       if (controller.signal.aborted) return false;
       if ((next.engine !== "blocked" && !(next.engine === "ready" && api.openPage)) ||
         !next.settings.profile.identities.length) throw Error("invalid");
       setState(next);
       return true;
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "unavailable");
+      if (!controller.signal.aborted) setError(controlFailure(cause, method === "browser/state"));
       return false;
     } finally {
       if (pending.current === controller) {
@@ -194,5 +239,10 @@ export function useControl(api: Api, active: boolean) {
       identityId: identity.id, hostInstance: state.hostInstance, revision: state.revision, edit, ...(review && { review }),
     });
   };
-  return { state, identity, error, busy, save, choose, refresh: () => measure((n) => n + 1), reload: () => retry((n) => n + 1) };
+  // The retirement poll shares the manual reload path. Never turn a slow
+  // verification into a series of cancellations and overlapping host starts.
+  function reload() {
+    if (!pending.current) retry((n) => n + 1);
+  }
+  return { state, identity, error, busy, save, choose, refresh: () => measure((n) => n + 1), reload };
 }

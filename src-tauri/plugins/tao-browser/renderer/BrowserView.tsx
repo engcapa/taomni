@@ -18,11 +18,14 @@ type Props = {
 
 export default function BrowserView(props: Props) {
   const [revoked, setRevoked] = useState(false);
+  // A replacement API represents a new verified module activation. Do not
+  // keep the previous host, inbox or identity visible while it initializes.
+  const activation = useMemo(() => crypto.randomUUID(), [props.api]);
   const t = useTranslator();
   // The owning host also stops. Drop every draft, reader and pending
   // request even in a background window. Unlock never restores a page.
   useEffect(() => props.api.onBrowserRevocation?.(() => setRevoked(true)), [props.api]);
-  if (!revoked) return <SessionView {...props} />;
+  if (!revoked) return <SessionView key={activation} {...props} />;
   return <div hidden={!props.active} className="tb-control tb-settings">
     <style>{selectStyles + styles + chrome}</style>
     <div className="tb-notice" role="status" data-testid="bv2-locked">
@@ -60,7 +63,7 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
   const retiring = state?.reason === "browser-profile-retiring";
   const quarantined = state?.reason === "browser-profile-quarantined";
   useEffect(() => {
-    if (!active || !retiring) return;
+    if (!active || !retiring || error) return;
     // Re-read full state, including engine and host. Do not replay navigation,
     // switch identity, clear an owner marker or override a failed retirement.
     let attempts = 0;
@@ -69,7 +72,7 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
       if (++attempts >= 20) window.clearInterval(timer);
     }, 500);
     return () => window.clearInterval(timer);
-  }, [active, retiring, state?.hostInstance]);
+  }, [active, retiring, state?.hostInstance, error]);
   const watchingDiagnostics = !!state?.networkStatus?.diagnostics?.windows.length;
   useEffect(() => {
     if (!active || (pages && !watchingDiagnostics) || !state?.networkStatus || state.engine !== "ready") return;
@@ -111,12 +114,24 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
     IndependentProxyEditor: active && state.engine === "ready" ? api.IndependentProxyEditor : undefined,
     requestDiagnostics: api.requestDiagnostics,
     downloads: state.engine === "ready" ? api.downloads : undefined };
-  const message = error === "browser-stale" ? t("Settings changed in another window. Reload to review them.",
+  const message = error === "browser-host-timeout" ? t("The browser host timed out. Try connecting again.",
+    "浏览器进程响应超时，请重新连接。") :
+    error === "browser-host-exited" ? t("The browser host stopped. Reconnect to start a new session.",
+      "浏览器进程已停止，请重新连接以开启新会话。") :
+    error === "browser-host-permission" ? t("The browser host could not start with the current permissions. Check module permissions.",
+      "当前权限不允许启动浏览器进程，请检查模块权限。") :
+    error === "browser-host-version" ? t("This browser module is incompatible with Taomni. Check for updates in the module store.",
+      "此浏览器模块与 Taomni 不兼容，请到模块商店检查更新。") :
+    error === "browser-host-read" ? t("Could not read the browser session. Reconnect or check the browser module in the module store.",
+      "无法读取浏览器会话，请重新连接，或到模块商店检查浏览器模块。") :
+    error === "browser-stale" ? t("Settings changed in another window. Reload to review them.",
     "其他窗口已修改设置。请重新读取后再操作。") :
     error === "browser-cleanup-pending" ? t("Temporary data is still locked or cannot be verified. Close diagnostics and retry.",
       "临时资料仍被占用或无法核验，请关闭诊断后重试。") :
     error === "browser-write-failed" ? t("Could not save. Check available storage.", "无法保存，请检查存储空间。") :
       t("Check the settings or reload and try again.", "请检查设置，或重新读取后重试。");
+  const reconnect = pages && error.startsWith("browser-host-");
+  const reloadLabel = reconnect ? t("Reconnect to browser", "重新连接浏览器") : t("Reload settings", "重新读取设置");
   return <div className={pages ? "tb-control tb-workspace" : "tb-control tb-settings"} data-testid="bv2-control"
     data-browser-session={session} data-engine={state?.engine} data-version={state?.version}
     data-closed-pages={state?.networkStatus?.retirements?.closed}
@@ -130,9 +145,9 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
         <Button ref={returnButton} variant="ghost" onClick={() => setGroup("pages")} data-testid="bv2-pages">
           <ArrowLeft size={14} aria-hidden="true" />{t("Back to tabs", "返回标签页")}
         </Button>}
-      <strong>{t("Browser settings", "浏览器设置")}</strong>
+      <strong>{pages ? t("Tao Browser", "Tao 浏览器") : t("Browser settings", "浏览器设置")}</strong>
       {panel && <IdentityPicker {...panel} />}
-      <Button data-testid="bv2-settings-reload" onClick={reload} busy={busy}>{t("Reload settings", "重新读取设置")}</Button>
+      <Button data-testid="bv2-settings-reload" onClick={reload} busy={busy}>{reloadLabel}</Button>
     </header>}
     {state?.engine === "blocked" && <div className="tb-notice tb-offline" role="status" data-testid="bv2-gate">
       <ShieldAlert size={14} aria-hidden="true" />
@@ -142,7 +157,7 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
         pages ? t("Preview only. Web browsing is unavailable on this device.",
         "当前仅可预览网址，此设备尚未开放网页浏览。")
         : t("Browsing requires sandbox and graphics verification.", "沙箱与图形验收尚未完成，已阻止网页加载。") + " G-CEF-01"}
-      {pages && (retiring || quarantined) && <Button data-testid="bv2-recheck-owner"
+      {pages && (retiring || quarantined || api.openPage) && <Button data-testid="bv2-recheck-owner"
         disabled={!active} busy={busy} onClick={reload}>{t("Check again", "重新核验")}</Button>}
     </div>}
     {panel?.state.networkStatus?.repairRequired && <div className="tb-notice" role="alert">
@@ -155,7 +170,7 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
     {pages && panel && active &&
       <DiagnosticNotice {...panel} settings={() => openSettings("browser-about")} />}
     {error && <div className="tb-notice" role="alert" data-testid="bv2-settings-error">{message}
-      {pages && panel && <Button onClick={reload} busy={busy}>{t("Reload settings", "重新读取设置")}</Button>}
+      {pages && panel && <Button onClick={reload} busy={busy}>{reloadLabel}</Button>}
     </div>}
     {expired && <div className="tb-notice" role="alert">
       {t("The link expired. Try again at its source.", "链接已过期，请从原窗口重试。")}
