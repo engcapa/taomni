@@ -707,6 +707,21 @@ verification:
       verified exit/replacement, explicit capabilities and current authorization. Verify all retained resources,
       no duplicated prompt/charge and no provider fallback. Real installed peer, actual supported OS isolation
       and ordered native replay require a separate receipt; parser or offline fixture success cannot promote tier.
+  - check: Verify the original managed ACP v2 executable pair through active and background replacement
+    method: external
+    reason: >-
+      In an authorized disposable Linux pinned-paired-CLI QA build, independently record the original
+      executable file identities, approved CLI/worker digests and configuration, sealed executable
+      bytes and guest paths, the original worktree/tool socket/lease and accepted prompt. Require
+      both exact private sealed images at the approved original CLI tool path and the fixed worker
+      path, read-only, with no mutable executable source mount or new data/network/tool access.
+      Separately replace either source with identical bytes at a different inode, modify it in place,
+      change the configured path or pin, introduce a symlink or hardlink, or revoke the original
+      owner during capture, prepare, launch, initialize or protected reconnect. Reject the changed
+      identity instead of spawning/replaying it; retain original slot, hold, accepted prompt and
+      exit/replay requirements. A verification-only resident binding must not be a launch plan.
+      Require redacted real namespace, process and transport receipts, not a command-argument test
+      or configured digest alone; unchanged exact-pair and ordinary isolation controls must still pass.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

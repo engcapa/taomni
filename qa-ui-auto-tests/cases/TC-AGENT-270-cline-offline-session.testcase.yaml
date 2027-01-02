@@ -932,6 +932,21 @@ verification:
       reviewed binding, platform, file/IPC/network isolation, provider and capability gates, with no workspace-write
       authority from a text-only mode. Verify actual supported platform controls and real transport separately;
       the Cline offline probe or configured pin alone cannot attest provider operation or a stronger OS sandbox.
+  - check: Separately verify sealed executable identity for approved managed v2 launch on Linux
+    method: external
+    reason: >-
+      Preserve the independently pinned offline Cline v1 no-prompt/no-credential/no-network
+      requirement. In a distinct disposable authorized Linux managed ACP v2 profile, verify the
+      original approved CLI and worker paths, digests and source file identities, each sealed and
+      mapped read-only at its existing guest path. Compare the exact CLI tool route, worker,
+      worktree, tool socket and lease with the earlier approval; no new scope is granted. Require
+      real positive namespace and process evidence for the unchanged pair. Exercise altered bytes,
+      equal-byte different inode, hardlink/symlink, mismatched configured path/pin, owner invalidation
+      during each bounded capture and replacement before spawn/initialize or protected resident
+      resume. Reject stale identities before further launch or prompt, deny raw-command detachment
+      and reuse of a verify-only mount as a spawn plan, preserve original cleanup/exit/hold rules.
+      Keep offline/SHA and ordinary PTY controls independent; neither component memfd evidence
+      nor a construction-only native test is proof of actual isolation, provider support or live inference.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
