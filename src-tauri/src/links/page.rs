@@ -264,10 +264,12 @@ fn open(
     {
         return Err(DENIED);
     }
-    let activation = || state.plugins.browser_package().map_err(|_| STALE);
-    let (original, digest) = activation()?;
+    // An arbitrary caller without an installed, enabled browser has no
+    // authorization to start a page. Only a previously bound activation
+    // can go stale while the native review or the launch is in flight.
+    let (original, digest) = state.plugins.browser_package().map_err(|_| DENIED)?;
     let current = || {
-        let (active, hash) = activation()?;
+        let (active, hash) = state.plugins.browser_package().map_err(|_| STALE)?;
         if live(app, window, state, &lease)? != epoch
             || !Arc::ptr_eq(&original, &active)
             || hash != digest
