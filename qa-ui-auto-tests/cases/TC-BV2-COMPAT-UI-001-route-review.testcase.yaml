@@ -148,7 +148,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: '[data-testid="bv2-proxy-mode"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: light}
-- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 10px}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 10px}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
 - wait_for: '[data-testid="bv2-route-cancel"]'
@@ -169,7 +169,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: '[data-testid="bv2-proxy-mode"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: light}
-- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 18px}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 18px}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
 - wait_for: '[data-testid="bv2-route-cancel"]'
@@ -190,7 +190,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: '[data-testid="bv2-proxy-mode"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: dark}
-- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 10px}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 10px}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
 - wait_for: '[data-testid="bv2-route-cancel"]'
@@ -211,7 +211,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: '[data-testid="bv2-proxy-mode"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: dark}
-- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 18px}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 18px}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
 - wait_for: '[data-testid="bv2-route-cancel"]'

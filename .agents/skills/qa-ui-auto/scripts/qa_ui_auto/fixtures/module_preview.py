@@ -36,6 +36,10 @@ def setup_browser_drafts(ctx):
     """Use the installed model in Browser and real signed files on the desktop."""
     if (ctx.cfg.get("app") or {}).get("mode", "browser") == "browser":
         _seed(ctx, "taomni.preview.modules.tao-browser.v1")
+        # Exercise the admitted workbench in the browser-only stub. No
+        # activation, permissions or submitted addresses are pre-populated.
+        ctx.page.evaluate("([key, value]) => localStorage.setItem(key, value)",
+                          ["taomni.preview.tao-browser.compat.v1", json.dumps({"enabled": True})])
         return
     import os
     from pathlib import Path

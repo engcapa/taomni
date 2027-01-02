@@ -36,7 +36,7 @@ steps:
 - assert_count: {selector: '[data-testid="bv2-media-indicator"]', equal: 0}
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/screen'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
 - wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
 - click: '[data-testid="bv2-media-share"]'
 - assert_text: {selector: '[data-testid="bv2-media-result"]', contains: PipeWire}
@@ -110,7 +110,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: '[data-testid="bv2-proxy-mode"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: light}
-- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 10px}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 10px}
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/camera'}
@@ -134,7 +134,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: '[data-testid="bv2-proxy-mode"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: light}
-- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 18px}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 18px}
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/camera'}
@@ -158,7 +158,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: '[data-testid="bv2-proxy-mode"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: dark}
-- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 10px}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 10px}
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/camera'}
@@ -182,7 +182,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: '[data-testid="bv2-proxy-mode"]'
 - assert_attribute: {selector: html, name: data-app-theme, equals: dark}
-- assert_computed_style: {selector: '[data-testid="bv2-control"]', property: font-size, equals: 18px}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 18px}
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/camera'}
