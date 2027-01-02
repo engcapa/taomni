@@ -13,6 +13,18 @@ namespace browser_compare::broker {
 using Id = std::uint32_t;
 using Tick = std::uint64_t;
 
+// Chromium's TransferableSocket closes the original socket immediately
+// after WSADuplicateSocketW, even on failure. Never let the client adopt
+// the duplicate while the creating process still owns its source handle.
+template <typename Socket, typename Duplicate, typename Close, typename Publish>
+bool Transfer(Socket& source, Socket invalid, Duplicate duplicate, Close close, Publish publish) {
+  if (source == invalid) return false;
+  const bool copied = duplicate(source);
+  if (!close(source)) return false;  // Caller still owns cleanup.
+  source = invalid;
+  return copied && publish();
+}
+
 struct Process {
   Id parent{};
   Tick birth{}, exit{};

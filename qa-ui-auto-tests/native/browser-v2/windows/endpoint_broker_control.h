@@ -50,7 +50,7 @@ bool BrokerLaunch(HANDLE reader, PROCESS_INFORMATION& child) {
   return ok;
 }
 
-bool BrokerExchange(Selection& selection, SOCKET server, SOCKET client) {
+bool BrokerExchange(Selection& selection, SOCKET server, SOCKET& client) {
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -70,8 +70,13 @@ bool BrokerExchange(Selection& selection, SOCKET server, SOCKET client) {
   BrokerControl message{};
   message.port = address.sin_port;
   DWORD count = 0;
-  const bool handed = WSADuplicateSocketW(client, child.dwProcessId, &message.info) == 0 &&
-      WriteFile(writer, &message, sizeof(message), &count, nullptr) && count == sizeof(message);
+  const bool handed = browser_compare::broker::Transfer(client, INVALID_SOCKET,
+      [&](SOCKET source) { return WSADuplicateSocketW(source, child.dwProcessId, &message.info) == 0; },
+      [](SOCKET source) { return closesocket(source) == 0; },
+      [&] { return WriteFile(writer, &message, sizeof(message), &count, nullptr) &&
+                   count == sizeof(message); });
+  // Unblock the client on every failure, including a failed duplicate or
+  // close. Exiting the child also disposes of an unconsumed duplicate.
   CloseHandle(writer);
   if (WaitForSingleObject(child.hProcess, 5000) != WAIT_OBJECT_0) {
     TerminateProcess(child.hProcess, 7);

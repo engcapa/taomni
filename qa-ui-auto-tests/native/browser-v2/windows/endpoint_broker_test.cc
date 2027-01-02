@@ -4,6 +4,32 @@
 
 namespace {
 using namespace browser_compare::broker;
+void Handoff() {
+  for (char failure : {'-', 'd', 'c', 'p', 'i'}) {
+    int source = failure == 'i' ? -1 : 75;
+    int stage = 0;
+    const bool ok = Transfer(source, -1,
+        [&](int handle) {
+          assert(stage == 0 && handle == 75);
+          stage = 1;
+          return failure != 'd';
+        },
+        [&](int handle) {
+          assert(stage == 1 && handle == 75);
+          stage = 2;
+          return failure != 'c';
+        },
+        [&] {
+          assert(stage == 2 && source == -1);
+          stage = 3;
+          return failure != 'p';
+        });
+    assert(ok == (failure == '-'));
+    assert(source == (failure == 'c' ? 75 : -1));
+    assert(stage == (failure == 'i' ? 0 : failure == 'd' || failure == 'c' ? 2 : 3));
+  }
+}
+
 struct Sample {
   Processes processes{{81, {0, 5, 300000, false}}, {82, {81, 8, 200000, true}}};
   Path request_path{{Loopback, 52543}, {Loopback, 54321}};
@@ -39,6 +65,7 @@ void Deny(Change change) {
 }  // namespace
 
 int main() {
+  Handoff();
   const auto proof = Sample{}.Run();
   assert(proof.links.size() == 1 && proof.stages[Linked] == 1);
   const auto& row = proof.links.at({81, 82});
