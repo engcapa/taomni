@@ -310,8 +310,9 @@ impl Guard {
     }
     fn pause(&mut self) -> io::Result<()> {
         if self.pending.is_none() {
+            let started = Instant::now();
             self.link.pause(true)?;
-            self.pending = Some(Instant::now());
+            self.pending = Some(started);
         }
         Ok(())
     }
@@ -330,10 +331,16 @@ impl Guard {
         recheck::pending_audit(self.pending, Instant::now(), poll)
     }
     pub fn audit(&mut self, control: &UnixStream) -> io::Result<()> {
-        match self.census.audit(control) {
+        match recheck::bounded(
+            self.pending,
+            "browser-incomplete-live-census",
+            || self.census.audit(control),
+            Instant::now,
+        ) {
             Ok(()) => {
-                if self.pending.take().is_some() {
+                if self.pending.is_some() {
                     self.link.pause(false)?;
+                    self.pending = None;
                 }
                 Ok(())
             }
