@@ -1,9 +1,13 @@
 import { IconButton } from "../../ui/IconButton";
-import { RefreshCw, Lock, Unlock } from "lucide-react";
+import { usePendingAction } from "../../ui/usePendingAction";
+import { CopyErrorDetails } from "../../ui/Toast";
+import { RefreshCw, Lock, Unlock, AlertTriangle } from "lucide-react";
 import { getLocale } from "../../../lib/i18n";
 import type { BackupSettingsViewProps } from "./BackupSettingsTypes";
-export function BackupLocalHistory(inputs: Pick<BackupSettingsViewProps, "t" | "history" | "refreshHistory" | "openRestoreModal" | "handleDeleteItem">) {
-  const { t, history, refreshHistory, openRestoreModal, handleDeleteItem } = inputs;
+export function BackupLocalHistory(inputs: Pick<BackupSettingsViewProps, "t" | "history" | "vaultIssue" | "refreshHistory" | "openRestoreModal" | "handleDeleteItem">) {
+  const { t, history, refreshHistory, vaultIssue, openRestoreModal, handleDeleteItem } = inputs;
+  const refresh = usePendingAction(refreshHistory);
+  const statusMessage = t(vaultIssue === "timeout" ? "backupReview.vaultTimeout" : "backupReview.vaultUnavailable");
   return <>
       {(() => {
         const safeHistory = history ?? [];
@@ -16,14 +20,22 @@ export function BackupLocalHistory(inputs: Pick<BackupSettingsViewProps, "t" | "
               <IconButton
                 type="button"
                 data-testid="backup-history-refresh"
-                onClick={() => void refreshHistory()}
+                aria-disabled={refresh.busy || undefined}
+                aria-busy={refresh.busy || undefined}
+                onClick={() => void refresh.run()}
                 className="p-1 rounded text-theme-muted hover:text-theme-text"
                 label={t("common.refresh")}
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw aria-hidden="true" className={`size-3.5 ${refresh.busy ? "animate-spin" : ""}`} />
               </IconButton>
             </div>
 
+            {vaultIssue && <div role="alert" data-vault-status={vaultIssue}
+              className="flex items-center gap-2 text-xs text-ui-danger">
+              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+              <span>{statusMessage}</span>
+              <CopyErrorDetails message={statusMessage} />
+            </div>}
             {safeHistory.length === 0 ? (
               <p className="text-xs text-theme-muted py-2">
                 {t("backupSettings.noHistory")}

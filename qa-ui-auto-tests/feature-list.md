@@ -14669,6 +14669,9 @@ files:
 - src-tauri/src/backup/local_jobs.rs
 - src/lib/backup.ts
 controls:
+- id: backup-settings-panel
+  selector: '[data-testid="backup-settings-panel"]'
+  kind: display
 - id: backup-global-browser-history
   selector: '[data-testid="backup-global-includeBrowserHistory"]'
   kind: interactive

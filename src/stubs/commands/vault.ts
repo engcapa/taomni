@@ -43,6 +43,12 @@ export async function invokeVault<T>(cmd: string, args?: any): Promise<T> {
   switch (cmd) {
 
     case "vault_status": {
+      // The startup unlock gate and other settings sections must stay independent.
+      if (sessionStorage.getItem("qa.backup.vaultTimeout") === "1"
+          && document.querySelector('[data-testid="backup-settings-panel"]')) {
+        sessionStorage.removeItem("qa.backup.vaultTimeout");
+        throw new Error("REQUEST_TIMEOUT");
+      }
       const v = loadStubVault();
       return ({
         state: v.state,

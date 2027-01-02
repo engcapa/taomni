@@ -1,6 +1,6 @@
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { selectSaveDirectory, selectSaveFilePath } from "../../lib/ipc";
 import { useBackupRestore } from "./backup/useBackupRestore";
@@ -34,25 +34,56 @@ export function BackupSettingsPanel() {
   const [password, setPassword] = useState("");
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [vaultIssue, setVaultIssue] = useState<"timeout" | "unavailable" | null>(null);
+  const retryVault = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     void loadAll();
-    void refreshVault();
     void refreshSettings();
     return observeBackupControl();
-  }, [loadAll, refreshVault, refreshSettings]);
+  }, [loadAll, refreshSettings]);
 
   useEffect(() => {
     let disposed = false;
     let unlisten: UnlistenFn | undefined;
+    let checking = false;
+    let retryEpoch: number | undefined;
+
+    // A startup snapshot can temporarily pause Vault reads while the user
+    // opens Settings. Retry only this read, never the backup or a saved edit.
+    async function readStatus(allowRetry: boolean) {
+      if (disposed || checking) return;
+      const epoch = useVaultStore.getState().securityEpoch;
+      checking = true;
+      retryEpoch = undefined;
+      try {
+        await refreshVault();
+        if (!disposed) setVaultIssue(null);
+      } catch (error) {
+        if (disposed || epoch !== useVaultStore.getState().securityEpoch) return;
+        const timeout = (error instanceof Error ? error.message : error) === "REQUEST_TIMEOUT";
+        if (timeout && allowRetry) retryEpoch = epoch;
+        setVaultIssue(timeout ? "timeout" : "unavailable");
+      } finally {
+        checking = false;
+      }
+    }
+
+    retryVault.current = () => readStatus(true);
+    // Skip a discarded mount before dispatching another native status call.
+    queueMicrotask(() => { void readStatus(true); });
+
     // Tauri events stay within one process. Read shared history and policy
     // while this panel is open to observe backups made by another instance.
-    const refreshTimer = window.setInterval(() => {
-      if (!disposed) void refreshHistory();
-    }, 15_000);
-    void listen("backup-completed", () => {
-      if (!disposed) void refreshHistory();
-    }).then((stop) => {
+    const reread = () => {
+      if (disposed) return;
+      void refreshHistory();
+      if (retryEpoch !== undefined && retryEpoch === useVaultStore.getState().securityEpoch) {
+        void readStatus(false);
+      }
+    };
+    const refreshTimer = window.setInterval(reread, 15_000);
+    void listen("backup-completed", reread).then((stop) => {
       if (disposed) {
         stop();
       } else {
@@ -65,10 +96,11 @@ export function BackupSettingsPanel() {
     });
     return () => {
       disposed = true;
+      retryVault.current = null;
       window.clearInterval(refreshTimer);
       unlisten?.();
     };
-  }, [refreshHistory]);
+  }, [refreshHistory, refreshVault]);
 
   const effectiveBackupDir = policy?.customBackupDir?.trim() || defaultBackupDir;
   const isCustomDir = Boolean(policy?.customBackupDir?.trim());
@@ -149,7 +181,10 @@ export function BackupSettingsPanel() {
     handleBackupNow={handleBackupNow}
     handleSelectRestoreFile={handleSelectRestoreFile}
     history={history}
-    refreshHistory={refreshHistory}
+    vaultIssue={vaultIssue}
+    refreshHistory={async () => {
+      await Promise.all([refreshHistory(), vaultIssue ? retryVault.current?.() : undefined]);
+    }}
     handleDeleteItem={handleDeleteItem}
     restore={restore}
   />;

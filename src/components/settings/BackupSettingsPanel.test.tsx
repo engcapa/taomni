@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BackupSettingsPanel } from "./BackupSettingsPanel";
@@ -20,6 +21,97 @@ beforeEach(() => {
   useVaultStore.setState({ state: "unlocked", refresh: vi.fn().mockResolvedValue(undefined) });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); setLocale("en"); });
+it("recovers the Vault status after a snapshot without repeating writes or touching the active draft", async () => {
+  const retry = deferred<void>();
+  const refresh = vi.fn().mockRejectedValueOnce("REQUEST_TIMEOUT").mockReturnValueOnce(retry.promise);
+  useVaultStore.setState({ refresh });
+  render(<StrictMode><BackupSettingsPanel /></StrictMode>);
+  const issue = await screen.findByRole("alert");
+  expect(issue).toHaveTextContent("Vault status check timed out");
+  expect(within(issue).getByRole("button", { name: "Copy error details" })).toBeEnabled();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  const complete = [...mocks.listen.mock.calls].reverse().find(([event]) => event === "backup-completed")![1];
+  await act(async () => { complete(); complete(); });
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("alert")).toBeVisible();
+  await act(async () => { retry.resolve(); });
+  expect(screen.queryByRole("alert")).toBeNull();
+  await act(async () => { complete(); });
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(mocks.invoke.mock.calls.map(([cmd]) => cmd)).not.toContain("backup_settings_patch");
+  expect(mocks.invoke.mock.calls.map(([cmd]) => cmd)).not.toContain("backup_run_manual");
+  expect(useVaultStore.getState().state).toBe("unlocked");
+});
+
+it("does not recheck Vault on completion or polling after a successful read", async () => {
+  vi.useFakeTimers();
+  const refresh = vi.fn().mockResolvedValue(undefined);
+  useVaultStore.setState({ refresh });
+  render(<BackupSettingsPanel />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  const complete = mocks.listen.mock.calls.find(([event]) => event === "backup-completed")![1];
+  await act(async () => { complete(); });
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("bounds the automatic retry and removes it on unmount", async () => {
+  vi.useFakeTimers();
+  const refresh = vi.fn().mockRejectedValue(new Error("REQUEST_TIMEOUT"));
+  useVaultStore.setState({ refresh });
+  const view = render(<BackupSettingsPanel />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("alert")).toBeVisible();
+  view.unmount();
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+it("retries other Vault read errors only on explicit refresh and keeps the details private", async () => {
+  const recovery = deferred<void>();
+  const refresh = vi.fn().mockRejectedValueOnce(new Error("sensitive input")).mockReturnValueOnce(recovery.promise);
+  useVaultStore.setState({ refresh });
+  render(<BackupSettingsPanel />);
+  const issue = await screen.findByRole("alert");
+  expect(issue).toHaveTextContent("Could not check Vault status");
+  expect(issue).not.toHaveTextContent("sensitive input");
+  const complete = mocks.listen.mock.calls.find(([event]) => event === "backup-completed")![1];
+  await act(async () => { complete(); setLocale("zh-CN"); });
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(issue).toHaveTextContent("无法检查保险箱状态");
+  const button = screen.getByTestId("backup-history-refresh");
+  button.focus();
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(button).toHaveAttribute("aria-busy", "true");
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  expect(issue).toBeVisible();
+  await act(async () => { recovery.resolve(); });
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(button).not.toHaveAttribute("aria-busy");
+  expect(button).toHaveFocus();
+  expect(mocks.invoke.mock.calls.map(([cmd]) => cmd)).not.toContain("backup_settings_patch");
+  expect(mocks.invoke.mock.calls.map(([cmd]) => cmd)).not.toContain("backup_run_manual");
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+it("ignores stale Vault failures from a different backup view or security epoch", async () => {
+  const previous = deferred<void>(), next = deferred<void>();
+  const refresh = vi.fn().mockReturnValueOnce(previous.promise).mockReturnValueOnce(next.promise);
+  useVaultStore.setState({ refresh });
+  const view = render(<BackupSettingsPanel />);
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  view.unmount();
+  render(<BackupSettingsPanel />);
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    useVaultStore.setState(s => ({ securityEpoch: s.securityEpoch + 1 }));
+    previous.reject("REQUEST_TIMEOUT");
+    next.reject("REQUEST_TIMEOUT");
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 it("saves full data with mail, restores it after remount, and removes manual scope inputs", async () => {
   const view = render(<BackupSettingsPanel />);
   fireEvent.click(screen.getByTestId("backup-global-include-mail"));
