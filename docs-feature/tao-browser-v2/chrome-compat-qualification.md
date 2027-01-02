@@ -50,9 +50,9 @@ Core 0.6.16 对应模块 0.2.0，保留 `coreApiVersion=1`、协议 1 和数据�
 
 Linux 普通构建在进入浏览器用户命名空间前核实 DRM 设备的属主、类型、主次设备号和读写权限，进入后再核对设备、inode、权限及变更时间。Linux 本地 stock 比较还要先进入实验室的外层用户命名空间。此时宿主的 root 不在 UID 映射内。构建器只在外层隔离前对可访问的真实设备采样一次，C++ 与 Rust 各自复核并绑定同一个设备。设备改变需重建比较包。未映射的 UID 本身不构成许可。生产包、GitHub Runner、诊断和受限对照均禁用该构建参数。
 
-通过核验后，浏览器在私有命名空间中完成降权，并在启动 CEF 前用独立、限时的子进程测试系统 EGL。该子进程关闭继承的文件描述符，清空与显示无关的环境，禁止外部网络、派生其他进程和执行其他程序。只有驱动在建立硬件上下文时仍保持单线程，且报告同一块 render node，才尝试 ANGLE 加速。提前启动线程的驱动不满足 Chromium 的 GPU 沙箱初始化条件。此时沿用原有的 2D 页面合成，继续核实独立 GPU 进程、沙箱及其退出状态。预检进程退出异常或无法确认回收时仍拒绝启动。
+通过核验后，浏览器在私有命名空间中完成降权，并在启动 CEF 前用独立、限时的子进程测试系统 EGL。该子进程关闭继承的文件描述符，清空与显示无关的环境，禁止外部网络、派生其他进程和执行其他程序。只有驱动在建立硬件上下文时仍保持单线程，且报告同一块 render node，才尝试 ANGLE 加速。仅在第一次探测发现提前创建线程时，在原有 1.5 秒期限内再用一个隔离进程关闭 Mesa 着色器磁盘缓存、GLThread 和 Gallium 异步上下文。只有同样的硬件和隔离检查全部通过，才把相同设置用于 CEF。必需的编译线程仍会阻止 GPU 沙箱初始化。此时沿用原有的 2D 页面合成，继续核实独立 GPU 进程、沙箱及其退出状态。预检进程退出异常或无法确认回收时仍拒绝启动。
 
-Linux 本机在 Intel HD 530 与 Mesa 25.2.8 组合下触发了提前创建线程。Xvfb 没有提供可验证的硬件 EGL 显示。这两类环境要分别报告普通网页和 3D 能力，不能据硬件型号、设备文件或普通页面截图推断 WebGL 可用。
+早期本机测试在 Intel HD 530 与 Mesa 25.2.8 组合下触发了提前创建线程。该版 Iris 的 `iris_screen.c` 初始化着色器队列时，`util_queue_init` 会立即创建第一个线程。关闭可选队列无法消除这一必需线程。Xvfb 没有提供可验证的硬件 EGL 显示。这两类环境要分别报告普通网页和 3D 能力，不能据硬件型号、设备文件或普通页面截图推断 WebGL 可用。
 
 设备核验只能说明可尝试加速。020 仍须用实际 WebGL 1 和 WebGL 2 上下文完成着色、像素读回、滚动重绘和宿主画面核对。只有系统设备或普通网页显示成功，均不足以计入 WebGL 通过。
 
@@ -61,5 +61,12 @@ Linux 本机在 Intel HD 530 与 Mesa 25.2.8 组合下触发了提前创建线�
 Windows 托管比较须记录两个注册表视图的原始策略分类。[GitHub 镜像的 Chrome 安装脚本](https://github.com/actions/runner-images/blob/e0e698c0069024388ecf0f892e63270d337dc4ca/images/windows/scripts/build/Install-Chrome.ps1#L26-L46)仅设置系统默认浏览器提示时，记录为 `machineDefaultBrowserCheckOff`。该提示在对照命令中已显式关闭。只允许已核验的一次性 Windows runner 上的这一个 DWORD 零值。任意其他设置、子键、每用户策略或运行中变化均终止比较。只读检测，保留两侧实际流量要求。这类结果单列，不计作注册表全空环境的证据。
 
 受控来源的 HTTPS 信任与 QUIC 握手分别取证。Chromium 158 会[单独检查 QUIC 证书根](https://github.com/chromium/chromium/blob/158.0.8127.108/net/quic/crypto/proof_verifier_chromium.cc#L427-L431)。`quicCertificateUnknown` 只计本轮握手完成前收到的 TLS 证书未知告警，不据此认定某个 URL 已发送或断定所有回落均由证书引起。普通 GET 需浏览器实际报告 h3 且服务端收到对应请求。禁止忽略证书错误或强制 QUIC。
+
+## 2027-01-02 分项复验
+
+- [Ubuntu 22.04 契约检查](https://github.com/engcapa/taomni/actions/runs/53281537509) 对应 `9d534ff0e`。Core 的 6 项重启验签、45 项路由和 81 项插件测试通过。Linux 私有 TAP 在交付描述符前完成固定 IPv6 地址的确认，首个 UDP 路由查询必须选择该地址。无显卡的环境保留进程、线程、超时和回收测试，020 单列为未实测。
+- [可信公网 Chrome 参考](https://github.com/engcapa/taomni/actions/runs/53281982139) 对应 `37c7eda7a`。Linux x64 Chrome 158.0.8127.107 对三个站点各发起四次请求。菜鸟教程有四次、携程有一次满足证书、握手、普通 GET、200 和 DATA 全部条件。中国天气网有 Alt-Svc 通告，未取得普通 H3 GET。此次没有执行 Tao Browser Native 用例。
+- [Windows 参考程序](https://github.com/engcapa/taomni/actions/runs/53280524077) 对应 `4b028f56d`。ZIP 异常路径测试已保留原始名称，安装权限预检到达 IPv4 页面。预检没有确认 IPv6 页面，不据此推断 033～035 通过。
+- Windows 合成采集仅限独立 QA 包。正常包继续执行系统设备权限检查。两种路径均保留站点授权与撤销。027 要求两个对端都提交带认证的 TURN 释放请求，单独的绑定探测或在途数据不能证明通话成功。
 
 比较和运行说明见 [QA 手册](../../qa-ui-auto-tests/ci/README.md#tao-browser-comparisons)。分别报告受控正常浏览、限制对照、诊断和公网。禁止将不同包的通过项拼成同一发行结论，禁止用浏览器模拟、静态检查或 dry-run 补足 Native 回执。
