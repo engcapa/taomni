@@ -29,7 +29,7 @@ pub(super) struct Entry {
 /// normal little-endian varint. Every additional byte adds one before the
 /// shift, so each positive distance has one representation. Bound by the
 /// beginning of this same pack before looking up the exact earlier offset.
-fn distance(raw: &[u8], offset: usize) -> Result<(usize, usize)> {
+pub(super) fn distance(raw: &[u8], offset: usize) -> Result<(usize, usize)> {
     let mut b = *raw.first().ok_or(Issue::Unsupported)?;
     let mut value = usize::from(b & 127);
     let mut used = 1;

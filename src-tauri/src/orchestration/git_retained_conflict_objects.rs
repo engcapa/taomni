@@ -20,6 +20,12 @@ mod ofs_index;
 #[allow(dead_code)]
 #[path = "git_retained_ref_index.rs"]
 mod ref_index;
+// Independent mixed same-pack parser groundwork only. Existing direct,
+// OFS and REF classifiers, original storage/receipt and owner routes do
+// not accept mixed encoding or borrow this proof.
+#[allow(dead_code)]
+#[path = "git_retained_mixed_index.rs"]
+mod mixed_index;
 
 #[derive(Debug, Serialize, PartialEq, Eq, Clone, Copy)]
 enum Kind {
