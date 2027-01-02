@@ -34,10 +34,10 @@ steps:
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://draft-one.example.invalid/unsubmitted'}
 - assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
 - click: '[data-testid="bv2-new-tab"]'
-- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-phase="blank"][data-active="true"]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(2)[data-phase="blank"][data-active="true"][data-pinned="false"]'
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-pin"]'
-- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-pinned="true"]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-pinned="true"][data-phase="blank"][data-active="true"]'
 - click: '[data-testid="bv2-address"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://draft-two.example.invalid/unsubmitted'}
 - assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
@@ -251,6 +251,8 @@ verification:
     actions: [1, 2, 14, 17, 18, 20, 22, 23, 25, 26, 35, 37, 40, 42]
     checkpoints:
     - {step: 19, expectation: The first address remains unsubmitted.}
+    - {step: 21, expectation: The new blank tab is appended after the first draft and becomes active before pinning.}
+    - {step: 24, expectation: Pinning moves the active blank tab to the front of the strip.}
     - {step: 27, expectation: The second address is different and remains unsubmitted.}
     - {step: 29, expectation: Only the intended tab is active and both original IDs remain blank in main.}
     - {step: 38, expectation: The selected address editor owns keyboard focus.}
@@ -258,7 +260,7 @@ verification:
     - {step: 43, expectation: The selected address editor owns keyboard focus.}
     - {step: 44, expectation: Refocusing the second tab restores only its own address.}
     - {step: 45, expectation: The source still has the second tab active immediately before transfer.}
-    results: [19, 27, 29, 38, 39, 43, 44, 45]
+    results: [19, 21, 24, 27, 29, 38, 39, 43, 44, 45]
   - id: V-01-CHILD
     requirement: The child receives both original tabs. Its local correction to the pinned tab wins when the tabs return.
     ui_standard: [UI-TAB-03, UI-WIN-02, UI-DND-05]
