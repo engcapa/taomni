@@ -11,8 +11,15 @@ mod packed;
 #[path = "git_retained_packed_index.rs"]
 mod packed_index;
 // Separate original OFS provenance; consent routing remains unadvertised.
+#[path = "git_retained_delta_decode.rs"]
+mod delta_decode;
 #[path = "git_retained_ofs_index.rs"]
 mod ofs_index;
+// Parser groundwork only. The production pair classifier, persisted
+// origin, owner route and capability still reject REF_DELTA.
+#[allow(dead_code)]
+#[path = "git_retained_ref_index.rs"]
+mod ref_index;
 
 #[derive(Debug, Serialize, PartialEq, Eq, Clone, Copy)]
 enum Kind {
