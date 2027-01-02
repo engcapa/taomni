@@ -6,6 +6,7 @@ import { historyForSnapshot, type RaceWinner } from "../../lib/orchestration/rac
 import { useOrchestrationStore as fleet, type OrchestrationUiState as State } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { fitsFileReview } from "../../lib/orchestration/raceFiles";
+import { FleetRaceCandidate } from "./FleetRaceCandidate";
 import { FleetRaceFiles } from "./FleetRaceFiles";
 import { useObservedOwner } from "./useObservedOwner";
 
@@ -119,6 +120,12 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
     const [generation, runId, target, againstRunBase] = textTarget(against, prior);
     return { generation, runId, target, againstRunBase };
   }
+  const currentFiles = () => owner.current() && active.current === undefined
+    && registration === fleet.getState().raceArtifacts?.winners.get(winnerTaskId);
+  const commit = registration && base && typeof result === "object" && fleet.getState().capabilities.includes("race.inspectFiles")
+    && fleet.getState().capabilities.includes("race.previewCommit") && fleet.getState().capabilities.includes("race.saveCommit")
+    ? { registration, scope: () => commitTarget(base, result) } : undefined;
+
   return <div className="mt-1 space-y-1">
     <p id={help} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceCompareHelp")}</p>
     <Button data-testid="fleet-race-compare" aria-describedby={help}
@@ -144,15 +151,14 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
                 overlappingWinnerPaths: branch.overlappingWinnerPaths,
               })}</>}
       </p>}
+      {typeof branch === "object" && !branch.atBase && commit
+        && <FleetRaceCandidate key={owner.binding} current={currentFiles} commit={commit} />}
       {typeof branch === "object" && branch.atBase && fitsFileReview(result)
         && fleet.getState().capabilities.includes("race.inspectFiles")
         && <FleetRaceFiles key={owner.binding}
-          current={() => owner.current() && active.current === undefined
-            && registration === fleet.getState().raceArtifacts?.winners.get(winnerTaskId)}
+          current={currentFiles}
           inspect={async () => inspectRaceFiles(...textTarget(base, result))}
-          commit={registration && fleet.getState().capabilities.includes("race.previewCommit")
-            && fleet.getState().capabilities.includes("race.saveCommit")
-            ? { registration, scope: () => commitTarget(base, result) } : undefined}
+          commit={commit}
           preview={fleet.getState().capabilities.includes("race.previewCommit")
             ? async (files) => previewRaceCommit(...textTarget(base, result), files) : undefined} />}
     </>}

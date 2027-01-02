@@ -64,6 +64,7 @@ const candidate = {
 };
 const tickets = new WeakMap<StubState, { review: string; expiresAtMs: number; subscriptionId: string }>();
 const saved = new WeakSet<StubState>();
+const movedBranches = new WeakSet<StubState>();
 
 export function compareRaceFixture(state: StubState, args: Record<string, unknown>) {
   const request = args.request as { generation: string; runId: string; command: {
@@ -80,6 +81,9 @@ export function compareRaceFixture(state: StubState, args: Record<string, unknow
   if (base !== undefined && base !== "main") throw new Error("unverified");
   const inspect = request.command.type === "inspectWinnerFiles";
   const options = new URLSearchParams(location.search);
+  if (options.get("raceBranch") === "movesOnRecheck" && saved.has(state)
+    && request.command.type === "compareWinner" && base) movedBranches.add(state);
+  const moved = movedBranches.has(state);
   if (!inspect && request.command.type !== "compareWinner") {
     if (options.get("raceFiles") !== "text" || !base || Object.keys(target).length !== 6) throw new Error("unverified");
     const { type, object, review, confirmed } = request.command;
@@ -90,7 +94,7 @@ export function compareRaceFixture(state: StubState, args: Record<string, unknow
       return { ...reply, status: saved.has(state) ? "saved" : "absent",
         branchUse: saved.has(state) && uncertain ? "inUse" : "free" };
     }
-    if (saved.has(state) || object !== candidate.object) throw new Error("unverified");
+    if (moved || saved.has(state) || object !== candidate.object) throw new Error("unverified");
     if (type === "reviewWinnerCommit" && count === 4) {
       const review = crypto.randomUUID();
       const expiresAtMs = Date.now() + 60_000;
@@ -106,9 +110,9 @@ export function compareRaceFixture(state: StubState, args: Record<string, unknow
   }
   if (options.get("raceFiles") === "text") {
     const preview = request.command.previewCommit;
-    if ((inspect && !base) || (preview && (!inspect || saved.has(state)))) throw new Error("unverified");
+    if ((inspect && (!base || moved)) || (preview && (!inspect || saved.has(state)))) throw new Error("unverified");
     return { ...target, ...(base && { againstRunBase: base, branchReview: {
-      atBase: true, branchPaths: 0, overlappingWinnerPaths: 0,
+      atBase: !moved, branchPaths: moved ? 1 : 0, overlappingWinnerPaths: moved ? 1 : 0,
     } }), status: preview ? "planned" : inspect ? "inspected" : "compared", generation: state.generation, runId,
       ...(preview && { candidate }),
       changes: { added: 1, deleted: 1, modified: 1, modeOnly: 0, typeChanged: 0, special: 0 },

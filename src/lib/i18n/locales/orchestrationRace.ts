@@ -1,6 +1,7 @@
 export const raceEN = {
   raceCommitCheck: "Check save result",
   raceCommitCheckHelp: "Check the private reference and base branch use without writing to the repository.",
+  raceCommitCheckMoved: "The base branch moved. You can only check an earlier save here.",
   raceCommitSave: "Save candidate commit",
   raceCommitTitle: "Save to a private local Git reference?",
   raceCommitScope: "Save only to a private local Git reference. This will not merge, move the base branch or push.",
@@ -15,6 +16,7 @@ export const raceEN = {
   raceBranchFree: "No worktree is using the base branch.",
   raceBranchBusy: "A worktree is using the base branch.",
   raceBranchUnknown: "Could not determine whether a worktree is using the base branch.",
+  raceBranchObservation: "This worktree report does not grant exclusive access or allow a merge.",
   raceDraftCheck: "Preview candidate commit",
   raceDraftHelp: "Check the starting commit, saved text and proposed local reference again. The preview expires with the file text.",
   raceDraftFailed: "Could not verify the preview or destination. Check the original branch and file text again.",
@@ -72,6 +74,7 @@ export const raceEN = {
 export const raceZHCN: typeof raceEN = {
   raceCommitCheck: "核对保存结果",
   raceCommitCheckHelp: "只读核对私有引用和基础分支占用情况，不写入仓库。",
+  raceCommitCheckMoved: "基础分支已移动。这里只能核对先前的保存结果。",
   raceCommitSave: "保存候选提交",
   raceCommitTitle: "保存到本地私有 Git 引用？",
   raceCommitScope: "只保存到本地私有 Git 引用。不会合并、移动基础分支或推送。",
@@ -86,6 +89,7 @@ export const raceZHCN: typeof raceEN = {
   raceBranchFree: "未发现工作树正在使用基础分支。",
   raceBranchBusy: "有工作树正在使用基础分支。",
   raceBranchUnknown: "无法确定是否有工作树正在使用基础分支。",
+  raceBranchObservation: "工作树占用情况仅供参考，不代表已独占分支或获准合入。",
   raceDraftCheck: "预览候选提交",
   raceDraftHelp: "再次核对起始提交、已保存的文本和拟用的本地引用。文件文本隐藏时，预览一并关闭。",
   raceDraftFailed: "无法核实预览或目标位置，请重新检查原分支和文件文本。",
