@@ -156,6 +156,69 @@ steps:
 - click: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-approve-job"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=workspace-job
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-job"]'
+    contains: Build one file
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: python-bytecode
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.py
+- assert_enabled: '[data-testid="fleet-job-review"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-job"]'
+- assert_not_visible: '[data-testid="fleet-job-recipe"]'
+- assert_not_visible: '[data-testid="fleet-job-path"]'
+- press:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_enabled: '[data-testid="fleet-job-tools"]'
+- assert_not_visible: '[data-testid="fleet-job-recipe"]'
+- assert_not_visible: '[data-testid="fleet-job-path"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]:has(option[value=""]:checked)'
+- assert_not_visible: '[data-testid="fleet-job-path"]'
+- assert_not_visible: '[data-testid="fleet-job-review"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: python-bytecode
+- wait_for: '[data-testid="fleet-job-path"][value=""]'
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.py
+- assert_enabled: '[data-testid="fleet-job-review"]'
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/example.py
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: -m py_compile /review/source.py
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: Review dismissed
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -382,6 +445,118 @@ verification:
     - 78
     - 80
     - 81
+  - id: R5
+    requirement: Retire an ordinary single-file build/test draft on a natural Settings interruption, requiring fresh source/recipe
+      selection and separate command review without executing it.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 82
+    - 84
+    - 86
+    - 89
+    - 91
+    - 92
+    - 94
+    - 99
+    - 105
+    - 109
+    - 112
+    - 114
+    - 119
+    checkpoints:
+    - step: 83
+      expectation: The normal disposable fixture is ready without changing its original Vault setup.
+    - step: 85
+      expectation: The exact original example workspace worker is available.
+    - step: 87
+      expectation: The original reviewed workspace action remains scoped.
+    - step: 88
+      expectation: The current original task may load only its fixed tools.
+    - step: 90
+      expectation: The original authorized recipe choice is visible.
+    - step: 93
+      expectation: Only the exact valid draft is ready for a review.
+    - step: 95
+      expectation: The natural Settings overlay interrupts the draft before a blocking confirmation is shown.
+    - step: 96
+      expectation: The old job panel is not visible.
+    - step: 97
+      expectation: The old recipe choice is unavailable.
+    - step: 98
+      expectation: The old source path is unavailable.
+    - step: 100
+      expectation: Close Settings through its ordinary keyboard path.
+    - step: 101
+      expectation: The restored current owner can separately load tools again.
+    - step: 102
+      expectation: Old tool choices are not silently restored.
+    - step: 103
+      expectation: Old source selection is not restored.
+    - step: 104
+      expectation: No prior command review is implied.
+    - step: 106
+      expectation: Fresh tools start with no selected recipe.
+    - step: 107
+      expectation: The source input is withheld until a new recipe is selected.
+    - step: 108
+      expectation: No command can be reviewed without a new recipe.
+    - step: 110
+      expectation: The fresh selected recipe has no carried source path.
+    - step: 111
+      expectation: Fresh review is disabled before a valid source is explicitly entered.
+    - step: 113
+      expectation: The fully fresh explicit selection can be reviewed.
+    - step: 115
+      expectation: The precise fresh source path is named.
+    - step: 116
+      expectation: The exact reviewed source digest is bound.
+    - step: 117
+      expectation: The fixed existing command remains constrained.
+    - step: 118
+      expectation: Fresh command review focuses cancellation.
+    - step: 120
+      expectation: Discard the fresh review without issuing a command.
+    - step: 121
+      expectation: Dismissal removes the exact fresh confirmation.
+    - step: 122
+      expectation: Owner draft retirement and fresh discard complete without runtime errors.
+    results:
+    - 83
+    - 85
+    - 87
+    - 88
+    - 90
+    - 93
+    - 95
+    - 96
+    - 97
+    - 98
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 106
+    - 107
+    - 108
+    - 110
+    - 111
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 120
+    - 121
+    - 122
   visual:
   - check: Original path, source digest and command in the owner window
     method: manual
@@ -393,6 +568,20 @@ verification:
       recipes on real linked worktrees, exact file and HEAD replacement, shell-free arguments, private scratch, offline controls,
       timeout, stop, Vault revoke, no host output, CLI release once, restart and backup. Confirm detached windows cannot inspect
       or approve.
+  - check: Require exact ordinary single-file build/test owner continuity through review and separate receipt readback
+    method: external
+    reason: In the original authorized disposable Linux main-window ordinary single-file build/test scope, separately interrupt and
+      restore exact subscription, Vault empty/unlocked or locked/transition/epoch, slot, dispatch/duplicate dispatch, capability,
+      selection, error/loading, Settings/New Run overlay, page or visibility, including restore before browser render. Verify stale
+      draft cleared, already displayed modal aborted, exact original inspect token dismissed and late inspect reply cannot authorize
+      another command. Attempt old confirmation only in a controlled mounted/native owner interruption test; do not force a click
+      behind a blocking modal. No old recipe/path/member/confirmation/start restored, no automatic retry. A valid nonrunnable original
+      task still reads current original history and stops/withdraws its exact operation without another execution slot. If already
+      submitted, only independently verified current history can show result or exit; old reply does not prove success. Retain prior
+      real fixed recipe/linked worktree/digest/manifest/path/source isolation, CLI and process-exit/stop/expiry/backup controls;
+      empty public Vault policy unchanged, protected specialized language/header/rename scopes separately retained. Require actual
+      authorized native worktree/OS/process/CLI proof separately; browser fixture and mounted IPC assertions do not execute a workspace
+      command.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
