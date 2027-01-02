@@ -743,6 +743,32 @@ verification:
     method: external
     reason: Change either usage record, settle in reverse order or withdraw an original grant. Reject stale approvals. Verify both
       charges and no new reservation after rollback.
+  - check: Use the original separately approved closed coordinator and leaf histories in two disposable profiles,
+      including coordinator-settled-first. Independently retain exact claim/accepted success report/settlement,
+      optional activation, valid consecutive resumes and exact original promoted-readiness receipts for both
+      current attempts, with original owner, generation, run/task/dispatch, ordered sequence/time, grant and
+      charge proofs. In separate copies remove or rebind the original coordinator claim/report, duplicate or
+      reorder original events, and repeat for the leaf. Keep other historically valid assignments and charges.
+    method: external
+    reason: No complete closed roster, owner preview or coordinator-first snapshot may be shown when the exact
+      lifecycle of either original completed assignment is unproven. An earlier valid child settlement or same
+      charges cannot fill the missing current coordinator claim/report. Reject old task-create confirmation;
+      preserve tasks, actual holds, debits, grants, old leases and prior genuine failure/archival history. No
+      partial roster or inferred authority to appoint another worker. Compare full roster and original journal
+      read independently, with no exposure of private text, credentials or unrelated task data.
+  - check: From a coherent fully settled branch obtain the first owner review and hold its exact approval.
+      In a disposable independent copy change one otherwise valid original lifecycle observation without changing
+      the earlier amounts/grants. Verify a separately obtained normalized lifecycle review is distinct; reject
+      old current owner approval. In another real transaction-bound fixture change the original lifecycle at the
+      approval-write boundary, then restore the original unaffected state and read the original evidence.
+    method: external
+    reason: The v2 completed-review stamp includes the exact normalized lifecycle plus original grant and charges;
+      semantically equivalent field ordering alone must not create a different authority, but different original
+      evidence cannot reuse the old consent. Transaction-time contradiction rolls back all new hold, created role,
+      owner approval and injected changes atomically, leaving prior original task and debit/capacity evidence
+      unchanged. A new decision requires independent current review, never automatic appointment. Full service,
+      actual closed roster, signed billing/owner proof and authority acceptance remain separate from a local
+      source-linked SQLite digest test or UI fixture.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
