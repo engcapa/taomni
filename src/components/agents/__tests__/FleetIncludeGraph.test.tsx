@@ -6,6 +6,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
+import { interruptions } from "./worktreeReviewOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -324,4 +325,120 @@ it("submits the local file review once with the platform chord only in the entry
   expect(requests("begin")).toHaveLength(1);
   expect(requests("read")).toHaveLength(0);
   expect(requests("start")).toHaveLength(0);
+});
+
+it.each(interruptions)("retires the reviewed disclosure permanently on transient %s loss", async (_name, interrupt) => {
+  await open();
+  await complete();
+  click("public");
+  click("once");
+  const stale = id("allow");
+  expect(stale).toBeEnabled();
+  act(() => {
+    interrupt();
+    stale.click();
+  });
+  expect(requests("start")).toHaveLength(0);
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(absent("files")).toBeNull();
+  expect(absent("once")).toBeNull();
+  expect(id("entries")).toHaveValue("");
+  await complete();
+  expect(id("public")).not.toBeChecked();
+  expect(id("once")).not.toBeChecked();
+  expect(id("allow")).toBeDisabled();
+});
+
+it("clears an outstanding delivery receipt on a transient owner loss and only reads it independently", async () => {
+  await open();
+  await complete();
+  agree();
+  await waitFor(() => expect(id("history")).toHaveTextContent("Waiting for the original Worker"));
+  const historyCalls = requests("history").length;
+  act(() => {
+    fleet.setState({ settingsOpen: true });
+    fleet.setState({ settingsOpen: false });
+  });
+  expect(absent("history")).toBeNull();
+  expect(absent("revoke")).toBeNull();
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1550)); });
+  expect(requests("history")).toHaveLength(historyCalls);
+  click("refresh");
+  await waitFor(() => expect(id("history")).toHaveTextContent("Waiting for the original Worker"));
+  click("revoke");
+  await waitFor(() => expect(id("history")).toHaveTextContent("Uncollected graph revoked"));
+  expect(requests("start")).toHaveLength(1);
+  expect(requests("cancel")).toHaveLength(1);
+});
+
+it("does not read back an acknowledgement from the interrupted owner after the panel returns", async () => {
+  await open();
+  await complete();
+  const histories = requests("history").length;
+  let release: (() => void) | undefined;
+  const pause = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    if (cmd === endpoint && args?.request?.command?.graph?.step?.type === "start") await pause;
+    return reply;
+  });
+  agree();
+  expect(requests("start")).toHaveLength(1);
+  act(() => {
+    fleet.setState({ settingsOpen: true });
+    fleet.setState({ settingsOpen: false });
+  });
+  await act(async () => { release?.(); await pause; });
+  expect(absent("history")).toBeNull();
+  expect(requests("history")).toHaveLength(histories);
+  expect(absent("files")).toBeNull();
+  click("refresh");
+  await waitFor(() => expect(id("history")).toHaveTextContent("Waiting for the original Worker"));
+  expect(requests("start")).toHaveLength(1);
+});
+
+it("dismisses the new, exact delayed header ticket after Settings is opened and closed", async () => {
+  await open();
+  await begin();
+  let release: (() => void) | undefined;
+  const pause = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    if (cmd === endpoint && args?.request?.command?.graph?.step?.type === "read") await pause;
+    return reply;
+  });
+  click("read");
+  await shown("cancel");
+  act(() => {
+    fleet.setState({ settingsOpen: true });
+    fleet.setState({ settingsOpen: false });
+  });
+  await act(async () => { release?.(); await pause; });
+  await waitFor(() => expect(requests("dismiss")).toHaveLength(1));
+  expect(requests("dismiss")[0].command.graph.step.review).not.toBe(requests("read")[0].command.graph.step.review);
+  expect(absent("files")).toBeNull();
+  expect(id("entries")).toHaveValue("");
+  expect(requests("start")).toHaveLength(0);
+});
+
+it("keeps independent history for the original nonrunnable task without offering a new disclosure", async () => {
+  await open();
+  await complete();
+  agree();
+  await waitFor(() => expect(id("history")).toHaveTextContent("Waiting for the original Worker"));
+  const runs = fleet.getState().runs;
+  const runId = fleet.getState().tasks.find((task) => task.id === "T-141")!.runId;
+  act(() => fleet.setState({ runs: runs.map((run) => run.id === runId ? { ...run, state: "settled" as const } : run) }));
+  await waitFor(() => expect(id("history")).toHaveTextContent("Waiting for the original Worker"));
+  expect(absent("entries")).toBeNull();
+  expect(absent("allow")).toBeNull();
+  expect(absent("revoke")).toBeNull();
+  click("refresh");
+  await waitFor(() => expect(id("history")).toHaveTextContent("Waiting for the original Worker"));
+  act(() => fleet.setState({ runs }));
+  await shown("revoke");
+  click("revoke");
+  await waitFor(() => expect(id("history")).toHaveTextContent("Uncollected graph revoked"));
+  expect(requests("start")).toHaveLength(1);
+  expect(requests("cancel")).toHaveLength(1);
 });
