@@ -25,6 +25,17 @@ def args(**overrides):
         'case_ids': '', 'features': '', 'tags': '', 'shards': '1'} | overrides))
 
 
+class StorageRecoveryRunnerTests(unittest.TestCase):
+    def test_native_platform_filter_and_shard_deduplication(self):
+        from qa_ui_auto.ci import storage_recovery_runners
+
+        browser = {"mode": "browser", "runner": "ubuntu-24.04"}
+        native = [{"mode": "native", "runner": os} for os in ("ubuntu-24.04", "windows-2025", "macos-15")]
+        self.assertEqual(storage_recovery_runners([browser]), [])
+        self.assertEqual(storage_recovery_runners([browser, *native[1:], *native[1:]]), ["windows-2025", "macos-15"])
+        self.assertEqual(storage_recovery_runners(native), ["ubuntu-24.04", "windows-2025", "macos-15"])
+
+
 def derived_crash_plugin_cases():
     """Derive crash-regression plugin expectations from policy + case metadata.
 

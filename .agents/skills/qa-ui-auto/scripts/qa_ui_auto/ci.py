@@ -574,6 +574,11 @@ def selection_entry(path: Path, entry_id: str, *, verify: bool = True) -> tuple[
     return manifest, entry
 
 
+def storage_recovery_runners(entries) -> list[str]:
+    """Run the interruption contracts once per selected native runner, across shards."""
+    return list(dict.fromkeys(entry["runner"] for entry in entries if entry["mode"] == "native"))
+
+
 def github_output(name: str, value: str) -> None:
     if path := os.environ.get("GITHUB_OUTPUT"):
         with open(path, "a", encoding="utf-8") as stream:
@@ -617,6 +622,7 @@ def main(argv=None):
             if args.first_release_run and args.module_profile != "full" and not any("first-upgrade-installer" in job["capabilities"] for job in matrix["include"]):
                 raise ValueError("first_release_run requires the native first-upgrade case TC-MODULES-040")
             github_output("matrix", json.dumps(matrix, separators=(",", ":")))
+            github_output("storage_recovery_runners", json.dumps(storage_recovery_runners(matrix["include"])))
             for mode in ("native",):
                 items = [e for e in matrix["include"] if e["mode"] == mode]
                 github_output(mode + "_matrix", json.dumps({"include": items}, separators=(",", ":")))
