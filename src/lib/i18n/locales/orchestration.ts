@@ -2,6 +2,7 @@ import { gateEN, gateZHCN } from "./orchestrationGate";
 import { raceStartEN, raceStartZHCN } from "./orchestrationRaceStart";
 import { raceEN, raceZHCN } from "./orchestrationRace";
 import { reanchorEN, reanchorZHCN } from "./orchestrationReanchor";
+import { diffSideEN, diffSideZHCN } from "./orchestrationDiffSide";
 import { localInspectionEN, localInspectionZHCN } from "./orchestrationLocalInspection";
 import { automationEN, automationZHCN } from "./orchestrationAutomation";
 import { feedEN, feedZHCN } from "./orchestrationFeed";
@@ -298,6 +299,7 @@ const en = {
   diffMarkViewed: "Mark viewed",
   diffViewed: "Viewed",
   ...reanchorEN,
+  ...diffSideEN,
   diffRenamedFrom: "Renamed from {oldPath}",
   diffFollowupNotice: "Task settled — sending review creates a follow-up revision task.",
   approvalTransferHere: "Transfer ownership here",
@@ -689,6 +691,7 @@ const zhCN: typeof en = {
   diffMarkViewed: "标记已读",
   diffViewed: "已读",
   ...reanchorZHCN,
+  ...diffSideZHCN,
   diffRenamedFrom: "重命名自 {oldPath}",
   diffFollowupNotice: "任务已完结 — 发回评审将创建关联修订任务。",
   approvalTransferHere: "转移审批归属到此窗口",

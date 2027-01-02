@@ -4,6 +4,7 @@ import {
   canReanchor, canResolveOutdated, excerpt, sameFile, targetLines, type Line, type Review, type ReviewNote,
 } from "../../lib/orchestration/reanchor";
 import { ThemedSelect } from "../ThemedSelect";
+import { annotationSideKey } from "../../lib/orchestration/diffAnnotation";
 import { Button } from "../ui/Button";
 import type { useDiffReanchor } from "./useDiffReanchor";
 
@@ -57,8 +58,9 @@ function Card({ note, review, lines, actions, resolveCurrent }: Omit<Props, "not
   const [end, setEnd] = useState("");
   const range = { startLine: Number(start), endLine: Number(end) };
   const proposed = editing && start && end ? excerpt(lines, range) : null;
-  const preview = editing ? proposed : sameFile(note, review) ? excerpt(lines, note) : null;
-  const location = note.filePath + " · " + lineId(note.startLine) + "–" + lineId(note.endLine);
+  const modified = note.side === undefined || note.side === "modified";
+  const preview = editing ? proposed : modified && sameFile(note, review) ? excerpt(lines, note) : null;
+  const location = note.filePath + " · " + t(annotationSideKey(note.side)) + " · " + lineId(note.startLine) + "–" + lineId(note.endLine);
   const endings = useMemo(() => start ? lines.slice(Number(start) - 1) : [], [lines, start]);
 
   useLayoutEffect(() => {
@@ -90,7 +92,7 @@ function Card({ note, review, lines, actions, resolveCurrent }: Omit<Props, "not
         <pre className={code} data-testid="fleet-diff-reanchor-old">{note.originalSnippet ?? t("orchestration.reanchorNoOriginal")}</pre>
       </figure>
       <figure className="min-w-0 space-y-1">
-        <figcaption className="break-all">{t(editing ? "orchestration.reanchorSelection" : "orchestration.reanchorParallel")} · {review.path}</figcaption>
+        <figcaption className="break-all">{t(editing ? "orchestration.reanchorSelection" : modified ? "orchestration.reanchorParallel" : "orchestration.diffSideComparisonUnavailable")} · {review.path}</figcaption>
         <pre className={code} data-testid="fleet-diff-reanchor-current">{preview ?? t(editing
           ? "orchestration.reanchorChoose" : "orchestration.reanchorNoEquivalent")}</pre>
       </figure>

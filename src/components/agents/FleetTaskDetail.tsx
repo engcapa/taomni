@@ -56,6 +56,7 @@ import { FleetGeminiPlan } from "./FleetGeminiPlan";
 import { FleetApproval, useDeadline, useFleetTickets } from "./FleetApproval";
 import { FleetRunTools } from "./FleetRunTools";
 import { FleetDiffReview } from "./FleetDiffReview";
+import { capturedDiffRange, initialDiffSelection, type DiffSide } from "../../lib/orchestration/diffAnnotation";
 import { Button } from "../ui/Button";
 
 function submitChord(e: KeyboardEvent<HTMLTextAreaElement>, submit: () => void) {
@@ -78,7 +79,7 @@ interface FleetTaskDetailProps {
   onReconcileUnknown: (taskId: string, confirmed: boolean) => Promise<void>;
   onStopTask: (taskId: string) => Promise<void>;
   onRetryTask: (taskId: string) => Promise<void>;
-  onAddAnnotation: (taskId: string, filePath: string, startLine: number, endLine: number, body: string) => boolean | Promise<boolean>;
+  onAddAnnotation: (taskId: string, filePath: string, startLine: number, endLine: number, body: string, side?: DiffSide) => boolean | Promise<boolean>;
   onSendAnnotations: (taskId: string) => void;
   onResolveAnnotation: (annotationId: string) => void;
 }
@@ -218,14 +219,17 @@ export function FleetTaskDetail({
   const answerKey = JSON.stringify([task?.id, question?.dispatchId, question?.id, question?.revision]);
   const draft = useOrchestrationStore((s) => s.drafts[draftKey]);
   const answerText = useOrchestrationStore((s) => s.drafts[answerKey]?.text ?? "");
-  const firstLine = task?.review?.lines[0]?.line ?? 1;
+  const first = initialDiffSelection(task?.review);
+  const firstLine = first?.line ?? 1;
   const { text: noteText = "", start: selStart = firstLine, end: selEnd = firstLine } = draft ?? {};
-  const write = (key: string, text: string, start = 1, end = start) => {
+  const selSide = draft ? draft.side ?? "modified" : first?.side ?? "modified";
+  const validRange = !!task?.review && capturedDiffRange(task.review, selSide, selStart, selEnd);
+  const write = (key: string, text: string, start = 1, end = start, side?: DiffSide) => {
     if (useOrchestrationStore.getState().generation !== generation) return;
-    useOrchestrationStore.setState((s) => ({ drafts: { ...s.drafts, [key]: { text, start, end } } }));
+    useOrchestrationStore.setState((s) => ({ drafts: { ...s.drafts, [key]: { text, start, end, ...(side ? { side } : {}) } } }));
   };
   const setAnswerText = (value: string) => write(answerKey, value);
-  const setNoteText = (value: string) => write(draftKey, value, selStart, selEnd);
+  const setNoteText = (value: string) => write(draftKey, value, selStart, selEnd, selSide);
 
   if (!task) {
     return (
@@ -264,20 +268,23 @@ export function FleetTaskDetail({
     }
   };
 
-  const handleSelectLine = (lineNum: number, shiftKey: boolean) => {
-    if (!readOnly) write(draftKey, noteText, shiftKey ? selStart : lineNum, lineNum);
+  const handleSelectLine = (lineNum: number, shiftKey: boolean, side: DiffSide) => {
+    if (!readOnly) write(draftKey, noteText, shiftKey && side === selSide ? selStart : lineNum, lineNum, side);
   };
 
   const handleAddNote = () => {
-    if (!canMutateCurrentRun() || !noteText.trim() || !task.review || busyAction) return;
-    const result = onAddAnnotation(task.id, task.review.path, selStart, selEnd, noteText);
+    if (!canMutateCurrentRun() || !noteText.trim() || !task.review || busyAction || !validRange) return;
+    const result = onAddAnnotation(task.id, task.review.path, selStart, selEnd, noteText,
+      task.review.path === "plan.json" ? undefined : selSide);
     if (typeof result === "boolean") {
       if (result) setNoteText("");
       return;
     }
     setBusyAction("note");
     void result.then((ok) => {
-      if (ok && useOrchestrationStore.getState().drafts[draftKey]?.text === noteText) setNoteText("");
+      const current = useOrchestrationStore.getState().drafts[draftKey];
+      if (ok && current?.text === noteText && current.start === selStart && current.end === selEnd
+        && (current.side ?? "modified") === selSide) setNoteText("");
     }).finally(() => setBusyAction(null));
   };
 
@@ -708,6 +715,8 @@ export function FleetTaskDetail({
           allTaskAnnotations={allTaskAnnotations}
           rangeMin={rangeMin}
           rangeMax={rangeMax}
+          side={selSide}
+          validRange={validRange}
           noteText={noteText}
           busyAction={busyAction}
           connected={connected && !readOnly}

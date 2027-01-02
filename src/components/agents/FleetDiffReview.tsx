@@ -6,6 +6,7 @@ import type { DiffAnnotation } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { useDiffReanchor } from "./useDiffReanchor";
 import { FleetOutdatedReview } from "./FleetOutdatedReview";
+import { annotationSideKey, diffLine, type DiffSide } from "../../lib/orchestration/diffAnnotation";
 
 interface FleetDiffReviewProps {
   task: OrchestrationTask;
@@ -14,10 +15,12 @@ interface FleetDiffReviewProps {
   allTaskAnnotations: DiffAnnotation[];
   rangeMin: number;
   rangeMax: number;
+  side: DiffSide;
+  validRange: boolean;
   noteText: string;
   busyAction: string | null;
   connected: boolean;
-  onSelectLine: (lineNum: number, shiftKey: boolean) => void;
+  onSelectLine: (lineNum: number, shiftKey: boolean, side: DiffSide) => void;
   onNoteChange: (value: string) => void;
   onSubmitChord: (event: KeyboardEvent<HTMLTextAreaElement>, submit: () => void) => void;
   onAddNote: () => void;
@@ -34,6 +37,8 @@ export function FleetDiffReview({
   allTaskAnnotations,
   rangeMin,
   rangeMax,
+  side,
+  validRange,
   noteText,
   busyAction,
   connected,
@@ -51,6 +56,7 @@ export function FleetDiffReview({
   const outdatedAnnotations = allTaskAnnotations.filter((a) => a.status === "outdated");
   const visibleAnnotations = annotations.filter((a) => a.status !== "outdated");
   const repair = useDiffReanchor(task, review, connected && !busyAction);
+  const dual = review.path !== "plan.json";
 
   return (
     <section
@@ -105,8 +111,15 @@ export function FleetDiffReview({
       )}
 
       <div className="overflow-x-auto font-mono text-ui-small leading-5 bg-[var(--taomni-bg)]">
+        {dual && <div className="flex items-center px-2 border-b border-[var(--taomni-card-border)] text-[var(--taomni-text-muted)]">
+          <span className="w-20 shrink-0 pr-2 text-right">{t("orchestration.diffBaseSide")}</span>
+          <span className="w-20 shrink-0 pr-2 text-right">{t("orchestration.diffModifiedSide")}</span>
+        </div>}
         {review.lines.map((row, idx) => {
-          const inSel = row.line >= rangeMin && row.line <= rangeMax;
+          const base = diffLine(review, row, "base");
+          const modified = diffLine(review, row, "modified");
+          const selected = side === "base" ? base : modified;
+          const inSel = selected !== null && selected >= rangeMin && selected <= rangeMax;
           const rowTone =
             row.kind === "add"
               ? "bg-[var(--taomni-success-bg)]"
@@ -118,28 +131,10 @@ export function FleetDiffReview({
               key={`${row.line}-${row.kind}-${idx}`}
               className={`flex items-center px-2 ${rowTone} ${inSel ? "ring-1 ring-inset ring-[var(--taomni-accent)]" : ""}`}
             >
-              <button
-                type="button"
-                data-testid={`fleet-diff-line-${row.line}`}
-                aria-pressed={inSel}
-                onKeyDown={(event) => {
-                  if (
-                    event.nativeEvent.isComposing ||
-                    event.nativeEvent.keyCode === 229 ||
-                    !event.shiftKey
-                  ) {
-                    return;
-                  }
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onSelectLine(row.line, true);
-                  }
-                }}
-                onClick={(e) => onSelectLine(row.line, e.shiftKey)}
-                className="w-10 shrink-0 select-none text-right pr-3 text-[var(--taomni-text-muted)] hover:text-[var(--taomni-text)]"
-              >
-                {row.line}
-              </button>
+              {dual && <DiffLineNumber side="base" line={base} selected={side === "base" && inSel}
+                dual={dual} onSelectLine={onSelectLine} />}
+              <DiffLineNumber side="modified" line={modified} selected={side === "modified" && inSel}
+                dual={dual} onSelectLine={onSelectLine} />
               <span className="w-4 shrink-0 text-[var(--taomni-text-muted)]">
                 {row.kind === "add" ? "+" : row.kind === "del" ? "-" : " "}
               </span>
@@ -151,8 +146,8 @@ export function FleetDiffReview({
 
       <div className="border-t border-[var(--taomni-card-border)] p-3 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-ui-small text-[var(--taomni-text-muted)]">
-            L{rangeMin}–L{rangeMax}
+          <span data-testid="fleet-diff-range" className="font-mono text-ui-small text-[var(--taomni-text-muted)]">
+            {dual && <>{t(annotationSideKey(side))} · </>}L{rangeMin}–L{rangeMax}
           </span>
           <textarea
             rows={2}
@@ -167,7 +162,7 @@ export function FleetDiffReview({
           <Button
             data-testid="fleet-diff-add-note"
             busy={busyAction === "note"}
-            disabled={!noteText.trim()}
+            disabled={!noteText.trim() || !validRange}
             onClick={onAddNote}
             className="inline-flex items-center gap-1 px-2.5 py-1 text-xs"
           >
@@ -186,6 +181,9 @@ export function FleetDiffReview({
             </Button>
           )}
         </div>
+        {!validRange && <p role="status" className="text-ui-small text-[var(--taomni-text-muted)]">
+          {t("orchestration.diffRangeUnavailable")}
+        </p>}
 
         {visibleAnnotations.length > 0 && (
           <div className="space-y-1.5 pt-1">
@@ -198,7 +196,7 @@ export function FleetDiffReview({
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <span className="font-mono text-ui-small text-[var(--taomni-text-muted)] mr-2">
-                      L{ann.startLine}–L{ann.endLine}
+                      {dual && <>{t(annotationSideKey(ann.side))} · </>}L{ann.startLine}–L{ann.endLine}
                     </span>
                     <span className="text-[var(--taomni-text)]">{ann.body}</span>
                   </div>
@@ -241,4 +239,32 @@ export function FleetDiffReview({
       <FleetOutdatedReview actions={repair} notes={outdatedAnnotations} review={review} resolveCurrent={onResolve} />
     </section>
   );
+}
+
+function DiffLineNumber({ side, line, selected, dual, onSelectLine }: {
+  side: DiffSide;
+  line: number | null;
+  selected: boolean;
+  dual: boolean;
+  onSelectLine: FleetDiffReviewProps["onSelectLine"];
+}) {
+  const t = useT();
+  const width = dual ? "w-20" : "w-10";
+  const layout = `${width} min-h-6 shrink-0 select-none text-right pr-2 text-[var(--taomni-text-muted)]`;
+  if (line === null) return <span className={layout} aria-hidden="true">—</span>;
+  return <button type="button"
+    data-testid={side === "base" ? `fleet-diff-base-line-${line}` : `fleet-diff-line-${line}`}
+    aria-label={t(side === "base" ? "orchestration.diffBaseLine" : "orchestration.diffModifiedLine", { line })}
+    aria-pressed={selected}
+    onKeyDown={(event) => {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !event.shiftKey) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        onSelectLine(line, true, side);
+      }
+    }}
+    onClick={(event) => onSelectLine(line, event.shiftKey, side)}
+    className={`${layout} hover:text-[var(--taomni-text)] ${selected ? "font-semibold" : ""}`}>
+    {line}
+  </button>;
 }

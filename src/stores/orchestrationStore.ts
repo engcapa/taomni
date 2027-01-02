@@ -1,3 +1,4 @@
+import type { DiffSide } from "../lib/orchestration/diffAnnotation";
 import { reviewCapabilities } from "../lib/orchestration/reanchor";
 import { slotLimitActions, slotSnapshot, type SlotLimitActions } from "./slotLimitActions";
 import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecision } from "../lib/orchestration/worktreeInput";
@@ -57,6 +58,7 @@ export interface DiffAnnotation {
   taskId: string;
   snapshotId?: string;
   filePath: string;
+  side?: string;
   startLine: number;
   endLine: number;
   body: string;
@@ -73,7 +75,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
   acpV2Peer: AcpPeer | null;
   ptyPresets: PtyPreset[];
   windowLabel: string;
-  drafts: Record<string, { text: string; start: number; end: number }>;
+  drafts: Record<string, { text: string; start: number; end: number; side?: DiffSide }>;
   loading: boolean;
   connected: boolean;
   error: string | null;
@@ -133,7 +135,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
   reconcileUnknownEffect: (taskId: string, confirmed: boolean) => Promise<void>;
   stopTask: (taskId: string) => Promise<void>;
   retryTask: (taskId: string) => Promise<void>;
-  addDiffAnnotation: (taskId: string, filePath: string, startLine: number, endLine: number, body: string) => boolean | Promise<boolean>;
+  addDiffAnnotation: (taskId: string, filePath: string, startLine: number, endLine: number, body: string, side?: DiffSide) => boolean | Promise<boolean>;
   sendDraftAnnotations: (taskId: string) => void;
   resolveAnnotation: (annotationId: string) => void;
   discardAnnotation: (annotationId: string) => void;
@@ -699,7 +701,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     await get().refresh();
   },
 
-  addDiffAnnotation: (taskId, filePath, startLine, endLine, body) => {
+  addDiffAnnotation: (taskId, filePath, startLine, endLine, body, side) => {
     const trimmed = body.trim();
     if (!trimmed) return false;
     const snapshotId = get().tasks.find((task) => task.id === taskId)?.review?.id;
@@ -708,6 +710,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       snapshotId,
       taskId,
       filePath,
+      ...(side ? { side } : {}),
       startLine: Math.min(startLine, endLine),
       endLine: Math.max(startLine, endLine),
       body: trimmed,
@@ -715,7 +718,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     };
     if (get().capabilities.includes("plan-review")) {
       const { id, startLine, endLine, body } = ann;
-      return saveReview("review.annotate", { id, taskId, snapshotId, startLine, endLine, body });
+      return saveReview("review.annotate", { id, taskId, snapshotId, startLine, endLine, body, ...(side ? { side } : {}) });
     }
     set((state) => ({ annotations: [...state.annotations, ann] }));
     return true;
