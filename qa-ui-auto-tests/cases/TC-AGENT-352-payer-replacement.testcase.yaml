@@ -756,6 +756,10 @@ verification:
     method: external
     reason: Collect evidence of rollback, stale ticket refusal and replay prevention. A new login, expired limit, multiple
       former members or mismatched receipt must never authorize the next period.
+  - check: Check invalid chronology and altered consent independently for a replacement after three approvals.
+    method: external
+    reason: Break roster continuity in one review. In a separate review keep the timeline valid but move one intermediate
+      approval by one millisecond. Both must fail without a new reservation, balance transfer or change of payer.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

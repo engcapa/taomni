@@ -286,7 +286,7 @@ fn r2268_replacement_requires_its_own_span_kind_and_both_parties() {
     mixed["replacementGapPeriods"] = json!(3);
     malformed_renewal(mixed);
     let group = allow_gap(&f, 2, 3, 100);
-    for variant in 0..7 {
+    for variant in 0..8 {
         let mut op = approve_replacement(&f, 3, "unused", 100);
         assert_ne!(
             op["consents"][2]["original"]["sourceReview"],
@@ -301,9 +301,20 @@ fn r2268_replacement_requires_its_own_span_kind_and_both_parties() {
             3 => op["exitingAccounts"] = json!([f.payers[0].alias()]),
             4 => op["readmittedAccount"] = json!(f.payers[1].alias()),
             5 => op["consents"][2] = group["consents"][2].clone(),
-            _ => op["consents"][2]["original"]["reduction"]["periods"][1]["before"] = json!(3),
+            6 => op["consents"][2]["original"]["reduction"]["periods"][1]["before"] = json!(3),
+            _ => {
+                // Preserve the chain, but change an intermediate approval by one millisecond.
+                let period = &mut op["consents"][2]["original"]["reduction"]["periods"][1];
+                let approved = period["approvedAtMs"].as_i64().unwrap();
+                period["approvedAtMs"] = json!(approved + 1);
+            }
         }
-        assert!(renewal(&f.d, op).is_err());
+        if variant == 6 {
+            // A discontinuous chain must fail decoding before it reaches the ledger.
+            malformed_renewal(op);
+        } else {
+            assert!(renewal(&f.d, op).is_err(), "{variant}");
+        }
         assert_eq!(status(&f.d), before);
     }
 }

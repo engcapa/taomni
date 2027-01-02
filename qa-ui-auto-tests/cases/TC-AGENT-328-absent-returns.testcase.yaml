@@ -760,6 +760,10 @@ verification:
     method: external
     reason: Substitute one approval or one original login, lock the Vault during review and simulate a missing response after settlement. Verify no automatic
       retry, no doubling or partial grant and a fresh authoritative read.
+  - check: Reject a return history with more surviving aliases than current members.
+    method: external
+    reason: With one current place and three previous returns, provide a later departure for only one of the three.
+      Require rejection and unchanged funding. Verify the valid two-departure history against its original approvals separately.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

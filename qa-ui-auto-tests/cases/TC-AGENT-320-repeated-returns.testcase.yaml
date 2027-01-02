@@ -745,6 +745,10 @@ verification:
     method: external
     reason: Alter just the earlier of two returns, the audit for an omitted member or unpaid proof during separate reviews. Also
       try a new login, a Vault lock and a second view. Verify rollback with no active grant and no repeat submission.
+  - check: Verify that every distinct payer who returned and never left still fits the latest roster.
+    method: external
+    reason: Reuse one alias across two nonoverlapping absences, then substitute a second alias while leaving only one current place.
+      Confirm rejection before any new grant. Recheck the unchanged balance and the valid single-alias history independently.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

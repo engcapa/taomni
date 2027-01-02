@@ -135,5 +135,61 @@ fn valid_steps(steps: &[MembershipStep]) -> bool {
             return false;
         }
     }
-    !absent || missing
+    // A return without a later departure claims one place on today's
+    // roster. Count distinct aliases across all episodes, not just the
+    // largest group that returned in any one period.
+    let still_present = exits
+        .values()
+        .filter(|(_, latest)| latest.is_none())
+        .count();
+    (!absent || missing) && still_present <= steps[0].after
+}
+
+#[cfg(test)]
+mod tests {
+    use super::present_periods;
+    use serde_json::{Value, json};
+
+    fn approval(n: i64, before: usize, after: usize) -> Value {
+        json!({"closedAtMs": 900 - n * 100, "approvedAtMs": 901 - n * 100, "before": before, "after": after})
+    }
+
+    fn returned(id: &str, left: usize) -> Value {
+        json!({"accountAlias": id.repeat(16), "leftStepsBack": left})
+    }
+
+    #[test]
+    fn r2731_surviving_returns_must_fit_the_current_roster() {
+        let mut periods = json!([approval(1, 3, 1), approval(2, 1, 3), approval(3, 3, 1)]);
+        periods[1]["rejoined"] = json!([returned("a", 3), returned("b", 3)]);
+        assert!(present_periods(periods.clone()).is_err());
+        periods[0]["after"] = json!(2);
+        assert!(present_periods(periods).is_ok());
+    }
+
+    #[test]
+    fn r2732_an_alias_with_several_absences_counts_only_once() {
+        let mut periods = json!([
+            approval(1, 2, 1),
+            approval(2, 1, 2),
+            approval(3, 2, 1),
+            approval(4, 1, 2),
+            approval(5, 2, 1)
+        ]);
+        periods[1]["rejoined"] = json!([returned("a", 3)]);
+        periods[3]["rejoined"] = json!([returned("a", 5)]);
+        assert!(present_periods(periods.clone()).is_ok());
+        periods[3]["rejoined"][0] = returned("b", 5);
+        assert!(present_periods(periods).is_err());
+    }
+
+    #[test]
+    fn r2733_only_a_proven_later_departure_releases_a_current_slot() {
+        let mut periods = json!([approval(1, 4, 1), approval(2, 1, 4), approval(3, 4, 1)]);
+        periods[1]["pastReturns"] = json!([returned("a", 3), returned("b", 3), returned("c", 3)]);
+        periods[1]["pastReturns"][0]["latestExit"] = json!(1);
+        assert!(present_periods(periods.clone()).is_err());
+        periods[1]["pastReturns"][1]["latestExit"] = json!(1);
+        assert!(present_periods(periods).is_ok());
+    }
 }
