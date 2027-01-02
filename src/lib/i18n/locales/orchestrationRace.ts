@@ -1,4 +1,15 @@
 export const raceEN = {
+  raceDraftCheck: "Preview candidate commit",
+  raceDraftHelp: "Check the starting commit, saved text and proposed local reference again. The preview expires with the file text.",
+  raceDraftFailed: "Could not verify the preview or destination. Check the original branch and file text again.",
+  raceDraftStatus: "Preview only. No commit or reference was written.",
+  raceDraftParent: "Parent commit",
+  raceDraftTree: "Saved tree",
+  raceDraftObject: "Proposed commit",
+  raceDraftRef: "Proposed local reference",
+  raceDraftIdentity: "Author and committer",
+  raceDraftDate: "Time from the saved artifact (UTC)",
+  raceDraftMessage: "Commit message",
   raceFilesShow: "Review saved file text",
   raceFilesHide: "Hide file text",
   raceFilesHelp: "Read both versions of up to eight ordinary text files if the branch is still at the starting commit. Sensitive or unsupported files block the entire view.",
@@ -43,6 +54,17 @@ export const raceEN = {
 };
 
 export const raceZHCN: typeof raceEN = {
+  raceDraftCheck: "预览候选提交",
+  raceDraftHelp: "再次核对起始提交、已保存的文本和拟用的本地引用。文件文本隐藏时，预览一并关闭。",
+  raceDraftFailed: "无法核实预览或目标位置，请重新检查原分支和文件文本。",
+  raceDraftStatus: "仅预览，未写入提交或引用。",
+  raceDraftParent: "父提交",
+  raceDraftTree: "已保存的文件树",
+  raceDraftObject: "拟生成的提交",
+  raceDraftRef: "拟用的本地引用",
+  raceDraftIdentity: "作者与提交者",
+  raceDraftDate: "制品保存时间（UTC）",
+  raceDraftMessage: "提交说明",
   raceFilesShow: "核对已保存的文件文本",
   raceFilesHide: "隐藏文件文本",
   raceFilesHelp: "分支仍在起始提交时，可读取最多 8 份普通文本文件的前后版本。含敏感或不支持的文件时，整组不显示。",

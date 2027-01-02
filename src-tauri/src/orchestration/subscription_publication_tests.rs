@@ -258,18 +258,38 @@ fn r2785_comparison_requires_both_owner_capabilities_at_the_original_vault_epoch
         let published = service
             .publish_subscription(service.request_authority.load(Ordering::Acquire), snapshot)
             .unwrap();
-        published
-            .capabilities
-            .iter()
-            .filter(|v| v.as_str() == "race.compareArtifact")
-            .count()
+        let count = |name: &str| {
+            published
+                .capabilities
+                .iter()
+                .filter(|v| v.as_str() == name)
+                .count()
+        };
+        let expected = count("race.compareArtifact");
+        for capability in [
+            "race.reviewBranch",
+            "race.inspectFiles",
+            "race.previewCommit",
+        ] {
+            assert_eq!(count(capability), expected);
+        }
+        expected
     };
     let both = ["race.select", "run.tools"];
     let epoch = service.vault_epoch();
     assert_eq!(publish("owner", "main", &both), 1);
     assert_eq!(publish("detached", "other", &both), 0);
     assert_eq!(
-        publish("tools", "main", &["run.tools", "race.compareArtifact"]),
+        publish(
+            "tools",
+            "main",
+            &[
+                "run.tools",
+                "race.compareArtifact",
+                "race.inspectFiles",
+                "race.previewCommit"
+            ]
+        ),
         0
     );
     assert_eq!(publish("select", "main", &["race.select"]), 0);

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { compareArtifact, eligibleBranch, inspectRaceFiles, reviewRaceBranch } from "./raceComparison";
+import { compareArtifact, eligibleBranch, inspectRaceFiles, previewRaceCommit, reviewRaceBranch } from "./raceComparison";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -123,5 +123,41 @@ it("checks both sides against the combined byte budget", async () => {
     const result = inspectRaceFiles("g", "run", target, "main", counts);
     if (after) await expect(result).rejects.toThrow("unverified");
     else expect(await result).toEqual(batch);
+  }
+});
+
+it.each([
+  [40, "d42750e5d8f4da0d204a5a199dc2b7da187f3743"],
+  [64, "dd9ea681493c36b917be4f1bdc8ae88eb343af430891e6cc77390f8849191aea"],
+] as const)("checks a %i-character proposal against the entire reviewed file set and fixed Git bytes", async (width, object) => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+  try {
+    const candidate = {
+      reference: "refs/taomni/candidates/winner/d",
+      parent: "a".repeat(width), tree: "b".repeat(width), object, timestamp: 1700000000,
+      author: "Taomni review <candidate@taomni.invalid>", subject: "Review saved race winner",
+    };
+    function preview(patch: Record<string, unknown>) {
+      vi.mocked(invoke).mockResolvedValueOnce({ ...textReceipt, status: "planned", candidate, ...patch });
+      return previewRaceCommit("g", "run", target, "main", textCounts, files);
+    }
+    expect(await preview({})).toEqual(candidate);
+    expect(invoke).toHaveBeenLastCalledWith("orchestration_artifact_retirement", {
+      request: { generation: "g", runId: "run", command: {
+        type: "inspectWinnerFiles", target, againstRunBase: "main", previewCommit: true,
+      } },
+    });
+    for (const patch of [{ subscriptionId: "other" }, { status: "inspected" }, { confirmed: true },
+      { files: [...files].reverse() }, { files: [{ ...files[0], before: "changed" }, ...files.slice(1)] },
+      { branchReview: { atBase: false, branchPaths: 0, overlappingWinnerPaths: 0 } },
+    ]) await expect(preview(patch)).rejects.toThrow("unverified");
+    for (const patch of [{ reference: "refs/heads/main" }, { reference: candidate.reference + "/other" },
+      { subject: "another message" }, { author: "owner <any@example.invalid>" }, { timestamp: "1700000000" },
+      { timestamp: candidate.timestamp + 1 }, { parent: "c".repeat(width) }, { tree: candidate.parent },
+      { tree: "c".repeat(width) }, { object: "f".repeat(width) }, { object: object.toUpperCase() }, { signed: true },
+    ]) await expect(preview({ candidate: { ...candidate, ...patch } })).rejects.toThrow("unverified");
+  } finally {
+    vi.unstubAllGlobals();
   }
 });

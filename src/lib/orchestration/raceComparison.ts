@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { checkedFiles } from "./raceFiles";
+import { checkedCandidate, sameFiles } from "./raceCandidate";
+import { checkedFiles, type RaceFile } from "./raceFiles";
 import { fields } from "./workerOperation";
 
 export type RaceComparison = {
@@ -36,14 +37,17 @@ export function eligibleBranch(base: string) {
       && !part.includes("..") && !/(?:\.|\.lock)$/i.test(part));
 }
 
-async function read(generation: string, runId: string, target: RaceComparison, base?: string, files = false) {
+async function read(generation: string, runId: string, target: RaceComparison, base?: string, mode: "counts" | "files" | "candidate" = "counts") {
+  const files = mode !== "counts";
+  const preview = mode === "candidate";
   const branch = base !== undefined;
   if (branch && !eligibleBranch(base)) throw new Error("invalid branch");
-  const command = { type: files ? "inspectWinnerFiles" : "compareWinner", target, ...(branch && { againstRunBase: base }) };
+  const command = { type: files ? "inspectWinnerFiles" : "compareWinner", target, ...(branch && { againstRunBase: base }), ...(preview && { previewCommit: true }) };
   const response = await invoke<RaceComparison & {
-    generation: string; runId: string; status: string; changes: RaceChanges; againstRunBase?: string; branchReview?: BranchReview; files?: unknown;
+    generation: string; runId: string; status: string; changes: RaceChanges; againstRunBase?: string; branchReview?: BranchReview; files?: unknown; candidate?: unknown;
   }>("orchestration_artifact_retirement", { request: { generation, runId, command } });
-  if (!fields(response, files ? 13 : branch ? 12 : 10) || response.status !== (files ? "inspected" : "compared") || response.runId !== runId || response.generation !== generation
+  if (!fields(response, preview ? 14 : files ? 13 : branch ? 12 : 10)
+    || response.status !== (preview ? "planned" : files ? "inspected" : "compared") || response.runId !== runId || response.generation !== generation
     || response.subscriptionId !== target.subscriptionId || response.taskId !== target.taskId
     || response.dispatchId !== target.dispatchId || response.raceId !== target.raceId || response.revision !== target.revision
     || response.eventSeq !== target.eventSeq || !fields(response.changes, 6)) throw new Error("unverified");
@@ -61,7 +65,7 @@ async function read(generation: string, runId: string, target: RaceComparison, b
     (n) => Number.isSafeInteger(n) && n >= 0 && n <= 4096,
   ) || overlappingWinnerPaths > total || (branchPaths === 0 && overlappingWinnerPaths !== 0)
     || (atBase && branchPaths !== 0)) throw new Error("invalid branch counts");
-  return { changes, review: { atBase, branchPaths, overlappingWinnerPaths }, files: response.files };
+  return { changes, review: { atBase, branchPaths, overlappingWinnerPaths }, files: response.files, candidate: response.candidate };
 }
 
 export async function compareArtifact(generation: string, runId: string, target: RaceComparison): Promise<RaceChanges> {
@@ -75,9 +79,17 @@ function matchCounts(changes: RaceChanges, prior: RaceChanges) {
 export async function inspectRaceFiles(
   generation: string, runId: string, target: RaceComparison, base: string, prior: RaceChanges,
 ) {
-  const { changes, review, files } = await read(generation, runId, target, base, true);
+  const { changes, review, files } = await read(generation, runId, target, base, "files");
   if (!review?.atBase || !matchCounts(changes, prior)) throw new Error("unverified");
   return checkedFiles(files, changes);
+}
+
+export async function previewRaceCommit(
+  generation: string, runId: string, target: RaceComparison, base: string, prior: RaceChanges, viewed: RaceFile[],
+) {
+  const { changes, review, files, candidate } = await read(generation, runId, target, base, "candidate");
+  if (!review?.atBase || !matchCounts(changes, prior) || !sameFiles(checkedFiles(files, changes), viewed)) throw new Error("unverified");
+  return checkedCandidate(candidate, target);
 }
 
 export async function reviewRaceBranch(

@@ -399,13 +399,17 @@ impl OrchestrationService {
         snapshot.capabilities.retain(|cap| {
             !matches!(
                 cap.as_str(),
-                "race.compareArtifact" | "race.reviewBranch" | "race.inspectFiles"
+                "race.compareArtifact"
+                    | "race.reviewBranch"
+                    | "race.inspectFiles"
+                    | "race.previewCommit"
             )
         });
         if race_review_epoch.is_some() {
             snapshot.capabilities.push("race.compareArtifact".into());
             snapshot.capabilities.push("race.reviewBranch".into());
             snapshot.capabilities.push("race.inspectFiles".into());
+            snapshot.capabilities.push("race.previewCommit".into());
         }
         let handle = SubscriptionHandle {
             subscription_id: snapshot.subscription_id.clone(),

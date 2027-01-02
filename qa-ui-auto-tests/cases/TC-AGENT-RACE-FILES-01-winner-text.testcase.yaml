@@ -93,11 +93,44 @@ steps:
     selector: '[data-testid="fleet-race-files"]'
     contains: File absent
 - assert_focus_on: '[data-testid="fleet-race-files-toggle"]'
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-draft-check"]'
+    contains: Preview candidate commit
+- press:
+    selector: '[data-testid="fleet-race-draft-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: No commit or reference was written.
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: refs/taomni/candidates/T-202/disp-maple
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: Taomni review <candidate@taomni.invalid>
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: '2023-11-14T22:13:20.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: Review saved race winner
+- assert_focus_on: '[data-testid="fleet-race-draft-check"]'
 - press:
     selector: '[data-testid="fleet-race-files-toggle"]'
     key: Enter
 - assert_not_visible: '[data-testid="fleet-race-files"]'
 - assert_focus_on: '[data-testid="fleet-race-files-toggle"]'
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
 - press:
     selector: '[data-testid="fleet-race-files-toggle"]'
     key: Enter
@@ -232,6 +265,51 @@ verification:
       expectation: Missing content is distinct from an empty file.
     - step: 38
       expectation: The keyboard user can hide both versions immediately.
+  - id: R4
+    requirement: Read the proposed commit only on request and verify the proposed parent, tree and private destination.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-BTN-03
+    - UI-I18N-01
+    actions:
+    - 41
+    results:
+    - 39
+    - 40
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    checkpoints:
+    - step: 39
+      expectation: Reading ordinary text does not create a commit proposal.
+    - step: 40
+      expectation: The owner can request a separate preview.
+    - step: 42
+      expectation: The result confirms no write took place.
+    - step: 43
+      expectation: The only parent is the starting commit.
+    - step: 44
+      expectation: The full tree is the one from the winning artifact.
+    - step: 45
+      expectation: The candidate commit matches the expected immutable bytes.
+    - step: 46
+      expectation: The proposed reference contains the exact winner and dispatch.
+    - step: 47
+      expectation: The identity contains no local profile value.
+    - step: 48
+      expectation: The saved artifact time is shown in UTC.
+    - step: 49
+      expectation: The message is fixed.
+    - step: 50
+      expectation: Keyboard focus returns to the preview action.
   - id: R3
     requirement: Dismiss the text, explicitly reopen it and verify a new comparison removes the old versions.
     ui_standard:
@@ -242,31 +320,34 @@ verification:
     - UI-BTN-03
     - UI-A11Y-02
     actions:
-    - 39
-    - 42
-    - 44
+    - 51
+    - 55
+    - 57
     results:
-    - 40
-    - 41
-    - 43
-    - 45
-    - 46
-    - 47
-    - 48
+    - 52
+    - 53
+    - 54
+    - 56
+    - 58
+    - 59
+    - 60
+    - 61
     checkpoints:
-    - step: 40
+    - step: 52
       expectation: Dismissal removes the source text.
-    - step: 41
+    - step: 53
       expectation: Focus stays on the toggle.
-    - step: 43
+    - step: 54
+      expectation: Hiding the text also dismisses the proposal.
+    - step: 56
       expectation: A second explicit read succeeds.
-    - step: 45
+    - step: 58
       expectation: The previous text no longer appears.
-    - step: 46
+    - step: 59
       expectation: The branch needs another explicit check.
-    - step: 47
+    - step: 60
       expectation: Only the renewed change counts are available.
-    - step: 48
+    - step: 61
       expectation: The renderer recorded no runtime error.
   visual:
   - check: Inspect both locales in narrow and wide windows with light and dark themes.
@@ -286,4 +367,11 @@ verification:
     reason: The whole text group remains withheld, including valid siblings. Neither a late response nor an earlier session
       can restore it. Verify expiry after a minute, page hiding, reconnect and a detached window. Check that file names
       and contents are absent from shared snapshots, logs and events.
+  - check: On a disposable approved host compare the proposed commit bytes in both Git object formats with an independent
+      read-only calculation. Move the branch, replace a file, occupy the proposed ref or make it a dangling link before
+      repeating.
+    method: external
+    reason: Require the original actor, changed-file set, exact parent, destination and dispatch. Reject the entire proposal
+      on mismatch. Compare the object store, refs, index, working files, approvals and events before and after. No candidate,
+      branch update or merge may result from a preview.
 ui_standard: *id001

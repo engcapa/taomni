@@ -27,7 +27,7 @@ pub(super) fn repository(root: &str) -> Result<Repo> {
     })
 }
 
-fn read_object(
+pub(super) fn read_object(
     repo: &Repo,
     args: &[&str],
     cap: usize,
@@ -162,21 +162,26 @@ fn head(
     branch::read_head(&raw, reference, width)
 }
 
+pub(super) struct Outcome {
+    pub counts: changes::Changes,
+    pub branch: Option<branch::Review>,
+    pub files: Option<Vec<files::FileChange>>,
+    pub candidate: Option<candidate::Candidate>,
+}
+
 pub(super) fn compare(
     repo: &Repo,
     entry: &Entry,
     reference: Option<&str>,
-    text_epoch: Option<u64>,
+    view: View,
+    epoch: u64,
     check: impl Fn() -> Result<()>,
-) -> Result<(
-    changes::Changes,
-    Option<branch::Review>,
-    Option<Vec<files::FileChange>>,
-)> {
-    if text_epoch.is_some() && reference.is_none() {
+) -> Result<Outcome> {
+    if view != View::Counts && reference.is_none() {
         return Err(invalid());
     }
     let mut files = None;
+    let mut candidate = None;
     verify_ref(repo, entry, &check)?;
     if read_object(repo, &["cat-file", "-t", &entry.base], 32, &check)? != b"commit\n" {
         return Err(changed());
@@ -186,7 +191,7 @@ pub(super) fn compare(
     let (counts, winner) = changes::inspect(&raw, width)?;
     let review = if let Some(reference) = reference {
         let tip = head(repo, reference, width, &check)?;
-        if let Some(epoch) = text_epoch {
+        if view != View::Counts {
             if tip != entry.base {
                 return Err(changed());
             }
@@ -196,6 +201,9 @@ pub(super) fn compare(
                 }
                 read_object(repo, &["cat-file", "blob", oid], limit, &check)
             })?);
+        }
+        if view == View::Candidate {
+            candidate = Some(candidate::preview(repo, entry, &check)?);
         }
         let target = if tip == entry.base {
             Vec::new()
@@ -212,7 +220,12 @@ pub(super) fn compare(
         None
     };
     verify_ref(repo, entry, &check)?;
-    Ok((counts, review, files))
+    Ok(Outcome {
+        counts,
+        branch: review,
+        files,
+        candidate,
+    })
 }
 
 #[cfg(test)]

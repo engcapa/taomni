@@ -1,16 +1,19 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { RaceFile } from "../../lib/orchestration/raceFiles";
+import type { RaceCandidate } from "../../lib/orchestration/raceCandidate";
+import { FleetRaceCandidate } from "./FleetRaceCandidate";
 import { Button } from "../ui/Button";
 
 type Props = {
   current: () => boolean;
   inspect: () => Promise<RaceFile[]>;
+  preview?: (files: RaceFile[]) => Promise<RaceCandidate>;
 };
 
 // Keep source text only in this view. Rechecking either comparison removes
 // the whole view, including queued callbacks from the previous read.
-export function FleetRaceFiles({ current, inspect }: Props) {
+export function FleetRaceFiles({ current, inspect, preview }: Props) {
   const t = useT();
   const help = useId();
   const [view, setView] = useState<"pending" | "failed" | RaceFile[]>();
@@ -94,6 +97,7 @@ export function FleetRaceFiles({ current, inspect }: Props) {
         {side(t("orchestration.raceFileBefore"), row.before)}
         {side(t("orchestration.raceFileAfter"), row.after)}
       </section>)}
+      {preview && <FleetRaceCandidate current={current} preview={() => preview(view)} />}
     </div>}
   </div>;
 }

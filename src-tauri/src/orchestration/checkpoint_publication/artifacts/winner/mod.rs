@@ -5,6 +5,7 @@ use crate::orchestration::races::selection::winner_tree;
 use std::time::{Duration, Instant};
 
 mod branch;
+mod candidate;
 mod changes;
 mod files;
 mod objects;
@@ -87,11 +88,18 @@ impl Target {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum View {
+    Counts,
+    Files,
+    Candidate,
+}
+
 pub(super) fn compare(
     ctx: &Context<'_>,
     target: &Target,
     against: Option<&str>,
-    include_files: bool,
+    view: View,
 ) -> Result<Value> {
     target.validate()?;
     let branch_ref = against.map(branch::local_ref).transpose()?;
@@ -129,26 +137,24 @@ pub(super) fn compare(
         Ok(())
     };
     recheck()?;
-    let (counts, branch, files) = objects::compare(
-        &repo,
-        entry,
-        branch_ref.as_deref(),
-        include_files.then_some(ctx.epoch),
-        check,
-    )?;
+    let outcome = objects::compare(&repo, entry, branch_ref.as_deref(), view, ctx.epoch, check)?;
     recheck()?;
     let mut result = json!({
         "status":"compared","raceId":target.race_id,"taskId":target.task_id,
         "revision":target.revision,"dispatchId":target.dispatch_id,"eventSeq":target.event_seq,
-        "changes":counts
+        "changes":outcome.counts
     });
-    if let (Some(expected), Some(outcome)) = (against, branch) {
+    if let (Some(expected), Some(outcome)) = (against, outcome.branch) {
         result["againstRunBase"] = json!(expected);
         result["branchReview"] = json!(outcome);
     }
-    if let Some(files) = files {
+    if let Some(files) = outcome.files {
         result["status"] = json!("inspected");
         result["files"] = json!(files);
+    }
+    if let Some(candidate) = outcome.candidate {
+        result["status"] = json!("planned");
+        result["candidate"] = json!(candidate);
     }
     Ok(result)
 }

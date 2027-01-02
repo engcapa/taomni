@@ -618,3 +618,34 @@ it("drops a file read after a brief interruption even if the old capability retu
   absent("files-toggle");
   absent("branch-report");
 });
+
+it.each(["en", "zh-CN"] as const)("rechecks the private proposal on demand and drops it with its reviewed files in %s", async (lang) => {
+  setLocale(lang);
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+  try {
+    await textReview();
+    absent("draft-check");
+    click("files-toggle");
+    await screen.findByTestId("fleet-race-draft-check");
+    absent("draft");
+    get("draft-check").focus();
+    click("draft-check");
+    expect(get("draft-check")).toBeDisabled();
+    await screen.findByTestId("fleet-race-draft");
+    expect(get("draft-check")).toHaveFocus();
+    expect(get("draft")).toHaveTextContent(lang === "en" ? "No commit or reference was written." : "未写入提交或引用");
+    expect(get("draft")).toHaveTextContent("refs/taomni/candidates/T-202/disp-maple");
+    expect(get("draft")).toHaveTextContent("d42750e5d8f4da0d204a5a199dc2b7da187f3743");
+    expect(get("draft")).toHaveTextContent("2023-11-14T22:13:20.000Z");
+    click("files-toggle");
+    absent("draft");
+    absent("draft-check");
+    click("files-toggle");
+    await screen.findByTestId("fleet-race-draft-check");
+    absent("draft");
+    expect(submissions()).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

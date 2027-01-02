@@ -36,7 +36,7 @@ function contestants(state: StubState): OrchestrationTask[] {
 export function withRaceFixture(state: StubState, snapshot: OrchestrationSubscriptionSnapshot) {
   if (!enabled()) return snapshot;
   return {
-    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select", "race.compareArtifact", "race.reviewBranch", "race.inspectFiles"],
+    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select", "race.compareArtifact", "race.reviewBranch", "race.inspectFiles", "race.previewCommit"],
     subscriptionId: "sub-" + (++subscription).toString(16).padStart(32, "0"),
     tasks: [...snapshot.tasks, ...contestants(state)],
   };
@@ -59,7 +59,7 @@ export function raceFixture(state: StubState, params: Record<string, unknown>, r
 
 export function compareRaceFixture(state: StubState, args: Record<string, unknown>) {
   const request = args.request as { generation: string; runId: string; command: {
-    type: string; againstRunBase?: string; target: { taskId: string; raceId: string; dispatchId: string; revision: string; subscriptionId: string; eventSeq: string };
+    type: string; againstRunBase?: string; previewCommit?: boolean; target: { taskId: string; raceId: string; dispatchId: string; revision: string; subscriptionId: string; eventSeq: string };
   } };
   const winner = settled.get(state);
   const target = request.command.target;
@@ -71,10 +71,16 @@ export function compareRaceFixture(state: StubState, args: Record<string, unknow
   if (base !== undefined && base !== "main") throw new Error("unverified");
   const inspect = request.command.type === "inspectWinnerFiles";
   if (new URLSearchParams(location.search).get("raceFiles") === "text") {
-    if (inspect && !base) throw new Error("unverified");
+    const preview = request.command.previewCommit;
+    if ((inspect && !base) || (preview && !inspect)) throw new Error("unverified");
     return { ...target, ...(base && { againstRunBase: base, branchReview: {
       atBase: true, branchPaths: 0, overlappingWinnerPaths: 0,
-    } }), status: inspect ? "inspected" : "compared", generation: state.generation, runId,
+    } }), status: preview ? "planned" : inspect ? "inspected" : "compared", generation: state.generation, runId,
+      ...(preview && { candidate: {
+        reference: "refs/taomni/candidates/T-202/disp-maple",
+        parent: "a".repeat(40), tree: "b".repeat(40), object: "d42750e5d8f4da0d204a5a199dc2b7da187f3743",
+        timestamp: 1700000000, author: "Taomni review <candidate@taomni.invalid>", subject: "Review saved race winner",
+      } }),
       changes: { added: 1, deleted: 1, modified: 1, modeOnly: 0, typeChanged: 0, special: 0 },
       ...(inspect && { files: [
         { path: "src/callback.ts", before: "submit();", after: "await submit();" },

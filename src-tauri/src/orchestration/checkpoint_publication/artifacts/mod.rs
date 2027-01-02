@@ -47,6 +47,8 @@ enum Action {
     InspectWinnerFiles {
         target: winner::Target,
         against_run_base: String,
+        #[serde(default)]
+        preview_commit: bool,
     },
     Cleanup {
         operation: cleanup::Operation,
@@ -199,11 +201,26 @@ impl Context<'_> {
             Action::CompareWinner {
                 target,
                 against_run_base,
-            } => winner::compare(self, &target, against_run_base.as_deref(), false),
+            } => winner::compare(
+                self,
+                &target,
+                against_run_base.as_deref(),
+                winner::View::Counts,
+            ),
             Action::InspectWinnerFiles {
                 target,
                 against_run_base,
-            } => winner::compare(self, &target, Some(&against_run_base), true),
+                preview_commit,
+            } => winner::compare(
+                self,
+                &target,
+                Some(&against_run_base),
+                if preview_commit {
+                    winner::View::Candidate
+                } else {
+                    winner::View::Files
+                },
+            ),
             Action::Cleanup { operation } => cleanup::execute(self, operation),
             Action::List { after } => {
                 let s = service.store_guard()?;
