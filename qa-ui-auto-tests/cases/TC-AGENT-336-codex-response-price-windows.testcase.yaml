@@ -411,6 +411,15 @@ verification:
     method: external
     reason: Match independent log records and gateway timings in their original account. Repeat across a boundary, after revocation
       and with a late report. Compare the signed invoice separately.
+  - check: Confirm a Codex request under a signed Responses price. Record its actual service, cache lifetimes and
+      native turn. Keep the original transcript out of the import until after one signed refresh with different rates.
+      Stop the supervised worker, check the held estimate, then import the original log twice and reopen the account.
+    method: external
+    reason: Match the original gateway and transcript counters in the same login and dispatch. Verify one original
+      reference and one settled amount, no invoice or second estimate, and unchanged current rates for new work.
+      Check the original window even when a refresh keeps the same price version. A detached request sharing that
+      response ID on another dispatch, an absent timestamp, a log predating confirmation or a log exactly at the
+      refresh must each prevent recovery of the old amount. Revocation must restore the previous cost floor.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

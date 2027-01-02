@@ -44,6 +44,8 @@ use cache_write::{Basis, Writes};
 pub(super) mod messages;
 #[path = "usage_provenance.rs"]
 mod provenance;
+#[path = "usage_response_window.rs"]
+mod response_window;
 use messages::Measurement;
 use provenance::{ModelEvidence, PriorObservation};
 
@@ -327,7 +329,23 @@ impl OrchestrationStore {
                 .version
                 .as_deref()
                 .and_then(|v| self.pricing_snapshot_for_observation(v, prior.window)),
-            None => Some(self.latest_pricing_snapshot()),
+            None => {
+                let current = self.latest_pricing_snapshot();
+                let original = effective_dispatch_id.as_deref().and_then(|dispatch| {
+                    response_window::original(
+                        self,
+                        input,
+                        dispatch,
+                        Measurement {
+                            basis: writes.basis,
+                            profile,
+                        },
+                        &current,
+                        now,
+                    )
+                });
+                Some(original.unwrap_or(current))
+            }
         }
         .filter(|_| !matches!(quality.as_str(), "ambiguous" | "unallocated" | "snapshot"));
         let observed_at = prior_pricing
@@ -478,3 +496,7 @@ mod cache_tests;
 #[cfg(test)]
 #[path = "usage_calendar_tests.rs"]
 mod calendar_tests;
+
+#[cfg(test)]
+#[path = "usage_response_window_tests.rs"]
+mod response_window_tests;

@@ -389,3 +389,62 @@ fn r1739_late_reconciliation_of_a_long_journal_requires_all_actual_log_rows_and_
         positions(&f, "settled", Some("1645"));
     })
 }
+
+#[test]
+fn r2860_delayed_original_jsonl_replaces_a_logless_estimate_once_after_an_adjacent_price_refresh() {
+    use crate::orchestration::usage_scanner::{CodexCumulativeCursor, parse_codex_jsonl_entry};
+
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = prepared(&source).await;
+        // Default service changes from 168 to 251 nano-USD. The second
+        // price must never be used for the delayed first observation.
+        assert!(deliver_with_tier(&f, FIRST, split(3, 4), Some("default")).await);
+        bind(&f);
+        // A prompt was accepted but no live usage reached the supervisor.
+        change(
+            &f,
+            "UPDATE reservation_request_links SET provider_request_id='' WHERE provider_request_id='resp_private_original'",
+        );
+        let original = pin(&f).unwrap();
+        let observed = now_ms();
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while now_ms() <= observed {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let latest = replace_catalog(&f, &source);
+        assert_ne!(latest, original);
+        stop(&f);
+        positions(&f, "unknown", None);
+        assert_eq!(estimate(&f)["referenceNanoUsd"], "168");
+
+        let line = json!({
+            "thread_id":"thread-a", "turn_id":"native-a", "response_id":FIRST,
+            "timestamp_ms":observed, "model":f.state.manifest.model, "input_tokens":100,
+            "cached_input_tokens":10, "cache_write_input_tokens":7, "output_tokens":11,
+            "reasoning_output_tokens":4, "total_tokens":111
+        });
+        for _ in 0..2 {
+            let now = now_ms();
+            let record = parse_codex_jsonl_entry(
+                &line, "review", "file", 1, 1, &mut CodexCumulativeCursor::default(), now,
+            ).unwrap().pop().unwrap();
+            assert!(record.dispatch_id.is_none());
+            f.owner.commit(|s| s.upsert_measured_usage(&record, Basis::Total, now)).unwrap();
+            refresh(&f);
+            assert!(estimate(&f).is_null());
+            assert_eq!(amount(&f), "168");
+            positions(&f, "settled", Some("168"));
+            assert_eq!(row(&f)["records"], 1);
+            assert!(row(&f)["invoice"].is_null());
+            assert_eq!(f.owner.store_guard().unwrap().latest_pricing_snapshot().window_id, Some(latest));
+        }
+        source.revoke();
+        refresh(&f);
+        assert!(amount(&f).is_null());
+        assert!(positions(&f, "unknown", None) >= 168);
+    });
+}
