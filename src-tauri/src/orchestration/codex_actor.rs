@@ -39,6 +39,8 @@ pub struct CodexLaunchPlan {
     pub extra_env: Vec<(String, String)>,
 }
 
+#[path = "codex_identity.rs"]
+mod identity;
 #[path = "codex_resident.rs"]
 mod resident;
 
@@ -93,7 +95,7 @@ struct SharedCodex {
     connection: resident::Connection,
     thread_id: Option<String>,
     active_turn_id: Option<String>,
-    pending_rpc: HashMap<u64, (String, oneshot::Sender<Result<Value, String>>)>,
+    pending_rpc: HashMap<u64, identity::Pending>,
     pending_permissions: HashMap<PermissionKey, PendingPermission>,
     liveness: LivenessState,
     exit_code: Option<i32>,
@@ -258,61 +260,10 @@ impl CodexActor {
                         match frame {
                             CodexRpcFrame::Response { id, result, error } => {
                                 if let Some(num_id) = id.as_u64() {
-                                    let pending = r_shared
-                                        .lock()
-                                        .unwrap_or_else(|e| e.into_inner())
-                                        .pending_rpc
-                                        .remove(&num_id);
-                                    if let Some((method, tx)) = pending {
-                                        if error.is_none() {
-                                            if let Some(ref value) = result {
-                                                let mut st = r_shared
-                                                    .lock()
-                                                    .unwrap_or_else(|e| e.into_inner());
-                                                if matches!(
-                                                    method.as_str(),
-                                                    "thread/start" | "thread/resume"
-                                                ) {
-                                                    if let Some(thread) = value
-                                                        .pointer("/thread/id")
-                                                        .and_then(Value::as_str)
-                                                        .filter(|s| !s.is_empty())
-                                                    {
-                                                        st.thread_id = Some(thread.to_string());
-                                                    }
-                                                } else if method == "turn/start" {
-                                                    if let Some(turn) = value
-                                                        .pointer("/turn/id")
-                                                        .or_else(|| value.get("turnId"))
-                                                        .and_then(Value::as_str)
-                                                        .filter(|s| !s.is_empty())
-                                                    {
-                                                        st.active_turn_id = Some(turn.to_owned());
-                                                        let env = AdapterEventEnvelope {
-                                                            attempt_epoch: epoch,
-                                                            context_generation: gen_id,
-                                                            session_ref: st
-                                                                .thread_id
-                                                                .clone()
-                                                                .unwrap_or_default(),
-                                                            turn_ref: Some(turn.to_owned()),
-                                                            source_seq: st.next_seq(),
-                                                            event: AdapterEvent::PromptAccepted {
-                                                                turn_id: turn.to_owned(),
-                                                            },
-                                                        };
-                                                        let _ = r_events.send(env);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        let res = if let Some(err) = error {
-                                            Err(err.to_string())
-                                        } else {
-                                            Ok(result.unwrap_or(Value::Null))
-                                        };
-                                        let _ = tx.send(res);
-                                    }
+                                    let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                                    identity::complete(
+                                        &mut st, num_id, result, error, &r_events, epoch, gen_id,
+                                    );
                                 }
                             }
                             CodexRpcFrame::ServerRequest { id, method, params } => {
@@ -321,19 +272,17 @@ impl CodexActor {
                                     "item/commandExecution/requestApproval"
                                         | "item/fileChange/requestApproval"
                                 ) {
-                                    let accepted = {
-                                        let mut state =
-                                            r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                                        resident::register(&mut state, gen_id, &id, &method, params)
-                                            .is_some()
-                                    };
-                                    if !accepted {
+                                    let mut state =
+                                        r_shared.lock().unwrap_or_else(|e| e.into_inner());
+                                    if resident::register(&mut state, gen_id, &id, &method, params)
+                                        .is_none()
+                                    {
                                         let payload = json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"unbound or duplicate approval request"}}).to_string();
                                         let _ = r_ctrl.send(OutboundFrame::new(payload));
                                         continue;
                                     }
-                                    emit_codex(
-                                        &r_shared,
+                                    emit_locked(
+                                        &mut state,
                                         &r_events,
                                         epoch,
                                         gen_id,
@@ -368,11 +317,7 @@ impl CodexActor {
             }
             let unfinished = {
                 let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
-                for (_, (_, tx)) in st.pending_rpc.drain() {
-                    let _ = tx.send(Err("codex stdout closed".into()));
-                }
-                st.pending_permissions.clear();
-                let u = st.active_turn_id.take().is_some();
+                let u = identity::withdraw(&mut st, "codex stdout closed");
                 if u && !r_stopped.load(Ordering::Acquire) {
                     st.liveness = LivenessState::Unverifiable;
                 }
@@ -433,14 +378,35 @@ impl CodexActor {
     async fn send_rpc(&self, method: &str, params: Value) -> Result<Value, OrchestrationError> {
         let id = self.next_id.fetch_add(1, Ordering::AcqRel);
         let (tx, rx) = oneshot::channel();
-        self.shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .pending_rpc
-            .insert(id, (method.to_owned(), tx));
+        {
+            let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            if self.stopped.load(Ordering::Acquire) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.codexWriterClosed",
+                ));
+            }
+            if !identity::reserve(&mut st, id, method, &params, tx) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.turnAlreadyActive",
+                ));
+            }
+        }
+        let _waiter = identity::Waiter(&self.shared, id);
         let payload =
             json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string();
         super::launch_admission::enqueue(method, || {
+            let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            if !st.pending_rpc.contains_key(&id) {
+                return Err(OrchestrationError::new(
+                    ErrorCode::RuntimeUnavailable,
+                    false,
+                    "orch.error.codexWriterClosed",
+                ));
+            }
             self.request_tx
                 .send(OutboundFrame::new(payload))
                 .map_err(|_| {
@@ -452,11 +418,6 @@ impl CodexActor {
                 })
         })?;
         let response = tokio::time::timeout(Duration::from_secs(15), rx).await;
-        self.shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .pending_rpc
-            .remove(&id);
         match response {
             Ok(Ok(Ok(val))) => Ok(val),
             Ok(Ok(Err(msg))) => {
@@ -509,18 +470,6 @@ impl CodexActor {
     pub async fn start_turn(&self, text: &str) -> Result<String, OrchestrationError> {
         let thread_id = {
             let st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-            if st.active_turn_id.is_some()
-                || st
-                    .pending_rpc
-                    .values()
-                    .any(|(method, _)| method == "turn/start")
-            {
-                return Err(OrchestrationError::new(
-                    ErrorCode::Conflict,
-                    false,
-                    "orch.error.turnAlreadyActive",
-                ));
-            }
             st.thread_id.clone().ok_or_else(|| {
                 OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.codexNoThread")
             })?
@@ -534,11 +483,7 @@ impl CodexActor {
                 }),
             )
             .await?;
-        let turn_id = res
-            .pointer("/turn/id")
-            .or_else(|| res.get("turnId"))
-            .and_then(Value::as_str)
-            .filter(|id| !id.trim().is_empty())
+        let turn_id = identity::turn(&res)
             .ok_or_else(|| {
                 OrchestrationError::new(
                     ErrorCode::EffectUnknown,
@@ -624,11 +569,10 @@ impl CodexActor {
     }
 
     pub async fn stop(&self) -> ProcessExitProof {
-        self.stopped.store(true, Ordering::Release);
         {
             let mut st = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-            st.pending_permissions.clear();
-            st.active_turn_id = None;
+            self.stopped.store(true, Ordering::Release);
+            identity::withdraw(&mut st, "codex stopped");
         }
         let _ = self.control_tx.send(OutboundFrame {
             written: None,
@@ -669,6 +613,16 @@ fn emit_codex(
     event: AdapterEvent,
 ) {
     let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+    emit_locked(&mut st, tx, attempt_epoch, context_generation, event);
+}
+
+fn emit_locked(
+    st: &mut SharedCodex,
+    tx: &broadcast::Sender<AdapterEventEnvelope>,
+    attempt_epoch: u64,
+    context_generation: u64,
+    event: AdapterEvent,
+) {
     let env = {
         let seq = st.next_seq();
         AdapterEventEnvelope {
@@ -688,6 +642,10 @@ mod notifications;
 #[path = "codex_thread.rs"]
 mod thread;
 use notifications::handle_codex_notification;
+
+#[cfg(test)]
+#[path = "codex_identity_tests.rs"]
+mod identity_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "codex_actor_tests.rs"]

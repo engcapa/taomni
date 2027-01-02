@@ -72,11 +72,7 @@ fn single_decision(params: &Value) -> bool {
 
 pub(super) fn resolved(state: &mut SharedCodex, params: &Value) -> Option<PermissionKey> {
     let turn = state.active_turn_id.as_deref()?;
-    if state.thread_id.as_deref()? != params.get("threadId")?.as_str()?
-        || params
-            .get("turnId")
-            .is_some_and(|t| t.as_str() != Some(turn))
-    {
+    if !identity::matches(params, state.thread_id.as_deref()?, turn) {
         return None;
     }
     let id = params.get("requestId")?;
@@ -106,7 +102,7 @@ pub(super) fn register(
         || !name(turn)
         || generation == 0
         || state.liveness != LivenessState::Live
-        || params["threadId"] != thread
+        || !identity::matches(&params, thread, turn)
         || params["turnId"] != turn
         || !matches!(
             method,

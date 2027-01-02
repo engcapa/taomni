@@ -318,6 +318,18 @@ verification:
       Old counts must never become approvals or proof of delivery for the new dispatch.
       While a refresh is pending, switch windows or lock and unlock the Vault. Check that published and late
       counts disappear until a fresh authorized snapshot. Check both languages and verify no command is resent.
+  - check: Check original thread, turn and typed approval identity during replies and disconnect
+    method: external
+    reason: >-
+      On an isolated approved Codex protocol fixture, retain only redacted evidence. Return conflicting
+      thread.id and threadId on resume, or turn.id and turnId on start. Verify no replacement thread,
+      fallback or prompt acceptance. During an active approval inject conflicting thread_id, turn_id,
+      nested and flat identifiers on usage, completion, approval and resolution frames, then disagreeing
+      nested and flat completion status. Verify no accounting, success, approval creation or withdrawal.
+      Repeat with consistent identifiers and an immediate completion. Verify one acceptance and one end.
+      Resolve a typed request without a turn hint on the original thread. Check that a string ID cannot
+      clear its numeric counterpart. Stop before a start reply, deliver it late and confirm no new turn.
+      Record unfinished disconnect and independent process exit evidence separately.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

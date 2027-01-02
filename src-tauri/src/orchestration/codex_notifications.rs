@@ -8,26 +8,18 @@ pub(super) fn handle_codex_notification(
     epoch: u64,
     gen_id: u64,
 ) {
-    {
-        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
-        if matches!(method, "turn/completed" | "thread/tokenUsage/updated") {
-            let thread = params.get("threadId").and_then(Value::as_str);
-            let turn = params
-                .pointer("/turn/id")
-                .or_else(|| params.get("turnId"))
-                .and_then(Value::as_str);
-            if st.thread_id.is_none()
-                || st.active_turn_id.is_none()
-                || thread != st.thread_id.as_deref()
-                || turn != st.active_turn_id.as_deref()
-            {
-                return;
-            }
+    let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if matches!(method, "turn/completed" | "thread/tokenUsage/updated") {
+        let (Some(thread), Some(active)) = (st.thread_id.as_deref(), st.active_turn_id.as_deref())
+        else {
+            return;
+        };
+        if identity::turn(params) != Some(active) || !identity::matches(params, thread, active) {
+            return;
         }
     }
     match method {
         "serverRequest/resolved" => {
-            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
             let Some(key) = resident::resolved(&mut st, params) else {
                 return;
             };
@@ -47,6 +39,12 @@ pub(super) fn handle_codex_notification(
             });
         }
         "turn/completed" => {
+            if let (Some(nested), Some(flat)) =
+                (params.pointer("/turn/status"), params.get("status"))
+                && nested != flat
+            {
+                return;
+            }
             let status = params
                 .pointer("/turn/status")
                 .or_else(|| params.get("status"))
@@ -54,7 +52,6 @@ pub(super) fn handle_codex_notification(
                 .unwrap_or("error:missing_status")
                 .to_string();
             // Clear the active turn atomically with emitting its end.
-            let mut st = shared.lock().unwrap_or_else(|e| e.into_inner());
             let env = AdapterEventEnvelope {
                 attempt_epoch: epoch,
                 context_generation: gen_id,
@@ -85,22 +82,15 @@ pub(super) fn handle_codex_notification(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(ToOwned::to_owned);
-                let native_turn_id = params
-                    .get("turnId")
-                    .or_else(|| params.get("turn_id"))
-                    .or_else(|| params.pointer("/turn/id"))
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned);
+                let native_turn_id = st.active_turn_id.clone();
                 let model = params
                     .get("model")
                     .and_then(Value::as_str)
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(ToOwned::to_owned);
-                emit_codex(
-                    shared,
+                emit_locked(
+                    &mut st,
                     events_tx,
                     epoch,
                     gen_id,

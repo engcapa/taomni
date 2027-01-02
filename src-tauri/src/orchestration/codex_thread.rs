@@ -37,28 +37,15 @@ impl CodexActor {
             params["threadId"] = json!(resume);
             let res = self.send_rpc("thread/resume", params).await;
             return match res {
-                Ok(val) => {
-                    let tid = val
-                        .pointer("/thread/id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    if tid != resume {
-                        return Ok((String::new(), ResumeOutcome::ContextMissing));
-                    }
-                    self.shared
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .thread_id = Some(tid.clone());
-                    Ok((tid, ResumeOutcome::Resumed))
-                }
+                Ok(val) => match identity::opened_thread(&val) {
+                    Some(id) if id == resume => Ok((id.to_owned(), ResumeOutcome::Resumed)),
+                    _ => Ok((String::new(), ResumeOutcome::ContextMissing)),
+                },
                 Err(_) => Ok((String::new(), ResumeOutcome::ContextMissing)),
             };
         }
         let val = self.send_rpc("thread/start", params).await?;
-        let tid = val
-            .pointer("/thread/id")
-            .and_then(Value::as_str)
+        let tid = identity::opened_thread(&val)
             .ok_or_else(|| {
                 OrchestrationError::new(
                     ErrorCode::RuntimeUnavailable,
@@ -67,10 +54,6 @@ impl CodexActor {
                 )
             })?
             .to_string();
-        self.shared
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .thread_id = Some(tid.clone());
         Ok((tid, ResumeOutcome::Resumed))
     }
 }
