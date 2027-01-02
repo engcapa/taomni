@@ -12,6 +12,8 @@ import { useSftpStore } from "../../stores/sftpStore";
 import { clipboardMatches, getExplorerClipboard, setExplorerClipboard } from "./explorerClipboard";
 import { useExplorerLabels } from "./explorerLabels";
 import { openFile, UnavailableFileHandlerError } from "../../lib/openFile";
+import { hasBlockingFocusOverlay } from "../../lib/editorFocusPolicy";
+import { isTaOfficeRaster } from "../../lib/openFile/documentFormats";
 import { createOfficeDocument, type OfficeCreateExtension } from "../../lib/openFile/documentCreation";
 import { EXPLORER_TEXT_FILE_TYPES, newFileNameError, uniqueNewFileName, type ExplorerQuickExtension } from "./explorerFileTypes";
 import { useToastQueue } from "../ui/Toast";
@@ -249,7 +251,14 @@ export function useExplorerOperations(tabId: string, workspaceId?: string) {
         if (mounted.current && useSftpStore.getState().sessions[tabId]?.local.path === pane.path) {
           useSftpStore.getState().setSelection(tabId, "local", [path]);
           try {
-            await openFile(path, { context: "explorer", workspaceId, mode: "taoffice" });
+            const viewer = await openFile(path, { context: "explorer", workspaceId, mode: "taoffice" });
+            // Raster documents have no focusable editor frame. Only recover lost focus for the newly activated tab.
+            if (viewer && isTaOfficeRaster(extension)) requestAnimationFrame(() => {
+              if (!mounted.current || document.activeElement !== document.body || hasBlockingFocusOverlay()) return;
+              const selected = document.querySelectorAll<HTMLElement>('[data-testid="explorer-workspace-tab"][role="tab"][aria-selected="true"]');
+              const tab = Array.from(selected).find((item) => item.dataset.tabId === viewer);
+              if (tab && !tab.closest("[hidden], [inert]") && tab.checkVisibility?.() !== false) tab.focus({ preventScroll: true });
+            });
           } catch (openError) {
             notify(String(openError), true, openError);
           }

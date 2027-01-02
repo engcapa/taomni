@@ -1,5 +1,7 @@
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as documents from "../../lib/openFile/documentCreation";
+import * as files from "../../lib/openFile";
 import { useExplorerOperations } from "./useExplorerOperations";
 import { getExplorerClipboard, setExplorerClipboard } from "./explorerClipboard";
 import { useSftpStore } from "../../stores/sftpStore";
@@ -173,5 +175,48 @@ describe("Explorer recoverable deletion and drop semantics", () => {
     await act(async () => { success = await result.current.rename(alpha, "renamed.txt"); });
     expect(success).toBe(true); expect(result.current.renamePath).toBeNull();
     expect(useSftpStore.getState().sessions.tab.local.selection).toEqual(["/target/renamed.txt"]);
+  });
+});
+
+describe("Explorer focus after creating a document", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(documents, "createOfficeDocument").mockResolvedValue(new Uint8Array([1]));
+    vi.spyOn(files, "openFile").mockResolvedValue("created");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  async function createDocument(extension: documents.OfficeCreateExtension) {
+    const name = `new.${extension}`;
+    vi.mocked(localCreateEntry).mockResolvedValueOnce(`/target/${name}`);
+    const hook = renderHook(() => useExplorerOperations("tab"));
+    await act(async () => { expect(await hook.result.current.createFile(name, extension)).toBe(true); });
+    expect(files.openFile).toHaveBeenCalledWith(`/target/${name}`, expect.objectContaining({ mode: "taoffice" }));
+    const view = render(<>
+      <button role="tab" data-testid="explorer-workspace-tab" data-tab-id="created" aria-selected="true">{name}</button>
+      <input />
+    </>);
+    return { tab: view.getByRole("tab"), input: view.getByRole("textbox"), unmount: hook.unmount };
+  }
+
+  it.each(["png", "jpg"] as const)("focuses the new %s tab if closing the dialog left focus on the page", async (extension) => {
+    const { tab } = await createDocument(extension);
+    act(() => { vi.advanceTimersToNextFrame(); });
+    expect(tab).toHaveFocus();
+  });
+
+  it.each(["dialog", "moved", "inactive", "different", "hidden", "unmounted", "editor"])("skips stale or superseded focus (%s)", async (reason) => {
+    const { tab, input, unmount } = await createDocument(reason === "editor" ? "docx" : "png");
+    if (reason === "dialog") render(<div role="dialog" />);
+    if (reason === "moved") input.focus();
+    if (reason === "inactive") tab.setAttribute("aria-selected", "false");
+    if (reason === "different") tab.dataset.tabId = "other";
+    if (reason === "hidden") tab.parentElement!.hidden = true;
+    if (reason === "unmounted") unmount();
+    act(() => { vi.advanceTimersToNextFrame(); });
+    expect(reason === "moved" ? input : document.body).toHaveFocus();
   });
 });

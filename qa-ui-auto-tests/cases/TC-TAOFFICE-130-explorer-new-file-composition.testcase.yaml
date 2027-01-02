@@ -34,7 +34,7 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/新建图片.png', absent: true}
 - press: {selector: '[data-testid="explorer-new-file-name"]', key: Enter}
 - wait_for: {selector: '[data-testid="explorer-platform-view"] [data-testid="taoffice-raster-size"][data-width="1024"][data-height="768"]', timeout_sec: 60}
-- assert_focus_on: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="新建图片.png"]'
+- assert_focus_on: '[data-testid="explorer-workspace-tab"][data-active="true"][data-tab-title="新建图片.png"][role="tab"][aria-selected="true"]'
 - click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-browser"]'
 - click: '[data-testid="explorer-search-clear"]'
 - assert_visible: '[data-testid="explorer-file-row"][data-name="新建图片.png"][aria-selected="true"]'
@@ -60,7 +60,7 @@ verification:
     - {step: 23, expectation: The dialog remains open after Enter during composition.}
     - {step: 24, expectation: The composed path is absent before submission.}
     - {step: 26, expectation: The active Image workspace uses the actual blank PNG.}
-    - {step: 27, expectation: The created document tab owns keyboard focus.}
+    - {step: 27, expectation: The created document tab is selected and owns keyboard focus.}
     - {step: 30, expectation: The originating Explorer folder retains the selected new picture.}
     results: [23, 24, 26, 27, 30]
   visual:
