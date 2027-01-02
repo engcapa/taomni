@@ -20,6 +20,8 @@ pub(super) struct Origin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     heads: Option<usize>,
     publication: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    packed: bool,
     // Keep the original 512-byte canonical settings limit. The two numbers
     // are the redacted path position and the presence mask for stages 1..3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -70,6 +72,7 @@ impl Origin {
             && (1..=self.records).contains(&self.blobs)
             && self.blobs <= 3 * self.groups
             && self.pending.is_none()
+            && (!self.packed || self.sides.is_none())
             && self.sides.is_none_or(|(position, mask)| {
                 matches!(mask, 3 | 5 | 6 | 7)
                     && usize::from(position) > 0
@@ -115,6 +118,10 @@ impl IndexWitness {
             Some(Format::Dirc4) => 4,
         };
         Some((format, position))
+    }
+
+    pub fn packed_conflicts(&self) -> bool {
+        self.conflicts.as_ref().is_some_and(|v| v.packed)
     }
 
     pub fn conflicted(&self) -> bool {
@@ -183,6 +190,7 @@ impl Image {
                 mode: markers.mode,
                 heads: markers.mode.multiple().then(|| markers.commits.len() - 1),
                 publication: None,
+                packed: objects.packed(),
                 sides: None,
                 pending: None,
             }),
@@ -247,7 +255,9 @@ pub(super) fn capture(
     publication: Option<(&str, &str)>,
 ) -> Result<(IndexWitness, Option<String>)> {
     let mut image = Image::read(probe, anchor, check)?;
-    if let Some(origin) = &mut image.proof.conflicts {
+    if let Some(origin) = &mut image.proof.conflicts
+        && !origin.packed
+    {
         origin.pending = match public::read_sides(&image.files, probe, None, check) {
             Ok((group, None)) => Some(group),
             Err(Issue::Interrupted) => return Err(Issue::Interrupted),
@@ -318,7 +328,9 @@ impl Probe {
         tree: &str,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Verified> {
-        if !prior.conflicted() || !prior.valid(anchor)? {
+        // The existing owner consent names loose objects. Packed captures
+        // are groundwork only until their own explicit review surface lands.
+        if prior.packed_conflicts() || !prior.conflicted() || !prior.valid(anchor)? {
             return Err(Issue::Identity);
         }
         let first = Image::read(self, anchor, check)?;

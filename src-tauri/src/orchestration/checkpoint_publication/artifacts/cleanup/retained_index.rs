@@ -65,7 +65,7 @@ impl Evidence {
         if basis == Basis::Conflicts {
             let proof = prior
                 .as_ref()
-                .filter(|p| p.conflicted())
+                .filter(|p| p.conflicted() && !p.packed_conflicts())
                 .ok_or_else(changed)?;
             if hold.as_deref() != Some("unresolved")
                 || candidate.prior.is_some()
