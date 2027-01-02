@@ -4840,8 +4840,10 @@
 - `[data-testid="fleet-race-files-toggle"]` — interactive [optional] — F-WS-6.fleet-race-files-toggle
 - `[data-testid="fleet-race-files"]` — display [optional] — F-WS-6.fleet-race-files
 - `[data-testid="fleet-race-commit-check"]` — interactive [optional] — F-WS-6.fleet-race-commit-check
+- `[data-testid="fleet-race-commit-recover"]` — interactive [optional] — F-WS-6.fleet-race-commit-recover
 - `[data-testid="fleet-race-commit-save"]` — interactive [optional] — F-WS-6.fleet-race-commit-save
 - `[data-testid="fleet-race-commit-result"]` — display [optional] — F-WS-6.fleet-race-commit-result
+- `[data-testid="fleet-race-commit-receipt"]` — display [optional] — F-WS-6.fleet-race-commit-receipt
 - `[data-testid="fleet-race-branch-use"]` — display [optional] — F-WS-6.fleet-race-branch-use
 - `[data-testid="fleet-race-draft-check"]` — interactive [optional] — F-WS-6.fleet-race-draft-check
 - `[data-testid="fleet-race-draft"]` — display [optional] — F-WS-6.fleet-race-draft
