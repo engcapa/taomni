@@ -11,10 +11,10 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 100
+timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
-- vault_first_run: qa-agent-015
+- vault_setup_from_settings: qa-agent-015
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="nav-mode-home"]'
 - press: Mod+b

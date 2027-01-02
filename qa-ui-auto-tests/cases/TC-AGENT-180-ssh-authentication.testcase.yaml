@@ -628,6 +628,21 @@ verification:
       upgrade during approval must invalidate the old challenge. Inspect the operation audit for exactly one authorized
       SSH factor submission and no sync, export, generic invocation or automatic retry. Keep Windows host verification
       and the hosted Linux SSH test separate.
+  - check: In an authorized disposable original SSH history fixture use three independent active states with
+      the exact original revision audit. Check awaitingAuthentication with no second receipt, authenticating with
+      exactly its own approved MFA consent, and reading with no second receipt or its own consumed receipt.
+      Independently omit the required MFA consent, substitute otherwise valid text authorization or foreign
+      original operation/dispatch, duplicate original or second receipts (including an alternate type), change
+      phase/decision/actor/policy or use a future/impossible receipt interval. Compare with preserved terminal
+      outcomes and valid unrelated selected history.
+    method: external
+    reason: The independent read validates unique complete original and exact action-specific second consent in
+      the same bounded snapshot. Any contradictory selected reading state denies the complete history page as
+      unavailable, not a false reading/authentication phase or apparently complete partial list. An ordinary
+      immutable receipt interval modification must fail; any malformed history-reader fixture must use a controlled
+      disposable projection, never turn off the production constraint. No secret, OTP, raw prompt, credential,
+      endpoint/host key or digest in history, and no repeat of MFA, login or delivery based on status. Valid
+      terminal/read scope remains independent of actual live MFA/SSH transport, separately verified under approval.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

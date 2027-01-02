@@ -752,6 +752,20 @@ verification:
       revocation, receipt loss after single claim, stale and detached owner rejection. Inspect process arguments, event logs, restored
       backups and application output for plaintext leakage. Verify the earlier release summary and verify-only permissions remain
       separate.
+  - check: In a disposable Core-owned public-text SFTP history fixture independently retain the original
+      dispatched operation and its unique exact confirmed original owner audit. Verify the actual reading
+      and awaitingText states with no second receipt; checkingText requires exactly the approved original
+      public-text consent. Try missing, foreign or duplicate second receipt, unrelated MFA receipt, malformed
+      digest/decision/actor/policy, wrong original operation or timing and duplicate original audit. Include a
+      valid sibling in the bounded history page.
+    method: external
+    reason: A contradictory active selected receipt must reject the entire history page rather than manufacture
+      reading/checkingText, hide only a bad item or redisplay stale body. Verify original terminal outcomes and
+      unrelated histories remain factual. Reading a historical phase never delivers the body, approves a second
+      read or permits a connection/retry/claim; actual original public-text transfer still requires both independent
+      authorized reads. Use isolated synthetic receipts, preserve production immutable timing constraints and
+      test separate projected missing/corrupt data only; no endpoint, credential, private digest or body disclosure
+      in history, audit output or terminal errors.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

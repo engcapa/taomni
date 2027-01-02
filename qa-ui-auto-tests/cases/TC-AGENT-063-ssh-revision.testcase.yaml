@@ -323,6 +323,21 @@ verification:
     reason: Use disposable OpenSSH with a verified host and restricted role. Verify matching and changed inputs, host-key refusal
       before credentials, proxy selection, no direct fallback, cancellation, expiry, one retrieval, Vault and session changes.
       Check verified SSH exit, SFTP path, link refusal, bounded bytes and no raw output in logs or worker replies.
+  - check: In a disposable Core-owned SSH revision history fixture, retain the exact original operation,
+      task, dispatch, generation, main-owner confirmed original audit and bounded started/updated/expires values.
+      Verify a valid original reading history with no MFA second receipt or its own consumed MFA receipt.
+      In separate fault copies add an unrelated or duplicate original operation audit, alter its actor/policy/
+      confirmation/start, add incompatible alternate consent or use a future/backdated/overlong active interval.
+      Include a bounded page with another valid selected operation and an unchanged terminal/unrelated history.
+    method: external
+    reason: Count every row for the original operation, not just apparently valid audit results. Contradictory
+      selected active evidence must make the whole history page unavailable within one read snapshot, not fall
+      back to reading or silently omit the malformed item among valid rows. Actual immutable receipt interval
+      guards must reject ordinary invalid writes; use a deliberately missing/corrupt projected disposable copy
+      to exercise the reader without disabling production guards. Valid terminal/unrelated histories and original
+      worker permission remain unchanged. History read cannot start authentication, another SSH request, new
+      worker claim or expose host, credential, factor, digest or public text; no real endpoint required for this
+      history fault fixture.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

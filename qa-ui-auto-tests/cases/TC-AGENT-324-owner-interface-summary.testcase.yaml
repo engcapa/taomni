@@ -803,3 +803,15 @@ verification:
       newer approved interface review; fresh consent uses its own isolated scope. Trace original kernel-count
       metadata access only, no address/name disclosure, packet/socket/DNS activity, device access, subprocesses
       or real host-clock mutation. Actual supported Linux source and original owner/window separately verified.
+  - check: On the original interface owner review, control delivery so a valid offer arrives late while wall samples
+      stall, then observe naturally elapsed monotonic time from before its original request. Repeat with an
+      independently shorter server expiry and a forward wall adjustment observed in the same healthy subscription;
+      while a valid comparison reply is in flight, observe rollback below that review's greatest prior wall sample.
+      Use scoped test clocks only, not the host clock or a production timing override.
+    method: external
+    reason: A delayed offer never restarts its absolute monotonic 30-second lifetime. Independently shorter server
+      deadlines or observed forward wall values may tighten, never extend; interval/count remain original. After
+      any observed rollback terminate the exact valid ticket, cancel it without authorizing another disclosure,
+      clear aggregate counts and no successful late compare may repaint them. No next comparison or stale approval after
+      time restoration; fresh independent owner review works. Real elapsed expiry, kernel source-bound read and
+      owner/OS authority must be evidenced independently; mounted fake-clock or browser fixture alone is insufficient.
