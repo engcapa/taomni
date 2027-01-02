@@ -14,6 +14,12 @@ pub(super) use ofs_location::OfsPacked;
 mod ref_location;
 pub(super) use ref_location::RefPacked;
 
+// Separate private location proof only. No Family/Storage variant,
+// publication classifier or owner route may use this helper.
+#[allow(dead_code)]
+#[path = "git_retained_mixed_location.rs"]
+mod mixed_location;
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Files {
     name: String,

@@ -62,14 +62,15 @@ fn raw_frames(pack: &[u8], index: &[u8], expected: &tree::Oid) -> BTreeMap<tree:
         })
         .collect()
 }
-struct RealMixed {
-    pack: Vec<u8>,
-    index: Vec<u8>,
-    id: tree::Oid,
-    objects: [tree::Oid; 5],
+pub(in super::super) struct RealMixed {
+    pub(in super::super) pack: Vec<u8>,
+    pub(in super::super) index: Vec<u8>,
+    pub(in super::super) id: tree::Oid,
+    pub(in super::super) objects: [tree::Oid; 5],
+    pub(in super::super) bodies: [String; 5],
 }
 impl RealMixed {
-    fn new() -> Self {
+    pub(in super::super) fn new() -> Self {
         let source = tempfile::tempdir().unwrap();
         let receiver = tempfile::tempdir().unwrap();
         for dir in [source.path(), receiver.path()] {
@@ -195,6 +196,7 @@ impl RealMixed {
             index,
             id: packid,
             objects,
+            bodies,
         }
     }
 }

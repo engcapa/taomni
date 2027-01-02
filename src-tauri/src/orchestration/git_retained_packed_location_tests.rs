@@ -306,3 +306,6 @@ mod ofs;
 
 #[path = "git_retained_ref_location_tests.rs"]
 mod ref_delta;
+
+#[path = "git_retained_mixed_location_tests.rs"]
+mod mixed;
