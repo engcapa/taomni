@@ -71,6 +71,11 @@ steps:
 - assert_not_visible: '[data-testid="fleet-ofs-conflict-source"]'
 - assert_not_visible: '[data-testid="fleet-ofs-conflict-consent"]'
 - assert_not_visible: '[data-testid="fleet-ofs-conflict-report"]'
+- click: '[data-testid="fleet-ofs-conflict-next"]'
+- wait_for:
+    selector: '[data-testid="fleet-ofs-conflict-choice"] option[value="wt-d-11"]'
+    state: "attached"
+- assert_disabled: '[data-testid="fleet-ofs-conflict-inspect"]'
 - select_option:
     selector: '[data-testid="fleet-ofs-conflict-choice"]'
     value: "wt-d-11"
@@ -83,6 +88,17 @@ steps:
 - assert_not_visible: '[data-testid="fleet-ofs-conflict-source"]'
 - assert_not_visible: '[data-testid="fleet-ofs-conflict-consent"]'
 - assert_not_visible: '[data-testid="fleet-ofs-conflict-report"]'
+- press:
+    selector: '[data-testid="fleet-ofs-conflict-dialog-cancel"]'
+    key: "Escape"
+- assert_not_visible: '[data-testid="fleet-ofs-conflict-dialog"]'
+- assert_focus_on: '[data-testid="fleet-ofs-conflict-open"]'
+- click: '[data-testid="fleet-ofs-conflict-open"]'
+- wait_for: '[data-testid="fleet-ofs-conflict-dialog"]'
+- wait_for:
+    selector: '[data-testid="fleet-ofs-conflict-choice"] option[value="wt-d-09"]'
+    state: "attached"
+- assert_disabled: '[data-testid="fleet-ofs-conflict-inspect"]'
 - select_option:
     selector: '[data-testid="fleet-ofs-conflict-choice"]'
     value: "wt-d-09"
@@ -373,7 +389,7 @@ verification:
   - id: R2
     requirement: Open the exclusive original-owner OFS review, reject original direct and loose objects and display exactly the bounded OFS scope.
     ui_standard: ["UI-A11Y-01", "UI-A11Y-02", "UI-BTN-04", "UI-DLG-04", "UI-DLG-06", "UI-FOC-02", "UI-I18N-01", "UI-KEY-01", "UI-SEL-01"]
-    actions: [24, 26, 28, 29, 41, 42, 47, 48, 53, 54, 65]
+    actions: [24, 26, 28, 29, 41, 42, 47, 50, 51, 56, 59, 63, 64, 75]
     checkpoints:
     - {step: 25, expectation: "The isolated profile is ready."}
     - {step: 27, expectation: "The archived owner task is listed."}
@@ -392,159 +408,166 @@ verification:
     - {step: 44, expectation: "The unavailable original exposes no source."}
     - {step: 45, expectation: "The unavailable original exposes no consent."}
     - {step: 46, expectation: "The unavailable original exposes no report."}
-    - {step: 49, expectation: "A wrong original has no partial or fallback result."}
-    - {step: 50, expectation: "The unavailable original exposes no source."}
-    - {step: 51, expectation: "The unavailable original exposes no consent."}
-    - {step: 52, expectation: "The unavailable original exposes no report."}
-    - {step: 55, expectation: "The original OFS checkout, task and dispatch are identified."}
-    - {step: 56, expectation: "The exact synthetic original scope is visible."}
-    - {step: 57, expectation: "This mode explicitly requires independent approval."}
-    - {step: 58, expectation: "The bounded closure and unsupported encodings are explained."}
-    - {step: 59, expectation: "The bounded closure and unsupported encodings are explained."}
-    - {step: 60, expectation: "The bounded closure and unsupported encodings are explained."}
-    - {step: 61, expectation: "The bounded closure and unsupported encodings are explained."}
-    - {step: 62, expectation: "The consent states the permitted result."}
-    - {step: 63, expectation: "Fresh OFS consent is unchecked."}
-    - {step: 64, expectation: "A fresh review cannot compare without a new explicit decision."}
-    - {step: 66, expectation: "Only this new decision enables comparison."}
-    results: [25, 27, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 46, 49, 50, 51, 52, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 66]
+    - {step: 48, expectation: "The natural next inventory page exposes the original loose checkout."}
+    - {step: 49, expectation: "The next page requires its own explicit selection."}
+    - {step: 52, expectation: "A wrong original has no partial or fallback result."}
+    - {step: 53, expectation: "The unavailable original exposes no source."}
+    - {step: 54, expectation: "The unavailable original exposes no consent."}
+    - {step: 55, expectation: "The unavailable original exposes no report."}
+    - {step: 57, expectation: "The second inventory page closes after the rejected old original."}
+    - {step: 58, expectation: "Focus returns to the original OFS opener."}
+    - {step: 60, expectation: "Reopening the original inventory starts a fresh review."}
+    - {step: 61, expectation: "The first inventory page again contains the original OFS checkout."}
+    - {step: 62, expectation: "Reopening does not select an original or reuse consent."}
+    - {step: 65, expectation: "The original OFS checkout, task and dispatch are identified."}
+    - {step: 66, expectation: "The exact synthetic original scope is visible."}
+    - {step: 67, expectation: "This mode explicitly requires independent approval."}
+    - {step: 68, expectation: "The bounded closure and unsupported encodings are explained."}
+    - {step: 69, expectation: "The bounded closure and unsupported encodings are explained."}
+    - {step: 70, expectation: "The bounded closure and unsupported encodings are explained."}
+    - {step: 71, expectation: "The bounded closure and unsupported encodings are explained."}
+    - {step: 72, expectation: "The consent states the permitted result."}
+    - {step: 73, expectation: "Fresh OFS consent is unchecked."}
+    - {step: 74, expectation: "A fresh review cannot compare without a new explicit decision."}
+    - {step: 76, expectation: "Only this new decision enables comparison."}
+    results: [25, 27, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 46, 48, 49, 52, 53, 54, 55, 57, 58, 60, 61, 62, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 76]
   - id: R3
     requirement: Dismissing the checked approval before sending returns focus and bars the old readers from interpreting the OFS original.
     ui_standard: ["UI-A11Y-02", "UI-BTN-04", "UI-CHK-01", "UI-DLG-04", "UI-DLG-07", "UI-FOC-02", "UI-KEY-01", "UI-SEL-01"]
-    actions: [67, 72, 76, 77, 82, 86, 90, 91, 96, 99, 107, 108, 111]
+    actions: [77, 82, 86, 87, 92, 96, 100, 101, 106, 109, 117, 118, 121]
     checkpoints:
-    - {step: 68, expectation: "The topmost actual dialog closes."}
-    - {step: 69, expectation: "Focus returns to the original opener."}
-    - {step: 70, expectation: "Dismissal produces no comparison report."}
-    - {step: 71, expectation: "The independent old route is available again."}
-    - {step: 73, expectation: "The independent old reader opens."}
-    - {step: 74, expectation: "The old route needs its own selection."}
-    - {step: 75, expectation: "The old route inherits no OFS consent."}
-    - {step: 78, expectation: "The OFS origin cannot be interpreted by this old reader."}
-    - {step: 79, expectation: "This rejected legacy mode exposes no source."}
-    - {step: 80, expectation: "This rejected legacy mode exposes no consent."}
-    - {step: 81, expectation: "This rejected legacy mode exposes no report."}
-    - {step: 83, expectation: "The topmost actual dialog closes."}
-    - {step: 84, expectation: "Focus returns to the original opener."}
-    - {step: 85, expectation: "The independent old route is available again."}
-    - {step: 87, expectation: "The independent old reader opens."}
-    - {step: 88, expectation: "The old route needs its own selection."}
-    - {step: 89, expectation: "The old route inherits no OFS consent."}
-    - {step: 92, expectation: "The OFS origin cannot be interpreted by this old reader."}
-    - {step: 93, expectation: "This rejected legacy mode exposes no source."}
-    - {step: 94, expectation: "This rejected legacy mode exposes no consent."}
-    - {step: 95, expectation: "This rejected legacy mode exposes no report."}
-    - {step: 97, expectation: "The topmost actual dialog closes."}
-    - {step: 98, expectation: "Focus returns to the original opener."}
-    - {step: 100, expectation: "The dedicated OFS modal opens."}
-    - {step: 101, expectation: "Focus starts on the safe cancel action."}
-    - {step: 102, expectation: "A new review has no selected checkout."}
-    - {step: 103, expectation: "The new review does not retain an earlier source."}
-    - {step: 104, expectation: "The new review does not retain an earlier consent."}
-    - {step: 105, expectation: "The new review does not retain an earlier report."}
-    - {step: 106, expectation: "The new review does not retain an earlier dialog-confirm."}
-    - {step: 109, expectation: "Reopened OFS review has a new unchecked decision."}
-    - {step: 110, expectation: "The earlier checked decision cannot authorize the new review."}
-    - {step: 112, expectation: "The topmost actual dialog closes."}
-    - {step: 113, expectation: "Focus returns to the original opener."}
-    - {step: 114, expectation: "No uncaught renderer error or stale result."}
-    results: [68, 69, 70, 71, 73, 74, 75, 78, 79, 80, 81, 83, 84, 85, 87, 88, 89, 92, 93, 94, 95, 97, 98, 100, 101, 102, 103, 104, 105, 106, 109, 110, 112, 113, 114]
+    - {step: 78, expectation: "The topmost actual dialog closes."}
+    - {step: 79, expectation: "Focus returns to the original opener."}
+    - {step: 80, expectation: "Dismissal produces no comparison report."}
+    - {step: 81, expectation: "The independent old route is available again."}
+    - {step: 83, expectation: "The independent old reader opens."}
+    - {step: 84, expectation: "The old route needs its own selection."}
+    - {step: 85, expectation: "The old route inherits no OFS consent."}
+    - {step: 88, expectation: "The OFS origin cannot be interpreted by this old reader."}
+    - {step: 89, expectation: "This rejected legacy mode exposes no source."}
+    - {step: 90, expectation: "This rejected legacy mode exposes no consent."}
+    - {step: 91, expectation: "This rejected legacy mode exposes no report."}
+    - {step: 93, expectation: "The topmost actual dialog closes."}
+    - {step: 94, expectation: "Focus returns to the original opener."}
+    - {step: 95, expectation: "The independent old route is available again."}
+    - {step: 97, expectation: "The independent old reader opens."}
+    - {step: 98, expectation: "The old route needs its own selection."}
+    - {step: 99, expectation: "The old route inherits no OFS consent."}
+    - {step: 102, expectation: "The OFS origin cannot be interpreted by this old reader."}
+    - {step: 103, expectation: "This rejected legacy mode exposes no source."}
+    - {step: 104, expectation: "This rejected legacy mode exposes no consent."}
+    - {step: 105, expectation: "This rejected legacy mode exposes no report."}
+    - {step: 107, expectation: "The topmost actual dialog closes."}
+    - {step: 108, expectation: "Focus returns to the original opener."}
+    - {step: 110, expectation: "The dedicated OFS modal opens."}
+    - {step: 111, expectation: "Focus starts on the safe cancel action."}
+    - {step: 112, expectation: "A new review has no selected checkout."}
+    - {step: 113, expectation: "The new review does not retain an earlier source."}
+    - {step: 114, expectation: "The new review does not retain an earlier consent."}
+    - {step: 115, expectation: "The new review does not retain an earlier report."}
+    - {step: 116, expectation: "The new review does not retain an earlier dialog-confirm."}
+    - {step: 119, expectation: "Reopened OFS review has a new unchecked decision."}
+    - {step: 120, expectation: "The earlier checked decision cannot authorize the new review."}
+    - {step: 122, expectation: "The topmost actual dialog closes."}
+    - {step: 123, expectation: "Focus returns to the original opener."}
+    - {step: 124, expectation: "No uncaught renderer error or stale result."}
+    results: [78, 79, 80, 81, 83, 84, 85, 88, 89, 90, 91, 93, 94, 95, 97, 98, 99, 102, 103, 104, 105, 107, 108, 110, 111, 112, 113, 114, 115, 116, 119, 120, 122, 123, 124]
   - id: R4
     requirement: Accept one newly confirmed numbered result, page locally and expose no Keep, restore or copy authority.
     ui_standard: ["UI-A11Y-01", "UI-A11Y-02", "UI-A11Y-03", "UI-BTN-01", "UI-BTN-04", "UI-CHK-01", "UI-DLG-04", "UI-DLG-07", "UI-FOC-02", "UI-KEY-01", "UI-SEL-01"]
-    actions: [115, 123, 124, 127, 129, 143, 152, 156, 158, 159, 160, 165, 168, 176]
+    actions: [125, 133, 134, 137, 139, 153, 162, 166, 168, 169, 170, 175, 178, 186]
     checkpoints:
-    - {step: 116, expectation: "The dedicated OFS modal opens."}
-    - {step: 117, expectation: "Focus starts on the safe cancel action."}
-    - {step: 118, expectation: "A new review has no selected checkout."}
-    - {step: 119, expectation: "The new review does not retain an earlier source."}
-    - {step: 120, expectation: "The new review does not retain an earlier consent."}
-    - {step: 121, expectation: "The new review does not retain an earlier report."}
-    - {step: 122, expectation: "The new review does not retain an earlier dialog-confirm."}
-    - {step: 125, expectation: "Fresh OFS consent is unchecked."}
-    - {step: 126, expectation: "A fresh review cannot compare without a new explicit decision."}
-    - {step: 128, expectation: "Only this new decision enables comparison."}
-    - {step: 130, expectation: "The explicit OFS review returns a numbered result."}
-    - {step: 131, expectation: "Result focus is on the safe close action."}
-    - {step: 132, expectation: "The result explains redaction."}
-    - {step: 133, expectation: "The first synthetic numbered conflict remains visible."}
-    - {step: 134, expectation: "The read-only result does not grant another action."}
-    - {step: 135, expectation: "The result cannot repeat the approval."}
-    - {step: 136, expectation: "The result cannot repeat the approval."}
-    - {step: 137, expectation: "The result exposes no fleet-checkout-apply mutation control."}
-    - {step: 138, expectation: "The result exposes no fleet-stage-copy-save mutation control."}
-    - {step: 139, expectation: "The result exposes no fleet-retained-keep mutation control."}
-    - {step: 140, expectation: "The held result keeps other workflows unavailable."}
-    - {step: 141, expectation: "The held result keeps other workflows unavailable."}
-    - {step: 142, expectation: "The held result keeps other workflows unavailable."}
-    - {step: 144, expectation: "Local pagination shows the final numbered row."}
-    - {step: 145, expectation: "The final page contains exactly its four numbered records."}
-    - {step: 146, expectation: "Page navigation does not grant cleanup."}
-    - {step: 147, expectation: "The original real fixture approval expires without resetting its deadline."}
-    - {step: 148, expectation: "Expiry removes the numbered report."}
-    - {step: 149, expectation: "Expiry removes the original approval source."}
-    - {step: 150, expectation: "Expired approval exposes no stale checkbox."}
-    - {step: 151, expectation: "Expired original offers no repeat decision."}
-    - {step: 153, expectation: "The topmost actual dialog closes."}
-    - {step: 154, expectation: "Focus returns to the original opener."}
-    - {step: 155, expectation: "Closing retires the previous visible report."}
-    - {step: 157, expectation: "After closing the OFS result the separate copy workflow can be opened."}
-    - {step: 161, expectation: "Even this otherwise eligible base side in the original OFS checkout is not copyable."}
-    - {step: 162, expectation: "The wrong storage provides no copy source."}
-    - {step: 163, expectation: "The protected OFS origin provides no private text."}
-    - {step: 164, expectation: "The original OFS report never grants copy authority."}
-    - {step: 166, expectation: "The separate copy modal closes without copying."}
-    - {step: 167, expectation: "Focus returns to the independent copy opener."}
-    - {step: 169, expectation: "The dedicated OFS modal opens."}
-    - {step: 170, expectation: "Focus starts on the safe cancel action."}
-    - {step: 171, expectation: "A new review has no selected checkout."}
-    - {step: 172, expectation: "The new review does not retain an earlier source."}
-    - {step: 173, expectation: "The new review does not retain an earlier consent."}
-    - {step: 174, expectation: "The new review does not retain an earlier report."}
-    - {step: 175, expectation: "The new review does not retain an earlier dialog-confirm."}
-    - {step: 177, expectation: "The topmost actual dialog closes."}
-    - {step: 178, expectation: "Focus returns to the original opener."}
-    - {step: 179, expectation: "No uncaught renderer error or stale result."}
-    results: [116, 117, 118, 119, 120, 121, 122, 125, 126, 128, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 144, 145, 146, 147, 148, 149, 150, 151, 153, 154, 155, 157, 161, 162, 163, 164, 166, 167, 169, 170, 171, 172, 173, 174, 175, 177, 178, 179]
+    - {step: 126, expectation: "The dedicated OFS modal opens."}
+    - {step: 127, expectation: "Focus starts on the safe cancel action."}
+    - {step: 128, expectation: "A new review has no selected checkout."}
+    - {step: 129, expectation: "The new review does not retain an earlier source."}
+    - {step: 130, expectation: "The new review does not retain an earlier consent."}
+    - {step: 131, expectation: "The new review does not retain an earlier report."}
+    - {step: 132, expectation: "The new review does not retain an earlier dialog-confirm."}
+    - {step: 135, expectation: "Fresh OFS consent is unchecked."}
+    - {step: 136, expectation: "A fresh review cannot compare without a new explicit decision."}
+    - {step: 138, expectation: "Only this new decision enables comparison."}
+    - {step: 140, expectation: "The explicit OFS review returns a numbered result."}
+    - {step: 141, expectation: "Result focus is on the safe close action."}
+    - {step: 142, expectation: "The result explains redaction."}
+    - {step: 143, expectation: "The first synthetic numbered conflict remains visible."}
+    - {step: 144, expectation: "The read-only result does not grant another action."}
+    - {step: 145, expectation: "The result cannot repeat the approval."}
+    - {step: 146, expectation: "The result cannot repeat the approval."}
+    - {step: 147, expectation: "The result exposes no fleet-checkout-apply mutation control."}
+    - {step: 148, expectation: "The result exposes no fleet-stage-copy-save mutation control."}
+    - {step: 149, expectation: "The result exposes no fleet-retained-keep mutation control."}
+    - {step: 150, expectation: "The held result keeps other workflows unavailable."}
+    - {step: 151, expectation: "The held result keeps other workflows unavailable."}
+    - {step: 152, expectation: "The held result keeps other workflows unavailable."}
+    - {step: 154, expectation: "Local pagination shows the final numbered row."}
+    - {step: 155, expectation: "The final page contains exactly its four numbered records."}
+    - {step: 156, expectation: "Page navigation does not grant cleanup."}
+    - {step: 157, expectation: "The original real fixture approval expires without resetting its deadline."}
+    - {step: 158, expectation: "Expiry removes the numbered report."}
+    - {step: 159, expectation: "Expiry removes the original approval source."}
+    - {step: 160, expectation: "Expired approval exposes no stale checkbox."}
+    - {step: 161, expectation: "Expired original offers no repeat decision."}
+    - {step: 163, expectation: "The topmost actual dialog closes."}
+    - {step: 164, expectation: "Focus returns to the original opener."}
+    - {step: 165, expectation: "Closing retires the previous visible report."}
+    - {step: 167, expectation: "After closing the OFS result the separate copy workflow can be opened."}
+    - {step: 171, expectation: "Even this otherwise eligible base side in the original OFS checkout is not copyable."}
+    - {step: 172, expectation: "The wrong storage provides no copy source."}
+    - {step: 173, expectation: "The protected OFS origin provides no private text."}
+    - {step: 174, expectation: "The original OFS report never grants copy authority."}
+    - {step: 176, expectation: "The separate copy modal closes without copying."}
+    - {step: 177, expectation: "Focus returns to the independent copy opener."}
+    - {step: 179, expectation: "The dedicated OFS modal opens."}
+    - {step: 180, expectation: "Focus starts on the safe cancel action."}
+    - {step: 181, expectation: "A new review has no selected checkout."}
+    - {step: 182, expectation: "The new review does not retain an earlier source."}
+    - {step: 183, expectation: "The new review does not retain an earlier consent."}
+    - {step: 184, expectation: "The new review does not retain an earlier report."}
+    - {step: 185, expectation: "The new review does not retain an earlier dialog-confirm."}
+    - {step: 187, expectation: "The topmost actual dialog closes."}
+    - {step: 188, expectation: "Focus returns to the original opener."}
+    - {step: 189, expectation: "No uncaught renderer error or stale result."}
+    results: [126, 127, 128, 129, 130, 131, 132, 135, 136, 138, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 154, 155, 156, 157, 158, 159, 160, 161, 163, 164, 165, 167, 171, 172, 173, 174, 176, 177, 179, 180, 181, 182, 183, 184, 185, 187, 188, 189]
   - id: R5
     requirement: Reject a changed direct-packed result, change the natural owner view through Settings and require a fresh review instead of fallback.
     ui_standard: ["UI-A11Y-01", "UI-A11Y-02", "UI-BTN-04", "UI-CHK-01", "UI-DLG-04", "UI-DLG-07", "UI-FOC-02", "UI-I18N-01", "UI-KEY-01"]
-    actions: [180, 182, 184, 185, 189, 190, 193, 195, 206, 209, 213, 221]
+    actions: [190, 192, 194, 195, 199, 200, 203, 205, 216, 219, 223, 231]
     checkpoints:
-    - {step: 181, expectation: "The isolated profile is ready."}
-    - {step: 183, expectation: "The archived owner task is listed."}
-    - {step: 186, expectation: "The dedicated OFS modal opens."}
-    - {step: 187, expectation: "Focus starts on the safe cancel action."}
-    - {step: 188, expectation: "A new review has no selected checkout."}
-    - {step: 191, expectation: "Fresh OFS consent is unchecked."}
-    - {step: 192, expectation: "A fresh review cannot compare without a new explicit decision."}
-    - {step: 194, expectation: "Only this new decision enables comparison."}
-    - {step: 196, expectation: "The wrong storage reply is rejected."}
-    - {step: 197, expectation: "The failure is visible and does not give a comparison."}
-    - {step: 198, expectation: "The invalid-response review closes."}
-    - {step: 199, expectation: "The rejected result leaves no report."}
-    - {step: 200, expectation: "The rejected result leaves no source."}
-    - {step: 201, expectation: "The rejected result leaves no consent."}
-    - {step: 202, expectation: "The rejected result leaves no dialog-confirm."}
-    - {step: 203, expectation: "A wrong direct marker cannot open a direct report."}
-    - {step: 204, expectation: "The wrong marker cannot open a loose report."}
-    - {step: 205, expectation: "Focus returns to the original OFS opener."}
-    - {step: 207, expectation: "The actual Settings overlay is opened after the invalid modal closed."}
-    - {step: 208, expectation: "The original owner workflow is not visible in Settings."}
-    - {step: 210, expectation: "The Settings overlay closes normally."}
-    - {step: 211, expectation: "A current owner may open an independent review."}
-    - {step: 212, expectation: "The old owner warning cannot repaint the fresh surface."}
-    - {step: 214, expectation: "The dedicated OFS modal opens."}
-    - {step: 215, expectation: "Focus starts on the safe cancel action."}
-    - {step: 216, expectation: "A new review has no selected checkout."}
-    - {step: 217, expectation: "The new review does not retain an earlier source."}
-    - {step: 218, expectation: "The new review does not retain an earlier consent."}
-    - {step: 219, expectation: "The new review does not retain an earlier report."}
-    - {step: 220, expectation: "The new review does not retain an earlier dialog-confirm."}
-    - {step: 222, expectation: "The topmost actual dialog closes."}
-    - {step: 223, expectation: "Focus returns to the original opener."}
-    - {step: 224, expectation: "No uncaught renderer error or stale result."}
-    results: [181, 183, 186, 187, 188, 191, 192, 194, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 207, 208, 210, 211, 212, 214, 215, 216, 217, 218, 219, 220, 222, 223, 224]
+    - {step: 191, expectation: "The isolated profile is ready."}
+    - {step: 193, expectation: "The archived owner task is listed."}
+    - {step: 196, expectation: "The dedicated OFS modal opens."}
+    - {step: 197, expectation: "Focus starts on the safe cancel action."}
+    - {step: 198, expectation: "A new review has no selected checkout."}
+    - {step: 201, expectation: "Fresh OFS consent is unchecked."}
+    - {step: 202, expectation: "A fresh review cannot compare without a new explicit decision."}
+    - {step: 204, expectation: "Only this new decision enables comparison."}
+    - {step: 206, expectation: "The wrong storage reply is rejected."}
+    - {step: 207, expectation: "The failure is visible and does not give a comparison."}
+    - {step: 208, expectation: "The invalid-response review closes."}
+    - {step: 209, expectation: "The rejected result leaves no report."}
+    - {step: 210, expectation: "The rejected result leaves no source."}
+    - {step: 211, expectation: "The rejected result leaves no consent."}
+    - {step: 212, expectation: "The rejected result leaves no dialog-confirm."}
+    - {step: 213, expectation: "A wrong direct marker cannot open a direct report."}
+    - {step: 214, expectation: "The wrong marker cannot open a loose report."}
+    - {step: 215, expectation: "Focus returns to the original OFS opener."}
+    - {step: 217, expectation: "The actual Settings overlay is opened after the invalid modal closed."}
+    - {step: 218, expectation: "The original owner workflow is not visible in Settings."}
+    - {step: 220, expectation: "The Settings overlay closes normally."}
+    - {step: 221, expectation: "A current owner may open an independent review."}
+    - {step: 222, expectation: "The old owner warning cannot repaint the fresh surface."}
+    - {step: 224, expectation: "The dedicated OFS modal opens."}
+    - {step: 225, expectation: "Focus starts on the safe cancel action."}
+    - {step: 226, expectation: "A new review has no selected checkout."}
+    - {step: 227, expectation: "The new review does not retain an earlier source."}
+    - {step: 228, expectation: "The new review does not retain an earlier consent."}
+    - {step: 229, expectation: "The new review does not retain an earlier report."}
+    - {step: 230, expectation: "The new review does not retain an earlier dialog-confirm."}
+    - {step: 232, expectation: "The topmost actual dialog closes."}
+    - {step: 233, expectation: "Focus returns to the original opener."}
+    - {step: 234, expectation: "No uncaught renderer error or stale result."}
+    results: [191, 193, 196, 197, 198, 201, 202, 204, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 217, 218, 220, 221, 222, 224, 225, 226, 227, 228, 229, 230, 232, 233, 234]
   visual:
   - check: Inspect distinct OFS title, origin, long bounds, consent and local numbered report
     method: manual
