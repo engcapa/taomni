@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { checkWinnerCommit, confirmWinnerRecovery, reviewWinnerCommit, reviewWinnerRecovery, saveWinnerCommit } from "./raceCommit";
+import { checkWinnerBranchResult, checkWinnerCommit, confirmWinnerRecovery, reviewWinnerCommit, reviewWinnerRecovery, saveWinnerCommit } from "./raceCommit";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const wire = vi.mocked(invoke);
@@ -154,4 +154,25 @@ it("rejects ordinary save reviews, stale ownership and mismatched recovery recei
   vi.setSystemTime(proof.expiresAtMs);
   await expect(confirmWinnerRecovery(scope, proof)).rejects.toThrow("unverified");
   expect(wire).not.toHaveBeenCalled();
+});
+
+it.each(["branchMatchesSaved", "branchAtOriginalBase", "branchElsewhere", "uncertain"])(
+  "observes %s using only the current owner scope, without a target object or mutation",
+  async (status) => {
+    wire.mockResolvedValueOnce({ ...saved, status });
+    expect(await checkWinnerBranchResult(scope, candidate)).toEqual({ candidate, status, branchUse: "free" });
+    expect(wire).toHaveBeenCalledExactlyOnceWith("orchestration_artifact_retirement", {
+      request: { ...envelope, command: { type: "checkWinnerBranchResult", ...route } },
+    });
+  },
+);
+
+it("requires the earlier verified private candidate and rejects claims of successful branch writes", async () => {
+  for (const patch of [
+    { candidate: another }, { status: "saved" }, { status: "applied" }, { reviewedTip: candidate.object },
+    { againstRunBase: "elsewhere" }, { eventSeq: "9007199254740995" }, { branchUse: "exclusive" },
+  ]) {
+    wire.mockResolvedValueOnce({ ...saved, status: "branchMatchesSaved", ...patch });
+    await expect(checkWinnerBranchResult(scope, candidate)).rejects.toThrow("unverified");
+  }
 });

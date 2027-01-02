@@ -44,7 +44,7 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
     if (!current || !winner || !/^[1-9]\d{0,18}$/.test(winner.revision) || current.raceId !== raceId
       || current.dispatchId !== dispatchId || current.eventSeq !== eventSeq
       || artifactStatus(index, current, runId) !== "complete") return null;
-    return JSON.stringify([owner, index.subscriptionId, index.watermark, winner.revision, current, baseFor(state, runId), state.capabilities.includes("race.inspectFiles"), state.capabilities.includes("race.previewCommit"), state.capabilities.includes("race.saveCommit")]);
+    return JSON.stringify([owner, index.subscriptionId, index.watermark, winner.revision, current, baseFor(state, runId), state.capabilities.includes("race.inspectFiles"), state.capabilities.includes("race.previewCommit"), state.capabilities.includes("race.saveCommit"), state.capabilities.includes("race.checkBranchResult")]);
   }, [principal, runId, winnerTaskId, raceId, dispatchId, eventSeq]);
   const owner = useObservedOwner(taskId, resolve);
   const [notice, setNotice] = useState<Notice>();
@@ -124,7 +124,13 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
     && registration === fleet.getState().raceArtifacts?.winners.get(winnerTaskId);
   const commit = registration && base && typeof result === "object" && fleet.getState().capabilities.includes("race.inspectFiles")
     && fleet.getState().capabilities.includes("race.previewCommit") && fleet.getState().capabilities.includes("race.saveCommit")
-    ? { registration, scope: () => commitTarget(base, result) } : undefined;
+    ? {
+      registration, scope: () => commitTarget(base, result),
+      branchScope: fleet.getState().capabilities.includes("race.checkBranchResult") ? () => {
+        if (!fleet.getState().capabilities.includes("race.checkBranchResult")) throw new Error("unverified");
+        return commitTarget(base, result);
+      } : undefined,
+    } : undefined;
 
   return <div className="mt-1 space-y-1">
     <p id={help} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceCompareHelp")}</p>

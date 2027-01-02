@@ -8,10 +8,12 @@ import {
   type BranchUse, type CommitResult, type CommitScope,
 } from "../../lib/orchestration/raceCommit";
 import { Button } from "../ui/Button";
+import { FleetRaceBranchResult } from "./FleetRaceBranchResult";
 
 export type CommitAccess = {
   registration: RaceArtifactRecord;
   scope: () => CommitScope;
+  branchScope?: () => CommitScope;
 };
 
 type Props = {
@@ -37,6 +39,8 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
   const [draft, setDraft] = useState<RaceCandidate>();
   const [receipt, setReceipt] = useState<CommitResult>();
   const [recoveryNotice, setRecoveryNotice] = useState<"uncertain" | "currentlyAbsent">();
+  const [verifiedRead, setVerifiedRead] = useState<number>();
+  const readSequence = useRef(0);
   const [failure, setFailure] = useState<Failure>();
   const [busy, setBusy] = useState<Action>();
   const active = useRef<Flight | null>(null);
@@ -65,6 +69,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
       setDraft(undefined);
       setReceipt(undefined);
       setRecoveryNotice(undefined);
+      setVerifiedRead(undefined);
       setFailure(undefined);
       setBusy(undefined);
     }
@@ -118,6 +123,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
     setBusy(action);
     setFailure(undefined);
     setRecoveryNotice(undefined);
+    setVerifiedRead(undefined);
     if (action !== "recover") setReceipt(undefined);
     if (action !== "save") setDraft(undefined);
     arm();
@@ -194,6 +200,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
         if ((prior === "recovering" || recoverySubmitted) && reply.status === "uncertain") setRecoveryNotice("uncertain");
         expected.current = reply.candidate;
         setReceipt(reply);
+        if (action === "check" && reply.status === "saved") setVerifiedRead(++readSequence.current);
       }
       finish();
     } catch {
@@ -229,6 +236,8 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
         </div>}
       </div>}
     </>}
+    {verifiedRead !== undefined && commit?.branchScope && receipt?.status === "saved"
+      && <FleetRaceBranchResult key={verifiedRead} scope={commit.branchScope} candidate={receipt.candidate} current={current} />}
     {recoverable && <>
       <p id={recoveryHelp} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceCommitRecoveryScope")}</p>
       <Button data-testid="fleet-race-commit-recover" aria-describedby={recoveryHelp} busy={busy === "recover"} disabled={!!busy}
