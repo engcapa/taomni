@@ -380,6 +380,8 @@ verification:
     reason: Run the isolated Linux PostgreSQL 16 TLS fixture on the same source. Verify all seven index combinations, partial and
       hidden names withheld, exact host and role, SELECT grants, one-time release, paired CLI receipt, lock, proxy failure, cancellation,
       reconnect and confirmed rollback. Retain only redacted evidence. Record version and capability gaps separately.
+      Also execute the original reading/ready receipt, post-wait grant and lease, and one-use claim checks in
+      docs-feature/taomni-agent-platform/rounds-2991-2995.md#external-postgres using the actual R2991–R2995 Core filters.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

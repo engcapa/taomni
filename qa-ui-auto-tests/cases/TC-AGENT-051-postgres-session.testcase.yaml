@@ -342,6 +342,8 @@ verification:
       history, Vault lock and another connection after closure. Exercise mismatched credential, dispatch, generation and review
       expiry. Test three extra grants individually on an isolated role and require the permissions receipt for each. Verify a clean
       minimal role before and after. Check only one worker can collect one projection. No production endpoints.
+      On the matching isolated Linux Core and approved disposable TLS fixture, execute the original receipt and live
+      authority checks in docs-feature/taomni-agent-platform/rounds-2991-2995.md#external-postgres (items 1–2).
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
