@@ -13,7 +13,8 @@ type Command = Operation | { type: "retained"; action: RetainedAction }
   | { type: "conflictRecovery"; action: RecoveryAction; subscriptionId: string; side: ConflictSide }
   | { type: "stageRecovery"; action: RecoveryAction; subscriptionId: string }
   | { type: "retainedIndex"; action: IndexAction }
-  | { type: "retainedConflicts" | "retainedPackedConflicts"; action: ConflictAction; subscriptionId: string }
+  | { type: "retainedConflicts"; action: ConflictAction; subscriptionId: string }
+  | { type: "retainedPackedConflicts"; action: ConflictAction; subscriptionId: string }
   | { type: "retainedIndexV3"; action: RetainedAction; subscriptionId: string }
   | { type: "retainedIndexV4"; action: RetainedAction; subscriptionId: string; reviewedEntries?: unknown }
   | { type: "registration"; action: RegistrationAction }
