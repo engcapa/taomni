@@ -8,6 +8,9 @@
 #include "windows_launch.h"
 #include "windows_gpu_image.h"
 #include "windows_readiness.h"
+#include <bit>
+#include <dxgi1_4.h>
+#include <wrl/client.h>
 #endif
 #include "include/cef_task.h"
 #include <cstdlib>
@@ -21,6 +24,43 @@
 
 namespace tao_browser {
 namespace {
+
+#ifdef _WIN32
+// An explicit --use-angle=d3d11 suppresses Chromium's automatic software
+// choice. Inspect only DXGI adapter metadata before the one GPU launch.
+// No device, renderer or web content runs in the browser for this probe.
+bool SoftwareAdaptersOnly(IDXGIFactory4* factory) {
+  using Microsoft::WRL::ComPtr;
+  for (UINT index = 0; index < 128; ++index) {
+    ComPtr<IDXGIAdapter1> adapter;
+    HRESULT status = factory->EnumAdapters1(index, &adapter);
+    const bool end = status == DXGI_ERROR_NOT_FOUND;
+    if (end) {
+      // Even a complete empty enumeration needs positive WARP evidence.
+      status = factory->EnumWarpAdapter(IID_PPV_ARGS(&adapter));
+    }
+    DXGI_ADAPTER_DESC1 info{};
+    if (status != S_OK || !adapter || adapter->GetDesc1(&info) != S_OK ||
+        !(info.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) return false;
+    if (end) return info.VendorId == 0x1414 && factory->IsCurrent();
+  }
+  return false;
+}
+
+bool SelectSystemWarp() {
+  auto library = LoadLibraryExW(L"dxgi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!library) return false;
+  const auto create = std::bit_cast<decltype(&CreateDXGIFactory1)>(
+      GetProcAddress(library, "CreateDXGIFactory1"));
+  bool selected = false;
+  if (create) {
+    Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
+    selected = create(IID_PPV_ARGS(&factory)) == S_OK && factory && SoftwareAdaptersOnly(factory.Get());
+  }
+  FreeLibrary(library);
+  return selected;
+}
+#endif
 
 #ifdef TAO_LINUX_RELEASE_RELAY
 // The stock desktop SDK may use a real DRM render node. The absence of a
@@ -225,9 +265,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       args->AppendSwitch("disable-webgl2");
     }
 #ifdef _WIN32
-    const bool system_warp = WindowsSystemFallback(CEF_API_VERSION, lease_.angle,
-        network_.Standard(), ordinary && lease_.public_web, lease_.diagnostic);
-    if (!system_warp) args->AppendSwitch("disable-software-rasterizer");
+    if (!system_warp_) args->AppendSwitch("disable-software-rasterizer");
 #else
     args->AppendSwitch("disable-software-rasterizer");
 #endif
@@ -250,10 +288,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #endif
 #ifdef _WIN32
     if (network_.Standard()) {
-      if (!system_warp) args->AppendSwitch("disable-d3d11-warp");
+      if (!system_warp_) args->AppendSwitch("disable-d3d11-warp");
       args->AppendSwitch("disable-skia-graphite");
     }
-    args->AppendSwitchWithValue("use-angle", WindowsBackend(lease_.angle));
+    args->AppendSwitchWithValue("use-angle", gpu_.Backend());
 #elif defined(__APPLE__)
     args->AppendSwitch("disable-notifications");
     if (lease_.diagnostic || (!lease_.route.Chrome() && lease_.route.kind == Route::Kind::AuthenticatedRelay)) {
@@ -466,7 +504,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   EngineLease lease_;
 #ifdef _WIN32
   WindowsNetworkPolicy network_{lease_.network};
-  WindowsGpuLaunch gpu_{lease_.angle};
+  const bool system_warp_ = WindowsSystemFallback(CEF_API_VERSION, lease_.angle,
+      network_.Standard(), lease_.route.ordinary_web && lease_.public_web, lease_.diagnostic);
+  WindowsGpuLaunch gpu_{lease_.angle, system_warp_ && SelectSystemWarp()};
   CefRefPtr<NetworkProbe> probe_;
 #endif
   CefRefPtr<CefRequestContext> context_owner_;
