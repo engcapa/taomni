@@ -293,3 +293,72 @@ fn replacing_the_root_after_the_last_census_does_not_authorize_cleanup() {
     assert!(parent.join(OWNER).is_file());
     assert!(!parent.join(".closed-owner.json").exists());
 }
+
+#[test]
+fn a_disappearing_task_requires_an_entire_new_census() {
+    for late_engine in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let task = dir.path().join("123");
+        fs::create_dir(&task).unwrap();
+        fs::write(task.join("comm"), "Worker\n").unwrap();
+        let mut polls = 0;
+        let scan = scan_until_stable(dir.path(), |_| {
+            polls += 1;
+            fs::remove_dir_all(&task).unwrap();
+            if late_engine {
+                let new = dir.path().join("456");
+                fs::create_dir(&new).unwrap();
+                fs::write(new.join("comm"), "Worker\n").unwrap();
+                symlink("/installed/taomni_browser", new.join("exe")).unwrap();
+            }
+        });
+        assert_eq!(polls, 1);
+        assert_eq!(scan.is_ok(), !late_engine);
+    }
+}
+
+#[test]
+fn pid_reuse_and_unresolved_images_are_never_treated_as_departures() {
+    for replace in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let task = dir.path().join("123");
+        fs::create_dir(&task).unwrap();
+        fs::write(task.join("comm"), "Worker\n").unwrap();
+        let mut polls = 0;
+        let scan = scan_until_stable(dir.path(), |_| {
+            polls += 1;
+            if replace {
+                fs::rename(&task, dir.path().join("stale")).unwrap();
+                fs::create_dir(&task).unwrap();
+                fs::write(task.join("comm"), "Unrelated\n").unwrap();
+                symlink("/usr/bin/other", task.join("exe")).unwrap();
+            }
+        });
+        assert!(scan.is_err());
+        assert!((1..=20).contains(&polls));
+        if replace {
+            assert_eq!(polls, 1);
+        }
+    }
+}
+
+#[test]
+fn repeated_departures_share_one_small_rescan_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let task = |n: usize| dir.path().join(n.to_string());
+    let create = |n| {
+        fs::create_dir(task(n)).unwrap();
+        fs::write(task(n).join("comm"), "Worker\n").unwrap();
+    };
+    let mut pid = 100;
+    create(pid);
+    let scan = scan_until_stable(dir.path(), |_| {
+        fs::remove_dir_all(task(pid)).unwrap();
+        pid += 1;
+        assert!(pid <= 120);
+        create(pid);
+    });
+    assert!(scan.is_err());
+    assert!(pid > 100);
+    assert!(task(pid).exists());
+}

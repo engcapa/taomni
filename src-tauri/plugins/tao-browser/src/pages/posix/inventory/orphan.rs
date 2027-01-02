@@ -6,8 +6,9 @@ use crate::pages::temporary::{self, linux_exit::Receipt};
 use std::{
     fs,
     io::{self, Read},
-    os::unix::fs::MetadataExt,
-    path::Path,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 
@@ -20,6 +21,45 @@ fn image(name: &[u8]) -> bool {
 // Check both, including processes executing an unlinked previous version.
 // A matching name alone is sufficient to refuse recovery, never to kill it.
 fn inactive(proc_root: &Path) -> io::Result<()> {
+    scan_until_stable(proc_root, std::thread::sleep)
+}
+
+// Linux removes exe before removing the task directory. A process may
+// transiently have neither an image nor a reap receipt. Pin that exact
+// task, require its disappearance, then inspect every process afresh.
+// One budget covers all tasks and retries. Never skip an unknown image.
+fn scan_until_stable(proc_root: &Path, mut wait: impl FnMut(Duration)) -> io::Result<()> {
+    const INTERVAL: Duration = Duration::from_millis(3);
+    const BUDGET: Duration = Duration::from_millis(60);
+    let mut deadline = None;
+    let mut remaining = 20;
+    while let Some((path, task)) = scan(proc_root)? {
+        let deadline = *deadline.get_or_insert_with(|| Instant::now() + BUDGET);
+        let prior = task.metadata()?;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || remaining == 0 {
+                return Err(failed());
+            }
+            remaining -= 1;
+            let current = match path.symlink_metadata() {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+                other => other?,
+            };
+            if current.dev() != prior.dev()
+                || current.ino() != prior.ino()
+                || current.uid() != prior.uid()
+                || !current.is_dir()
+            {
+                return Err(failed());
+            }
+            wait(INTERVAL.min(left));
+        }
+    }
+    Ok(())
+}
+
+fn scan(proc_root: &Path) -> io::Result<Option<(PathBuf, fs::File)>> {
     for item in fs::read_dir(proc_root)? {
         let item = item?;
         if !item
@@ -31,51 +71,68 @@ fn inactive(proc_root: &Path) -> io::Result<()> {
             continue;
         }
         let path = item.path();
-        let check = || -> io::Result<()> {
-            if path.metadata()?.uid() != unsafe { libc::getuid() } {
-                return Ok(());
-            }
-            let name = fs::read(path.join("comm"))?;
-            if image(name.strip_suffix(b"\n").unwrap_or(&name)) {
-                return Err(failed());
-            }
-            match fs::read_link(path.join("exe")) {
-                Ok(exe) if exe.file_name().is_some_and(|s| image(s.as_encoded_bytes())) => {
-                    Err(failed())
-                }
-                Ok(_) => Ok(()),
-                // Non-dumpable tasks, including the user session manager,
-                // can deny readlink. Check the kernel's command line too.
-                Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-                    let mut argv = Vec::new();
-                    fs::File::open(path.join("cmdline"))?
-                        .take(8192)
-                        .read_to_end(&mut argv)?;
-                    if argv.is_empty()
-                        || argv.len() == 8192
-                        || [
-                            b"tao_browser".as_slice(),
-                            b"taomni_browser",
-                            b"/proc/self/exe",
-                        ]
-                        .iter()
-                        .any(|key| argv.windows(key.len()).any(|v| v == *key))
-                    {
-                        return Err(failed());
-                    }
-                    Ok(())
-                }
-                Err(e) => Err(e),
-            }
+        let task = match fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_DIRECTORY)
+            .open(&path)
+        {
+            Err(e) if e.kind() == io::ErrorKind::NotFound && !present(&path)? => continue,
+            other => other?,
         };
-        if let Err(e) = check() {
-            if e.kind() == io::ErrorKind::NotFound && !present(&path)? {
-                continue;
-            }
-            return Err(e);
+        let prior = task.metadata()?;
+        if prior.uid() != unsafe { libc::getuid() } {
+            continue;
+        }
+        match inspect(&path) {
+            Ok(()) => match path.symlink_metadata() {
+                Ok(now)
+                    if now.dev() == prior.dev()
+                        && now.ino() == prior.ino()
+                        && now.uid() == prior.uid() =>
+                {
+                    ()
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+                _ => return Err(failed()),
+            },
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Some((path, task))),
+            Err(e) => return Err(e),
         }
     }
-    Ok(())
+    Ok(None)
+}
+
+fn inspect(path: &Path) -> io::Result<()> {
+    let name = fs::read(path.join("comm"))?;
+    if image(name.strip_suffix(b"\n").unwrap_or(&name)) {
+        return Err(failed());
+    }
+    match fs::read_link(path.join("exe")) {
+        Ok(exe) if exe.file_name().is_some_and(|s| image(s.as_encoded_bytes())) => Err(failed()),
+        Ok(_) => Ok(()),
+        // Non-dumpable tasks, including the user session manager,
+        // can deny readlink. Check the kernel's command line too.
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+            let mut argv = Vec::new();
+            fs::File::open(path.join("cmdline"))?
+                .take(8192)
+                .read_to_end(&mut argv)?;
+            if argv.is_empty()
+                || argv.len() == 8192
+                || [
+                    b"tao_browser".as_slice(),
+                    b"taomni_browser",
+                    b"/proc/self/exe",
+                ]
+                .iter()
+                .any(|key| argv.windows(key.len()).any(|v| v == *key))
+            {
+                return Err(failed());
+            }
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
 }
 
 fn no_runtime(parent: &Path) -> io::Result<()> {
