@@ -140,6 +140,9 @@ impl IndexWitness {
         if let Some(count) = origin.heads {
             scope["heads"] = json!(count);
         }
+        if origin.packed {
+            scope["storage"] = json!("packed");
+        }
         Some(scope)
     }
 }
@@ -294,7 +297,12 @@ impl Verified {
         epoch: u64,
         check: &mut impl FnMut() -> bool,
     ) -> Result<RecoveryBlob> {
-        if probe.locked || prior.conflict_slot(side).is_none() || !check() {
+        if probe.locked
+            || prior.packed_conflicts()
+            || self.image.objects.packed()
+            || prior.conflict_slot(side).is_none()
+            || !check()
+        {
             return Err(Issue::Identity);
         }
         self.recheck(probe)?;
@@ -328,12 +336,38 @@ impl Probe {
         tree: &str,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Verified> {
-        // The existing owner consent names loose objects. Packed captures
-        // are groundwork only until their own explicit review surface lands.
-        if prior.packed_conflicts() || !prior.conflicted() || !prior.valid(anchor)? {
+        self.verify_conflict_storage(anchor, prior, reference, tree, false, check)
+    }
+
+    /// Separate packed-only observation. Callers must independently admit
+    /// and consume the specifically packed owner review.
+    pub fn verify_packed_conflicts(
+        &self,
+        anchor: &Anchor<'_>,
+        prior: &IndexWitness,
+        reference: &str,
+        tree: &str,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Verified> {
+        self.verify_conflict_storage(anchor, prior, reference, tree, true, check)
+    }
+
+    fn verify_conflict_storage(
+        &self,
+        anchor: &Anchor<'_>,
+        prior: &IndexWitness,
+        reference: &str,
+        tree: &str,
+        packed: bool,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Verified> {
+        if prior.packed_conflicts() != packed || !prior.conflicted() || !prior.valid(anchor)? {
             return Err(Issue::Identity);
         }
         let first = Image::read(self, anchor, check)?;
+        if first.objects.packed() != packed {
+            return Err(Issue::Identity);
+        }
         drop(first.bound(self, prior, self.artifact(reference, tree)?, None, check)?);
         // Only after the complete original publication and both capture
         // boundaries agree can we inflate even one object.
@@ -351,6 +385,9 @@ impl Probe {
             return Err(Issue::Identity);
         }
         let last = Image::read(&current, anchor, check)?;
+        if last.objects.packed() != packed {
+            return Err(Issue::Identity);
+        }
         drop(last.bound(
             &current,
             prior,

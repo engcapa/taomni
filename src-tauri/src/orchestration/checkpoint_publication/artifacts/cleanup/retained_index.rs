@@ -62,10 +62,12 @@ impl Evidence {
     ) -> Result<Self> {
         let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
         let prior = staging::load(s, artifact)?;
-        if basis == Basis::Conflicts {
+        if matches!(basis, Basis::Conflicts | Basis::PackedConflicts) {
             let proof = prior
                 .as_ref()
-                .filter(|p| p.conflicted() && !p.packed_conflicts())
+                .filter(|p| {
+                    p.conflicted() && p.packed_conflicts() == (basis == Basis::PackedConflicts)
+                })
                 .ok_or_else(changed)?;
             if hold.as_deref() != Some("unresolved")
                 || candidate.prior.is_some()
@@ -104,7 +106,13 @@ impl Evidence {
     }
 
     pub(super) fn basis(&self) -> Basis {
-        if self.prior.as_ref().is_some_and(IndexWitness::conflicted) {
+        if self
+            .prior
+            .as_ref()
+            .is_some_and(IndexWitness::packed_conflicts)
+        {
+            Basis::PackedConflicts
+        } else if self.prior.as_ref().is_some_and(IndexWitness::conflicted) {
             Basis::Conflicts
         } else if self.v4.is_some() {
             Basis::IndexV4
@@ -238,20 +246,32 @@ pub(super) fn compare_conflicts(
     let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
     let prior = evidence.prior.as_ref().ok_or_else(changed)?;
     let ctx = claim.context;
+    let basis = evidence.basis();
     if ticket.sample.is_some()
         || ticket.worktree != candidate.item.key
-        || evidence.basis() != Basis::Conflicts
-        || ticket.target != Basis::Conflicts.target(ctx)?
+        || !matches!(basis, Basis::Conflicts | Basis::PackedConflicts)
+        || ticket.target != basis.target(ctx)?
     {
         return Err(changed());
     }
-    let measured = match probe.verify_conflicts(
-        anchor,
-        prior,
-        &artifact.reference,
-        &artifact.tree,
-        &mut || claim.live(),
-    ) {
+    let result = match basis {
+        Basis::Conflicts => probe.verify_conflicts(
+            anchor,
+            prior,
+            &artifact.reference,
+            &artifact.tree,
+            &mut || claim.live(),
+        ),
+        Basis::PackedConflicts => probe.verify_packed_conflicts(
+            anchor,
+            prior,
+            &artifact.reference,
+            &artifact.tree,
+            &mut || claim.live(),
+        ),
+        _ => return Err(changed()),
+    };
+    let measured = match result {
         Ok(v) => v,
         Err(issue) => return claim.reject(candidate, issue),
     };

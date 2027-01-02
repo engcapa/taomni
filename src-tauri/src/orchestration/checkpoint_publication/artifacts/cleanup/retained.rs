@@ -44,6 +44,46 @@ pub(in crate::orchestration) enum Action {
     },
 }
 
+/// No Keep, restoration or object selection can be supplied on the packed
+/// observation wire. Every approval is independently reviewed and consumed.
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    deny_unknown_fields,
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(in crate::orchestration) enum PackedAction {
+    Inspect {
+        worktree_id: String,
+    },
+    Compare {
+        worktree_id: String,
+        review: String,
+        confirmed: bool,
+    },
+    Dismiss {
+        review: String,
+    },
+}
+
+pub(super) fn execute_packed(ctx: &Context<'_>, action: PackedAction) -> Result<Value> {
+    let action = match action {
+        PackedAction::Inspect { worktree_id } => Action::Inspect { worktree_id },
+        PackedAction::Compare {
+            worktree_id,
+            review,
+            confirmed,
+        } => Action::Compare {
+            worktree_id,
+            review,
+            confirmed,
+        },
+        PackedAction::Dismiss { review } => Action::Dismiss { review },
+    };
+    execute(ctx, action, Basis::PackedConflicts)
+}
+
 struct Candidate {
     index: Option<index::Evidence>,
     artifact: Option<Entry>,
@@ -142,7 +182,8 @@ impl Candidate {
             | Basis::Index
             | Basis::IndexV3
             | Basis::IndexV4
-            | Basis::Conflicts => Some(tree::original(s, run, &mut item, &raw.fingerprint)?),
+            | Basis::Conflicts
+            | Basis::PackedConflicts => Some(tree::original(s, run, &mut item, &raw.fingerprint)?),
         };
         let prior = record::load(s, &item, now, artifact.as_ref().map(|v| v.preserved))?;
         let mut candidate = Self {
@@ -429,7 +470,7 @@ fn sample(
     let measured = match basis {
         Basis::Fingerprint => probe.sample(source.head, &mut || claim.live()),
         Basis::Checkpoint => probe.sample_tree(source.head, &mut || claim.live()),
-        Basis::Conflicts => {
+        Basis::Conflicts | Basis::PackedConflicts => {
             return index::compare_conflicts(&candidate, &source, &probe, &claim, &ticket);
         }
         Basis::Index | Basis::IndexV3 | Basis::IndexV4 => {
@@ -559,7 +600,11 @@ pub(super) fn execute(ctx: &Context<'_>, action: Action, basis: Basis) -> Result
             worktree_id,
             review,
             confirmed,
-        } if !matches!(basis, Basis::Index | Basis::Conflicts) && refs::segment(&worktree_id) => {
+        } if !matches!(
+            basis,
+            Basis::Index | Basis::Conflicts | Basis::PackedConflicts
+        ) && refs::segment(&worktree_id) =>
+        {
             sample(ctx, &review, &worktree_id, confirmed, true, basis, None)
         }
         Action::Dismiss { review } => dismiss(ctx, &review, basis),

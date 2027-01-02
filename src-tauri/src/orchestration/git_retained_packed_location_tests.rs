@@ -97,7 +97,7 @@ impl Fixture {
     fn common(&self) -> PathBuf {
         self.repo.join(".git")
     }
-    fn probe(&self) -> Probe {
+    fn with_anchor<T>(&self, read: impl FnOnce(&Anchor<'_>) -> T) -> T {
         let common = self.common();
         let admin = common.join("worktrees/checkout");
         let id = |path: &Path| object(&root(path).unwrap()).unwrap();
@@ -119,7 +119,10 @@ impl Fixture {
             branch: BRANCH,
             head: &self.head,
         };
-        anchor.verify(&mut || true).unwrap()
+        read(&anchor)
+    }
+    fn probe(&self) -> Probe {
+        self.with_anchor(|anchor| anchor.verify(&mut || true).unwrap())
     }
     fn objects(&self) -> Result<Objects> {
         Objects::capture(
@@ -200,9 +203,32 @@ fn r2914_original_loose_fingerprint_survives_format_extension_but_repack_cannot_
     )
     .unwrap();
     assert!(witness.pair(&after, seal.clone()));
-    assert!(serde_json::to_vec(&witness).unwrap().len() <= 512);
+    assert!(
+        serde_json::to_vec(&serde_json::json!({"proof":witness,"seal":"a".repeat(64)}))
+            .unwrap()
+            .len()
+            <= 512
+    );
     // Old public-side/loose review cannot be served by this new witness.
     assert!(witness.conflict_slot(ConflictSide::Ours).is_none());
+    f.with_anchor(|anchor| {
+        let probe = anchor.verify(&mut || true).unwrap();
+        let tree = hex::encode(f.tree);
+        assert!(
+            probe
+                .verify_conflicts(anchor, &witness, ARTIFACT, &tree, &mut || true)
+                .is_err()
+        );
+        let measured = probe
+            .verify_packed_conflicts(anchor, &witness, ARTIFACT, &tree, &mut || true)
+            .unwrap();
+        assert_eq!(measured.sample.omitted, 0);
+        assert_eq!(measured.sample.tree.as_deref(), Some(tree.as_str()));
+        assert_eq!(measured.details[0]["role"], "unmerged");
+        assert_eq!(measured.details[0]["ours"], "unchanged");
+        measured.recheck(&probe).unwrap();
+    });
+
     let mut prior = old.clone();
     assert!(!prior.pair(&after, seal));
     assert_eq!(fs::read(index_path).unwrap(), index);
@@ -243,19 +269,31 @@ fn r2915_packed_location_disallows_mixed_storage_alternates_extra_names_and_inod
     fs::write(&info, b"/does-not-exist\n").unwrap();
     assert!(f.objects().is_err());
     fs::remove_file(info).unwrap();
-    let path = pack.join(format!("{name}.pack"));
-    let bytes = fs::read(&path).unwrap();
-    // Byte-identical substitution must never attest the original inode.
-    let old = pack.join("saved-fixture");
-    fs::rename(&path, &old).unwrap();
-    fs::write(&path, &bytes).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
-    fs::remove_file(old).unwrap();
-    assert!(current.verify(&f.probe(), &mut || true).is_err());
-    let replacement = f.objects().unwrap();
-    assert_ne!(
-        current.fingerprint().unwrap(),
-        replacement.fingerprint().unwrap()
-    );
-    replacement.verify(&f.probe(), &mut || true).unwrap();
+    let mut prior = current;
+    for suffix in ["pack", "idx"] {
+        let path = pack.join(format!("{name}.{suffix}"));
+        let bytes = fs::read(&path).unwrap();
+        // Alias, hard link or symlink cannot be mistaken for a direct
+        // protected immutable member, even with the original content.
+        let alias = f._dir.path().join("outside-pack");
+        fs::hard_link(&path, &alias).unwrap();
+        assert!(f.objects().is_err());
+        fs::remove_file(&alias).unwrap();
+        let old = f._dir.path().join("outside-original");
+        fs::rename(&path, &old).unwrap();
+        std::os::unix::fs::symlink(&old, &path).unwrap();
+        assert!(f.objects().is_err());
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+        fs::remove_file(old).unwrap();
+        assert!(prior.verify(&f.probe(), &mut || true).is_err());
+        let replacement = f.objects().unwrap();
+        assert_ne!(
+            prior.fingerprint().unwrap(),
+            replacement.fingerprint().unwrap()
+        );
+        replacement.verify(&f.probe(), &mut || true).unwrap();
+        prior = replacement;
+    }
 }

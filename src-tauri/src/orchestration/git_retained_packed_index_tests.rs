@@ -241,6 +241,16 @@ fn r2913_truncated_or_changed_pair_never_returns_any_partial_catalog() {
     let mut bytes = f.pack.clone();
     bytes[14] ^= 1;
     assert!(Catalog::parse(&bytes, &f.index, &f.id, &mut || true).is_err());
+    let mut v3 = f.pack.clone();
+    v3[4..8].copy_from_slice(&3u32.to_be_bytes());
+    let end = v3.len() - 20;
+    let new: tree::Oid = Sha1::digest(&v3[..end]).into();
+    v3[end..].copy_from_slice(&new);
+    let mut idx = f.index.clone();
+    let end = idx.len() - 40;
+    idx[end..end + 20].copy_from_slice(&new);
+    seal_index(&mut idx);
+    assert!(Catalog::parse(&v3, &idx, &new, &mut || true).is_err());
     let mut larger = f.index.clone();
     larger.push(0);
     assert!(Catalog::parse(&f.pack, &larger, &f.id, &mut || true).is_err());

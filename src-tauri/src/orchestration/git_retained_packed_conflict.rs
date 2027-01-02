@@ -31,7 +31,7 @@ impl Directories {
     fn read(probe: &Probe) -> Result<(Self, File, File)> {
         let common = stamp(&probe.common, true)?;
         let checkout = stamp(&probe.checkout, true)?;
-        if checkout.7 & 0o7022 != 0 {
+        if checkout.0 != common.0 || checkout.7 & 0o7022 != 0 {
             return Err(Issue::UnsafeEntry);
         }
         let root = subdir(&probe.common, "objects")?.ok_or(Issue::Missing)?;

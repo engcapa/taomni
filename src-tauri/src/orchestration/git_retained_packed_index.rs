@@ -75,7 +75,7 @@ impl Catalog {
         if !(12 + TRAILER..=PACK_BYTES).contains(&pack.len())
             || !(8 + 256 * 4 + 40..=INDEX_BYTES).contains(&index.len())
             || &pack[..4] != b"PACK"
-            || !matches!(number(pack, 4)?, 2 | 3)
+            || number(pack, 4)? != 2
             || &index[..4] != b"\xfftOc"
             || number(index, 4)? != 2
         {
