@@ -3,6 +3,36 @@
 //! Git reference, or automatically submit the original save.
 use super::*;
 
+/// Keep both live permissions until SQLite COMMIT (or ROLLBACK), including on
+/// Windows while the database identity is rechecked. This narrow transition
+/// only touches private settings and audit_log; there is no public event.
+/// Never hold these locks while acquiring the SQLite writer or waiting on Git.
+pub(super) fn commit_receipt<T>(
+    service: &OrchestrationService,
+    subscription: &str,
+    epoch: u64,
+    verify: impl FnOnce(&OrchestrationStore) -> Result<()>,
+    current: impl Fn() -> Result<()>,
+    write: impl FnOnce(&OrchestrationStore) -> Result<T>,
+) -> Result<T> {
+    let mut store = service.store_guard()?;
+    let mut authority = None;
+    let mut owner = None;
+    let outcome = store.atomic(|s| {
+        // May briefly check the subscription; do not call it again once held.
+        verify(s)?;
+        authority = Some(service.authority_guard(COMMAND, epoch)?);
+        owner = Some(service.winner_subscription_guard(subscription, epoch)?);
+        current()?;
+        let result = write(s)?;
+        current()?; // Check again at the commit boundary, not just before SQL.
+        Ok(result)
+    });
+    drop(owner);
+    drop(authority);
+    outcome
+}
+
 impl Plan<'_> {
     pub(super) fn recoverable(&self) -> Result<Receipt> {
         let s = self.ctx.service.store_guard()?;
@@ -58,15 +88,19 @@ impl Plan<'_> {
                 // An earlier writer cannot publish while we close its receipt.
                 // Store → authority → subscription is the ordinary save order;
                 // never wait for a Git acknowledgement under these locks.
-                service.commit_admitted(COMMAND, epoch, |s| {
-                    self.verify(s)?;
-                    let _guard = service.authority_guard(COMMAND, epoch)?;
-                    service.with_winner_review(&self.target.subscription_id, epoch, |_| {
-                        let now = now_ms();
-                        ticket.current(&scope, now)?;
-                        self.slot.close_absent(s, &prior, now)
-                    })
-                })?;
+                commit_receipt(
+                    service,
+                    &self.target.subscription_id,
+                    epoch,
+                    |s| self.verify(s),
+                    || {
+                        if self.start.elapsed() >= Duration::from_secs(12) {
+                            return Err(changed());
+                        }
+                        ticket.current(&scope, now_ms())
+                    },
+                    |s| self.slot.close_absent(s, &prior, now_ms()),
+                )?;
                 finish()
             },
         );
@@ -78,7 +112,7 @@ impl Plan<'_> {
         // only a new independent observation and never repeat the operation.
         let out = self.reconcile(usage)?;
         if out["status"] == "absent" {
-            Ok(out)
+            Ok(self.response("recoveryClosed", usage))
         } else {
             Ok(self.response("uncertain", usage))
         }

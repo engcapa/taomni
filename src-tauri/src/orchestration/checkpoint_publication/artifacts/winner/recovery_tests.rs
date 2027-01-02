@@ -58,6 +58,57 @@ fn missing_duplicate_foreign_or_acknowledged_audit_never_permits_absence_settlem
 }
 
 #[test]
+fn another_real_same_time_operation_cannot_settle_this_slot_or_replace_its_origin() {
+    let mut s = store();
+    let one = slot();
+    let two = Slot::new("d-2", "a".repeat(64)).unwrap();
+    let original = s.atomic(|s| one.reserve(s, 10)).unwrap();
+    s.atomic(|s| two.reserve(s, 10)).unwrap();
+    let swapped = audits(&s)[1].0.clone();
+    let key = "race.commit.v1.d-1";
+    let before = read(&s, key).unwrap().unwrap();
+    s.conn
+        .execute(
+            "UPDATE settings SET value_json=json_set(value_json,'$.operation',?1)
+                    WHERE key=?2",
+            params![swapped, key],
+        )
+        .unwrap();
+    assert!(one.interrupted(&s, 90_000).is_err());
+    assert!(
+        s.atomic(|s| one.close_absent(s, &original, 90_000))
+            .is_err()
+    );
+    assert!(two.interrupted(&s, 90_000).is_ok());
+    write(&s, key, &before, 10).unwrap();
+    assert_eq!(one.interrupted(&s, 90_000).unwrap(), original);
+    let witness_key = format!("race.commit.v1.@origin.{}", audits(&s)[0].0);
+    let witness = read(&s, &witness_key).unwrap().unwrap();
+    s.atomic(|s| one.close_absent(s, &original, 90_000))
+        .unwrap();
+    assert_eq!(read(&s, &witness_key).unwrap().as_ref(), Some(&witness));
+    // Even restoring the exact old receipt cannot reopen a closed operation.
+    write(&s, key, &before, 10).unwrap();
+    assert!(one.interrupted(&s, 90_000).is_err());
+}
+
+#[test]
+fn absent_or_corrupt_origin_never_synthesizes_permission_for_legacy_intents() {
+    for damage in [
+        "DELETE FROM settings WHERE key LIKE 'race.commit.v1.@origin.%'",
+        "UPDATE settings SET value_json='{}' WHERE key LIKE 'race.commit.v1.@origin.%'",
+    ] {
+        let mut s = store();
+        let slot = slot();
+        let old = s.atomic(|s| slot.reserve(s, 10)).unwrap();
+        s.conn.execute_batch(damage).unwrap();
+        assert!(slot.interrupted(&s, 95_000).is_err());
+        assert!(s.atomic(|s| slot.close_absent(s, &old, 95_000)).is_err());
+        assert_eq!(slot.load(&s).unwrap().as_ref(), Some(&old));
+    }
+}
+
+#[test]
 fn failed_absence_audit_rolls_back_deletion_with_original_assertions_intact() {
     let mut s = store();
     let slot = slot();

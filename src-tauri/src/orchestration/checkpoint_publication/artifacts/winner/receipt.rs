@@ -53,6 +53,7 @@ impl Slot {
             started: now,
             saved: None,
         };
+        self.remember_origin(s, &row)?;
         self.record(s, &row, "pending", now)?;
         Ok(row)
     }
@@ -72,6 +73,9 @@ impl Slot {
         if prior.saved.is_some() || prior.started.checked_add(TTL).is_none_or(|end| now < end) {
             return Err(changed());
         }
+        if read(s, &origin_key(&prior))?.as_ref() != Some(&self.origin(&prior)?) {
+            return Err(changed());
+        }
         // A forged or duplicated settings row (including a stale copy of a
         // previously acknowledged operation) cannot authorize reconciliation.
         let matches: bool = s
@@ -88,6 +92,34 @@ impl Slot {
             return Err(changed());
         }
         Ok(prior)
+    }
+
+    /// Both the operation UUID and the slot identity are part of the
+    /// immutable witness. Moving a genuine same-time UUID from a different
+    /// pending receipt cannot prove this dispatch ever reserved it.
+    fn origin(&self, row: &Receipt) -> Result<Value> {
+        Ok(json!({"version":1, "seal":digest(&(
+            "race.commit-origin.v1", &self.key, &self.binding, &row.operation, row.started
+        ))?}))
+    }
+
+    fn remember_origin(&self, s: &OrchestrationStore, row: &Receipt) -> Result<()> {
+        if s.conn.is_autocommit() {
+            return Err(changed());
+        }
+        let witness = self.origin(row)?;
+        let key = origin_key(row);
+        let inserted = s
+            .conn
+            .execute(
+                "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3)",
+                params![key, witness.to_string(), row.started],
+            )
+            .map_err(|_| changed())?;
+        if inserted != 1 || read(s, &key)?.as_ref() != Some(&witness) {
+            return Err(changed());
+        }
+        Ok(())
     }
 
     pub(super) fn close_absent(
@@ -136,6 +168,14 @@ impl Slot {
         }
         Ok(())
     }
+}
+
+// Kept after success or closure. No UPDATE, DELETE or synthetic backfill of
+// witnesses: a legacy R2895 pending reservation has to remain uncertain.
+// '@' is not a valid dispatch segment, so this cannot shadow a slot. Keeping
+// the original prefix also strips witnesses from backups/restored profiles.
+fn origin_key(row: &Receipt) -> String {
+    format!("race.commit.v1.@origin.{}", row.operation)
 }
 
 /// An acknowledgement alone cannot prove the ref still exists. When the

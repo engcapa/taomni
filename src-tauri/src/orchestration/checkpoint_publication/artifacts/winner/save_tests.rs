@@ -213,3 +213,6 @@ fn r2895_no_repository_author_or_destination_can_be_supplied_on_the_wire() {
 
 #[path = "recovery_tests.rs"]
 mod interrupted;
+
+#[path = "recovery_fencing_tests.rs"]
+mod recovery_fencing;

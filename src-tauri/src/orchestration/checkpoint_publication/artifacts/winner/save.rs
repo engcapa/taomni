@@ -213,12 +213,20 @@ impl<'a> Plan<'a> {
     fn submit(&self, ticket: WinnerReview, usage: &str) -> Result<Value> {
         let service = self.ctx.service;
         let epoch = self.ctx.epoch;
-        let intent = service.commit_admitted(COMMAND, epoch, |s| {
-            self.verify(s)?;
-            let now = now_ms();
-            ticket.current(&self.scope, now)?;
-            self.slot.reserve(s, now)
-        })?;
+        let current = || {
+            if self.start.elapsed() >= Duration::from_secs(12) {
+                return Err(changed());
+            }
+            ticket.current(&self.scope, now_ms())
+        };
+        let intent = recovery::commit_receipt(
+            service,
+            &self.target.subscription_id,
+            epoch,
+            |s| self.verify(s),
+            current,
+            |s| self.slot.reserve(s, now_ms()),
+        )?;
         // Lock order is writer, authority, subscription. Hold these only
         // for each short stdin write. Never wait for Git under these locks.
         let authorize = |send: &mut dyn FnMut() -> Result<()>| {
@@ -248,12 +256,15 @@ impl<'a> Plan<'a> {
         if written.is_err() {
             return Ok(self.response("uncertain", usage));
         }
-        service
-            .commit_admitted(COMMAND, epoch, |s| {
-                self.verify(s)?;
-                self.slot.confirm(s, intent, now_ms())
-            })
-            .map_err(|_| unknown())?;
+        recovery::commit_receipt(
+            service,
+            &self.target.subscription_id,
+            epoch,
+            |s| self.verify(s),
+            current,
+            |s| self.slot.confirm(s, intent, now_ms()),
+        )
+        .map_err(|_| unknown())?;
         Ok(self.response("saved", usage))
     }
 
