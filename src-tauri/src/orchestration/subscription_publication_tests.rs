@@ -271,6 +271,7 @@ fn r2785_comparison_requires_both_owner_capabilities_at_the_original_vault_epoch
             "race.inspectFiles",
             "race.previewCommit",
             "race.saveCommit",
+            "race.checkBranchResult",
         ] {
             assert_eq!(count(capability), expected);
         }

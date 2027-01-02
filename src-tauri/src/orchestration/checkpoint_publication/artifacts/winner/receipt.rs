@@ -69,22 +69,34 @@ impl Slot {
     /// Timeout is a prerequisite, not proof the previous writer stopped.
     /// The caller must hold a prepared absence transaction to close the slot.
     pub(super) fn interrupted(&self, s: &OrchestrationStore, now: i64) -> Result<Receipt> {
-        let prior = self.load(s)?.ok_or_else(changed)?;
+        let prior = self.proven(s)?;
         if prior.saved.is_some() || prior.started.checked_add(TTL).is_none_or(|end| now < end) {
             return Err(changed());
         }
+        Ok(prior)
+    }
+
+    /// Produce a witnessed operation, not just a well-formed settings row.
+    /// A private save may have an unacknowledged real Git effect; its one
+    /// pending audit is accepted here, but disk and the target still need
+    /// independent exact verification before anyone reports a branch state.
+    pub(super) fn proven(&self, s: &OrchestrationStore) -> Result<Receipt> {
+        let prior = self.load(s)?.ok_or_else(changed)?;
         if read(s, &origin_key(&prior))?.as_ref() != Some(&self.origin(&prior)?) {
             return Err(changed());
         }
-        // A forged or duplicated settings row (including a stale copy of a
-        // previously acknowledged operation) cannot authorize reconciliation.
         let matches: bool = s
             .conn
             .query_row(
-                "SELECT COUNT(*)=1 AND COUNT(CASE WHEN actor='desktop:main'
-             AND policy='race.commit.v1' AND decision='ownerConfirmed' AND result='pending'
-             AND created_at=?2 THEN 1 END)=1 FROM audit_log WHERE operation_id=?1",
-                params![prior.operation, prior.started],
+                "SELECT COUNT(*)=1+(?3 IS NOT NULL)
+                 AND COUNT(CASE WHEN actor='desktop:main' AND policy='race.commit.v1'
+                      AND decision='ownerConfirmed' AND result='pending' AND created_at=?2
+                      THEN 1 END)=1
+                 AND COUNT(CASE WHEN actor='desktop:main' AND policy='race.commit.v1'
+                      AND decision='ownerConfirmed' AND result='saved' AND created_at=?3
+                      THEN 1 END)=(?3 IS NOT NULL)
+              FROM audit_log WHERE operation_id=?1",
+                params![prior.operation, prior.started, prior.saved],
                 |r| r.get(0),
             )
             .map_err(|_| changed())?;
@@ -94,9 +106,30 @@ impl Slot {
         Ok(prior)
     }
 
+    /// An exactly matching object on disk does not resurrect a closed
+    /// operation or a different slot's UUID. Do not attest an old unwitnessed
+    /// receipt, even if the ref currently happens to be present.
+    pub(super) fn observed_status(
+        &self,
+        s: &OrchestrationStore,
+        original: Option<&Receipt>,
+        present: Result<bool>,
+    ) -> Result<&'static str> {
+        if self.load(s)?.as_ref() != original {
+            return Err(changed());
+        }
+        if let Some(row) = original {
+            if self.proven(s).as_ref().ok() != Some(row) {
+                return Ok("uncertain");
+            }
+        }
+        Ok(status(original, present))
+    }
+
     /// Both the operation UUID and the slot identity are part of the
-    /// immutable witness. Moving a genuine same-time UUID from a different
-    /// pending receipt cannot prove this dispatch ever reserved it.
+    /// witness this protocol inserts exactly once. It is not a defense
+    /// against arbitrary database rewrites. Moving a genuine same-time UUID
+    /// from another pending receipt cannot prove this dispatch reserved it.
     fn origin(&self, row: &Receipt) -> Result<Value> {
         Ok(json!({"version":1, "seal":digest(&(
             "race.commit-origin.v1", &self.key, &self.binding, &row.operation, row.started

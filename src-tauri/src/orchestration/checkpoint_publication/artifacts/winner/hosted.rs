@@ -22,6 +22,7 @@ fn orchestration_native_private_winner_candidate_publication() {
         let root = dir.path().canonicalize().unwrap();
         let entry = seed(&root, format);
         exercise(&entry);
+        observe_existing(&entry);
     }
 }
 
@@ -256,4 +257,118 @@ fn exercise(entry: &Entry) {
     assert!(receipt.files.is_none() && receipt.candidate.is_none());
     assert!(publication::present(&repo, &fresh, &|| Ok(())).unwrap());
     intact(Some(&fresh));
+}
+
+/// Simulate someone else moving an unused branch in an isolated fixture.
+/// The production operation only observes all three refs and verifies the
+/// exact original file policy; it has no branch-update or retry callback.
+fn observe_existing(entry: &Entry) {
+    let repo = objects::repository(&entry.root).unwrap();
+    let git = |args: &[&str]| WorktreeManager::run_safe_git(&repo.root, args).unwrap();
+    let branch = "refs/heads/fixture-unused";
+    let candidate = Candidate::for_entry(entry).unwrap();
+    assert!(publication::present(&repo, &candidate, &|| Ok(())).unwrap());
+    let zero = "0".repeat(entry.base.len());
+    git(&["update-ref", branch, &entry.base, &zero]);
+    let root_tree = git(&["rev-parse", "HEAD^{tree}"]);
+    let another = git(&[
+        "-c",
+        "user.name=Independent",
+        "-c",
+        "user.email=independent@fixture.invalid",
+        "commit-tree",
+        &root_tree,
+        "-p",
+        &entry.base,
+        "-m",
+        "Separate change",
+    ]);
+    let index = fs::read(repo.common.join("index")).unwrap();
+    let check = || Ok(());
+    let policy = || {
+        let view = objects::compare(&repo, entry, None, View::Receipt, 1, check)?;
+        assert!(view.candidate.is_none() && view.files.is_none());
+        Ok(())
+    };
+    let mut prior = entry.base.as_str();
+    for (tip, expected) in [
+        (entry.base.as_str(), "branchAtOriginalBase"),
+        (candidate.object.as_str(), "branchMatchesSaved"),
+        (another.as_str(), "branchElsewhere"),
+    ] {
+        if tip != prior {
+            git(&["update-ref", branch, tip, prior]);
+        }
+        prior = tip;
+        let contested = if tip == entry.base {
+            &candidate.object
+        } else {
+            &entry.base
+        };
+        let calls = Cell::new(0);
+        let observation = publication::observe_branch(
+            &repo,
+            entry,
+            branch,
+            &candidate,
+            &check,
+            &policy,
+            &|finish| {
+                assert!(repo.common.join(format!("{branch}.lock")).is_file());
+                assert!(
+                    WorktreeManager::run_safe_git(
+                        &repo.root,
+                        &[
+                            "-c",
+                            "core.filesRefLockTimeout=0",
+                            "update-ref",
+                            branch,
+                            contested,
+                            tip
+                        ]
+                    )
+                    .is_err()
+                );
+                calls.set(calls.get() + 1);
+                finish()
+            },
+        )
+        .unwrap();
+        assert_eq!(calls.get(), 1);
+        assert_eq!(observation, expected);
+        assert_eq!(git(&["rev-parse", branch]), tip);
+        assert_eq!(git(&["rev-parse", "HEAD"]), entry.base);
+        assert_eq!(git(&["rev-parse", &candidate.reference]), candidate.object);
+        assert_eq!(git(&["rev-parse", &entry.reference]), entry.tree);
+        assert_eq!(fs::read(repo.common.join("index")).unwrap(), index);
+        assert_eq!(fs::read(repo.root.join(FILE)).unwrap(), b"unstaged\n");
+        assert_no_locks(&repo.common);
+    }
+    assert!(
+        publication::observe_branch(
+            &repo,
+            entry,
+            branch,
+            &candidate,
+            &check,
+            &|| Err(changed()),
+            &|_| panic!("rejected file policy must not release a result")
+        )
+        .is_err()
+    );
+    git(&["update-ref", "-d", &candidate.reference, &candidate.object]);
+    assert!(
+        publication::observe_branch(
+            &repo,
+            entry,
+            branch,
+            &candidate,
+            &check,
+            &policy,
+            &|_| panic!("missing private reference must not attest a branch")
+        )
+        .is_err()
+    );
+    assert_eq!(git(&["rev-parse", branch]), another);
+    assert_no_locks(&repo.common);
 }

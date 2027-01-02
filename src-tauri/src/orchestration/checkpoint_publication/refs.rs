@@ -186,6 +186,8 @@ fn retirement_line(reference: &str, tree: &str) -> Result<String> {
 pub(super) struct CandidateUpdate {
     publish: String,
     absence: String,
+    observation_prefix: String,
+    width: usize,
 }
 
 impl CandidateUpdate {
@@ -216,6 +218,10 @@ impl CandidateUpdate {
         let guards = format!("verify {artifact} {tree}\nverify {branch} {parent}\nprepare\n");
         Ok(Self {
             publish: format!("start\ncreate {reference} {object}\n{guards}"),
+            observation_prefix: format!(
+                "start\nverify {reference} {object}\nverify {artifact} {tree}\nverify {branch} "
+            ),
+            width: object.len(),
             // Empty old OID means the exact destination must not exist.
             // Git holds its ref lock, plus the two source locks, at prepare.
             absence: format!(
@@ -244,6 +250,22 @@ impl CandidateUpdate {
         settle: &Authorizer<'_>,
     ) -> Result<()> {
         transact_with(repo, &self.absence, check, Some(settle))
+    }
+
+    /// All three names must have the independently observed exact direct
+    /// values together. Verification never creates, updates or deletes a ref.
+    pub(super) fn verify_observation(
+        self,
+        repo: &Repo,
+        tip: &str,
+        check: impl FnOnce() -> Result<()>,
+        finish: &Authorizer<'_>,
+    ) -> Result<()> {
+        if !oid(tip) || tip.len() != self.width {
+            return Err(invalid());
+        }
+        let spec = format!("{}{tip}\nprepare\n", self.observation_prefix);
+        transact_with(repo, &spec, check, Some(finish))
     }
 
     #[cfg(test)]

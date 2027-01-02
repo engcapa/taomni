@@ -79,6 +79,10 @@ enum Action {
         target: winner::Target,
         against_run_base: String,
     },
+    CheckWinnerBranchResult {
+        target: winner::Target,
+        against_run_base: String,
+    },
     Cleanup {
         operation: cleanup::Operation,
     },
@@ -298,6 +302,15 @@ impl Context<'_> {
                 target,
                 against_run_base,
             } => winner::save(self, &target, &against_run_base, winner::Step::Check),
+            Action::CheckWinnerBranchResult {
+                target,
+                against_run_base,
+            } => winner::save(
+                self,
+                &target,
+                &against_run_base,
+                winner::Step::CheckBranchResult,
+            ),
             Action::Cleanup { operation } => cleanup::execute(self, operation),
             Action::List { after } => {
                 let s = service.store_guard()?;
@@ -405,6 +418,7 @@ pub(crate) fn execute(
     | Action::ReviewWinnerCommit { target, .. }
     | Action::SaveWinnerCommit { target, .. }
     | Action::CheckWinnerCommit { target, .. }
+    | Action::CheckWinnerBranchResult { target, .. }
     | Action::ReviewWinnerRecovery { target, .. }
     | Action::ConfirmWinnerRecovery { target, .. } = &req.command
     {

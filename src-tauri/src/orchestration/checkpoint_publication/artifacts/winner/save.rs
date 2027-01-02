@@ -5,6 +5,8 @@ use super::*;
 use candidate::Candidate;
 use receipt::{Receipt, Slot};
 
+#[path = "branch_result.rs"]
+mod branch_result;
 #[path = "recovery.rs"]
 mod recovery;
 
@@ -14,6 +16,7 @@ pub(in crate::orchestration::checkpoint_publication::artifacts) enum Step<'a> {
     ReviewRecovery(&'a str),
     Recover(&'a str, &'a str),
     Check,
+    CheckBranchResult,
 }
 
 /// Exactly one outstanding offer per main-window subscription. Locking,
@@ -283,17 +286,14 @@ impl<'a> Plan<'a> {
             && before.is_some()
             && self.recoverable().is_ok()
             && self.inspect_sources(&self.candidate.object).is_ok();
-        if self.read_receipt()? != before {
-            return Err(changed());
-        }
-        Ok(self.response(
-            if available {
-                "recoveryAvailable"
-            } else {
-                receipt::status(before.as_ref(), present)
-            },
-            usage,
-        ))
+        let s = self.ctx.service.store_guard()?;
+        self.verify(&s)?;
+        let observed = self.slot.observed_status(&s, before.as_ref(), present)?;
+        let ready = available
+            && before.as_ref().is_some_and(|prior| {
+                self.slot.interrupted(&s, now_ms()).as_ref().ok() == Some(prior)
+            });
+        Ok(self.response(if ready { "recoveryAvailable" } else { observed }, usage))
     }
 }
 
@@ -306,7 +306,7 @@ pub(in crate::orchestration::checkpoint_publication::artifacts) fn save(
     // Take an explicit confirmation before any disk access. Failure to
     // reopen the original checkout must not resurrect this approval.
     let ticket = match &step {
-        Step::Check => None,
+        Step::Check | Step::CheckBranchResult => None,
         Step::Review(_) | Step::ReviewRecovery(_) => {
             ctx.service
                 .with_winner_review(&target.subscription_id, ctx.epoch, |pending| {
@@ -329,6 +329,7 @@ pub(in crate::orchestration::checkpoint_publication::artifacts) fn save(
     plan.check()?;
     match step {
         Step::Check => plan.reconcile(usage),
+        Step::CheckBranchResult => plan.branch_result(usage),
         Step::ReviewRecovery(object) => plan.review_absence(object, usage),
         Step::Recover(object, _) => plan.settle_absence(object, ticket.ok_or_else(changed)?, usage),
         Step::Review(object) => {

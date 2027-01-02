@@ -451,6 +451,7 @@ impl OrchestrationService {
                     | "race.inspectFiles"
                     | "race.previewCommit"
                     | "race.saveCommit"
+                    | "race.checkBranchResult"
             )
         });
         if race_review_epoch.is_some() {
@@ -459,6 +460,7 @@ impl OrchestrationService {
             snapshot.capabilities.push("race.inspectFiles".into());
             snapshot.capabilities.push("race.previewCommit".into());
             snapshot.capabilities.push("race.saveCommit".into());
+            snapshot.capabilities.push("race.checkBranchResult".into());
         }
         let handle = SubscriptionHandle {
             subscription_id: snapshot.subscription_id.clone(),

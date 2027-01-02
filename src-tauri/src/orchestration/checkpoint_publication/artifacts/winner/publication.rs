@@ -203,6 +203,48 @@ pub(super) fn settle_absence(
     )
 }
 
+/// The caller is asking where the original branch is *now*, not who moved
+/// it. A prepared verify-only transaction gives the direct branch, private
+/// ref and artifact a common observation point without assuming branch
+/// checkout exclusivity. No new public or private reference is ever written.
+pub(super) fn observe_branch(
+    repo: &Repo,
+    entry: &Entry,
+    branch: &str,
+    candidate: &Candidate,
+    check: &impl Fn() -> Result<()>,
+    policy: &impl Fn() -> Result<()>,
+    finish: &refs::Authorizer<'_>,
+) -> Result<&'static str> {
+    let update = plan(entry, branch, candidate)?;
+    let check = timed(check);
+    let tip = branch::read_head(&listing(repo, branch, &check)?, branch, entry.base.len())?;
+    let observed = || {
+        if !present(repo, candidate, &check)? {
+            return Err(changed());
+        }
+        direct_target(
+            &listing(repo, &entry.reference, &check)?,
+            &entry.reference,
+            &entry.tree,
+            "tree",
+        )?;
+        direct_target(&listing(repo, branch, &check)?, branch, &tip, "commit")?;
+        policy()?;
+        check()
+    };
+    observed()?;
+    update.verify_observation(repo, &tip, observed, finish)?;
+    check()?;
+    Ok(if tip == candidate.object {
+        "branchMatchesSaved"
+    } else if tip == entry.base {
+        "branchAtOriginalBase"
+    } else {
+        "branchElsewhere"
+    })
+}
+
 fn written(raw: &[u8], expected: &str) -> Result<()> {
     if raw != format!("{expected}\n").as_bytes() {
         return Err(changed());
