@@ -24,6 +24,7 @@ import { FleetModelArtifacts } from "./FleetModelArtifacts";
 import { FleetSettingsModal } from "./FleetSettingsModal";
 import { useDispatchGate } from "./useDispatchGate";
 import { FleetTaskDetail } from "./FleetTaskDetail";
+import { createWorktreeReviewOverlay, WorktreeReviewOverlay } from "./worktreeReviewOverlay";
 import { FleetUsageView } from "./FleetUsageView";
 
 /** Taomni Agent Platform — Fleet Feed & Usage Workbench (§9). */
@@ -33,6 +34,11 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
   useFeedLifetime();
   const showDetail = store.compactDetail;
   const [automationOpen, setAutomationOpen] = useState(false);
+  const [worktreeOverlay] = useState(createWorktreeReviewOverlay);
+  function changeAutomationOpen(open: boolean) {
+    worktreeOverlay.setBlocked(open);
+    setAutomationOpen(open);
+  }
 
   const [warning, setWarning] = useState<{ generation: string; seq: string }>();
   useEffect(() => {
@@ -188,7 +194,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
             {t("orchestration.newRun")}
           </Button>
 
-          {store.windowLabel === "main" && <Button data-testid="fleet-automation-open" disabled={!store.connected} onClick={() => setAutomationOpen(true)}>{t("orchestration.automationTitle")}</Button>}
+          {store.windowLabel === "main" && <Button data-testid="fleet-automation-open" disabled={!store.connected} onClick={() => changeAutomationOpen(true)}>{t("orchestration.automationTitle")}</Button>}
 
           <FleetPersonalMail />
           <FleetNoteOwner />
@@ -254,6 +260,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
               </div>
             )}
             <div className={`flex flex-1 min-w-0 ${showDetail ? "" : "max-[701px]:hidden"}`}>
+            <WorktreeReviewOverlay.Provider value={worktreeOverlay}>
             <FleetTaskDetail
               key={JSON.stringify([store.generation, selectedTask?.id, selectedTask?.activeDispatchId])}
               task={selectedTask}
@@ -271,6 +278,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
               onSendAnnotations={store.sendDraftAnnotations}
               onResolveAnnotation={store.resolveAnnotation}
             />
+            </WorktreeReviewOverlay.Provider>
             </div>
             <FleetRunContext />
           </>
@@ -286,7 +294,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
         />
       )}
 
-      {automationOpen && <FleetAutomationModal onClose={() => setAutomationOpen(false)} />}
+      {automationOpen && <FleetAutomationModal onClose={() => changeAutomationOpen(false)} />}
 
       <OwnerFileReviewScope>
         {store.settingsOpen && (

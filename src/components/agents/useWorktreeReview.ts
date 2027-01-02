@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { includeGraph, selectedDirectory } from "../../lib/orchestration/localPlan";
 import {
   awaitingCollection, type SealedReview, type WorktreeOwner, type WorktreeRecord,
@@ -7,6 +7,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
 import { active, owned, security, type DisclosureTask } from "./useDisclosureOwner";
+import { WorktreeReviewOverlay } from "./worktreeReviewOverlay";
 
 export type WorktreePanel = DisclosureTask & { subscriptionId: string; live: boolean };
 type Activity = "refresh" | "inspect" | "read" | "allow" | "revoke";
@@ -33,6 +34,7 @@ interface ReviewContract<D, C, R extends SealedReview, A> {
 export function useWorktreeReview<D extends object, C extends object, R extends SealedReview, A extends object>(
   props: WorktreePanel, contract: ReviewContract<D, C, R, A>,
 ) {
+  const overlay = useContext(WorktreeReviewOverlay);
   const { empty, initial } = contract;
   const { generation, task, subscriptionId, epoch } = props;
   const original: WorktreeOwner = {
@@ -61,7 +63,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
     const s = fleet.getState();
     return mounted.current && ticket === sequence.current && security(vault.getState(), epoch)
       && s.subscriptionId === subscriptionId && owned(s, props, contract.action)
-      && s.page === "feed" && !s.settingsOpen && !s.newRunOpen && !document.hidden
+      && s.page === "feed" && !s.settingsOpen && !s.newRunOpen && !overlay?.blocked() && !document.hidden
       && s.runs.filter((row) => row.id === task.runId).length === 1
       && (!original.dispatchId || !s.tasks.some((row) => row.id !== task.id && row.activeDispatchId === original.dispatchId))
       && (!live || (props.live && active(s, props)));
@@ -121,6 +123,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
     };
     const stop = fleet.subscribe(guard);
     const unwatch = vault.subscribe(guard);
+    const closeOverlay = overlay?.subscribe(guard);
     document.addEventListener("visibilitychange", guard);
     guard();
     return () => {
@@ -128,6 +131,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
       sequence.current++;
       stop();
       unwatch();
+      closeOverlay?.();
       document.removeEventListener("visibilitychange", guard);
       release();
     };

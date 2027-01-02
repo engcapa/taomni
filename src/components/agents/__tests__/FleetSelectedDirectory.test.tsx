@@ -468,3 +468,34 @@ it("keeps independent history for the original nonrunnable task without offering
   expect(requests("start")).toHaveLength(1);
   expect(requests("cancel")).toHaveLength(1);
 });
+
+it.each(["open and close", "same-paint opening"])("retires the exact disclosure on Automation %s", async (timing) => {
+  await open();
+  await preview();
+  click("public");
+  click("once");
+  const stale = id("allow");
+  expect(stale).toBeEnabled();
+  const opener = screen.getByTestId("fleet-automation-open");
+  if (timing === "same-paint opening") {
+    act(() => {
+      opener.click();
+      stale.click();
+    });
+  } else fireEvent.click(opener);
+  await screen.findByTestId("fleet-automation-modal");
+  fireEvent.click(screen.getByTestId("fleet-automation-close"));
+  await waitFor(() => expect(screen.queryByTestId("fleet-automation-modal")).toBeNull());
+  const still = absent("allow");
+  if (still) fireEvent.click(still);
+  expect(requests("start")).toHaveLength(0);
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(absent("names")).toBeNull();
+  expect(absent("public")).toBeNull();
+  expect(absent("once")).toBeNull();
+  expect(id("folder")).toHaveValue("");
+  await preview();
+  expect(id("public")).not.toBeChecked();
+  expect(id("once")).not.toBeChecked();
+  expect(id("allow")).toBeDisabled();
+});
