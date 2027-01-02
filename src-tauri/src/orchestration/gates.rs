@@ -353,6 +353,7 @@ impl OrchestrationStore {
         let active_slots = self.active_slot_count()?;
         let acp_peer = if private_main {
             task_barriers::project(&self.conn, &mut tasks, super::store::now_ms());
+            super::handoff_release::outcome::project(self, &mut tasks, super::store::now_ms());
             super::races::selection::project(self, &mut tasks);
             super::feed_links::project(&self.conn, &mut tasks)
                 .map_err(|e| store_err("project feed registrations", e))?;

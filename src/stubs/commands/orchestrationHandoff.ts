@@ -44,7 +44,39 @@ function omittedMode() {
   return query.get("fleetFixture") === "portable-handoff" ? query.get("inspectOmitted") : null;
 }
 
+// Independent historical snapshot only. No pending handoff or command can
+// create this acknowledgment. The failed first attempt has a later retry.
+function historicalSettlement(snapshot: OrchestrationSubscriptionSnapshot, query: URLSearchParams) {
+  const scenario = query.get("settled");
+  const outcome = scenario === "failed" || scenario === "cancelled" ? scenario : "succeeded";
+  const handoffId = "ho-" + "f".repeat(32);
+  const deliveryId = "del-" + "c".repeat(32);
+  const recipient = "T-147";
+  const now = Date.now();
+  snapshot.windowLabel = "main";
+  snapshot.subscriptionId = "sub-" + crypto.randomUUID().replaceAll("-", "");
+  snapshot.watermarkSeq = "120";
+  snapshot.tasks = snapshot.tasks.map((task) => {
+    if (task.id === recipient) return { ...task, revision: "7", attemptCount: outcome === "failed" ? 2 : 1,
+      updatedAtMs: now - 1000, handoffTarget: false, state: outcome === "cancelled" ? "cancelled" : "completed" };
+    if (task.id !== "T-145") return task;
+    const receivedAtMs = task.createdAtMs + 120000;
+    return { ...task, requestedScope: ["worktree:read", "db.postgres.describe"],
+      handoff: { handoffId, deliveryId, recipient, fields: ["readIssue"], omittedCount: 0,
+        sourceTaskId: task.id, deliveryState: "injected" },
+      ...(scenario === "unknown" ? {} : { handoffSettlement: {
+        generation: snapshot.generation, runId: task.runId, sourceTaskId: task.id,
+        handoffId, deliveryId, recipient, field: "readIssue", outcome, attempt: 1,
+        receivedAtMs, settledAtMs: receivedAtMs + 2000, receivedSeq: "70",
+        settledSeq: scenario === "conflict" ? "69" : "80",
+      } }),
+    };
+  });
+}
+
 export function subscribeOmittedHandoff(snapshot: OrchestrationSubscriptionSnapshot) {
+  const query = new URLSearchParams(location.search);
+  if (query.get("fleetFixture") === "handoff-outcome") return historicalSettlement(snapshot, query);
   const mode = omittedMode();
   if (mode !== "on" && mode !== "denied") return;
   snapshot.windowLabel = "main";

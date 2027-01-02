@@ -16,6 +16,8 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+#[path = "handoff_outcome.rs"]
+pub(super) mod outcome;
 #[path = "handoff_release_target.rs"]
 mod target;
 #[cfg(test)]

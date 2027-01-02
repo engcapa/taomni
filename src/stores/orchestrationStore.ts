@@ -4,14 +4,12 @@ import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecisi
 import { acknowledgedDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { acpPlanKey, approveAcpPlan, reconcileAcpPlans, type AcpPlanChecks } from "./acpPlanApproval";
 import { useVaultStore } from "./vaultStore";
-import { watchResidentSnapshots } from "./residentSnapshot";
-import { watchFeedLinks } from "./feedLinkOwner";
-import { watchTaskFlows } from "./taskFlowOwner";
-import { watchRaceArtifacts } from "./raceArtifactOwner";
-import { watchPtyExits, withoutPtyExit, type PtyExitHistory } from "./ptyExitOwner";
-import { withoutRaceArtifact, type RaceArtifacts } from "../lib/orchestration/raceArtifact";
-import { withoutTaskFlow, type TaskFlows } from "../lib/orchestration/taskFlow";
-import { withoutFeedLinks, type FeedRegistry } from "../lib/orchestration/feedLinks";
+import { ordinaryTask, watchTaskProjections } from "./taskProjections";
+import type { HandoffSettlements } from "./handoffSettlementOwner";
+import type { PtyExitHistory } from "./ptyExitOwner";
+import type { RaceArtifacts } from "../lib/orchestration/raceArtifact";
+import type { TaskFlows } from "../lib/orchestration/taskFlow";
+import type { FeedRegistry } from "../lib/orchestration/feedLinks";
 import { approveModelPlan, reconcileModelPlans, type ModelPlanChecks } from "./modelPlanOwner";
 import { approveBranchPlan } from "./branchPlanOwner";
 import { checkpointCursor } from "./checkpointOwner";
@@ -99,6 +97,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
   taskFlows: TaskFlows | null;
   raceArtifacts: RaceArtifacts | null;
   ptyExits: PtyExitHistory;
+  handoffSettlements: HandoffSettlements | null;
   newRunOpen: boolean;
   settingsOpen: boolean;
   annotations: DiffAnnotation[];
@@ -192,6 +191,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   taskFlows: null,
   raceArtifacts: null,
   ptyExits: null,
+  handoffSettlements: null,
   newRunOpen: false,
   settingsOpen: false,
   annotations: [],
@@ -210,11 +210,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   refresh: async () => {
     const version = ++refreshVersion;
     catchup.reset();
-    const residentTasks = residentSnapshots.begin();
-    const readLinks = feedLinks.begin();
-    const readFlows = flowOwner.begin();
-    const readRaceArtifacts = artifactOwner.begin();
-    const readPtyExits = ptyExitOwner.begin();
+    const { residentTasks, readLinks, readFlows, readRaceArtifacts, readPtyExits, readHandoffs } = taskProjections.begin();
     const checks = get().modelPlanChecks;
     const acpChecks = get().acpPlanChecks;
     set({ loading: true, error: null });
@@ -255,6 +251,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         taskFlows: readFlows(snap),
         raceArtifacts: readRaceArtifacts(snap),
         ptyExits: readPtyExits(snap),
+        handoffSettlements: readHandoffs(snap),
         ...((snap.windowLabel !== "main" || !snap.capabilities?.includes("usage.dispatchAttribution")
           || !snap.capabilities.includes("usage.calendar")) ? clearPrivateUsage(previous) : {}),
         syncedAt: Date.now(),
@@ -271,7 +268,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         tasks: residentTasks(snap, snap.tasks.map((task) => {
           const open = snap.approvals.some((a) => a.taskId === task.id && a.dispatchId === task.activeDispatchId && a.state === "open");
           const ask = snap.questions.some((q) => q.dispatchId === task.activeDispatchId && q.status === "open");
-          const ordinary = withoutPtyExit(withoutRaceArtifact(withoutFeedLinks(withoutTaskFlow(task))));
+          const ordinary = ordinaryTask(task);
           return { ...ordinary, uiKind: open ? "approve" : ask ? "ask" :
             task.operationId || task.failureReason === "EFFECT_UNKNOWN" ? "unknown" : task.uiKind };
         })),
@@ -783,13 +780,5 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   ...usageImportActions(set, get, api.subscribe),
 }));
 
-const residentSnapshots = watchResidentSnapshots(useOrchestrationStore);
-import.meta.hot?.dispose(residentSnapshots.dispose);
-const feedLinks = watchFeedLinks(useOrchestrationStore);
-import.meta.hot?.dispose(feedLinks.dispose);
-const flowOwner = watchTaskFlows(useOrchestrationStore);
-import.meta.hot?.dispose(flowOwner.dispose);
-const artifactOwner = watchRaceArtifacts(useOrchestrationStore);
-import.meta.hot?.dispose(artifactOwner.dispose);
-const ptyExitOwner = watchPtyExits(useOrchestrationStore);
-import.meta.hot?.dispose(ptyExitOwner.dispose);
+const taskProjections = watchTaskProjections(useOrchestrationStore);
+import.meta.hot?.dispose(taskProjections.dispose);

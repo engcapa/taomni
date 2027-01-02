@@ -125,6 +125,8 @@ impl OrchestrationStore {
                     "CREATE INDEX IF NOT EXISTS owner_task_notice_limit ON audit_log(created_at)
                      WHERE policy='notice.task.status.v1' AND decision='attempt'", []
                 ).map_err(|e|super::scheduler::store_err("index owner notice attempts",e))?;
+                super::handoff_release::outcome::index_receipts(&store.conn)
+                    .map_err(|e| super::scheduler::store_err("index receiving attempts", e))?;
                 #[cfg(target_os = "linux")]
                 store.conn.execute(
                     "CREATE INDEX IF NOT EXISTS owner_task_notice_settlement ON events(entity_id,event_type,generation,seq)
@@ -239,6 +241,7 @@ impl OrchestrationStore {
         let conn = Connection::open_in_memory()
             .map_err(|e| format!("failed to open in-memory orchestration store: {e}"))?;
         schema::initialize_connection(&conn)?;
+        super::handoff_release::outcome::index_receipts(&conn).map_err(|e| e.to_string())?;
         Ok(Self {
             conn,
             #[cfg(windows)]

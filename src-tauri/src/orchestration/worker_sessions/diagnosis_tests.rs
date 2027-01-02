@@ -5,6 +5,9 @@ use crate::orchestration::{
     handoff_rt::review,
 };
 
+#[path = "handoff_outcome_tests.rs"]
+mod settlement;
+
 #[path = "maria_diagnosis_tests.rs"]
 pub(super) mod maria_columns;
 #[path = "mysql_diagnosis_tests.rs"]

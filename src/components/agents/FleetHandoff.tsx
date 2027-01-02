@@ -6,6 +6,7 @@ import { PortableChoices, PortableDetails } from "./FleetPortableHandoff";
 import { FleetOmittedHandoff } from "./FleetOmittedHandoff";
 import { selectableHandoffFields } from "../../lib/orchestration/taskHandoff";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { visibleSettlement } from "../../stores/handoffSettlementOwner";
 import { useVaultStore } from "../../stores/vaultStore";
 import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
@@ -46,6 +47,22 @@ function RecipientList({ source, targets, selected, change, disabled }: {
       {options.map(({ value, label: item }) => <option value={value} key={value}>{item}</option>)}
     </select>
   </label>;
+}
+
+function ReceivingAttempt({ source }: { source: OrchestrationTask }) {
+  const t = useT();
+  const record = useOrchestrationStore((s) => visibleSettlement(s, source));
+  if (!record) return null;
+  const text = record.outcome === "succeeded" ? "orchestration.receivingSucceeded"
+    : record.outcome === "failed" ? "orchestration.receivingFailed" : "orchestration.receivingCancelled";
+  return <p data-testid="fleet-handoff-outcome" role="status" className="space-y-1 break-words">
+    <span className="block font-medium">{t(text, { attempt: record.attempt })}</span>
+    <span className="block">{t("orchestration.receivingTimes", {
+      received: new Date(record.receivedAtMs).toLocaleString(),
+      settled: new Date(record.settledAtMs).toLocaleString(),
+    })}</span>
+    <span className="block text-[var(--taomni-text-muted)]">{t("orchestration.receivingLimit")}</span>
+  </p>;
 }
 
 function Transfer({ source, targets, generation, epoch }: Props) {
@@ -126,6 +143,7 @@ function Transfer({ source, targets, generation, epoch }: Props) {
           {!portableReceipt && <span className="block break-all font-mono">{summary.deliveryId}</span>}
           <span className="block text-[var(--taomni-text-muted)]">{t("orchestration.transferReceiptLimit")}</span>
         </p>}
+        {!view.draft && !portableReceipt && summary?.deliveryState === "injected" && <ReceivingAttempt source={source} />}
         {notice && <p role={notice === "rejected" ? "status" : "alert"} tabIndex={-1}
           className="text-[var(--taomni-text-muted)]" data-testid="fleet-handoff-notice">{text(notice)}</p>}
         {notice === "receiptUnknown" ? <Button disabled={!!busy} data-testid="fleet-handoff-recheck"

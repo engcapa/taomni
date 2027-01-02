@@ -6699,6 +6699,7 @@
 - `[data-testid="fleet-plan-approve"]` — interactive — F-WS-6.fleet-plan-approve
 - `[data-testid="fleet-plan-cancel"]` — interactive — F-WS-6.fleet-plan-cancel
 - `[data-testid="fleet-handoff-injected"]` — display — F-WS-6.fleet-handoff-injected
+- `[data-testid="fleet-handoff-outcome"]` — display [optional] — F-WS-6.fleet-handoff-outcome
 - `[data-testid="fleet-p3-controls"]` — display — F-WS-6.fleet-p3-controls
 - `[data-testid="fleet-p3-ssh-switch"]` — interactive — F-WS-6.fleet-p3-ssh-switch
 - `[data-testid="fleet-p3-im-switch"]` — interactive — F-WS-6.fleet-p3-im-switch

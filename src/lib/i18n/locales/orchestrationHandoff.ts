@@ -1,4 +1,9 @@
 export const handoffEN = {
+  receivingSucceeded: "Receiving attempt {attempt} succeeded.",
+  receivingFailed: "Receiving attempt {attempt} failed.",
+  receivingCancelled: "Receiving attempt {attempt} was cancelled.",
+  receivingTimes: "Acknowledged {received}. Settled {settled}.",
+  receivingLimit: "These records cannot establish whether the diagnosis led to any action, tests or pull request.",
   omittedHeading: "Check an omitted batch",
   omittedHelp: "Only the annotation count is shown. This batch stays out of the handoff. Checking does not send anything or extend the preview.",
   omittedBatch: "Omitted batch",
@@ -99,6 +104,11 @@ export const handoffEN = {
 };
 
 export const handoffZHCN: typeof handoffEN = {
+  receivingSucceeded: "签收时的第 {attempt} 次派发已成功。",
+  receivingFailed: "签收时的第 {attempt} 次派发已失败。",
+  receivingCancelled: "签收时的第 {attempt} 次派发已取消。",
+  receivingTimes: "签收于 {received}，结算于 {settled}。",
+  receivingLimit: "这些记录不能证明执行者是否采纳了诊断、运行了测试或创建了拉取请求。",
   omittedHeading: "核对省略的批次",
   omittedHelp: "仅显示标注条数。此批次仍不计入交接。核对不会发送交接，也不会延长预览期限。",
   omittedBatch: "已省略的批次",
