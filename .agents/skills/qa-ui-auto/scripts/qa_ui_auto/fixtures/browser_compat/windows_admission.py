@@ -21,6 +21,10 @@ child-token required-children sockets gpu-modules gpu-warp gpu-swiftshader
 gpu-missing-d3d11 renderer-settle
 """.split())
 WATCH_KINDS = frozenset({"timeout", "closed", "system", "refused"})
+TOKEN_KINDS = frozenset("""
+elevated-medium unelevated-high other-integrity noninteractive no-logon
+service container ui-access restricted not-reproduced query-error
+""".split())
 UUID_RECEIPT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json")
 
 
@@ -55,6 +59,25 @@ def collect(home: Path):
 
 def watch_failures(home: Path):
     return _collect(home / "data/.qa-browser-watch", project_watch)
+
+
+def project_token(raw):
+    row = json.loads(raw)
+    check(isinstance(row, dict) and set(row) == {"schema", "reasons"}
+          and type(row["schema"]) is int and row["schema"] == 1
+          and isinstance(row["reasons"], list) and 1 <= len(row["reasons"]) <= 7
+          and all(type(code) is str and code in TOKEN_KINDS for code in row["reasons"]),
+          "Invalid Windows token evidence")
+    codes = set(row["reasons"])
+    check(len(codes) == len(row["reasons"])
+          and len(codes & {"elevated-medium", "unelevated-high", "other-integrity"}) <= 1
+          and (len(codes) == 1 or not codes & {"query-error", "not-reproduced"}),
+          "Ambiguous Windows token evidence")
+    return row
+
+
+def token_denials(home: Path):
+    return _collect(home / "data/.qa-browser-token", project_token)
 
 
 def _collect(base: Path, parse):

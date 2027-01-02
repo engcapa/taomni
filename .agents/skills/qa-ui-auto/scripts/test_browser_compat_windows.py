@@ -33,10 +33,30 @@ class AdmissionTests(unittest.TestCase):
         with patch.object(browser_compat, "os", SimpleNamespace(name="nt")), \
                 patch.object(admission, "collect", return_value=[ok()]), \
                 patch.object(admission, "watch_failures", return_value=[row]), \
+                patch.object(admission, "token_denials", return_value=[]), \
                 self.assertRaisesRegex(StepError, "unmatched process"):
             browser_compat.teardown(SimpleNamespace(browser_comparison=instance))
         self.assertEqual(instance.record.call_args_list,
                          [call("windows-admission", [ok()]), call("windows-watch-failure", [row])])
+
+    def test_token_denials_only_describe_fixed_categories_without_user_or_session_ids(self):
+        valid = dict(schema=1, reasons=["service", "noninteractive"])
+        self.assertEqual(admission.project_token(json.dumps(valid)), valid)
+        for invalid in ({"schema": True}, {"user": "private"}, {"reasons": []},
+                        {"reasons": ["S-1-16-8192"]}, {"reasons": [["service"]]},
+                        {"reasons": ["service", "service"]}, {"reasons": ["service", "query-error"]},
+                        {"reasons": ["other-integrity", "elevated-medium"]}):
+            with self.subTest(invalid=invalid), self.assertRaises(StepError):
+                admission.project_token(json.dumps(dict(valid, **invalid)))
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            self.assertEqual(admission.token_denials(home), [])
+            folder = home / "data/.qa-browser-token"
+            folder.mkdir(parents=True)
+            (folder / f"{uuid.uuid4()}.json").write_text(json.dumps(valid), encoding="utf-8")
+            self.assertEqual(admission.token_denials(home), [valid])
+            self.assertEqual(admission.collect(home), [])
+            self.assertEqual(admission.watch_failures(home), [])
 
     def test_rejects_unknown_fields_free_text_invalid_stages_and_bounds(self):
         self.assertEqual(admission.project(json.dumps(ok())), ok())
@@ -226,3 +246,16 @@ class DialogTests(unittest.TestCase):
                         dict(id="101"), dict(pid=43), dict(x=0), dict(enabled=False), dict(text="OK"))]):
             with self.assertRaises(StepError):
                 consent.point(bad, 42, self.bounds, "confirm-off", False)
+
+    def test_visible_grouped_text_still_requires_a_full_heading_warning_and_route(self):
+        rows = self.controls()
+        body = "\r\n".join(r["text"] for r in rows[:2])
+        grouped = [dict(rows[0], text=body), *rows[2:]]
+        self.assertEqual(consent.point(grouped, 42, self.bounds, "ordinary", False), (170, 400))
+        for original, changed, missing in (("Start Tao Browser", "Start Tao Browser extra", "heading"),
+                                            ("Direct", "Blocked", "route"),
+                                            ("Diagnostics always", "Diagnostics sometimes", "explanation")):
+            bad = [dict(grouped[0], text=body.replace(original, changed)), *grouped[1:]]
+            with self.assertRaisesRegex(StepError, missing) as caught:
+                consent.point(bad, 42, self.bounds, "ordinary", False)
+            self.assertNotIn("Default", str(caught.exception))

@@ -84,6 +84,11 @@ fn sid_text(sid: PSID) -> io::Result<String> {
 }
 
 mod profile;
+#[cfg(all(
+    feature = "windows-cef-comparison",
+    not(feature = "windows-cef-release")
+))]
+pub(super) mod token_probe;
 pub(super) struct PackageSid(String, profile::Profile);
 impl PackageSid {
     pub(super) fn leave_for_recovery(&mut self) {

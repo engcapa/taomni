@@ -29,6 +29,11 @@ pub(super) fn blocked(host: &Installed) -> Option<&'static str> {
         return Some("restricted-comparison");
     }
     if !security::interactive_host() {
+        #[cfg(all(
+            feature = "windows-cef-comparison",
+            not(feature = "windows-cef-release")
+        ))]
+        security::token_probe::refused(&host.install);
         return Some("requires-interactive-user");
     }
     (!Guard::eligible(&host.install)).then_some("requires-packet-filter")

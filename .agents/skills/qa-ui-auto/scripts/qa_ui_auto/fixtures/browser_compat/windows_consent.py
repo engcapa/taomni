@@ -53,9 +53,24 @@ $controls = @(foreach ($item in $items) {
     $c = $item.Current
     $b = $c.BoundingRectangle
     $kind = $c.ControlType.ProgrammaticName
-    if (!$c.IsOffscreen -and !$b.IsEmpty -and $b.Width -gt 0 -and $b.Height -gt 0 -and
-        $kind -in @('ControlType.Text', 'ControlType.Button')) {
-        [pscustomobject]@{kind=$kind; pid=$c.ProcessId; text=$c.Name; id=$c.AutomationId;
+    if (!$c.IsOffscreen -and !$b.IsEmpty -and $b.Width -gt 0 -and $b.Height -gt 0) {
+        $text = $c.Name
+        if ($kind -notin @('ControlType.Text', 'ControlType.Button')) {
+            # The DirectUI provider can group main instruction and content
+            # in one text range. Never treat a container's name or HelpText
+            # as visible text, or use a text range to identify a button.
+            if ($kind -notin @('ControlType.Document', 'ControlType.Group', 'ControlType.Pane',
+                                'ControlType.Custom')) { continue }
+            $pattern = $null
+            if (!$item.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern,
+                                            [ref]$pattern)) { continue }
+            $ranges = $pattern.GetVisibleRanges()
+            if ($ranges.Length -ne 1) { continue }
+            $text = $ranges[0].GetText(4097)
+            if (!$text -or $text.Length -gt 4096) { continue }
+            $kind = 'ControlType.Text'
+        }
+        [pscustomobject]@{kind=$kind; pid=$c.ProcessId; text=$text; id=$c.AutomationId;
             enabled=$c.IsEnabled; x=[int]($b.Left+$b.Width/2); y=[int]($b.Top+$b.Height/2)}
     }
 })
@@ -88,7 +103,9 @@ def point(controls, pid, bounds, action, fixed):
             continue
         text = " ".join(item["text"].split())
         if item["kind"] == "ControlType.Text":
-            texts.append(text)
+            # A heading must occupy an entire UIA line. Preserve the lines
+            # for that check, then normalize layout wrapping for the body.
+            texts.extend(" ".join(line.split()) for line in item["text"].splitlines() if line.strip())
         elif item.get("enabled") is True:
             check(text not in buttons, "Ambiguous Windows question action")
             buttons[text] = (item.get("id"), x, y)
@@ -96,10 +113,17 @@ def point(controls, pid, bounds, action, fixed):
     heading = "Confirm unsandboxed diagnostics" if final else "Start Tao Browser"
     route = "Web route " + ("Fixed proxy" if fixed else "Direct")
     body = " ".join(texts)
-    check(heading in texts and route + " " + ROUTE in body
-          and ((WARNING in body and "Disable sandbox for this session" in buttons) if final else
-               ("Identity " in body and NORMAL in body and "Start with sandbox" in buttons))
-          and "Cancel" in buttons, "Missing Windows route, identity, warning or safe cancellation")
+    required = {"heading": heading in texts, "route": route + " " + ROUTE in body,
+                "cancel": "Cancel" in buttons}
+    if final:
+        required.update(warning=WARNING in body, confirm="Disable sandbox for this session" in buttons)
+    else:
+        required.update(identity="Identity " in body, explanation=NORMAL in body,
+                        sandbox="Start with sandbox" in buttons)
+    # Report the failed predicates only. A name, path or screenshot of a
+    # live TaskDialog must not be embedded in the test failure message.
+    missing = [name for name, present in required.items() if not present]
+    check(not missing, "Missing Windows question evidence (" + ",".join(missing) + ")")
     label, expected = LABELS.get(action, ("Cancel", "2"))
     check(label in buttons, "Missing requested Windows question action")
     control_id, x, y = buttons[label]

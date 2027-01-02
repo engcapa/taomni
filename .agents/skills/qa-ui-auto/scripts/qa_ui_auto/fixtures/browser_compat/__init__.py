@@ -141,6 +141,9 @@ def teardown(owner):
             failures = windows_admission.watch_failures(instance.package.home)
             if failures:
                 instance.record("windows-watch-failure", failures)
+            refusals = windows_admission.token_denials(instance.package.home)
+            if refusals:
+                instance.record("windows-token-denial", refusals)
     if os.name == "posix":
         from . import posix_metrics
         instance.record("retirements", posix_metrics.collect(instance.package.home))
