@@ -150,6 +150,7 @@ class Census:
     roots: dict
     verified: dict
     executions: tuple = ()
+    windows_exits: dict | None = None
 
     def proof(self):
         return dict(desktop=redact(process_key(self.desktop)), host=redact(process_key(self.host)),
@@ -173,7 +174,8 @@ class Census:
 
     def normal_exit(self, bundle):
         if WINDOWS:
-            return {}
+            from .windows_identity import confirmed_exits
+            return confirmed_exits(self.windows_exits or {}, self.roles)
         receipts = posix_metrics.collect(bundle.home)
         result = []
         check(self.executions, "Missing signed execution binding")
@@ -223,11 +225,19 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
     inventory = obj(bundle.stage / "cef-index.json")["files"]
     verified = {}
     groups = {}
-    private = {runtime for path, runtime in roots.values() if path.parent.name == "volatile"}
+    private = {runtime for path, runtime in roots.values()
+               if runtime is not None and path.parent.name == "volatile"}
+    if WINDOWS:
+        from ...module_restore_observation import generation
+        from . import windows_identity
+        windows_roots = {}
+        host_token = windows_identity.read_token(host)
+        profile_generation = generation(bundle.profile)
     floors = {}
     images = set()
     protected = LINUX and bool(bundle.record.get("namespaceSdk"))
     executions = []
+    windows_exits = {}
     for _, root in roots.values():
         if root:
             info = root.lstat()
@@ -239,6 +249,12 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
             if not alive(proc):
                 continue
             root, member = engine_tree(bundle, proc, roots)
+            if WINDOWS and root not in windows_roots:
+                key = windows_identity.bind(root, roots, profile_generation)
+                check(key not in windows_roots.values(), "Two Windows Jobs share a single profile lease")
+                windows_roots[root] = key
+                if roots[key][0].parent.name == "volatile":
+                    private.add(root)
             args = posix_metrics.arguments(proc) if LINUX else proc.cmdline()
             role = classify(args)
             valid = {"browser", "gpu", "network", "storage", "audio", "video", "renderer", "zygote"}
@@ -275,6 +291,11 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
             if WINDOWS and getattr(bundle, "trace", None):
                 bundle.trace.observe(proc, role)
             proof = {"role": role, "diagnostic": off}
+            if WINDOWS:
+                proof["token"] = windows_identity.evidence(windows_identity.read_token(proc), host_token, role, off)
+                if role == "browser":
+                    check(root not in windows_exits, "More than one browser in a Windows engine tree")
+                    windows_exits[root] = windows_identity.ExitWitness(proc, image)
             if LINUX and role == "gpu" and os.getenv("TAOMNI_QA_BROWSER_DISPLAY"):
                 proof.update(posix_metrics.verify_display(args, os.environ["TAOMNI_QA_BROWSER_DISPLAY"]))
             verified[redact(process_key(proc))] = proof
@@ -287,6 +308,8 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
         check(row["browser"] >= 1 and row["network"] == 1 and row["gpu"] == 1, "Ambiguous supervised process roles")
         if LINUX and not (diagnostic and tree in private):
             check(row["zygote"] >= 1, "No sandboxed zygote in the supervised process tree")
+    if WINDOWS:
+        check(set(windows_roots.values()) == set(roots), "Missing authenticated Windows runtime owner")
     if diagnostic:
         check(len(private) == 1, "A diagnostic requires exactly one disposable engine")
     if protected:
@@ -296,7 +319,7 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
             row = groups[root]
             check(row["browser"] == 3 and set(row) <= {"browser", "renderer", "storage", "gpu", "network"}
                   and row["renderer"] >= 1, "Diagnostic failed the isolated direct-exec census")
-    return Census(desktop, host, pending, groups, roots, verified, tuple(executions))
+    return Census(desktop, host, pending, groups, roots, verified, tuple(executions), windows_exits)
 
 
 def sample(bundle, **options):

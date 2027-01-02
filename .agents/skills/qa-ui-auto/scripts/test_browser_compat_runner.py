@@ -120,5 +120,82 @@ class DisplayTest(unittest.TestCase):
                     verify_display(bad, backend)
 
 
+class WindowsOwnershipTests(unittest.TestCase):
+    def test_windows_shutdown_requires_original_browser_handle_and_zero_status(self):
+        from qa_ui_auto.fixtures.browser_compat.windows_identity import ExitWitness, confirmed_exits
+
+        def sample(status):
+            witness = ExitWitness.__new__(ExitWitness)
+            witness.handle = Mock()
+            witness.handle.exit_code.return_value = status
+            witness.release = Mock(alive=True)
+            return witness
+
+        roots = {"root": {"browser": 1}}
+        witness = sample(0)
+        self.assertEqual(confirmed_exits({"root": witness}, roots), {"windowsExit": {"observed": 1, "exitCode": 0}})
+        witness.release.assert_called_once()
+        for statuses in [{}, {"stale": sample(0)}, {"root": sample(1)}, {"root": sample(None)}]:
+            with self.assertRaises(StepError):
+                confirmed_exits(statuses, roots)
+        with self.assertRaises(StepError):
+            confirmed_exits({"root": sample(0)}, {"root": {"browser": 2}})
+
+    def test_windows_tree_requires_exact_marker_base_generation_and_unique_profile(self):
+        import json
+        import uuid
+        from qa_ui_auto.fixtures.browser_compat import windows_identity as win
+
+        with tempfile.TemporaryDirectory() as raw:
+            parent = Path(raw).resolve()
+            owner, generation = uuid.uuid4(), str(uuid.uuid4())
+            root = parent / ("TaomniCefQA-" + owner.hex)
+            root.mkdir()
+            marker = root / ".taomni-runtime-owner"
+            primary = parent / "data"
+            private = primary / "volatile" / str(uuid.uuid4())
+            roots = {1: (primary, None), 2: (private, None)}
+            record = {"owner": str(owner), "generation": generation, "marker": "second",
+                      "base": "engine", "launch": "work", "container": "empty"}
+            identities = {root: "engine", root / "launch": "work",
+                          primary / ".cef-owner": "first", private / ".cef-owner": "second"}
+            with patch.object(win, "file_key", side_effect=lambda path, _: identities[path]):
+                marker.write_text(json.dumps(record))
+                self.assertEqual(win.bind(root, roots, generation), 2)
+                for field in ["base", "launch", "generation", "owner", "marker"]:
+                    with self.subTest(field=field), self.assertRaises(StepError):
+                        marker.write_text(json.dumps({**record, field: str(uuid.uuid4())}))
+                        win.bind(root, roots, generation)
+                marker.write_text(json.dumps(record))
+                identities[primary / ".cef-owner"] = "second"
+                with self.assertRaises(StepError):
+                    win.bind(root, roots, generation)
+
+    def test_windows_diagnostic_and_ordinary_token_receipts_are_not_interchangeable(self):
+        from dataclasses import replace
+        from qa_ui_auto.fixtures.browser_compat.windows_identity import Token, evidence
+
+        host = Token(b"user", b"logon", 1, 8192, False, False, False, False)
+        self.assertEqual(evidence(host, host, "browser", False), "browser-owner")
+        for role in ["renderer", "gpu", "network", "storage"]:
+            self.assertEqual(evidence(host, host, role, True), "interactive-unsandboxed")
+            with self.assertRaises(StepError):
+                evidence(host, host, role, False)
+        for changes in [dict(container=True), dict(restricted=True), dict(ui_access=True),
+                        dict(logon=b"other"), dict(session=2), dict(user=b"other"), dict(elevated=True)]:
+            with self.subTest(changes=list(changes)), self.assertRaises(StepError):
+                evidence(replace(host, **changes), host, "renderer", True)
+        network = replace(host, level=4096, container=True)
+        renderer = replace(host, level=0, restricted=True)
+        self.assertEqual(evidence(network, host, "network", False), "low-appcontainer")
+        self.assertEqual(evidence(renderer, host, "renderer", False), "restricted")
+        for token, role in [(network, "renderer"), (renderer, "network"), (network, "gpu")]:
+            with self.assertRaises(StepError):
+                evidence(token, host, role, False)
+        for role in ("audio", "video", "zygote"):
+            with self.assertRaises(StepError):
+                evidence(host, host, role, True)
+
+
 if __name__ == "__main__":
     unittest.main()
