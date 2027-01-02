@@ -15,6 +15,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 mod charge_review;
 #[path = "budget_model_hold.rs"]
 mod model_hold;
+#[path = "budget_model_meter.rs"]
+mod model_meter;
 #[path = "budget_response_prices.rs"]
 mod response_prices;
 
@@ -410,6 +412,7 @@ impl OrchestrationStore {
         }
         let mut costs = TurnCosts::default();
         let mut pending = response_prices::Pending::default();
+        let mut known_records = HashMap::new();
         // Do not add a signed statement and its constituent usage together.
         // Restored or revoked evidence can only increase this lower bound.
         let mut bills = self
@@ -514,6 +517,12 @@ impl OrchestrationStore {
             }
             match (candidates.into_iter().next(), cost) {
                 (Some(t), Some(n)) => {
+                    if quality == "confirmed"
+                        && !disputed
+                        && matches!(source.as_str(), "claude_jsonl" | "codex_jsonl")
+                    {
+                        known_records.insert(key, t.clone());
+                    }
                     if let Some(reported) = reported_partial {
                         let floor = costs.reported.entry(t.clone()).or_default();
                         *floor = floor.checked_add(reported).ok_or_else(invalid_ledger)?;
@@ -549,7 +558,7 @@ impl OrchestrationStore {
         // existing complete, verified signed statement reconciliation path.
         costs
             .uncertain
-            .extend(self.unresolved_signed_model_turns(dispatch_id)?);
+            .extend(self.unresolved_signed_model_turns(dispatch_id, &known_records)?);
         Ok(costs)
     }
 

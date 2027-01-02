@@ -7,7 +7,7 @@ use crate::orchestration::{
     contract::AuthenticatedPrincipal,
     effects::EffectIntent,
     pricing_authority::tests::FlatModelQuote,
-    usage_ledger::{CanonicalUsageInput, cache_write::Basis},
+    usage_scanner::parse_claude_jsonl_entry,
 };
 use rusqlite::params;
 
@@ -85,31 +85,21 @@ async fn known_first(f: &Fixture) {
     assert!(output.next().await.is_none());
     assert_eq!(observations(f), 1);
     let now = now_ms();
-    let first = CanonicalUsageInput {
-        record_key: "signed-cap-first-log".into(),
-        source_kind: "claude_jsonl".into(),
-        provider_instance: "claude-code".into(),
-        account_scope: "review".into(),
-        model: MODEL.into(),
-        session_id: "signed-cap-session".into(),
-        turn_id: Some("native".into()),
-        request_id: Some("first-request".into()),
-        dispatch_id: Some(f.state.dispatch.clone()),
-        category: "primary".into(),
-        non_cached_input: 1,
-        cache_read: 0,
-        cache_write_5m: 0,
-        cache_write_1h: 0,
-        output: 1,
-        reasoning: 0,
-        usage_quality: "confirmed".into(),
-        reported_cost_nano: None,
-        observed_at_ms: now,
-        correction_reason: None,
-    };
+    let mut parsed=parse_claude_jsonl_entry(
+        &json!({"sessionId":"signed-cap-session","requestId":"first-request",
+            "message":{"id":"signed-cap-first","model":MODEL,"usage":{
+                "input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}),
+        "review","signed-cap-fixture",1,1,now,
+    ).unwrap();
+    assert_eq!(parsed.len(), 1);
+    let (first, measurement) = parsed.pop().unwrap();
+    assert_eq!(
+        first.record_key,
+        "claude:review:signed-cap-session:signed-cap-first:first-request"
+    );
     f.owner
         .commit(|s| {
-            s.upsert_measured_usage(&first, Basis::Total, now)?;
+            s.upsert_measured_usage(&first, measurement, now)?;
             let (price, quality): (String, String) = s.conn.query_row(
             "SELECT estimated_cost_nano,price_quality FROM usage_records WHERE record_key=?1",
             [&first.record_key], |r| Ok((r.get(0)?,r.get(1)?)),
@@ -185,7 +175,7 @@ fn retained_hold(f: &Fixture) {
                 .conn
                 .query_row(
                     "SELECT estimated_cost_nano,price_quality,input_tokens,output_tokens
-             FROM usage_records WHERE record_key='signed-cap-first-log'",
+             FROM usage_records WHERE record_key='claude:review:signed-cap-session:signed-cap-first:first-request'",
                     [],
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
@@ -390,5 +380,128 @@ fn r3110_unsigned_reserve_contract_is_not_reclassified_as_signed_ceiling() {
             (prior.settled_nano.as_str(), prior.unknown_nano.as_str()),
             ("3", "0")
         );
+    });
+}
+
+#[test]
+fn r3107_unknown_receipt_wall_rollback_does_not_erase_durable_send_sequence() {
+    runtime().block_on(async {
+        let catalog = FlatModelQuote::new();
+        let f = funded_fixture(&catalog, true).await;
+        known_first(&f).await;
+        let op = interrupted_second(&f).await;
+        f.owner
+            .commit(|s| {
+                // Disposable time fixture: Receipt::finish samples wall time
+                // independently before acquiring the writer, so its original
+                // durable receipt can be one millisecond earlier than send.
+                // Retain its true seq, original operation and generation.
+                let created: i64 = s
+                    .conn
+                    .query_row(
+                        "SELECT created_at FROM effects WHERE operation_id=?1",
+                        [&op],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(s.conn.execute(
+                "UPDATE events SET created_at=?2 WHERE entity_id=?1 AND event_type='model.receipt'",
+                params![op,created-1],
+            ).unwrap(),1);
+                assert_eq!(s.conn.execute(
+                "UPDATE effects SET updated_at=?2 WHERE operation_id=?1 AND state='unknown'",
+                params![op,created-1],
+            ).unwrap(),1);
+                s.reconcile(&f.state.task, &op, true, "desktop:main", now_ms())?;
+                Ok(())
+            })
+            .unwrap();
+        confirmed_cancellation(&f);
+        retained_hold(&f);
+    });
+}
+
+async fn confirmed_without_meter(f: &Fixture, message: &str) {
+    let (send, mut output) = open(f).await;
+    send.send(frame(json!({"type":"message_start","message":{
+        "id":message,"model":MODEL,"role":"assistant","type":"message","content":[],
+        "stop_reason":null
+    }})))
+    .await
+    .unwrap();
+    assert!(output.next().await.unwrap().is_ok());
+    send.send(end()).await.unwrap();
+    send.send(frame(json!({"type":"message_stop"})))
+        .await
+        .unwrap();
+    drop(send);
+    assert!(output.next().await.unwrap().is_ok());
+    assert!(output.next().await.is_none());
+    assert_eq!(f.call("main", Value::Null).unwrap()["status"], "confirmed");
+    let s = f.owner.store_guard().unwrap();
+    let (receipts, missing): (i64, i64) = s
+        .conn
+        .query_row(
+            "SELECT count(*),count(*) FILTER(WHERE input_tokens IS NULL AND output_tokens IS NULL)
+         FROM model_response_usage WHERE dispatch_id=?1",
+            [&f.state.dispatch],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((receipts, missing), (2, 1));
+}
+
+fn later_second_log(f: &Fixture, message: &str) {
+    let now = now_ms();
+    let mut parsed=parse_claude_jsonl_entry(
+        &json!({"sessionId":"signed-cap-session","requestId":"second-request",
+            "message":{"id":message,"model":MODEL,"usage":{
+                "input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}),
+        "review","signed-cap-fixture",1,2,now,
+    ).unwrap();
+    assert_eq!(parsed.len(), 1);
+    let (log, measurement) = parsed.pop().unwrap();
+    f.owner
+        .commit(|s| {
+            s.record_reservation_request_link(
+                &f.state.dispatch,
+                "turn-1",
+                Some("turn-1"),
+                Some("native"),
+                Some("second-request"),
+                now,
+            )?;
+            s.upsert_measured_usage(&log, measurement, now)
+        })
+        .unwrap();
+}
+
+#[test]
+fn r3108_confirmed_missing_meter_retains_hold_except_exact_later_authoritative_log() {
+    runtime().block_on(async {
+        for (response, log, covered) in [
+            ("signed-cap-second", "other-response", false),
+            ("signed-cap:second", "signed-cap:second", false),
+            ("signed-cap-second", "signed-cap-second", true),
+        ] {
+            let catalog = FlatModelQuote::new();
+            let f = funded_fixture(&catalog, true).await;
+            known_first(&f).await;
+            confirmed_without_meter(&f, response).await;
+            confirmed_cancellation(&f);
+            retained_hold(&f);
+            later_second_log(&f, log);
+            if covered {
+                let s = f.owner.store_guard().unwrap();
+                let status = s.query_budget_status(&scope(&f)).unwrap();
+                assert_eq!(
+                    (status.settled_nano.as_str(), status.unknown_nano.as_str()),
+                    ("6", "0")
+                );
+                assert_eq!(status.total_committed_nano, "6");
+            } else {
+                retained_hold(&f);
+            }
+        }
     });
 }
