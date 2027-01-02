@@ -187,6 +187,7 @@ impl VersionedStore {
                 path: remote.path.clone(),
                 change: Change::Save,
             };
+            ctx.activity(crate::Activity::Sync);
             self.stage(catalog, change, Some(&link.path), ctx).await?;
             // Never create an automatic upload until its link is durable.
             link.staged = Some(op);
@@ -198,6 +199,7 @@ impl VersionedStore {
         if before.permissions().readonly() {
             return Err(Error::Permission);
         }
+        ctx.activity(crate::Activity::Transfer);
         self.download_link(remote, &link.path, local, ctx).await?;
         link.version = remote.id;
         self.write_link(&link)?;

@@ -1,5 +1,5 @@
 use super::Feishu;
-use crate::{Context, Error, Result};
+use crate::{Activity, Context, Error, Result};
 use reqwest::{RequestBuilder, Response};
 use serde_json::Value;
 use std::time::Duration;
@@ -63,7 +63,12 @@ impl Feishu {
         let mut retries = 0;
         loop {
             let mut delay = Duration::from_secs(1 << retries);
+            let started = tokio::time::Instant::now();
             let sent = ctx.run(build().bearer_auth(bearer.as_str()).send()).await?;
+            ctx.activity(Activity::Request {
+                retry: retries > 0 || refreshed,
+                header_wait: started.elapsed(),
+            });
             let error = match sent {
                 Err(_) => {
                     if read {
@@ -83,7 +88,7 @@ impl Feishu {
                         .and_then(|v| v.to_str().ok())
                         .and_then(|v| v.parse::<u64>().ok())
                     {
-                        delay = Duration::from_secs(seconds.min(120));
+                        delay = Duration::from_secs(seconds);
                     }
                     let bytes = bounded_body(response, 4 * 1024 * 1024, ctx).await;
                     if matches!(bytes, Err(Error::Cancelled)) {
@@ -123,7 +128,17 @@ impl Feishu {
                     }
                 }
             };
-            if retries >= 2 || !matches!(error, Error::Network | Error::RateLimited) {
+            if error == Error::RateLimited
+                || (error == Error::Network && delay > ctx.retry_wait_limit)
+            {
+                // Carry a provider's delay through the outer scheduler even if
+                // a sealed outbox wraps the error in SYNC_PENDING.
+                ctx.activity(Activity::Throttled(delay));
+            }
+            if retries >= 2
+                || delay > ctx.retry_wait_limit
+                || !matches!(error, Error::Network | Error::RateLimited)
+            {
                 return Err(error);
             }
             retries += 1;

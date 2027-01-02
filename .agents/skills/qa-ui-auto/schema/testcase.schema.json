@@ -3373,6 +3373,15 @@
           },
           "description": "Native-only: source open/edit, Home/Workspace restoration and ordinary-file open while one real SDK child and actual Tauri requests remain pending. Each action keeps the fixed 1500ms budget; finally releases the fixture and retains all results."
         },
+        "storage_fixture": {
+          "enum": ["provider", "connection", "offline", "online"]
+        },
+        "assert_storage_quiet": {
+          "type": "null"
+        },
+        "assert_storage_scopes": {
+          "enum": ["baseline", "restarted", "first-space", "second-space", "reopened"]
+        },
         "assert_no_runtime_errors": {
           "type": "null",
           "description": "Fail on uncaught errors, unhandled rejections, the React root error boundary or app crash UI. Native checks cover the current document; assert before and after reload. Raw observations are saved even on failure."

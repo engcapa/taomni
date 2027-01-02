@@ -17,16 +17,19 @@ steps:
 - click: '[data-testid="settings-language-en"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-network-toggle"]:enabled'
 - wait_for: '[data-testid="storage-proxy"]:enabled'
 - select_option: {selector: '[data-testid="storage-proxy"]', value: none}
 - wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
-- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- wait_for: {selector: '[role="dialog"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[role="dialog"] [role="alert"]', contains: Cannot reach Feishu}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
-- click: '[data-testid="storage-browse"]:enabled'
-- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-retry-folders"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-code-saved"]'
 - assert_disabled: '[data-testid="storage-bind"]'
 - click: '[data-testid="storage-code-saved"]'
@@ -58,7 +61,7 @@ steps:
 - assert_count: {selector: '[data-testid="storage-versions"] [data-testid="storage-copy"]', equal: 3}
 - click: '[data-testid="storage-leave"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
-- wait_for: '[data-testid="storage-browse"]:enabled'
+- wait_for: '[data-testid="storage-create"]:enabled'
 - assert_count: {selector: '[data-testid="storage-files"]', equal: 0}
 - assert_not_visible: '[data-testid="storage-panel"] [role="alert"]'
 - assert_no_runtime_errors: null
@@ -76,34 +79,34 @@ verification:
   - id: R1
     ui_standard: [UI-FRM-06]
     requirement: An expired access token refreshes and a transient listing error can be retried.
-    actions: [3, 8, 10, 12]
+    actions: [3, 8, 11, 13, 14, 15]
     checkpoints:
-    - {step: 14, expectation: Failed listing is visible}
-    - {step: 15, expectation: The service saw token refresh}
-    - {step: 16, expectation: The service saw transient failures}
-    results: [14, 15, 16]
+    - {step: 17, expectation: Failed listing is visible}
+    - {step: 18, expectation: The service saw token refresh}
+    - {step: 19, expectation: The service saw transient failures}
+    results: [17, 18, 19]
   - id: R2
     ui_standard: [UI-FRM-01, UI-OTH-03]
     requirement: A protected space requires confirmation and cancelling the native file dialog leaves it empty.
-    actions: [17, 18, 21, 22, 25]
+    actions: [20, 21, 24, 25, 28]
     checkpoints:
-    - {step: 20, expectation: Recovery-code confirmation is required}
-    - {step: 24, expectation: The paired space uses encryption}
-    - {step: 27, expectation: No file appeared after cancellation}
-    results: [20, 24, 27]
+    - {step: 23, expectation: Recovery-code confirmation is required}
+    - {step: 27, expectation: The paired space uses encryption}
+    - {step: 30, expectation: No file appeared after cancellation}
+    results: [23, 27, 30]
   - id: R3
     ui_standard: [UI-OTH-03]
     requirement: The restored and exported content matches the first source byte for byte and both source files are unchanged.
-    actions: [28, 31, 33, 36, 37, 40, 45, 48, 49]
+    actions: [31, 34, 36, 39, 40, 43, 48, 51, 52]
     checkpoints:
-    - {step: 30, expectation: The selected original name is visible}
-    - {step: 35, expectation: Both revisions are available}
-    - {step: 39, expectation: The stale history was closed after successful restore}
-    - {step: 42, expectation: The export has the first file digest}
-    - {step: 43, expectation: The first source is intact}
-    - {step: 44, expectation: The second source is intact}
-    - {step: 47, expectation: History now has three revisions}
-    - {step: 51, expectation: Leaving detaches the space}
-    - {step: 52, expectation: No active task error after native export and detach}
-    - {step: 53, expectation: No runtime errors}
-    results: [30, 35, 39, 42, 43, 44, 47, 51, 52, 53]
+    - {step: 33, expectation: The selected original name is visible}
+    - {step: 38, expectation: Both revisions are available}
+    - {step: 42, expectation: The stale history was closed after successful restore}
+    - {step: 45, expectation: The export has the first file digest}
+    - {step: 46, expectation: The first source is intact}
+    - {step: 47, expectation: The second source is intact}
+    - {step: 50, expectation: History now has three revisions}
+    - {step: 54, expectation: Leaving detaches the space}
+    - {step: 55, expectation: No active task error after native export and detach}
+    - {step: 56, expectation: No runtime errors}
+    results: [33, 38, 42, 45, 46, 47, 50, 54, 55, 56]

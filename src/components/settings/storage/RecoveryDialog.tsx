@@ -86,7 +86,7 @@ export function RecoveryDialog({ recovery, close, create }: {
         {t("centralStorage.createStore")}
       </Button>}
     </>}>
-    <div className="space-y-3 text-sm">
+    <div className="space-y-3 text-ui-body">
       <p className="break-all">{recovery.label}</p>
       <p>{t("centralStorage.keepRecovery")}</p>
       <label className="block">{t("centralStorage.code")}
@@ -102,7 +102,7 @@ export function RecoveryDialog({ recovery, close, create }: {
           {t("centralStorage.copyRecovery")}
         </Button>
       </div>
-      <p className="text-xs text-theme-muted">{t("centralStorage.recoveryPrivacy")}</p>
+      <p className="text-ui-small text-[var(--taomni-text-muted)]">{t("centralStorage.recoveryPrivacy")}</p>
       {message && <p role="status">{t("centralStorage." + message)}</p>}
       {recovery.creating && <label className="flex min-h-6 items-center gap-2">
         <input className="taomni-checkbox" data-testid="storage-recovery-saved" type="checkbox" checked={saved}
@@ -166,7 +166,7 @@ export function LegacyRecoveryField({ code, testId }: { code: string; testId: st
         {t("centralStorage.copyRecovery")}
       </Button>
     </div>
-    <p className="text-xs text-theme-muted">{t("centralStorage.legacyPrivacy")}</p>
+    <p className="text-ui-small text-[var(--taomni-text-muted)]">{t("centralStorage.legacyPrivacy")}</p>
     {message && <p role="status">{t("centralStorage." + message)}</p>}
   </div>;
 }

@@ -42,6 +42,8 @@ export interface StorageHealth {
   error: string | null;
   heads: string[];
   checkedAt?: number;
+  lastSyncedAt?: number;
+  linked?: number;
   linkErrors?: Record<string, string>;
 }
 export interface LocalStore {
@@ -55,13 +57,14 @@ export interface LocalStore {
   bound: boolean;
 }
 export interface StorageStatus {
+  providers?: import("./storageProviders").ProviderDescriptor[];
   stores?: LocalStore[];
   health?: Record<string, StorageHealth>;
   datasets?: Dataset[];
   spaces: Space[];
-  connections: { id: string; label: string; account: string; registered: boolean; detached?: boolean }[];
+  connections: { providerId?: string; id: string; label: string; account: string; registered: boolean; detached?: boolean }[];
   proxy: StorageProxy;
-  active: { id: string; task?: string | null; background?: boolean; phase: string; done: number; total: number | null } | null;
+  active: { id: string; sourceId?: string | null; purpose?: "probe" | "sync" | "transfer" | "foreground"; task?: string | null; background?: boolean; phase: string; done: number; total: number | null } | null;
 }
 export interface Revision {
   id: string;
@@ -114,11 +117,18 @@ function space<T>(id: string, action: Query) {
 function dataset<T>(action: SyncAction) {
   return request<T>({ kind: "dataset", action });
 }
+export interface WakeHint {
+  reason: "startup" | "saved" | "module" | "activity" | "window" | "online" | "offline" | "unlock" | "config" | "retry" | "resume";
+  sourceId?: string;
+  scope?: DatasetKind | "files";
+  visibility?: "visible" | "hidden";
+}
+
 export const storage = {
   readText: (id: string, version: Revision, task: string) => space<string>(id, { kind: "readText", object: version.object, version: version.id, task }),
   saveText: (id: string, path: string, text: string, version: Revision | null, task: string) =>
     space<Revision>(id, { kind: "saveText", object: version?.object ?? null, base: version?.id ?? null, path, text, task }),
-  wake: (changed?: DatasetKind) => request<void>({ kind: "wake", changed }),
+  wake: (changed?: DatasetKind, hint?: WakeHint) => request<void>({ kind: "wake", changed, ...hint }),
   inventory: () => request<Inventory>({ kind: "inventory" }),
   syncNow: (id: string) => request<void>({ kind: "syncNow", id }),
   automaticFiles: (id: string, enabled: boolean) => request<void>({ kind: "automaticFiles", id, enabled }),
@@ -131,12 +141,12 @@ export const storage = {
   review: (id: string, approval: Approval | null = null) => dataset<SyncPlan>({ op: "review", id, approval }),
   detach: (id: string) => dataset<void>({ op: "leave", id }),
   status: () => invoke<StorageStatus>("storage_status"),
-  connect: (selection: string | null, restart: boolean) => invoke<AuthorizationSession>("storage_connect", { selection, restart }),
+  connect: (selection: string | null, restart: boolean, providerId?: string) => invoke<AuthorizationSession>("storage_connect", { selection, restart, providerId }),
   code: () => invoke<string>("storage_new_code"),
   cancel: (id: string) => invoke<void>("storage_cancel", { id }),
   proxy: (proxy: StorageProxy) => request<void>({ kind: "proxy", proxy }),
-  folders: (connection: string, parent: string) => request<Folder[]>({ kind: "folders", connection, parent }),
-  bind: (connection: string, folder: string, code: string, create: Protection | null) => request<{ id: string }>({ kind: "bind", connection, folder, code, create }),
+  folders: (connection: string, parent: string, providerId?: string) => request<Folder[]>({ kind: "folders", connection, parent, providerId }),
+  bind: (connection: string, folder: string, code: string, create: Protection | null, providerId?: string) => request<{ id: string }>({ kind: "bind", connection, folder, code, create, providerId }),
   pending: (id: string) => space<Revision[]>(id, { kind: "pending" }),
   list: (id: string) => space<FileIndex>(id, { kind: "list" }),
   history: (id: string, object: string, offset: number) => space<{ versions: Revision[]; more: boolean }>(id, { kind: "history", object, offset }),

@@ -7,6 +7,8 @@ import type { SyncProps } from "./Datasets";
 import type { Ask } from "./SecurityDialog";
 
 interface Props extends SyncProps {
+  project?: Scope;
+  joining?: boolean;
   connection: string;
   store: Store;
   spaces: Space[];
@@ -15,7 +17,7 @@ interface Props extends SyncProps {
   detached: () => void;
 }
 
-export function ManagedCatalog({ store, connection, disabled, run, datasets, spaces, ask, select, preview, detached }: Props) {
+export function ManagedCatalog({ project, joining, store, connection, disabled, run, datasets, spaces, ask, select, preview, detached }: Props) {
   const t = useT();
   const id = store.id;
   const [catalog, setCatalog] = useState<Catalog>();
@@ -48,7 +50,9 @@ export function ManagedCatalog({ store, connection, disabled, run, datasets, spa
   function activate(target: HTMLElement, scope: Scope, item?: Item) {
     const title = item ? t("centralStorage.enableItem") : t("centralStorage.add_" + scope);
     ask({ title, target, children: <div className="space-y-2 break-all">
-      <p>{item ? label(item) : id}</p>
+      <p>{t("centralStorage." + scope)} · {connection} · {store.folder} · {id}</p>
+      {item && <p>{label(item)}</p>}
+      <p>{t("centralStorage.sharedScope")} {t("centralStorage.unchanged")}</p>
       <p>{t(scope === "files" ? "centralStorage.managedFiles" : "centralStorage.managedReview")}</p>
     </div>, action: async ({ password }, current) => {
       const result = item
@@ -83,7 +87,10 @@ export function ManagedCatalog({ store, connection, disabled, run, datasets, spa
           setUpdated(false);
         }
       } catch (e) {
-        if (e === "STALE_REVIEW") setPlan(undefined);
+        if (current()) {
+          setPlan(undefined);
+          if (previous) await load();
+        }
         throw e;
       }
     } });
@@ -117,8 +124,8 @@ export function ManagedCatalog({ store, connection, disabled, run, datasets, spa
         {device.id === catalog.self && " · " + t("centralStorage.thisDevice")}
       </p>)}
       <strong>{t("centralStorage.managedItems")}</strong>
-      <p className="text-theme-muted">{t("centralStorage.managedHint")}</p>
-      {catalog.items.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-2" data-testid="storage-security-item" data-scope={item.scope}>
+      <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.managedHint")}</p>
+      {catalog.items.filter((item) => !project || project === item.scope).map((item) => <div key={item.id} className="flex flex-wrap items-center gap-2" data-testid="storage-security-item" data-scope={item.scope}>
         <span className="break-all">{label(item)}</span>
         {enabled(item)
           ? <span>{t(confirmed(item) ? "centralStorage.enabledHere" : "centralStorage.FIRST_REVIEW")}</span>
@@ -131,13 +138,15 @@ export function ManagedCatalog({ store, connection, disabled, run, datasets, spa
       </div>)}
       <div className="flex flex-wrap gap-2">
         {scopes.map((scope) => {
+          if (joining || (project && project !== scope)) return null;
           if (scope !== "files" && (occupied(scope) || catalog.items.some((item) => item.scope === scope))) return null;
           return <Button key={scope} data-testid={"storage-security-add-" + scope} disabled={disabled}
             onClick={(e) => activate(e.currentTarget, scope)}>{t("centralStorage.add_" + scope)}</Button>;
         })}
       </div>
-      {catalog.available.length > 0 && <div className="space-y-2 border-t border-theme-border pt-2">
-        <strong>{t("centralStorage.legacyKeys")}</strong>
+      {!project && <>
+      {catalog.available.length > 0 && <div className="space-y-2 border-t border-[var(--taomni-card-border)] pt-2">
+        <strong>{t("centralStorage.migrateTitle")}</strong>
         <p>{t("centralStorage.migrationSecurity")}</p>
         {catalog.available.map((item) => <label key={item.id} className="flex min-h-6 items-center gap-2">
           <input type="checkbox" className="taomni-checkbox" data-testid="storage-security-include"
@@ -152,7 +161,7 @@ export function ManagedCatalog({ store, connection, disabled, run, datasets, spa
             onClick={(e) => migrate(e.currentTarget, plan)}>{t("centralStorage.confirmKeys")}</Button>
         </>}
       </div>}
-      <p className="text-theme-muted">{t(active ? "centralStorage.BINDINGS_ACTIVE" : "centralStorage.detachStoreRisk")}</p>
+      <p className="text-[var(--taomni-text-muted)]">{t(active ? "centralStorage.BINDINGS_ACTIVE" : "centralStorage.detachStoreRisk")}</p>
       <Button data-testid="storage-security-detach" variant="danger" disabled={disabled || active}
         onClick={(e) => ask({ title: t("centralStorage.detachStore"), target: e.currentTarget, danger: true,
           children: <p className="break-all">{id} · {t("centralStorage.detachStoreRisk")}</p>,
@@ -160,6 +169,7 @@ export function ManagedCatalog({ store, connection, disabled, run, datasets, spa
             const result = await security(connection, { op: "detach", id, password });
             if (current() && result.detached) detached();
           } })}>{t("centralStorage.detachStore")}</Button>
+      </>}
     </div>}
   </div>;
 }

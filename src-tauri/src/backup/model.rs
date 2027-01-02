@@ -93,6 +93,8 @@ pub struct BackupTarget {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeishuConnection {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<String>,
     pub id: String,
     pub app_id: String,
     pub label: String,

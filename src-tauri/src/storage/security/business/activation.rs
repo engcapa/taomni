@@ -233,6 +233,7 @@ impl Access<'_> {
             .await?
         } else {
             let binding = Binding {
+                provider_id: None,
                 id: item.id,
                 folder: item.folder.clone(),
                 protection: Protection::Encrypted,

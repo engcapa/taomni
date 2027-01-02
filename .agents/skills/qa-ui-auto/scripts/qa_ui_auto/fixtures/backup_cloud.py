@@ -143,7 +143,7 @@ def setup(ctx: Any) -> None:
         "legacyDevice": {"token": "legacyDevice", "name": device, "type": "folder", "parent": "legacyRoot"},
         "legacyPlan": {"token": "legacyPlan", "name": target, "type": "folder", "parent": "legacyDevice"},
     } if naming_case else {}
-    state = {"files": legacy, "list_failures": 3 if naming_case else 0, "counter": 0, "archive_token": None}
+    state = {"files": legacy, "list_failures": 3 if naming_case or ctx.case_id == "TC-STORAGE-017" else 0, "counter": 0, "archive_token": None}
     mutex = threading.Lock()
     readback_batches: set[str] = set()
 
@@ -168,6 +168,8 @@ def setup(ctx: Any) -> None:
 
         def do_GET(self) -> None:
             with mutex:
+                if ctx.case_id == "TC-STORAGE-017":
+                    self.event("storage_get")
                 path = urlsplit(self.path)
                 if mode_path.read_text().strip() == "storage-offline":
                     self.event("storage_offline")

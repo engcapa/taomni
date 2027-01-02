@@ -1,3 +1,4 @@
+import { useStorageModule } from "../../lib/useStorageModule";
 import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Monitor, PanelRightClose, Plus, Search, Settings } from "lucide-react";
 import { useNotesStore } from "../../stores/notesStore";
@@ -24,6 +25,7 @@ interface NotesPanelProps {
 export function NotesPanel({ showPanelModeToggle = true }: NotesPanelProps = {}) {
   useNotesContentSync();
   const t = useT();
+  const activity = useStorageModule("notes", true);
   const notes = useNotesStore((s) => s.notes);
   const loading = useNotesStore((s) => s.loading);
   const search = useNotesStore((s) => s.search);
@@ -89,7 +91,7 @@ export function NotesPanel({ showPanelModeToggle = true }: NotesPanelProps = {})
   return (
     <div
       className="flex-1 min-h-0 flex flex-col"
-      data-testid="notes-panel"
+      data-testid="notes-panel" {...activity}
       data-notes-theme={theme}
       data-density={density}
       style={{ background: "var(--taomni-sidebar-bg)", color: "var(--taomni-text)", ...themeStyle, ...fontStyle, ...fontSizeStyle }}

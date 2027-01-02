@@ -1,6 +1,9 @@
 //! One native worker per running profile. The renderer can request an early
 //! pass, but cannot supply credentials, paths, approvals or conflict choices.
+mod scheduler;
 use super::{Settings, StorageJobs, connection, control, datasets, files};
+pub(super) use scheduler::Hint;
+use scheduler::{Scheduler, Scope, Source, Visibility};
 use serde::Serialize;
 use std::{
     collections::BTreeMap,
@@ -10,10 +13,29 @@ use std::{
     },
     time::Duration,
 };
+use taomni_storage::Activity;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Notify, RwLock, RwLockReadGuard};
 use tokio::time::Instant;
 use uuid::Uuid;
+
+#[derive(Default, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Metrics {
+    passes: u64,
+    requests: u64,
+    retries: u64,
+    header_wait_ms: u64,
+    queued_ms: u64,
+    elapsed_ms: u64,
+}
+
+fn timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
 
 #[derive(Default, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +46,14 @@ pub(super) struct Health {
     // Only version IDs, never names or contents, cross the status boundary.
     pub heads: Vec<Uuid>,
     pub checked_at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_synced_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub linked: Option<usize>,
+    #[serde(skip)]
+    pub catalog_read: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metrics: Option<Metrics>,
     pub link_errors: BTreeMap<Uuid, String>,
 }
 
@@ -34,9 +64,36 @@ pub(super) struct Health {
 struct Reports {
     latest: BTreeMap<Uuid, Health>,
     dirty: BTreeMap<Uuid, Uuid>,
+    scheduler: Scheduler,
 }
 
 impl Reports {
+    fn reconcile(&mut self, settings: &Settings) {
+        let mut sources = BTreeMap::new();
+        for space in &settings.spaces {
+            sources.insert(
+                space.id,
+                Source {
+                    scope: Scope::Files,
+                    automatic: settings.automatic_files.contains(&space.id),
+                },
+            );
+        }
+        for dataset in &settings.datasets {
+            sources.insert(
+                dataset.space.id,
+                Source {
+                    scope: dataset.kind.into(),
+                    automatic: dataset.confirmed && dataset.automatic && !dataset.creating,
+                },
+            );
+        }
+        self.latest.retain(|id, _| sources.contains_key(id));
+        self.dirty
+            .retain(|id, _| sources.get(id).is_some_and(|s| s.automatic));
+        self.scheduler.reconcile(&sources, Instant::now());
+    }
+
     fn changed(&mut self, id: Uuid) {
         self.dirty.insert(id, Uuid::new_v4());
     }
@@ -50,7 +107,28 @@ impl Reports {
         health
     }
 
-    fn finish(&mut self, id: Uuid, observed: Option<Uuid>, health: Health) {
+    fn finish(&mut self, id: Uuid, observed: Option<Uuid>, mut health: Health) {
+        if let Some(old) = self.latest.get(&id) {
+            health.last_synced_at = old.last_synced_at;
+            health.linked = health.linked.or(old.linked);
+            // Losing access does not mean a document or a link disappeared.
+            if !health.catalog_read && old.catalog_read {
+                health.heads.clone_from(&old.heads);
+                health.catalog_read = true;
+                health.conflicts = old.conflicts;
+                for (key, error) in &old.link_errors {
+                    health
+                        .link_errors
+                        .entry(*key)
+                        .or_insert_with(|| error.clone());
+                }
+            } else if old.catalog_read && health.heads != old.heads {
+                self.scheduler.change(id, Instant::now());
+            }
+            health.metrics = old.metrics.clone();
+        }
+        self.scheduler
+            .finish(id, Instant::now(), health.error.as_deref());
         if health.error.is_none() && observed.is_some() && self.dirty.get(&id) == observed.as_ref()
         {
             self.dirty.remove(&id);
@@ -72,32 +150,103 @@ pub(super) struct Worker {
 
 impl Worker {
     pub(super) async fn sync_now(&self, app: &AppHandle, id: Uuid) -> Result<(), String> {
-        let observed = self
-            .reports
+        let settings = Settings::load(app)?;
+        self.reports
             .lock()
             .map_err(|_| "LOCAL_IO")?
-            .dirty
-            .get(&id)
-            .copied();
-        let mut health = Health::default();
-        let result = process(app, id, &mut health, true).await;
-        if result.as_ref().err().map(String::as_str) == Some("STORAGE_BUSY") {
-            return result;
-        }
-        health.error = result.as_ref().err().cloned();
-        self.record(app, id, observed, health);
+            .reconcile(&settings);
+        let result = self.pass(app, id, true).await;
+        self.wake.notify_one();
         result
     }
 
-    fn record(&self, app: &AppHandle, id: Uuid, observed: Option<Uuid>, mut health: Health) {
-        health.checked_at = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
-        if let Ok(mut reports) = self.reports.lock() {
+    pub(super) fn activity(&self, id: Uuid, event: Activity, background: bool) {
+        let Ok(mut reports) = self.reports.lock() else {
+            return;
+        };
+        let now = Instant::now();
+        match event {
+            Activity::Request { retry, header_wait } if background && cfg!(debug_assertions) => {
+                let metrics = reports
+                    .latest
+                    .entry(id)
+                    .or_default()
+                    .metrics
+                    .get_or_insert_default();
+                metrics.requests += 1;
+                metrics.retries += u64::from(retry);
+                metrics.header_wait_ms += header_wait.as_millis() as u64;
+            }
+            Activity::Throttled(delay) => {
+                if let Some(at) = now.checked_add(delay) {
+                    reports.scheduler.defer(id, at);
+                }
+            }
+            Activity::Observed | Activity::Committed => {
+                reports.scheduler.change(id, now);
+                if matches!(event, Activity::Committed) {
+                    reports.latest.entry(id).or_default().last_synced_at = Some(timestamp());
+                }
+                if !background {
+                    self.wake.notify_one();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    async fn pass(&self, app: &AppHandle, id: Uuid, once: bool) -> Result<(), String> {
+        let started = Instant::now();
+        let observed = {
+            let mut reports = self.reports.lock().map_err(|_| "LOCAL_IO")?;
+            if once && reports.scheduler.rate_limited(id, started) {
+                return Err("RATE_LIMITED".into());
+            }
+            let queued = reports.scheduler.queued(id, started);
+            if !reports.scheduler.begin(id, started, once) {
+                return Ok(());
+            }
+            if !once && cfg!(debug_assertions) {
+                reports
+                    .latest
+                    .entry(id)
+                    .or_default()
+                    .metrics
+                    .get_or_insert_default()
+                    .queued_ms = queued.as_millis() as u64;
+            }
+            reports.dirty.get(&id).copied()
+        };
+        let mut health = Health::default();
+        let result = process(app, id, &mut health, once).await;
+        if result.as_ref().is_err_and(|code| code == "STORAGE_BUSY") {
+            self.busy(id);
+            return result;
+        }
+        health.checked_at = timestamp();
+        health.error = result.as_ref().err().cloned();
+        {
+            let mut reports = self.reports.lock().map_err(|_| "LOCAL_IO")?;
+            if !once && cfg!(debug_assertions) {
+                let metrics = reports
+                    .latest
+                    .entry(id)
+                    .or_default()
+                    .metrics
+                    .get_or_insert_default();
+                metrics.passes += 1;
+                metrics.elapsed_ms = started.elapsed().as_millis() as u64;
+            }
             reports.finish(id, observed, health);
         }
         signal(app);
+        result
+    }
+
+    fn busy(&self, id: Uuid) {
+        if let Ok(mut reports) = self.reports.lock() {
+            reports.scheduler.busy(id, Instant::now());
+        }
     }
 
     pub(super) async fn foreground(&self) -> Result<RwLockReadGuard<'_, ()>, String> {
@@ -113,24 +262,83 @@ impl Worker {
             .unwrap_or_default()
     }
 
-    pub(super) fn wake(
+    pub(super) fn hint(
         self: &Arc<Self>,
         app: &AppHandle,
-        changed: Option<taomni_sync::Kind>,
+        window: &tauri::WebviewWindow,
+        mut hint: Hint,
     ) -> Result<(), String> {
-        if let Some(kind) = changed {
-            let settings = Settings::load(app)?;
+        let settings = Settings::load(app)?;
+        let label = window.label().to_owned();
+        // A native minimization can precede a WebView visibility event.
+        if hint.visibility.is_some()
+            && (matches!(window.is_minimized(), Ok(true))
+                || matches!(window.is_visible(), Ok(false)))
+        {
+            hint.visibility = Some(Visibility::Hidden);
+        }
+        let files = if hint.saved_files() {
+            Some(connection::root(app)?.join("objects"))
+        } else {
+            None
+        };
+        let (register, dirty) = {
             let mut reports = self.reports.lock().map_err(|_| "LOCAL_IO")?;
-            for d in settings
-                .datasets
-                .iter()
-                .filter(|d| d.kind == kind && d.automatic)
-            {
-                reports.changed(d.space.id);
+            reports.reconcile(&settings);
+            let register = !reports.scheduler.registered(&label);
+            let dirty = reports.scheduler.hint(Instant::now(), &label, hint, |id| {
+                files.as_ref().is_some_and(|root| {
+                    let dir = root.join(id.simple().to_string());
+                    std::fs::read_dir(dir).is_ok_and(|mut entries| {
+                        entries.any(|entry| {
+                            entry.is_ok_and(|entry| {
+                                entry.path().extension().is_some_and(|ext| ext == "link")
+                            })
+                        })
+                    })
+                })
+            })?;
+            for &id in &dirty {
+                reports.changed(id);
             }
-            drop(reports);
+            (register, !dirty.is_empty())
+        };
+        if register {
+            let worker = Arc::downgrade(self);
+            window.on_window_event(move |event| {
+                if matches!(event, tauri::WindowEvent::Destroyed)
+                    && let Some(worker) = worker.upgrade()
+                {
+                    if let Ok(mut reports) = worker.reports.lock() {
+                        reports.scheduler.forget(&label);
+                    }
+                    worker.wake.notify_one();
+                }
+            });
+        }
+        if dirty {
             signal(app);
         }
+        self.start(app);
+        Ok(())
+    }
+
+    pub(super) fn links(&self, id: Uuid, count: usize) {
+        if let Ok(mut reports) = self.reports.lock() {
+            reports.latest.entry(id).or_default().linked = Some(count);
+        }
+    }
+
+    pub(super) fn approved(self: &Arc<Self>, app: &AppHandle, id: Uuid) {
+        if let Ok(mut reports) = self.reports.lock() {
+            reports.scheduler.approved(id, Instant::now());
+            let health = reports.latest.entry(id).or_default();
+            health.pending = health.pending.max(1);
+        }
+        self.start(app);
+    }
+
+    pub(super) fn start(self: &Arc<Self>, app: &AppHandle) {
         if !self.started.swap(true, Ordering::AcqRel) {
             let worker = self.clone();
             let app = app.clone();
@@ -139,123 +347,43 @@ impl Worker {
             });
         }
         self.wake.notify_one();
-        Ok(())
     }
 
     async fn run(&self, app: AppHandle) {
-        let mut delay = Duration::from_secs(IDLE);
-        let mut schedule = BTreeMap::<Uuid, (Instant, u64)>::new();
         loop {
-            let early = tokio::select! {
-                _ = self.wake.notified()=> {
-                    // Coalesce save bursts, but never postpone a sync forever.
-                    tokio::time::sleep(Duration::from_millis(1200)).await;
-                    true
-                },
-                _ = tokio::time::sleep(delay) => false
-            };
             if app.webview_windows().is_empty() {
                 self.started.store(false, Ordering::Release);
                 break;
             }
-            let settings = match Settings::load(&app) {
-                Ok(s) => s,
-                Err(_) => {
-                    delay = Duration::from_secs(30);
-                    continue;
+            let (due, wait) = match Settings::load(&app) {
+                Ok(settings) => {
+                    let Ok(mut reports) = self.reports.lock() else {
+                        break;
+                    };
+                    reports.reconcile(&settings);
+                    let now = Instant::now();
+                    (reports.scheduler.due(now), reports.scheduler.wait(now))
                 }
+                Err(_) => (Vec::new(), Some(Duration::from_secs(30))),
             };
-            let mut ids = settings
-                .spaces
-                .iter()
-                .map(|s| s.id)
-                .chain(settings.datasets.iter().map(|d| d.space.id))
-                .collect::<Vec<_>>();
-            if let Ok(mut reports) = self.reports.lock() {
-                reports.latest.retain(|id, _| ids.contains(id));
-                reports.dirty.retain(|id, _| {
-                    settings
-                        .datasets
-                        .iter()
-                        .any(|d| d.space.id == *id && d.automatic)
-                });
-                ids.sort_by_key(|id| !reports.dirty.contains_key(id));
-            }
-            // A throttled or offline space has its own retry clock. Do not
-            // slow a healthy peer or poll manual datasets at the editing rate.
-            schedule.retain(|id, _| ids.contains(id));
-            for id in ids {
-                if !early
-                    && schedule
-                        .get(&id)
-                        .is_some_and(|(at, _)| *at > Instant::now())
-                {
-                    continue;
+            if due.is_empty() {
+                tokio::select! {
+                    _=self.wake.notified()=>{}
+                    _=tokio::time::sleep(wait.unwrap_or(Duration::from_secs(120)))=>{}
                 }
-                let automatic = settings.automatic_files.contains(&id)
-                    || settings
-                        .datasets
-                        .iter()
-                        .any(|d| d.space.id == id && d.automatic);
-                let observed = self
-                    .reports
-                    .lock()
-                    .ok()
-                    .and_then(|r| r.dirty.get(&id).copied());
-                let mut health = Health::default();
-                let result = {
+                continue;
+            }
+            for id in due {
+                {
                     let Ok(_pass) = self.admission.try_write() else {
-                        schedule.insert(id, (Instant::now() + Duration::from_secs(1), 1));
+                        self.busy(id);
                         continue;
                     };
-                    process(&app, id, &mut health, false).await
-                };
-                if let Err(code) = result {
-                    if code == "STORAGE_BUSY" {
-                        schedule.insert(id, (Instant::now() + Duration::from_secs(1), 1));
-                        continue;
-                    }
-                    health.error = Some(code);
+                    let _ = self.pass(&app, id, false).await;
                 }
-                let last = schedule.get(&id).map_or(IDLE, |(_, delay)| *delay);
-                let interval = next_interval(automatic, last, health.error.as_deref());
-                schedule.insert(
-                    id,
-                    (Instant::now() + Duration::from_secs(interval), interval),
-                );
-                self.record(&app, id, observed, health);
-                // Give foreground work a turn between spaces.
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            delay = schedule
-                .values()
-                .map(|(at, _)| at.saturating_duration_since(Instant::now()))
-                .min()
-                .unwrap_or(Duration::from_secs(IDLE));
         }
-    }
-}
-
-const IDLE: u64 = 90;
-const EDITING: u64 = 5;
-
-fn next_interval(automatic: bool, previous: u64, error: Option<&str>) -> u64 {
-    match error {
-        Some("NETWORK" | "TIMEOUT" | "SYNC_PENDING" | "RESULT_UNKNOWN") => backoff(previous, true),
-        Some("SYNC_AGAIN" | "STALE_REVIEW") => 2,
-        Some("AUTH_REQUIRED" | "KEY_REQUIRED" | "VAULT_LOCKED" | "IDENTITY_CHANGED") => IDLE,
-        _ if automatic => EDITING,
-        _ => backoff(previous, false),
-    }
-}
-
-fn backoff(delay: u64, retry: bool) -> u64 {
-    if !retry {
-        IDLE
-    } else if delay <= EDITING || delay >= IDLE {
-        10
-    } else {
-        (delay * 2).min(60)
     }
 }
 
@@ -264,11 +392,11 @@ pub(super) fn signal(app: &AppHandle) {
 }
 
 async fn process(app: &AppHandle, id: Uuid, health: &mut Health, once: bool) -> Result<(), String> {
-    let lease = StorageJobs::acquire_for(app, None, !once)?;
-    signal(app);
+    let lease = StorageJobs::acquire_for(app, None, Some(id), !once)?;
     let ctx = &lease.ctx;
     let mut settings = Settings::load(app)?;
     let config = control::load(app)?;
+    super::providers::validate(&super::Request::SyncNow { id }, None, &settings, &config)?;
     let profile = Uuid::parse_str(&config.device.id).map_err(|_| "INTEGRITY")?;
     if let Some(index) = settings.datasets.iter().position(|d| d.space.id == id) {
         let result = datasets::background(
@@ -313,68 +441,5 @@ async fn process(app: &AppHandle, id: Uuid, health: &mut Health, once: bool) -> 
     result.map_err(|e| e.to_string())
 }
 
-#[test]
-fn transient_delay_is_bounded_and_clears_after_success() {
-    assert_eq!(backoff(90, true), 10);
-    assert_eq!(backoff(10, true), 20);
-    assert_eq!(backoff(60, true), 60);
-    assert_eq!(backoff(20, false), IDLE);
-    assert_eq!(backoff(IDLE, true), 10);
-}
-
-#[test]
-fn automatic_and_manual_schedules_recover_independently() {
-    assert_eq!(next_interval(true, IDLE, None), EDITING);
-    assert_eq!(next_interval(false, EDITING, None), IDLE);
-    assert_eq!(next_interval(true, EDITING, Some("NETWORK")), 10);
-    assert_eq!(next_interval(true, 10, Some("TIMEOUT")), 20);
-    assert_eq!(next_interval(true, 20, Some("CONFLICT")), EDITING);
-    assert_eq!(next_interval(true, 60, Some("SYNC_AGAIN")), 2);
-    assert_eq!(next_interval(true, EDITING, Some("VAULT_LOCKED")), IDLE);
-}
-
-#[test]
-fn only_successful_matching_passes_acknowledge_changes() {
-    let id = Uuid::new_v4();
-    let mut reports = Reports::default();
-    reports.changed(id);
-    let first = reports.dirty.get(&id).copied();
-    reports.finish(Uuid::new_v4(), None, Health::default());
-    assert_eq!(reports.snapshot()[&id].pending, 1);
-    reports.finish(
-        id,
-        first,
-        Health {
-            error: Some("NETWORK".into()),
-            ..Default::default()
-        },
-    );
-    assert_eq!(reports.snapshot()[&id].pending, 1);
-    reports.changed(id);
-    reports.finish(id, first, Health::default());
-    assert_eq!(reports.snapshot()[&id].pending, 1);
-    reports.finish(id, reports.dirty.get(&id).copied(), Health::default());
-    assert_eq!(reports.snapshot()[&id].pending, 0);
-}
-
-#[tokio::test]
-async fn a_foreground_request_waits_for_a_short_probe_and_prevents_the_next_one() {
-    let worker = Worker::default();
-    let probe = worker.admission.try_write().unwrap();
-    let acquire = worker.foreground();
-    tokio::pin!(acquire);
-    tokio::select! {
-        biased;
-        _ = &mut acquire => panic!("foreground must wait for the active probe"),
-        _ = tokio::task::yield_now() => {}
-    }
-    drop(probe);
-    // The waiting reader has precedence even before the next executor tick.
-    assert!(worker.admission.try_write().is_err());
-    let foreground = acquire.await.unwrap();
-    assert!(worker.admission.try_write().is_err());
-    // Other foreground commands still reach the cross-process profile lock.
-    assert!(worker.admission.try_read().is_ok());
-    drop(foreground);
-    assert!(worker.admission.try_write().is_ok());
-}
+#[cfg(test)]
+mod tests;

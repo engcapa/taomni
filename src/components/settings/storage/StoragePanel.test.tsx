@@ -46,17 +46,24 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it("defaults to a protected space, erases cancelled codes and keeps both previous versions after restore", async () => {
   render(<StoragePanel />);
   await click("connect");
-  await click("browse");
   await click("create");
-  await screen.findByTestId("storage-code");
-  const first = (get("code") as HTMLInputElement).value;
+  expect(get("next")).toBeDisabled();
+  await click("independent");
+  await click("next");
   expect(get("space-mode")).toHaveValue("encrypted");
-  expect(get("bind")).toBeDisabled();
   fireEvent.change(get("space-mode"), { target: { value: "original" } });
   expect(get("space-dialog")).toHaveTextContent("download every original");
+  await click("next");
+  await screen.findByTestId("storage-code");
+  const first = (get("code") as HTMLInputElement).value;
+  expect(get("bind")).toBeDisabled();
   await click("bind-cancel");
   expect(screen.queryByTestId("storage-code")).toBeNull();
   await click("create");
+  expect(get("next")).toBeDisabled();
+  await click("independent");
+  await click("next");
+  await click("next");
   await screen.findByTestId("storage-code");
   expect(get("code")).not.toHaveValue(first);
   await click("code-saved");
@@ -123,8 +130,11 @@ it("keeps a failed upload available for local export and preserves the operation
   const action = vi.spyOn(storage, "file").mockRejectedValueOnce("NETWORK").mockResolvedValue(null);
   render(<StoragePanel />);
   await click("connect");
-  await click("browse");
   await click("create");
+  expect(get("next")).toBeDisabled();
+  await click("independent");
+  await click("next");
+  await click("next");
   await click("code-saved");
   await click("bind");
   await click("save-as");
@@ -163,10 +173,11 @@ it("recovers a local draft after losing the shared grant without contacting anot
 it("requires a saved recovery code and a local master password before previewing TOTP", async () => {
   render(<StoragePanel />);
   await click("connect");
-  await click("browse");
-  await screen.findByTestId("storage-dataset-kind");
-  fireEvent.change(get("dataset-kind"), { target: { value: "totp" } });
+  await click("migrate-totp");
   await click("dataset-create");
+  await click("independent");
+  await click("next");
+  await click("next");
   await screen.findByTestId("storage-dataset-code");
   await click("dataset-saved");
   expect(get("dataset-bind")).toBeDisabled();
@@ -185,6 +196,7 @@ it("requires a saved recovery code and a local master password before previewing
   expect(approvals()).toHaveLength(1);
   expect(JSON.stringify(approvals())).not.toContain("dummy-password");
   await click("dataset-later");
+  await click("manage-totp");
   await click("dataset-leave");
   await waitFor(() => expect(screen.queryByTestId("storage-dataset-review")).toBeNull());
 });
@@ -192,8 +204,11 @@ it("requires a saved recovery code and a local master password before previewing
 it("keeps a conflict unresolved until a choice is made and rejects a stale approval", async () => {
   render(<StoragePanel />);
   await click("connect");
-  await click("browse");
+  await click("migrate-notes");
   await click("dataset-create");
+  await click("independent");
+  await click("next");
+  await click("next");
   await screen.findByTestId("storage-dataset-saved");
   await click("dataset-saved");
   vi.spyOn(storage, "pair").mockResolvedValueOnce({ id: "notes", review: {
@@ -216,8 +231,11 @@ it("keeps a conflict unresolved until a choice is made and rejects a stale appro
 it("does not commit a propagated deletion when its second confirmation is cancelled", async () => {
   render(<StoragePanel />);
   await click("connect");
-  await click("browse");
+  await click("migrate-notes");
   await click("dataset-create");
+  await click("independent");
+  await click("next");
+  await click("next");
   await screen.findByTestId("storage-dataset-saved");
   await click("dataset-saved");
   vi.spyOn(storage, "pair").mockResolvedValueOnce({ id: "notes", review: {
@@ -236,8 +254,11 @@ it("does not commit a propagated deletion when its second confirmation is cancel
 it("requires the first approved baseline before opting into background sync", async () => {
   render(<StoragePanel />);
   await click("connect");
-  await click("browse");
+  await click("migrate-notes");
   await click("dataset-create");
+  await click("independent");
+  await click("next");
+  await click("next");
   await click("dataset-saved");
   await click("dataset-bind");
   await screen.findByTestId("storage-dataset-summary");
@@ -290,7 +311,7 @@ it("accepts a toggle during a short background probe and issues one command", as
   });
   render(<StoragePanel />);
   const toggle = await screen.findByTestId("storage-auto");
-  data.active = { id: "poll", phase: "connecting", done: 0, total: null };
+  data.active = { id: "poll", background: true, purpose: "probe", phase: "connecting", done: 0, total: null };
   await act(async () => storageActivity(false));
   expect(toggle).not.toHaveAttribute("aria-busy", "true");
   fireEvent.click(toggle);
@@ -312,18 +333,24 @@ it("keeps migration in the browsed Drive folder and clears a closed picker’s d
   const pair = vi.spyOn(storage, "pair");
   render(<StoragePanel />);
   await click("connect");
-  await click("browse");
+  await click("migrate-notes");
+  await click("dataset-create");
+  await click("independent");
+  await click("next");
   await click("folder");
   await screen.findByTestId("storage-up");
-  await click("migrate-notes");
+  await click("next");
   expect(await screen.findByTestId("storage-dataset-dialog")).toHaveTextContent("Example");
   await click("dataset-saved");
   await click("dataset-bind");
   await screen.findByTestId("storage-dataset-summary");
   expect(pair).toHaveBeenCalledWith(expect.objectContaining({ folder: "sample", dataset: "notes" }));
   await click("dataset-later");
-  await click("browse");
   await click("migrate-totp");
+  await click("dataset-create");
+  await click("independent");
+  await click("next");
+  await click("next");
   const dialog = await screen.findByTestId("storage-dataset-dialog");
   expect(dialog).toHaveTextContent("My Drive");
   expect(dialog).not.toHaveTextContent("Example");
@@ -340,6 +367,10 @@ it("discovers existing notes without publishing and resumes the same approved mi
   expect(review).not.toHaveBeenCalled();
   await click("connect");
   await click("migrate-notes");
+  await click("dataset-create");
+  await click("independent");
+  await click("next");
+  await click("next");
   await screen.findByTestId("storage-dataset-saved");
   expect(get("dataset-bind")).toBeDisabled();
   await click("dataset-saved");
@@ -358,7 +389,10 @@ it("discovers existing notes without publishing and resumes the same approved mi
   await click("dataset-later");
   expect(get("auto")).toHaveAttribute("aria-checked", "false");
   await click("dataset-now");
-  await waitFor(() => expect(get("sync-health")).toHaveTextContent("Last check"));
+  await click("details");
+  await waitFor(() => expect(get("details-dialog")).toHaveTextContent("Last check"));
+  await click("details-close");
+  await click("manage-notes");
   expect(get("auto")).toHaveAttribute("aria-checked", "false");
   await click("dataset-history");
   await screen.findByTestId("storage-dataset-restore");
@@ -380,8 +414,11 @@ it("discovers existing notes without publishing and resumes the same approved mi
 it("requires explicit local file consent, and disabling auto keeps the binding until unlinked", async () => {
   render(<StoragePanel />);
   await click("connect");
-  await click("browse");
   await click("create");
+  expect(get("next")).toBeDisabled();
+  await click("independent");
+  await click("next");
+  await click("next");
   await screen.findByTestId("storage-code-saved");
   await click("code-saved");
   await click("bind");
@@ -404,7 +441,9 @@ it("requires explicit local file consent, and disabling auto keeps the binding u
   await waitFor(() => expect(get("files-auto")).toHaveAttribute("aria-checked", "false"));
   expect(path).toBeInTheDocument();
   await click("files-now");
-  await waitFor(() => expect(get("sync-health")).toHaveTextContent("Last check"));
+  await click("details");
+  await waitFor(() => expect(get("details-dialog")).toHaveTextContent("Last check"));
+  await click("details-close");
   await click("unlink");
   await waitFor(() => expect(screen.queryByTestId("storage-linked")).toBeNull());
   expect(get("file")).toHaveTextContent("sample.pdf");

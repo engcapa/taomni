@@ -197,6 +197,7 @@ mod tests {
 
     fn fixture() -> (FeishuConnection, Binding) {
         let conn = FeishuConnection {
+            provider_id: None,
             id: "test-connection".into(),
             app_id: "test-app".into(),
             account_id: "test-account".into(),
@@ -209,6 +210,7 @@ mod tests {
             registration_pending: false,
         };
         let binding = Binding {
+            provider_id: None,
             id: Uuid::new_v4(),
             connection: conn.id.clone(),
             app_id: conn.app_id.clone(),

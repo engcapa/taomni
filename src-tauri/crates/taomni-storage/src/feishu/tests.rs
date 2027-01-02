@@ -515,15 +515,30 @@ async fn rate_limits_are_cancellable_and_permission_and_quota_failures_do_not_re
         assert_eq!(drive.folders(&Context::default()).await.err(), Some(error));
     }
     let cancel = tokio_util::sync::CancellationToken::new();
+    let floor = Arc::new(AtomicUsize::new(0));
+    let observed = floor.clone();
     let ctx = Context::new(cancel.clone(), move |phase, _, _| {
         if phase == "retrying" {
             cancel.cancel();
+        }
+    })
+    .with_activity(move |event| {
+        if let crate::Activity::Throttled(wait) = event {
+            observed.store(wait.as_secs() as usize, Ordering::SeqCst);
         }
     });
     let result = tokio::time::timeout(std::time::Duration::from_secs(2), drive.folders(&ctx))
         .await
         .unwrap();
     assert_eq!(result.err(), Some(Error::Cancelled));
+    assert_eq!(floor.load(Ordering::SeqCst), 120);
     assert_eq!(calls.load(Ordering::SeqCst), 3);
+    // The worker must not monopolize the profile for a 120-second sleep.
+    let worker = Context::default().with_retry_wait_limit(std::time::Duration::from_secs(2));
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), drive.folders(&worker))
+        .await
+        .unwrap();
+    assert_eq!(result.err(), Some(Error::RateLimited));
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
 }
 mod restart;

@@ -17,16 +17,19 @@ steps:
 - click: '[data-testid="settings-language-en"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-network-toggle"]:enabled'
 - wait_for: '[data-testid="storage-proxy"]:enabled'
 - select_option: {selector: '[data-testid="storage-proxy"]', value: none}
 - wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
-- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- wait_for: {selector: '[role="dialog"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[role="dialog"] [role="alert"]', contains: Cannot reach Feishu}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
-- click: '[data-testid="storage-browse"]:enabled'
-- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-retry-folders"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-code-saved"]'
 - assert_disabled: '[data-testid="storage-bind"]'
 - click: '[data-testid="storage-code-saved"]'
@@ -71,13 +74,13 @@ verification:
   - id: R1
     requirement: Saves require an explicit action and a cancelled discard retains edits. Both versions remain accessible.
     ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
-    actions: [25, 27, 28, 30, 33, 34, 37, 38, 39, 41, 44, 45]
+    actions: [28, 30, 31, 33, 36, 37, 40, 41, 42, 44, 47, 48]
     checkpoints:
-    - {step: 29, expectation: All typed characters remain in CodeMirror before upload}
-    - {step: 32, expectation: First version saved}
-    - {step: 36, expectation: Original body loaded from storage}
-    - {step: 40, expectation: Edits survive cancelled discard}
-    - {step: 43, expectation: Next version saved}
-    - {step: 47, expectation: Two historical versions}
-    - {step: 48, expectation: No runtime errors}
-    results: [29, 32, 36, 40, 43, 47, 48]
+    - {step: 32, expectation: All typed characters remain in CodeMirror before upload}
+    - {step: 35, expectation: First version saved}
+    - {step: 39, expectation: Original body loaded from storage}
+    - {step: 43, expectation: Edits survive cancelled discard}
+    - {step: 46, expectation: Next version saved}
+    - {step: 50, expectation: Two historical versions}
+    - {step: 51, expectation: No runtime errors}
+    results: [32, 35, 39, 43, 46, 50, 51]

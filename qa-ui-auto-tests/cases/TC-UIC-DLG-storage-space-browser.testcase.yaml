@@ -25,7 +25,6 @@ steps:
 - click: '[data-testid="settings-group-toggle-central-storage"]'
 - wait_for: '[data-testid="storage-connect"]:enabled'
 - click: '[data-testid="storage-connect"]'
-- click: '[data-testid="storage-browse"]:enabled'
 - click: '[data-testid="storage-create"]:enabled'
 - wait_for: '[data-testid="storage-space-dialog"][role="dialog"][aria-modal="true"]'
 - assert_labelledby_text:
@@ -36,11 +35,11 @@ steps:
     min_width: 1
     min_height: 1
     viewport_margin: 0
-- assert_focus_on: '[data-testid="storage-space-mode"]'
+- assert_focus_on: '[data-testid="storage-independent"]'
 - press: Shift+Tab
 - assert_focus_on: '[data-testid="storage-bind-cancel"]'
 - press: Tab
-- assert_focus_on: '[data-testid="storage-space-mode"]'
+- assert_focus_on: '[data-testid="storage-independent"]'
 - press: Escape
 - assert_not_visible: '[data-testid="storage-space-dialog"]'
 - assert_focus_on: '[data-testid="storage-create"]'
@@ -54,41 +53,41 @@ verification:
     - UI-DLG-03
     - UI-DLG-06
     actions:
-    - 9
+    - 8
     checkpoints:
-    - step: 11
+    - step: 10
       expectation: The modal references the expected title.
-    - step: 12
+    - step: 11
       expectation: All edges fit the viewport.
-    - step: 13
+    - step: 12
       expectation: The first control has focus.
     results:
+    - 10
     - 11
     - 12
-    - 13
   - id: focus-cycle
     requirement: Tab wraps at both ends. Escape closes this form and restores the logical opener.
     ui_standard:
     - UI-DLG-04
     - UI-DLG-07
     actions:
+    - 13
+    - 15
+    - 17
+    checkpoints:
+    - step: 14
+      expectation: Reverse Tab reaches the last action.
+    - step: 16
+      expectation: Forward Tab returns to the first control.
+    - step: 18
+      expectation: The form is closed.
+    - step: 19
+      expectation: The logical opener has focus.
+    results:
     - 14
     - 16
     - 18
-    checkpoints:
-    - step: 15
-      expectation: Reverse Tab reaches the last action.
-    - step: 17
-      expectation: Forward Tab returns to the first control.
-    - step: 19
-      expectation: The form is closed.
-    - step: 20
-      expectation: The logical opener has focus.
-    results:
-    - 15
-    - 17
     - 19
-    - 20
   visual:
   - check: Viewport fit
     method: automated
