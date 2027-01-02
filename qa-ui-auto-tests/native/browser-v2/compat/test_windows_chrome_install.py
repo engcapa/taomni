@@ -26,7 +26,14 @@ def payload(extra=None):
             entry = zipfile.ZipInfo(name)
             entry.external_attr = attributes
             package.writestr(entry, b"test-only")
-    return data.getvalue()
+    raw = data.getvalue()
+    if extra and "\\" in extra[0]:
+        # ZipInfo normalizes backslashes on Windows before writing. Restore
+        # the malformed name in both headers without changing their sizes.
+        original = extra[0].encode("ascii")
+        canonical = original.replace(b"\\", b"/")
+        raw = raw.replace(canonical, original)
+    return raw
 
 
 class Acl(list):
@@ -127,6 +134,7 @@ class WindowsChromeInstallationTests(unittest.TestCase):
                      ("chrome-win64/junction", regular | stat.FILE_ATTRIBUTE_REPARSE_POINT),
                      ("chrome-win64/link", stat.S_IFLNK << 16)):
             with self.subTest(item=item), zipfile.ZipFile(io.BytesIO(payload(item))) as package:
+                self.assertEqual(package.infolist()[-1].orig_filename, item[0])
                 with self.assertRaises(RuntimeError):
                     install.unpack(package, self.target, self.security)
             self.assertFalse(self.target.exists())
