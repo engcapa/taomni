@@ -184,6 +184,33 @@ impl OriginalFunding {
         }
         let recorded: Unused = serde_json::from_value(returning.consent["original"].clone())
             .map_err(|_| reset_required())?;
+        let issuer = hash(
+            &json!([
+                "taomni.subscription.issuer-alias.v1",
+                s.generation(),
+                identity.provider,
+                identity.issuer
+            ])
+            .to_string(),
+        );
+        let earlier = if kind == Retirement::Inactive {
+            let (settled_nano, turns, periods) = incoming.opening_history()?;
+            Some(EarlierUse {
+                settled_nano,
+                remaining_nano: incoming.capacity()?.to_string(),
+                turns,
+                periods,
+            })
+        } else {
+            None
+        };
+        if recorded.provider != identity.provider
+            || recorded.issuer_alias != issuer[..16]
+            || recorded.lapsed.is_some()
+            || recorded.earlier != earlier
+        {
+            return Ok(false);
+        }
         let bound = hash(
             &json!([
                 "taomni.restricted.replace-remaining-pins.v1",

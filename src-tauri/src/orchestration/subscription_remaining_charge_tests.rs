@@ -17,7 +17,7 @@ fn r2871_a_later_signed_charge_keeps_the_exact_joint_replacement_departure() {
         // No artificial claims against the original full-cap tests. These
         // are the actual account/run pair, statement and reconciliation on
         // the returned dispatch in a new period after the approval.
-        returned.settle_payment_at(&f.d, 15, 5, if paid { 2 } else { 1 }, now_ms() + 1);
+        let _report = returned.settle_rows_at(&f.d, 15, 5, if paid { 2 } else { 1 }, now_ms() + 1);
         let after = status(&f.d);
         assert_eq!(after["historicalSettledNano"], historical);
         assert_eq!(after["settledNano"], "15");
@@ -100,5 +100,156 @@ fn r2871_a_later_signed_charge_keeps_the_exact_joint_replacement_departure() {
             )
             .unwrap_or(false)
         );
+        // Strip the newer receipt and restore a *valid* pre-receipt master
+        // audit, not merely a corrupt hash. It still describes an existing
+        // allocation, but cannot prove which payer supplied the later turn.
+        let (raw, master): (String, String) = s
+            .conn
+            .query_row(
+                "SELECT restricted_funding_json,json_extract(restricted_funding_json,'$.operation')
+            FROM budget_cycle_rollovers WHERE scope_key=?1 AND next_reset_at_ms=?2",
+                params![f.d.scope, end],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        let mut legacy: Value = serde_json::from_str(&raw).unwrap();
+        let receipt = legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("jointReplacement")
+            .unwrap();
+        for malformed in [
+            Value::Null,
+            json!({"prior":"a".repeat(64),"priorAt":401,"depth":2,"seats":[]}),
+            {
+                let mut x = receipt.clone();
+                x["seats"] = json!(vec![x["seats"][0].clone(); 8]);
+                x
+            },
+            {
+                let mut x = receipt.clone();
+                x["seats"][0]["consent"]["reference"] = json!("a".repeat(40_000));
+                x
+            },
+        ] {
+            let mut broken = legacy.clone();
+            broken["jointReplacement"] = malformed;
+            assert!(serde_json::from_value::<Funding>(broken).is_err());
+        }
+        let legacy = legacy.to_string();
+        s.conn.execute_batch("SAVEPOINT legacy").unwrap();
+        assert_eq!(
+            s.conn
+                .execute(
+                    "UPDATE budget_cycle_rollovers SET restricted_funding_json=?3
+            WHERE scope_key=?1 AND next_reset_at_ms=?2",
+                    params![f.d.scope, end, legacy]
+                )
+                .unwrap(),
+            1
+        );
+        let audit =
+            json!({"operation":master,"funding":hex::encode(Sha256::digest(legacy.as_bytes()))});
+        assert_eq!(
+            s.conn
+                .execute(
+                    "UPDATE audit_log SET result=?1 WHERE operation_id=?2",
+                    params![audit.to_string(), master]
+                )
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            s.conn
+                .execute("DELETE FROM audit_log WHERE operation_id=?1", [operation])
+                .unwrap(),
+            3
+        );
+        let reviewed_grant = after["restrictedFunding"]["review"].as_str().unwrap();
+        assert!(OriginalFunding::load(&s, &f.d.scope, end, reviewed_grant, 2, end + 1).is_ok());
+        assert!(!other().unwrap_or(false));
+        s.conn
+            .execute_batch("ROLLBACK TO legacy; RELEASE legacy")
+            .unwrap();
+        assert!(other().unwrap());
+        drop(s);
+        deny_mixed_later_roster(&f, paid, end, reviewed_grant);
     }
+}
+
+// A genuinely funded subsequent period changes A+C to C alone. Even with
+// both the old replacement and the new C charge valid, that mixed path is
+// not the narrow B departure proof that was actually reviewed.
+fn deny_mixed_later_roster(f: &Joint, paid: bool, end: i64, review: &str) {
+    let d = &f.d;
+    let payer = &f.payers[2];
+    let personal = payer.scope(&d.run);
+    let next = end + 5_000;
+    d.owner
+        .commit(|s| {
+            let original = OriginalFunding::load(s, &d.scope, end, review, 2, end + 1)?;
+            let baseline = original.payer(&payer.identity)?;
+            let id: String = s
+                .conn
+                .query_row(
+                    "SELECT json_extract(value_json,'$.operation') FROM settings WHERE key=?1",
+                    [budget_scope::personal_limit(&personal)],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let mut after = Member::bind(s, &payer.identity, &d.run, payer.reset(), "250", &id)?;
+            let turns = [((payer.dispatch.clone(), "turn-5".into()), 15)]
+                .into_iter()
+                .collect();
+            after.attach_paid(
+                s,
+                &personal,
+                &d.scope,
+                end,
+                &turns,
+                Some(&baseline),
+                101,
+                end + 1,
+            )?;
+            let exits = original.retiring(
+                s,
+                std::slice::from_ref(&personal),
+                std::slice::from_ref(&after),
+                Retirement::Inactive,
+                end + 1,
+                false,
+            )?;
+            assert_eq!(exits.len(), 1);
+            assert_eq!(exits[0].account_alias, f.payers[0].alias());
+            let grant = Funding::new(
+                s,
+                "0e".repeat(32),
+                &d.scope,
+                end,
+                next,
+                "100".into(),
+                vec![after],
+            );
+            let owner = AuthenticatedPrincipal::desktop_human("main", end + 1);
+            s.renew_funded_cycle(
+                &owner,
+                &d.scope,
+                end,
+                next,
+                100,
+                end + 1,
+                None,
+                Some(&grant),
+            )?;
+            grant.record(s, &d.scope, end + 1)?;
+            Ok(())
+        })
+        .unwrap();
+    let _report = payer.settle_rows_at(d, 15, 6, if paid { 3 } else { 2 }, end + 11);
+    let s = d.owner.store_guard().unwrap();
+    assert_eq!(s.query_budget_status(&d.scope).unwrap().settled_nano, "15");
+    let reviewed = f.payers[1].scope(&d.run);
+    let key = billing_admission::proof_key(&f.payers[1].identity).unwrap();
+    assert!(!other_payer(&s, &reviewed, &key, &d.run, &payer.dispatch).unwrap_or(false));
+    assert_eq!(s.query_budget_status(&reviewed).unwrap().settled_nano, "26");
 }

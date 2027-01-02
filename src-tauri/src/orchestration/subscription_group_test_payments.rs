@@ -2,17 +2,20 @@
 use super::*;
 impl Payer {
     pub(super) fn settle_payment(&self, d: &Data, cost: usize, period: usize, number: usize) {
-        self.settle_payment_at(d, cost, period, number, 100 * period as i64 + 4);
+        d.install(&self.settle_rows_at(d, cost, period, number, 100 * period as i64 + 4));
     }
 
-    pub(super) fn settle_payment_at(
+    // The caller may publish the signed subscription report separately.
+    // An advanced fixture clock must not submit a future-dated report to
+    // today's desktop, even though its signed invoice is reconciled at at+7.
+    pub(super) fn settle_rows_at(
         &self,
         d: &Data,
         cost: usize,
         period: usize,
         number: usize,
         at: i64,
-    ) {
+    ) -> Value {
         assert!(
             (1..=13).contains(&period),
             "unexpected signed billing period"
@@ -69,6 +72,6 @@ impl Payer {
         report["observedAtMs"] = json!(at + 16);
         report["issuedAtMs"] = json!(at + 17);
         report["revision"] = json!(number);
-        d.install(&report);
+        report
     }
 }
