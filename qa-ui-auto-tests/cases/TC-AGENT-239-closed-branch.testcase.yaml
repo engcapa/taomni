@@ -790,6 +790,30 @@ verification:
       real ready-only approval and all original grant/charge/settlement conditions, no additional
       financial consent from activity. Real native owner/stdio, process and accounting receipts
       are independent of fixture or SQLite component success.
+  - check: Require the original ready creation receipt for unclaimed coordinator or leaf appointment
+    method: external
+    reason: >-
+      In a separately authorized disposable native owner history create a truly unclaimed
+      ready coordinator and ready leaf without dependencies and retain their original unique
+      revision-one task.ready creation receipt, exact generation/task/run/title/agent/branch/time,
+      original grant and reservation. A later queued cancel/retry is a separate fact, not a
+      replacement creation or restored hold: retain the original marker, verify the actual
+      cancel release and no re-created hold from retry/history. Independently remove, duplicate,
+      rebind or reorder the origin, provide a task.created/promotion or malformed payload,
+      foreign generation/run, or current same-task orphan dispatch.claimed or dispatch.active
+      event independently even if no corresponding dispatch row survives and attempt count is
+      restored to zero. Deny the whole relevant owner offer and former appointment, not infer a
+      never-claimed branch; unrelated sibling, old generation or malformed unrelated events do
+      not stand for the current task. Change a coherent ready observation after original review
+      (pre-v2 preview also stale), and separately inject drift after reservation and audit before
+      commit. Require invalid prior approval, transactional task/hold/audit/event rollback and
+      genuine restored current authorization. Keep legitimate prior active/closed and strict
+      ready-only appointment/settlement consent separate, no inferred budget, grant or new action.
+      Reopen an old authorized disposable Linux persistent profile before/after additive lookup
+      index, verify exact existing events/rows/schema version retained, malformed and oversized
+      historical input safe and exact current-generation task claim lookup; actual native
+      reopening and end-to-end owner/account/MCP/Provider verification are distinct from SQL
+      plan or synthetic index performance results.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

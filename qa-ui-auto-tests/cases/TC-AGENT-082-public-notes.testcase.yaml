@@ -131,6 +131,69 @@ steps:
 - click: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-approve-job"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=note-session
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes"]'
+    contains: Read one public note
+- assert_enabled: '[data-testid="fleet-notes-query"]'
+- fill:
+    selector: '[data-testid="fleet-notes-query"]'
+    value: Atlas release
+- click: '[data-testid="fleet-notes-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-content"]'
+    contains: Atlas release
+- assert_text:
+    selector: '[data-testid="fleet-notes-content"]'
+    contains: Review the example.
+- assert_focus_on: '[data-testid="fleet-notes-dismiss"]'
+- assert_disabled: '[data-testid="fleet-notes-share"]'
+- press:
+    selector: '[data-testid="fleet-notes-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-notes-share"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-notes"]'
+- assert_not_visible: '[data-testid="fleet-notes-content"]'
+- assert_not_visible: '[data-testid="fleet-notes-public"]'
+- assert_not_visible: '[data-testid="fleet-notes-share"]'
+- press:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-notes-query"][value=""]'
+- assert_enabled: '[data-testid="fleet-notes-query"]'
+- assert_disabled: '[data-testid="fleet-notes-preview"]'
+- assert_not_visible: '[data-testid="fleet-notes-content"]'
+- assert_not_visible: '[data-testid="fleet-notes-public"]'
+- assert_not_visible: '[data-testid="fleet-notes-share"]'
+- assert_not_visible: '[data-testid="fleet-notes-history"] li'
+- fill:
+    selector: '[data-testid="fleet-notes-query"]'
+    value: Atlas release
+- click: '[data-testid="fleet-notes-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-content"]'
+    contains: Atlas release
+- assert_text:
+    selector: '[data-testid="fleet-notes-content"]'
+    contains: Review the example.
+- assert_focus_on: '[data-testid="fleet-notes-dismiss"]'
+- wait_for: '[data-testid="fleet-notes-public"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-notes-share"]'
+- click: '[data-testid="fleet-notes-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-notes-notice"]'
+    contains: Preview discarded
+- assert_focus_on: '[data-testid="fleet-notes-query"]'
+- assert_not_visible: '[data-testid="fleet-notes-content"]'
+- assert_not_visible: '[data-testid="fleet-notes-history"] li'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -327,6 +390,130 @@ verification:
     - 66
     - 68
     - 69
+  - id: R4
+    requirement: Retire original full public Note body, selection and consent on a natural Settings interruption, then require an
+      independent new review without transferring the old share decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 70
+    - 72
+    - 74
+    - 77
+    - 78
+    - 83
+    - 85
+    - 91
+    - 100
+    - 101
+    - 107
+    checkpoints:
+    - step: 71
+      expectation: Reopen the normal disposable fixture without changing its public empty-Vault policy.
+    - step: 73
+      expectation: The original read-one-public-note worker is available.
+    - step: 75
+      expectation: The full-body read scope is distinct from title search.
+    - step: 76
+      expectation: A current authorized worker can explicitly select its public note.
+    - step: 79
+      expectation: The review names the exact public note.
+    - step: 80
+      expectation: The original full public body appears only in this review.
+    - step: 81
+      expectation: Withdrawal is initially focused.
+    - step: 82
+      expectation: An explicit public consent is required.
+    - step: 84
+      expectation: Only the original reviewed public-note share is enabled.
+    - step: 86
+      expectation: The real Settings modal interrupts original owner context.
+    - step: 87
+      expectation: The original Notes panel is removed.
+    - step: 88
+      expectation: The original full body is unavailable.
+    - step: 89
+      expectation: The old consent is gone.
+    - step: 90
+      expectation: No prior approval remains actionable.
+    - step: 92
+      expectation: Settings closes through the normal keyboard path.
+    - step: 93
+      expectation: The restored original task has a fresh blank query.
+    - step: 94
+      expectation: The current valid original reader allows a new query.
+    - step: 95
+      expectation: A previous query cannot enable a new review.
+    - step: 96
+      expectation: No old body is restored.
+    - step: 97
+      expectation: No old confirmation is restored.
+    - step: 98
+      expectation: No old share action is restored.
+    - step: 99
+      expectation: Fresh history does not report a prior share from the withdrawn preview.
+    - step: 102
+      expectation: A new explicit selection is separately reviewed.
+    - step: 103
+      expectation: The fresh exact full-body review belongs only to this selection.
+    - step: 104
+      expectation: Fresh confirmation starts at withdrawal.
+    - step: 105
+      expectation: Fresh consent remains unchecked.
+    - step: 106
+      expectation: The old prior approval cannot share it.
+    - step: 108
+      expectation: The fresh preview is explicitly discarded.
+    - step: 109
+      expectation: Keyboard focus returns to the input.
+    - step: 110
+      expectation: No reviewed public body remains displayed.
+    - step: 111
+      expectation: Neither review sent a shared-note operation.
+    - step: 112
+      expectation: The owner retirement and independent fresh discard complete without runtime errors.
+    results:
+    - 71
+    - 73
+    - 75
+    - 76
+    - 79
+    - 80
+    - 81
+    - 82
+    - 84
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
   visual:
   - check: Whole plain-text preview and consent
     method: manual
@@ -339,6 +526,19 @@ verification:
       plans, no text in history, single use, rejection on edits and no replay. Separately verify the real Notes editor, sandboxed
       worker, revocation before collection, interrupted restart, profile change and Vault relock using a matching QA build. Retain
       redacted events without note text.
+  - check: Require exact observed owner continuity for worker title and full-body public Notes review
+    method: external
+    reason: In an authorized disposable original native main-window worker with public tagged and untagged notes, preserve its original
+      allowed empty/unlocked Vault policy and independent editor/worker isolation. Individually interrupt and restore subscription,
+      Vault empty/unlocked or locked/transition state and epoch, slot/dispatch/duplicate dispatch, capability, unique selected task/run,
+      error/loading, Settings/New Run overlay, page or visibility, including loss and restoration before render. Test both title
+      and full-body review, held and delayed replies, explicit share review or already submitted share. Retire the exact original
+      preview ticket, clear body/query/consent, deny stale start or late repaint, no attempt to replay or share during cleanup. A
+      genuine nonrunnable original owner may independently read the exact current history and revoke that operation, not authorize
+      another share. Already submitted operation requires separate fresh native readback and actual single-use delivery or revoke
+      verification, not a late acknowledgement. Preserve existing public-only, untagged-note refusal, no note text in history, actual
+      edit/restart/relock revocation, original sandboxed worker/CLI and socket. Do not read or share a real note without separate
+      authorization; browser synthetic sample and component IPC cannot demonstrate actual content access or live transfer.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

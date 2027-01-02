@@ -388,6 +388,23 @@ verification:
       through retry. Verify two different, independently bound dispatches can each have their own
       response with the same number. Keep the recording process label out of the new thread cursor
       and redact all IDs and account information from the report.
+  - check: Authenticate every context-derived Codex model against the original native session header
+    method: external
+    reason: >-
+      In a separately authorized exact native Codex JSONL source, retain the original proven
+      thread and turn header, explicit response identity, account, dispatch, observed price and
+      independent usage rows. A model-less response can use a turn context only if its exact
+      verified native thread is bound. Omitted context thread is valid only under the original
+      verified header; explicitly foreign, null, malformed, empty, path-shaped or oversized
+      thread IDs and contexts before the native header cannot supply a model or promote a
+      response to billable evidence. Independently exercise matching own child-fork context,
+      copied parent data, anonymous fork records, and explicit own-model responses that must
+      retain their separate original semantics. Restart import with old serialized cursor
+      context without exact context_thread witness: preserve previously accepted rows, byte
+      offset, prefix/boundary and counters, refuse inherited model until a new exact native
+      binding. No recording process, account override, model guess or later live model can
+      rewrite prior prices or replay/settle an original response. Capture current native logs,
+      signed/reference prices and actual accounting independently; use redacted IDs only.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03
