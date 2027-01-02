@@ -3,25 +3,21 @@
 use super::{Runtime, failed, filter::Boundary, security, sockets};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    ffi::OsString,
-    fs::File,
     io,
-    os::windows::{
-        ffi::OsStringExt,
-        io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    },
+    os::windows::io::{AsRawHandle, OwnedHandle},
     path::Path,
     ptr::null_mut,
 };
 use windows_sys::{
     Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation},
     Win32::{
-        Foundation::{LocalFree, UNICODE_STRING, WAIT_TIMEOUT},
-        System::{JobObjects::*, Threading::*},
+        Foundation::{LocalFree, UNICODE_STRING},
+        System::JobObjects::*,
         UI::Shell::CommandLineToArgvW,
     },
 };
 mod graphics;
+mod image;
 
 pub(super) struct Census {
     pub(super) job: OwnedHandle,
@@ -79,45 +75,6 @@ impl Census {
         }
         Ok(result)
     }
-    fn process(&self, pid: u32, runtime: &Runtime) -> io::Result<OwnedHandle> {
-        // SAFETY: only a PID returned by our Job can reach here. Pin identity
-        // and confirm membership again before observing any image or token.
-        let process = unsafe {
-            let raw = OpenProcess(
-                PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_SYNCHRONIZE,
-                0,
-                pid,
-            );
-            if raw.is_null() {
-                return Err(io::Error::last_os_error());
-            }
-            OwnedHandle::from_raw_handle(raw)
-        };
-        let raw = process.as_raw_handle();
-        let mut member = 0;
-        let mut path = [0u16; 512];
-        let mut count = path.len() as u32;
-        // SAFETY: the handles remain open and both outputs are writable.
-        if unsafe {
-            IsProcessInJob(raw, self.job.as_raw_handle(), &mut member) == 0
-                || member == 0
-                || WaitForSingleObject(raw, 0) != WAIT_TIMEOUT
-                || QueryFullProcessImageNameW(
-                    raw,
-                    PROCESS_NAME_WIN32,
-                    path.as_mut_ptr(),
-                    &mut count,
-                ) == 0
-        } {
-            return Err(failed());
-        }
-        let image = File::open(OsString::from_wide(&path[..count as usize]))?;
-        if !crate::pages::contexts::same(runtime.executable()?, &image)? {
-            return Err(failed());
-        }
-        Ok(process)
-    }
-
     pub(super) fn pending(&self) -> usize {
         self.lockdown.len()
     }
@@ -160,6 +117,25 @@ impl Census {
         boundary: &Boundary,
         gpu_required: bool,
     ) -> io::Result<()> {
+        // A signalled renderer may leave between Job enumeration and the
+        // image query. Restart from a complete Job snapshot, never release
+        // commands on a list from before the confirmed departure.
+        for _ in 0..3 {
+            if self.snapshot(runtime, profile, boundary, gpu_required)? {
+                return Ok(());
+            }
+        }
+        super::observation::stage("renderer-churn");
+        Err(failed())
+    }
+
+    fn snapshot(
+        &mut self,
+        runtime: &Runtime,
+        profile: &Path,
+        boundary: &Boundary,
+        gpu_required: bool,
+    ) -> io::Result<bool> {
         let pids = self.members()?;
         if self.lockdown.keys().any(|pid| !pids.contains(pid)) {
             return Err(failed());
@@ -216,17 +192,8 @@ impl Census {
                 }
                 Ok((process, role, true, backend)) => (process, role, backend),
                 Err(error) => {
-                    // A tab may close between the Job snapshot and querying
-                    // its token. Only tolerate a previously verified renderer
-                    // whose original process is signalled and has left the Job.
-                    if self.observed.get(&pid) == Some(&b'r')
-                        && self.held.get(&pid).is_some_and(|handle| {
-                            // SAFETY: retained handle prevents PID reuse.
-                            unsafe { WaitForSingleObject(handle.as_raw_handle(), 100) == 0 }
-                        })
-                        && !self.members()?.contains(&pid)
-                    {
-                        continue;
+                    if error.kind() != io::ErrorKind::InvalidData && self.renderer_departed(pid)? {
+                        return Ok(false);
                     }
                     return Err(error);
                 }
@@ -265,7 +232,7 @@ impl Census {
         if !self.lockdown.is_empty() {
             return Err(io::ErrorKind::WouldBlock.into());
         }
-        Ok(())
+        Ok(true)
     }
 
     pub(super) fn complete(&self) -> io::Result<()> {
@@ -297,7 +264,13 @@ impl Census {
         for (pid, process) in &self.held {
             let mut code = 0;
             // SAFETY: the handle is owned until after Job shutdown.
-            if unsafe { GetExitCodeProcess(process.as_raw_handle(), &mut code) } != 0 {
+            if unsafe {
+                windows_sys::Win32::System::Threading::GetExitCodeProcess(
+                    process.as_raw_handle(),
+                    &mut code,
+                )
+            } != 0
+            {
                 eprintln!("child exit {} {code:#x}", self.observed[pid] as char);
             }
         }
