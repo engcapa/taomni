@@ -209,3 +209,86 @@ it("never sends an expired original consent and dismisses that exact ticket", as
   expect(operations()[1].subscriptionId).toBe(original.subscriptionId);
   expect(id("open")).toHaveFocus();
 });
+it("never restores an observed expired OFS report when the wall clock rolls back", async () => {
+  await open();
+  vi.useFakeTimers();
+  await compare();
+  const original = Date.now();
+  expect(id("report")).toBeVisible();
+  act(() => vi.advanceTimersByTime(61000));
+  expect(id("expired")).toBeVisible();
+  expect(query("report")).toBeNull();
+  vi.setSystemTime(original + 1000);
+  // Actual locale subscription rerender, no owner or scope change.
+  act(() => setLocale("zh-CN"));
+  expect(query("report")).toBeNull();
+  expect(query("source")).toBeNull();
+  expect(id("expired")).toBeVisible();
+});
+
+it("never restores an observed expired OFS consent after wall clock rollback", async () => {
+  await open();
+  vi.useFakeTimers();
+  await inspect();
+  await click("consent");
+  const original = Date.now();
+  act(() => vi.advanceTimersByTime(61000));
+  expect(id("expired")).toBeVisible();
+  expect(id("dialog-confirm")).toBeDisabled();
+  vi.setSystemTime(original + 1000);
+  act(() => setLocale("zh-CN"));
+  expect(id("dialog-confirm")).toBeDisabled();
+  expect(query("source")).toBeNull();
+  expect(query("consent")).toBeNull();
+});
+
+it("retires OFS consent synchronously on a wall regression and permits only a fresh independent inspection", async () => {
+  await open();
+  vi.useFakeTimers();
+  await inspect();
+  await click("consent");
+  const original = Date.now();
+  const stale = id("dialog-confirm");
+  vi.setSystemTime(original - 1000);
+  await act(async () => { stale.click(); });
+  expect(actions().map((action) => action.type)).toEqual(["inspect"]);
+  expect(id("expired")).toBeVisible();
+  expect(query("source")).toBeNull();
+  vi.setSystemTime(original);
+  act(() => setLocale("zh-CN"));
+  expect(id("expired")).toBeVisible();
+  expect(id("dialog-confirm")).toBeDisabled();
+  await click("dialog-cancel");
+  expect(actions().map((action) => action.type)).toEqual(["inspect", "dismiss"]);
+  await click("open");
+  await inspect();
+  await click("consent");
+  await click("dialog-confirm");
+  expect(id("report")).toBeVisible();
+});
+
+it("does not repaint a delayed OFS report after monotonic expiry and wall rollback", async () => {
+  await open();
+  vi.useFakeTimers();
+  await inspect();
+  await click("consent");
+  let finish!: () => void;
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return reply;
+  });
+  const original = Date.now();
+  await click("dialog-confirm");
+  act(() => vi.advanceTimersByTime(61000));
+  expect(id("expired")).toBeVisible();
+  vi.setSystemTime(original + 1000);
+  await act(async () => {
+    setLocale("zh-CN");
+    finish();
+  });
+  expect(actions().map((action) => action.type)).toEqual(["inspect", "compare"]);
+  expect(id("expired")).toBeVisible();
+  expect(query("source")).toBeNull();
+  expect(query("report")).toBeNull();
+});
