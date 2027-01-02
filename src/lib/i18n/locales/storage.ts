@@ -1,8 +1,10 @@
+import { feedbackEn, feedbackZh } from "./storageFeedback";
 import { pairingEn, pairingZh } from "./storagePairing";
 import { securityEn, securityZh } from "./storageSecurity";
 import { syncEn, syncZh } from "./storageSync";
 
 export const storageEn = {
+  ...feedbackEn,
   ...syncEn,
   ...securityEn,
   ...pairingEn,
@@ -214,6 +216,7 @@ export const storageEn = {
 };
 
 export const storageZh = {
+  ...feedbackZh,
   ...syncZh,
   ...securityZh,
   ...pairingZh,
