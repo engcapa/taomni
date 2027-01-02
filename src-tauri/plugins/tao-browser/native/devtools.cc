@@ -21,7 +21,7 @@ bool Bundled(const CefString& raw) {
 class DevTools::Client final : public CefClient, public CefLifeSpanHandler,
     public CefRequestHandler, public CefResourceRequestHandler, public CefDialogHandler,
     public CefPermissionHandler, public CefDownloadHandler, public CefCommandHandler,
-    public CefDisplayHandler {
+    public CefDisplayHandler, public CefLoadHandler {
  public:
   Client(std::shared_ptr<DevTools> owner, int request)
       : owner_(std::move(owner)), request_(request) {}
@@ -32,6 +32,13 @@ class DevTools::Client final : public CefClient, public CefLifeSpanHandler,
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
   CefRefPtr<CefCommandHandler> GetCommandHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override {
+    if (!owner_ || !owner_->popup_ || !owner_->popup_->IsSame(browser) || !frame->IsMain()) return;
+    owner_->loaded_ = status == 200 && DevToolsDocument(frame->GetURL().ToString());
+    if (!owner_->loaded_) browser->GetHost()->CloseBrowser(true);
+  }
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     if (owner_) owner_->Created(browser, request_);
@@ -62,7 +69,7 @@ class DevTools::Client final : public CefClient, public CefLifeSpanHandler,
   }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                       CefRefPtr<CefRequest> request, bool, bool) override {
-    return !request || !Bundled(request->GetURL());
+    return !request || !DevToolsDocument(request->GetURL().ToString());
   }
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString&,
                         CefRequestHandler::WindowOpenDisposition, bool) override { return true; }
@@ -163,6 +170,13 @@ void DevTools::Run(CefRefPtr<CefBrowser> page, const ToolRequest& request, CefRe
       return Finish(ToolState::Unavailable);
   }
 #endif
+  auto verified = context_ ? context_->Verified() : nullptr;
+  auto bound = host->GetRequestContext();
+  if (!verified || !bound || !bound->IsSame(verified)) return Finish(ToolState::Unavailable);
+  if (!popup_) {
+    launch_ = context_->devtools_.Begin(current_);
+    if (!launch_) return Finish(ToolState::Unavailable);
+  }
   host->ShowDevTools(info, new Client(shared_from_this(), pending_), settings,
                      request.action == Tool::Inspect ? request.point : CefPoint());
   if (!host->HasDevTools() && !popup_) return Finish(ToolState::Unavailable);
@@ -170,7 +184,10 @@ void DevTools::Run(CefRefPtr<CefBrowser> page, const ToolRequest& request, CefRe
 }
 
 void DevTools::Created(CefRefPtr<CefBrowser> browser, int request) {
-  if (retired_ || popup_ || state_ != ToolState::Opening || request != pending_ ||
+  auto verified = context_ ? context_->Verified() : nullptr;
+  auto bound = browser ? browser->GetHost()->GetRequestContext() : nullptr;
+  if (!launch_ || !verified || !bound || !bound->IsSame(verified) || !current_() ||
+      retired_ || popup_ || state_ != ToolState::Opening || request != pending_ ||
       !browser || browser->GetHost()->IsWindowRenderingDisabled() ||
       browser->GetHost()->GetRuntimeStyle() != CEF_RUNTIME_STYLE_CHROME) {
     if (browser) browser->GetHost()->CloseBrowser(true);
@@ -181,7 +198,7 @@ void DevTools::Created(CefRefPtr<CefBrowser> browser, int request) {
 
 void DevTools::CheckVisible(int request, int attempts) {
   if (retired_ || !request || pending_ != request || state_ != ToolState::Opening) return;
-  if (popup_ && popup_->IsValid()) {
+  if (loaded_ && popup_ && popup_->IsValid()) {
     auto view = CefBrowserView::GetForBrowser(popup_);
     auto window = view ? view->GetWindow() : nullptr;
     if (window && window->IsVisible() && view->IsDrawn() && (!dock_ || dock_->Contains(popup_))) {
@@ -214,6 +231,7 @@ void DevTools::Background() {
 }
 
 void DevTools::Committed(int document, const std::string& url) {
+  if (pending_ && issued_ != document) Background();
   document_ = document;
   CefURLParts parts;
   origin_ = CefParseURL(url, parts) ? CefString(&parts.origin).ToString() : "";
@@ -227,12 +245,14 @@ void DevTools::Label() {
                                                       "Tao Browser · DevTools · ") + origin_);
 }
 void DevTools::Finish(ToolState state) {
+  launch_.reset();
   state_ = state;
   int request = std::exchange(pending_, 0);
   if (!retired_) reply_(state, request, request ? issued_ : document_);
 }
 void DevTools::Closed(CefRefPtr<CefBrowser> browser) {
   if (!popup_ || !popup_->IsSame(browser)) return;
+  loaded_ = false;
   popup_ = nullptr;
   if (dock_) dock_->CloseTools();
   dock_ = nullptr;
@@ -240,6 +260,7 @@ void DevTools::Closed(CefRefPtr<CefBrowser> browser) {
   if (auto done = std::exchange(done_, {})) done();
 }
 void DevTools::Retire(std::function<void()> done) {
+  launch_.reset();
   retired_ = true;
   if (!popup_) return done();
   done_ = std::move(done);

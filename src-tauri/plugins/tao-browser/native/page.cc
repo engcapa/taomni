@@ -72,7 +72,8 @@ class Client final : public Page,
       dialogs_ = std::make_shared<PageDialogs>(services_->dialog, services_->stay);
     if ((services_->tool_flags & kDevices) && services_->media_event)
       media_ = std::make_shared<MediaAccess>(services_->media_event);
-    tools_ = std::make_shared<DevTools>(services_->tool_reply, services_->tool_flags & kPrivate);
+    tools_ = std::make_shared<DevTools>(services_->tool_reply, services_->tool_flags & kPrivate,
+                                        services_->request_context, services_->current);
 #ifdef TAO_VIEWS_DOCK_PROTOTYPE
     if ((services_->tool_flags & kDevTools) && !(services_->tool_flags & kPrivate) &&
         !services_->first_renderer && ViewsDock::Armed(context)) {

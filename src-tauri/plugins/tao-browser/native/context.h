@@ -1,4 +1,5 @@
 #pragma once
+#include "devtools_navigation.h"
 #include "include/cef_request_context.h"
 #include "include/cef_request.h"
 #include "include/cef_callback.h"
@@ -43,6 +44,8 @@ class Context final : public std::enable_shared_from_this<Context> {
                                std::function<bool()> current);
 
  private:
+  friend class DevTools;
+  DevToolsNavigation devtools_;
   class Handler;
   class Lookup;
   // UI-thread only. Only concurrent lookups share a result. Leave DNS
