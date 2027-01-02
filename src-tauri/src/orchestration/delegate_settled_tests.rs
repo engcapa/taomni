@@ -242,3 +242,94 @@ fn r1021_a_charge_changed_during_the_owner_write_rolls_back_the_appointment_and_
     f.mutate("DROP TRIGGER drift_after_assignment");
     assert!(call(&f.owner, "main", "task.create", valid).ok);
 }
+
+#[test]
+fn r2939_active_coordinator_or_leaf_receipts_are_required_for_exact_owner_appointment() {
+    for leaf_target in [false, true] {
+        for damage in [
+            "DELETE FROM events WHERE entity_id='@target' AND event_type='dispatch.claimed'",
+            "DELETE FROM events WHERE entity_id='@target' AND event_type='dispatch.active'",
+            "UPDATE events SET run_id='foreign' WHERE entity_id='@target' AND event_type='dispatch.claimed'",
+            "UPDATE events SET projection_json=json_set(projection_json,'$.taskId','foreign') WHERE entity_id='@target' AND event_type='dispatch.active'",
+            "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,entity_id,revision,event_type,projection_json,created_at FROM events WHERE entity_id='@target' AND event_type='dispatch.active'",
+            "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,entity_id,revision,'dispatch.stopping',projection_json,created_at FROM events WHERE entity_id='@target' AND event_type='dispatch.active'",
+        ] {
+            let (f, branch, child) = running("640");
+            assert!(roster(&f, "main").is_object());
+            let original = extra(&f);
+            let id = if leaf_target {
+                child.dispatch_id
+            } else {
+                branch.dispatch_id
+            };
+            f.mutate(&damage.replace("@target", &id));
+            assert!(roster(&f, "main").is_null(), "{damage}");
+            assert!(
+                !call(&f.owner, "main", "task.create", original).ok,
+                "{damage}"
+            );
+            assert_eq!(f.reserve(), "240");
+            assert_eq!(f.count(), 3);
+        }
+    }
+}
+
+#[test]
+fn r2940_active_receipt_drift_invalidates_old_approval_and_rolls_back_without_changing_ready_path()
+{
+    // Preserve the genuine ready-only assignment and original consent.
+    let f = setup("Codex", "640");
+    f.accept();
+    let valid = extra(&f);
+    assert!(call(&f.owner, "main", "task.create", valid).ok);
+    assert_eq!(f.count(), 3);
+    assert_eq!(f.reserve(), "240");
+
+    // Produce a real first claim and a distinct activation time, with no
+    // worker/provider. Only a changed observation timestamp is injected.
+    let f = setup("Codex", "640");
+    f.accept();
+    let branch = f
+        .owner
+        .commit(|s| Ok(billing_admission::claim(s, true, now_ms())?.unwrap().0))
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    f.owner
+        .commit(|s| {
+            s.mark_dispatch_active(&branch.dispatch_id, now_ms())?;
+            s.record_submission(
+                &branch.dispatch_id,
+                crate::orchestration::contract::SubmissionState::Accepted,
+                now_ms(),
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let valid = extra(&f);
+    let change = format!(
+        "UPDATE events SET created_at=created_at-1 WHERE entity_id='{}' AND event_type='dispatch.active'",
+        branch.dispatch_id
+    );
+    f.mutate(&change);
+    assert!(roster(&f, "main").is_object());
+    assert_ne!(extra(&f), valid);
+    assert!(!call(&f.owner, "main", "task.create", valid.clone()).ok);
+    assert_eq!(f.count(), 2);
+    assert_eq!(f.reserve(), "160");
+    f.mutate(&change.replace("created_at-1", "created_at+1"));
+    assert_eq!(extra(&f), valid);
+    f.mutate(&format!(
+        "CREATE TEMP TRIGGER drift_active_receipt AFTER INSERT ON audit_log
+       WHEN NEW.policy='delegate.subCoordinator.v1' BEGIN {change}; END;"
+    ));
+    // This is not a settled roster. The same final atomic revalidation is
+    // now required without adding reviewedSettlements to the owner's input.
+    assert!(!call(&f.owner, "main", "task.create", valid.clone()).ok);
+    assert_eq!(extra(&f), valid);
+    assert_eq!(f.count(), 2);
+    assert_eq!(f.reserve(), "160");
+    f.mutate("DROP TRIGGER drift_active_receipt");
+    assert!(call(&f.owner, "main", "task.create", valid).ok);
+    assert_eq!(f.count(), 3);
+    assert_eq!(f.reserve(), "240");
+}
