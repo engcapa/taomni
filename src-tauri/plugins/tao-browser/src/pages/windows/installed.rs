@@ -20,6 +20,7 @@ mod diagnostic;
 mod filter;
 #[cfg(all(test, feature = "windows-cef-local-qualification"))]
 mod qualification;
+mod renderer_watch;
 mod runtime;
 mod security;
 mod sockets;
@@ -339,7 +340,7 @@ impl Watch {
         }
         Err(io::ErrorKind::TimedOut.into())
     }
-    fn signals(&mut self) -> io::Result<bool> {
+    fn signals(&mut self, audit: &mut renderer_watch::Audit) -> io::Result<bool> {
         let mut changed = false;
         while let Some(event) = receive(&mut self.pipe)? {
             match event {
@@ -360,6 +361,9 @@ impl Watch {
                 b'X' => return Err(failed()),
                 intent => {
                     self.intent(intent)?;
+                    if intent == b'r' {
+                        audit.intent(Instant::now());
+                    }
                     changed = true;
                 }
             }
@@ -384,14 +388,14 @@ impl Watch {
         if self.failed {
             return Err(failed());
         }
-        if self.signals()? || self.last.elapsed() >= Duration::from_millis(45) {
-            let start = Instant::now();
+        let mut audit = renderer_watch::Audit::new(Instant::now(), self.reports[3] as usize);
+        if self.signals(&mut audit)? || self.last.elapsed() >= Duration::from_millis(45) {
             loop {
                 let result = self.check(true);
                 // A second launch can be announced between draining the pipe
                 // and reading the Job. Compare the census with all queued
                 // intents before deciding whether a new token may settle.
-                let more = self.signals()?;
+                let more = self.signals(&mut audit)?;
                 let observed = self
                     .census
                     .observed
@@ -400,26 +404,22 @@ impl Watch {
                     .count();
                 let announced = self.reports[3] as usize;
                 let settling = self.census.pending();
-                let pending = observed < announced;
-                let limit = renderer_limit(announced, observed, settling)?;
-                match result {
-                    Ok(()) if !pending && !more => break,
-                    Err(e) if e.kind() != io::ErrorKind::WouldBlock || settling == 0 => {
-                        return Err(e);
-                    }
-                    _ => {}
+                if let Err(e) = result
+                    && (e.kind() != io::ErrorKind::WouldBlock || settling == 0)
+                {
+                    return Err(e);
                 }
-                if start.elapsed() >= limit {
-                    #[cfg(all(
-                        feature = "windows-cef-comparison",
-                        not(feature = "windows-cef-release")
-                    ))]
-                    observation::stage("renderer-settle");
-                    #[cfg(test)]
-                    eprintln!(
-                        "renderer timeout verified={observed} pending={settling} announced={announced}"
-                    );
-                    return Err(failed());
+                match audit.complete(announced, observed, settling, more, Instant::now()) {
+                    Ok(true) => break,
+                    Ok(false) => (),
+                    Err(reason) => {
+                        observation::stage(reason);
+                        #[cfg(test)]
+                        eprintln!(
+                            "{reason} verified={observed} pending={settling} announced={announced}"
+                        );
+                        return Err(failed());
+                    }
                 }
                 // The engine mutex stays locked, so neither page commands
                 // nor frames are released while the new token settles.
@@ -428,20 +428,6 @@ impl Watch {
         }
         Ok(())
     }
-}
-// A live renderer pinned in our Job can need the same time as the GPU
-// and network service to finish startup. A missing or unannounced process
-// never benefits from that token-verification window.
-fn renderer_limit(announced: usize, observed: usize, settling: usize) -> io::Result<Duration> {
-    let remaining = announced.checked_sub(observed).ok_or_else(failed)?;
-    if settling > remaining {
-        return Err(failed());
-    }
-    Ok(if settling != 0 && settling == remaining {
-        Duration::from_secs(4)
-    } else {
-        Duration::from_millis(900)
-    })
 }
 
 struct Active {
@@ -719,17 +705,6 @@ impl Installed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn only_pinned_pending_renderers_can_use_the_token_startup_interval() {
-        assert_eq!(renderer_limit(2, 1, 1).unwrap(), Duration::from_secs(4));
-        assert_eq!(renderer_limit(2, 0, 2).unwrap(), Duration::from_secs(4));
-        assert_eq!(renderer_limit(2, 0, 1).unwrap(), Duration::from_millis(900));
-        assert_eq!(renderer_limit(2, 1, 0).unwrap(), Duration::from_millis(900));
-        assert!(renderer_limit(0, 0, 1).is_err());
-        assert!(renderer_limit(1, 1, 1).is_err());
-        assert!(renderer_limit(0, 1, 0).is_err());
-    }
-
     #[test]
     fn tls_access_requires_the_exact_pinned_loopback_origin() {
         let allowed = |raw: &str| pinned_tls(&Url::parse(raw).unwrap(), [39181, 39182]);
