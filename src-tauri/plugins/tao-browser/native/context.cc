@@ -5,6 +5,10 @@
 #include "include/cef_request_context_handler.h"
 #include "include/cef_task.h"
 #include "include/cef_version.h"
+#ifdef _WIN32
+#include "include/cef_command_line.h"
+#include "windows_proxy.h"
+#endif
 #include <algorithm>
 #include <charconv>
 #include <string_view>
@@ -18,6 +22,33 @@ static_assert(std::string_view(CEF_COMMIT_HASH) == "89004482e7003e635a6178275ac8
 #endif
 
 namespace tao_browser {
+namespace {
+bool CheckProxy(const Route& route, CefRefPtr<CefRequestContext> context,
+                CefRefPtr<CefValue> expected, bool install) {
+  const bool writable = context->CanSetPreference("proxy");
+  bool bound = false;
+#ifdef _WIN32
+  if (WindowsUsesStartupProxy(route)) {
+    // A command-line preference can be read-only in CEF. Require the
+    // exact lease in the process, the global context and this private
+    // context. Never accept a locked system, PAC or different proxy.
+    auto global = CefRequestContext::GetGlobalContext();
+    auto startup = global ? global->GetPreference("proxy") : nullptr;
+    if (!WindowsProxyMatches(route, CefCommandLine::GetGlobalCommandLine()) ||
+        !startup || !expected->IsEqual(startup)) return false;
+    bound = true;
+  }
+#else
+  (void)route;
+#endif
+  if (!writable && !bound) return false;
+  CefString error;
+  if (install && writable && !context->SetPreference("proxy", expected, error)) return false;
+  auto effective = context->GetPreference("proxy");
+  return effective && expected->IsEqual(effective);
+}
+}  // namespace
+
 #if CEF_API_VERSION == 15800
 namespace {
 // Chromium can preconnect outside a page's resource handler, and can start
@@ -96,7 +127,7 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
     auto identities = std::move(others_);
     identities.push_back(CefRequestContext::GetGlobalContext());
     if (!context || context->IsGlobal() || !route_.current() ||
-        context->GetCachePath() != route_.directory || !context->CanSetPreference("proxy")) {
+        context->GetCachePath() != route_.directory) {
       ready(nullptr);
       return;
     }
@@ -126,9 +157,8 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
            dict->SetString("bypass_list", "<-loopback>");
     }
     auto preference = CefValue::Create();
-    CefString error;
     if (!ok || !preference->SetDictionary(dict) ||
-        !context->SetPreference("proxy", preference, error)) {
+        !CheckProxy(route_, context, preference, true)) {
       ready(nullptr);
       return;
     }
@@ -292,12 +322,11 @@ CefRefPtr<CefRequestContext> Context::Create(Route route,
 }
 
 CefRefPtr<CefRequestContext> Context::Verified() const {
-  if (!CefCurrentlyOn(TID_UI) || !route_.current() || !context_->CanSetPreference("proxy"))
+  if (!CefCurrentlyOn(TID_UI) || !route_.current())
     return nullptr;
 #if CEF_API_VERSION == 15800
   if (!BackgroundRequestsDisabled(context_)) return nullptr;
 #endif
-  auto effective = context_->GetPreference("proxy");
-  return effective && preference_->IsEqual(effective) ? context_ : nullptr;
+  return CheckProxy(route_, context_, preference_, false) ? context_ : nullptr;
 }
 }  // namespace tao_browser

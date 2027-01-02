@@ -7,6 +7,7 @@
 #ifdef _WIN32
 #include "windows_launch.h"
 #include "windows_gpu_image.h"
+#include "windows_proxy.h"
 #include "windows_readiness.h"
 #include <bit>
 #include <dxgi1_4.h>
@@ -194,6 +195,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       args->AppendSwitch("disable-chrome-login-prompt");
     }
 #ifdef _WIN32
+    if (WindowsUsesStartupProxy(lease_.route) && !BindWindowsProxy(lease_.route, args)) std::_Exit(74);
     auto enabled = args->GetSwitchValue("enable-features").ToString();
     auto disabled = args->GetSwitchValue("disable-features").ToString();
     if (!network_.Configure(CEF_API_VERSION, enabled, disabled) ||
