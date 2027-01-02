@@ -852,15 +852,16 @@ all private and reference profiles. The Windows runner uses the current user
 store. Public and diagnostic groups never add these roots. Local Linux uses
 an isolated NSS profile.
 
-Use the manually dispatched [Native QA Smoke](../../.github/workflows/qa-native.yml) workflow on the comparison branch. Choose one `browser_compat_group` and a `browser_compat_target` of `all`, `windows-2025`, `macos-15` or `macos-15-intel`. The [comparison workflow](../../.github/workflows/qa-tao-browser-compat.yml) records its actual runner and architecture. The ordinary Platforms selector still covers Browser cases, crash regressions and UI contracts.
+Use the manually dispatched [Native QA Smoke](../../.github/workflows/qa-native.yml) workflow on the comparison branch. Choose one `browser_compat_group` and a single matching image. For Linux select `ubuntu-22.04` explicitly. Other groups accept `windows-2025`, `macos-15` or `macos-15-intel` where supported. Use `all` only when all supported desktop targets are needed. Its jobs run serially. Check active comparisons for the branch before dispatching. The [comparison workflow](../../.github/workflows/qa-tao-browser-compat.yml) records its actual runner and architecture. The ordinary Platforms selector still covers Browser cases, crash regressions and UI contracts.
 
 ```sh
 gh workflow run qa-native.yml --ref feat/browser-v3 \
-  -f browser_compat_group=controlled -f browser_compat_target=all
+  -f browser_compat_group=controlled -f browser_compat_target=windows-2025
 ```
 
 | Group | Selection and scope |
 | --- | --- |
+| linux-stock | Select `ubuntu-22.04` explicitly. [Run 010 and 033–035](../native/browser-v2/compat/linux_stock.py) on a disposable X11 desktop with a matching QA Release Core and installed vendor SDK. Require private NSS, local fixture routing, a verified sandbox and a Chrome comparison. This group has no GPU claim and does not count 020. |
 | linux-contracts | Select `ubuntu-22.04` explicitly. Run the Core restart trust, browser unit, EGL worker isolation and private TAP first-route checks. No desktop case is credited |
 | trusted-h3 | Select `ubuntu-22.04` explicitly with public authorization. The pinned, sandboxed Chrome reference fetches three fixed PUBLIC-001 homepages without a temporary CA. Require a verified HTTP/3 GET with status 200 and a nonempty DATA frame on the same session and stream. Retain only the reduced evidence. A WebTransport CONNECT or fallback cannot qualify |
 | controlled | DRAFT-002, COMPAT-002–004, 008–009, 011, 014–017, 021–025 and 030. Windows and macOS also run 010. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
@@ -880,6 +881,6 @@ On an explicitly authorized isolated Linux desktop, use [local_regression.py](..
 
 For a Linux comparison, run [campaign.py](../native/browser-v2/compat/campaign.py) with `--local`, a new private `--output`, an SDK `--cache` and a separate Cargo `--target`. The namespace build additionally checks `--namespace-kit` and the separate `--kit-sha256` produced by [linux_sdk.py](../native/browser-v2/compat/linux_sdk.py). Use a verified Chrome for Testing binary for `--reference`. Compare X11, XWayland and Wayland in separate runs on the same verified package. Use `--ime ibus` with ibus-libpinyin to repeat a composition check on a private IBus socket and in-memory configuration. The default is a disposable Fcitx 5 Pinyin profile. Install gnome-keyring and gdbus for the Linux comparison. The runner starts an ephemeral Secret Service on its own D-Bus session and verifies its process identity before starting Chromium. Only selected controlled groups support an alternate display or IME. Record each session's window system, scale, input method and GPU. Never substitute an existing desktop, private browser profile or real credential. Confirm public and diagnostic groups individually.
 
-On hosted runners the controlled, stock, migration, relay and media groups prepare the private HTTPS origins before compiling Core. Each origin has a short-lived issuer, a valid leaf and a deliberate hostname mismatch. The runner verifies both outcomes and removes the test roots and leaf keys in an always step. Public and diagnostic jobs never use this trust. Linux uses a fresh per-profile NSS store inside the isolated comparison session.
+On hosted Windows and macOS runners the controlled, stock, migration, relay and media groups prepare the private HTTPS origins before compiling Core. Each origin has a short-lived issuer, a valid leaf and a deliberate hostname mismatch. The runner verifies both outcomes and removes the test roots and leaf keys in an always step. Public and diagnostic jobs never use this trust. Linux uses a fresh per-profile NSS store inside the isolated comparison session.
 
 Inspect `selection.json`, every shard's `summary.json` and `runner_receipt.json`, plus `ci-summary.json` for hosted execution. Local results have a session record, case digests, Native identity and runner receipt and cannot stand in for hosted shards. Keep build and case failures for comparison with reruns. Do not publish transient keys, credential records, raw page content, private profiles or pairing data.

@@ -252,7 +252,7 @@ class CampaignTest(unittest.TestCase):
         options = workflow.get(True, workflow.get("on"))["workflow_dispatch"]["inputs"]
         choose = options["browser_compat_group"]
         self.assertEqual(choose["default"], "none")
-        linux = {"trusted-h3", "linux-contracts"}
+        linux = {"trusted-h3", "linux-contracts", "linux-stock"}
         self.assertTrue(linux.isdisjoint(qa.GROUPS))
         self.assertEqual(set(choose["options"]), set(qa.GROUPS) | linux | {"none"})
         self.assertEqual(set(options["browser_compat_target"]["options"]),
@@ -262,12 +262,21 @@ class CampaignTest(unittest.TestCase):
         sub = yaml.safe_load((root / "qa-tao-browser-compat.yml").read_bytes())
         self.assertEqual(list(sub.get(True, sub.get("on"))), ["workflow_call"])
         self.assertEqual(sub["permissions"], {"contents": "read"})
+        stock = sub["jobs"]["linux-stock"]
+        self.assertEqual(stock["if"], "inputs.group == 'linux-stock'")
+        self.assertEqual(stock["needs"], "select")
+        self.assertEqual(stock["runs-on"], "ubuntu-22.04")
+        self.assertEqual(stock["env"]["QA_GROUP"], "linux-stock")
+        commands = "\n".join(step.get("run", "") for step in stock["steps"])
+        self.assertEqual(commands.count("/linux_stock.py"), 1)
+        for forbidden in ("--authorize-", "campaign.py", "runner_trust", "--namespace-kit"):
+            self.assertNotIn(forbidden, commands)
         checks = sub["jobs"]["linux-checks"]
         self.assertEqual(checks["needs"], "select")
         self.assertEqual(checks["runs-on"], "ubuntu-22.04")
         self.assertEqual(checks["if"], "inputs.group == 'trusted-h3' || inputs.group == 'linux-contracts'")
         self.assertEqual(sub["jobs"]["native"]["if"],
-                         "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts'")
+                         "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock'")
         self.assertEqual(sub["jobs"]["native"]["strategy"]["max-parallel"], 1)
         for step in checks["steps"]:
             run = step.get("run", "")

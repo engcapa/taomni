@@ -25,7 +25,7 @@ jobs:
           import json, os
           group, selected = os.environ["CHECK"], os.environ["IMAGE"]
           targets = ["windows-2025", "macos-15", "macos-15-intel"]
-          if group in ("linux-contracts", "trusted-h3"):
+          if group in ("linux-contracts", "trusted-h3", "linux-stock"):
               if selected != "ubuntu-22.04":
                   raise SystemExit("Select the isolated Ubuntu runner explicitly")
               raise SystemExit(0)
@@ -111,9 +111,93 @@ jobs:
           grep -Eq 'test result: ok. ([6-9]|[1-9][0-9]+) passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/restart-tests.log"
         shell: bash
 
+  linux-stock:
+    needs: select
+    if: inputs.group == 'linux-stock'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    env:
+      QA_GROUP: linux-stock
+      PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+      PYTHONDONTWRITEBYTECODE: '1'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_NET_RETRY: '5'
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the Ubuntu image and network isolation prerequisites
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH/$ImageOS" = github-hosted/X64/ubuntu22
+          test -c /dev/net/tun && test -r /dev/net/tun && test -w /dev/net/tun || exit 1
+          unshare --map-current-user --mount --net --keep-caps --fork -- ip link add rtc0 type dummy
+          df -h
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: native
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Prepare the Linux desktop and WebDriver
+        env:
+          QA_OPERATION: run
+          QA_LINUX_PROFILE: ubuntu-22.04-x11
+        run: |
+          python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
+          bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
+          sudo apt-get install -y --no-install-recommends meson pkg-config libglib2.0-dev ninja-build g++-12 clang lld \
+            libegl-dev libgl-dev libx11-dev libnss3-dev libnss3-tools gnome-keyring libglib2.0-bin iproute2 util-linux bubblewrap
+      - name: Build the pinned static gateway alongside the selected PipeWire overlay
+        run: |
+          bash .github/actions/tao-browser-runtime/install-slirp.sh
+          python -m pip install cmake==3.31.6 -r qa-ui-auto-tests/native/browser-v2/compat/requirements.txt
+          python -m pip check
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: browser-linux-stock
+          cache-workspace-crates: false
+          workspaces: |
+            src-tauri -> target/qa-ui-auto
+            src-tauri -> target
+      - name: Check prerequisites before the signed installation
+        env:
+          TAOMNI_QA_TAP_USERNS: '1'
+        run: |
+          python -B -m unittest discover -v -s qa-ui-auto-tests/native/browser-v2/compat
+          cargo install tauri-driver --version 2.0.4 --locked
+          tauri-driver --help
+          pnpm build:mobile
+          pnpm exec vite build --mode qa
+          df -h
+      - name: Verify the paired QA Core and test the vendor SDK in a private desktop
+        run: |
+          python -B qa-ui-auto-tests/native/browser-v2/compat/linux_stock.py \
+            --cache "$RUNNER_TEMP/tao-verified-sdk" --target src-tauri/target/browser-host \
+            --output qa-ui-auto-report/comparison
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tao-browser-linux-stock-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            qa-ui-auto-report/comparison/
+            !qa-ui-auto-report/comparison/**/native-appdata/**
+            !qa-ui-auto-report/comparison/**/native-appconfig/**
+            !qa-ui-auto-report/comparison/**/native-appcache/**
+            !qa-ui-auto-report/comparison/**/_workdirs/**
+
   native:
     needs: select
-    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts'
+    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock'
     name: ${{ inputs.group }} on ${{ matrix.target }}
     strategy:
       fail-fast: false
