@@ -14,11 +14,12 @@ pub(super) use ofs_location::OfsPacked;
 mod ref_location;
 pub(super) use ref_location::RefPacked;
 
-// Separate private location proof only. No Family/Storage variant,
-// publication classifier or owner route may use this helper.
+// Original mixed publication location only. Existing observation and
+// owner routes cannot select this family.
 #[allow(dead_code)]
 #[path = "git_retained_mixed_location.rs"]
 mod mixed_location;
+pub(super) use mixed_location::MixedPacked;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Files {
@@ -290,11 +291,7 @@ impl Pair {
             fans,
         })
     }
-    fn family(
-        &self,
-        original_publication: bool,
-        check: &mut impl FnMut() -> bool,
-    ) -> Result<Family> {
+    fn family(&self, policy: FamilyPolicy, check: &mut impl FnMut() -> bool) -> Result<Family> {
         let rows = packed_index::indexed_rows(&self.bytes, &self.index, &self.expected, check)?;
         // The chosen parser still independently validates every record
         // and CRC. Existing compare/inspect never classifies REF. A new
@@ -307,8 +304,15 @@ impl Pair {
             match ((self.bytes[offset] >> 4) & 7, family) {
                 (1..=3, _) => {}
                 (6, Family::Direct | Family::Ofs) => family = Family::Ofs,
-                (7, Family::Direct | Family::Ref) if original_publication => family = Family::Ref,
-                // Including OFS+REF, irrespective of physical order.
+                (7, Family::Direct | Family::Ref) if policy != FamilyPolicy::Existing => {
+                    family = Family::Ref
+                }
+                (6, Family::Ref | Family::Mixed) | (7, Family::Ofs | Family::Mixed)
+                    if policy == FamilyPolicy::OriginalPublication =>
+                {
+                    family = Family::Mixed
+                }
+                // Old observation modes reject OFS+REF in either order.
                 _ => return Err(Issue::Unsupported),
             }
         }
@@ -321,16 +325,33 @@ enum Family {
     Direct,
     Ofs,
     Ref,
+    Mixed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FamilyPolicy {
+    Existing,
+    RefOnly,
+    OriginalPublication,
 }
 
 pub(super) fn capture(
     probe: &Probe,
     kinds: BTreeMap<tree::Oid, Kind>,
-    original_publication: bool,
+    original: Option<&Anchor<'_>>,
     check: &mut impl FnMut() -> bool,
 ) -> Result<Storage> {
+    // Snapshot the protected original Anchor before the exact descriptor
+    // pair read. No new restriction for the older families: only mixed
+    // publication consumes this additional root/parent/admin witness.
+    let mixed_origin = original.map(|anchor| mixed_location::Origin::read(anchor, probe));
     let pair = Pair::read(probe, &kinds, check)?;
-    match pair.family(original_publication, check)? {
+    let policy = if original.is_some() {
+        FamilyPolicy::OriginalPublication
+    } else {
+        FamilyPolicy::Existing
+    };
+    match pair.family(policy, check)? {
         Family::Direct => {
             Packed::from_pair(probe, kinds, pair, check).map(|(v, _)| Storage::Packed(v))
         }
@@ -339,6 +360,12 @@ pub(super) fn capture(
         }
         Family::Ref => {
             RefPacked::from_pair(probe, kinds, pair, check).map(|(v, _, _)| Storage::PackedRef(v))
+        }
+        Family::Mixed => {
+            let anchor = original.ok_or(Issue::Identity)?;
+            let origin = mixed_origin.ok_or(Issue::Identity)??;
+            MixedPacked::from_pair(anchor, probe, origin, kinds, pair, check)
+                .map(|(value, _, _)| Storage::PackedMixed(value))
         }
     }
 }
@@ -349,7 +376,7 @@ pub(super) fn capture_ref(
     check: &mut impl FnMut() -> bool,
 ) -> Result<Storage> {
     let pair = Pair::read(probe, &kinds, check)?;
-    if !matches!(pair.family(true, check)?, Family::Ref) {
+    if !matches!(pair.family(FamilyPolicy::RefOnly, check)?, Family::Ref) {
         return Err(Issue::Identity);
     }
     RefPacked::from_pair(probe, kinds, pair, check).map(|(v, _, _)| Storage::PackedRef(v))

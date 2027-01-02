@@ -70,14 +70,17 @@ fn r3056_ref_original_two_boundary_receipt_is_exact_location_only_and_generic_de
         let g = Generated::new(forward, false);
         assert!(g.f.objects().is_err());
         let probe = g.f.probe();
-        let captured = Objects::capture_publication(
-            &probe,
-            &g.f.stages,
-            &g.f.commits,
-            Some(g.f.tree),
-            &mut || true,
-        )
-        .unwrap();
+        let captured = g.f.with_anchor(|anchor| {
+            Objects::capture_publication(
+                &probe,
+                anchor,
+                &g.f.stages,
+                &g.f.commits,
+                Some(g.f.tree),
+                &mut || true,
+            )
+            .unwrap()
+        });
         assert!(captured.packed() && captured.ref_delta() && !captured.ofs());
         assert!(captured.verify(&probe, &mut || true).is_err()); // no generic REF owner decode
         let initial = before(&g.f);

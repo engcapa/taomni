@@ -62,6 +62,11 @@ impl Evidence {
     ) -> Result<Self> {
         let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
         let prior = staging::load(s, artifact)?;
+        // No mixed owner operation is implemented in this publication
+        // slice. Reject even a valid new receipt before any projection.
+        if prior.as_ref().is_some_and(IndexWitness::mixed_conflicts) {
+            return Err(changed());
+        }
         // Explicit mode is required even for a valid canonical new REF
         // receipt. Old scopes and missing/older proof cannot fall through.
         if prior.as_ref().is_some_and(IndexWitness::ref_conflicts)

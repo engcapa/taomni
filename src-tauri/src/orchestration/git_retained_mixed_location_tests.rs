@@ -224,7 +224,8 @@ fn r3086_mixed_original_real_git_linked_conflict_and_complete_unselected_closure
     let work = n.f.checkout.join("sample.txt");
     let paths = [&files[0], &files[1], &index, &work];
     let before = paths.map(|p| fs::read(p).unwrap());
-    // No upgrade through *any* existing original/legacy object reader.
+    // No upgrade through existing/legacy or REF-only object readers.
+    // Only a new original staging boundary may now classify mixed.
     assert!(n.f.objects().is_err());
     assert!(
         Objects::capture_ref(
@@ -236,9 +237,15 @@ fn r3086_mixed_original_real_git_linked_conflict_and_complete_unselected_closure
         )
         .is_err()
     );
+    let (fresh, _) =
+        IndexWitness::capture_for(&n.f.repo, &n.f.checkout, BRANCH, &mut || true, None).unwrap();
     assert!(
-        IndexWitness::capture_for(&n.f.repo, &n.f.checkout, BRANCH, &mut || true, None).is_err()
+        fresh.mixed_conflicts()
+            && fresh.packed_conflicts()
+            && !fresh.ofs_conflicts()
+            && !fresh.ref_conflicts()
     );
+    assert!(!fresh.mixed_receipt_ready());
     assert!(capture(&n.f, BTreeMap::from([(b, Kind::Blob)]), &mut || true).is_err());
     assert!(capture(&n.f, BTreeMap::from([(d, Kind::Blob)]), &mut || true).is_err());
     assert!(capture(&n.f, BTreeMap::from([(c, Kind::Tree)]), &mut || true).is_err());
@@ -593,3 +600,6 @@ fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_an
         Err(Issue::Limit)
     ));
 }
+
+#[path = "git_retained_mixed_publication_tests.rs"]
+mod publication;

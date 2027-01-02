@@ -10,6 +10,7 @@ use markers::{Mode, State};
 pub(super) const MAX_INCOMING: usize = 8;
 pub(super) const DOMAIN: &str = "retained.conflict.site.v1";
 pub(super) const REF_DOMAIN: &str = "retained.conflict.ref.site.v1";
+pub(super) const MIXED_DOMAIN: &str = "retained.conflict.mixed.site.v1";
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +33,10 @@ pub(super) struct Origin {
     // and every historical loose/direct/OFS serialized byte unchanged.
     #[serde(rename = "ref", default, skip_serializing_if = "std::ops::Not::not")]
     ref_delta: bool,
+    // Independent exclusive mixed provenance. Omit it from every older
+    // witness; "mixed":true fits the same bounded canonical envelope.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    mixed: bool,
     // Keep the original 512-byte canonical settings limit. The two numbers
     // are the redacted path position and the presence mask for stages 1..3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -53,8 +58,12 @@ impl Origin {
         self.ref_delta
     }
 
+    pub(super) fn mixed(&self) -> bool {
+        self.mixed
+    }
+
     fn packed(&self) -> bool {
-        self.packed || self.ref_delta
+        self.packed || self.ref_delta || self.mixed
     }
 
     fn attach(&mut self, value: Option<String>) -> bool {
@@ -91,7 +100,8 @@ impl Origin {
             && self.blobs <= 3 * self.groups
             && self.pending.is_none()
             && (!self.ofs || self.packed)
-            && (!self.ref_delta || (!self.packed && !self.ofs))
+            && (!self.ref_delta || (!self.packed && !self.ofs && !self.mixed))
+            && (!self.mixed || (!self.packed && !self.ofs && !self.ref_delta))
             && (!self.packed() || self.sides.is_none())
             && self.sides.is_none_or(|(position, mask)| {
                 matches!(mask, 3 | 5 | 6 | 7)
@@ -152,6 +162,18 @@ impl IndexWitness {
     }
     // A location observed at one boundary is not a published receipt.
     // Only the original matching pair can attach the publication digest.
+    pub fn mixed_conflicts(&self) -> bool {
+        self.conflicts.as_ref().is_some_and(Origin::mixed)
+    }
+
+    pub fn mixed_receipt_ready(&self) -> bool {
+        self.recovery.is_none()
+            && self
+                .conflicts
+                .as_ref()
+                .is_some_and(|v| v.mixed() && v.valid())
+    }
+
     pub fn ref_receipt_ready(&self) -> bool {
         self.recovery.is_none()
             && self
@@ -176,7 +198,9 @@ impl IndexWitness {
         if let Some(count) = origin.heads {
             scope["heads"] = json!(count);
         }
-        if origin.ref_delta {
+        if origin.mixed {
+            scope["storage"] = json!("packedMixed");
+        } else if origin.ref_delta {
             scope["storage"] = json!("packedRef");
         } else if origin.ofs {
             scope["storage"] = json!("packedOfs");
@@ -224,6 +248,7 @@ impl Image {
         let objects = match purpose {
             ReadPurpose::OriginalPublication => public::Objects::capture_publication(
                 probe,
+                anchor,
                 &ids,
                 &markers.commits,
                 markers.auto,
@@ -238,8 +263,10 @@ impl Image {
         };
         let inventory = probe.inventory(check)?;
         // A marker removal or substitution is not an old provenance.
-        // Both the site and image use distinct REF-only domains.
-        let (site_domain, image_domain) = if objects.ref_delta() {
+        // Both site and image use distinct REF and mixed domains.
+        let (site_domain, image_domain) = if objects.mixed() {
+            (MIXED_DOMAIN, "retained.conflict.mixed.image.v1")
+        } else if objects.ref_delta() {
             (REF_DOMAIN, "retained.conflict.ref.image.v1")
         } else {
             (DOMAIN, "retained.conflict.image.v1")
@@ -266,9 +293,10 @@ impl Image {
                 mode: markers.mode,
                 heads: markers.mode.multiple().then(|| markers.commits.len() - 1),
                 publication: None,
-                packed: objects.packed() && !objects.ref_delta(),
+                packed: objects.packed() && !objects.ref_delta() && !objects.mixed(),
                 ofs: objects.ofs(),
                 ref_delta: objects.ref_delta(),
+                mixed: objects.mixed(),
                 sides: None,
                 pending: None,
             }),
@@ -281,13 +309,37 @@ impl Image {
             objects,
             inventory,
         };
-        result.stable(probe)?;
+        if matches!(purpose, ReadPurpose::OriginalPublication) {
+            result.stable_publication(probe, anchor, check)?;
+        } else {
+            result.stable(probe)?;
+        }
         Ok(result)
     }
 
     fn stable(&self, probe: &Probe) -> Result<()> {
         self.markers.recheck(probe)?;
         self.objects.recheck(probe)?;
+        if index_stamp(probe)? != self.index {
+            return Err(Issue::Identity);
+        }
+        self.markers.recheck(probe)
+    }
+
+    // Only the fresh original publication can recheck a mixed location.
+    // Existing conflict compare/recovery routes still use stable() and
+    // the old generic descriptor reader, which fails closed for mixed.
+    fn stable_publication(
+        &self,
+        probe: &Probe,
+        anchor: &Anchor<'_>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
+        if !self.objects.mixed() {
+            return self.stable(probe);
+        }
+        self.markers.recheck(probe)?;
+        self.objects.recheck_publication(probe, anchor, check)?;
         if index_stamp(probe)? != self.index {
             return Err(Issue::Identity);
         }
@@ -349,7 +401,7 @@ pub(super) fn capture(
     if current.stamp != probe.stamp || current.inventory(check)? != image.inventory {
         return Err(Issue::Identity);
     }
-    image.stable(&current)?;
+    image.stable_publication(&current, anchor, check)?;
     if !check() {
         return Err(Issue::Interrupted);
     }
@@ -410,14 +462,15 @@ enum StorageMode {
     RefPacked,
 }
 impl StorageMode {
-    fn matches(self, packed: bool, ofs: bool, ref_delta: bool) -> bool {
-        matches!(
-            (self, packed, ofs, ref_delta),
-            (Self::Loose, false, false, false)
-                | (Self::DirectPacked, true, false, false)
-                | (Self::OfsPacked, true, true, false)
-                | (Self::RefPacked, true, false, true)
-        )
+    fn matches(self, packed: bool, ofs: bool, ref_delta: bool, mixed: bool) -> bool {
+        !mixed
+            && matches!(
+                (self, packed, ofs, ref_delta),
+                (Self::Loose, false, false, false)
+                    | (Self::DirectPacked, true, false, false)
+                    | (Self::OfsPacked, true, true, false)
+                    | (Self::RefPacked, true, false, true)
+            )
     }
     fn purpose(self) -> ReadPurpose {
         match self {
@@ -458,6 +511,7 @@ impl Probe {
                 prior.packed_conflicts(),
                 prior.ofs_conflicts(),
                 prior.ref_conflicts(),
+                prior.mixed_conflicts(),
             )
             || !prior.valid(anchor)?
         {
@@ -497,6 +551,7 @@ impl Probe {
                 prior.packed_conflicts(),
                 prior.ofs_conflicts(),
                 prior.ref_conflicts(),
+                prior.mixed_conflicts(),
             )
             || !prior.valid(anchor)?
         {
@@ -605,6 +660,7 @@ impl Probe {
             prior.packed_conflicts(),
             prior.ofs_conflicts(),
             prior.ref_conflicts(),
+            prior.mixed_conflicts(),
         ) || !prior.conflicted()
             || !prior.valid(anchor)?
         {
@@ -615,6 +671,7 @@ impl Probe {
             first.objects.packed(),
             first.objects.ofs(),
             first.objects.ref_delta(),
+            first.objects.mixed(),
         ) {
             return Err(Issue::Identity);
         }
@@ -642,6 +699,7 @@ impl Probe {
             last.objects.packed(),
             last.objects.ofs(),
             last.objects.ref_delta(),
+            last.objects.mixed(),
         ) {
             return Err(Issue::Identity);
         }
