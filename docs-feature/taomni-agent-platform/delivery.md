@@ -35,6 +35,8 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R3046–R3050 · 未公布 REF 同 pack parser 基础**。[开发检查点](rounds-3046-3050.md)。精确 SHA-1 原 pair、完整 REF graph/forward base、有界 typed 私有解码；两组实际定向各70/70（源范围重叠）。独立 location/classifier/capture、owner、capability 与 Native 尚无，不扩原 OFS/direct 或 Keep/恢复权。
+
 **R3041–R3045 · 真实 compact detail 的原审核生命周期**。[开发检查点](rounds-3041-3045.md)。<701 隐藏才退旧名单/图，首次从未显示无 hidden history、显现可独立首次读；701与wide可见不误退。定向104/104，新独立 narrow case 236步待实际 Chromium；真实 Native/文件/CLI 未验，原180/205流程保持。
 
 **R3036–R3040 · 原四端点之外的区间 RSS（opt-in）**。[原时序和测量边界](rounds-3036-3040.md)。v7/v8 与原端点分别、严格原 phase duration、独立 paired 完整窗口；实际 Node24/24、独立2/2，真实 leaf 定向但全树9/10因 children 不可读；完整串行基准、Native/同机真实配对未验。
