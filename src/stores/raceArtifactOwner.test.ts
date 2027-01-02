@@ -109,10 +109,11 @@ it("clears before a page, workspace, account, task or session can be restored an
 });
 
 it("does not retain comparison capability from a detached or implicit main window", async () => {
-  const capabilities = ["run.tools", "race.select", "race.compareArtifact"];
+  const capabilities = ["run.tools", "race.select", "race.compareArtifact", "race.reviewBranch"];
   for (const windowLabel of [undefined, "tools"]) {
     await refresh({ ...snapshot(21), capabilities, windowLabel });
     expect(fleet.getState().capabilities).not.toContain("race.compareArtifact");
+    expect(fleet.getState().capabilities).not.toContain("race.reviewBranch");
     expect(current()).toBeNull();
   }
   await refresh({ ...snapshot(22), capabilities });

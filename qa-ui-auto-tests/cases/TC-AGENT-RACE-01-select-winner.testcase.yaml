@@ -109,6 +109,20 @@ steps:
     selector: '[data-testid="fleet-race-changes"]'
     contains: Entries involving a link or submodule · 1.
 - assert_focus_on: '[data-testid="fleet-race-compare"]'
+- assert_not_visible: '[data-testid="fleet-race-branch-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-check-branch"]'
+    contains: Check local branch main
+- press:
+    selector: '[data-testid="fleet-race-check-branch"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-branch-report"]'
+    contains: The branch points to a different commit.
+- assert_text:
+    selector: '[data-testid="fleet-race-branch-report"]'
+    contains: Changed paths on branch · 4. Overlapping winner paths · 2. No merge was performed.
+- assert_focus_on: '[data-testid="fleet-race-check-branch"]'
 - assert_not_visible: '[data-testid="fleet-race-choose"]'
 - assert_not_visible: '[data-testid="fleet-race-receipt"]'
 - click: '[data-testid="fleet-tools-close"]'
@@ -215,9 +229,9 @@ verification:
       expectation: The confirmation and refresh produced no renderer exception.
     results: [31, 32, 34, 35, 36, 37, 38, 40, 41]
   - id: R4
-    requirement: Reopen the recorded decision and explicitly compare the registered artifact against its starting commit.
+    requirement: Reopen the recorded decision and explicitly compare the registered artifact and the registered local branch against the same starting commit.
     ui_standard: [UI-I18N-01, UI-A11Y-02, UI-FOC-02, UI-KEY-01, UI-BTN-01, UI-BTN-03]
-    actions: [42, 49, 55]
+    actions: [42, 49, 55, 61]
     checkpoints:
     - step: 43
       expectation: A previously selected winner is visible in the reopened tools.
@@ -238,38 +252,48 @@ verification:
     - step: 52
       expectation: Focus returns to the comparison button if no other control was selected.
     - step: 53
-      expectation: There is no new selection action for a closed contest.
+      expectation: The first comparison has no report on the local branch.
     - step: 54
-      expectation: An earlier command receipt cannot stand in for the persisted decision.
+      expectation: A separate control identifies the original local branch.
     - step: 56
-      expectation: Keyboard focus returns to the same task tools.
+      expectation: The branch changed since the contest started.
     - step: 57
+      expectation: The branch path count and the number of overlapping winner paths are distinct. Both reads leave the branch alone.
+    - step: 58
+      expectation: Keyboard focus stays on the branch check.
+    - step: 59
+      expectation: There is no new selection action for a closed contest.
+    - step: 60
+      expectation: An earlier command receipt cannot stand in for the persisted decision.
+    - step: 62
+      expectation: Keyboard focus returns to the same task tools.
+    - step: 63
       expectation: Reopening introduced no renderer error.
-    results: [43, 44, 45, 46, 47, 48, 50, 51, 52, 53, 54, 56, 57]
+    results: [43, 44, 45, 46, 47, 48, 50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 62, 63]
   - id: R5
     requirement: Suppress an inconsistent dispatch acknowledgement and prevent further submissions on the same snapshot.
     ui_standard: [UI-BTN-03, UI-BTN-04, UI-FOC-02, UI-I18N-01]
-    actions: [58, 59, 60, 61, 63, 64, 66, 72]
+    actions: [64, 65, 66, 67, 69, 70, 72, 78]
     checkpoints:
-    - step: 62
-      expectation: The run tools show the independent race selection.
-    - step: 65
-      expectation: The original choice is independently pinned.
-    - step: 67
-      expectation: The mismatched reply leads to a check-before-continuing message.
     - step: 68
-      expectation: The nearby problem is announced to keyboard users.
-    - step: 69
-      expectation: No mismatched dispatch, private path or success claim appears in the message.
-    - step: 70
-      expectation: A fresh subscription is needed to consider any further choice.
+      expectation: The run tools show the independent race selection.
     - step: 71
-      expectation: The uncertain selection cannot simply be repeated.
+      expectation: The original choice is independently pinned.
     - step: 73
-      expectation: The user can exit without retrying.
+      expectation: The mismatched reply leads to a check-before-continuing message.
     - step: 74
+      expectation: The nearby problem is announced to keyboard users.
+    - step: 75
+      expectation: No mismatched dispatch, private path or success claim appears in the message.
+    - step: 76
+      expectation: A fresh subscription is needed to consider any further choice.
+    - step: 77
+      expectation: The uncertain selection cannot simply be repeated.
+    - step: 79
+      expectation: The user can exit without retrying.
+    - step: 80
       expectation: The conflict is handled locally.
-    results: [62, 65, 67, 68, 69, 70, 71, 73, 74]
+    results: [68, 71, 73, 74, 75, 76, 77, 79, 80]
   visual:
   - check: Inspect the native choices, confirmation and wrapped identifiers in both locales at narrow widths and in light and dark themes.
     method: manual
@@ -326,6 +350,14 @@ verification:
       direct ref, duplicate receipt, partial artifact, revoked subscription, locked Vault, timeout or
       truncated output must withhold all counts. Check for unchanged index, worktree, HEAD and refs,
       no network, no helper invocation and no leaked names. Confirm keyboard focus and both locales.
+  - check: In the isolated Git repository separately check the run branch while it is at the base, after a later commit with the same tree, and after overlapping edits.
+    method: external
+    reason: >-
+      Independently count overlapping winner paths, including file and directory replacements,
+      multiple children under a changed file and unrelated names sharing a prefix. Repeat with a
+      symbolic branch, a tag, a moved reference during the check, and a lost review capability.
+      No uncertain report may remain. A zero count does not authorize a merge. Inspect both
+      locales and focus recovery. Confirm no object, ref, index, checkout or approval is written.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

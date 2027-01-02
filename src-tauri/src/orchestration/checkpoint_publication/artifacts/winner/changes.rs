@@ -2,7 +2,7 @@
 //! contain newlines and are used only to reject duplicate entries.
 use super::{Result, changed};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 const MAX_FILES: usize = 4096;
 pub(super) const MAX_BYTES: usize = 1024 * 1024;
@@ -34,19 +34,24 @@ fn object(mode: &str, oid: &str, width: usize) -> bool {
     }
 }
 
-pub(super) fn parse(raw: &[u8], width: usize) -> Result<Changes> {
+#[cfg(test)]
+fn parse(raw: &[u8], width: usize) -> Result<Changes> {
+    inspect(raw, width).map(|(changes, _)| changes)
+}
+
+pub(super) fn inspect(raw: &[u8], width: usize) -> Result<(Changes, BTreeSet<&[u8]>)> {
     if !matches!(width, 40 | 64) || raw.len() > MAX_BYTES {
         return Err(changed());
     }
     let mut result = Changes::default();
+    let mut names = BTreeSet::new();
     if raw.is_empty() {
-        return Ok(result);
+        return Ok((result, names));
     }
     let mut fields = raw
         .strip_suffix(&[0])
         .ok_or_else(changed)?
         .split(|b| *b == 0);
-    let mut names = HashSet::new();
     while let Some(header) = fields.next() {
         let path = fields.next().ok_or_else(changed)?;
         if names.len() >= MAX_FILES
@@ -94,7 +99,7 @@ pub(super) fn parse(raw: &[u8], width: usize) -> Result<Changes> {
             result.special += 1;
         }
     }
-    Ok(result)
+    Ok((result, names))
 }
 
 #[cfg(test)]

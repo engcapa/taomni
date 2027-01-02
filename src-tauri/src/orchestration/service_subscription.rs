@@ -398,9 +398,10 @@ impl OrchestrationService {
         let mut snapshot = snapshot;
         snapshot
             .capabilities
-            .retain(|cap| cap != "race.compareArtifact");
+            .retain(|cap| !matches!(cap.as_str(), "race.compareArtifact" | "race.reviewBranch"));
         if race_review_epoch.is_some() {
             snapshot.capabilities.push("race.compareArtifact".into());
+            snapshot.capabilities.push("race.reviewBranch".into());
         }
         let handle = SubscriptionHandle {
             subscription_id: snapshot.subscription_id.clone(),

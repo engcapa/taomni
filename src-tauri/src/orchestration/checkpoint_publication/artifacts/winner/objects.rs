@@ -118,16 +118,8 @@ fn validate_ref(raw: &[u8], reference: &str, tree: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn compare(
-    repo: &Repo,
-    entry: &Entry,
-    check: impl Fn() -> Result<()>,
-) -> Result<changes::Changes> {
-    verify_ref(repo, entry, &check)?;
-    if read_object(repo, &["cat-file", "-t", &entry.base], 32, &check)? != b"commit\n" {
-        return Err(changed());
-    }
-    let raw = read_object(
+fn diff(repo: &Repo, base: &str, tip: &str, check: &impl Fn() -> Result<()>) -> Result<Vec<u8>> {
+    read_object(
         repo,
         &[
             "diff-tree",
@@ -141,16 +133,66 @@ pub(super) fn compare(
             "--no-color",
             "--no-renames",
             "--ignore-submodules=none",
-            &entry.base,
-            &entry.tree,
+            base,
+            tip,
             "--",
         ],
         changes::MAX_BYTES,
-        &check,
+        check,
+    )
+}
+
+fn head(
+    repo: &Repo,
+    reference: &str,
+    width: usize,
+    check: &impl Fn() -> Result<()>,
+) -> Result<String> {
+    let raw = read_object(
+        repo,
+        &[
+            "for-each-ref",
+            "--count=2",
+            "--format=%(refname)%09%(objectname)%09%(objecttype)%09%(symref)",
+            reference,
+        ],
+        1024,
+        check,
     )?;
-    let counts = changes::parse(&raw, entry.tree.len())?;
+    branch::read_head(&raw, reference, width)
+}
+
+pub(super) fn compare(
+    repo: &Repo,
+    entry: &Entry,
+    reference: Option<&str>,
+    check: impl Fn() -> Result<()>,
+) -> Result<(changes::Changes, Option<branch::Review>)> {
     verify_ref(repo, entry, &check)?;
-    Ok(counts)
+    if read_object(repo, &["cat-file", "-t", &entry.base], 32, &check)? != b"commit\n" {
+        return Err(changed());
+    }
+    let width = entry.tree.len();
+    let raw = diff(repo, &entry.base, &entry.tree, &check)?;
+    let (counts, winner) = changes::inspect(&raw, width)?;
+    let review = if let Some(reference) = reference {
+        let tip = head(repo, reference, width, &check)?;
+        let target = if tip == entry.base {
+            Vec::new()
+        } else {
+            diff(repo, &entry.base, &tip, &check)?
+        };
+        let (_, names) = changes::inspect(&target, width)?;
+        let summary = branch::review(tip == entry.base, &winner, &names);
+        if head(repo, reference, width, &check)? != tip {
+            return Err(changed());
+        }
+        Some(summary)
+    } else {
+        None
+    };
+    verify_ref(repo, entry, &check)?;
+    Ok((counts, review))
 }
 
 #[cfg(test)]

@@ -41,6 +41,8 @@ struct Request {
 enum Action {
     CompareWinner {
         target: winner::Target,
+        #[serde(default)]
+        against_run_base: Option<String>,
     },
     Cleanup {
         operation: cleanup::Operation,
@@ -190,7 +192,10 @@ impl Context<'_> {
     fn handle(&self, action: Action) -> Result<Value> {
         let service = self.service;
         match action {
-            Action::CompareWinner { target } => winner::compare(self, &target),
+            Action::CompareWinner {
+                target,
+                against_run_base,
+            } => winner::compare(self, &target, against_run_base.as_deref()),
             Action::Cleanup { operation } => cleanup::execute(self, operation),
             Action::List { after } => {
                 let s = service.store_guard()?;
@@ -293,7 +298,7 @@ pub(crate) fn execute(
         }
         _ => None,
     };
-    let winner_owner = if let Action::CompareWinner { target } = &req.command {
+    let winner_owner = if let Action::CompareWinner { target, .. } = &req.command {
         if actor.device_id.as_deref() != Some("local-desktop")
             || actor.run_id.is_some()
             || actor.dispatch_id.is_some()

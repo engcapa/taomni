@@ -1,7 +1,7 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { artifactStatus } from "../../lib/orchestration/raceArtifact";
-import { compareArtifact, type RaceChanges } from "../../lib/orchestration/raceComparison";
+import { compareArtifact, eligibleBranch, reviewRaceBranch, type BranchReview, type RaceChanges } from "../../lib/orchestration/raceComparison";
 import { historyForSnapshot, type RaceWinner } from "../../lib/orchestration/raceHistory";
 import { useOrchestrationStore as fleet, type OrchestrationUiState as State } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
@@ -14,11 +14,21 @@ type Props = {
   principal: (state: State, taskId: string) => string | null;
 };
 
-type Notice = { binding: string; result: "pending" | "failed" | RaceChanges };
+type Notice = {
+  binding: string;
+  result: "pending" | "failed" | RaceChanges;
+  branch?: "pending" | "failed" | BranchReview;
+};
+
+function baseFor(state: State, runId: string) {
+  const name = state.runs.find((run) => run.id === runId)?.baseRef;
+  return name && state.capabilities.includes("race.reviewBranch") && eligibleBranch(name) ? name : null;
+}
 
 export function FleetRaceComparison({ taskId, runId, record, principal }: Props) {
   const t = useT();
   const help = useId();
+  const branchHelp = useId();
   const { raceId, winnerTaskId, dispatchId, eventSeq } = record;
   const resolve = useCallback((state: State, id: string) => {
     const owner = principal(state, id);
@@ -31,7 +41,7 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
     if (!current || !winner || !/^[1-9]\d{0,18}$/.test(winner.revision) || current.raceId !== raceId
       || current.dispatchId !== dispatchId || current.eventSeq !== eventSeq
       || artifactStatus(index, current, runId) !== "complete") return null;
-    return JSON.stringify([owner, index.subscriptionId, index.watermark, winner.revision, current]);
+    return JSON.stringify([owner, index.subscriptionId, index.watermark, winner.revision, current, baseFor(state, runId)]);
   }, [principal, runId, winnerTaskId, raceId, dispatchId, eventSeq]);
   const owner = useObservedOwner(taskId, resolve);
   const [notice, setNotice] = useState<Notice>();
@@ -47,46 +57,69 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
   }, [owner.binding]);
 
   const result = notice && notice.binding === owner.binding ? notice.result : undefined;
+  const branch = result && notice?.branch;
+  const base = baseFor(fleet.getState(), runId);
   useLayoutEffect(() => {
-    if (!result || result === "pending") return;
+    if (!result || result === "pending" || branch === "pending") return;
     const button = restore.current;
     restore.current = null;
     if (button?.isConnected && document.activeElement === document.body) button.focus({ preventScroll: true });
-  }, [result]);
+  }, [result, branch]);
 
   if (!owner.binding) return null;
-  async function inspect(button: HTMLButtonElement) {
+  async function inspect(button: HTMLButtonElement, against?: string) {
     const { binding } = owner;
     const state = fleet.getState();
     const winner = state.tasks.find((row) => row.id === winnerTaskId);
     if (active.current !== undefined || !binding || !winner || !owner.current() || !state.generation || !state.subscriptionId) return;
-    const finish = (answer: RaceChanges | "failed") => {
+    const prior = against && typeof result === "object" ? result : undefined;
+    if (against && (!prior || baseFor(state, runId) !== against)) return;
+    const finish = (reply?: Notice) => {
       if (active.current !== timer || !owner.current()) return;
       window.clearTimeout(timer);
       active.current = undefined;
-      setNotice({ binding, result: answer });
+      setNotice(reply ?? (prior ? { binding, result: prior, branch: "failed" } : { binding, result: "failed" }));
     };
-    const timer = window.setTimeout(() => finish("failed"), 15000);
+    const timer = window.setTimeout(() => finish(), 15000);
     restore.current = document.activeElement === button ? button : null;
     active.current = timer;
-    setNotice({ binding, result: "pending" });
+    setNotice(prior ? { binding, result: prior, branch: "pending" } : { binding, result: "pending" });
+    const target = {
+      subscriptionId: state.subscriptionId, raceId, taskId: winnerTaskId, dispatchId, eventSeq, revision: winner.revision,
+    };
     try {
-      finish(await compareArtifact(state.generation, runId, {
-        subscriptionId: state.subscriptionId, raceId, taskId: winnerTaskId, dispatchId, eventSeq, revision: winner.revision,
-      }));
+      if (prior && against) {
+        const review = await reviewRaceBranch(state.generation, runId, target, against, prior);
+        finish({ binding, result: prior, branch: review });
+      } else {
+        finish({ binding, result: await compareArtifact(state.generation, runId, target) });
+      }
     } catch {
-      finish("failed");
+      finish();
     }
   }
   return <div className="mt-1 space-y-1">
     <p id={help} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceCompareHelp")}</p>
     <Button data-testid="fleet-race-compare" aria-describedby={help}
-      busy={result === "pending"} onClick={(event) => void inspect(event.currentTarget)}>
+      disabled={branch === "pending"} busy={result === "pending"} onClick={(event) => void inspect(event.currentTarget)}>
       {t("orchestration.raceCompare")}
     </Button>
     {result && <p data-testid="fleet-race-changes" role={result === "failed" ? "alert" : "status"}>
       {result === "pending" ? t("orchestration.raceComparing") : result === "failed" ? t("orchestration.raceCompareFailed")
         : t("orchestration.raceChanges", { ...result })}
     </p>}
+    {typeof result === "object" && base && <>
+      <p id={branchHelp} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceBranchHelp")}</p>
+      <Button data-testid="fleet-race-check-branch" aria-describedby={branchHelp} className="max-w-full whitespace-normal break-all"
+        busy={branch === "pending"} onClick={(event) => void inspect(event.currentTarget, base)}>
+        {t("orchestration.raceBranchButton", { name: base })}
+      </Button>
+      {branch && <p data-testid="fleet-race-branch-report" role={branch === "failed" ? "alert" : "status"}>
+        {branch === "pending" ? t("orchestration.raceBranchChecking")
+          : branch === "failed" ? t("orchestration.raceBranchFailed")
+            : <>{t(branch.atBase ? "orchestration.raceBranchUnchanged" : "orchestration.raceBranchMoved")}{" "}
+              {t("orchestration.raceBranchCounts", { ...branch })}</>}
+      </p>}
+    </>}
   </div>;
 }

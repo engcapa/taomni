@@ -36,7 +36,7 @@ function contestants(state: StubState): OrchestrationTask[] {
 export function withRaceFixture(state: StubState, snapshot: OrchestrationSubscriptionSnapshot) {
   if (!enabled()) return snapshot;
   return {
-    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select", "race.compareArtifact"],
+    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select", "race.compareArtifact", "race.reviewBranch"],
     subscriptionId: "sub-" + (++subscription).toString(16).padStart(32, "0"),
     tasks: [...snapshot.tasks, ...contestants(state)],
   };
@@ -59,7 +59,7 @@ export function raceFixture(state: StubState, params: Record<string, unknown>, r
 
 export function compareRaceFixture(state: StubState, args: Record<string, unknown>) {
   const request = args.request as { generation: string; runId: string; command: {
-    type: string; target: { taskId: string; raceId: string; dispatchId: string; revision: string; subscriptionId: string; eventSeq: string };
+    type: string; againstRunBase?: string; target: { taskId: string; raceId: string; dispatchId: string; revision: string; subscriptionId: string; eventSeq: string };
   } };
   const winner = settled.get(state);
   const target = request.command.target;
@@ -67,6 +67,10 @@ export function compareRaceFixture(state: StubState, args: Record<string, unknow
     || target.subscriptionId !== "sub-" + subscription.toString(16).padStart(32, "0") || target.revision !== "3"
     || target.raceId !== raceId || target.taskId !== winner.winner || target.eventSeq !== winner.eventSeq
     || target.dispatchId !== "disp-maple") throw new Error("unverified");
-  return { ...target, status: "compared", generation: state.generation, runId,
+  const base = request.command.againstRunBase;
+  if (base !== undefined && base !== "main") throw new Error("unverified");
+  return { ...target, ...(base && { againstRunBase: base, branchReview: {
+    atBase: false, branchPaths: 4, overlappingWinnerPaths: 2,
+  } }), status: "compared", generation: state.generation, runId,
     changes: { added: 2, deleted: 1, modified: 3, modeOnly: 1, typeChanged: 1, special: 1 } };
 }

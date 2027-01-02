@@ -384,6 +384,7 @@ it.each(["en", "zh-CN"] as const)("reopens the recorded winner without replaying
   expect(get("artifact")).toHaveTextContent(lang === "en" ? "Local files and merge readiness were not checked" : "未核验本地内容或合入条件");
   expect(fleet.getState().tasks.every((row) => !("raceArtifact" in row))).toBe(true);
   absent("changes");
+  absent("check-branch");
   get("compare").focus();
   click("compare");
   if (lang === "en") get("compare").blur();
@@ -392,12 +393,24 @@ it.each(["en", "zh-CN"] as const)("reopens the recorded winner without replaying
     ? "Added 2 · Deleted 1 · Modified 3 · Mode only 1 · Type changed 1" : "新增 2 · 删除 1 · 修改 3 · 仅权限变化 1 · 类型变化 1"));
   expect(lang === "en" ? get("compare") : el("tools-close")).toHaveFocus();
   expect(get("changes")).not.toHaveTextContent(/worktree|maple|qa-private|\.git/);
+  absent("branch-report");
+  expect(get("check-branch")).toHaveTextContent(lang === "en" ? "Check local branch main" : "核对本地分支 main");
+  get("check-branch").focus();
+  click("check-branch");
+  expect(get("compare")).toBeDisabled();
+  expect(get("check-branch")).toBeDisabled();
+  await waitFor(() => expect(get("branch-report")).toHaveTextContent(lang === "en"
+    ? "Changed paths on branch · 4. Overlapping winner paths · 2." : "分支改动涉及 4 条路径。胜者改动中有 2 条路径与之重叠。"));
+  expect(get("branch-report")).not.toHaveTextContent(/private|maple|refs|worktree/);
+  expect(get("check-branch")).toHaveFocus();
+  expect(submissions()).toHaveLength(1);
   absent("receipt");
   absent("choose");
   act(() => vault.setState({ state: "locked" }));
   absent("history");
   absent("artifact");
   absent("changes");
+  absent("branch-report");
   act(() => vault.setState({ state: "unlocked" }));
   absent("artifact");
   await act(async () => fleet.getState().refresh());
@@ -510,5 +523,37 @@ it("withholds comparison without its capability and keeps unverified replies pri
   act(() => fleet.setState({ capabilities: ["run.tools", "race.select"] }));
   absent("compare");
   absent("changes");
+  expect(submissions()).toHaveLength(1);
+});
+
+it("forgets a pending branch check on transient loss of that capability", async () => {
+  await open();
+  await review("T-202");
+  confirm();
+  await screen.findByTestId("fleet-race-receipt");
+  fireEvent.click(el("tools-close"));
+  await act(async () => fleet.getState().refresh());
+  fireEvent.click(el("run-tools"));
+  await screen.findByTestId("fleet-race-compare");
+  click("compare");
+  await screen.findByTestId("fleet-race-check-branch");
+  let resume!: () => void;
+  const delayed = new Promise<void>((done) => { resume = done; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = invokeOrchestration(cmd, args);
+    if (cmd === "orchestration_artifact_retirement") await delayed;
+    return reply;
+  });
+  click("check-branch");
+  expect(get("check-branch")).toBeDisabled();
+  await act(async () => {
+    const { capabilities } = fleet.getState();
+    fleet.setState({ capabilities: capabilities.filter((v) => v !== "race.reviewBranch") });
+    fleet.setState({ capabilities });
+    resume();
+  });
+  absent("changes");
+  absent("check-branch");
+  absent("branch-report");
   expect(submissions()).toHaveLength(1);
 });

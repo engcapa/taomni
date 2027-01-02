@@ -4,6 +4,7 @@ use super::*;
 use crate::orchestration::races::selection::winner_tree;
 use std::time::{Duration, Instant};
 
+mod branch;
 mod changes;
 mod objects;
 
@@ -85,8 +86,9 @@ impl Target {
     }
 }
 
-pub(super) fn compare(ctx: &Context<'_>, target: &Target) -> Result<Value> {
+pub(super) fn compare(ctx: &Context<'_>, target: &Target, against: Option<&str>) -> Result<Value> {
     target.validate()?;
+    let branch_ref = against.map(branch::local_ref).transpose()?;
     let started = Instant::now();
     let check = || {
         if started.elapsed() >= Duration::from_secs(12) {
@@ -96,10 +98,17 @@ pub(super) fn compare(ctx: &Context<'_>, target: &Target) -> Result<Value> {
             .check_race_review(&target.subscription_id, ctx.epoch)
     };
     check()?;
+    let ledger = |store: &OrchestrationStore| {
+        let original = target.ledger(store, ctx.run)?;
+        if let Some(reference) = against {
+            branch::verify_run(store, ctx.run, reference)?;
+        }
+        Ok::<_, OrchestrationError>(original)
+    };
     let original = {
         let store = ctx.service.store_guard()?;
         check()?;
-        target.ledger(&store, ctx.run)?
+        ledger(&store)?
     };
     let (entry, seal) = &original;
     // Reconstruct the publication identity without asking Git to discover
@@ -108,19 +117,24 @@ pub(super) fn compare(ctx: &Context<'_>, target: &Target) -> Result<Value> {
     let recheck = || {
         let store = ctx.service.store_guard()?;
         check()?;
-        if target.ledger(&store, ctx.run)? != original || entry.seal(&store, &repo)? != *seal {
+        if ledger(&store)? != original || entry.seal(&store, &repo)? != *seal {
             return Err(changed());
         }
         Ok(())
     };
     recheck()?;
-    let counts = objects::compare(&repo, entry, check)?;
+    let (counts, branch) = objects::compare(&repo, entry, branch_ref.as_deref(), check)?;
     recheck()?;
-    Ok(json!({
+    let mut result = json!({
         "status":"compared","raceId":target.race_id,"taskId":target.task_id,
         "revision":target.revision,"dispatchId":target.dispatch_id,"eventSeq":target.event_seq,
         "changes":counts
-    }))
+    });
+    if let (Some(expected), Some(outcome)) = (against, branch) {
+        result["againstRunBase"] = json!(expected);
+        result["branchReview"] = json!(outcome);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
