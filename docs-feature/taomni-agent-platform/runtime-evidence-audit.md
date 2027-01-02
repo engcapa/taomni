@@ -8,7 +8,7 @@
 
 **R2976–R2980 开发增量**　[独立 OFS_DELTA parser groundwork](rounds-2976-2980.md)。实际 Git source-linked48/48 与独立窄复核，direct/loose 不变，OFS 无生产 capture/cap/route/UI，原 TC-AGENT-PACKED-CONFLICT-01(B) 仅 direct fixture；真实 Native、保留/清理/恢复与 OFS 产品位置证据仍缺，不新增支持。
 
-**R2971–R2975 开发增量**　[普通 workspace 原 owner 退役](rounds-2971-2975.md)。TC-AGENT-054(B)、TC-AGENT-114(B) 原81/85保留，新增真实 Settings draft-only41/48及独立 Native 外验；实际 mounted/API105/105，匹配真实 Chromium 待。专用 header/language/rename 不变，不证明真实命令/CLI/Native。
+**R2971–R2975 开发增量**　[普通 workspace 原 owner 退役](rounds-2971-2975.md)。TC-AGENT-054(B)、TC-AGENT-114(B) 原81/85保留，新增真实 Settings draft-only41/48及独立 Native 外验；实际 mounted/API105/105，匹配真实 Chromium fixture 122/133 全部通过。专用 header/language/rename 不变，不证明真实命令/CLI/Native。
 
 **R2966–R2970 开发增量**　[原公开 Notes owner 退役](rounds-2966-2970.md)。TC-AGENT-082(B) 原69与原 public empty Vault 先决条件保留，追加43自然 Settings 及外验，实际 mounted/API63/63；匹配 Chromium fixture112/112 已过，实际 Notes、原 CLI/socket/Native 仍未验。
 
