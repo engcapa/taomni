@@ -1,0 +1,481 @@
+id: TC-AGENT-RACE-RECOVERY-01
+title: Review and clear an interrupted private winner save without retrying it
+description: Recover a synthetic interrupted candidate save by an independent readback, an explicitly cancelled and then
+  confirmed recovery review, followed by a separately authorized new save. Browser fixtures do not attest native Git,
+  Core database or cross-process recovery.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-PAT-15
+- UI-SEL-01
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=race-select&raceFiles=text&raceCommit=recoverable
+- vault_setup_from_settings: qa-agent-race-recovery-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-selection"]'
+- select_option:
+    selector: '[data-testid="fleet-race-candidate"]'
+    value: T-202
+- press:
+    selector: '[data-testid="fleet-race-choose"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-202
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: disp-maple
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-race-receipt"]'
+- click: '[data-testid="fleet-tools-close"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-artifact"]'
+    contains: Artifact registration · Complete. Local files and merge readiness were not checked.
+- assert_not_visible: '[data-testid="fleet-race-changes"]'
+- press:
+    selector: '[data-testid="fleet-race-compare"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-changes"]'
+    contains: Added 1 · Deleted 1 · Modified 1 · Mode only 0 · Type changed 0
+- assert_not_visible: '[data-testid="fleet-race-files-toggle"]'
+- press:
+    selector: '[data-testid="fleet-race-check-branch"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-branch-report"]'
+    contains: The branch still points to the starting commit.
+- assert_not_visible: '[data-testid="fleet-race-files"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-files-toggle"]'
+    contains: Review saved file text
+- press:
+    selector: '[data-testid="fleet-race-files-toggle"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: 3 files
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: Starting version
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: Winner’s version
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: src/callback.ts
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: await submit();
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: docs/notes.md
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: Empty file
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: src/unused.ts
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: File absent
+- assert_focus_on: '[data-testid="fleet-race-files-toggle"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-recover"]'
+- press:
+    selector: '[data-testid="fleet-race-draft-check"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-race-commit-save"]'
+    key: Enter
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    contains: Save result unconfirmed.
+- assert_not_visible: '[data-testid="fleet-race-commit-recover"]'
+- assert_not_visible: '[data-testid="fleet-race-draft-check"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- press:
+    selector: '[data-testid="fleet-race-commit-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    contains: An interrupted save left a pending record.
+- assert_not_visible: '[data-testid="fleet-race-draft-check"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- press:
+    selector: '[data-testid="fleet-race-commit-recover"]'
+    key: Space
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: does not write a Git reference, move the branch or retry saving
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: refs/taomni/candidates/T-202/disp-maple
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="fleet-race-commit-recover"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    contains: An interrupted save left a pending record.
+- press:
+    selector: '[data-testid="fleet-race-commit-recover"]'
+    key: Enter
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    contains: Pending save record closed. The private reference was absent when checked.
+- assert_focus_on: '[data-testid="fleet-race-commit-check"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-recover"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
+- press:
+    selector: '[data-testid="fleet-race-commit-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    contains: Candidate commit not saved.
+- assert_text:
+    selector: '[data-testid="fleet-race-commit-receipt"]'
+    contains: No private reference was found at the time of this check. This does not establish whether it existed earlier.
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- press:
+    selector: '[data-testid="fleet-race-draft-check"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-race-commit-save"]'
+    key: Enter
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Save only to a private local Git reference.
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    contains: Candidate commit saved to a private local Git reference.
+- assert_text:
+    selector: '[data-testid="fleet-race-branch-report"]'
+    contains: The branch still points to the starting commit.
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Confirm the second contestant, reopen the original run and request aggregate counts.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-06
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 10
+    - 11
+    - 14
+    - 16
+    - 17
+    - 21
+    results:
+    - 3
+    - 9
+    - 12
+    - 13
+    - 15
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    checkpoints:
+    - step: 3
+      expectation: The home screen opens.
+    - step: 9
+      expectation: The contest is available.
+    - step: 12
+      expectation: The second contestant is selected.
+    - step: 13
+      expectation: The dispatch is identified.
+    - step: 15
+      expectation: The original decision is confirmed.
+    - step: 18
+      expectation: The decision appears in history.
+    - step: 19
+      expectation: Registration is complete.
+    - step: 20
+      expectation: The history does not reveal file changes by itself.
+    - step: 22
+      expectation: Three ordinary files changed.
+    - step: 23
+      expectation: Aggregate counts do not enable a text read.
+  - id: R2
+    requirement: Read the local branch and choose to see both versions only after the original commit is confirmed.
+    ui_standard:
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-A11Y-02
+    actions:
+    - 24
+    - 28
+    results:
+    - 25
+    - 26
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    checkpoints:
+    - step: 25
+      expectation: The local branch is at the original commit.
+    - step: 26
+      expectation: The explicit branch check did not reveal file text.
+    - step: 27
+      expectation: An independent action offers the file review.
+    - step: 29
+      expectation: All three changes appear in a single view.
+    - step: 30
+      expectation: Earlier text is identified.
+    - step: 31
+      expectation: The saved revision is identified.
+    - step: 32
+      expectation: A relative source filename identifies the changed file.
+    - step: 33
+      expectation: The saved change is plain text.
+    - step: 34
+      expectation: The new file is included.
+    - step: 35
+      expectation: The new file is empty.
+    - step: 36
+      expectation: The removed file is included.
+    - step: 37
+      expectation: Missing content is distinct from an empty file.
+    - step: 38
+      expectation: The keyboard user can hide both versions immediately.
+  - id: R3
+    requirement: Read the pending operation before independent recovery review and cancel safely.
+    ui_standard: &id001
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-PAT-15
+    actions:
+    - 40
+    - 41
+    - 43
+    - 48
+    - 52
+    - 57
+    results:
+    - 39
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 59
+    - 60
+    checkpoints:
+    - step: 39
+      expectation: No recovery action before an independent check.
+    - step: 42
+      expectation: Ordinary save confirmation initially focuses Cancel.
+    - step: 44
+      expectation: Unknown save result is shown.
+    - step: 45
+      expectation: Unknown save alone does not enable recovery.
+    - step: 46
+      expectation: No stale preview remains after the indefinite result.
+    - step: 47
+      expectation: No direct save retry from unconfirmed result.
+    - step: 49
+      expectation: Readback verified the pending record.
+    - step: 50
+      expectation: Recovery is not an old candidate preview.
+    - step: 51
+      expectation: Recovery is not a save authorization.
+    - step: 53
+      expectation: Recovery confirmation initially focuses Cancel.
+    - step: 54
+      expectation: Only the pending record may be closed.
+    - step: 55
+      expectation: The original private reference is identified in confirmation.
+    - step: 56
+      expectation: The exact reviewed commit object is identified.
+    - step: 58
+      expectation: Cancel closes only the recovery dialog.
+    - step: 59
+      expectation: Cancel restores focus without closing the record.
+    - step: 60
+      expectation: Cancel leaves the pending record visible.
+  - id: R4
+    requirement: Confirm recovery without saving or moving the run branch, then independently read and approve any new
+      save.
+    ui_standard: *id001
+    actions:
+    - 61
+    - 63
+    - 69
+    - 73
+    - 74
+    - 77
+    results:
+    - 62
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 70
+    - 71
+    - 72
+    - 75
+    - 76
+    - 78
+    - 79
+    - 80
+    checkpoints:
+    - step: 62
+      expectation: A renewed separate decision again starts with Cancel.
+    - step: 64
+      expectation: The pending record was closed and absence is limited to check time.
+    - step: 65
+      expectation: Return focus to independent readback.
+    - step: 66
+      expectation: Recovery is no longer applicable to a closed record.
+    - step: 67
+      expectation: Closing a record does not grant a save.
+    - step: 68
+      expectation: A stale candidate preview cannot be reused.
+    - step: 70
+      expectation: The readback sees no saved candidate.
+    - step: 71
+      expectation: Current reference absence is not evidence that an earlier physical save never happened.
+    - step: 72
+      expectation: Absent readback is not fresh preview authorization.
+    - step: 75
+      expectation: New save confirmation defaults to Cancel.
+    - step: 76
+      expectation: A distinct save demands another approval.
+    - step: 78
+      expectation: Only the newly authorized save produced a private candidate.
+    - step: 79
+      expectation: The base branch stayed put.
+    - step: 80
+      expectation: No unexpected renderer errors during recovery and resave.
+  visual:
+  - check: Review both languages with narrow/wide windows, both themes and font endpoints; navigate recovery via keyboard,
+      cancel with Escape outside IME, then explicitly repeat confirmation.
+    method: manual
+    reason: Show exact object and reference with clear current-absence limits. Keep the confirmation window local and
+      inert background, Cancel initial focus and focus restoration to the invoking recovery control or independent check
+      after completion. Verify busy/error/expiry feedback and no implicit save.
+  native:
+  - check: At both Git object formats, interrupt the original save just after the durable pending-operation reservation,
+      after writing the object but before creating the private reference, and after direct-ref creation before the acknowledgement.
+      Reopen the original owner and inspect the actual private reference, object bytes, bound operation, audit entry
+      and all worktrees.
+    method: external
+    reason: Only a proven pending original operation with its direct private reference absent may be reviewed for recovery.
+      A matching saved reference is a readback, not a recovery target. Ref or operation mismatch, symbolic or foreign
+      ref, uncertain access, missing/corrupt or foreign audit witness and an actually saved operation subsequently missing
+      its ref must not permit clearing or an implicit retry. Current absence is not proof of historical nonexecution.
+  - check: Open recovery review, record exact object and reference from independent native Git read and original operation,
+      then cancel. Reopen with another valid review, explicitly confirm once and close the original pending record. Verify
+      later readback and a separate new review/save only where the original scope remains valid.
+    method: external
+    reason: Cancellation changes neither Git data nor the pending operation. Confirmation closes only the exact original
+      pending record with an immutable audit binding, after fresh absence and scope verification. Check actual DB transaction
+      and original audit, including committed and aborted outcomes. No object or ref is written by recovery, no worktree,
+      branch, index, artifact, remote or published state changes and no implicit new save occurs.
+  - check: While recovery review is open, change each of Vault unlock generation, current subscription, permissions,
+      winner registration/revision, run, dispatch, direct reference presence, audit scope and pending operation identity
+      independently. Race a duplicated confirmation, a competing save from another window and revocation during the SQLite
+      commit. Kill the app before and after durable commit; reopen and check without replay.
+    method: external
+    reason: Every stale, foreign, superseded or consumed review fails closed. Never detach a receipt from its operation/target
+      or allow a second write because of a lost acknowledgement. Compare raw refs, audit records and database state before/after.
+      Recovery authorizes neither branch exclusivity nor merge; no private result may leak across an invalidated owner
+      scope.
