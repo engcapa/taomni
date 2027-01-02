@@ -67,6 +67,50 @@ it("sends no token to a substituted peer", async () => {
   expect(socket.close).toHaveBeenCalledOnce();
 });
 
+it("limits Linux preedit to a focused live input and releases it with the authenticated stream", async () => {
+  vi.stubGlobal("navigator", { platform: "Linux x86_64", userAgent: "WebKitGTK" });
+  const { socket, result, life } = await start();
+  socket.emit(ticket.serverProof);
+  socket.emit("ready");
+  const stream = await result;
+  expect(stream.preedit).toBeTypeOf("function");
+  const frame = document.createElement("div");
+  frame.className = "tb-frame";
+  const field = document.createElement("textarea");
+  const unrelated = document.createElement("textarea");
+  field.dataset.testid = "bv2-page-input";
+  frame.append(field, unrelated);
+  document.body.append(frame);
+  try {
+    vi.mocked(invoke).mockClear();
+    stream.preedit!(field);
+    unrelated.focus();
+    stream.preedit!(unrelated);
+    field.readOnly = true;
+    field.focus();
+    stream.preedit!(field);
+    expect(invoke).not.toHaveBeenCalled();
+    field.readOnly = false;
+    field.value = "never send this through IPC";
+    stream.preedit!(field);
+    stream.preedit!(field);
+    const sync = ["core_browser_page", { request: { intent: "syncPreedit", windowInstance: ticket.owner.windowInstance } }];
+    expect(vi.mocked(invoke).mock.calls).toEqual([sync]);
+    expect(field.dataset.bv2Preedit).toBe("active");
+    stream.preedit!(null);
+    expect(field.dataset.bv2Preedit).toBeUndefined();
+    stream.preedit!(field);
+    life.abort();
+    expect(field.dataset.bv2Preedit).toBeUndefined();
+    stream.preedit!(field);
+    expect(vi.mocked(invoke).mock.calls).toEqual([sync, sync, sync, sync]);
+    expect(field.dataset.bv2Preedit).toBeUndefined();
+  } finally {
+    life.abort();
+    frame.remove();
+  }
+});
+
 it("gives an authenticated cold engine its own bounded launch deadline", async () => {
   vi.useFakeTimers();
   const { socket, result } = await start();

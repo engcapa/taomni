@@ -103,6 +103,8 @@ impl Ticket {
 #[derive(Default)]
 struct State {
     page_window: Option<uuid::Uuid>,
+    #[cfg(target_os = "linux")]
+    preedit: Arc<std::sync::atomic::AtomicU64>,
     pending: HashMap<String, Ticket>,
     used: HashMap<String, Option<Instant>>,
 }
@@ -132,6 +134,18 @@ pub(super) struct WindowLease {
 }
 
 impl WindowLease {
+    #[cfg(target_os = "linux")]
+    pub fn preedit_epoch(
+        &self,
+        window: uuid::Uuid,
+    ) -> Result<Arc<std::sync::atomic::AtomicU64>, &'static str> {
+        let state = self.ledger.0.lock().map_err(|_| DENIED)?;
+        if state.page_window != Some(window) {
+            return Err(DENIED);
+        }
+        Ok(Arc::clone(&state.preedit))
+    }
+
     pub fn page_window(&self) -> Result<uuid::Uuid, &'static str> {
         let mut state = self.ledger.0.lock().map_err(|_| DENIED)?;
         Ok(*state.page_window.get_or_insert_with(uuid::Uuid::new_v4))

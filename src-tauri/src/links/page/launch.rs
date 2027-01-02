@@ -22,6 +22,10 @@ use uuid::Uuid;
     deny_unknown_fields
 )]
 pub(super) enum Intent {
+    #[cfg(target_os = "linux")]
+    SyncPreedit {
+        window_instance: Uuid,
+    },
     Download(super::download::Request),
     IndependentProxy(super::proxy_editor::Request),
     DraftChannel {

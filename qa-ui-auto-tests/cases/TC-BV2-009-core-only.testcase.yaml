@@ -4,6 +4,7 @@ description: >-
   TASK-01G. Verify the removed 48 Browser commands and both transitional handoffs
   on an isolated Core shell. Native must reject both public-format DNS and
   loopback page admission with LINK_DENIED when no Browser is installed.
+  Reject an unbound preedit target and any attempt to set native IME policy directly.
   The inert history entry models the old in-memory
   activeSideTab. Reload the actual detached hash and query formats, then return
   to a clean address. Exercise Tools, the saved website editor, cancellation,

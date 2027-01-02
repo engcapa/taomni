@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import time
 
 from ..browser_public import observe
@@ -132,7 +133,15 @@ def run(case, ctx, phase):
     if phase == "shared":
         return shared(case, ctx)
     if phase == "composition":
-        return case.input.ime(ctx, "second")
+        result = case.input.ime(ctx, "second")
+        if platform.system() == "Linux":
+            check(ctx.session.execute("""
+                const bound = document.querySelectorAll("[data-bv2-preedit=active]");
+                return bound.length === 1 && bound[0] === document.activeElement &&
+                       bound[0].matches('[data-testid=bv2-page-input]:not([readonly])');
+            """) is True, "Inline preedit is not scoped to the one focused browser input")
+            result["inlinePreedit"] = True
+        return result
     if phase == "scroll-zoom":
         return scroll(case, ctx)
     if phase == "restart":

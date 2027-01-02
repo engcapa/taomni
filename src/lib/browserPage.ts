@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { browserPagePreedit } from "./browserPagePreedit";
 
 export type BrowserPageRequest = {
   tabId: string;
@@ -22,6 +23,7 @@ type Ticket = { port: number; serverProof: string; token: string; owner: Owner }
 type Subscription = { receive: (data: Uint8Array) => void; disconnected: () => void };
 export type BrowserPageStream = {
   owner: Owner;
+  preedit?: (target: HTMLTextAreaElement | null) => void;
   listen: (receive: Subscription["receive"], disconnected: () => void) => () => void;
   write: (data: Uint8Array) => void;
   dispose: () => void;
@@ -116,6 +118,7 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean, loca
       let queued = 0;
       let listener: Subscription | undefined;
       let phase: "challenge" | "paired" | "ready" | "closed" = "challenge";
+      const preedit = browserPagePreedit(ticket.owner.windowInstance, () => phase === "ready" && live());
       let timer = window.setTimeout(() => end(true), 10000);
       function cancel() { end(true, aborted()); }
       function end(failed: boolean, error?: Error) {
@@ -123,6 +126,7 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean, loca
         const failure = phase === "paired" ? "BrowserStartupError" : "BrowserPairingError";
         const pending = phase !== "ready";
         phase = "closed";
+        preedit?.(null);
         window.clearTimeout(timer);
         lifetime.removeEventListener("abort", cancel);
         signal.removeEventListener("abort", cancel);
@@ -136,6 +140,7 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean, loca
       }
       const stream: BrowserPageStream = {
         owner: Object.freeze({ ...ticket.owner }),
+        preedit,
         listen(receive, disconnected) {
           if (listener) throw invalid();
           if (!live() || phase !== "ready") {

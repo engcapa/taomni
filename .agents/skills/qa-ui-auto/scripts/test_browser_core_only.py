@@ -306,9 +306,11 @@ window.__taomniExternalOpens = [];
 const request = { tabId: "qa/1", identityId: "private", ephemeral: true,
   hostInstance: "26ed89a3-6170-4c9e-abd7-d299a25875e9", revision: 0, address: "https://example.invalid/" };
 const probes = [request, { ...request, address: "http://127.0.0.1:38571/" },
-                { ...request, windowInstance: request.hostInstance }]
+                { ...request, windowInstance: request.hostInstance },
+                { intent: "syncPreedit", windowInstance: request.hostInstance },
+                { intent: "syncPreedit", windowInstance: request.hostInstance, enabled: true }]
     .map(page => ["core_browser_page", {request: page}]);
-for (const index of [0, 1, 2]) {
+for (const index of probes.keys()) {
   for (const outcome of ["accepted", "unknown", "validation", "stale"]) {
     const calls = [];
     window.__TAURI_INTERNALS__ = { metadata: {currentWindow:{label:"main"}}, invoke: async (...args) => {

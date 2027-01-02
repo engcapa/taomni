@@ -15,6 +15,8 @@ mod drafts;
 mod independent;
 pub(crate) use independent::collect as collect_browser_proxies;
 mod launch;
+#[cfg(target_os = "linux")]
+mod preedit;
 mod prompt;
 mod proxy_editor;
 mod relay;
@@ -364,6 +366,10 @@ pub(crate) async fn core_browser_page(
     let lease = WindowLease::acquire(&mut window.resources_table());
     let request = if request.get("intent").is_some() {
         match serde_json::from_value(request).map_err(|_| DENIED)? {
+            #[cfg(target_os = "linux")]
+            launch::Intent::SyncPreedit { window_instance } => {
+                return preedit::sync(window, lease, window_instance);
+            }
             launch::Intent::IndependentProxy(request) => {
                 return proxy_editor::handle(app, window, lease, request).await;
             }

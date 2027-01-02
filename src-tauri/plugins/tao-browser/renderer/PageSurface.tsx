@@ -42,6 +42,7 @@ type Input =
       clicks?: number; action: "down" | "up" | "move" };
 export type PagePort = {
   owner: Binding;
+  preedit?: (target: HTMLTextAreaElement | null) => void;
   navigate: (address: string, revision: number, signal: AbortSignal) => Promise<void>;
   subscribe: (receive: (event: Event) => void) => () => void;
   send: (input: Input) => void;
@@ -139,6 +140,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   }
   const visible = useRef(false);
   const lastComposition = useRef<string | null>(null);
+  const pendingCommit = useRef<string | null>(null);
   useEffect(() => {
     const target = field.current;
     if (!target || !active || failed) return;
@@ -254,11 +256,14 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     const focus = () => {
       if (focused || !visible.current) return;
       focused = true;
+      if (!source) port.preedit?.(target);
       port.send({ kind: "focus", focused: true });
     };
     const blur = () => {
       pressed.current.clear();
       composing.current = false;
+      pendingCommit.current = lastComposition.current = null;
+      if (focused && !source) port.preedit?.(null);
       delete target.dataset.composing;
       target.value = "";
       if (focused && visible.current) port.send({ kind: "focus", focused: false });
@@ -434,13 +439,22 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
         onPointerDown={(e) => pointer(e, "down")} onPointerUp={(e) => pointer(e, "up")}
         onPointerMove={(e) => pointer(e, "move")}
         onPointerCancel={(e) => { pointer(e, "up"); clicks.current.reset(); secondary.current = null; }}
-        onKeyDown={(e) => { lastComposition.current = null; key(e, true); }} onKeyUp={(e) => key(e, false)}
-        onCompositionStart={(e) => { composing.current = true; e.currentTarget.dataset.composing = "true"; }}
+        onKeyDown={(e) => { pendingCommit.current = lastComposition.current = null; key(e, true); }}
+        onKeyUp={(e) => key(e, false)}
+        onCompositionStart={(e) => {
+          pendingCommit.current = null;
+          composing.current = true;
+          e.currentTarget.dataset.composing = "true";
+        }}
         onCompositionUpdate={(e) => {
           if (composing.current && visible.current) port.send({ kind: "ime", text: e.data, commit: false });
         }}
         onCompositionEnd={(e) => {
-          if (composing.current && visible.current) {
+          const field = e.currentTarget;
+          const confirmed = e.isTrusted && pendingCommit.current === e.data && field.value === e.data &&
+            field.ownerDocument.activeElement === field && !field.readOnly;
+          pendingCommit.current = null;
+          if ((composing.current || confirmed) && visible.current) {
             port.send({ kind: "ime", text: e.data, commit: true });
             lastComposition.current = e.data;
           }
@@ -450,6 +464,14 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
         }}
         onInput={(e) => {
           const event = e.nativeEvent as InputEvent;
+          // With inline preedit off, WebKitGTK can deliver only the final
+          // insertFromComposition + compositionend pair. Don't accept a lone
+          // end, reuse a previous focus interval, or commit the pair twice.
+          const field = e.currentTarget;
+          pendingCommit.current = !composing.current && visible.current && event.isTrusted &&
+            event.isComposing && event.inputType === "insertFromComposition" && event.data &&
+            field.ownerDocument.activeElement === field && !field.readOnly && field.value === event.data
+            ? event.data : null;
           if (composing.current || event.isComposing) return;
           const duplicate = lastComposition.current === event.data;
           lastComposition.current = null;

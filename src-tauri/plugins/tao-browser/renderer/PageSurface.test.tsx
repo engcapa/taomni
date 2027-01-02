@@ -17,8 +17,9 @@ it.each(["Enter", "Escape"])("restores native focus without forwarding a dialog'
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   let receive!: Parameters<PagePort["subscribe"]>[0];
   const input = vi.fn();
+  const preedit = vi.fn();
   const port: PagePort = {
-    owner, send: input, visible: vi.fn(), command: vi.fn(), acknowledge: vi.fn(), dialog: vi.fn(),
+    owner, send: input, preedit, visible: vi.fn(), command: vi.fn(), acknowledge: vi.fn(), dialog: vi.fn(),
     close: vi.fn().mockResolvedValue(true), navigate: vi.fn(),
     subscribe: (callback) => { receive = callback; return vi.fn(); },
   };
@@ -40,6 +41,7 @@ it.each(["Enter", "Escape"])("restores native focus without forwarding a dialog'
     { kind: "focus", focused: false },
     { kind: "focus", focused: true },
   ]);
+  expect(preedit.mock.calls).toEqual([[field], [null], [field]]);
   fireEvent.keyDown(field, chord);
   fireEvent.keyUp(field, chord);
   expect(input.mock.calls.slice(3).map(([event]) => event)).toEqual([
@@ -54,6 +56,35 @@ it("requires all binding fields and a complete bounded BGRA frame", () => {
   expect([...pixels(1, 1, Uint8Array.of(3, 4, 5, 0))]).toEqual([5, 4, 3, 255]);
   expect(() => pixels(1, 2, new Uint8Array(4))).toThrow();
   expect(() => pixels(4097, 1, new Uint8Array(4097 * 4))).toThrow();
+});
+
+it("refuses a synthetic commit-only pair, a stale end and a second end after a completed composition", () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect: vi.fn() } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const send = vi.fn();
+  const preedit = vi.fn();
+  const port: PagePort = {
+    owner, send, preedit, visible: vi.fn(), command: vi.fn(), acknowledge: vi.fn(),
+    close: vi.fn().mockResolvedValue(true), navigate: vi.fn(), subscribe: () => vi.fn(),
+  };
+  const view = render(<PageSurface active port={port} t={(en) => en} />);
+  const field = screen.getByTestId("bv2-page-input");
+  field.focus();
+  fireEvent.input(field, { target: { value: "你好" }, data: "你好", inputType: "insertFromComposition", isComposing: true });
+  fireEvent.compositionEnd(field, { data: "你好" });
+  fireEvent.compositionStart(field);
+  field.blur();
+  field.focus();
+  fireEvent.compositionEnd(field, { data: "过期" });
+  fireEvent.compositionStart(field);
+  fireEvent.compositionEnd(field, { data: "好" });
+  fireEvent.compositionEnd(field, { data: "好" });
+  expect(send.mock.calls.filter(([event]) => event.kind === "ime")).toEqual([
+    [{ kind: "ime", text: "好", commit: true }],
+  ]);
+  view.unmount();
+  expect(preedit.mock.calls).toEqual([[field], [null], [field], [null]]);
 });
 
 it("drops foreign frames, acknowledges hidden frames, revokes gaps and commits IME once", () => {
