@@ -35,7 +35,7 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
-**R2961–R2965 · 原本地问答 owner 与旧 consent 退役**。[开发检查点](rounds-2961-2965.md)。原主窗口观察到任一 owner loss 即永久退役原 review，旧 handler/迟回复不得复活，新模型/问题/确认独立，原 nonrunnable history/withdraw 保留。源码窄审查、组件/API 63/63；TC-AGENT-104(B) 原 87 步保留，新增 43 步自然 Settings 和外验，实际 canonical browser 待回执，真机 CPU/模型/OS 未验。
+**R2961–R2965 · 原本地问答 owner 与旧 consent 退役**。[开发检查点](rounds-2961-2965.md)。原主窗口观察到任一 owner loss 即永久退役原 review，旧 handler/迟回复不得复活，新模型/问题/确认独立，原 nonrunnable history/withdraw 保留。源码窄审查、组件/API 63/63；TC-AGENT-104(B) 原 87 步保留，新增 43 步自然 Settings 和外验，同源实际 Chromium fixture 130/130 已过，真机 CPU/模型/OS 未验。
 
 **R2941–R2944 · 单份未曾见价署名 enclosure 的确切认证**。[开发检查点](rounds-2941-2944.md)。原 `restoreReceipt` 只接受具名对象和原 release/issuer/key/endpoint/older sequence/floor；有效未见旧报价只发布当前，错 enclosure 原子全拒绝、不得导入历史或改账。独立窄源码审查及 actual signed SQLite 17/17，TC-AGENT-336/346 增独立实际外验；仍未执行完整 Core、真实发行者或账户。
 

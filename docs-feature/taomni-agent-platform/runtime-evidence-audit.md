@@ -4,7 +4,7 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
-**R2961–R2965 开发增量**　[原本地问答 owner 退役](rounds-2961-2965.md)。TC-AGENT-104(B) 原 87 步及 native checklist 原样保留，另批 43 步自然 Settings 与 fresh review，63/63 组件/API 和窄独立复核，canonical browser 回执待；实际 CPU/模型/隔离与原生外验仍未执行。
+**R2961–R2965 开发增量**　[原本地问答 owner 退役](rounds-2961-2965.md)。TC-AGENT-104(B) 原 87 步及 native checklist 原样保留，另批 43 步自然 Settings 与 fresh review，63/63 组件/API 和窄独立复核，exact Chromium fixture 130/130 已过；实际 CPU/模型/隔离与原生外验仍未执行。
 
 **R2941–R2944 开发增量**　[未曾见价单份署名档案](rounds-2941-2944.md)。TC-AGENT-336(B)、TC-AGENT-346(B) 新增原 issuer/endpoint/signature/older sequence/floor/具名对象和 current-only 外验，actual signed SQLite 17/17，不证明实际第 3 方发行者或本次真实账单。
 
