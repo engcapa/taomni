@@ -1,11 +1,11 @@
 # Hosted QA UI automation
 
 `.github/workflows/qa-ui-auto-platforms.yml` is independent of the existing E2E,
-native and release workflows. It runs only on manual `workflow_dispatch` and the
+native and release workflows. It runs on `workflow_dispatch` (manual or opt-in release QA) and the
 scheduled nightly (`schedule`); pull-request and push triggers are disabled so
 product PRs no longer execute hosted QA. Manual `scope=selected` runs include the
 [crash regression suite](crash-regressions.md) and the ui-contract tag unless
-`exact_cases=true` selects explicit IDs without features or tags. The workflow
+`exact_cases=true` selects explicit IDs without features or tags, or the crash tag alone on the default profile. The workflow
 requires complete execution evidence (`report_ok`). Case failures and recorded
 skips remain in the strict result (`passed`). Default runners are Ubuntu 24.04 x64, Windows 2025 x64
 and macOS 15 ARM64. Each can run browser and native cases. Linux native supports
@@ -23,6 +23,21 @@ for any module. It covers unsigned staging, local-only signatures, paired QA
 Core builds and verification through the real offline installer. Keep all
 outputs outside production inputs and signed workflow artifact discovery.
 Production signing and publishing are exclusive to the GitHub release workflows.
+
+## Optional release QA
+
+**Release Bundle** has two independent controls. Leave `qa_mode=none` and `qa_blocking=false` for a normal release without UI case execution. Tag pushes also use these defaults. Candidate signature, installer, architecture and catalog checks still run. Development and nightly coverage are unchanged.
+
+| Mode | Hosted execution |
+|---|---|
+| `none` | No QA UI Auto dispatch |
+| `smoke` | Linux browser shell (`TC-001`) and native release startup with WebAssembly and PTY output (`TC-NATIVE-CORE-001`). The wider Platforms `scope=smoke` remains available independently. |
+| `crash` | Crash regressions and dependencies on Linux, Windows and macOS, browser and native. Uses the default profile and exact crash tag. |
+| `full` | Two runs on the same source, `core-only` and `full`, with crash regressions and UI contracts. The full profile adds the RDP performance budget at 130 ms. |
+
+Choose QA on the dispatch where you need it. For a release gate, choose it on **promotion**. A previous build's settings do not carry over. QA checks out `candidate_source` when supplied and otherwise the Release Bundle commit. For full QA, `first_release_run` may identify a separate same-source Release Bundle with a signed legacy roster. Otherwise the candidate run or the current untagged roster-producing build supplies it. For a direct tagged build, supply a previous roster run.
+
+By default the release job records links and proceeds without waiting for the selected cases. With `qa_blocking=true`, choose a mode other than `none`. Publication then requires successful workflow runs, matching source and attempt, complete reports and passing selected cases. Missing results, skipped cases, timeouts and unexpected capability gaps block publication. The two public website cases remain outside release QA and require separate explicit authorization. Check each run's summary and original receipts when reviewing failures.
 
 ## Trigger and select
 
