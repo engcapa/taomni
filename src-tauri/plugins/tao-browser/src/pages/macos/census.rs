@@ -297,6 +297,14 @@ impl Guard {
                 -37 => "browser-apple-relay-tcp-no-peer",
                 -38 => "browser-apple-relay-tcp-address",
                 -39 => "browser-apple-relay-tcp-port",
+                -40 => "browser-apple-image-length",
+                -41 => "browser-apple-image-case",
+                -42 => "browser-apple-image-volume",
+                -43 => "browser-apple-image-other-bundle",
+                -44 => "browser-apple-image-other-entry",
+                -45 => "browser-apple-image-unstable",
+                -46 => "browser-apple-image-metadata",
+                -47 => "browser-apple-image-clone-path",
                 _ => "browser-apple-process-count",
             }));
         }

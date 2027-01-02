@@ -164,6 +164,9 @@ void RequireFeatures(CefRefPtr<CefCommandLine> args, bool media) {
     disabled += audio;
   }
 #endif
+#ifdef __APPLE__
+  if (!macos::PinSingleUseBundle(enabled, disabled)) std::_Exit(74);
+#endif
   args->AppendSwitchWithValue("enable-features", enabled);
   // An OSR client has no Chrome tab strip to consume a renderer warmed
   // after the final tab closes. Account for every requested process up
