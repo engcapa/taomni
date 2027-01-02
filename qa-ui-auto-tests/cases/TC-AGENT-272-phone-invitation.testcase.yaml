@@ -271,4 +271,14 @@ verification:
     reason: Require a matched QA desktop and disposable phone plus an authorized workspace. Confirm both decision orders, revocation
       and re-pairing, expiry, Vault lock and restart. Verify one durable redacted event, no duplicate action and no access to another
       workspace or device.
+  - check: Withdraw a phone request to the desktop from the sending phone
+    method: external
+    reason: On an authorized test pairing, request desktop supervision from a run. Change the editable workspace, then use
+      mobile-orch-handover-withdraw on the original run. Confirm its accessible description and keyboard focus on the original
+      result without stealing focus from a new control. Only the original device with observe and operate may withdraw that
+      pending request. Verify opposite direction, another device, lost authority, expired request and replaced generation cannot.
+      Withhold the response or disconnect in flight. Reconnect, verify the original decision by authenticated read and confirm
+      no automatic repost. A desktop acceptance or rejection that committed first must stand. Replace the invitation before
+      rereading and verify it is never credited as the prior result. Require one redacted decision event and no directory,
+      device identifier or request body in shared notifications or persisted phone drafts.
 ui_standard: *id001

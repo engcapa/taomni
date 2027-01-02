@@ -50,11 +50,19 @@ describe("Mobile OrchestrationPanel (TASK-19 / R3-05 / R3-13)", () => {
       replyAuthorityEpoch: "0",
       authorizedWorkspaceRoots: ["/srv/profile/mobile-workspaces", "/srv/profile/extra-root"],
     });
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() =>
-      Promise.resolve(
-        new Response(payload, { status: 200, headers: { "Content-Type": "application/json" } }),
-      ),
-    );
+    let requested = false;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const targetDir = "/srv/profile/extra-root/billing";
+      if (String(url).endsWith("/orchestration/workspace")) {
+        requested = true;
+        return new Response(JSON.stringify({ action: "handover", id: "offer", target: "desktop", runId: "run-1", targetDir }));
+      }
+      const data = JSON.parse(payload);
+      if (requested) data.snapshot.runs[0].mobileHandover = {
+        id: "offer", direction: "desktop", state: "pending", targetDir, expires: Date.now() + 300000,
+      };
+      return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
 
     const { rerender, unmount } = render(<OrchestrationPanel instance={instance} online={false} />);
     await screen.findByTestId("mobile-orch-approval-appr-1");

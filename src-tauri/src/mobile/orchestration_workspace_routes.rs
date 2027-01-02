@@ -5,7 +5,7 @@ use crate::mobile::{orchestration_clone, orchestration_commit};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceOpBody {
-    pub action: String, // "create" | "clone" | "commit" | "handover"
+    pub action: String,
     pub target_dir: String,
     #[serde(default)]
     pub repo_url: Option<String>,
@@ -305,7 +305,7 @@ pub(in crate::mobile) fn workspace_op_blocking(
             )
             .map(Json)
         }
-        "handover" | "handover_accept" | "handover_reject" => {
+        "handover" | "handover_accept" | "handover_reject" | "handover_withdraw" => {
             recheck_workspace(&s, &body, &auth, &device_id, epoch, &target)?;
             let service = s.core.state().core.orchestration.service().clone();
             let run_id = body
@@ -313,19 +313,36 @@ pub(in crate::mobile) fn workspace_op_blocking(
                 .as_deref()
                 .filter(|id| !id.is_empty())
                 .ok_or("missing_run_id")?;
-            if !target.is_dir() {
+            // A withdrawal only revokes a view. Keep the exact authorized path
+            // above, but do not require the workspace to still exist.
+            if body.action != "handover_withdraw" && !target.is_dir() {
                 return Err("workspace_not_found".into());
             }
             if body.action != "handover" {
-                let id = body.handover_id.as_deref().ok_or("missing_handover_id")?;
+                let id = body
+                    .handover_id
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .ok_or("missing_handover_id")?;
                 let path = target.to_str().ok_or("path_denied")?;
-                let decision = if body.action == "handover_accept" {
-                    "accepted"
-                } else {
-                    "rejected"
+                let decision = match body.action.as_str() {
+                    "handover_accept" => Some("accepted"),
+                    "handover_reject" => Some("rejected"),
+                    "handover_withdraw" => None,
+                    _ => return Err("unsupported_workspace_action".into()),
                 };
                 let receipt = service
                     .commit_for_request("mobile.workspace.handover", request_vault_epoch, |store| {
+                        let Some(decision) = decision else {
+                            return store.withdraw_desktop_request(
+                                &device_id,
+                                epoch,
+                                run_id,
+                                id,
+                                path,
+                                now_ms(),
+                            );
+                        };
                         store.decide_phone_handover(
                             &device_id,
                             epoch,

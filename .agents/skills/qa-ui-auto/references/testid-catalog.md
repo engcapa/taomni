@@ -6809,6 +6809,7 @@
 - `[data-testid="mobile-orch-handover-status"]` — display — F-MOBILE-1.mobile-orch-handover-status
 - `[data-testid="mobile-orch-handover-accept"]` — interactive — F-MOBILE-1.mobile-orch-handover-accept
 - `[data-testid="mobile-orch-handover-reject"]` — interactive — F-MOBILE-1.mobile-orch-handover-reject
+- `[data-testid="mobile-orch-handover-withdraw"]` — interactive [optional] — F-MOBILE-1.mobile-orch-handover-withdraw
 - `[data-testid="mobile-orch-folder"]` — interactive — F-MOBILE-1.mobile-orch-folder
 - `[data-testid="mobile-orch-workspace-actions"]` — interactive — F-MOBILE-1.mobile-orch-workspace-actions
 - `[data-testid="mobile-orch-create"]` — interactive — F-MOBILE-1.mobile-orch-create

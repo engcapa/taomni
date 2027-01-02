@@ -1,6 +1,7 @@
+import { canWithdraw, handoverLabel, recordReceipt, reviewResult, unconfirmed, type Action, type Review, type Run } from "./orchestrationHandover";
 import { WorkspaceActions } from "./WorkspaceActions";
 import { currentDraftReplyEpoch, hasUnboundLegacyDrafts, isDraftPairingRevoked, loadDrafts, recordDraftReplyAuthority, revokeDraftPairing, saveDrafts, watchDraftPairingRevoked, type ReplyDraft } from "./orchDrafts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, errorText, request, type Instance } from "./api";
 
 export interface MobileOrchCapabilities {
@@ -14,7 +15,7 @@ export interface MobileOrchSnapshot {
   snapshot: {
     generation: string;
     watermarkSeq: string;
-    runs: { mobileHandover?: { id?: string; state: string; targetDir: string; direction?: "desktop" | "mobile" } | null; id: string; projectId: string; objective: string; state: string }[];
+    runs: { mobileHandover?: { id?: string; state: string; targetDir: string; expires?: number; direction?: "desktop" | "mobile" } | null; id: string; projectId: string; objective: string; state: string }[];
     tasks: { id: string; runId: string; title: string; state: string; branch: string }[];
     approvals: {
       id: string;
@@ -52,8 +53,14 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   const data = authorityCurrent ? snapshotData : null;
   const authorityRef = useRef(authorityChange);
   authorityRef.current = authorityChange;
+  const label = useId();
+  const withdrawFocus = useRef<{ button: HTMLButtonElement; runId: string } | null>(null);
+  const handoverRequest = useRef<AbortController | null>(null);
+  const handoverReview = useRef<Review | null>(null);
+  const connected = useRef(online);
+  connected.current = online;
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; handoverRequest.current?.abort(); }; }, []);
   const [error, setError] = useState("");
   const [draftData, setDrafts] = useState<Record<string, ReplyDraft>>({});
   // Bind UI callbacks to the epoch used to read these drafts, not the epoch
@@ -75,6 +82,24 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   const latest = useRef(draftData);
   const [selectedRoot, setSelectedRoot] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
+  const [handoverMessage, setHandoverMessage] = useState("");
+
+  useEffect(() => {
+    if (sending || !synced || !handoverMessage) return;
+    const origin = withdrawFocus.current;
+    withdrawFocus.current = null;
+    if (!origin || !data || !online || handoverMessage === unconfirmed) return;
+    if (document.activeElement !== origin.button && document.activeElement !== document.body) return;
+    const index = data.snapshot.runs.findIndex(run => run.id === origin.runId);
+    document.getElementById(`${label}-result-${index}`)?.focus();
+  }, [data, handoverMessage, label, online, sending, synced]);
+
+  const interruptHandover = useCallback(() => {
+    if (!handoverRequest.current) return;
+    handoverRequest.current.abort();
+    handoverRequest.current = null;
+    setSending(false);
+  }, []);
 
   const storeDrafts = useCallback((next: Record<string, ReplyDraft>, expectedEpoch = displayedEpoch.current) => {
     if (expectedEpoch === null || currentDraftReplyEpoch(instance) !== expectedEpoch) return;
@@ -110,6 +135,10 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
       // drafts available on the next cold offline start. Other capabilities
       // may be independently revoked; hide their stale view until resynced.
       ++seq.current;
+      interruptHandover();
+      withdrawFocus.current = null;
+      handoverReview.current = null;
+      setHandoverMessage("");
       replyBlocked.current = true;
       if (err.code !== "capability_denied" && err.code !== "reply_authority_changed") {
         revokeDraftPairing(instance);
@@ -131,9 +160,18 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
       setSynced(false);
     }
     setError(errorText(err));
-  }, [instance, storeDrafts, authorityChange]);
+  }, [instance, storeDrafts, authorityChange, interruptHandover]);
 
   const load = useCallback(() => {
+    // A detached request may already have committed. Stop waiting for that
+    // response and read the host on reconnect, never retry a mutation here.
+    interruptHandover();
+    const notice = latestSnapshotAuthority.current !== authorityChange;
+    if (!online || notice) withdrawFocus.current = null;
+    // A fresh socket hello also advances the notice. A known original
+    // revision can still be compared against the authenticated reread.
+    if (notice && !handoverReview.current?.authority) handoverReview.current = null;
+    setHandoverMessage(handoverReview.current ? unconfirmed : "");
     if (isDraftPairingRevoked(instance)) {
       handleError(new ApiError("unauthorized"));
       return;
@@ -152,6 +190,8 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
     const version = draftVersion.current;
     const rejectStaleSnapshot = () => {
       latestSnapshot.current = false;
+      handoverReview.current = null;
+      setHandoverMessage("");
       replyBlocked.current = true;
       ++draftVersion.current;
       displayedEpoch.current = null;
@@ -226,6 +266,10 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
       latestSnapshotAuthority.current = authorityChange;
       setSnapshotAuthority(authorityChange);
       setLocalDraftsOnly(false);
+      if (online && handoverReview.current) {
+        setHandoverMessage(reviewResult(handoverReview.current, res));
+        handoverReview.current = null;
+      }
       setData(res);
       setSynced(online);
       setError("");
@@ -233,7 +277,10 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
       setSelectedRoot((cur) => roots.includes(cur) ? cur : roots[0] ?? "");
     }).catch((err) => {
       if (!current()) return;
+      withdrawFocus.current = null;
       if (latestSnapshotAuthority.current !== authorityChange) {
+        handoverReview.current = null;
+        setHandoverMessage("");
         setData(null);
         setSnapshotAuthority(authorityChange);
         setLocalDraftsOnly(false);
@@ -241,7 +288,7 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
       handleError(err, true);
       if (!online && err instanceof ApiError && err.code === "connection_failed") void showLocalOnly();
     });
-  }, [instance, online, authorityChange, handleError, storeDrafts]);
+  }, [instance, online, authorityChange, handleError, storeDrafts, interruptHandover]);
 
   useEffect(() => {
     load();
@@ -253,7 +300,7 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
   }), [instance, handleError]);
 
   const snapshotCaps = data?.deviceCapabilities ?? { observe: true, reply: false, approve: false, operate: false };
-  const caps = { ...snapshotCaps, reply: snapshotCaps.observe && snapshotCaps.reply && replyEpochCurrent && data?.replyAuthorityEpoch === draftEpoch };
+  const caps = { ...snapshotCaps, operate: snapshotCaps.observe === true && snapshotCaps.operate === true, reply: snapshotCaps.observe && snapshotCaps.reply && replyEpochCurrent && data?.replyAuthorityEpoch === draftEpoch };
   const roots = data?.authorizedWorkspaceRoots ?? [];
   const [folder, setFolder] = useState("");
   const root = selectedRoot || roots[0] || "";
@@ -324,52 +371,50 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
     }
   };
 
-  const handoverToDesktop = async (runId: string) => {
-    if (!online || !synced || sending || !caps.operate || !effectiveTargetDir) return;
-    setSending(true);
-    try {
-      const res = await request<{ handover?: boolean; targetDir?: string }>(
-        instance,
-        "/orchestration/workspace",
-        {
-          action: "handover",
-          expectedGeneration: data?.snapshot.generation,
-          targetDir: effectiveTargetDir,
-          runId,
-        },
-      );
-      if (!actionCurrent()) return;
-      load();
-      setStatusMsg(`已请求接续至桌面端（${res.targetDir ?? effectiveTargetDir}）`);
-    } catch (err) {
-      if (actionCurrent()) handleError(err);
-    } finally {
-      if (mounted.current) setSending(false);
-    }
-  };
-
-  const decideHandover = async (run: MobileOrchSnapshot["snapshot"]["runs"][number], accepted: boolean) => {
+  const handover = async (run: Run, action: Action, button?: HTMLButtonElement) => {
+    if (!online || !synced || sending || handoverRequest.current || !caps.operate || !data ||
+        !actionCurrent() || !data.snapshot.generation || !run.id) return;
     const offer = run.mobileHandover;
-    if (!online || !synced || sending || !caps.operate || !data || !offer?.id || offer.direction !== "mobile" || offer.state !== "pending") return;
+    const create = action === "handover";
+    if (create && (!effectiveTargetDir || offer?.state === "pending")) return;
+    if (!create && (!offer?.id || !offer.targetDir || offer.state !== "pending" ||
+        (action === "handover_withdraw" ? !canWithdraw(offer) : offer.direction !== "mobile"))) return;
+
+    const intent: Review = {
+      action, runId: run.id, generation: data.snapshot.generation, authority: data.deviceAuthorityRevision,
+      targetDir: create ? effectiveTargetDir : offer!.targetDir,
+      id: create ? undefined : offer!.id, expires: create ? undefined : offer!.expires,
+    };
+    const ticket = seq.current;
+    const controller = new AbortController();
+    withdrawFocus.current = button && document.activeElement === button ? { button, runId: run.id } : null;
+    handoverRequest.current = controller;
+    handoverReview.current = intent;
+    const current = () => actionCurrent() && connected.current && ticket === seq.current &&
+      handoverRequest.current === controller && !controller.signal.aborted;
     setSending(true);
     setError("");
+    setStatusMsg("");
+    setHandoverMessage(action === "handover_withdraw" ? "正在核对撤回结果…" : "正在核对交接结果…");
     try {
-      const receipt = await request<{ id: string; runId: string; state: string; direction: string }>(
-        instance, "/orchestration/workspace", {
-          action: accepted ? "handover_accept" : "handover_reject", handoverId: offer.id,
-          runId: run.id, targetDir: offer.targetDir, expectedGeneration: data.snapshot.generation,
-        },
-      );
-      if (!actionCurrent()) return;
-      if (receipt.id !== offer.id || receipt.runId !== run.id || receipt.direction !== "mobile"
-        || receipt.state !== (accepted ? "accepted" : "rejected")) throw new Error("交接回执与原请求不符");
-      if (accepted) setStatusMsg("已接收手机接续请求，可在此继续监督。");
-      else setStatusMsg("已拒绝手机接续请求。");
-      load();
+      const receipt = await request<Record<string, unknown>>(instance, "/orchestration/workspace", {
+        action, runId: run.id, expectedGeneration: intent.generation,
+        targetDir: intent.targetDir, handoverId: intent.id,
+      }, controller.signal);
+      if (current()) recordReceipt(intent, receipt);
     } catch (err) {
-      if (actionCurrent()) handleError(err);
+      if (current() && err instanceof ApiError &&
+          ["unauthorized", "origin_denied", "capability_denied", "reply_authority_changed"].includes(err.code)) {
+        handleError(err);
+      }
     } finally {
-      if (mounted.current) setSending(false);
+      // A conflict, a lost acknowledgement or a malformed response all
+      // require the same read. Only the original operation may release busy.
+      if (current()) {
+        handoverRequest.current = null;
+        setSending(false);
+        load();
+      }
     }
   };
 
@@ -386,9 +431,9 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
           {error}
         </p>
       )}
-      {statusMsg && authorityCurrent && (
+      {(statusMsg || handoverMessage) && authorityCurrent && (
         <p role="status" data-testid="mobile-orch-status">
-          {statusMsg}
+          {statusMsg || handoverMessage}
         </p>
       )}
       {memoryOnly && <p role="alert">设备加密存储不可用，草稿仅在当前页面保留。</p>}
@@ -432,7 +477,7 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
             data-testid="mobile-orch-workspace-select"
             value={root}
             disabled={sending}
-            onChange={(e) => { setSelectedRoot(e.target.value); setFolder(""); setStatusMsg(""); }}
+            onChange={(e) => { setSelectedRoot(e.target.value); setFolder(""); setStatusMsg(""); setHandoverMessage(""); }}
           >
             {roots.map((root) => (
               <option key={root} value={root}>
@@ -442,7 +487,7 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
           </select>
           <label>工作区子目录
             <input data-testid="mobile-orch-folder" value={folder} disabled={sending}
-              onChange={(event) => { setFolder(event.target.value); setStatusMsg(""); }} />
+              onChange={(event) => { setFolder(event.target.value); setStatusMsg(""); setHandoverMessage(""); }} />
           </label>
           {folder && !effectiveTargetDir && <p role="alert">请填写单个目录名。</p>}
           {effectiveTargetDir && data && <WorkspaceActions key={JSON.stringify([effectiveTargetDir, data.snapshot.generation])}
@@ -507,31 +552,35 @@ function DevicePanel({ instance, online, authorityChange = 0 }: Props) {
         </article>
       ))}
 
-      {(data?.snapshot.runs ?? []).map((run) => (
+      {(data?.snapshot.runs ?? []).map((run, index) => (
         <div key={run.id} className="heading-actions" data-testid={`mobile-orch-run-${run.id}`}>
-          <span>
+          <span id={`${label}-run-${index}`}>
             {run.projectId} · {run.objective} ({run.state})
           </span>
           {caps.operate && run.mobileHandover && (
-            <span role="status" data-testid="mobile-orch-handover-status">
-              {(run.mobileHandover.direction === "mobile"
-                ? ({ pending: "桌面请求手机接续", accepted: "手机已接收", rejected: "手机已拒绝", expired: "交接已过期", revoked: "设备授权已撤销" } as Record<string, string>)
-                : ({ pending: "等待桌面确认", accepted: "桌面已接收", rejected: "桌面已拒绝", expired: "交接已过期", revoked: "设备授权已撤销" } as Record<string, string>))[run.mobileHandover.state] ?? "未知交接状态"}
+            <span role="status" id={`${label}-result-${index}`} tabIndex={-1} data-testid="mobile-orch-handover-status">
+              {handoverLabel(run.mobileHandover)}
               {" · "}{run.mobileHandover.targetDir}
             </span>
           )}
           {caps.operate && run.mobileHandover?.direction === "mobile" && run.mobileHandover.state === "pending" && <>
             <button type="button" className="primary" data-testid="mobile-orch-handover-accept"
-              disabled={!online || !synced || sending} onClick={() => void decideHandover(run, true)}>接收手机接续</button>
+              disabled={!online || !synced || sending} onClick={() => void handover(run, "handover_accept")}>接收手机接续</button>
             <button type="button" data-testid="mobile-orch-handover-reject"
-              disabled={!online || !synced || sending} onClick={() => void decideHandover(run, false)}>拒绝手机接续</button>
+              disabled={!online || !synced || sending} onClick={() => void handover(run, "handover_reject")}>拒绝手机接续</button>
           </>}
+          {caps.operate && canWithdraw(run.mobileHandover) && (
+            <button type="button" data-testid="mobile-orch-handover-withdraw"
+              disabled={!online || !synced || sending}
+              aria-describedby={`${label}-run-${index} ${label}-result-${index}`}
+              onClick={event => void handover(run, "handover_withdraw", event.currentTarget)}>撤回桌面交接</button>
+          )}
           {caps.operate && (
             <button
               type="button"
               data-testid={`mobile-orch-handover-${run.id}`}
               disabled={!online || !synced || sending || !effectiveTargetDir || run.mobileHandover?.state === "pending"}
-              onClick={() => void handoverToDesktop(run.id)}
+              onClick={() => void handover(run, "handover")}
             >
               交接桌面
             </button>

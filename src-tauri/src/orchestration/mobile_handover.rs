@@ -49,22 +49,19 @@ impl OrchestrationStore {
         self.revoke_stale_handovers(device, Some(epoch), now)?;
         self.handover_target(run, target)?;
         let path = target.to_str().ok_or_else(stale)?;
-        let current: Option<(String, String, String)> = self
+        let current: Option<(String, bool)> = self
             .conn
             .query_row(
-                "SELECT id,device,direction FROM mobile_handovers WHERE generation=?1 AND run_id=?2 AND
+                "SELECT id, device=?4 AND device_epoch=?5 AND direction=?6 AND target=?7 AND created<=?3
+             FROM mobile_handovers WHERE generation=?1 AND run_id=?2 AND
              state='pending' AND expires>?3",
-                params![self.generation(), run, now],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                params![self.generation(), run, now, device, epoch, direction, path],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(|_| stale())?;
-        if let Some((id, owner, pending_direction)) = current {
-            return if owner == device && pending_direction == direction {
-                Ok(id)
-            } else {
-                Err(stale())
-            };
+        if let Some((id, same_request)) = current {
+            return if same_request { Ok(id) } else { Err(stale()) };
         }
         let id = uuid::Uuid::new_v4().to_string();
         self.conn
@@ -191,37 +188,62 @@ impl OrchestrationStore {
             if p.as_object().is_none_or(|params| params.len() != 6) {
                 return Err(stale());
             }
-            return self.withdraw_phone_offer(run, id, target, device, epoch, now);
+            return self.withdraw_offer(run, id, target, device, epoch, "mobile", now);
         }
         self.decide_handover(run, id, target, state, "desktop", None, epoch, now)
     }
 
-    /// The caller holds the host device lock and the writer transaction. The
-    /// phone's answer and a withdrawal therefore cannot both win. Withdrawing
+    /// Only the original paired phone can withdraw its own request to the desktop.
+    /// The authenticated route supplies the device and epoch, never the direction.
+    pub(crate) fn withdraw_desktop_request(
+        &mut self,
+        device: &str,
+        epoch: i64,
+        run: &str,
+        id: &str,
+        target: &str,
+        now: i64,
+    ) -> Result<Value, OrchestrationError> {
+        self.withdraw_offer(run, id, target, device, epoch, "desktop", now)
+            .map(|(_, value, _, _)| value)
+    }
+
+    /// Both callers hold the host device lock and the writer transaction. The
+    /// recipient's answer and the sender's withdrawal cannot both win. Withdrawing
     /// a view grant must work even after its local directory has disappeared.
-    fn withdraw_phone_offer(
+    fn withdraw_offer(
         &mut self,
         run: &str,
         id: &str,
         target: &str,
         device: &str,
         epoch: i64,
+        direction: &str,
         now: i64,
     ) -> Result<(u64, Value, Option<&'static str>, String), OrchestrationError> {
         let count = self
             .conn
             .execute(
                 "UPDATE mobile_handovers SET state='revoked'
-             WHERE id=?1 AND run_id=?2 AND generation=?3 AND direction='mobile'
+             WHERE id=?1 AND run_id=?2 AND generation=?3 AND direction=?8
                AND device=?4 AND device_epoch=?5 AND target=?6 AND state='pending'
                AND created<=?7 AND expires>?7",
-                params![id, run, self.generation(), device, epoch, target, now],
+                params![
+                    id,
+                    run,
+                    self.generation(),
+                    device,
+                    epoch,
+                    target,
+                    now,
+                    direction
+                ],
             )
             .map_err(|_| stale())?;
         if count != 1 {
             return Err(stale());
         }
-        let result = json!({"id":id,"runId":run,"state":"revoked","direction":"mobile"});
+        let result = json!({"id":id,"runId":run,"state":"revoked","direction":direction});
         let seq = self
             .append_event(Some(run), id, 2, "mobile.handover.decided", &result, now)
             .map_err(|_| stale())?;

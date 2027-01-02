@@ -28066,6 +28066,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
 
+R2821–R2825 的 TC-AGENT-272 保留 58 步，补充原设备撤回、桌面并发、断线回查、权限变化和键盘焦点外验。
+
 R2816–R2820 的 TC-AGENT-147 保留原有 66 步，扩充原任务重复回查、同毫秒顺序和实际撤权场景。
 
 R2811–R2815 的 TC-AGENT-UNATTRIBUTED-01 检查独立还原编号与原代次、无日志和仅有编号文件时的权限提示及必须停止的条件。
@@ -29178,6 +29180,10 @@ controls:
   - id: mobile-orch-handover-reject
     selector: '[data-testid="mobile-orch-handover-reject"]'
     kind: interactive
+  - id: mobile-orch-handover-withdraw
+    selector: '[data-testid="mobile-orch-handover-withdraw"]'
+    kind: interactive
+    optional: true
   - id: mobile-orch-folder
     selector: '[data-testid="mobile-orch-folder"]'
     kind: interactive
