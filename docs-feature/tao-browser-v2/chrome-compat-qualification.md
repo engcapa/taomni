@@ -69,4 +69,17 @@ Windows 托管比较须记录两个注册表视图的原始策略分类。[GitHu
 - [Windows 参考程序](https://github.com/engcapa/taomni/actions/runs/53280524077) 对应 `4b028f56d`。ZIP 异常路径测试已保留原始名称，安装权限预检到达 IPv4 页面。预检没有确认 IPv6 页面，不据此推断 033～035 通过。
 - Windows 合成采集仅限独立 QA 包。正常包继续执行系统设备权限检查。两种路径均保留站点授权与撤销。027 要求两个对端都提交带认证的 TURN 释放请求，单独的绑定探测或在途数据不能证明通话成功。
 
+### 已核对的分端回执
+
+以下记录保留各自的源版本。验收时同时读取选择清单、构建身份、用例摘要和执行器回执。工作流结束状态不能代替用例结论。
+
+| 环境与运行 | 结果 | 仍需验证 |
+|---|---|---|
+| [Ubuntu 契约 53287869823](https://github.com/engcapa/taomni/actions/runs/53287869823) · `9af861f8f` | 路由 45、默认插件 85、原厂 SDK 配置 132、Core 重启验签 6 项全部通过。两项依赖内核子进程列表的退出检查均实际执行。Linux 前置检查 18 项通过、4 项跳过，含私有 TAP 交付后的首个 IPv6 路由查询通过。 | 默认插件和原厂配置有重复用例，不累计为独立覆盖。图形与设备专项按实际硬件另列。 |
+| [Linux Browser 53283304228](https://github.com/engcapa/taomni/actions/runs/53283304228) · `6b16e8aae` | 63 项中 26 项通过，37 项失败。24 项 TC-BV2 全部通过。39 项冻结 TC-BROWSER 中仅 008、070 通过。 | 多数失败在旧入口。保留[冻结检查点](legacy-qa-retention.md)，按行为逐项对照，不把替代用例计为原用例通过。 |
+| [Windows 公网 53277495939](https://github.com/engcapa/taomni/actions/runs/53277495939) · `f097fdbba` | 012、PUBLIC-002、003 通过。PUBLIC-001 完成 20 次关闭，16 站满足导航条件。 | IT 之家、中国天气网、故宫博物院和 Gitee 在时限内有画面但缺完整文档，001 仍失败。后续按站保留关闭回执和首帧、内容、文档里程碑。 |
+| [Windows 原厂比较 53280524077](https://github.com/engcapa/taomni/actions/runs/53280524077) · `4b028f56d` | 020、033、034、035 均失败。033 收到页面请求时宿主仍在切换文档，034、035 未到达受控页面就绪条件。 | 分别复查同标签文档与帧递增、渲染进程核对和代理出口。无 GPU 可单列硬件专项，不能据此豁免网络验证。 |
+| [Apple Silicon 公网 53271858399](https://github.com/engcapa/taomni/actions/runs/53271858399) 和 [Intel 公网 53271887634](https://github.com/engcapa/taomni/actions/runs/53271887634) · `740d89327` | 两端均为 0/4。ARM 012 遇到 UDP 对端拒绝。Intel 012 在 110 秒时仍显示验证中，001 在 IT 之家关闭时仍见资料锁，002 和 003 启动失败。 | 该次状态不能区分验签、落盘和激活。用独立的 QA 阶段耗时、UDP 拒绝类别、进程回收和租约回执复验，保留原有期限。 |
+| [Apple Silicon 诊断 53271963783](https://github.com/engcapa/taomni/actions/runs/53271963783) 和 [Intel 诊断 53271987335](https://github.com/engcapa/taomni/actions/runs/53271987335) | 两端 006、007 未完成原生确认操作。 | 通过系统辅助功能核对真实按钮并操作，仍要求每次确认、拒绝、独立临时资料和清理。与公网分开运行。 |
+
 比较和运行说明见 [QA 手册](../../qa-ui-auto-tests/ci/README.md#tao-browser-comparisons)。分别报告受控正常浏览、限制对照、诊断和公网。禁止将不同包的通过项拼成同一发行结论，禁止用浏览器模拟、静态检查或 dry-run 补足 Native 回执。

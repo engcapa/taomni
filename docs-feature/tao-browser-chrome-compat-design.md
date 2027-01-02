@@ -334,7 +334,7 @@
 ### 6.1 自动化与手工执行
 
 - 沿用 F-BROWSER-1，涉及插件入口时兼顾 F-Modules-1。保留 `bv2-proxy-mode`、`bv2-proxy-editor`、`bv2-address`。拟新增 `bv2-route-review`、`bv2-sandbox-prompt`、`bv2-diagnostic-warning`、`bv2-diagnostic-stop`、`bv2-devtools`、`bv2-inspect-element`、`bv2-view-source` 和 `bv2-source-tab`。Core 授权窗通过真实受信入口验证，禁止测试直接写入授权值。
-- §6.3 计划调整 3 项 Browser、7 项 Native。§6.4 拟新增 6 项 Browser、13 项 Native。合计 29 个 ID。关联回归、旧入口修复和独立 Rust 演练另列。V-C08 组合执行已有公网、崩溃、受控拒绝与新增正向用例，不新建重复公网清单。已有限定平台的用例仍在原平台范围内执行。
+- §6.3 计划调整 3 项 Browser、7 项 Native。§6.4 初版新增 6 项 Browser、13 项 Native，初始范围合计 29 个 ID。后续扩展按 §6.4 和 §6.7 的分组执行。关联回归、旧入口修复和独立 Rust 演练另列。V-C08 组合执行已有公网、崩溃、受控拒绝与新增正向用例，不新建重复公网清单。已有限定平台的用例仍在原平台范围内执行。
 - 实施时同步 `qa-ui-auto-tests/cases/`、`ci/policy.yaml`、`ci/dependencies.yaml`、`feature-list.md` 及控件目录。窗口与控件映射 UI 规则、操作和可见断言。正常浏览、兼容协议对照与无沙箱诊断分开授权、运行和报告，禁止普通回归套件隐式触发无沙箱或公网。
 - 快速检查在仓库根目录运行 `pnpm exec vitest run src-tauri/plugins/tao-browser/renderer`、`pnpm check:refactor`、`pnpm build` 和 `pnpm exec vite build --config src-tauri/plugins/tao-browser/vite.config.ts`。从 `src-tauri/` 运行 `cargo test -p taomni-browser-routing --lib`、`cargo test -p taomni-plugin-tao-browser`、`cargo test --lib links::` 和 `cargo fmt -- --check`。浏览器模拟仅检查设置、提示与状态机。
 - 真实验证按 [QA 工作流手册](../qa-ui-auto-tests/ci/README.md) 使用匹配的 `com.taomni.app.qa` Release、已验签模块、独立资料和平台 WebDriver，单机串行。每端准备同主版本 Chrome、可验证的 HTTPS/H3 服务、校准过的 UDP 监听器、受控代理、STUN/TURN 对端及明确授权的测试设备。先做协议和记录器正对照，再进行零流量断言。公网另需显式选择并按[工作台用例说明](tao-browser-v2/public-workbench.md)配置签名快照。避免第三方公共 STUN、非受控媒体和用户真实凭据。
@@ -381,7 +381,7 @@
 | `TC-BV2-009`、`TC-BV2-027`、`TC-BV2-APP-PROXY-002`、`TC-BV2-UPGRADE-001`、`TC-BV2-UPGRADE-002` | 前两项有 Browser，五项 Native 限 Windows、Linux | Core-only、禁用调用、凭据重启与锁定、早期版本及无痕迁移。不把旧数据迁移用例计为现有 V2 出口策略升级。macOS 的 V2 迁移、凭据和启动授权由新增用例 001、002、006 另验，仍不能宣称上述旧用例已在 macOS 通过。 |
 | `TC-BV2-WIN-001`、`TC-BV2-WIN-002`、`TC-BV2-WIN-003`、`TC-BV2-010`、`TC-BV2-011`、`TC-BV2-SDK-001`、`TC-BV2-012` | Native，前三项 Windows，中间三项 Linux，末项按 surface 能力 | 保留签名、沙箱角色、离屏绘制、启动退出及安装回退对照。012 的像素和输入探针不等同于三端已安装工作台的系统输入、IME 和回收。 |
 
-**旧入口待修。** [TC-BV2-DRAFT-002](../qa-ui-auto-tests/cases/TC-BV2-DRAFT-002-address-round-trip.testcase.yaml) 当前为 Browser 和 Windows Native。第 3 步仍找已退役的 `side-tab-browser`，[既有失败](tao-browser-v2/windows-release-candidate.md#L11)发生在 CEF 启动前。迁移时从设置进 `bv2-workbench`，更新旧标签观察器，保留双草稿、固定标签、三次跨窗往返、焦点和零导航。工作台整窗分离不能证明单页移交。能力缺失时原场景保持未通过，COMPAT-008、011 不抵扣该缺口。
+**地址草稿跨窗移交。** [TC-BV2-DRAFT-002](../qa-ui-auto-tests/cases/TC-BV2-DRAFT-002-address-round-trip.testcase.yaml) 已注册 Browser 和 Windows、Linux、macOS Native。[历史失败](tao-browser-v2/windows-release-candidate.md#L11)发生在 CEF 启动前。当前用例从设置启用模块并进入工作台，保留双草稿、固定标签、跨窗往返、焦点和零导航检查。Native 仍需实际安装和单页移交回执，工作台整窗分离、COMPAT-008 和 011 均不抵扣。
 
 [旧实施计划](tao-browser-v2/implementation.md#L461) 里的 `TC-BV2-019`、`TC-BV2-020`、`TC-BV2-022` 尚无对应 YAML，`TC-BV2-021` 也尚无 Native 模式。实施时将 05A 的身份隔离、05B/05C 的真实出口、04A 的窗口要求分别映射至下节 001、002、008，回填原任务卡。其余旧需求仍需独立核对，不能凭规划编号认定已覆盖。
 
@@ -389,9 +389,9 @@
 
 ### 6.4 新增 Browser 与 Native 用例
 
-以下 19 个 ID 已在分支注册。最初的 6 个 Browser 和 13 个 Native 用例，连同后续 17 个 Native 用例，共有 36 个独立的 COMPAT 用例。对应的 [CI 选择规则](../qa-ui-auto-tests/ci/policy.yaml)和[测试依赖](../qa-ui-auto-tests/ci/dependencies.yaml)按 ID 注册。用例的执行结果以对应平台、提交和包的回执为准。每行独立成例，文件路径为 `qa-ui-auto-tests/cases/<ID>-<短名>.testcase.yaml`。两组均覆盖 Windows、Linux、macOS。统一用 `reset_db`，声明 `F-BROWSER-1`，涉及插件生命周期时加 `F-Modules-1`。每条用例把操作、可观察结果和清理分别映射到需求步骤，保留 `assert_no_runtime_errors`。故障注入单独校验预期错误和恢复，不屏蔽意外崩溃。
+当前共注册 38 个独立的 COMPAT 用例，其中 Browser 7 个、Native 31 个。Native 包括 001～027、030、033～035。009 在独立窗口和停靠原型中分别验证，同一个 ID 只计一次。对应的 [CI 选择规则](../qa-ui-auto-tests/ci/policy.yaml)和[测试依赖](../qa-ui-auto-tests/ci/dependencies.yaml)按 ID 注册。用例的执行结果以对应平台、提交和包的回执为准。每行独立成例，文件路径为 `qa-ui-auto-tests/cases/<ID>-<短名>.testcase.yaml`。两组均覆盖 Windows、Linux、macOS。统一用 `reset_db`，声明 `F-BROWSER-1`，涉及插件生命周期时加 `F-Modules-1`。每条用例把操作、可观察结果和清理分别映射到需求步骤，保留 `assert_no_runtime_errors`。故障注入单独校验预期错误和恢复，不屏蔽意外崩溃。
 
-#### Browser · 6 项
+#### Browser · 7 项
 
 沿用 [模块预览](../src/stubs/modulePreview.ts)，补充可控的能力、修订变化、延时和错误回执。用真实设置页与工作台控件驱动。模拟宿主能返回待确认或已结束等状态，不得产生真实授权。受信桌面对话框内的系统键鼠、关闭和确认由 Native 完成。
 
@@ -403,6 +403,7 @@
 | `TC-BV2-COMPAT-UI-004` · diagnostic-window | V-C06、07、09 | 并列展示普通与临时诊断窗口状态。切标签、缩窄窗口、尝试全屏及跨窗移动，警示和结束入口保持可见。结束时防重复提交，清理失败可重试，完成后焦点回原窗口。普通标签和身份不受影响。 |
 | `TC-BV2-COMPAT-UI-005` · developer-tools | V-C10、12 | 两个标签模拟不同工具状态，操作更多菜单、页面右键、键盘菜单和快捷键。核对窗口归属、无效坐标、可用性、创建中防重、打开失败重试及关闭后焦点。组词、编辑、弹窗、非网页窗口及迟到回执不能误触发。 |
 | `TC-BV2-COMPAT-UI-006` · source-tab | V-C11、12 | 用绑定的模拟页面事件验证只读标签位置、来源文字、重复打开、查找、换行、取消、空内容、超限、重试和回到原网页。切换身份或导航后旧结果失效。检查最近访问、书签、历史及地址草稿均不变。 |
+| `TC-BV2-COMPAT-UI-007` · browser-rail | TC-BROWSER-001、COMPAT-014～016 | 先确认未安装时不存在入口。启用后核对左栏顺序，通过键盘、鼠标和菜单重入同一标签，切换文件管理器后恢复草稿和文档。检查取消编辑后的地址、标签数量和导航次数。 |
 
 六项均在明暗主题、最小和最大字号下检查可达性。在 `ui_standard` 中逐步绑定 §3.3、§3.4 的规则与断言。选择及表单覆盖 UI-SEL-01、UI-FRM-04，弹窗覆盖 UI-DLG-02/04/06/07/10，异步按钮、反馈、键盘和内容表面覆盖 UI-BTN-04、UI-FBK-04、UI-A11Y-01、UI-SRF-04。网页工具另核对菜单键位、焦点与标签所有权。模拟结果只证明界面逻辑。
 
