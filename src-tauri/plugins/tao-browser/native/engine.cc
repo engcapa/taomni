@@ -47,6 +47,24 @@ bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic, bool child = fal
   return true;
 }
 
+void RequireFeature(std::string& enabled, const std::string& disabled, const std::string& name) {
+  if (disabled.find(name) != std::string::npos) std::_Exit(74);
+  if (enabled.find(name) != std::string::npos) {
+    if (("," + enabled + ",").find("," + name + ",") == std::string::npos) std::_Exit(74);
+    return;
+  }
+  if (!enabled.empty()) enabled += ',';
+  enabled += name;
+}
+
+// Chromium 158's standalone video capture utility requests kNoSandbox.
+// Keep it in the existing browser, without admitting any extra helper.
+// Audio remains sandboxed where Chromium uses a separate audio service.
+void RequireMediaFeatures(std::string& enabled, const std::string& disabled) {
+  RequireFeature(enabled, disabled, "RunVideoCaptureServiceInBrowserProcess");
+  RequireFeature(enabled, disabled, "AudioServiceSandbox");
+}
+
 #ifdef _WIN32
 class NetworkProbe final : public CefResolveCallback, public CefTask {
  public:
@@ -73,30 +91,20 @@ class NetworkProbe final : public CefResolveCallback, public CefTask {
   IMPLEMENT_REFCOUNTING(NetworkProbe);
 };
 #else
-void RequireFeatures(CefRefPtr<CefCommandLine> args, [[maybe_unused]] bool media) {
+void RequireFeatures(CefRefPtr<CefCommandLine> args, bool media) {
   auto enabled = args->GetSwitchValue("enable-features").ToString();
   auto disabled = args->GetSwitchValue("disable-features").ToString();
   if (enabled.find("NetworkServiceInProcess") != std::string::npos) std::_Exit(74);
-  auto require = [&](const std::string& name) {
-    if (disabled.find(name) != std::string::npos) std::_Exit(74);
-    if (enabled.find(name) != std::string::npos) {
-      if (("," + enabled + ",").find("," + name + ",") == std::string::npos) std::_Exit(74);
-      return;
-    }
-    if (!enabled.empty()) enabled += ',';
-    enabled += name;
-  };
-  require("NetworkServiceSandbox");
+  RequireFeature(enabled, disabled, "NetworkServiceSandbox");
+  if (media) RequireMediaFeatures(enabled, disabled);
 #if defined(__linux__)
-  require("NetworkServiceSyscallFilter");
-  require("NetworkServiceFileAllowlist");
+  RequireFeature(enabled, disabled, "NetworkServiceSyscallFilter");
+  RequireFeature(enabled, disabled, "NetworkServiceFileAllowlist");
   if (media) {
     // Chromium 158 normally launches both device utilities with sandbox
     // type "none" on Linux. Keep capture and mixing in its existing
     // supervised browser, inside our private OS namespaces. Decoder and
     // renderer sandboxes, site consent and helper admission stay intact.
-    require("RunVideoCaptureServiceInBrowserProcess");
-    require("AudioServiceSandbox");
     constexpr char audio[] = "AudioServiceOutOfProcess";
     if (enabled.find(audio) != std::string::npos || disabled.find(audio) != std::string::npos)
       std::_Exit(74);
@@ -155,6 +163,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     auto disabled = args->GetSwitchValue("disable-features").ToString();
     if (!network_.Configure(CEF_API_VERSION, enabled, disabled) ||
         !WindowsNetworkPolicy::DisableBackgroundTraffic(enabled, disabled)) std::_Exit(74);
+    if (lease_.devices && lease_.route.ordinary_web && !lease_.diagnostic)
+      RequireMediaFeatures(enabled, disabled);
     args->AppendSwitchWithValue("enable-features", enabled);
     args->AppendSwitchWithValue("disable-features", disabled);
     if (network_.Standard()) {
