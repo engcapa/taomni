@@ -203,6 +203,13 @@ fn r3092_mixed_exclusive_marker_cannot_downgrade_upgrade_or_borrow_old_receipts(
     remove(f, n.id);
     for (i, (pack, index, id)) in pure.into_iter().enumerate() {
         install(f, &pack, &index, id);
+        // Each distinct old original fixture gets its own real creation
+        // boundary, not a second create of the already-published ref.
+        git(
+            &f.repo,
+            &["update-ref", "-d", ARTIFACT, &hex::encode(f.tree)],
+            "",
+        );
         let old = bound(f);
         assert!(old.packed_conflicts() && !old.mixed_conflicts());
         assert_eq!(old.ofs_conflicts(), i == 1);
