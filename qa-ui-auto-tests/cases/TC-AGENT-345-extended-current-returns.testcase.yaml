@@ -757,6 +757,15 @@ verification:
       and repeated-return histories at eight, nine, ten, eleven and twelve approvals. Keep all seven original limits distinct. Check the full review, smaller selection
       and expiry, withdraw the Vault session, replace an approval and reopen. Record the unchanged ledger after denial
       or cancellation and one authorized commit after a fresh review.
+  - check: On the original fully reviewed remaining-member path, distinguish readable historical funding from
+      authority to offer another return. Use the exact last member's original dispatch and a legitimately
+      verified terminal receipt; repeat on an isolated fault copy with that observation only after the review time.
+    method: external
+    reason: The original eligible member's unique personal capacity remains 250 in the matching original fixture.
+      The late witness must deny the new return while the valid original allocation remains readable, with no new
+      approval or ledger write. After restoring valid evidence an independent review can prove eligibility again;
+      do not reopen an old consent or weaken the existing repeated-return roster, period, approval-count,
+      private-proof, charge and cancellation checks.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

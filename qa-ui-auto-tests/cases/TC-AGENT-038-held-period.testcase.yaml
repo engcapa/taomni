@@ -122,4 +122,16 @@ verification:
       and scheduled funding. Interrupt a separate upgrade before commit, verify rollback
       to v14, retry and reopen twice. Check one receipt per eligible dispatch and no
       replay of later events. Keep only redacted counts and outcomes.
+  - check: Distinguish a verified original exit from its feasibility at a particular full-roster review or prior
+      joint approval.
+    method: external
+    reason: >-
+      In disposable approved original-role histories independently compare dispatch creation, exact billing session
+      binding, terminal receipt and the original review cutoff. For fenced rows require the existing valid
+      exit proof and an actual observation at or before the cutoff; for ordinary settled rows require a real
+      integer settled time between binding and cutoff. Reject missing, before-binding or future terminal evidence.
+      Verify equal boundary times and legitimate earlier pin separately. Attempt to change the original immutable
+      billing identity normally and verify refusal; exercise malformed historical projections only in isolated copies.
+      This is an additional full-roster original-role witness constraint, not a new general held-slot release path,
+      or proof of the real OS process exit. Preserve every original admission, reservation and one-charge assertion.
 ui_standard: [UI-BTN-01, UI-BTN-03, UI-CHK-01, UI-CHK-02, UI-INP-01, UI-KEY-01, UI-PAT-06, UI-I18N-01]
