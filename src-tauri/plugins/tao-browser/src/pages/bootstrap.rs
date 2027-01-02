@@ -4,11 +4,12 @@ use super::{contexts::Context, relay::Relay};
 use crate::runtime::Owner;
 use std::{
     io,
-    net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs},
     path::Path,
     time::Duration,
 };
 use taomni_browser_routing::{
+    browser_web,
     launch::VERSION,
     portable::{Network, ProxyKind},
     proxy_challenge::RELAY_REALM_PREFIX,
@@ -68,6 +69,9 @@ impl Route {
                     *port,
                 )
                 .map_err(|_| refused())?;
+                if browser_web::reserved_name(&endpoint.host) {
+                    return Err(refused());
+                }
                 // Only resolve the saved proxy itself, once, after review.
                 // Document names are never sent to this host resolver.
                 let ip = match endpoint.host.parse::<IpAddr>() {
@@ -92,9 +96,8 @@ impl Route {
                     }
                 }
                 .to_canonical();
-                if ip.is_unspecified()
-                    || ip.is_multicast()
-                    || matches!(ip, IpAddr::V4(v) if v.is_broadcast())
+                if browser_web::reserved_ip(ip)
+                    || ip.is_loopback() && browser_web::reserved_loopback_ports().contains(port)
                 {
                     return Err(refused());
                 }
@@ -121,6 +124,8 @@ impl Route {
         if cfg!(target_os = "linux") {
             if peer.ip() == Ipv4Addr::LOCALHOST {
                 peer.set_ip(Ipv4Addr::new(10, 0, 2, 2).into());
+            } else if peer.ip() == Ipv6Addr::LOCALHOST {
+                peer.set_ip(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 2).into());
             } else if peer.ip().is_loopback()
                 || matches!(peer.ip(), IpAddr::V4(v) if v.octets()[..3] == [10,0,2])
                 || matches!(peer.ip(), IpAddr::V6(v) if v.segments()[..4] == [0xfd00,0,0,0])
@@ -350,6 +355,60 @@ mod tests {
     use super::*;
     use uuid::Uuid;
 
+    fn ordinary_suffix(raw: &str) -> Vec<u8> {
+        let mut suffix = (raw.len() as u32).to_le_bytes().to_vec();
+        suffix.extend_from_slice(raw.as_bytes());
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            let controls = browser_web::reserved_loopback_ports();
+            assert!(controls.contains(&1980));
+            assert!(controls.windows(2).all(|pair| pair[0] < pair[1]));
+            suffix.extend_from_slice(&(controls.len() as u32).to_le_bytes());
+            suffix.extend(controls.into_iter().flat_map(u16::to_le_bytes));
+        }
+        suffix
+    }
+
+    #[test]
+    fn fixed_upstreams_keep_the_selected_family_and_never_target_a_controller() {
+        let resolve = |host: &str, port| {
+            Route::resolve(
+                &Network::Manual {
+                    host: host.into(),
+                    port,
+                    kind: ProxyKind::Http,
+                },
+                None,
+            )
+        };
+        for host in ["127.0.0.1", "[::1]", "[::ffff:127.0.0.1]", "127.0.0.5"] {
+            assert!(resolve(host, 1980).is_err());
+        }
+        for host in [
+            "tauri.localhost",
+            "169.254.169.254",
+            "[::ffff:169.254.169.254]",
+        ] {
+            assert!(resolve(host, 38555).is_err());
+        }
+        for (host, guest) in [("127.0.0.1", "10.0.2.2"), ("[::1]", "[fd00::2]")] {
+            let route = resolve(host, 3128).unwrap();
+            assert_eq!(
+                route.endpoint().unwrap().to_string(),
+                format!("{host}:3128")
+            );
+            let mapped = if cfg!(target_os = "linux") {
+                guest
+            } else {
+                host
+            };
+            assert_eq!(route.fields().unwrap().1, format!("http://{mapped}:3128"));
+            if cfg!(target_os = "linux") {
+                assert!(resolve(guest, 3128).unwrap().guest().is_err());
+            }
+        }
+    }
+
     #[test]
     fn direct_is_a_distinct_kind_not_a_zero_port_proxy() {
         assert_eq!(
@@ -447,7 +506,7 @@ mod tests {
             normal
                 .packet()
                 .unwrap()
-                .ends_with(target.as_str().as_bytes())
+                .ends_with(&ordinary_suffix(target.as_str()))
         );
         assert!(reserve(1, &target, WebScope::Browser).is_err());
         let local = Url::parse("http://127.0.0.1").unwrap();
@@ -470,7 +529,7 @@ mod tests {
                 }
                 .packet()
                 .unwrap()
-                .ends_with(raw.as_bytes())
+                .ends_with(&ordinary_suffix(raw))
             );
             assert!(reserve(2, &address, WebScope::Browser).is_ok());
             assert!(reserve(2, &address, WebScope::PublicControl).is_err());

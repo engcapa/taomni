@@ -11,6 +11,9 @@
 #include <fcntl.h>
 #include <linux/capability.h>
 #include <linux/if_tun.h>
+#ifdef TAO_LINUX_RELEASE_RELAY
+#include <linux/ipv6.h>
+#endif
 #include <net/if.h>
 #include <net/route.h>
 #ifdef TAO_LINUX_NAMESPACE_SDK
@@ -231,15 +234,43 @@ bool ConfigureServiceResolver() {
 #endif
 
 #ifdef TAO_LINUX_RELEASE_RELAY
-// The restricted TAP has exactly one IPv4 peer (the authenticated relay).
-// Late link-local and router-advertised IPv6 addresses otherwise cause
-// Chromium to abort the first navigation with ERR_NETWORK_CHANGED. This
-// fresh private link has no IPv6 peer. The host relay still resolves and
-// connects to IPv6 origins, and direct and diagnostic TAPs are untouched.
-bool FixedRelayLink() {
-  constexpr char mode[] = "/proc/sys/net/ipv6/conf/tao0/addr_gen_mode";
-  if (access(mode, F_OK)) return errno == ENOENT;
-  return Put(mode, "1\n") && Put("/proc/sys/net/ipv6/conf/tao0/accept_ra", "0\n");
+// The gateway remains sealed until the browser has passed its census.
+// If router discovery starts then, new guest addresses invalidate active
+// Chromium DNS requests and the first navigation. Install the isolated
+// TAP's single, deterministic address and default gateway before CEF starts.
+bool PrepareLink(bool relay, bool& ipv6) {
+  constexpr char setting[] = "/proc/sys/net/ipv6/conf/tao0/disable_ipv6";
+  const int fd = open(setting, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0) return errno == ENOENT;
+  char disabled = 0;
+  const auto count = read(fd, &disabled, 1);
+  if (close(fd) || count != 1 || (disabled != '0' && disabled != '1')) return false;
+  if (disabled == '1') return true;
+  // This is the new tao0 inside our private network namespace. Its only
+  // peer is the signed gateway. No host interface or shared link changes.
+  // The separate authenticated relay control keeps its IPv4-only TAP.
+  ipv6 = !relay;
+  return Put("/proc/sys/net/ipv6/conf/tao0/addr_gen_mode", "1\n") &&
+         Put("/proc/sys/net/ipv6/conf/tao0/accept_ra", "0\n") &&
+         (!ipv6 || Put("/proc/sys/net/ipv6/conf/tao0/accept_dad", "0\n"));
+}
+
+bool ConfigureIpv6(int sock, ifreq& dev) {
+  if (ioctl(sock, SIOCGIFINDEX, &dev)) return false;
+  const int channel = socket(AF_INET6, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (channel < 0) return false;
+  in6_ifreq address{};
+  address.ifr6_ifindex = dev.ifr_ifindex;
+  address.ifr6_prefixlen = 64;
+  in6_rtmsg route{};
+  route.rtmsg_ifindex = dev.ifr_ifindex;
+  route.rtmsg_flags = RTF_UP | RTF_GATEWAY;
+  route.rtmsg_metric = 1024;
+  const bool ok = inet_pton(AF_INET6, "fd00::f", &address.ifr6_addr) == 1 &&
+      ioctl(channel, SIOCSIFADDR, &address) == 0 &&
+      inet_pton(AF_INET6, "fd00::2", &route.rtmsg_gateway) == 1 &&
+      ioctl(channel, SIOCADDRT, &route) == 0;
+  return close(channel) == 0 && ok;
 }
 #endif
 
@@ -254,15 +285,20 @@ bool ConfigureNetwork(int control, [[maybe_unused]] bool relay) {
   std::memcpy(local.ifr_name, "lo", 3);
   rtentry route{};
   route.rt_flags = RTF_UP | RTF_GATEWAY;
+  [[maybe_unused]] bool ipv6 = false;
   bool ok = ioctl(tap, TUNSETIFF, &dev) == 0 && Flags(sock, local) &&
 #ifdef TAO_LINUX_RELEASE_RELAY
-      (!relay || FixedRelayLink()) &&
+      PrepareLink(relay, ipv6) &&
 #endif
       Address(dev.ifr_addr, "10.0.2.15") && ioctl(sock, SIOCSIFADDR, &dev) == 0 &&
       Address(dev.ifr_netmask, "255.255.255.0") && ioctl(sock, SIOCSIFNETMASK, &dev) == 0 &&
       Flags(sock, dev) && Address(route.rt_dst, "0.0.0.0") &&
       Address(route.rt_genmask, "0.0.0.0") && Address(route.rt_gateway, "10.0.2.2") &&
-      ioctl(sock, SIOCADDRT, &route) == 0 && Transfer(control, tap, 'T');
+      ioctl(sock, SIOCADDRT, &route) == 0 &&
+#ifdef TAO_LINUX_RELEASE_RELAY
+      (!ipv6 || ConfigureIpv6(sock, dev)) &&
+#endif
+      Transfer(control, tap, 'T');
   return close(tap) == 0 && close(sock) == 0 && ok;
 }
 

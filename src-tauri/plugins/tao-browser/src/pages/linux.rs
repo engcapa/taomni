@@ -19,6 +19,7 @@ use std::{
 
 mod census;
 mod gateway;
+mod recheck;
 pub(super) const NAMESPACE_SDK: bool = cfg!(feature = "linux-namespace-comparison");
 const RELEASE: bool = cfg!(feature = "posix-cef-release");
 const RELAY_CONTROL: bool = cfg!(feature = "posix-cef-relay-control");
@@ -336,16 +337,11 @@ impl Guard {
             // A child launch is announced before fork and before installing
             // its final filter. Keep reading launch notices with egress
             // suspended until the entire tree passes one complete census.
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::WouldBlock
-                ) || e.raw_os_error() == Some(libc::ESRCH) =>
-            {
+            Err(e) if recheck::transient(&e) => {
                 self.pause()?;
                 if self
                     .pending
-                    .is_some_and(|at| at.elapsed() < Duration::from_millis(750))
+                    .is_some_and(|at| at.elapsed() < recheck::WINDOW)
                 {
                     Ok(())
                 } else {
@@ -356,8 +352,11 @@ impl Guard {
         }
     }
     pub fn complete(&mut self, closed: u32) -> io::Result<()> {
-        if self.pending.is_some() {
-            return Err(refused());
+        if let Some(at) = self.pending {
+            // A renderer may disappear during the final /proc walk. The
+            // engine is waiting for F. Recheck without reopening the TAP.
+            recheck::finish_paused(at, || self.census.audit())?;
+            self.pending = None;
         }
         self.census.complete(closed)?;
         if let Some(endpoint) = self.retirement.take() {
