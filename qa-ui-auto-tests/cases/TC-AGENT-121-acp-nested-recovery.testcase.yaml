@@ -632,6 +632,19 @@ verification:
       cancellation, individual exits and final empty state. Check concurrent stop, Vault lock and revoked authority. Ensure
       no new command, prompt, version fallback, duplicate debit or leaked child identifier. Preserve unverified outcomes as
       unresolved.
+  - check: Retain only the exact original executable pair for a nested managed ACP v2 replay
+    method: external
+    reason: >-
+      In a separately authorized disposable Linux isolated managed v2 run verify the paired CLI
+      and worker as original sealed bytes with their distinct original source identities and
+      original approved pin/path before the accepted foreground and nested background turn.
+      Repeat the existing genuine nested replay when both sources remain unchanged. Independently
+      change the CLI source, worker source (including equal-byte replacement), configured path or pin
+      before the protected reconnect/lease renewal. Require denial rather than a new process,
+      prompt, tool route or inferred child completion. Keep all earlier ancestry, exact ordered
+      reports, terminal/child identities, cancellation, held-slot and exit-proof rules. Same hash
+      alone is not retention of original host source. Verify actual native process and transport
+      behavior; no new provider capability or write scope follows from review of executable images.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

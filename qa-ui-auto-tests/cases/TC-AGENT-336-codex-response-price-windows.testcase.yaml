@@ -492,6 +492,25 @@ verification:
       debit. A batch with a bad member rolls back the valid sibling, retaining original rates, historical windows,
       audits and latest active snapshot. Missing original/ambiguous/revoked proof or a second loss of a previously
       restored receipt stays closed; no partial estimate, fallback debit or invented invoice is permitted.
+  - check: Verify singular authenticated unseen historical archive without creating a historical quote
+    method: external
+    reason: >-
+      In separately authorized fresh and previously published disposable release histories use
+      the same approved current issuer, key and endpoint, with an exact signed older enclosure
+      that has never been independently observed locally. Compare original pricing table,
+      active snapshot pointer, signed receipts, original windows, audit and independently
+      matched budget/ledger before and after current signed publication and restart. Require a
+      strict named restoreReceipt object (sequence, envelope); the valid older enclosure may
+      accompany current publication only, with no imported historical window, receipt, price,
+      restore audit or debit for an unseen historical response. Independently sign each outer
+      carrier but supply a positional array, null, missing/unknown/duplicate member, malformed
+      or unsigned enclosure, wrong key/issuer/endpoint/signature, inconsistent declared or
+      enclosed sequence, current/future sequence, or older sequence below the newly approved
+      issuer floor, in fresh and existing histories. Every malformed/unapproved enclosure must
+      reject atomically with previous price pointer, raw receipts, rates/windows, audits and
+      existing budget/charge records unchanged. A valid exact locally witnessed archive and
+      previously established cutoff/reloss controls remain separate. Do not infer actual account
+      settlement or undisclosed historical scope from signed current publication.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

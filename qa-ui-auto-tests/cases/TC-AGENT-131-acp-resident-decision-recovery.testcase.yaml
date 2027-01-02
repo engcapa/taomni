@@ -320,6 +320,20 @@ verification:
       Old counts must never become approvals or proof of delivery for the new dispatch.
       While a refresh is pending, switch windows or lock and unlock the Vault. Check that published and late
       counts disappear until a fresh authorized snapshot. Check both languages and verify no command is resent.
+  - check: Preserve original-pipe v1 behavior and verify managed v2 guarded resident reuse separately
+    method: external
+    reason: >-
+      Retain the original resident-only v1 decision test, with precisely its original pipe, one
+      accepted prompt, no loadSession or v2 fallback, and no permission inferred from an approval
+      count. Separately use an independently approved Linux managed v2 host pin and trusted
+      disposable worker. Verify its original sealed CLI and worker, original configured paths,
+      isolated tool socket/worktree and exact owned process before first initialization, resident
+      prompt or lease renewal. Individually modify or replace either source (even same bytes),
+      change either configured path or the pin, and revoke the original owner. A stale actor
+      cannot reinitialize, renew, prompt or be converted into an unguarded raw launch. Require
+      no new process, frame, duplicated decision/debit or released slot without the existing exit
+      proof. Match original process/namespace and independently authorized provider receipts;
+      this additional v2 negative test must not change the existing resident v1 capability contract.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

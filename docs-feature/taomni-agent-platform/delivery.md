@@ -35,11 +35,19 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R2961–R2965 · 原本地问答 owner 与旧 consent 退役**。[开发检查点](rounds-2961-2965.md)。原主窗口观察到任一 owner loss 即永久退役原 review，旧 handler/迟回复不得复活，新模型/问题/确认独立，原 nonrunnable history/withdraw 保留。源码窄审查、组件/API 63/63；TC-AGENT-104(B) 原 87 步保留，新增 43 步自然 Settings 和外验，同源实际 Chromium fixture 130/130 已过，真机 CPU/模型/OS 未验。
+
+**R2941–R2944 · 单份未曾见价署名 enclosure 的确切认证**。[开发检查点](rounds-2941-2944.md)。原 `restoreReceipt` 只接受具名对象和原 release/issuer/key/endpoint/older sequence/floor；有效未见旧报价只发布当前，错 enclosure 原子全拒绝、不得导入历史或改账。独立窄源码审查及 actual signed SQLite 17/17，TC-AGENT-336/346 增独立实际外验；仍未执行完整 Core、真实发行者或账户。
+
+**R2936–R2940 · 原活动 roster 与独立 fenced-exit 反证**。[开发检查点](rounds-2936-2940.md)。原首次 accepted claim/activation 的准确 active fingerprint 绑定 owner 复核与事务内最终回查；任一独立原 run-less 围栏退出事件或持久 exit row 必须否定 active/成功。保留 ready/settled/正常 resume 与 late ineffective stop，不增加预算/授权；独立窄审查、isolated source SQL 双模式各 28/28，TC-AGENT-050/239/147 原动作不变并追加实际外验；完整 Core 与真实 owner/MCP/Provider/账户尚未执行。
+
+**R2928–R2935 · 原闭合协调员及托管 ACP 双原始执行映像**。[开发检查点](rounds-2928-2935.md)。第 6 组以完整原成功 lifecycle 与原 grant/charge 规范化 v2 审核 fingerprint，旧确认失效和事务内回滚，窄源码独立复核及隔离 SQLite 双模式各 22/22；第 4 组 Linux 托管 ACP v2 双映像封存、原 pin/source/path 和 guarded launch/reuse，独立复核及实际源码命令构造/无害进程 guard 4/4。TC-AGENT-050/239/119/121/131/270 原浏览器步骤不变，增独立外验清单。基线完整 Core 编译与固定候选 metadata-only check 都在非测试主 lib SIGKILL，未进入实际用例。完整 Core/真实进程、namespace、安装对端/MCP 和外部账户仍待；raw-command 脱附保护窄范围独立审查通过，原开发缺口不关闭。
+
 **R2921–R2927 · 原直属子任务成功的确切派发证据**。[开发检查点](rounds-2921-2927.md)。原 claim、accepted report、settlement、连续恢复 epoch 与准确晋升 receipts 才能证明 latest attempt；早报告及接受成功后无效 stop 保留。局部源码实际 SQLite 19/19，完整 Core/真实 MCP、Provider 与账户授权仍待，原只读权限不扩。
 
-**R2916–R2920 · 原打包冲突独立只读核对**。[开发检查点](rounds-2916-2920.md)。后端/前端窄复核通过、相同原 packed 证据的独立 owner review/一次授权与 redacted result，原 loose/recovery/copy 不变；新增 TC-AGENT-PACKED-CONFLICT-01(B)，实际浏览器回执待收。生产 capability 未公布，真实 Git/原生、无 Keep/恢复/清理或 ref 写仍验。
+**R2916–R2920 · 原打包冲突独立只读核对**。[开发检查点](rounds-2916-2920.md)。后端/前端窄复核通过、相同原 packed 证据的独立 owner review/一次授权与 redacted result，原 loose/recovery/copy 不变；新增 TC-AGENT-PACKED-CONFLICT-01(B)，匹配提交真实 Chromium 123/123 全过（合成 IPC）。生产 capability 未公布，真实 Git/原生、无 Keep/恢复/清理或 ref 写仍验。
 
-**R2911–R2915 · 独立链接的一份 Windows 离线 Agent 成员核对**。[开发检查点](rounds-2911-2915.md)。需原独立已提交 journal/commit/generation/role/ordinal、另有原成员至同一 commit 链接、digest/size 与精确 binary EOF。相同字节不同历史链接必须拒绝，不能证明来源或当前 profile/ACL/恢复权限。保留旧单副本及二至四成员 set；Linux 库/CLI 局部验证已执行，窄独立复核已过，真实 Windows 签名 CLI/NTFS/native 外验仍待，不提升支持等级。Q7/D19 同步补原本人两类有限 inventory 的墙钟回拨终止，原 30s、九次比较及两来源边界保留；窄独立代码复核已过，真实 Core/硬件/OS 边界尚待。
+**R2911–R2915 · 独立链接的一份 Windows 离线 Agent 成员核对**。[开发检查点](rounds-2911-2915.md)。需原独立已提交 journal/commit/generation/role/ordinal、另有原成员至同一 commit 链接、digest/size 与精确 binary EOF。相同字节不同历史链接必须拒绝，不能证明来源或当前 profile/ACL/恢复权限。保留旧单副本及二至四成员 set；Linux 库/CLI 局部验证已执行，窄独立复核已过，真实 Windows 签名 CLI/NTFS/native 外验仍待，不提升支持等级。Q7/D19 同步补原本人两类有限 inventory 的墙钟回拨终止，原 30s、九次比较及两来源边界保留；窄独立代码复核已过，TC-AGENT-OWNER-INVENTORY-EXPIRY-01(B) 自然 elapsed 64/64 实际 Chromium 合成 IPC 两来源原时限重试通过，真实 Core/硬件/OS 边界尚待。
 
 **R2906–R2910 · 归档界面瞬态失权及后续资金历史**。[开发检查点](rounds-2906-2910.md)。Q8 短暂 fleet 错误、Settings/New Run overlay 立即退役原私有证据、选择及同意，保留原普通健康同 Run 非 worktree 订阅边界；新增挂载回归 18 项红转绿，受影响 134/134。真实清理与持久收据未验，TC-AGENT-100 原 115 步与包含自然 Settings 恢复的精确 141 步真实 Chromium fixture 回归均过。Q1 精确签名 carrier 修订窄独立重审通过，新增 TC-AGENT-336/346 真实原始 carrier 外验（未运行）；Q2 后续不同 roster 和旧聚合历史不得借原回执授权新归属，且六位现役/七角色 v34 8192 字节存储阻塞已有独立本地收据修订及部分降级拒绝已通过最后窄独立复核，实际最大组 Core/备份仍未验。八组及 AC 状态均保持未关闭。
 

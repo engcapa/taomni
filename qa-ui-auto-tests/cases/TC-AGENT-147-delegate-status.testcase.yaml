@@ -381,6 +381,22 @@ verification:
       approved direct-child read is status only and never grants execution, cancellation, funding, promotion or
       access to another parent's child. A matching actual native service/stdio and installed client receipt is
       required separately from source-linked SQLite or renderer projections.
+  - check: Reject positive child success with either independent fenced exit witness
+    method: external
+    reason: >-
+      In a disposable original native delegated attempt capture the true accepted report and
+      settlement, retaining original early starting report, ordinary idle then consecutive
+      resumed epochs, prior failed dispatch and a late ineffective stop as separate positive
+      controls. Normal cleanup after successful settlement must not create a fenced-exit
+      receipt. In separate controlled histories retain otherwise positive child rows and
+      exact current claim/report/settlement, but add the exact same generation and dispatch's
+      original run-less fenced-exit event alone, or the persisted per-dispatch exit row alone.
+      Independently test genuine fenced lease loss and abnormal disconnect. Neither
+      contradictory witness may return positive success, reassign budget, advance authority
+      or change original task/dispatch evidence; prior unrelated attempt exit must not be
+      mistaken for the current attempt. Keep legitimate early-report/late-stop/resume and all
+      failed/retried/archival read-only controls. Real Core/stdio/process/financial receipts
+      remain required; synthetic historical mutation or static review is not external proof.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

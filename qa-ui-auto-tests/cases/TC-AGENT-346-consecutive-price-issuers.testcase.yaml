@@ -828,4 +828,23 @@ verification:
       revoked, unwitnessed or intentionally one-shot already-restored-and-lost receipt. Confirm no new repair
       audit, no altered historical window or current snapshot advance on rejected publication and no unsupported
       estimate/debit. Keep actual original bill independently linked to its source.
+  - check: Authenticate both current issuer and exact older singular enclosure before publication
+    method: external
+    reason: >-
+      With a separately authorized release endpoint/issuer and genuine signed older original
+      edition not yet locally witnessed, carry its exact signed bytes in the current issuer's
+      named restoreReceipt. Verify the current edition alone is published after restart, with
+      no new old quote, raw historical receipt, price window, restoring audit, reference cost
+      or debit. Repeat in a fresh profile and with an existing valid active edition; retain
+      all actual prior local observations. Only the approved same issuer, release archive rank
+      and older sequence within the approved floor are admissible on this singular path.
+      In independently signed otherwise valid current carriers substitute null, positional
+      array, missing/duplicate/unknown fields, non-envelope, unsigned or corrupted signature,
+      other key/issuer/endpoint, declared-versus-enclosed sequence mismatch, present/future
+      sequence or below-floor edition. Require all pricing/audit rows and prior budget/debit
+      unchanged after rejection and reopen, without substituting a genuine but different carrier
+      or new authorization. Preserve separate original witnessed restoration, exact carrier
+      binding, earlier of the historical/current cutoffs, batch atomicity and reloss/revocation.
+      Real release trust and external signer/account evidence remain distinct from synthetic
+      local signed-fixture success.
 ui_standard: *id015
