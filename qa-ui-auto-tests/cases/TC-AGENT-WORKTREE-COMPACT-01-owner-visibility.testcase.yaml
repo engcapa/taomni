@@ -1,0 +1,535 @@
+id: TC-AGENT-WORKTREE-COMPACT-01
+title: Retire worktree disclosure consent when compact owner detail becomes hidden
+description: Real Playwright viewport changes and the visible Back action exercise the original selected-directory and include-graph owner flows with synthetic fixture data. No original approval is submitted. Actual native file or Worker authority remains external.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 360
+steps:
+- set_viewport: {width: 1280, height: 900}
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: "vault"
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-worktree-compact-01
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- set_viewport: {width: 680, height: 900}
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-folder"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- click: '[data-testid="fleet-selected-list-folder"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- eval_readonly:
+    expression: document.activeElement.value === ""
+    expect_truthy: true
+- assert_disabled: '[data-testid="fleet-selected-list-inspect"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: "No deliveries"
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: "manual"
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: "regular-file"
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: "2"
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- assert_items:
+    selector: '[data-testid="fleet-selected-list-names"] li'
+    equals: ["Alpha.c", "z.txt"]
+- wait_for: '[data-testid="fleet-selected-list-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-selected-list-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-selected-list-public"]'
+- assert_disabled: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-selected-list-once"]'
+- assert_enabled: '[data-testid="fleet-selected-list-allow"]'
+- set_viewport: {width: 1024, height: 900}
+- assert_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_enabled: '[data-testid="fleet-selected-list-allow"]'
+- set_viewport: {width: 680, height: 900}
+- assert_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_enabled: '[data-testid="fleet-selected-list-allow"]'
+- assert_visible: '[data-testid="fleet-back-to-list"]'
+- click: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-folder"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- click: '[data-testid="fleet-selected-list-folder"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- eval_readonly:
+    expression: document.activeElement.value === ""
+    expect_truthy: true
+- assert_disabled: '[data-testid="fleet-selected-list-inspect"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: "No deliveries"
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: "manual"
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: "directory"
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: "1"
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- assert_items:
+    selector: '[data-testid="fleet-selected-list-names"] li'
+    equals: ["examples"]
+- wait_for: '[data-testid="fleet-selected-list-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-selected-list-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-selected-list-discard"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: "No deliveries"
+- assert_no_runtime_errors: null
+- assert_visible: '[data-testid="fleet-back-to-list"]'
+- click: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-folder"]'
+- set_viewport: {width: 701, height: 900}
+- assert_not_visible: '[data-testid="fleet-back-to-list"]'
+- assert_visible: '[data-testid="fleet-feed-search"]'
+- assert_visible: '[data-testid="fleet-selected-list-folder"]'
+- click: '[data-testid="fleet-selected-list-refresh"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- click: '[data-testid="fleet-selected-list-folder"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- eval_readonly:
+    expression: document.activeElement.value === ""
+    expect_truthy: true
+- assert_disabled: '[data-testid="fleet-selected-list-inspect"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: "No deliveries"
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: "manual"
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: "regular-file"
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: "2"
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- assert_items:
+    selector: '[data-testid="fleet-selected-list-names"] li'
+    equals: ["Alpha.c", "z.txt"]
+- wait_for: '[data-testid="fleet-selected-list-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-selected-list-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-selected-list-public"]'
+- assert_disabled: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-selected-list-once"]'
+- assert_enabled: '[data-testid="fleet-selected-list-allow"]'
+- set_viewport: {width: 1024, height: 900}
+- assert_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_enabled: '[data-testid="fleet-selected-list-allow"]'
+- set_viewport: {width: 701, height: 900}
+- assert_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_enabled: '[data-testid="fleet-selected-list-allow"]'
+- set_viewport: {width: 680, height: 900}
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-folder"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- click: '[data-testid="fleet-selected-list-folder"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- eval_readonly:
+    expression: document.activeElement.value === ""
+    expect_truthy: true
+- assert_disabled: '[data-testid="fleet-selected-list-inspect"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: "No deliveries"
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: "manual"
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: "directory"
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: "1"
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- assert_items:
+    selector: '[data-testid="fleet-selected-list-names"] li'
+    equals: ["examples"]
+- wait_for: '[data-testid="fleet-selected-list-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-selected-list-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-selected-list-discard"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: "No deliveries"
+- assert_no_runtime_errors: null
+- set_viewport: {width: 1280, height: 900}
+- open: ${cfg.app.base_url}/?fleetFixture=include-graph
+- wait_for: '[data-testid="welcome-panel"]'
+- set_viewport: {width: 680, height: 900}
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_not_visible: '[data-testid="fleet-graph-public"]'
+- assert_not_visible: '[data-testid="fleet-graph-once"]'
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- assert_not_visible: '[data-testid="fleet-graph-entries"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-graph-entries"]:enabled'
+- click: '[data-testid="fleet-graph-entries"]'
+- assert_focus_on: '[data-testid="fleet-graph-entries"]'
+- eval_readonly:
+    expression: document.activeElement.value === ""
+    expect_truthy: true
+- assert_disabled: '[data-testid="fleet-graph-inspect"]'
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_not_visible: '[data-testid="fleet-graph-public"]'
+- assert_not_visible: '[data-testid="fleet-graph-once"]'
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: "No deliveries"
+- fill:
+    selector: '[data-testid="fleet-graph-entries"]'
+    value: "main.cpp\nsrc/check.cpp"
+- select_option:
+    selector: '[data-testid="fleet-graph-limit"]'
+    value: "2"
+- click: '[data-testid="fleet-graph-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: "src/adapter.hpp"
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: "src/common/types.hpp"
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-status"]'
+    contains: "All selected files checked"
+- wait_for: '[data-testid="fleet-graph-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-graph-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-public"]'
+- assert_disabled: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-once"]'
+- assert_enabled: '[data-testid="fleet-graph-allow"]'
+- set_viewport: {width: 701, height: 900}
+- assert_visible: '[data-testid="fleet-graph-files"]'
+- assert_enabled: '[data-testid="fleet-graph-allow"]'
+- set_viewport: {width: 680, height: 900}
+- assert_visible: '[data-testid="fleet-graph-files"]'
+- assert_enabled: '[data-testid="fleet-graph-allow"]'
+- assert_visible: '[data-testid="fleet-back-to-list"]'
+- click: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_not_visible: '[data-testid="fleet-graph-public"]'
+- assert_not_visible: '[data-testid="fleet-graph-once"]'
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- assert_not_visible: '[data-testid="fleet-graph-entries"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-graph-entries"]:enabled'
+- click: '[data-testid="fleet-graph-entries"]'
+- assert_focus_on: '[data-testid="fleet-graph-entries"]'
+- eval_readonly:
+    expression: document.activeElement.value === ""
+    expect_truthy: true
+- assert_disabled: '[data-testid="fleet-graph-inspect"]'
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_not_visible: '[data-testid="fleet-graph-public"]'
+- assert_not_visible: '[data-testid="fleet-graph-once"]'
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: "No deliveries"
+- fill:
+    selector: '[data-testid="fleet-graph-entries"]'
+    value: "main.cpp\nsrc/check.cpp"
+- select_option:
+    selector: '[data-testid="fleet-graph-limit"]'
+    value: "2"
+- click: '[data-testid="fleet-graph-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: "src/adapter.hpp"
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: "src/common/types.hpp"
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-status"]'
+    contains: "All selected files checked"
+- wait_for: '[data-testid="fleet-graph-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-graph-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-discard"]'
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: "No deliveries"
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Protect the initially hidden directory workflow and retire checked original consent when Back returns to the same compact task.
+    ui_standard: ["UI-LST-06", "UI-PAT-01", "UI-PAT-06", "UI-BTN-04", "UI-CHK-01", "UI-FOC-02", "UI-INP-06"]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 13, 14, 15, 22, 25, 34, 35, 36, 37, 42, 44, 46, 49, 53, 60, 63, 72, 73, 74, 75, 80]
+    checkpoints:
+    - {step: 3, expectation: "The actual disposable profile is ready."}
+    - {step: 8, expectation: "The explicit Vault setup is available."}
+    - {step: 10, expectation: "The isolated setup dialog opens."}
+    - {step: 12, expectation: "The isolated profile has an unlocked Vault."}
+    - {step: 16, expectation: "The narrow task list includes the original task."}
+    - {step: 17, expectation: "The compact list does not reveal the original names."}
+    - {step: 18, expectation: "The compact list does not reveal the original public."}
+    - {step: 19, expectation: "The compact list does not reveal the original once."}
+    - {step: 20, expectation: "The compact list does not reveal the original allow."}
+    - {step: 21, expectation: "The compact list does not reveal the original folder."}
+    - {step: 23, expectation: "The same task is visible in compact detail."}
+    - {step: 24, expectation: "The visible original owner can use the input."}
+    - {step: 26, expectation: "The actual blank draft field receives focus."}
+    - {step: 27, expectation: "The new prompt contains no original draft value."}
+    - {step: 28, expectation: "An empty draft cannot request a new review."}
+    - {step: 29, expectation: "The new review contains no previous names."}
+    - {step: 30, expectation: "The new review contains no previous public."}
+    - {step: 31, expectation: "The new review contains no previous once."}
+    - {step: 32, expectation: "The new review contains no previous allow."}
+    - {step: 33, expectation: "The visible original task still has no recorded delivery."}
+    - {step: 38, expectation: "Only the two requested regular-file names are in the preview."}
+    - {step: 39, expectation: "The first disclosure consent is unchecked."}
+    - {step: 40, expectation: "The recipient consent is also independently unchecked."}
+    - {step: 41, expectation: "Without two fresh decisions the new review cannot share."}
+    - {step: 43, expectation: "One declaration alone cannot authorize disclosure."}
+    - {step: 45, expectation: "Both current decisions enable the original review but are not submitted."}
+    - {step: 47, expectation: "Wide resize retains the still-visible original review."}
+    - {step: 48, expectation: "Original valid consent is intact while wide detail is visible."}
+    - {step: 50, expectation: "Compact selected detail remains visible."}
+    - {step: 51, expectation: "A resize alone does not retire a still-visible approved draft."}
+    - {step: 52, expectation: "The current narrow detail has an actual Back control."}
+    - {step: 54, expectation: "The original task can be selected in the compact list."}
+    - {step: 55, expectation: "The compact list does not reveal the original names."}
+    - {step: 56, expectation: "The compact list does not reveal the original public."}
+    - {step: 57, expectation: "The compact list does not reveal the original once."}
+    - {step: 58, expectation: "The compact list does not reveal the original allow."}
+    - {step: 59, expectation: "The compact list does not reveal the original folder."}
+    - {step: 61, expectation: "The same task is visible in compact detail."}
+    - {step: 62, expectation: "The visible original owner can use the input."}
+    - {step: 64, expectation: "The actual blank draft field receives focus."}
+    - {step: 65, expectation: "The new prompt contains no original draft value."}
+    - {step: 66, expectation: "An empty draft cannot request a new review."}
+    - {step: 67, expectation: "The new review contains no previous names."}
+    - {step: 68, expectation: "The new review contains no previous public."}
+    - {step: 69, expectation: "The new review contains no previous once."}
+    - {step: 70, expectation: "The new review contains no previous allow."}
+    - {step: 71, expectation: "The visible original task still has no recorded delivery."}
+    - {step: 76, expectation: "Only the new selected directory name is in the preview."}
+    - {step: 77, expectation: "The first disclosure consent is unchecked."}
+    - {step: 78, expectation: "The recipient consent is also independently unchecked."}
+    - {step: 79, expectation: "Without two fresh decisions the new review cannot share."}
+    - {step: 81, expectation: "Discard removes the fresh unsubmitted review."}
+    - {step: 82, expectation: "No reviewed evidence was delivered."}
+    - {step: 83, expectation: "No uncaught renderer error or runtime failure."}
+    results: [3, 8, 10, 12, 16, 17, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 38, 39, 40, 41, 43, 45, 47, 48, 50, 51, 52, 54, 55, 56, 57, 58, 59, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 76, 77, 78, 79, 81, 82, 83]
+  - id: R2
+    requirement: Respect the exact visible 701px boundary while compactDetail is in list state and retire only on actual content hiding.
+    ui_standard: ["UI-LST-06", "UI-PAT-01", "UI-PAT-06", "UI-CHK-01", "UI-BTN-04", "UI-FOC-02"]
+    actions: [85, 92, 96, 98, 107, 108, 109, 110, 115, 117, 119, 122, 125, 132, 135, 144, 145, 146, 147, 152]
+    checkpoints:
+    - {step: 84, expectation: "The current narrow detail has an actual Back control."}
+    - {step: 86, expectation: "The original task can be selected in the compact list."}
+    - {step: 87, expectation: "The compact list does not reveal the original names."}
+    - {step: 88, expectation: "The compact list does not reveal the original public."}
+    - {step: 89, expectation: "The compact list does not reveal the original once."}
+    - {step: 90, expectation: "The compact list does not reveal the original allow."}
+    - {step: 91, expectation: "The compact list does not reveal the original folder."}
+    - {step: 93, expectation: "At exactly 701px the compact Back action is not rendered."}
+    - {step: 94, expectation: "At exactly 701px the list and detail can coexist."}
+    - {step: 95, expectation: "The same detail is visible at the exact breakpoint without a new selection."}
+    - {step: 97, expectation: "The visible original owner can use the input."}
+    - {step: 99, expectation: "The actual blank draft field receives focus."}
+    - {step: 100, expectation: "The new prompt contains no original draft value."}
+    - {step: 101, expectation: "An empty draft cannot request a new review."}
+    - {step: 102, expectation: "The new review contains no previous names."}
+    - {step: 103, expectation: "The new review contains no previous public."}
+    - {step: 104, expectation: "The new review contains no previous once."}
+    - {step: 105, expectation: "The new review contains no previous allow."}
+    - {step: 106, expectation: "The visible original task still has no recorded delivery."}
+    - {step: 111, expectation: "Only the two requested regular-file names are in the preview."}
+    - {step: 112, expectation: "The first disclosure consent is unchecked."}
+    - {step: 113, expectation: "The recipient consent is also independently unchecked."}
+    - {step: 114, expectation: "Without two fresh decisions the new review cannot share."}
+    - {step: 116, expectation: "One declaration alone cannot authorize disclosure."}
+    - {step: 118, expectation: "Both current decisions enable the original review but are not submitted."}
+    - {step: 120, expectation: "Wide layout preserves the checked original preview."}
+    - {step: 121, expectation: "Consent remains enabled while the original detail is visible."}
+    - {step: 123, expectation: "The exact 701px edge still shows that same preview."}
+    - {step: 124, expectation: "The exact edge does not falsely retire consent."}
+    - {step: 126, expectation: "The compact list does not reveal the original names."}
+    - {step: 127, expectation: "The compact list does not reveal the original public."}
+    - {step: 128, expectation: "The compact list does not reveal the original once."}
+    - {step: 129, expectation: "The compact list does not reveal the original allow."}
+    - {step: 130, expectation: "The compact list does not reveal the original folder."}
+    - {step: 131, expectation: "Crossing below the boundary with list state makes the original list visible."}
+    - {step: 133, expectation: "The same task is visible in compact detail."}
+    - {step: 134, expectation: "The visible original owner can use the input."}
+    - {step: 136, expectation: "The actual blank draft field receives focus."}
+    - {step: 137, expectation: "The new prompt contains no original draft value."}
+    - {step: 138, expectation: "An empty draft cannot request a new review."}
+    - {step: 139, expectation: "The new review contains no previous names."}
+    - {step: 140, expectation: "The new review contains no previous public."}
+    - {step: 141, expectation: "The new review contains no previous once."}
+    - {step: 142, expectation: "The new review contains no previous allow."}
+    - {step: 143, expectation: "The visible original task still has no recorded delivery."}
+    - {step: 148, expectation: "Only the new selected directory name is in the preview."}
+    - {step: 149, expectation: "The first disclosure consent is unchecked."}
+    - {step: 150, expectation: "The recipient consent is also independently unchecked."}
+    - {step: 151, expectation: "Without two fresh decisions the new review cannot share."}
+    - {step: 153, expectation: "Discard removes the fresh unsubmitted review."}
+    - {step: 154, expectation: "No reviewed evidence was delivered."}
+    - {step: 155, expectation: "No uncaught renderer error or runtime failure."}
+    results: [84, 86, 87, 88, 89, 90, 91, 93, 94, 95, 97, 99, 100, 101, 102, 103, 104, 105, 106, 111, 112, 113, 114, 116, 118, 120, 121, 123, 124, 126, 127, 128, 129, 130, 131, 133, 134, 136, 137, 138, 139, 140, 141, 142, 143, 148, 149, 150, 151, 153, 154, 155]
+  - id: R3
+    requirement: An initially hidden include graph must load the visible original task and discard consent on natural compact Back and same-task reentry.
+    ui_standard: ["UI-LST-06", "UI-PAT-01", "UI-PAT-06", "UI-CHK-01", "UI-BTN-04", "UI-FOC-02", "UI-INP-06"]
+    actions: [156, 157, 159, 160, 167, 170, 179, 180, 181, 184, 186, 191, 193, 195, 198, 202, 209, 212, 221, 222, 223, 226, 228, 233]
+    checkpoints:
+    - {step: 158, expectation: "The actual disposable profile is ready."}
+    - {step: 161, expectation: "The narrow task list includes the original task."}
+    - {step: 162, expectation: "The compact list does not reveal the original files."}
+    - {step: 163, expectation: "The compact list does not reveal the original public."}
+    - {step: 164, expectation: "The compact list does not reveal the original once."}
+    - {step: 165, expectation: "The compact list does not reveal the original allow."}
+    - {step: 166, expectation: "The compact list does not reveal the original entries."}
+    - {step: 168, expectation: "The same task is visible in compact detail."}
+    - {step: 169, expectation: "The visible original owner can use the input."}
+    - {step: 171, expectation: "The actual blank draft field receives focus."}
+    - {step: 172, expectation: "The new prompt contains no original draft value."}
+    - {step: 173, expectation: "An empty draft cannot request a new review."}
+    - {step: 174, expectation: "The new review contains no previous files."}
+    - {step: 175, expectation: "The new review contains no previous public."}
+    - {step: 176, expectation: "The new review contains no previous once."}
+    - {step: 177, expectation: "The new review contains no previous allow."}
+    - {step: 178, expectation: "The visible original task still has no recorded delivery."}
+    - {step: 182, expectation: "The first proposed header still needs its own explicit read."}
+    - {step: 183, expectation: "The incomplete graph offers no share."}
+    - {step: 185, expectation: "The second proposed header needs its own read."}
+    - {step: 187, expectation: "The complete independently reviewed graph is ready."}
+    - {step: 188, expectation: "The first disclosure consent is unchecked."}
+    - {step: 189, expectation: "The recipient consent is also independently unchecked."}
+    - {step: 190, expectation: "Without two fresh decisions the new review cannot share."}
+    - {step: 192, expectation: "One declaration alone cannot authorize disclosure."}
+    - {step: 194, expectation: "Both current decisions enable the original review but are not submitted."}
+    - {step: 196, expectation: "Wider view keeps the original complete graph visible."}
+    - {step: 197, expectation: "The same visible reviewed approval is retained."}
+    - {step: 199, expectation: "The selected narrow detail still shows the graph."}
+    - {step: 200, expectation: "Returning to visible narrow detail does not lose its valid approval."}
+    - {step: 201, expectation: "The current narrow detail has an actual Back control."}
+    - {step: 203, expectation: "The original task can be selected in the compact list."}
+    - {step: 204, expectation: "The compact list does not reveal the original files."}
+    - {step: 205, expectation: "The compact list does not reveal the original public."}
+    - {step: 206, expectation: "The compact list does not reveal the original once."}
+    - {step: 207, expectation: "The compact list does not reveal the original allow."}
+    - {step: 208, expectation: "The compact list does not reveal the original entries."}
+    - {step: 210, expectation: "The same task is visible in compact detail."}
+    - {step: 211, expectation: "The visible original owner can use the input."}
+    - {step: 213, expectation: "The actual blank draft field receives focus."}
+    - {step: 214, expectation: "The new prompt contains no original draft value."}
+    - {step: 215, expectation: "An empty draft cannot request a new review."}
+    - {step: 216, expectation: "The new review contains no previous files."}
+    - {step: 217, expectation: "The new review contains no previous public."}
+    - {step: 218, expectation: "The new review contains no previous once."}
+    - {step: 219, expectation: "The new review contains no previous allow."}
+    - {step: 220, expectation: "The visible original task still has no recorded delivery."}
+    - {step: 224, expectation: "The first proposed header still needs its own explicit read."}
+    - {step: 225, expectation: "The incomplete graph offers no share."}
+    - {step: 227, expectation: "The second proposed header needs its own read."}
+    - {step: 229, expectation: "The complete independently reviewed graph is ready."}
+    - {step: 230, expectation: "The first disclosure consent is unchecked."}
+    - {step: 231, expectation: "The recipient consent is also independently unchecked."}
+    - {step: 232, expectation: "Without two fresh decisions the new review cannot share."}
+    - {step: 234, expectation: "Discard removes the fresh unsubmitted review."}
+    - {step: 235, expectation: "No reviewed evidence was delivered."}
+    - {step: 236, expectation: "No uncaught renderer error or runtime failure."}
+    results: [158, 161, 162, 163, 164, 165, 166, 168, 169, 171, 172, 173, 174, 175, 176, 177, 178, 182, 183, 185, 187, 188, 189, 190, 192, 194, 196, 197, 199, 200, 201, 203, 204, 205, 206, 207, 208, 210, 211, 213, 214, 215, 216, 217, 218, 219, 220, 224, 225, 227, 229, 230, 231, 232, 234, 235, 236]
+  visual:
+  - check: Inspect actual compact and exact boundary task controls in both languages and themes
+    method: manual
+    reason: Verify the original narrow layout remains reachable by keyboard and touch-mouse input, Back and field focus, inline checked consent and fresh blank state. Test 680, 700, 701 and wider CSS viewports and font-size endpoints. Do not replace actual window resize with an internal store value.
+  native:
+  - check: Verify the original compact main-window owner's receipt and withdrawal independently
+    method: external
+    reason: Use a matching isolated QA main window and approved disposable worktree. Observe no history IPC before first visible ownership, one new history request when first shown, exact original ticket dismissal after actual Back or media boundary, late and same-paint response denial, independent fresh consent and original nonrunnable history policy. Retain exact per-mode fixture controls from TC-AGENT-DIRECTORY-02 and TC-AGENT-GRAPH-01. Browser DOM visibility alone cannot establish actual native IPC counts, file identity, CLI or grants.
+ui_standard:
+- UI-BTN-04
+- UI-CHK-01
+- UI-FOC-02
+- UI-INP-06
+- UI-LST-06
+- UI-PAT-01
+- UI-PAT-06
