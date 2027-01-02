@@ -300,3 +300,6 @@ fn r2844_keeps_the_original_worker_report_and_does_not_promote_missing_or_ambigu
     history.actor("dispatch.failed");
     assert_eq!(history.result(), None);
 }
+
+#[path = "delegate_success_status_tests.rs"]
+mod success;
