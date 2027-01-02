@@ -303,3 +303,6 @@ fn r2915_packed_location_disallows_mixed_storage_alternates_extra_names_and_inod
 
 #[path = "git_retained_ofs_location_tests.rs"]
 mod ofs;
+
+#[path = "git_retained_ref_location_tests.rs"]
+mod ref_delta;
