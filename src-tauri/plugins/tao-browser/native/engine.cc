@@ -286,6 +286,14 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
     const bool wayland = lease_.display == EngineLease::Display::Wayland;
+#if defined(TAO_LINUX_NAMESPACE_SDK) && defined(TAO_QA_FAILURE_PROBES)
+    // CEF sends a WebContents 407 to GetAuthCredentials only when Chrome's
+    // login prompt is disabled. The paired restricted run must use the
+    // existing gateway-bound relay challenge, including on its first CONNECT.
+    if (!lease_.route.Chrome() && !lease_.diagnostic &&
+        lease_.route.kind == Route::Kind::AuthenticatedRelay)
+      args->AppendSwitch("disable-chrome-login-prompt");
+#endif
 #ifdef TAO_LINUX_RELEASE_RELAY
     if (!lease_.route.Chrome()) {
       if (lease_.diagnostic || lease_.route.kind != Route::Kind::AuthenticatedRelay ||

@@ -143,6 +143,12 @@ class Lab:
 
     async def handle(self, request):
         from aiohttp import web
+        # Only the proxy, never a controlled web origin, may receive the
+        # relay or upstream credentials. Do not include header contents in
+        # failed receipts, even when the requested task is unrecognized.
+        if "Proxy-Authorization" in request.headers:
+            self.errors.append("proxy credentials reached an origin")
+            return web.Response(status=403)
         key = request.match_info["task"]
         if request.match_info["token"] != self.token or not CODE.fullmatch(key):
             self.errors.append("unowned request")

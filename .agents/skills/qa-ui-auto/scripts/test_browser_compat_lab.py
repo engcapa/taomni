@@ -71,6 +71,19 @@ class LabTunnelTests(unittest.IsolatedAsyncioTestCase):
         self.lab = SimpleNamespace(access=SimpleNamespace(name="owned.example.org", secure=True), errors=[])
         self.control = Proxies(self.lab)
 
+    async def test_proxy_authorization_is_rejected_and_redacted_before_origin_dispatch(self):
+        from multidict import CIMultiDict
+        from qa_ui_auto.fixtures.browser_compat.lab import Lab
+
+        for name in ("Proxy-Authorization", "proxy-authorization", "pRoXy-auTHoriZation"):
+            with self.subTest(name=name):
+                self.lab.errors.clear()
+                request = SimpleNamespace(headers=CIMultiDict({name: "Basic must-not-be-logged"}))
+                response = await Lab.handle(self.lab, request)
+                self.assertEqual(response.status, 403)
+                self.assertEqual(self.lab.errors, ["proxy credentials reached an origin"])
+                self.assertNotIn("must-not-be-logged", response.text or "")
+
     async def send(self, first, kind="http", auth=b""):
         data = first + b"\r\n" + auth + b"\r\n"
         r = asyncio.StreamReader()
