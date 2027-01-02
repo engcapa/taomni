@@ -284,3 +284,6 @@ pub(super) async fn check_cancellation(
 ) {
     tests::cancel_on_fixture(review, stop, interrupt).await;
 }
+
+#[cfg(test)]
+pub(super) mod receipt_checks;

@@ -453,8 +453,8 @@ impl Operation {
             return Err(denied());
         }
         Ok(Arc::new(Self {
+            mysql_witness: mysql_receipt::Witnesses::new(review.access.scope, expires - now),
             approval: review,
-            mysql_witness: Default::default(),
             id: Uuid::new_v4().to_string(),
             expires,
             stop: CancellationToken::new(),

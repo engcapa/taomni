@@ -778,3 +778,7 @@ mod test_review;
 
 #[path = "mysql_index_flows.rs"]
 mod mysql_index_flows;
+
+#[cfg(target_os = "linux")]
+#[path = "mysql_receipt_flows.rs"]
+mod mysql_receipt_flows;

@@ -6,12 +6,44 @@ use super::{
     Operation, OrchestrationService, OrchestrationStore, Result, Review, Scope, denied, now_ms,
 };
 use rusqlite::params;
-use std::sync::OnceLock;
+use std::{
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
-#[derive(Default)]
 pub(super) struct Witnesses {
+    deadline: Option<Instant>,
+    retired: AtomicBool,
     opened: OnceLock<u64>,
     owner_cancelled: OnceLock<u64>,
+}
+
+impl Witnesses {
+    pub(super) fn new(scope: Scope, remaining_ms: i64) -> Self {
+        let deadline = scope
+            .mysql_wire()
+            .then(|| {
+                Instant::now().checked_add(Duration::from_millis(
+                    u64::try_from(remaining_ms).unwrap_or(0),
+                ))
+            })
+            .flatten();
+        Self {
+            deadline,
+            retired: false.into(),
+            opened: OnceLock::new(),
+            owner_cancelled: OnceLock::new(),
+        }
+    }
+    fn live(&self, expires: i64) -> bool {
+        if self.deadline.is_none_or(|until| Instant::now() >= until) || now_ms() >= expires {
+            self.retired.store(true, Ordering::Release);
+        }
+        !self.retired.load(Ordering::Acquire)
+    }
 }
 
 impl Scope {
@@ -38,6 +70,7 @@ impl Operation {
     }
 
     fn mysql_event(&self, s: &OrchestrationStore, seq: u64, state: &str) -> Result<()> {
+        let seq = i64::try_from(seq).map_err(|_| denied())?;
         let a = &self.approval.access;
         let body =
             serde_json::json!({"operationId":self.id,"state":state,"action":a.scope.action()});
@@ -57,7 +90,10 @@ impl Operation {
     pub(super) fn mysql_pair(&self, s: &OrchestrationStore, state: &str) -> Result<()> {
         let review = &self.approval;
         let scope = review.access.scope;
-        if !scope.mysql_wire() || !matches!(state, "reading" | "ready" | "cancelling") {
+        if !scope.mysql_wire()
+            || !self.mysql_witness.live(self.expires)
+            || !matches!(state, "reading" | "ready" | "cancelling")
+        {
             return Err(denied());
         }
         let remote = review.remote().map_err(|_| denied())?;
@@ -159,9 +195,25 @@ pub(super) fn permit<T>(review: &Review, phase: Phase, effect: impl FnOnce() -> 
             },
         )?;
         let _vault = owner.authority_guard(review.access.scope.command(), review.access.vault)?;
-        if now_ms() >= active.expires || active.stop.is_cancelled() != (phase == Phase::Control) {
+        if !active.mysql_witness.live(active.expires)
+            || active.stop.is_cancelled() != (phase == Phase::Control)
+        {
             return Err(denied());
         }
         Ok(effect())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn r3025_mysql_elapsed_deadline_and_observed_expiry_never_rearm() {
+        let ended = Witnesses::new(Scope::MysqlColumns, 0);
+        assert!(!ended.live(now_ms() + 90000));
+        let observed = Witnesses::new(Scope::MysqlIndexes, 90000);
+        assert!(observed.live(now_ms() + 90000));
+        assert!(!observed.live(now_ms()));
+        assert!(!observed.live(now_ms() + 90000));
+    }
 }
