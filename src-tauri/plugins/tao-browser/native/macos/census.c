@@ -23,11 +23,9 @@ struct TaoProcess {
 
 struct TaoBinding {
   uint16_t port;
-  uint8_t family;
-  uint8_t diagnostic;
-  uint8_t address[16];
+  uint16_t diagnostic;
 };
-_Static_assert(sizeof(struct TaoBinding) == 20, "binding ABI differs from Rust");
+_Static_assert(sizeof(struct TaoBinding) == 4, "binding ABI differs from Rust");
 
 int tao_mac_diagnostic_supported(void) {
   SandboxCheck check = (SandboxCheck)dlsym(RTLD_DEFAULT, "sandbox_check");
@@ -99,16 +97,11 @@ done:
 }
 
 static int valid_binding(const struct TaoBinding* binding) {
-  const uint8_t localhost[4] = {127, 0, 0, 1};
-  if (!binding) return 0;
-  if (!binding->diagnostic)
-    return binding->family == 4 && binding->port >= 1024 &&
-           !memcmp(binding->address, localhost, sizeof(localhost));
-  if (binding->diagnostic != 1) return 0;
-  return binding->port ? binding->family == 4 || binding->family == 6 : !binding->family;
+  return binding && binding->diagnostic <= 1 && binding->port >= 1024;
 }
 
-static int endpoints(pid_t pid, int role, const struct TaoBinding* binding) {
+static int endpoints(pid_t pid, int role, const struct TaoBinding* binding, uint16_t source) {
+  int matches = 0;
   struct proc_fdinfo entries[4096];
   int size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, entries, sizeof(entries));
   if (size <= 0 || size >= (int)sizeof(entries) || size % sizeof(entries[0])) return 0;
@@ -119,23 +112,19 @@ static int endpoints(pid_t pid, int role, const struct TaoBinding* binding) {
         != sizeof(info)) return 0;
     const struct socket_info* s = &info.psi;
     if (s->soi_family != AF_INET && s->soi_family != AF_INET6) continue;
-    if (role != 'n') return 0;
-    if (binding->diagnostic && !binding->port) {
-      if (s->soi_protocol == IPPROTO_UDP && s->soi_kind == SOCKINFO_IN) continue;
-      if (s->soi_protocol == IPPROTO_TCP && s->soi_kind == SOCKINFO_TCP &&
-          s->soi_proto.pri_tcp.tcpsi_state != TSI_S_LISTEN) continue;
-      return 0;
-    }
-    if (s->soi_protocol != IPPROTO_TCP || s->soi_kind != SOCKINFO_TCP) return 0;
+    if (role != 'n' || s->soi_family != AF_INET || s->soi_protocol != IPPROTO_TCP ||
+        s->soi_kind != SOCKINFO_TCP) return 0;
     const struct in_sockinfo* connection = &s->soi_proto.pri_tcp.tcpsi_ini;
-    if (ntohs((uint16_t)connection->insi_fport) != binding->port) return 0;
-    if (s->soi_family == AF_INET) {
-      if (binding->family != 4 ||
-          memcmp(&connection->insi_faddr.ina_46.i46a_addr4, binding->address, 4)) return 0;
-    } else if (binding->family != 6 ||
-               memcmp(&connection->insi_faddr.ina_6, binding->address, 16)) return 0;
+    if (ntohs((uint16_t)connection->insi_fport) != binding->port ||
+        ntohl(connection->insi_faddr.ina_46.i46a_addr4.s_addr) != INADDR_LOOPBACK) return 0;
+    // Only an established *outbound* socket owned by this particular
+    // network helper can authorize a connection to the diagnostic relay.
+    if (source && ntohs((uint16_t)connection->insi_lport) == source &&
+        ntohl(connection->insi_laddr.ina_46.i46a_addr4.s_addr) == INADDR_LOOPBACK &&
+        s->soi_proto.pri_tcp.tcpsi_state == TSI_S_ESTABLISHED)
+      ++matches;
   }
-  return 1;
+  return !source || matches == 1;
 }
 
 int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
@@ -170,7 +159,7 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
     }
     if (n <= 0 || n >= (int)sizeof(expected) || strcmp(path, expected)) return -5;
     if (binding->diagnostic && check(pid, NULL, 0) != 0) return -4;
-    if (!endpoints(pid, role, binding)) return -6;
+    if (!endpoints(pid, role, binding, 0)) return -6;
     if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &after, sizeof(after)) != sizeof(after) ||
         after.pbi_start_tvsec != before.pbi_start_tvsec ||
         after.pbi_start_tvusec != before.pbi_start_tvusec || after.pbi_ppid != before.pbi_ppid ||
@@ -180,6 +169,30 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
       .pid = pid, .role = (uint32_t)role};
   }
   return count;
+}
+
+// Run before forwarding each HTTP request or CONNECT. Re-read the peer
+// after the descriptor snapshot to reject a dead process or a reused PID.
+// The ordinary browser's wire challenge remains a separate requirement.
+int tao_mac_authorize(int group, const char* app, int pid, uint64_t birth,
+                      uint16_t listener, uint16_t client) {
+  if (pid <= 1 || !birth || client < 1024 || client == listener ||
+      !tao_mac_admit(group, app)) return 0;
+  const struct TaoBinding binding = { .port = listener, .diagnostic = 1 };
+  struct TaoProcess values[256];
+  int count = tao_mac_sample(group, app, &binding, values, 256);
+  int matches = 0;
+  for (int i = 0; i < count; ++i) {
+    if (values[i].role != 'n') continue;
+    if (values[i].pid != pid || values[i].birth != birth) return 0;
+    ++matches;
+  }
+  if (matches != 1 || !endpoints(pid, 'n', &binding, client)) return 0;
+  struct proc_bsdinfo peer;
+  return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &peer, sizeof(peer)) == sizeof(peer) &&
+         peer.pbi_pgid == (uint32_t)group && peer.pbi_ppid == (uint32_t)group &&
+         peer.pbi_uid == getuid() &&
+         peer.pbi_start_tvsec * 1000000ull + peer.pbi_start_tvusec == birth;
 }
 
 int tao_mac_retired(const char* app) {

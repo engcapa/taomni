@@ -37,6 +37,7 @@
 //! `upstream` implements upstream HTTP CONNECT and SOCKS5 handshakes; `tests`
 //! covers the forwarder with local mock upstreams.
 
+mod diagnostic;
 mod forward;
 mod limits;
 #[cfg(test)]
@@ -351,6 +352,14 @@ impl LocalProxyForwarder {
         upstream: Peer,
         restriction: Option<Arc<origin::HttpOrigin>>,
     ) -> Result<Self, ForwardError> {
+        Self::listen_bound(upstream, restriction, None)
+    }
+
+    fn listen_bound(
+        upstream: Peer,
+        restriction: Option<Arc<origin::HttpOrigin>>,
+        proof: Option<diagnostic::PeerProof>,
+    ) -> Result<Self, ForwardError> {
         let std_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .map_err(|_| proxy_failed("proxy-bind"))?;
         std_listener
@@ -367,7 +376,10 @@ impl LocalProxyForwarder {
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<bool>(1);
         let (done_tx, done_rx) = std::sync::mpsc::sync_channel::<()>(1);
         let upstream = Arc::new(upstream);
-        let task_token = Arc::new(token.clone());
+        let task_token = Arc::new(diagnostic::Authentication {
+            token: token.clone(),
+            peer: proof,
+        });
         let task_restriction = restriction.clone();
         let thread = std::thread::Builder::new()
             .name("taomni-browser-proxy".into())
@@ -591,7 +603,7 @@ impl Drop for LocalProxyForwarder {
 async fn accept_loop(
     listener: TcpListener,
     upstream: Arc<Peer>,
-    token: Arc<ProxyToken>,
+    token: Arc<diagnostic::Authentication>,
     restriction: Option<Arc<origin::HttpOrigin>>,
     mut shutdown: watch::Receiver<bool>,
 ) {

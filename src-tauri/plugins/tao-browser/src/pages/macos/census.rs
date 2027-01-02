@@ -16,40 +16,25 @@ struct Sample {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Binding {
     port: u16,
-    family: u8,
-    diagnostic: u8,
-    address: [u8; 16],
+    diagnostic: u16,
 }
 
 impl Binding {
     fn new(route: Route, diagnostic: bool, restricted: bool) -> io::Result<Self> {
-        let mut value = Self {
-            diagnostic: u8::from(diagnostic),
-            ..Self::default()
-        };
-        match (route, diagnostic, restricted) {
-            (Route::AuthenticatedRelay(port), false, true) if port >= 1024 => {
-                value.port = port;
-                value.family = 4;
-                value.address[..4].copy_from_slice(&std::net::Ipv4Addr::LOCALHOST.octets());
-            }
-            (Route::NativeDirect, true, false) => (),
-            (Route::NativeProxy(_, peer), true, false) if peer.port() != 0 => {
-                value.port = peer.port();
-                match peer.ip() {
-                    std::net::IpAddr::V4(ip) => {
-                        value.family = 4;
-                        value.address[..4].copy_from_slice(&ip.octets());
-                    }
-                    std::net::IpAddr::V6(ip) => {
-                        value.family = 6;
-                        value.address = ip.octets();
-                    }
-                }
+        use taomni_browser_routing::portable::ProxyKind;
+        let port = match (route, diagnostic, restricted) {
+            (Route::AuthenticatedRelay(port), false, true) if port >= 1024 => port,
+            (Route::NativeProxy(ProxyKind::Http, peer), true, false)
+                if peer.ip() == std::net::Ipv4Addr::LOCALHOST && peer.port() >= 1024 =>
+            {
+                peer.port()
             }
             _ => return Err(denied()),
-        }
-        Ok(value)
+        };
+        Ok(Self {
+            port,
+            diagnostic: u16::from(diagnostic),
+        })
     }
 }
 
@@ -201,6 +186,26 @@ impl Guard {
         self.required = required;
         Ok(())
     }
+    pub(super) fn network(&self, port: u16) -> io::Result<(i32, CString, i32, u64)> {
+        if !self.ready
+            || !self.current()
+            || self.binding.diagnostic != 1
+            || self.binding.port != port
+            || self.intents.get(&b'n') != Some(&1)
+        {
+            return Err(denied());
+        }
+        let mut networks = self
+            .required
+            .iter()
+            .filter(|&key| self.observed.get(key) == Some(&b'n'));
+        let &(pid, birth) = networks.next().ok_or_else(denied)?;
+        if networks.next().is_some() {
+            return Err(denied());
+        }
+        Ok((self.group, self.app.clone(), pid, birth))
+    }
+
     pub fn complete(&self, closed: u32) -> io::Result<()> {
         if !self.ready || (closed == 0) != (self.binding.diagnostic == 1) {
             return Err(denied());
@@ -224,7 +229,7 @@ impl Guard {
                 ]
             })
             .collect();
-        Ok(serde_json::json!({"intent":counts, "diagnostic":self.binding.diagnostic == 1}))
+        Ok(serde_json::json!({"intent":counts}))
     }
 }
 
@@ -235,7 +240,7 @@ mod tests {
 
     #[test]
     fn independent_modes_never_borrow_each_others_route() {
-        assert_eq!(std::mem::size_of::<Binding>(), 20);
+        assert_eq!(std::mem::size_of::<Binding>(), 4);
         let relay = Route::AuthenticatedRelay(40500);
         let direct = Route::NativeDirect;
         let proxy = Route::NativeProxy(ProxyKind::Http, "[::1]:8888".parse().unwrap());
@@ -247,12 +252,16 @@ mod tests {
         assert!(Binding::new(direct, false, true).is_err());
         assert!(Binding::new(proxy, false, true).is_err());
         let ordinary = Binding::new(relay, false, true).unwrap();
-        assert_eq!(ordinary.family, 4);
-        assert_eq!(&ordinary.address[..4], &[127, 0, 0, 1]);
-        let native = Binding::new(direct, true, false).unwrap();
-        assert_eq!((native.family, native.port, native.diagnostic), (0, 0, 1));
-        let fixed = Binding::new(proxy, true, false).unwrap();
-        assert_eq!((fixed.family, fixed.port, fixed.diagnostic), (6, 8888, 1));
-        assert_eq!(fixed.address, std::net::Ipv6Addr::LOCALHOST.octets());
+        assert_eq!((ordinary.port, ordinary.diagnostic), (40500, 0));
+        assert!(Binding::new(direct, true, false).is_err());
+        assert!(Binding::new(proxy, true, false).is_err());
+        let listener = "127.0.0.1:38209".parse().unwrap();
+        let local = Route::NativeProxy(ProxyKind::Http, listener);
+        let diagnostic = Binding::new(local, true, false).unwrap();
+        assert_eq!((diagnostic.port, diagnostic.diagnostic), (38209, 1));
+        assert!(Binding::new(local, false, true).is_err());
+        assert!(
+            Binding::new(Route::NativeProxy(ProxyKind::Socks5, listener), true, false).is_err()
+        );
     }
 }

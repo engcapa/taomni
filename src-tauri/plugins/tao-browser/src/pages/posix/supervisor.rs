@@ -55,6 +55,8 @@ struct Prepared {
     diagnostic: bool,
     restricted: bool,
     mandatory: Option<LocalProxyForwarder>,
+    #[cfg(target_os = "macos")]
+    diagnostic_relay: Option<system::DiagnosticRelay>,
 }
 
 struct Pipes {
@@ -156,10 +158,18 @@ impl Prepared {
             return Err(failed());
         }
         let restricted = install.restricted && !diagnostic;
+        #[cfg(target_os = "macos")]
+        let diagnostic_relay = diagnostic
+            .then(|| system::DiagnosticRelay::bind(network))
+            .transpose()?;
         let (route, mandatory) = if restricted {
             restricted_egress(network, context)?
         } else {
-            (Route::resolve(network, context.relay.as_deref())?, None)
+            #[cfg(target_os = "macos")]
+            let route = diagnostic_relay.as_ref().ok_or_else(failed)?.route();
+            #[cfg(target_os = "linux")]
+            let route = Route::resolve(network, context.relay.as_deref())?;
+            (route, None)
         };
         let launch = Launch {
             owner,
@@ -196,6 +206,8 @@ impl Prepared {
             diagnostic,
             restricted,
             mandatory,
+            #[cfg(target_os = "macos")]
+            diagnostic_relay,
         })
     }
 
@@ -306,6 +318,8 @@ impl Prepared {
         }
         // Revoke forwarding before signalling the process tree. Even a
         // failed admission must drain the exact launch before releasing data.
+        #[cfg(target_os = "macos")]
+        drop(self.diagnostic_relay.take());
         let boundary = guard.as_mut().map(system::Guard::finish).transpose();
         let denied = self
             .mandatory
@@ -381,6 +395,8 @@ impl Prepared {
                     || diagnostic.is_some_and(|c| !c.current()))
             {
                 if self.diagnostic {
+                    #[cfg(target_os = "macos")]
+                    drop(self.diagnostic_relay.take());
                     socket.write_all(b"Q")?;
                 }
                 ending = Some(Instant::now() + END);
@@ -426,6 +442,17 @@ impl Prepared {
                     {
                         self.observation.at("census");
                         guard.activate()?;
+                        #[cfg(target_os = "macos")]
+                        if self.diagnostic {
+                            if !diagnostic.is_some_and(Control::current) || !self.context.current()
+                            {
+                                return Err(failed());
+                            }
+                            self.diagnostic_relay
+                                .as_ref()
+                                .ok_or_else(failed)?
+                                .activate(guard)?;
+                        }
                         socket.write_all(&[tag])?;
                         state.verified.store(true, Ordering::Release);
                         self.observation.at("live");

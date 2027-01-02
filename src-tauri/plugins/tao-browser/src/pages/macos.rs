@@ -14,8 +14,10 @@ use taomni_browser_routing::windows_release::{
     MAC_DIAGNOSTIC, MAC_FRAMEWORK, executable, mac_inventory,
 };
 mod census;
+mod diagnostic;
 pub(super) use census::Guard;
 pub(super) use census::verify_retired;
+pub(super) use diagnostic::DiagnosticRelay;
 
 #[cfg(target_arch = "aarch64")]
 pub(super) const PLATFORM: &str = "darwin-aarch64";

@@ -13,6 +13,10 @@
 #include <sys/socket.h>
 #if defined(__APPLE__)
 #include <sys/un.h>
+#if defined(TAO_QA_FAILURE_PROBES)
+#include <stdio.h>
+#include <sys/stat.h>
+#endif
 #ifdef TAO_MAC_DIAGNOSTIC
 #include "../macos/diagnostic_identity.h"
 #endif
@@ -107,6 +111,7 @@ class Native final {
     if (fcntl(203, F_SETFD, FD_CLOEXEC) != 0) return 84;
 #ifdef TAO_MAC_DIAGNOSTIC
     if (!config_.diagnostic || !config_.ephemeral || config_.restricted || config_.relay ||
+        config_.kind != Bootstrap::Kind::Http || !config_.server.starts_with("http://127.0.0.1:") ||
         !config_.cache.empty() || !config_.first.empty() ||
         !macos::diagnostic::TemporaryRoot(config_.root)) return 84;
     // Only this image waits for the one-shot host grant after echoing all
@@ -116,6 +121,21 @@ class Native final {
         !macos::diagnostic::BrowserOwner()) return 84;
 #else
     if (!config_.restricted || !config_.relay || config_.diagnostic) return 84;
+#ifdef TAO_QA_FAILURE_PROBES
+    // The ordinary Mac transport remains a mandatory relay. Apply the
+    // same one-use sandbox rejection as the Chrome transport test before
+    // CEF initialization. Neither the diagnostic app nor release has this.
+    if (!config_.ephemeral) {
+      const auto marker = config_.root + "/.qa-refuse-sandbox";
+      struct stat info{};
+      if (!lstat(marker.c_str(), &info)) {
+        if (S_ISREG(info.st_mode) && info.st_uid == getuid() && info.st_nlink == 1)
+          renamex_np(marker.c_str(), (config_.root + "/.qa-refused-sandbox").c_str(), RENAME_EXCL);
+        return 73;
+      }
+      if (errno != ENOENT) return 73;
+    }
+#endif
 #endif
 #endif
     lease.route.ordinary_web = OrdinaryPage();

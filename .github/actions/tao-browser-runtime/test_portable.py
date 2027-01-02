@@ -24,6 +24,13 @@ class RuntimeTest(unittest.TestCase):
         self.runtime.mkdir()
         self.index = self.root / "cef-index.json"
 
+    def test_diagnostic_helper_never_accepts_an_ordinary_role_or_device_override(self):
+        binary = self.root / "policy"
+        source = Path(__file__).with_name("diagnostic_policy_test.cc")
+        subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                        "-I", release.NATIVE, source, "-o", binary], check=True)
+        subprocess.run([binary], check=True)
+
     def test_release_and_media_builds_reject_qualification_controls(self):
         sdk = self.root / "sdk"
         self.write(sdk / "include/cef_version.h", b"contract")

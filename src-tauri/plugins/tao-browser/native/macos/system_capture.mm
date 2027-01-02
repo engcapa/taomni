@@ -15,8 +15,10 @@ CaptureCheck CapturePrivacy(int bit) {
   if (bit == CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE)
     return CGPreflightScreenCaptureAccess() ? CaptureCheck::PendingDevice : CaptureCheck::PrivacyDenied;
   const auto status = [AVCaptureDevice authorizationStatusForMediaType:MediaType(bit)];
-  return status == AVAuthorizationStatusDenied || status == AVAuthorizationStatusRestricted
-      ? CaptureCheck::PrivacyDenied : CaptureCheck::PendingDevice;
+  // A reset to NotDetermined also invalidates an earlier site grant.
+  // Only RequestCapture, after site approval, may initiate another prompt.
+  return status == AVAuthorizationStatusAuthorized
+      ? CaptureCheck::PendingDevice : CaptureCheck::PrivacyDenied;
 }
 
 void RequestCapture(int bit, CaptureChecked checked) {

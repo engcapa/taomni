@@ -3,7 +3,8 @@
 
 use super::upstream::{connect_upstream, http_open_tunnel, socks5_open_tunnel};
 use super::{
-    CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, Peer, ProxyToken, UpstreamKind, basic_header,
+    CLIENT_GRACE, HEAD_TIMEOUT, MAX_HEAD_BYTES, Peer, UpstreamKind, basic_header,
+    diagnostic::Authentication,
 };
 use crate::is_reserved_address;
 use std::sync::Arc;
@@ -231,7 +232,7 @@ async fn connect_loopback(peer: std::net::SocketAddrV4) -> std::io::Result<TcpSt
 pub(super) async fn handle_client(
     mut client: TcpStream,
     upstream: Arc<Peer>,
-    token: Arc<ProxyToken>,
+    token: Arc<Authentication>,
     restriction: Option<Arc<super::origin::HttpOrigin>>,
     shutdown: watch::Receiver<bool>,
 ) -> std::io::Result<()> {
@@ -249,14 +250,14 @@ pub(super) async fn handle_client(
         respond(&mut client, "403 Forbidden", &[]).await;
         return Ok(());
     }
-    // Every request must carry this forwarder's random token; otherwise answer
-    // the standard 407 challenge so WebKit can supply it via `authenticate`.
-    let authorized = parsed
-        .proxy_authorization
-        .as_deref()
-        .is_some_and(|value| token.matches_basic(value));
-    if !authorized {
-        respond_407(&mut client, &token.realm).await;
+    // Ordinary listeners require the random wire token. An isolated
+    // diagnostic listener accepts only a host-proven token for this socket.
+    if !token.permits(parsed.proxy_authorization.as_deref(), &client) {
+        if token.peer.is_some() {
+            respond(&mut client, "403 Forbidden", &[]).await;
+        } else {
+            respond_407(&mut client, &token.token.realm).await;
+        }
         return Ok(());
     }
     let policy = match upstream.as_ref() {

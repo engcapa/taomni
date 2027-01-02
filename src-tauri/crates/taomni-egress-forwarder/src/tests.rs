@@ -607,3 +607,4 @@ fn blocked_forwarder_accepts_and_closes_without_forwarding() {
 }
 
 mod browser_web;
+mod diagnostic;
