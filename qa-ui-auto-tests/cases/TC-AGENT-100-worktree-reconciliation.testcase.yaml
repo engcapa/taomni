@@ -182,6 +182,38 @@ steps:
 - assert_not_visible: '[data-testid="fleet-checkout-modal"]'
 - assert_focus_on: '[data-testid="fleet-checkout-open"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-checkout-open"]'
+- wait_for: '[data-testid="fleet-checkout-modal"]'
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-02
+- click: '[data-testid="fleet-checkout-inspect"]'
+- wait_for: '[data-testid="fleet-checkout-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-notice"]'
+    contains: Reopen the inventory
+- assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- press:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-checkout-notice"]'
+- assert_not_visible: '[data-testid="fleet-checkout-evidence"]'
+- assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- click: '[data-testid="fleet-checkout-open"]'
+- wait_for: '[data-testid="fleet-checkout-modal"]'
+- assert_focus_on: '[data-testid="fleet-checkout-cancel"]'
+- assert_disabled: '[data-testid="fleet-checkout-inspect"]'
+- assert_not_visible: '[data-testid="fleet-checkout-notice"]'
+- assert_not_visible: '[data-testid="fleet-checkout-evidence"]'
+- assert_not_visible: '[data-testid="fleet-checkout-confirm"]'
+- assert_not_visible: '[data-testid="fleet-checkout-apply"]'
+- click: '[data-testid="fleet-checkout-cancel"]'
+- assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- assert_focus_on: '[data-testid="fleet-checkout-open"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -513,6 +545,83 @@ verification:
     - 113
     - 114
     - 115
+  - id: R6
+    requirement: Retire an earlier checkout notice on a natural Settings interruption and require a fresh review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-KEY-01
+    actions:
+    - 116
+    - 118
+    - 119
+    - 123
+    - 125
+    - 130
+    - 138
+    results:
+    - 117
+    - 120
+    - 121
+    - 122
+    - 124
+    - 126
+    - 127
+    - 128
+    - 129
+    - 131
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+    - 137
+    - 139
+    - 140
+    - 141
+    checkpoints:
+    - step: 117
+      expectation: The owner can independently open the original checkout inventory.
+    - step: 120
+      expectation: The failed inspection yields an explicit current notice.
+    - step: 121
+      expectation: The notice tells the owner to reopen the inventory.
+    - step: 122
+      expectation: The failed inspection has closed the review rather than offering stale consent.
+    - step: 124
+      expectation: Opening actual Settings interrupts the previously selected archive owner.
+    - step: 126
+      expectation: Escape closes Settings without a new setting or checkout decision.
+    - step: 127
+      expectation: Restore does not reveal the previous private checkout notice.
+    - step: 128
+      expectation: Restore does not reveal earlier checkout evidence.
+    - step: 129
+      expectation: The previous modal and consent do not return.
+    - step: 131
+      expectation: The same archived run can request another inventory.
+    - step: 132
+      expectation: The safe cancellation control receives initial focus.
+    - step: 133
+      expectation: Inspection needs a new explicit selection.
+    - step: 134
+      expectation: The old notice cannot reappear on a fresh review.
+    - step: 135
+      expectation: No previous checkout evidence survives.
+    - step: 136
+      expectation: No prior confirmation is available.
+    - step: 137
+      expectation: No previous consent can submit a recovery.
+    - step: 139
+      expectation: Cancel closes the fresh review.
+    - step: 140
+      expectation: Focus returns to the original checkout action.
+    - step: 141
+      expectation: The natural interruption path completes without runtime errors.
   visual:
   - check: Evidence fits the main window and the safety action has focus
     method: manual
@@ -554,6 +663,7 @@ ui_standard:
 - UI-DLG-04
 - UI-DLG-06
 - UI-DLG-07
+- UI-FOC-02
 - UI-I18N-01
 - UI-KEY-01
 - UI-SEL-01
