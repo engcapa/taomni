@@ -8,6 +8,12 @@ import unittest
 
 
 class TransportTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Requires a Windows duplex named pipe")
+    def test_duplex_reads_progress_during_a_blocked_frame(self):
+        for mode in ("duplex", "duplex-cancel", "duplex-close", "duplex-timeout"):
+            with self.subTest(mode=mode):
+                subprocess.run([binary, mode], check=True, timeout=15 if mode == "duplex-timeout" else 8)
+
     def test_fragmented_and_maximum_size_inputs(self):
         for size in [5, 8193, 65540]:
             data = b"A" * size
