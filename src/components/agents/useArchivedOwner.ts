@@ -14,6 +14,8 @@ function identity({ runId, generation }: ArchiveOwner, permission?: Permission) 
   const user = vault.getState();
   if (document.hidden || user.state !== "unlocked" || user.transitionPending || user.requiresUnlock
     || !generation || generation !== state.generation || !state.connected || !state.subscriptionId
+    // Retire private evidence and consent on even transient owner interruption.
+    || state.error || state.settingsOpen || state.newRunOpen
     || state.page !== "feed" || state.windowLabel !== "main" || !state.selectedTaskId) return null;
   if (permission && (user.securityEpoch !== permission.epoch || !state.capabilities.includes(permission.capability))) return null;
   if (permission?.capability === "worktree.recovery" && state.loading) return null;

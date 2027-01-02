@@ -5,6 +5,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { FleetRetention } from "../FleetRetention";
+import { archivedOwnerLosses, transientArchivedOwnerLoss } from "./archivedOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -293,3 +294,32 @@ it("shows a separate history review in Chinese after a page of skipped transcrip
   expect(id("apply")).toBeDisabled();
   expect(requests()).toHaveLength(2);
 });
+
+it.each(archivedOwnerLosses)("retention retires prior consent after transient archived owner loss: %s", async (reason) => {
+  await ready();
+  const apply = id("apply");
+  await act(async () => { transientArchivedOwnerLoss(reason); apply.click(); });
+  absent("modal");
+  absent("status");
+  expect(requests()).toHaveLength(1);
+  response(preview());
+  await act(async () => id("preview").click());
+  expect(id("confirm")).not.toBeChecked();
+  expect(id("apply")).toBeDisabled();
+});
+
+it.each(archivedOwnerLosses.flatMap((reason) => (["preview", "apply"] as const).map((step) => [reason, step] as const)))(
+  "retention discards a late archived owner reply after %s during %s", async (reason, step) => {
+    if (step === "apply") await ready();
+    else render(view());
+    let finish!: () => void;
+    invoke.mockImplementationOnce((_cmd, { request }) => new Promise((resolve) => {
+      finish = () => resolve({ requestId: request.requestId, ok: true, result: step === "preview" ? preview() : receipt });
+    }));
+    fireEvent.click(id(step));
+    await act(async () => { transientArchivedOwnerLoss(reason); finish(); });
+    absent("modal");
+    absent("status");
+    expect(requests()).toHaveLength(step === "apply" ? 2 : 1);
+  },
+);

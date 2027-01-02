@@ -8,6 +8,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
+import { archivedOwnerLosses, transientArchivedOwnerLoss } from "./archivedOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -343,4 +344,20 @@ it("keeps a surviving reference eligible for conditional removal after an interr
   invoke.mockResolvedValueOnce({ ...binding, status: "removed", worktreeId: item.worktreeId,
     treeOid: live.treeOid, reference: live.reference, review: live.review, operationId: crypto.randomUUID(), backupsChanged: false });
   await expect(applyRetirement(binding, live, page, item)).resolves.toBe("removed");
+});
+
+it.each(archivedOwnerLosses)("artifact review retires private evidence and consent after transient archived owner loss: %s", async (reason) => {
+  await open();
+  select(1);
+  await click("check");
+  await click("confirm");
+  const apply = id("apply");
+  await act(async () => { transientArchivedOwnerLoss(reason); apply.click(); });
+  expect(query("modal")).toBeNull();
+  expect(query("target")).toBeNull();
+  expect(query("notice")).toBeNull();
+  expect(commands().map(({ type }) => type)).toEqual(["list", "inspect"]);
+  await click("open");
+  expect(query("target")).toBeNull();
+  expect(id("check")).toBeDisabled();
 });

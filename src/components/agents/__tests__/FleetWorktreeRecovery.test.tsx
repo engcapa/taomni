@@ -8,6 +8,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
+import { archivedOwnerLosses, transientArchivedOwnerLoss } from "./archivedOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -357,4 +358,21 @@ it("invalidates the original checkout ticket even if the next inspection is prot
   const replacement = await inspectCheckout(binding, page.items[1], page) as Review;
   await dismissCheckout(binding, replacement);
   await expect(listCheckouts(binding, page)).resolves.toMatchObject({ more: false });
+});
+
+it.each(archivedOwnerLosses)("worktree review drops private paths and consent after transient archived owner loss: %s", async (reason) => {
+  await open();
+  select(1);
+  await click("inspect");
+  await click("confirm");
+  const apply = id("apply");
+  await act(async () => { transientArchivedOwnerLoss(reason); apply.click(); });
+  expect(query("modal")).toBeNull();
+  expect(query("evidence")).toBeNull();
+  expect(query("notice")).toBeNull();
+  // A dismissed local review may release its ticket, never apply it.
+  expect(commands().filter(({ type }) => type === "apply")).toHaveLength(0);
+  await click("open");
+  expect(id("inspect")).toBeDisabled();
+  expect(query("evidence")).toBeNull();
 });

@@ -6,6 +6,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
+import { archivedOwnerLosses, transientArchivedOwnerLoss } from "./archivedOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -145,4 +146,18 @@ it("checks the original Run, snapshot, copy identity and exact result including 
     invoke.mockResolvedValueOnce(result);
     await expect(retireCopy(binding, page, row.id)).resolves.toEqual(status);
   }
+});
+
+it.each(archivedOwnerLosses)("undo copy review retires consent after transient archived owner loss: %s", async (reason) => {
+  await open();
+  choose(1);
+  fireEvent.click(id("confirm"));
+  const apply = id("apply");
+  await act(async () => { transientArchivedOwnerLoss(reason); apply.click(); });
+  expect(screen.queryByTestId("fleet-copy-modal")).toBeNull();
+  expect(screen.queryByTestId("fleet-copy-notice")).toBeNull();
+  expect(commands().map(({ type }) => type)).toEqual(["preview"]);
+  fireEvent.click(screen.getByTestId("fleet-undo-expiry"));
+  expect(await screen.findByTestId("fleet-copy-confirm")).toBeDisabled();
+  expect(id("choice")).toHaveValue("");
 });
