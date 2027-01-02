@@ -30,6 +30,8 @@
 <script>
 "use strict";
 const mark = name => fetch("mark", { method: "POST", body: "graphics." + name });
+let stage = "bridge";
+const failed = () => mark("failed." + stage);
 function assert(ok) { if (!ok) throw Error("graphics"); }
 function adapter(gl) {
   const ext = gl.getExtension("WEBGL_debug_renderer_info");
@@ -46,12 +48,15 @@ function adapter(gl) {
   return "unknown";
 }
 function layer(canvas, version) {
+  stage = "context-" + version;
   const gl = canvas.getContext(version === 1 ? "webgl" : "webgl2",
     { antialias: false, alpha: false, preserveDrawingBuffer: true });
   assert(gl && !gl.isContextLost() && (version === 1 ? gl instanceof WebGLRenderingContext :
     gl instanceof WebGL2RenderingContext));
+  stage = "program-" + version;
   const program = gl.createProgram();
   function shader(kind, code) {
+    stage = (kind === gl.VERTEX_SHADER ? "vertex-" : "fragment-") + version;
     const item = gl.createShader(kind);
     gl.shaderSource(item, code);
     gl.compileShader(item);
@@ -65,8 +70,10 @@ function layer(canvas, version) {
   shader(gl.VERTEX_SHADER, prefix + input + " vec2 p; void main(){ gl_Position=vec4(p,0.,1.); }");
   shader(gl.FRAGMENT_SHADER, prefix + "precision mediump float; uniform vec3 ink;" +
     (version === 1 ? "" : "out vec4 colour;") + "void main(){" + output + "=vec4(ink,1.);}");
+  stage = "link-" + version;
   gl.linkProgram(program);
   assert(gl.getProgramParameter(program, gl.LINK_STATUS));
+  stage = "buffer-" + version;
   gl.useProgram(program);
   const pos = gl.getAttribLocation(program, "p");
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -74,16 +81,19 @@ function layer(canvas, version) {
   gl.enableVertexAttribArray(pos);
   gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
   const read = (x, y) => {
+    stage = "readback-" + version;
     const out = new Uint8Array(4);
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
     assert(!gl.isContextLost() && gl.getError() === gl.NO_ERROR);
     return [...out];
   };
   return rgb => {
+    stage = "draw-" + version;
     gl.clearColor(0.125, 0.25, 0.375, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform3fv(gl.getUniformLocation(program, "ink"), rgb.map(c => c/255));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    stage = "adapter-" + version;
     return { version, adapter: adapter(gl), center: read(64, 64), corner: read(1, 126) };
   };
 }
@@ -95,19 +105,23 @@ function layer(canvas, version) {
   const b = layer(document.querySelector("#second"), 2);
   async function render(turn) {
     const proof = turn ? [a([191,57,104]), b([33,149,116])] : [a([25,120,193]), b([233,137,42])];
+    stage = "receipt";
     const response = await fetch("pixels", { method: "POST", body: JSON.stringify(proof) });
     assert(response.status === 204);
   }
   await render(0);
+  stage = "ready";
   await mark("ready");
   addEventListener("scroll", async event => {
     try {
+      stage = "scroll";
       assert(event.isTrusted && scrollY > 0);
       await render(1);
+      stage = "repaint";
       await mark("scrolled");
-    } catch { await mark("failed"); }
+    } catch { await failed(); }
   }, { once: true });
-})().catch(() => mark("failed"));
+})().catch(failed);
 </script>
 </body>
 </html>

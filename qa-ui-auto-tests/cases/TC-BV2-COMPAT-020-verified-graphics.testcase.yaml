@@ -3,7 +3,8 @@ title: Draw and read back two WebGL layers in the signed stock browser
 description: >-
   Load an original controlled page. Compare two GPU shader draws against the actual visible application
   canvas, send a native wheel gesture and verify new colours on the same graphics process. Keep the
-  observed adapter class separate from hardware qualification. Require an orderly signed shutdown.
+  observed adapter class separate from hardware qualification. If a draw fails, report the stage
+  and GPU selection using fixed categories without exposing device names. Require an orderly signed shutdown.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_desktop]

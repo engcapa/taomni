@@ -25047,7 +25047,7 @@ TC-BV2-COMPAT-017 (F-BROWSER-1, F-Modules-1) plays generated VP8 and VP9 clips, 
 
 TC-BV2-COMPAT-018 (F-BROWSER-1, F-Modules-1) uses isolated synthetic cameras and microphones for recording, playback, fresh permission and track revocation.
 TC-BV2-COMPAT-019 (F-BROWSER-1, F-Modules-1) checks HTTPS, tab navigation, tools and teardown with the authenticated POSIX relay.
-TC-BV2-COMPAT-020 (F-BROWSER-1, F-Modules-1) renders and reads back WebGL surfaces and checks graphics compatibility and shutdown.
+TC-BV2-COMPAT-020 (F-BROWSER-1, F-Modules-1) renders and reads back WebGL surfaces, classifies failures without recording device names, and checks graphics compatibility and shutdown.
 TC-BV2-COMPAT-021 (F-BROWSER-1, F-Modules-1) exercises JavaScript dialogs and cancellation of navigation or close.
 TC-BV2-COMPAT-022 (F-BROWSER-1, F-Modules-1) challenges HTTP credentials, cancellation and origin isolation.
 TC-BV2-COMPAT-023 (F-BROWSER-1, F-Modules-1) uses the OS file picker for single and multiple uploads and cancels selection.

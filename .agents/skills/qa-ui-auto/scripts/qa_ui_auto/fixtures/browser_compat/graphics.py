@@ -13,6 +13,11 @@ from .package import check
 INK = (((25, 120, 193), (233, 137, 42)), ((191, 57, 104), (33, 149, 116)))
 ADAPTERS = {"Windows": {"d3d11", "warp", "virtual"}, "Darwin": {"metal", "virtual"},
             "Linux": {"egl", "virtual"}}
+PAGE_FAILURES = {"bridge", "receipt", "ready", "scroll", "repaint"} | {
+    f"{step}-{version}" for version in (1, 2)
+    for step in ("context", "program", "vertex", "fragment", "link", "buffer", "draw", "adapter", "readback")
+}
+HOST_FAILURES = {"page", "pixel-proof", "paint", "visible-pixels", "evidence", "supervision"}
 PIXELS = """
 const canvas = [...document.querySelectorAll("[data-testid=bv2-surface] canvas")]
   .find(c => c.getClientRects().length);
@@ -25,6 +30,17 @@ return [84,232].map(x=>[...ctx.getImageData(x,142,1,1).data]);
 def plan(number):
     check(number == 20, "Unexpected graphics case")
     return ("graphics-ready", "!graphics-scroll", "graphics-repainted", "before-close", "closed", "receipts", "stopped")
+
+
+def failure_marker(lab, route, name):
+    # The browser reports one stage, never a renderer string or exception.
+    # The lab still records the original "failed" marker for every stage.
+    check(lab.case.number == 20 and lab.paths == {"graphics"} and route == "direct"
+          and lab.count("graphics", "direct") == 1 and not lab.seen("graphics", "failed")
+          and name in PAGE_FAILURES and lab.seen("graphics", "bridge-absent") == int(name != "bridge"),
+          "Unrecognized or replayed graphics failure")
+    if not lab.case.graphics_fault:
+        lab.case.graphics_fault = name
 
 
 def pixel(value, expected, tolerance):
@@ -53,6 +69,7 @@ def prepare(case):
     lab = Lab(case, secure=False, paths=("graphics",))
     Input(case)
     case.proofs = []
+    case.graphics_fault = None
 
     async def serve(request, route):
         check(not request.query and route == "direct", "Unexpected graphics route or query")
@@ -61,9 +78,13 @@ def prepare(case):
             return web.Response(text=Path(__file__).with_name("graphics.html").read_text(encoding="utf-8"),
                                 content_type="text/html", headers={"Cache-Control": "no-store"})
         check(request.method == "POST" and 0 < (request.content_length or 0) <= 512, "Unexpected GL receipt")
-        data = json.loads(await request.read())
-        adapter = verify(data, len(case.proofs), platform.system())
-        check(not case.proofs or case.proofs[0]["adapter"] == adapter, "Adapter changed during repaint")
+        try:
+            data = json.loads(await request.read())
+            adapter = verify(data, len(case.proofs), platform.system())
+            check(not case.proofs or case.proofs[0]["adapter"] == adapter, "Adapter changed during repaint")
+        except Exception:
+            case.graphics_fault = "pixel-proof"
+            raise
         case.proofs.append({"adapter": adapter, "layers": data})
         return web.Response(status=204)
 
@@ -75,7 +96,7 @@ def pixels(ctx, turn):
     return rows and len(rows) == 2 and all(pixel(row, rgb, 15) for row, rgb in zip(rows, INK[turn]))
 
 
-def gpu(tree, adapter=None):
+def gpu_processes(tree):
     found = []
     for proc in tree.children:
         if not monitor.alive(proc):
@@ -83,6 +104,29 @@ def gpu(tree, adapter=None):
         args = posix_metrics.arguments(proc) if monitor.LINUX else proc.cmdline()
         if monitor.classify(args) == "gpu":
             found.append((monitor.process_key(proc), args))
+    return found
+
+
+def failure_backend(case):
+    # One synchronous owner check after failure. This diagnostic cannot
+    # replace either successful GPU observation or establish acceleration.
+    tree = monitor.census(case.package)
+    found = gpu_processes(tree) if tree else []
+    if len(found) != 1:
+        return "unverified"
+    _, args = found[0]
+    gl = [arg for arg in args if arg.startswith("--use-gl")]
+    angle = [arg for arg in args if arg.startswith("--use-angle")]
+    if gl == ["--use-gl=disabled"] and not angle:
+        return "disabled"
+    if gl == ["--use-gl=angle"] and len(angle) == 1:
+        return {"--use-angle=gl-egl": "egl", "--use-angle=metal": "metal",
+                "--use-angle=d3d11": "d3d11", "--use-angle=d3d11-warp-webgl": "warp"}.get(angle[0], "other")
+    return "other"
+
+
+def gpu(tree, adapter=None):
+    found = gpu_processes(tree)
     check(len(found) == 1, "Expected one independently observed GPU process")
     key, args = found[0]
     system = platform.system()
@@ -107,13 +151,18 @@ def report(case, ctx, turn):
         lab.healthy()
         check(not lab.seen("graphics", "failed"), "The browser failed the real WebGL shader or device check")
         return lab.seen("graphics", "scrolled" if turn else "ready")
+    case.graphics_check = "page"
     monitor.until(ready, "Missing graphical task acknowledgement", 24)
+    case.graphics_check = "paint"
     page = painted(case, ctx, "graphics")
+    case.graphics_check = "visible-pixels"
     monitor.until(lambda: pixels(ctx, turn), "The application canvas lacks the two actual WebGL layers", 6)
+    case.graphics_check = "evidence"
     check(len(case.proofs) == turn+1 and lab.count("pixels", "direct") == turn+1
           and lab.seen("graphics", "ready") == lab.seen("graphics", "bridge-absent") == 1
           and lab.seen("graphics", "scrolled") == turn, "Repeated or missing graphical evidence")
     adapter = case.proofs[turn]["adapter"]
+    case.graphics_check = "supervision"
     if turn:
         tree = monitor.sample(case.package)
         check(tree.roots == case.active.roots and tree.host == case.active.host and gpu(tree, adapter) == case.gpu
@@ -130,7 +179,21 @@ def report(case, ctx, turn):
 
 def run(case, ctx, phase):
     if phase in ("graphics-ready", "graphics-repainted"):
-        return report(case, ctx, int(phase == "graphics-repainted"))
+        try:
+            return report(case, ctx, int(phase == "graphics-repainted"))
+        except Exception:
+            stage = case.graphics_fault or case.graphics_check
+            try:
+                backend = failure_backend(case)
+            except Exception:
+                # The original failure must survive an unavailable OS sample.
+                backend = "unverified"
+            case.record("graphics-failure", {
+                "draw": "initial" if phase == "graphics-ready" else "repaint",
+                "stage": stage if stage in PAGE_FAILURES | HOST_FAILURES else "unverified",
+                "gpuSelection": backend,
+            })
+            raise
     if phase == "graphics-scroll":
         case.input.page(ctx, 148, 174, 5)
         return {"nativeWheel": True}

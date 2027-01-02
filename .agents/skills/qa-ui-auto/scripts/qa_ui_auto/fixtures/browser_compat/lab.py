@@ -171,6 +171,9 @@ class Lab:
             if key == "mark" and request.method == "POST":
                 value = (await request.read()).decode("ascii")
                 parts = value.split(".")
+                if len(parts) == 3 and parts[:2] == ["graphics", "failed"]:
+                    from .graphics import failure_marker
+                    failure_marker(self, route, parts.pop())
                 check(len(parts) == 2 and parts[0] in self.paths and parts[1] in EVENTS,
                       "The page emitted an unrecognized receipt")
                 self.notifications.append(tuple(parts))
