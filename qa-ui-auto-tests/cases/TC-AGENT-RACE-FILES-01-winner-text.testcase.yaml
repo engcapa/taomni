@@ -1,6 +1,7 @@
 id: TC-AGENT-RACE-FILES-01
 title: Review complete winner text only at the registered starting commit
-description: Use three synthetic file pairs in the isolated renderer. No native Git operation or provider is involved.
+description: Review three synthetic file pairs, cancel a proposed save, then confirm and independently check the
+  private candidate in the isolated renderer. No native Git operation or provider is involved.
 modes:
 - browser
 covers:
@@ -97,6 +98,21 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-race-draft-check"]'
     contains: Preview candidate commit
+- assert_not_visible: '[data-testid="fleet-race-commit-result"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-commit-check"]'
+    equals: Check save result
+- press:
+    selector: '[data-testid="fleet-race-commit-check"]'
+    key: Enter
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    equals: Candidate commit not saved.
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-branch-use"]'
+    equals: No worktree is using the base branch.
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
 - press:
     selector: '[data-testid="fleet-race-draft-check"]'
     key: Enter
@@ -137,11 +153,137 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-race-files"]'
     contains: await submit();
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- press:
+    selector: '[data-testid="fleet-race-draft-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-commit-save"]'
+    equals: Save candidate commit
+- press:
+    selector: '[data-testid="fleet-race-commit-save"]'
+    key: Space
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog"]'
+    contains: Save to a private local Git reference?
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Save only to a private local Git reference. This will not merge, move the base branch or push.
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Base branch · main
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: refs/taomni/candidates/T-202/disp-maple
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No worktree is using the base branch.
+- assert_text_equals:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    equals: Save candidate commit
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="confirm-dialog"]'
+- assert_focus_on: '[data-testid="fleet-race-commit-save"]'
+- assert_enabled: '[data-testid="fleet-race-commit-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- press:
+    selector: '[data-testid="fleet-race-commit-check"]'
+    key: Enter
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    equals: Candidate commit not saved.
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- press:
+    selector: '[data-testid="fleet-race-draft-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- assert_text:
+    selector: '[data-testid="fleet-race-draft"]'
+    contains: refs/taomni/candidates/T-202/disp-maple
+- press:
+    selector: '[data-testid="fleet-race-commit-save"]'
+    key: Enter
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: refs/taomni/candidates/T-202/disp-maple
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    equals: Candidate commit saved to a private local Git reference.
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-branch-use"]'
+    equals: No worktree is using the base branch.
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- assert_not_visible: '[data-testid="fleet-race-draft-check"]'
+- assert_focus_on: '[data-testid="fleet-race-commit-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: refs/taomni/candidates/T-202/disp-maple
+- press:
+    selector: '[data-testid="fleet-race-files-toggle"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-race-files"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-result"]'
+- assert_not_visible: '[data-testid="fleet-race-branch-use"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-check"]'
+- press:
+    selector: '[data-testid="fleet-race-files-toggle"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: await submit();
+- assert_not_visible: '[data-testid="fleet-race-commit-result"]'
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- assert_not_visible: '[data-testid="fleet-race-draft-check"]'
+- press:
+    selector: '[data-testid="fleet-race-commit-check"]'
+    key: Space
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    equals: Candidate commit saved to a private local Git reference.
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-branch-use"]'
+    equals: No worktree is using the base branch.
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: refs/taomni/candidates/T-202/disp-maple
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
 - press:
     selector: '[data-testid="fleet-race-compare"]'
     key: Enter
 - assert_not_visible: '[data-testid="fleet-race-files"]'
 - assert_not_visible: '[data-testid="fleet-race-files-toggle"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-result"]'
+- assert_not_visible: '[data-testid="fleet-race-branch-use"]'
 - assert_text:
     selector: '[data-testid="fleet-race-changes"]'
     contains: Modified 1
@@ -274,41 +416,41 @@ verification:
     - UI-BTN-03
     - UI-I18N-01
     actions:
-    - 41
+    - 48
     results:
     - 39
     - 40
-    - 42
-    - 43
-    - 44
-    - 45
-    - 46
-    - 47
-    - 48
     - 49
     - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
     checkpoints:
     - step: 39
       expectation: Reading ordinary text does not create a commit proposal.
     - step: 40
       expectation: The owner can request a separate preview.
-    - step: 42
-      expectation: The result confirms no write took place.
-    - step: 43
-      expectation: The only parent is the starting commit.
-    - step: 44
-      expectation: The full tree is the one from the winning artifact.
-    - step: 45
-      expectation: The candidate commit matches the expected immutable bytes.
-    - step: 46
-      expectation: The proposed reference contains the exact winner and dispatch.
-    - step: 47
-      expectation: The identity contains no local profile value.
-    - step: 48
-      expectation: The saved artifact time is shown in UTC.
     - step: 49
-      expectation: The message is fixed.
+      expectation: The result confirms no write took place.
     - step: 50
+      expectation: The only parent is the starting commit.
+    - step: 51
+      expectation: The full tree is the one from the winning artifact.
+    - step: 52
+      expectation: The candidate commit matches the expected immutable bytes.
+    - step: 53
+      expectation: The proposed reference contains the exact winner and dispatch.
+    - step: 54
+      expectation: The identity contains no local profile value.
+    - step: 55
+      expectation: The saved artifact time is shown in UTC.
+    - step: 56
+      expectation: The message is fixed.
+    - step: 57
       expectation: Keyboard focus returns to the preview action.
   - id: R3
     requirement: Dismiss the text, explicitly reopen it and verify a new comparison removes the old versions.
@@ -320,40 +462,255 @@ verification:
     - UI-BTN-03
     - UI-A11Y-02
     actions:
-    - 51
-    - 55
-    - 57
-    results:
-    - 52
-    - 53
-    - 54
-    - 56
     - 58
+    - 62
+    - 120
+    results:
     - 59
     - 60
     - 61
+    - 63
+    - 121
+    - 122
+    - 125
+    - 126
     checkpoints:
-    - step: 52
-      expectation: Dismissal removes the source text.
-    - step: 53
-      expectation: Focus stays on the toggle.
-    - step: 54
-      expectation: Hiding the text also dismisses the proposal.
-    - step: 56
-      expectation: A second explicit read succeeds.
-    - step: 58
-      expectation: The previous text no longer appears.
     - step: 59
-      expectation: The branch needs another explicit check.
+      expectation: Dismissal removes the source text.
     - step: 60
-      expectation: Only the renewed change counts are available.
+      expectation: Focus stays on the toggle.
     - step: 61
+      expectation: Hiding the text also dismisses the proposal.
+    - step: 63
+      expectation: A second explicit read succeeds.
+    - step: 121
+      expectation: The previous text no longer appears.
+    - step: 122
+      expectation: The branch needs another explicit check.
+    - step: 125
+      expectation: Only the renewed change counts are available.
+    - step: 126
       expectation: The renderer recorded no runtime error.
+  - id: R5
+    requirement: Check the private reference before any preview or save and distinguish a missing candidate from branch occupancy.
+    ui_standard:
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-A11Y-02
+    actions:
+    - 44
+    results:
+    - 41
+    - 42
+    - 43
+    - 45
+    - 46
+    - 47
+    checkpoints:
+    - step: 41
+      expectation: Opening the files does not infer a saved commit.
+    - step: 42
+      expectation: The owner cannot save without reviewing a candidate.
+    - step: 43
+      expectation: The owner can ask for a read without preparing a write.
+    - step: 45
+      expectation: The first independent check finds no private candidate.
+    - step: 46
+      expectation: The checked base branch appears unused in the fixture.
+    - step: 47
+      expectation: A read alone does not provide a save action.
+  - id: R6
+    requirement: Check the target and the scope of the confirmation, cancel, then verify independently that nothing was saved.
+    ui_standard: *id001
+    actions:
+    - 65
+    - 68
+    - 77
+    - 82
+    results:
+    - 64
+    - 66
+    - 67
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 78
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 85
+    checkpoints:
+    - step: 64
+      expectation: The dismissed proposal did not restore its save button when the files reopened.
+    - step: 66
+      expectation: A fresh preview identifies the same candidate before requesting a save.
+    - step: 67
+      expectation: The reviewed candidate has an explicit save action.
+    - step: 69
+      expectation: The write confirmation initially focuses Cancel.
+    - step: 70
+      expectation: The dialog identifies a local private destination.
+    - step: 71
+      expectation: The dialog explains the limits of the write.
+    - step: 72
+      expectation: The original base branch is identified.
+    - step: 73
+      expectation: The destination belongs to the chosen task and dispatch.
+    - step: 74
+      expectation: The proposed commit matches the reviewed object.
+    - step: 75
+      expectation: The user sees the independent branch check before deciding.
+    - step: 76
+      expectation: The confirmation explicitly names the write.
+    - step: 78
+      expectation: Cancel closes only the confirmation.
+    - step: 79
+      expectation: Keyboard focus returns to the candidate save button.
+    - step: 80
+      expectation: The canceled proposal is still available for a new decision.
+    - step: 81
+      expectation: Cancel preserves the reviewed proposal.
+    - step: 83
+      expectation: A fresh check after cancellation finds no saved candidate.
+    - step: 84
+      expectation: Checking the result retires the previous proposal.
+    - step: 85
+      expectation: A canceled proposal cannot be submitted after a new check.
+  - id: R7
+    requirement: Preview the candidate again and explicitly confirm saving only the verified private reference.
+    ui_standard: *id001
+    actions:
+    - 86
+    - 89
+    - 93
+    results:
+    - 87
+    - 88
+    - 90
+    - 91
+    - 92
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    checkpoints:
+    - step: 87
+      expectation: The renewed proposal has the original object ID.
+    - step: 88
+      expectation: The renewed proposal has the original destination.
+    - step: 90
+      expectation: A new decision begins on Cancel.
+    - step: 91
+      expectation: The confirmed destination is still the original private reference.
+    - step: 92
+      expectation: The confirmed object is still the reviewed candidate.
+    - step: 94
+      expectation: The application confirms the private save.
+    - step: 95
+      expectation: The result still separates occupancy from save status.
+    - step: 96
+      expectation: The preview is no longer presented as a pending proposal.
+    - step: 97
+      expectation: There is no repeat write button for a saved candidate.
+    - step: 98
+      expectation: The saved candidate no longer offers a fresh proposal.
+    - step: 99
+      expectation: Focus moves to the independent result check.
+    - step: 100
+      expectation: The receipt identifies the saved object after the proposal disappears.
+    - step: 101
+      expectation: The receipt identifies the saved private reference.
+  - id: R8
+    requirement: Dismiss the receipt, reopen the files and recover the saved candidate by an independent check without a new preview.
+    ui_standard:
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-A11Y-02
+    actions:
+    - 102
+    - 107
+    - 113
+    - 120
+    results:
+    - 103
+    - 104
+    - 105
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 123
+    - 124
+    checkpoints:
+    - step: 103
+      expectation: The file view closes together with the saved receipt.
+    - step: 104
+      expectation: Closing the files also removes the old receipt.
+    - step: 105
+      expectation: Closing the files clears the occupancy hint.
+    - step: 106
+      expectation: The result check requires an open file review.
+    - step: 108
+      expectation: A separate file read shows the original source again.
+    - step: 109
+      expectation: Reopening files does not restore the previous decision from memory.
+    - step: 110
+      expectation: The second read does not request a new proposal.
+    - step: 111
+      expectation: A fresh file view has no implicit permission to write.
+    - step: 112
+      expectation: The checked task offers readback without another proposal.
+    - step: 114
+      expectation: The check alone confirms the saved candidate.
+    - step: 115
+      expectation: Occupancy is reported again with the independent read.
+    - step: 116
+      expectation: The checked object matches the original receipt.
+    - step: 117
+      expectation: The checked reference matches the original receipt.
+    - step: 118
+      expectation: Readback did not run a preview.
+    - step: 119
+      expectation: Readback did not offer to send another save.
+    - step: 123
+      expectation: A new comparison removes the checked receipt.
+    - step: 124
+      expectation: A new comparison removes the checked occupancy hint.
   visual:
   - check: Inspect both locales in narrow and wide windows with light and dark themes.
     method: manual
     reason: Check wrapping, keyboard scrolling, source order, blank and missing files and return focus. Plain text must
       not render links or markup.
+  - check: In both languages read the entire private reference, commit ID, base branch and occupancy message.
+      Cycle Tab and Shift+Tab within the save confirmation, then use Escape outside IME composition.
+    method: manual
+    reason: Keep the underlying file view inert. Cancel receives initial focus. Escape closes only the confirmation
+      and returns focus to Save. A confirmed save must move focus to the independent check.
   native:
   - check: In an approved disposable repository use an unchanged local branch with complete saved text, then move it
       to a later commit with the same tree. Repeat with changed or missing publication evidence.
@@ -380,4 +737,41 @@ verification:
     reason: The owner can review aggregate counts, but no text, partial result or candidate appears. Verify the native
       reader refuses the group before reading any blob. As a control, two files sharing a consistently spelled directory
       must remain inspectable. No new permission or update to the repository is permitted.
+  - check: In approved disposable SHA-1 and SHA-256 repositories record HEAD, branches, the winning tree reference,
+      all worktree registrations, indexes and working files including untracked edits. Check the missing candidate,
+      preview and cancel. Check again, renew the preview and confirm once from the authorized main window.
+    method: external
+    reason: Reads and cancellation create no commit or reference. Verify the direct refs/taomni/candidates/<task>/<dispatch>
+      target and compare the raw commit bytes, single original parent, sealed winner tree, identity, timestamp and
+      message with the preview. Only the private candidate may be published. Preserve every branch, HEAD, artifact,
+      worktree, index and local edit. No checkout, merge, push, fetch, hook or cleanup may run.
+  - check: Check an unused base branch and a branch checked out in the main or a linked worktree. Lock the linked
+      target and check again. Separately test an unrelated lock, a prunable registration, a detached HEAD during
+      rebase or bisect, duplicate registrations, broken HEAD data and an incomplete or oversized listing.
+    method: external
+    reason: The exact checked-out branch remains in use even when locked. Ambiguous lists must show unknown
+      occupancy without revealing other paths, branches or lock reasons. Check the save result independently.
+      No occupancy hint grants exclusive access or permission to move the branch.
+  - check: Leave a save confirmation open past expiry. Repeat with clock rollback, a locked Vault, a new subscription,
+      a different writer or generation, withdrawn permission, changed winner revision or replacement dispatch.
+      Try a second window, a superseded review and replay of a consumed confirmation.
+    method: external
+    reason: A stale or foreign decision cannot publish. Check for late replies after switching views and unlocking.
+      No file text, private receipt or pending confirmation may transfer to the new context. A new save requires
+      another authorized review and explicit confirmation.
+  - check: Race two saves for the same dispatch. Separately move the base branch, replace the artifact or occupy
+      the destination between review and publication. Test a symbolic ref, a tag and a matching foreign commit.
+    method: external
+    reason: At most one operation may reserve and create the private reference. Inspect the local audit for the
+      matching operation. Never overwrite a competing ref or treat a matching object alone as a saved candidate.
+      A changed source must prevent publication, even if an unreferenced object was already written.
+  - check: Interrupt the connection after reservation, after the object write and after the direct reference is
+      created but before acknowledgement. Reopen the original files as an authorized owner and check the result
+      without previewing or saving. Repeat with a packed direct reference and with the saved reference removed.
+    method: external
+    reason: An interrupted save must never resubmit automatically. A matching local operation and the exact direct
+      commit with verified parent and tree establish current presence. A pending operation without its reference,
+      a missing or mismatched saved object, or an unrelated reference must remain unconfirmed. Only absence of
+      both the operation and destination proves an unsaved result. Repeated checks must not write Git objects
+      or refs, create new operations or move the base branch.
 ui_standard: *id001

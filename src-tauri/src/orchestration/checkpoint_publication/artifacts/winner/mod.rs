@@ -8,7 +8,16 @@ mod branch;
 mod candidate;
 mod changes;
 mod files;
+#[cfg(test)]
+mod hosted;
 mod objects;
+mod occupancy;
+mod publication;
+mod receipt;
+mod save;
+
+pub(in crate::orchestration) use save::WinnerReview;
+pub(super) use save::{Step, save};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -93,6 +102,7 @@ pub(super) enum View {
     Counts,
     Files,
     Candidate,
+    Receipt,
 }
 
 pub(super) fn compare(

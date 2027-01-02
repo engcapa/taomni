@@ -177,7 +177,9 @@ pub(super) fn compare(
     epoch: u64,
     check: impl Fn() -> Result<()>,
 ) -> Result<Outcome> {
-    if view != View::Counts && reference.is_none() {
+    if matches!(view, View::Candidate | View::Files) && reference.is_none()
+        || view == View::Receipt && reference.is_some()
+    {
         return Err(invalid());
     }
     let mut files = None;
@@ -189,18 +191,26 @@ pub(super) fn compare(
     let width = entry.tree.len();
     let raw = diff(repo, &entry.base, &entry.tree, &check)?;
     let (counts, winner) = changes::inspect(&raw, width)?;
+    let inspect = || {
+        files::inspect(&raw, width, epoch, |oid, limit| {
+            if read_object(repo, &["cat-file", "-t", oid], 32, &check)? != b"blob\n" {
+                return Err(changed());
+            }
+            read_object(repo, &["cat-file", "blob", oid], limit, &check)
+        })
+    };
+    // A receipt can outlive the original branch tip. Recheck the exact
+    // published tree under the same file policy without returning its text.
+    if view == View::Receipt {
+        drop(inspect()?);
+    }
     let review = if let Some(reference) = reference {
         let tip = head(repo, reference, width, &check)?;
         if view != View::Counts {
             if tip != entry.base {
                 return Err(changed());
             }
-            files = Some(files::inspect(&raw, width, epoch, |oid, limit| {
-                if read_object(repo, &["cat-file", "-t", oid], 32, &check)? != b"blob\n" {
-                    return Err(changed());
-                }
-                read_object(repo, &["cat-file", "blob", oid], limit, &check)
-            })?);
+            files = Some(inspect()?);
         }
         if view == View::Candidate {
             candidate = Some(candidate::preview(repo, entry, &check)?);

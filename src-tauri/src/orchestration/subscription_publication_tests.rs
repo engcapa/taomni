@@ -270,6 +270,7 @@ fn r2785_comparison_requires_both_owner_capabilities_at_the_original_vault_epoch
             "race.reviewBranch",
             "race.inspectFiles",
             "race.previewCommit",
+            "race.saveCommit",
         ] {
             assert_eq!(count(capability), expected);
         }
@@ -287,13 +288,35 @@ fn r2785_comparison_requires_both_owner_capabilities_at_the_original_vault_epoch
                 "run.tools",
                 "race.compareArtifact",
                 "race.inspectFiles",
-                "race.previewCommit"
+                "race.previewCommit",
+                "race.saveCommit"
             ]
         ),
         0
     );
     assert_eq!(publish("select", "main", &["race.select"]), 0);
     assert!(service.check_race_review("owner", epoch).is_ok());
+    service
+        .with_winner_review("owner", epoch, |pending| {
+            assert!(pending.is_none());
+            *pending =
+                Some(crate::orchestration::artifact_retirement::WinnerReview::pending_for_test());
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(publish("other-owner", "main", &both), 1);
+    service
+        .with_winner_review("other-owner", epoch, |pending| {
+            assert!(pending.is_none());
+            Ok(())
+        })
+        .unwrap();
+    service
+        .with_winner_review("owner", epoch, |pending| {
+            assert!(pending.is_some());
+            Ok(())
+        })
+        .unwrap();
     for id in ["tools", "select", "detached"] {
         assert!(service.check_race_review(id, epoch).is_err());
     }
@@ -307,6 +330,12 @@ fn r2785_comparison_requires_both_owner_capabilities_at_the_original_vault_epoch
     }
     assert_eq!(publish("fresh", "main", &both), 1);
     assert!(service.check_race_review("fresh", next).is_ok());
+    service
+        .with_winner_review("fresh", next, |pending| {
+            assert!(pending.is_none());
+            Ok(())
+        })
+        .unwrap();
     assert!(service.unsubscribe("fresh"));
     assert!(service.check_race_review("fresh", next).is_err());
 }

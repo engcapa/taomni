@@ -1,0 +1,170 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { confirmAppDialog } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { checkWinnerCommit, reviewWinnerCommit, saveWinnerCommit, type CommitResult } from "../../../lib/orchestration/raceCommit";
+import { FleetRaceFiles } from "../FleetRaceFiles";
+
+vi.mock("../../../lib/appDialogs", () => ({ confirmAppDialog: vi.fn() }));
+vi.mock("../../../lib/orchestration/raceCommit", () => ({
+  checkWinnerCommit: vi.fn(), reviewWinnerCommit: vi.fn(), saveWinnerCommit: vi.fn(),
+}));
+const lang = getLocale();
+const review = vi.mocked(reviewWinnerCommit);
+const save = vi.mocked(saveWinnerCommit);
+const read = vi.mocked(checkWinnerCommit);
+const confirm = vi.mocked(confirmAppDialog);
+const winner = { generation: "g", runId: "run", taskId: "t", dispatchId: "d", raceId: "r", eventSeq: "9" };
+const target = { subscriptionId: "sub-" + "1".repeat(32), raceId: "r", taskId: "t", dispatchId: "d", revision: "3", eventSeq: "9" };
+const scope = { generation: "g", runId: "run", target, againstRunBase: "main" };
+const candidate = {
+  reference: "refs/taomni/candidates/t/d", parent: "a".repeat(40), tree: "b".repeat(40),
+  object: "d42750e5d8f4da0d204a5a199dc2b7da187f3743", timestamp: 1700000000,
+  author: "Taomni review <candidate@taomni.invalid>", subject: "Review saved race winner",
+};
+const saved: CommitResult = { candidate, status: "saved", branchUse: "free" };
+const proof = () => ({
+  scope, candidate, branchUse: "unknown" as const, review: "99b8b630-f71b-4705-83d9-d7b7910f7d2c",
+  expiresAtMs: Date.now() + 5_000,
+});
+const get = (id: string) => screen.getByTestId("fleet-race-" + id);
+const absent = (id: string) => expect(screen.queryByTestId("fleet-race-" + id)).toBeNull();
+const click = (id: string) => act(async () => { fireEvent.click(get(id)); });
+
+function defer<T>() {
+  let done!: (value: T) => void;
+  const promise = new Promise<T>((resolve) => { done = resolve; });
+  return { promise, done };
+}
+
+async function open(allowed = true) {
+  const registration = { ...winner, status: "complete" as const };
+  const commit = allowed ? { registration, scope: () => scope } : undefined;
+  render(<FleetRaceFiles current={() => true} inspect={async () => [{ path: "doc", before: "a", after: "b" }]}
+    preview={async () => candidate} commit={commit} />);
+  await click("files-toggle");
+  await click("draft-check");
+}
+
+beforeEach(() => {
+  setLocale("en");
+  vi.useFakeTimers();
+  review.mockReset().mockImplementation(async () => proof());
+  confirm.mockReset().mockResolvedValue(true);
+  save.mockReset().mockResolvedValue(saved);
+  read.mockReset().mockResolvedValue(saved);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  setLocale(lang);
+});
+
+it("keeps the plain preview for older hosts without offering a write or a check", async () => {
+  await open(false);
+  expect(get("draft")).toHaveTextContent("No commit or reference was written.");
+  absent("commit-save");
+  absent("commit-check");
+  expect(review).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("limits an unconfirmed save to a read, ignores a late acknowledgement and never repeats a known save", async () => {
+  const pending = defer<CommitResult>();
+  save.mockReturnValueOnce(pending.promise);
+  await open();
+  const button = get("commit-save");
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  expect(review).toHaveBeenCalledOnce();
+  expect(save).toHaveBeenCalledOnce();
+  expect(get("commit-check")).toBeDisabled();
+  act(() => vi.advanceTimersByTime(15_000));
+  expect(get("commit-result")).toHaveTextContent("Save result unconfirmed.");
+  absent("draft");
+  absent("draft-check");
+  read.mockRejectedValueOnce(new Error("/private/failure"));
+  await click("commit-check");
+  expect(get("commit-result")).toHaveTextContent("Check the save result again.");
+  expect(document.body).not.toHaveTextContent("/private");
+  await act(async () => pending.done(saved));
+  expect(get("commit-result")).toHaveTextContent("Check the save result again.");
+  await click("commit-check");
+  expect(read).toHaveBeenLastCalledWith(scope, candidate);
+  expect(get("commit-result")).toHaveTextContent("Candidate commit saved");
+  read.mockResolvedValueOnce({ ...saved, status: "absent" });
+  await click("commit-check");
+  expect(get("commit-result")).toHaveTextContent("Check the save result again.");
+  absent("draft-check");
+  expect(save).toHaveBeenCalledOnce();
+});
+
+it("requires an explicit absent result and a fresh preview before retrying a rejected save", async () => {
+  save.mockRejectedValueOnce(new Error("/private/ref"));
+  await open();
+  await click("commit-save");
+  expect(get("commit-result")).toHaveTextContent("Save result unconfirmed.");
+  expect(document.body).not.toHaveTextContent("/private/ref");
+  absent("commit-save");
+  absent("draft-check");
+  read.mockResolvedValueOnce({ ...saved, status: "absent" });
+  await click("commit-check");
+  absent("commit-save");
+  expect(get("draft-check")).toBeEnabled();
+  await click("draft-check");
+  await click("commit-save");
+  expect(review).toHaveBeenCalledTimes(2);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
+it.each(["expiry", "pagehide", "file view", "second view"])("withdraws the owner's confirmation on %s", async (reason) => {
+  const answer = defer<boolean>();
+  confirm.mockReturnValueOnce(answer.promise);
+  await open();
+  if (reason === "file view") act(() => vi.advanceTimersByTime(59_999));
+  await click("commit-save");
+  const signal = confirm.mock.calls[0][0].signal;
+  expect(signal?.aborted).toBe(false);
+  if (reason === "expiry") act(() => vi.advanceTimersByTime(5_000));
+  if (reason === "file view") act(() => vi.advanceTimersByTime(1));
+  if (reason === "pagehide") fireEvent(window, new Event("pagehide"));
+  if (reason === "second view") {
+    await click("files-toggle");
+    await click("files-toggle");
+  }
+  expect(signal?.aborted).toBe(true);
+  await act(async () => answer.done(true));
+  expect(save).not.toHaveBeenCalled();
+  absent("draft");
+  absent("commit-save");
+  if (reason === "expiry") expect(get("commit-result")).toHaveTextContent("confirmation expired");
+  else absent("commit-result");
+});
+
+it("rechecks wall time at the click even when the expiration callback has not run yet", async () => {
+  const answer = defer<boolean>();
+  confirm.mockReturnValueOnce(answer.promise);
+  await open();
+  await click("commit-save");
+  vi.setSystemTime(Date.now() + 5_000);
+  await act(async () => answer.done(true));
+  expect(save).not.toHaveBeenCalled();
+  expect(get("commit-result")).toHaveTextContent("confirmation expired");
+});
+
+it("does not let an old read clear a later save or display after the file view was closed", async () => {
+  const pending = defer<CommitResult>();
+  read.mockReturnValueOnce(pending.promise);
+  await open();
+  await click("commit-check");
+  absent("draft");
+  absent("commit-save");
+  await click("files-toggle");
+  await click("files-toggle");
+  await click("draft-check");
+  await click("commit-save");
+  await act(async () => pending.done({ ...saved, status: "absent" }));
+  expect(get("commit-result")).toHaveTextContent("Candidate commit saved");
+  absent("draft-check");
+  expect(save).toHaveBeenCalledOnce();
+});

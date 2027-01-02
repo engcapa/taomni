@@ -8,6 +8,7 @@ pub(super) struct Active {
     handle: SubscriptionHandle,
     media: Option<MediaAccess>,
     race_review_epoch: Option<u64>,
+    winner_review: Option<crate::orchestration::artifact_retirement::WinnerReview>,
     activation: crate::orchestration::plugin_activation::Pending,
     serial: crate::orchestration::serial_inventory::Pending,
     interface: crate::orchestration::interface_inventory::Pending,
@@ -106,6 +107,17 @@ impl OrchestrationService {
         id: &str,
         epoch: u64,
     ) -> Result<(), OrchestrationError> {
+        self.with_winner_review(id, epoch, |_| Ok(()))
+    }
+
+    pub(in crate::orchestration) fn with_winner_review<T>(
+        &self,
+        id: &str,
+        epoch: u64,
+        action: impl FnOnce(
+            &mut Option<crate::orchestration::artifact_retirement::WinnerReview>,
+        ) -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
         self.with_owner_record(id, |record| {
             if record.race_review_epoch != Some(epoch)
                 || self.is_vault_locked()
@@ -116,7 +128,7 @@ impl OrchestrationService {
             {
                 return Err(owner_subscription_lost());
             }
-            Ok(())
+            action(&mut record.winner_review)
         })
     }
 
@@ -403,6 +415,7 @@ impl OrchestrationService {
                     | "race.reviewBranch"
                     | "race.inspectFiles"
                     | "race.previewCommit"
+                    | "race.saveCommit"
             )
         });
         if race_review_epoch.is_some() {
@@ -410,6 +423,7 @@ impl OrchestrationService {
             snapshot.capabilities.push("race.reviewBranch".into());
             snapshot.capabilities.push("race.inspectFiles".into());
             snapshot.capabilities.push("race.previewCommit".into());
+            snapshot.capabilities.push("race.saveCommit".into());
         }
         let handle = SubscriptionHandle {
             subscription_id: snapshot.subscription_id.clone(),
@@ -426,6 +440,7 @@ impl OrchestrationService {
                 handle,
                 media,
                 race_review_epoch,
+                winner_review: None,
                 activation: Default::default(),
                 serial: Default::default(),
                 interface: Default::default(),

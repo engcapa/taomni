@@ -1,5 +1,5 @@
-//! Reproducible local candidate for owner review. No checkout, object or
-//! ref update. Do not use this projection as a permission or a receipt.
+//! The preview is reproducible and read-only. It is never itself a write
+//! permission or evidence that an object was durably published.
 use super::*;
 use sha1::Sha1;
 use std::io::ErrorKind;
@@ -10,16 +10,51 @@ const SUBJECT: &str = "Review saved race winner";
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Candidate {
-    reference: String,
+    pub(super) reference: String,
     parent: String,
     tree: String,
-    object: String,
+    pub(super) object: String,
     timestamp: i64,
     author: &'static str,
     subject: &'static str,
 }
 
 impl Candidate {
+    pub(super) fn for_entry(entry: &Entry) -> Result<Self> {
+        Self::proposed(
+            &entry.task,
+            &entry.dispatch,
+            &entry.base,
+            &entry.tree,
+            entry.preserved,
+        )
+    }
+
+    // Reconciliation has the original candidate, not a trusted Git name.
+    // Check both exposed fields again before passing either to Git.
+    pub(super) fn checked_body(&self) -> Result<String> {
+        let (task, dispatch) = self
+            .reference
+            .strip_prefix(refs::CANDIDATES)
+            .and_then(|value| value.split_once('/'))
+            .ok_or_else(changed)?;
+        let expected = Self::proposed(
+            task,
+            dispatch,
+            &self.parent,
+            &self.tree,
+            self.timestamp.checked_mul(1_000).ok_or_else(changed)?,
+        )?;
+        if *self != expected {
+            return Err(changed());
+        }
+        Ok(self.body())
+    }
+
+    pub(super) fn predecessors(&self) -> (&str, &str) {
+        (&self.parent, &self.tree)
+    }
+
     fn body(&self) -> String {
         let who = format!("{} {} +0000", self.author, self.timestamp);
         format!(
@@ -46,7 +81,7 @@ impl Candidate {
             return Err(changed());
         }
         let mut value = Self {
-            reference: format!("refs/taomni/candidates/{task}/{dispatch}"),
+            reference: format!("{}{task}/{dispatch}", refs::CANDIDATES),
             parent: parent.to_owned(),
             tree: tree.to_owned(),
             object: String::new(),
@@ -66,7 +101,7 @@ impl Candidate {
         Ok(value)
     }
 
-    fn vacant(&self, common: &Path, listing: &[u8]) -> Result<()> {
+    pub(super) fn vacant(&self, common: &Path, listing: &[u8]) -> Result<()> {
         if !listing.is_empty() {
             return Err(changed());
         }
@@ -90,13 +125,7 @@ pub(super) fn preview(
     entry: &Entry,
     check: &impl Fn() -> Result<()>,
 ) -> Result<Candidate> {
-    let candidate = Candidate::proposed(
-        &entry.task,
-        &entry.dispatch,
-        &entry.base,
-        &entry.tree,
-        entry.preserved,
-    )?;
+    let candidate = Candidate::for_entry(entry)?;
     let listing = objects::read_object(
         repo,
         &[

@@ -2,27 +2,30 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { RaceFile } from "../../lib/orchestration/raceFiles";
 import type { RaceCandidate } from "../../lib/orchestration/raceCandidate";
-import { FleetRaceCandidate } from "./FleetRaceCandidate";
+import { FleetRaceCandidate, type CommitAccess } from "./FleetRaceCandidate";
 import { Button } from "../ui/Button";
 
 type Props = {
   current: () => boolean;
   inspect: () => Promise<RaceFile[]>;
   preview?: (files: RaceFile[]) => Promise<RaceCandidate>;
+  commit?: CommitAccess;
 };
 
 // Keep source text only in this view. Rechecking either comparison removes
 // the whole view, including queued callbacks from the previous read.
-export function FleetRaceFiles({ current, inspect, preview }: Props) {
+export function FleetRaceFiles({ current, inspect, preview, commit }: Props) {
   const t = useT();
   const help = useId();
   const [view, setView] = useState<"pending" | "failed" | RaceFile[]>();
   const pending = useRef<number | undefined>(undefined);
   const restore = useRef<HTMLButtonElement | null>(null);
   const sequence = useRef(0);
+  const expires = useRef(0);
 
   function forget() {
     sequence.current++;
+    expires.current = 0;
     window.clearTimeout(pending.current);
     pending.current = undefined;
     restore.current = null;
@@ -52,6 +55,7 @@ export function FleetRaceFiles({ current, inspect, preview }: Props) {
   }, [view]);
 
   const open = Array.isArray(view);
+  const tokenAtRender = sequence.current;
   function toggle(button: HTMLButtonElement) {
     if (open) {
       forget();
@@ -65,6 +69,7 @@ export function FleetRaceFiles({ current, inspect, preview }: Props) {
       sequence.current++;
       window.clearTimeout(pending.current);
       pending.current = undefined;
+      expires.current = files ? Date.now() + 60_000 : 0;
       setView(files ?? "failed");
       if (files) pending.current = window.setTimeout(() => {
         forget();
@@ -97,7 +102,8 @@ export function FleetRaceFiles({ current, inspect, preview }: Props) {
         {side(t("orchestration.raceFileBefore"), row.before)}
         {side(t("orchestration.raceFileAfter"), row.after)}
       </section>)}
-      {preview && <FleetRaceCandidate current={current} preview={() => preview(view)} />}
+      {preview && <FleetRaceCandidate commit={commit} preview={() => preview(view)}
+        current={() => tokenAtRender === sequence.current && Date.now() < expires.current && current() && !document.hidden} />}
     </div>}
   </div>;
 }

@@ -649,3 +649,100 @@ it.each(["en", "zh-CN"] as const)("rechecks the private proposal on demand and d
     vi.unstubAllGlobals();
   }
 });
+
+async function winnerFiles() {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+  await textReview();
+  click("files-toggle");
+  await screen.findByTestId("fleet-race-files");
+}
+
+const commitCommands = () => invoke.mock.calls.flatMap(([cmd, args]) => {
+  const action = args?.request?.command;
+  return cmd === "orchestration_artifact_retirement" && action?.type?.endsWith("WinnerCommit") ? [action.type] : [];
+});
+
+it.each(["en", "zh-CN"] as const)("r2895 checks the original winner independently and saves once after separate confirmation in %s", async (lang) => {
+  setLocale(lang);
+  const en = lang === "en";
+  try {
+    await winnerFiles();
+    if (!en) window.history.replaceState({}, "", "/?fleetFixture=race-select&raceFiles=text&raceCommit=uncertain");
+    absent("commit-save");
+    expect(get("commit-check")).toHaveAccessibleName(en ? "Check save result" : "核对保存结果");
+    click("commit-check");
+    expect(await screen.findByTestId("fleet-race-commit-result")).toHaveTextContent(en ? "Candidate commit not saved." : "尚未保存候选提交。");
+    expect(get("branch-use")).toHaveTextContent(en ? "No worktree is using the base branch." : "未发现工作树正在使用基础分支。");
+    expect(commitCommands()).toEqual(["checkWinnerCommit"]);
+    click("draft-check");
+    await screen.findByTestId("fleet-race-draft");
+    get("commit-save").focus();
+    click("commit-save");
+    await screen.findByTestId("confirm-dialog-message");
+    expect(dialog()).toHaveTextContent(en ? "This will not merge, move the base branch or push." : "不会合并、移动基础分支或推送。");
+    expect(dialog()).toHaveTextContent("refs/taomni/candidates/T-202/disp-maple");
+    expect(dialog()).toHaveTextContent("d42750e5d8f4da0d204a5a199dc2b7da187f3743");
+    expect(dialog()).toHaveTextContent("main");
+    expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+    await waitFor(() => expect(get("commit-save")).toHaveFocus());
+    expect(commitCommands()).toEqual(["checkWinnerCommit", "reviewWinnerCommit"]);
+    click("commit-save");
+    const approve = await screen.findByTestId("confirm-dialog-confirm");
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    const done = en ? "Candidate commit saved to a private local Git reference." : "候选提交已保存至本地私有 Git 引用。";
+    expect(await screen.findByTestId("fleet-race-commit-result")).toHaveTextContent(en ? done : "无法确认保存结果，请核对后再操作。");
+    expect(get("commit-check")).toHaveFocus();
+    if (!en) expect(get("branch-use")).toHaveTextContent("无法确定是否有工作树正在使用基础分支。");
+    absent("draft");
+    absent("draft-check");
+    absent("commit-save");
+    click("files-toggle");
+    absent("commit-result");
+    click("files-toggle");
+    await screen.findByTestId("fleet-race-commit-check");
+    absent("draft-check");
+    click("commit-check");
+    expect(await screen.findByTestId("fleet-race-commit-result")).toHaveTextContent(done);
+    expect(get("branch-use")).toHaveTextContent(en ? "No worktree is using the base branch." : "有工作树正在使用基础分支。");
+    expect(commitCommands()).toEqual(["checkWinnerCommit", "reviewWinnerCommit", "reviewWinnerCommit", "saveWinnerCommit", "checkWinnerCommit"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+const revokeCommit = ["race.saveCommit", "race.previewCommit", "race.inspectFiles", "subscription", "vault", "revision"];
+
+it.each(revokeCommit)("r2895 revokes the open commit confirmation on a transient change to %s", async (change) => {
+  try {
+    await winnerFiles();
+    click("draft-check");
+    await screen.findByTestId("fleet-race-commit-save");
+    click("commit-save");
+    const approve = await screen.findByTestId("confirm-dialog-confirm");
+    act(() => {
+      if (change === "vault") {
+        const before = vault.getState();
+        vault.setState({ transitionPending: true });
+        vault.setState(before, true);
+        return;
+      }
+      const before = fleet.getState();
+      if (change === "revision") fleet.setState({
+        tasks: before.tasks.map((task) => task.id === "T-202" ? { ...task, revision: "4" } : task),
+      });
+      else if (change === "subscription") fleet.setState({ subscriptionId: "replacement" });
+      else fleet.setState({ capabilities: before.capabilities.filter((v) => v !== change) });
+      fleet.setState(before, true);
+    });
+    await waitFor(() => expect(dialog()).toBeNull());
+    fireEvent.click(approve);
+    absent("files");
+    absent("commit-result");
+    expect(commitCommands()).toEqual(["reviewWinnerCommit"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

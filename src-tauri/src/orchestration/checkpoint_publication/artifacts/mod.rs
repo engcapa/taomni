@@ -11,6 +11,7 @@ pub(in crate::orchestration) mod staging;
 mod winner;
 use entry::Entry;
 pub(in crate::orchestration) use entry::Publication;
+pub(in crate::orchestration) use winner::WinnerReview;
 #[cfg(test)]
 mod tests;
 
@@ -49,6 +50,22 @@ enum Action {
         against_run_base: String,
         #[serde(default)]
         preview_commit: bool,
+    },
+    ReviewWinnerCommit {
+        target: winner::Target,
+        against_run_base: String,
+        object: String,
+    },
+    SaveWinnerCommit {
+        target: winner::Target,
+        against_run_base: String,
+        object: String,
+        review: String,
+        confirmed: bool,
+    },
+    CheckWinnerCommit {
+        target: winner::Target,
+        against_run_base: String,
     },
     Cleanup {
         operation: cleanup::Operation,
@@ -221,6 +238,32 @@ impl Context<'_> {
                     winner::View::Files
                 },
             ),
+            Action::ReviewWinnerCommit {
+                target,
+                against_run_base,
+                object,
+            } => winner::save(
+                self,
+                &target,
+                &against_run_base,
+                winner::Step::Review(&object),
+            ),
+            Action::SaveWinnerCommit {
+                target,
+                against_run_base,
+                object,
+                review,
+                confirmed: true,
+            } => winner::save(
+                self,
+                &target,
+                &against_run_base,
+                winner::Step::Save(&object, &review),
+            ),
+            Action::CheckWinnerCommit {
+                target,
+                against_run_base,
+            } => winner::save(self, &target, &against_run_base, winner::Step::Check),
             Action::Cleanup { operation } => cleanup::execute(self, operation),
             Action::List { after } => {
                 let s = service.store_guard()?;
@@ -324,7 +367,10 @@ pub(crate) fn execute(
         _ => None,
     };
     let winner_owner = if let Action::CompareWinner { target, .. }
-    | Action::InspectWinnerFiles { target, .. } = &req.command
+    | Action::InspectWinnerFiles { target, .. }
+    | Action::ReviewWinnerCommit { target, .. }
+    | Action::SaveWinnerCommit { target, .. }
+    | Action::CheckWinnerCommit { target, .. } = &req.command
     {
         if actor.device_id.as_deref() != Some("local-desktop")
             || actor.run_id.is_some()

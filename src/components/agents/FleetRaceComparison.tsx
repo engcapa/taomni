@@ -43,7 +43,7 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
     if (!current || !winner || !/^[1-9]\d{0,18}$/.test(winner.revision) || current.raceId !== raceId
       || current.dispatchId !== dispatchId || current.eventSeq !== eventSeq
       || artifactStatus(index, current, runId) !== "complete") return null;
-    return JSON.stringify([owner, index.subscriptionId, index.watermark, winner.revision, current, baseFor(state, runId), state.capabilities.includes("race.inspectFiles"), state.capabilities.includes("race.previewCommit")]);
+    return JSON.stringify([owner, index.subscriptionId, index.watermark, winner.revision, current, baseFor(state, runId), state.capabilities.includes("race.inspectFiles"), state.capabilities.includes("race.previewCommit"), state.capabilities.includes("race.saveCommit")]);
   }, [principal, runId, winnerTaskId, raceId, dispatchId, eventSeq]);
   const owner = useObservedOwner(taskId, resolve);
   const [notice, setNotice] = useState<Notice>();
@@ -109,6 +109,16 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
       subscriptionId: state.subscriptionId, raceId, taskId: winnerTaskId, dispatchId, eventSeq, revision: winner.revision,
     }, against, prior] as const;
   }
+  const registration = fleet.getState().raceArtifacts?.winners.get(winnerTaskId);
+  function commitTarget(against: string, prior: RaceChanges) {
+    const state = fleet.getState();
+    if (!registration || state.raceArtifacts?.winners.get(winnerTaskId) !== registration
+      || !state.capabilities.includes("race.previewCommit") || !state.capabilities.includes("race.saveCommit")) {
+      throw new Error("unverified");
+    }
+    const [generation, runId, target, againstRunBase] = textTarget(against, prior);
+    return { generation, runId, target, againstRunBase };
+  }
   return <div className="mt-1 space-y-1">
     <p id={help} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceCompareHelp")}</p>
     <Button data-testid="fleet-race-compare" aria-describedby={help}
@@ -136,8 +146,13 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
       </p>}
       {typeof branch === "object" && branch.atBase && fitsFileReview(result)
         && fleet.getState().capabilities.includes("race.inspectFiles")
-        && <FleetRaceFiles key={owner.binding} current={owner.current}
+        && <FleetRaceFiles key={owner.binding}
+          current={() => owner.current() && active.current === undefined
+            && registration === fleet.getState().raceArtifacts?.winners.get(winnerTaskId)}
           inspect={async () => inspectRaceFiles(...textTarget(base, result))}
+          commit={registration && fleet.getState().capabilities.includes("race.previewCommit")
+            && fleet.getState().capabilities.includes("race.saveCommit")
+            ? { registration, scope: () => commitTarget(base, result) } : undefined}
           preview={fleet.getState().capabilities.includes("race.previewCommit")
             ? async (files) => previewRaceCommit(...textTarget(base, result), files) : undefined} />}
     </>}

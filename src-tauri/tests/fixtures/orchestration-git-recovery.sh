@@ -79,3 +79,7 @@ test "$(grep -Fc 'Reconciled all three Git v4 conflict receipts without rewritin
 timeout 8m cargo test --locked --lib orchestration_native_git_multi_head_review_ -- --ignored --nocapture --test-threads=1 2>&1 | tee ../evidence/checkout-multi-head.log
 grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/checkout-multi-head.log
 test "$(grep -Fc 'Verified Git v4 two incoming heads, three private sides and replacement refusal' ../evidence/checkout-multi-head.log)" -eq 1
+
+timeout 5m cargo test --locked --lib orchestration_native_private_winner_candidate_publication -- --ignored --test-threads=1 2>&1 | tee ../evidence/checkout-winner-candidate.log
+grep -F 'orchestration_native_private_winner_candidate_publication ... ok' ../evidence/checkout-winner-candidate.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/checkout-winner-candidate.log

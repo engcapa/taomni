@@ -136,6 +136,7 @@ pub(super) fn suspend_automation(conn: &Connection) -> rusqlite::Result<()> {
          UPDATE pr_watches SET paused=1,pause_reason='backup_restore' WHERE terminated=0;
          UPDATE settings SET value_json=json_set(json_remove(value_json,'$.rotation'),'$.suspended',json('true'))
               WHERE key GLOB 'provider.choice.v1.*';
+         DELETE FROM settings WHERE key GLOB 'race.commit.v1.*';
          DELETE FROM pr_revision_queue;"
     )
 }
@@ -242,6 +243,7 @@ mod tests {
              VALUES('t','webhook','person','p','UTC','* * * * *','{}',1,1,60,'budget');
              INSERT INTO webhook_deliveries(delivery_id,trigger_id,received_at_ms,payload_sha256,state)
              VALUES('d','t',1,'hash','blocked_budget');
+             INSERT INTO settings(key,value_json,updated_at) VALUES ('race.commit.v1.d-1','{}',2);
              BEGIN IMMEDIATE; UPDATE automation_triggers SET schedule='uncommitted' WHERE id='t';"
         ).unwrap();
         let dest = dir.path().join("backups/staged.db");
@@ -253,6 +255,16 @@ mod tests {
                 .any(|w| w == b"secret-only-once-r28")
         );
         let copy = Connection::open(&dest).unwrap();
+        for (connection, expected) in [(&copy, 0), (&store.conn, 1)] {
+            let count: i64 = connection
+                .query_row(
+                    "SELECT count(*) FROM settings WHERE key='race.commit.v1.d-1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(count, expected);
+        }
         let trigger:(String,i64,Option<i64>,Option<i64>)=copy.query_row("SELECT schedule,enabled,last_slot_sec,blocked_slot_sec FROM automation_triggers WHERE id='t'",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
         assert_eq!(trigger, ("* * * * *".into(), 0, Some(60), None));
         assert_eq!(

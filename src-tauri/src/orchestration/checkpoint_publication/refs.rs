@@ -3,13 +3,14 @@
 use super::*;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::Stdio;
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(super) type Inventory = BTreeMap<String, String>;
 pub(super) const PREFIX: &str = "refs/taomni/checkpoints/";
 pub(super) const ARTIFACTS: &str = "refs/taomni/artifacts/";
+pub(super) const CANDIDATES: &str = "refs/taomni/candidates/";
 
 pub(super) fn segment(v: &str) -> bool {
     !v.is_empty()
@@ -180,9 +181,115 @@ fn retirement_line(reference: &str, tree: &str) -> Result<String> {
     Ok(format!("start\ndelete {reference} {tree}\nprepare\n"))
 }
 
+/// A candidate is a new private commit ref, not a checkpoint or a tree.
+/// Keep the general create/delete grammar closed to this namespace.
+pub(super) struct CandidateUpdate(String);
+
+impl CandidateUpdate {
+    pub(super) fn new(
+        reference: &str,
+        object: &str,
+        artifact: &str,
+        tree: &str,
+        branch: &str,
+        parent: &str,
+    ) -> Result<Self> {
+        let suffix = artifact.strip_prefix(ARTIFACTS).ok_or_else(invalid)?;
+        let local = branch.strip_prefix("refs/heads/").ok_or_else(invalid)?;
+        if !valid_ref(artifact)
+            || reference.strip_prefix(CANDIDATES) != Some(suffix)
+            || local.len() > 255
+            || local.split('/').count() > 32
+            || !local.split('/').all(segment)
+            || ![object, tree, parent]
+                .iter()
+                .all(|id| id.len() == object.len() && oid(id))
+            || object == parent
+            || object == tree
+            || parent == tree
+        {
+            return Err(invalid());
+        }
+        Ok(Self(format!(
+            "start\ncreate {reference} {object}\nverify {artifact} {tree}\nverify {branch} {parent}\nprepare\n"
+        )))
+    }
+
+    pub(super) fn publish(
+        self,
+        repo: &Repo,
+        check: impl FnOnce() -> Result<()>,
+        authorize: &Authorizer<'_>,
+    ) -> Result<()> {
+        transact_with(repo, &self.0, check, Some(authorize))
+    }
+
+    #[cfg(test)]
+    pub(super) fn commands(&self) -> &str {
+        &self.0
+    }
+}
+
+pub(super) fn candidate_command(repo: &Repo) -> Command {
+    let mut git = WorktreeManager::git_command(&repo.root);
+    git.env("GIT_DIR", &repo.common)
+        .env("GIT_COMMON_DIR", &repo.common)
+        .env("GIT_WORK_TREE", &repo.root)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .args([
+            "--no-pager",
+            "--no-replace-objects",
+            "-c",
+            "core.logAllRefUpdates=false",
+        ]);
+    git
+}
+
+pub(super) type Authorizer<'a> = dyn Fn(&mut dyn FnMut() -> Result<()>) -> Result<()> + 'a;
+
+/// A skipped callback cannot count as a write. Once started, an error
+/// cannot prove that Git did not receive the command.
+pub(super) fn guarded_write(
+    authorize: &Authorizer<'_>,
+    action: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let mut pending = Some(action);
+    let mut written = false;
+    let result = authorize(&mut || {
+        let write = pending.take().ok_or_else(unknown)?;
+        write()?;
+        written = true;
+        Ok(())
+    });
+    if pending.is_some() {
+        return result.and_then(|_| Err(changed()));
+    }
+    if !written || result.is_err() {
+        return Err(unknown());
+    }
+    Ok(())
+}
+
 fn transact(repo: &Repo, spec: &str, check: impl FnOnce() -> Result<()>) -> Result<()> {
+    transact_with(repo, spec, check, None)
+}
+
+fn transact_with(
+    repo: &Repo,
+    spec: &str,
+    check: impl FnOnce() -> Result<()>,
+    authorize: Option<&Authorizer<'_>>,
+) -> Result<()> {
     repo.check()?;
-    let mut cmd = WorktreeManager::git_command(&repo.root);
+    let mut cmd = if authorize.is_some() {
+        candidate_command(repo)
+    } else {
+        WorktreeManager::git_command(&repo.root)
+    };
     let mut child = cmd
         .args(["update-ref", "--no-deref", "--stdin"])
         .stdin(Stdio::piped())
@@ -214,9 +321,30 @@ fn transact(repo: &Repo, spec: &str, check: impl FnOnce() -> Result<()>) -> Resu
         input.write_all(spec.as_bytes()).map_err(|_| changed())?;
         ack("start: ok")?;
         ack("prepare: ok")?;
-        repo.check()?;
-        check()?;
-        input.write_all(b"commit\n").map_err(|_| unknown())?;
+        if let Some(gate) = authorize {
+            let mut started = false;
+            let result = repo.check().and_then(|_| check()).and_then(|_| {
+                guarded_write(gate, || {
+                    started = true;
+                    input.write_all(b"commit\n").map_err(|_| unknown())
+                })
+            });
+            if let Err(error) = result {
+                // A known refusal after prepare must release Git's locks.
+                // Do not send anything further if commit may have started.
+                if !started && input.write_all(b"abort\n").is_ok() {
+                    drop(input);
+                    if ack("abort: ok").is_ok() {
+                        let _ = wait_git(&mut child);
+                    }
+                }
+                return Err(error);
+            }
+        } else {
+            repo.check()?;
+            check()?;
+            input.write_all(b"commit\n").map_err(|_| unknown())?;
+        }
         drop(input);
         ack("commit: ok").map_err(|_| unknown())?;
         Ok(())
@@ -224,12 +352,36 @@ fn transact(repo: &Repo, spec: &str, check: impl FnOnce() -> Result<()>) -> Resu
     if outcome.is_err() {
         let _ = child.kill();
     }
-    let status = child.wait().map_err(|_| unknown())?;
-    outcome?;
-    if !status.success() {
-        return Err(unknown());
+    if authorize.is_some() && outcome.is_ok() {
+        wait_git(&mut child).map_err(|_| unknown())?;
+    } else {
+        let status = child.wait().map_err(|_| unknown())?;
+        outcome?;
+        if !status.success() {
+            return Err(unknown());
+        }
     }
     repo.check().map_err(|_| unknown())
+}
+
+/// Close the post-acknowledgement wait as well as the object writer's wait.
+/// Both commands have a bounded input and tiny machine-readable output.
+pub(super) fn wait_git(child: &mut Child) -> Result<()> {
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(_)) => return Err(changed()),
+            Ok(None) if start.elapsed() < Duration::from_secs(5) => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(changed());
+            }
+        }
+    }
 }
 
 pub(in crate::orchestration) fn publish_artifact(

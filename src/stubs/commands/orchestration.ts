@@ -121,7 +121,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_usage_import_directory") return directoryExample(args, state.generation) as T;
   if (cmd === "orchestration_usage_import_status") return usageImportStatus(args, state.generation, state) as T;
   if (cmd === "orchestration_artifact_retirement") {
-    if (["compareWinner", "inspectWinnerFiles"].includes((args.request as { command?: { type?: string } })?.command?.type ?? "")) return compareRaceFixture(state, args) as T;
+    if (["compareWinner", "inspectWinnerFiles", "reviewWinnerCommit", "saveWinnerCommit", "checkWinnerCommit"].includes((args.request as { command?: { type?: string } })?.command?.type ?? "")) return compareRaceFixture(state, args) as T;
     return artifactFixture(args, state.generation) as T;
   }
   if (cmd === "orchestration_document_expiry") return undoExpiryFixture(args, state.generation, state) as T;
