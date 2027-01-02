@@ -17,6 +17,12 @@ export type CommitResult = {
   status: "absent" | "saved" | "uncertain" | "recoveryAvailable" | "recoveryClosed";
 };
 
+export type CommitBranchResult = {
+  candidate: RaceCandidate;
+  branchUse: BranchUse;
+  status: "branchMatchesSaved" | "branchAtOriginalBase" | "branchElsewhere" | "uncertain";
+};
+
 type Review = {
   scope: CommitScope;
   candidate: RaceCandidate;
@@ -29,7 +35,7 @@ type Review = {
 // use an opaque Core token and the same bound candidate.
 type RecoveryReview = Omit<Review, "review"> & { recoveryReview: string };
 
-type Action = { type: "checkWinnerCommit" }
+type Action = { type: "checkWinnerCommit" | "checkWinnerBranchResult" }
   | { type: "reviewWinnerCommit" | "reviewWinnerRecovery"; object: string }
   | { type: "saveWinnerCommit" | "confirmWinnerRecovery"; object: string; review: string; confirmed: true };
 
@@ -103,5 +109,13 @@ export async function confirmWinnerRecovery(scope: CommitScope, proof: RecoveryR
   }, proof.candidate);
   const { status, branchUse } = reply;
   if (status !== "recoveryClosed" && status !== "uncertain") throw invalid();
+  return { status, branchUse, candidate };
+}
+
+export async function checkWinnerBranchResult(scope: CommitScope, saved: RaceCandidate): Promise<CommitBranchResult> {
+  const { reply, candidate } = await request(scope, { type: "checkWinnerBranchResult" }, saved);
+  const { status, branchUse } = reply;
+  if (status !== "branchMatchesSaved" && status !== "branchAtOriginalBase"
+    && status !== "branchElsewhere" && status !== "uncertain") throw invalid();
   return { status, branchUse, candidate };
 }

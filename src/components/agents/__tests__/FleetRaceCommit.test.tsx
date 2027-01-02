@@ -3,20 +3,22 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { confirmAppDialog } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import {
-  checkWinnerCommit, confirmWinnerRecovery, reviewWinnerCommit, reviewWinnerRecovery, saveWinnerCommit, type CommitResult,
+  checkWinnerBranchResult, checkWinnerCommit, confirmWinnerRecovery, reviewWinnerCommit, reviewWinnerRecovery, saveWinnerCommit,
+  type CommitBranchResult, type CommitResult,
 } from "../../../lib/orchestration/raceCommit";
 import { FleetRaceCandidate } from "../FleetRaceCandidate";
 import { FleetRaceFiles } from "../FleetRaceFiles";
 
 vi.mock("../../../lib/appDialogs", () => ({ confirmAppDialog: vi.fn() }));
 vi.mock("../../../lib/orchestration/raceCommit", () => ({
-  checkWinnerCommit: vi.fn(), confirmWinnerRecovery: vi.fn(), reviewWinnerCommit: vi.fn(),
+  checkWinnerBranchResult: vi.fn(), checkWinnerCommit: vi.fn(), confirmWinnerRecovery: vi.fn(), reviewWinnerCommit: vi.fn(),
   reviewWinnerRecovery: vi.fn(), saveWinnerCommit: vi.fn(),
 }));
 const lang = getLocale();
 const review = vi.mocked(reviewWinnerCommit);
 const save = vi.mocked(saveWinnerCommit);
 const read = vi.mocked(checkWinnerCommit);
+const readBranch = vi.mocked(checkWinnerBranchResult);
 const reviewRecovery = vi.mocked(reviewWinnerRecovery);
 const recover = vi.mocked(confirmWinnerRecovery);
 const confirm = vi.mocked(confirmAppDialog);
@@ -47,9 +49,9 @@ function defer<T>() {
   return { promise, done };
 }
 
-async function open(allowed = true) {
+async function open(allowed = true, branchAllowed = false) {
   const registration = { ...winner, status: "complete" as const };
-  const commit = allowed ? { registration, scope: () => scope } : undefined;
+  const commit = allowed ? { registration, scope: () => scope, branchScope: branchAllowed ? () => scope : undefined } : undefined;
   render(<FleetRaceFiles current={() => true} inspect={async () => [{ path: "doc", before: "a", after: "b" }]}
     preview={async () => candidate} commit={commit} />);
   await click("files-toggle");
@@ -63,6 +65,7 @@ beforeEach(() => {
   confirm.mockReset().mockResolvedValue(true);
   save.mockReset().mockResolvedValue(saved);
   read.mockReset().mockResolvedValue(saved);
+  readBranch.mockReset().mockResolvedValue({ ...saved, status: "branchMatchesSaved" });
   reviewRecovery.mockReset().mockImplementation(async () => recoveryProof());
   recover.mockReset().mockResolvedValue({ ...saved, status: "recoveryClosed" });
 });
@@ -298,6 +301,75 @@ it("qualifies an ordinary absent readback after a page restart as an observation
   read.mockResolvedValueOnce({ ...saved, status: "absent" });
   await click("commit-check");
   expect(get("commit-result").parentElement).toHaveTextContent("This does not establish whether it existed earlier.");
+  expect(save).not.toHaveBeenCalled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
+it("opens branch readback only after an independently checked saved candidate and never repeats a write", async () => {
+  await open(true, true);
+  absent("branch-result-check");
+  await click("commit-save");
+  expect(save).toHaveBeenCalledOnce();
+  absent("branch-result-check");
+  await click("commit-check");
+  absent("branch-result");
+  expect(readBranch).not.toHaveBeenCalled();
+  const button = get("branch-result-check");
+  button.focus();
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  expect(readBranch).toHaveBeenCalledExactlyOnceWith(scope, candidate);
+  expect(get("branch-result")).toHaveTextContent("The base branch currently points to the verified private commit.");
+  expect(button).toHaveFocus();
+  expect(save).toHaveBeenCalledOnce();
+  expect(recover).not.toHaveBeenCalled();
+  absent("commit-save");
+  await click("commit-check");
+  absent("branch-result");
+  expect(readBranch).toHaveBeenCalledOnce();
+});
+
+it("does not offer branch readback to an older host even after checking its private save", async () => {
+  await open();
+  await click("commit-check");
+  expect(get("commit-result")).toHaveTextContent("Candidate commit saved");
+  absent("branch-result-check");
+  expect(readBranch).not.toHaveBeenCalled();
+});
+
+it("drops a late branch observation when the source view closes or a later private check replaces it", async () => {
+  await open(true, true);
+  await click("commit-check");
+  const pending = defer<CommitBranchResult>();
+  readBranch.mockReturnValueOnce(pending.promise);
+  await click("branch-result-check");
+  expect(get("branch-result-check")).toHaveAttribute("aria-busy", "true");
+  await click("files-toggle");
+  absent("branch-result-check");
+  await act(async () => pending.done({ ...saved, status: "branchElsewhere" }));
+  absent("branch-result");
+  await click("files-toggle");
+  absent("branch-result-check");
+  await click("commit-check");
+  readBranch.mockRejectedValueOnce(new Error("private path error"));
+  await click("branch-result-check");
+  expect(get("branch-result")).toHaveTextContent("Could not verify the current base branch tip.");
+  expect(get("branch-result")).not.toHaveTextContent("private path");
+  expect(save).not.toHaveBeenCalled();
+  expect(recover).not.toHaveBeenCalled();
+});
+
+it("does not restore a late branch result after the dedicated capability is withdrawn", async () => {
+  const registration = { ...winner, status: "complete" as const };
+  const commit = { registration, scope: () => scope, branchScope: () => scope };
+  const view = render(<FleetRaceCandidate current={() => true} commit={commit} />);
+  await click("commit-check");
+  const pending = defer<CommitBranchResult>();
+  readBranch.mockReturnValueOnce(pending.promise);
+  await click("branch-result-check");
+  view.rerender(<FleetRaceCandidate current={() => true} commit={{ registration, scope: commit.scope }} />);
+  absent("branch-result-check");
+  await act(async () => pending.done({ ...saved, status: "branchMatchesSaved" }));
+  absent("branch-result");
   expect(save).not.toHaveBeenCalled();
   expect(recover).not.toHaveBeenCalled();
 });

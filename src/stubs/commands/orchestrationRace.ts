@@ -35,8 +35,12 @@ function contestants(state: StubState): OrchestrationTask[] {
 
 export function withRaceFixture(state: StubState, snapshot: OrchestrationSubscriptionSnapshot) {
   if (!enabled()) return snapshot;
+  const branchResult = fixtureBranchResult();
   return {
-    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select", "race.compareArtifact", "race.reviewBranch", "race.inspectFiles", "race.previewCommit", "race.saveCommit"],
+    ...snapshot, windowLabel: "main", capabilities: [
+      "run.tools", "race.select", "race.compareArtifact", "race.reviewBranch", "race.inspectFiles", "race.previewCommit", "race.saveCommit",
+      ...(branchResult ? ["race.checkBranchResult"] : []),
+    ],
     subscriptionId: "sub-" + (++subscription).toString(16).padStart(32, "0"),
     tasks: [...snapshot.tasks, ...contestants(state)],
   };
@@ -68,6 +72,16 @@ const clearedSave = new WeakSet<StubState>();
 const saved = new WeakSet<StubState>();
 const movedBranches = new WeakSet<StubState>();
 
+function fixtureBranchResult() {
+  const mode = new URLSearchParams(location.search).get("raceBranchResult");
+  switch (mode) {
+    case "matches": return "branchMatchesSaved";
+    case "original": return "branchAtOriginalBase";
+    case "elsewhere": return "branchElsewhere";
+    case "uncertain": return "uncertain";
+  }
+}
+
 export function compareRaceFixture(state: StubState, args: Record<string, unknown>) {
   const request = args.request as { generation: string; runId: string; command: {
     object?: string; review?: string; confirmed?: boolean;
@@ -98,6 +112,11 @@ export function compareRaceFixture(state: StubState, args: Record<string, unknow
       return { ...reply, status: saved.has(state) ? "saved" : pendingSave.has(state)
         ? (moved ? "uncertain" : "recoveryAvailable") : "absent",
         branchUse: saved.has(state) && uncertain ? "inUse" : "free" };
+    }
+    if (type === "checkWinnerBranchResult") {
+      const status = fixtureBranchResult();
+      if (count !== 3 || !status || !saved.has(state)) throw new Error("unverified");
+      return { ...reply, status };
     }
     if (moved || saved.has(state) || object !== candidate.object || pendingSave.has(state) !== recovering) throw new Error("unverified");
     if ((type === "reviewWinnerCommit" || type === "reviewWinnerRecovery") && count === 4) {
