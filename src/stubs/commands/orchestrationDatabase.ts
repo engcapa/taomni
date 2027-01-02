@@ -241,6 +241,7 @@ function authenticationExample(mode: string, binding: { generation: string; task
 // Re-reading the same SSH tree receipt must preserve its original time window.
 const treeExampleStart = Date.now() - 300000;
 let treeWithdrawalStart: number | undefined;
+let treeUnknownStart: number | undefined;
 
 export function remoteFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
@@ -266,16 +267,22 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
   }
   const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
   const treeMode = tree ? new URLSearchParams(location.search).get("sshTree") : null;
-  if (treeMode === "historyOnly" || treeMode === "withdrawConflict") {
+  if (treeMode === "historyOnly" || treeMode === "withdrawConflict" || treeMode === "withdrawUnknown") {
     const operationId = "08e531c2-53ef-49d2-a628-26cf8a2e5313";
-    const startedAtMs = treeWithdrawalStart ??= Date.now() - 1000;
+    const startedAtMs = treeMode === "withdrawUnknown" ? (treeUnknownStart ??= Date.now() - 1000)
+      : (treeWithdrawalStart ??= Date.now() - 1000);
     // A contradictory snapshot after an acknowledged withdrawal must not
     // permit another attempt. This example never contacts a remote server.
     if (command.type === "history") return { ...binding, status: "history", items: [{
       operationId, dispatchId, state: "ready", startedAtMs, updatedAtMs: startedAtMs + 500, expiresAtMs: startedAtMs + 90000,
     }] };
     if (treeMode === "historyOnly") throw new Error("Only the simulated tree history is available");
-    if (command.type === "cancel" && command.operationId === operationId) return { ...binding, status: "revoked", operationId };
+    if (command.type === "cancel" && command.operationId === operationId) {
+      // The unrelated response cannot confirm this operation. Its original
+      // receipt stays visible for a manual read, never a second withdrawal.
+      const replyId = treeMode === "withdrawUnknown" ? "56c313b9-99ba-4266-80ad-421c341c8cee" : operationId;
+      return { ...binding, status: "revoked", operationId: replyId };
+    }
     throw new Error("Only the simulated withdrawal is available");
   }
   const time = tree ? treeExampleStart : Date.now() - 300000;

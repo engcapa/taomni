@@ -37,6 +37,17 @@ export function checkedCatalogHistory(binding: DatabaseBinding, rows: DatabaseRe
 export type CatalogCancellation = "revoked" | "cancelling";
 type Cancellation = { operationId: string; status: CatalogCancellation };
 
+// A tree cancellation may be in flight while the owner checks history.
+// Keep the same transport, binding and response checks as the serial panels.
+export async function requestCatalogCancellation(binding: DatabaseBinding, operationId: string,
+  request: ReturnType<typeof operationApi>["request"]): Promise<CatalogCancellation> {
+  const reply = await request<Cancellation>(binding, { type: "cancel", operationId }, 2);
+  if (reply.operationId !== operationId || (reply.status !== "revoked" && reply.status !== "cancelling")) {
+    throw new Error();
+  }
+  return reply.status;
+}
+
 export function checkCancellation(row: DatabaseRecord | undefined, status: CatalogCancellation) {
   if (!row || row.state === "ready" || row.state === "reading" || row.state === "consumed"
     || (status === "revoked" && row.state !== "revoked")) throw new Error();
@@ -103,12 +114,10 @@ export function createCatalogReceipts(read: (binding: DatabaseBinding) => Promis
     if (cancellation || !matches(binding) || !row || (row.state !== "reading" && row.state !== "ready")
       || (row.state === "ready" && row.expiresAtMs <= Date.now())) throw new Error();
     const id = ++serial;
-    const reply = await request<Cancellation>(binding, { type: "cancel", operationId }, 2);
-    if (id !== serial || reply.operationId !== operationId || (reply.status !== "revoked" && reply.status !== "cancelling")) {
-      throw new Error();
-    }
-    cancellation = { operationId, status: reply.status };
-    accepted?.(reply.status);
+    const status = await requestCatalogCancellation(binding, operationId, request);
+    if (id !== serial) throw new Error();
+    cancellation = { operationId, status };
+    accepted?.(status);
   }
 
   return { history, start, cancel };

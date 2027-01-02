@@ -34,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vault.setState(vault.getInitialState(), true);
   window.history.replaceState({}, "", url);
@@ -209,3 +210,252 @@ it("does not attribute a late stop to the newly authorized operation on a replac
   expect(get("db-cancel")).toHaveTextContent("Withdraw result");
   expect(calls("cancel")).toEqual([{ type: "cancel", operationId: original }]);
 });
+
+function holdCancel(status: "cancelling" | "revoked") {
+  let release!: () => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => {
+    release = () => resolve({ ...binding, operationId: original, status });
+  }));
+  const control = get("db-cancel");
+  control.focus();
+  fireEvent.click(control);
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: original }]);
+  return async () => { await act(async () => release()); };
+}
+
+it.each(["reading", "ready"] as const)(
+  "R2881 keeps a pending %s cancellation read-only through a same-subscriber refresh and verifies the late reply",
+  async (state) => {
+    const before = row(state);
+    const history = await open([before]);
+    const release = holdCancel(state === "ready" ? "revoked" : "cancelling");
+    await replaceSubscription("same");
+    absent("db-cancel");
+    expect(get("db-notice")).toHaveTextContent("Waiting for the stop or withdrawal receipt");
+    expect(get("db-history")).not.toHaveTextContent("Recorded deadline");
+    expect(get("db-refresh")).toBeEnabled();
+    await click("db-refresh");
+    absent("db-cancel");
+    await release();
+    expect(get("db-notice")).toHaveTextContent("Could not verify");
+    expect(get("db-history")).toBeEmptyDOMElement();
+    absent("db-cancel");
+    history.items = [{ ...before, state: state === "ready" ? "revoked" : "cancelled" }];
+    await click("db-refresh");
+    expect(get("db-list")).toBeEnabled();
+    absent("db-notice");
+    expect(calls("cancel")).toHaveLength(1);
+    expect(calls("start")).toHaveLength(0);
+  },
+);
+
+it("R2881 lets the operator check history during a delayed withdrawal without losing the original reply", async () => {
+  const before = row("ready");
+  const history = await open([before]);
+  const release = holdCancel("revoked");
+  expect(get("db-refresh")).toBeEnabled();
+  expect(get("db-refresh")).toHaveFocus();
+  absent("db-cancel");
+  const prior = calls("history").length;
+  await click("db-refresh");
+  expect(calls("history").length).toBeGreaterThan(prior);
+  expect(get("db-notice")).toHaveTextContent("Waiting for the stop or withdrawal receipt");
+  history.items = [{ ...before, state: "revoked" }];
+  await release();
+  expect(get("db-list")).toBeEnabled();
+  absent("db-notice");
+  expect(calls("cancel")).toHaveLength(1);
+});
+
+it.each(["failed", "another operation", "changed binding", "extra field"])(
+  "R2882 treats withdrawal as unknown after %s and allows a passive check without resend", async (fault) => {
+    const before = row("ready");
+    const history = await open([before]);
+    if (fault === "failed") invoke.mockRejectedValueOnce("orch.error.sessionReadUnavailable");
+    else invoke.mockResolvedValueOnce({
+      ...binding, operationId: fault === "another operation" ? other : original,
+      dispatchId: fault === "changed binding" ? "previous" : binding.dispatchId,
+      status: "revoked", ...(fault === "extra field" ? { unexpected: true } : {}),
+    });
+    await click("db-cancel");
+    await click("db-refresh");
+    absent("db-cancel");
+    expect(get("db-notice")).toHaveTextContent("The stop or withdrawal is unconfirmed");
+    expect(get("db-history")).toHaveTextContent(original);
+    expect(get("db-history")).not.toHaveTextContent("Recorded deadline");
+    await replaceSubscription("same");
+    absent("db-cancel");
+    history.items = [{ ...before, state: "consumed" }];
+    await click("db-refresh");
+    expect(get("db-history")).toHaveTextContent("cannot confirm that the worker received");
+    absent("db-notice");
+    expect(calls("cancel")).toHaveLength(1);
+  },
+);
+
+it("R2882 permits a separate withdrawal only on a newly published result after the stop failed", async () => {
+  const before = row("reading");
+  const history = await open([before]);
+  invoke.mockRejectedValueOnce("orch.error.sessionReadUnavailable");
+  await click("db-cancel");
+  await click("db-refresh");
+  absent("db-cancel");
+  const now = Date.now() + 20;
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  history.items = [{ ...before, state: "ready", updatedAtMs: now }];
+  await click("db-refresh");
+  expect(get("db-cancel")).toHaveTextContent("Withdraw result");
+  expect(calls("cancel")).toHaveLength(1);
+  history.items = [{ ...before, state: "revoked", updatedAtMs: now }];
+  invoke.mockResolvedValueOnce({ ...binding, operationId: original, status: "revoked" });
+  await click("db-cancel");
+  expect(get("db-list")).toBeEnabled();
+  expect(calls("cancel")).toHaveLength(2);
+});
+
+it("R2883 never lets a late old withdrawal replace a verified terminal receipt under another subscription", async () => {
+  const before = row("ready");
+  const history = await open([before]);
+  const release = holdCancel("revoked");
+  history.items = [{ ...before, state: "consumed" }];
+  await replaceSubscription();
+  await release();
+  await click("db-refresh");
+  expect(get("db-history")).toHaveTextContent("cannot confirm that the worker received");
+  absent("db-notice");
+  expect(get("db-list")).toBeEnabled();
+  expect(calls("cancel")).toHaveLength(1);
+});
+
+it("R2883 allows a local unsent cancellation after the slot is explicitly restored", async () => {
+  const before = row("ready");
+  const history = await open([before]);
+  const old = get("db-cancel");
+  const tasks = fleet.getState().tasks;
+  await act(async () => {
+    fleet.setState({ tasks: tasks.map((item) => ({ ...item, slotHeld: false })) });
+    fireEvent.click(old);
+  });
+  expect(calls("cancel")).toHaveLength(0);
+  await act(async () => { fleet.setState({ tasks }); });
+  expect(get("db-cancel")).toBeEnabled();
+  history.items = [{ ...before, state: "revoked" }];
+  invoke.mockResolvedValueOnce({ ...binding, operationId: original, status: "revoked" });
+  await click("db-cancel");
+  expect(calls("cancel")).toHaveLength(1);
+  expect(get("db-list")).toBeEnabled();
+});
+
+it("R2883 closes a remounted cancellation at the original deadline, even after clock rollback", async () => {
+  const before = row("ready");
+  const history = await open([before]);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(before.expiresAtMs - 1000);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const release = holdCancel("revoked");
+  await replaceSubscription("same");
+  clock.mockReturnValue(before.expiresAtMs - 2000);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(get("db-notice")).toHaveTextContent("deadline has passed");
+  absent("db-cancel");
+  history.items = [{ ...before, state: "consumed" }];
+  await click("db-refresh");
+  await release();
+  expect(get("db-history")).toHaveTextContent("cannot confirm that the worker received");
+  absent("db-notice");
+  expect(get("db-list")).toBeEnabled();
+  expect(calls("cancel")).toHaveLength(1);
+});
+
+it("R2883 does not transfer a late accepted withdrawal to the same number in a new Vault epoch", async () => {
+  const before = row("ready");
+  const history = await open([before]);
+  const release = holdCancel("revoked");
+  const epoch = vault.getState().securityEpoch;
+  await act(async () => { vault.setState({ state: "locked", securityEpoch: epoch + 1 }); });
+  absent("db-session");
+  history.items = [{ ...before, startedAtMs: before.startedAtMs + 100 }];
+  await act(async () => { vault.setState({ state: "unlocked", securityEpoch: epoch + 2 }); });
+  expect(get("db-cancel")).toHaveTextContent("Withdraw result");
+  await release();
+  await click("db-refresh");
+  expect(get("db-cancel")).toHaveTextContent("Withdraw result");
+  absent("db-notice");
+  expect(calls("cancel")).toHaveLength(1);
+});
+
+it("R2884 shows a missing receipt in Chinese without a deadline, automatic retry or new connection", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=ssh-session&sshTree=withdrawUnknown");
+  await open();
+  await act(async () => { setLocale("zh-CN"); });
+  get("db-cancel").focus();
+  await click("db-cancel");
+  expect(get("db-notice")).toHaveTextContent("暂时无法确认是否已停止读取或撤回结果");
+  expect(get("db-notice")).toHaveAttribute("role", "alert");
+  expect(get("db-refresh")).toHaveFocus();
+  await click("db-refresh");
+  expect(get("db-history")).toHaveTextContent(original);
+  expect(get("db-history")).not.toHaveTextContent("记录的截止时间");
+  absent("db-list");
+  absent("db-cancel");
+  absent("remote-pin");
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("start")).toHaveLength(0);
+});
+
+it("R2883 does not require a displaced receipt after an independent withdrawal has settled", async () => {
+  const history = await open([row("reading")]);
+  const release = holdCancel("cancelling");
+  const fresh = row("ready", other);
+  history.items = [fresh];
+  await replaceSubscription();
+  await release();
+  expect(get("db-cancel")).toHaveTextContent("Withdraw result");
+  history.items = [{ ...fresh, state: "revoked" }];
+  invoke.mockResolvedValueOnce({ ...binding, operationId: other, status: "revoked" });
+  await click("db-cancel");
+  expect(get("db-history")).toHaveTextContent(other);
+  expect(get("db-list")).toBeEnabled();
+  absent("db-notice");
+  expect(calls("cancel")).toEqual([
+    { type: "cancel", operationId: original }, { type: "cancel", operationId: other },
+  ]);
+});
+
+it("R2883 does not infer a successful withdrawal from an empty history during a slot change", async () => {
+  const before = row("ready");
+  const history = await open([before]);
+  const release = holdCancel("revoked");
+  const tasks = fleet.getState().tasks;
+  await act(async () => { fleet.setState({ tasks: tasks.map((task) => ({ ...task, slotHeld: false })) }); });
+  history.items = [];
+  await act(async () => { fleet.setState({ tasks }); });
+  expect(get("db-notice")).toHaveTextContent("Could not verify");
+  expect(get("db-list")).toBeDisabled();
+  absent("db-cancel");
+  history.items = [before];
+  await click("db-refresh");
+  expect(get("db-notice")).toHaveTextContent("Waiting for the stop or withdrawal receipt");
+  absent("db-cancel");
+  history.items = [{ ...before, state: "revoked" }];
+  await release();
+  expect(get("db-list")).toBeEnabled();
+  expect(calls("cancel")).toHaveLength(1);
+});
+
+it.each(["equal", "earlier", "unverified"] as const)(
+  "R2883 refuses an independent withdrawal when a new publication is %s", async (mode) => {
+    const before = row("reading");
+    const history = await open([before]);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    invoke.mockRejectedValueOnce(mode === "unverified" ? new Error() : "orch.error.sessionReadUnavailable");
+    await click("db-cancel");
+    clock.mockReturnValue(now + 10);
+    const delta = mode === "unverified" ? 1 : mode === "earlier" ? -1 : 0;
+    history.items = [{ ...before, state: "ready", updatedAtMs: now + delta }];
+    await click("db-refresh");
+    expect(get("db-notice")).toHaveTextContent("The stop or withdrawal is unconfirmed");
+    absent("db-cancel");
+    expect(calls("cancel")).toHaveLength(1);
+  },
+);

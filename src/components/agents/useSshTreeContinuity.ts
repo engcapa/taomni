@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { checkCancellation, checkedCatalogHistory, type CatalogCancellation } from "../../lib/orchestration/catalogReceipts";
-import { sshTreeAction, type DatabaseBinding, type DatabaseRecord } from "../../lib/orchestration/databaseSession";
+import { liveRecord, sshTreeAction, type DatabaseBinding, type DatabaseRecord } from "../../lib/orchestration/databaseSession";
 import type { RemoteStart } from "../../lib/orchestration/remoteSession";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import type { OrchestrationUiState } from "../../stores/orchestrationStore";
@@ -10,11 +10,18 @@ type Start = Pick<RemoteStart, "operationId" | "dispatchId" | "notBeforeMs" | "e
   reviewExpiresAtMs: number;
 };
 
+type Stop = {
+  operationId: string;
+  phase: "pending" | "unknown";
+  rejectedAtMs?: number;
+};
+
 type Seen = {
   revision: number;
   row?: DatabaseRecord;
   start?: Start;
   expired?: boolean;
+  stopping?: Stop;
   cancelled?: CatalogCancellation;
 };
 
@@ -25,18 +32,29 @@ type Opening = { revision: number; reviewExpiresAtMs: number };
 // the selected task. No subscription ID, target, grant or comparison data.
 function treeHistory() {
   let recent = new Map<string, Seen>();
+  let stopVersion = 0;
+  let latestLive: string | undefined;
   let opening: Opening | undefined;
   let lost: Opening | undefined;
   const listeners = new Set<() => void>();
 
   function observe(revision: number, items: { operationId: string; row?: DatabaseRecord; start?: Start }[]) {
     const next = new Map<string, Seen>();
+    // A new independently authorized live row can displace the old one
+    // from a bounded history. Only the current action requires a readback.
+    latestLive = items.find((item) => item.start || (item.row && liveRecord(item.row)))?.operationId;
     for (const { operationId, row, start } of items) {
       const prior = recent.get(operationId);
       // A lost start response cannot prove that an unidentified operation
       // belongs to a replacement subscriber. A fresh exact start can.
       const owner = lost && row && row.startedAtMs < lost.reviewExpiresAtMs ? lost.revision : revision;
-      next.set(operationId, { revision: prior?.revision ?? owner, expired: prior?.expired, row, start });
+      // A read can finish while a stop is in flight. A new result may be
+      // withdrawn separately only if it was published after a rejected stop.
+      const stop = prior?.stopping;
+      const stopping = row && (row.state === "reading" || row.state === "ready")
+        && !(row.state === "ready" && stop?.rejectedAtMs !== undefined && row.updatedAtMs > stop.rejectedAtMs)
+        ? stop : undefined;
+      next.set(operationId, { revision: prior?.revision ?? owner, expired: prior?.expired, row, start, stopping });
     }
     for (const [id, previous] of recent) {
       if (next.size >= 20) break;
@@ -50,6 +68,10 @@ function treeHistory() {
     // A verified start may still be waiting for its first history row
     // when the original panel unmounts. Do not substitute another ID.
     for (const prior of recent.values()) {
+      const row = prior.row;
+      if (row && row.operationId === latestLive && (prior.stopping || prior.cancelled) && row.expiresAtMs > Date.now()
+        && !rows.some((item) => item.operationId === row.operationId
+          || (item.dispatchId === binding.dispatchId && liveRecord(item)))) throw new Error();
       const start = prior.start;
       if (start && (start.expiresAtMs > Date.now() || rows.some((row) => row.operationId === start.operationId))) {
         const row = checkedCatalogHistory(binding, rows, [], start)?.observed;
@@ -84,8 +106,54 @@ function treeHistory() {
     listeners.forEach((listener) => listener());
   }
 
+  function notifyStop() {
+    stopVersion++;
+    listeners.forEach((listener) => listener());
+  }
+
+  // The original panel may be gone when the reply arrives. Match the
+  // attempt itself, never just the operation ID or the current selection.
+  function beginStop(revision: number, row: DatabaseRecord) {
+    const seen = recent.get(row.operationId);
+    const saved = seen?.row;
+    if (!seen || !saved || latestLive !== row.operationId || seen.revision !== revision
+      || seen.expired || seen.stopping || seen.cancelled
+      || (row.state !== "reading" && row.state !== "ready") || saved.state !== row.state
+      || saved.startedAtMs !== row.startedAtMs || saved.updatedAtMs !== row.updatedAtMs
+      || saved.dispatchId !== row.dispatchId || saved.expiresAtMs !== row.expiresAtMs) return;
+    const remaining = row.expiresAtMs - Date.now();
+    if (remaining <= 0) {
+      seen.expired = true;
+      notifyStop();
+      return;
+    }
+    const attempt: Stop = { operationId: row.operationId, phase: "pending" };
+    seen.stopping = attempt;
+    notifyStop();
+    const timer = window.setTimeout(() => finish(undefined, false, true), Math.min(90_000, remaining));
+    function finish(status?: CatalogCancellation, rejected = false, elapsed = false) {
+      window.clearTimeout(timer);
+      const current = recent.get(attempt.operationId);
+      if (!current || current.stopping !== attempt || attempt.phase !== "pending") return;
+      if (elapsed || Date.now() >= row.expiresAtMs) current.expired = true;
+      if (status) {
+        current.cancelled = status;
+        current.stopping = undefined;
+      } else {
+        attempt.phase = "unknown";
+        if (rejected && row.state === "reading" && current.row?.state === "reading") {
+          attempt.rejectedAtMs = Date.now();
+        }
+      }
+      if (latestLive === attempt.operationId) notifyStop();
+    }
+    return finish;
+  }
+
   return {
     verify,
+    beginStop,
+    stopVersion: () => stopVersion,
     known: (id: string) => recent.get(id),
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -112,11 +180,11 @@ const subscriber = (s: OrchestrationUiState) => s.subscriptionId;
 
 export function useSshTreeContinuity(task: OrchestrationTask | undefined, generation: string, epoch: number) {
   const selected = task?.requestedScope?.includes(sshTreeAction) ? task : undefined;
-  const { revision } = useObservedOwner(selected?.id, subscriber);
+  const { revision, current } = useObservedOwner(selected?.id, subscriber);
   const history = useMemo(() => selected ? treeHistory() : undefined, [
     generation, epoch, selected?.id, selected?.runId, selected?.agentId, selected?.createdAtMs, selected?.activeDispatchId,
   ]);
-  return history && { history, revision };
+  return history && { history, revision, current };
 }
 
 export type SshTreeContinuity = NonNullable<ReturnType<typeof useSshTreeContinuity>>;

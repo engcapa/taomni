@@ -2,7 +2,7 @@ id: TC-AGENT-SSH-TREE-01
 title: Read prior SSH tree operations after losing catalog access or replacing the original subscription
 description: Open a task with a recorded SSH tree operation after the catalog capability is removed. Check only the receipt
   and refresh with the keyboard. Also check a replacement subscription and an acknowledged withdrawal with a conflicting receipt.
-  The fixture makes no SSH connection.
+  A mismatched withdrawal answer permits history checks only. The fixture makes no SSH connection.
 modes:
 - browser
 covers:
@@ -123,6 +123,53 @@ steps:
     contains: without reconnecting
 - assert_not_visible: '[data-testid="fleet-db-history"] > li'
 - assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshTree=withdrawUnknown
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-cancel"]'
+    contains: Withdraw result
+- press:
+    selector: '[data-testid="fleet-db-cancel"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: The stop or withdrawal is unconfirmed
+- assert_focus_on: '[data-testid="fleet-db-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: disp-141 · 08e531c2-53ef-49d2-a628-26cf8a2e5313
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: cannot confirm current access
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_not_visible: '[data-testid="fleet-db-list"]'
+- assert_not_visible: '[data-testid="fleet-remote-pin"]'
+- assert_not_visible: '[data-testid="fleet-db-target"]'
+- assert_not_visible: '[data-testid="fleet-db-review"]'
+- press:
+    selector: '[data-testid="fleet-db-refresh"]'
+    key: Space
+- assert_focus_on: '[data-testid="fleet-db-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Do not resend the request
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: disp-141 · 08e531c2-53ef-49d2-a628-26cf8a2e5313
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_not_visible: '[data-testid="fleet-db-list"]'
+- press:
+    selector: '[data-testid="fleet-refresh-btn"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: cannot confirm current access
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_not_visible: '[data-testid="fleet-db-list"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -286,6 +333,54 @@ verification:
     - step: 65
       expectation: There are no unexpected renderer or promise errors.
     results: [47, 49, 51, 53, 54, 56, 57, 58, 59, 61, 62, 63, 64, 65]
+  - id: R5
+    requirement: Treat a withdrawal response for another operation as unconfirmed and only offer a history check.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-KEY-01, UI-FOC-02, UI-A11Y-01, UI-I18N-01]
+    actions: [66, 68, 70, 72, 82, 88]
+    checkpoints:
+    - step: 67
+      expectation: The local example opens a fresh window.
+    - step: 69
+      expectation: The original tree task is selectable.
+    - step: 71
+      expectation: A pending result can be withdrawn before the first request.
+    - step: 73
+      expectation: An unrelated response cannot confirm the withdrawal.
+    - step: 74
+      expectation: Focus moves to the original task history action.
+    - step: 75
+      expectation: The displayed operation remains the original one.
+    - step: 76
+      expectation: A prior ready row cannot certify current access.
+    - step: 77
+      expectation: No duplicate withdrawal is offered.
+    - step: 78
+      expectation: A pending row cannot authorize a new comparison.
+    - step: 79
+      expectation: The expected tree remains hidden.
+    - step: 80
+      expectation: No saved target reappears.
+    - step: 81
+      expectation: There is no new review decision.
+    - step: 83
+      expectation: Refresh retains keyboard focus.
+    - step: 84
+      expectation: The warning still distinguishes a history check from another request.
+    - step: 85
+      expectation: Checking history leaves the original identifier intact.
+    - step: 86
+      expectation: A matching but unchanged history row cannot reopen withdrawal.
+    - step: 87
+      expectation: Repeated reads do not create a new approval.
+    - step: 89
+      expectation: A replacement subscription can inspect only the historical receipt.
+    - step: 90
+      expectation: Replacement cannot transfer the original withdrawal permission.
+    - step: 91
+      expectation: The old result cannot open a competing comparison.
+    - step: 92
+      expectation: The unconfirmed reply produces no unhandled renderer error.
+    results: [67, 69, 71, 73, 74, 75, 76, 77, 78, 79, 80, 81, 83, 84, 85, 86, 87, 89, 90, 91, 92]
   visual:
   - check: Review the read-only notice and operation identifiers in English and Chinese, light and dark themes and 10 and
       18 px text.
@@ -296,6 +391,14 @@ verification:
     reason: The waiting notice should remain readable and announce the read-only state. Keyboard refresh must retain focus.
       Do not show a collection deadline, selected directory, expected tree, host fingerprint or route during the wait.
   native:
+  - check: Delay one stop and one withdrawal while the original tree panel is remounted.
+    method: external
+    reason: >-
+      On an approved isolated Linux fixture keep the original task selected. Temporarily remove and restore the slot
+      under the same subscription. Check that the manual history action remains available, no collection deadline
+      is offered and there is one request. Deliver the receipt late and verify the matching terminal record.
+      Reject a contradictory first record. Repeat with an expired operation and a replaced Vault epoch. A new
+      independent operation must remain unaffected. Never include a target, route, credential or result in evidence.
   - check: Delay the start reply and then the first history reply in separate root and subtree approvals.
     method: external
     reason: >-
