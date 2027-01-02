@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import linux_stock as stock
+from runtime import posix_compilers
 
 HEAD = "a" * 40
 ENV = dict(GITHUB_SHA=HEAD, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="workflow_dispatch",
@@ -40,6 +42,16 @@ class LinuxStockTest(unittest.TestCase):
                          ("ImageVersion", ""), ("QA_GROUP", "stock")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 stock.runner({**ENV, key: bad}, HEAD)
+
+    def test_jammy_release_compiler_is_specific_to_hosted_stock(self):
+        default = ["-DCMAKE_CXX_COMPILER=clang++", "-DCMAKE_C_COMPILER=clang"]
+        with patch.dict(os.environ, ENV, clear=True):
+            self.assertEqual(posix_compilers("linux-x86_64", True),
+                             ["-DCMAKE_CXX_COMPILER=g++-12", "-DCMAKE_C_COMPILER=gcc-12"])
+            self.assertEqual(posix_compilers("darwin-x86_64", True), default)
+            self.assertEqual(posix_compilers("linux-x86_64", False), default)
+            del os.environ["GITHUB_ACTIONS"]
+            self.assertEqual(posix_compilers("linux-x86_64", True), default)
 
     def test_reject_inherited_authority_or_build_input(self):
         for key in (*stock.qa.PINS.values(), "TAOMNI_LOCAL_QA_MODULE_PINS", "QA_NATIVE_ARTIFACT",

@@ -133,6 +133,15 @@ def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: d
                    check=True, env=env)
 
 
+def posix_compilers(target: str, stock: bool) -> list[str]:
+    # Match the release toolchain in tao-browser-runtime/portable.py on
+    # the dedicated Jammy runner. Local and private SDK recipes stay intact.
+    hosted_stock = (target == "linux-x86_64" and stock and os.getenv("QA_GROUP") == "linux-stock"
+                    and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted")
+    cxx, cc = ("g++-12", "gcc-12") if hosted_stock else ("clang++", "clang")
+    return [f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_C_COMPILER={cc}"]
+
+
 def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: bool = False, kit=None,
             *, relay=False, stock=False, local_drm="") -> tuple[bytes, dict]:
     target = current()
@@ -154,7 +163,7 @@ def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: boo
     download(cache, f"cef_binary_{vendor.VERSION}_{slug}_minimal.tar.bz2", *vendor.PINS[slug])
     sdk = vendor.extract(cache, slug, root / "input", headers=False)
     objects = root / "objects"
-    args = ["-DTAO_POSIX_CANDIDATE=ON", "-DCMAKE_CXX_COMPILER=clang++", "-DCMAKE_C_COMPILER=clang"]
+    args = ["-DTAO_POSIX_CANDIDATE=ON", *posix_compilers(target, stock)]
     if target.startswith("darwin"):
         args.append("-DCMAKE_OSX_ARCHITECTURES=" + platform.machine())
     if relay:
