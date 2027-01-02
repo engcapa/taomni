@@ -51,8 +51,8 @@ steps:
 - wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusOffline"]', timeout_sec: 40}
 - click: '[data-testid="storage-indicator"]:enabled'
 - assert_visible: '[data-testid="storage-bubble"]'
-- assert_visible: '[data-testid^="storage-issue-"]'
-- press: Escape
+- click: '[data-testid^="storage-issue-"]:enabled'
+- wait_for: '[data-testid="storage-manage-notes"][aria-expanded="true"]'
 - storage_fixture: online
 - click: '[data-testid="storage-dataset-now"]:enabled'
 - wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusReady"]', timeout_sec: 40}
@@ -83,12 +83,12 @@ verification:
   - id: R2
     requirement: Failure is visible immediately. The affected project remains reachable and succeeds after retry.
     ui_standard: [UI-FBK-04, UI-FBK-09, UI-TIP-03]
-    actions: [39, 40, 42, 45, 46, 47, 49, 51]
+    actions: [39, 40, 42, 44, 46, 47, 49, 51]
     checkpoints:
     - {step: 41, expectation: 'An outage updates the fixed indicator'}
     - {step: 43, expectation: 'Status opens an interactive popover'}
-    - {step: 44, expectation: 'The issue links to a project'}
+    - {step: 45, expectation: 'The issue links to a project'}
     - {step: 48, expectation: 'Retry clears the warning'}
     - {step: 50, expectation: 'Precise timing remains available'}
     - {step: 52, expectation: 'No runtime errors'}
-    results: [41, 43, 44, 48, 50, 52]
+    results: [41, 43, 45, 48, 50, 52]
