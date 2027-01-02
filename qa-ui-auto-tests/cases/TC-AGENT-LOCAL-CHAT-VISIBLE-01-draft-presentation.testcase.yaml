@@ -1,0 +1,493 @@
+id: TC-AGENT-LOCAL-CHAT-VISIBLE-01
+title: Reset an ordinary local chat draft when task detail becomes hidden
+description: Presentation-only browser fixture with no review, consent, confirmation, local-chat start or stop. Use a disposable
+  benign draft and real Automation, viewport and Back controls to observe visible state only. No model request, approval,
+  permission or Native execution test.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- set_viewport:
+    width: 1280
+    height: 900
+- open: ${cfg.app.base_url}/?fleetFixture=local-chat
+- vault_setup_from_settings: qa-agent-local-chat-visible-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-chat-model"]'
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value=""]:checked)'
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 0 / 768 UTF-8 bytes
+- assert_disabled: '[data-testid="fleet-chat-text"]'
+- assert_not_visible: '[data-testid="fleet-chat-binding"]'
+- assert_not_visible: '[data-testid="fleet-chat-consent"]'
+- assert_not_visible: '[data-testid="fleet-chat-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-history"]'
+    contains: No local requests
+- select_option:
+    selector: '[data-testid="fleet-chat-model"]'
+    value: qwen3-0-6b-q8-0
+- fill:
+    selector: '[data-testid="fleet-chat-text"]'
+    value: Explain a public example.
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value="qwen3-0-6b-q8-0"]:checked)'
+- click: '[data-testid="fleet-chat-text"]'
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- eval_readonly:
+    expression: document.activeElement.value === "Explain a public example."
+    expect_truthy: true
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-modal"]'
+- assert_not_visible: '[data-testid="fleet-chat-panel"]'
+- click: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- wait_for: '[data-testid="fleet-chat-model"]'
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value=""]:checked)'
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 0 / 768 UTF-8 bytes
+- assert_disabled: '[data-testid="fleet-chat-text"]'
+- assert_not_visible: '[data-testid="fleet-chat-binding"]'
+- assert_not_visible: '[data-testid="fleet-chat-consent"]'
+- assert_not_visible: '[data-testid="fleet-chat-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-history"]'
+    contains: No local requests
+- select_option:
+    selector: '[data-testid="fleet-chat-model"]'
+    value: qwen3-0-6b-q8-0
+- fill:
+    selector: '[data-testid="fleet-chat-text"]'
+    value: Explain a public example.
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value="qwen3-0-6b-q8-0"]:checked)'
+- click: '[data-testid="fleet-chat-text"]'
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- eval_readonly:
+    expression: document.activeElement.value === "Explain a public example."
+    expect_truthy: true
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- set_viewport:
+    width: 701
+    height: 900
+- assert_visible: '[data-testid="fleet-chat-panel"]'
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value="qwen3-0-6b-q8-0"]:checked)'
+- click: '[data-testid="fleet-chat-text"]'
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- eval_readonly:
+    expression: document.activeElement.value === "Explain a public example."
+    expect_truthy: true
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- set_viewport:
+    width: 680
+    height: 900
+- assert_visible: '[data-testid="fleet-chat-panel"]'
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value="qwen3-0-6b-q8-0"]:checked)'
+- click: '[data-testid="fleet-chat-text"]'
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- eval_readonly:
+    expression: document.activeElement.value === "Explain a public example."
+    expect_truthy: true
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- assert_visible: '[data-testid="fleet-back-to-list"]'
+- set_viewport:
+    width: 701
+    height: 900
+- assert_visible: '[data-testid="fleet-chat-panel"]'
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value="qwen3-0-6b-q8-0"]:checked)'
+- click: '[data-testid="fleet-chat-text"]'
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- eval_readonly:
+    expression: document.activeElement.value === "Explain a public example."
+    expect_truthy: true
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- set_viewport:
+    width: 1024
+    height: 900
+- assert_visible: '[data-testid="fleet-chat-panel"]'
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value="qwen3-0-6b-q8-0"]:checked)'
+- click: '[data-testid="fleet-chat-text"]'
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- eval_readonly:
+    expression: document.activeElement.value === "Explain a public example."
+    expect_truthy: true
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- set_viewport:
+    width: 680
+    height: 900
+- assert_visible: '[data-testid="fleet-chat-panel"]'
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value="qwen3-0-6b-q8-0"]:checked)'
+- click: '[data-testid="fleet-chat-text"]'
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- eval_readonly:
+    expression: document.activeElement.value === "Explain a public example."
+    expect_truthy: true
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- click: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-chat-panel"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-back-to-list"]'
+- wait_for: '[data-testid="fleet-chat-model"]'
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value=""]:checked)'
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 0 / 768 UTF-8 bytes
+- assert_disabled: '[data-testid="fleet-chat-text"]'
+- assert_not_visible: '[data-testid="fleet-chat-binding"]'
+- assert_not_visible: '[data-testid="fleet-chat-consent"]'
+- assert_not_visible: '[data-testid="fleet-chat-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-chat-history"]'
+    contains: No local requests
+- select_option:
+    selector: '[data-testid="fleet-chat-model"]'
+    value: qwen3-0-6b-q8-0
+- fill:
+    selector: '[data-testid="fleet-chat-text"]'
+    value: Explain a public example.
+- wait_for: '[data-testid="fleet-chat-model"]:has(option[value="qwen3-0-6b-q8-0"]:checked)'
+- click: '[data-testid="fleet-chat-text"]'
+- assert_focus_on: '[data-testid="fleet-chat-text"]'
+- eval_readonly:
+    expression: document.activeElement.value === "Explain a public example."
+    expect_truthy: true
+- assert_text:
+    selector: '[data-testid="fleet-chat-limit"]'
+    contains: 25 / 768 UTF-8 bytes
+- assert_text:
+    selector: '[data-testid="fleet-chat-history"]'
+    contains: No local requests
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Closing the actual Automation overlay restores an ordinary blank model and text state.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-BTN-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-SEL-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 3
+    - 5
+    - 6
+    - 7
+    - 9
+    - 18
+    - 19
+    - 21
+    - 25
+    - 28
+    checkpoints:
+    - step: 4
+      expectation: The isolated disposable fixture opens.
+    - step: 8
+      expectation: The ordinary local-chat task is listed.
+    - step: 10
+      expectation: The ordinary chat controls return.
+    - step: 11
+      expectation: The visible model selector has the expected current choice.
+    - step: 12
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 13
+      expectation: The blank model leaves the ordinary draft input disabled.
+    - step: 14
+      expectation: There is no prepared-review display in the returned blank panel.
+    - step: 15
+      expectation: There is no review checkbox displayed.
+    - step: 16
+      expectation: There is no review confirmation displayed.
+    - step: 17
+      expectation: The ordinary presentation flow has submitted no model request.
+    - step: 20
+      expectation: The visible model selector has the expected current choice.
+    - step: 22
+      expectation: The ordinary text field has focus.
+    - step: 23
+      expectation: The visible text field contains the expected ordinary draft.
+    - step: 24
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 26
+      expectation: The actual Automation overlay opens.
+    - step: 27
+      expectation: The covered detail's local chat presentation is not visible.
+    - step: 29
+      expectation: The actual overlay closes normally.
+    - step: 30
+      expectation: The ordinary chat controls return.
+    - step: 31
+      expectation: The visible model selector has the expected current choice.
+    - step: 32
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 33
+      expectation: The blank model leaves the ordinary draft input disabled.
+    - step: 34
+      expectation: There is no prepared-review display in the returned blank panel.
+    - step: 35
+      expectation: There is no review checkbox displayed.
+    - step: 36
+      expectation: There is no review confirmation displayed.
+    - step: 37
+      expectation: The ordinary presentation flow has submitted no model request.
+    results:
+    - 4
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 20
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+  - id: R2
+    requirement: While the same task detail stays visible at width 701, narrow 680 and wide 1024, its ordinary draft remains
+      unchanged.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-BTN-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-SEL-01
+    - UI-PAT-06
+    actions:
+    - 38
+    - 39
+    - 41
+    - 45
+    - 48
+    - 52
+    - 55
+    - 60
+    - 63
+    - 67
+    - 70
+    - 74
+    - 77
+    checkpoints:
+    - step: 40
+      expectation: The visible model selector has the expected current choice.
+    - step: 42
+      expectation: The ordinary text field has focus.
+    - step: 43
+      expectation: The visible text field contains the expected ordinary draft.
+    - step: 44
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 46
+      expectation: The selected task detail is still visible.
+    - step: 47
+      expectation: The visible model selector has the expected current choice.
+    - step: 49
+      expectation: The ordinary text field has focus.
+    - step: 50
+      expectation: The visible text field contains the expected ordinary draft.
+    - step: 51
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 53
+      expectation: The selected task detail is still visible.
+    - step: 54
+      expectation: The visible model selector has the expected current choice.
+    - step: 56
+      expectation: The ordinary text field has focus.
+    - step: 57
+      expectation: The visible text field contains the expected ordinary draft.
+    - step: 58
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 59
+      expectation: The narrow detail is really visible and offers its ordinary Back control.
+    - step: 61
+      expectation: The selected task detail is still visible.
+    - step: 62
+      expectation: The visible model selector has the expected current choice.
+    - step: 64
+      expectation: The ordinary text field has focus.
+    - step: 65
+      expectation: The visible text field contains the expected ordinary draft.
+    - step: 66
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 68
+      expectation: The selected task detail is still visible.
+    - step: 69
+      expectation: The visible model selector has the expected current choice.
+    - step: 71
+      expectation: The ordinary text field has focus.
+    - step: 72
+      expectation: The visible text field contains the expected ordinary draft.
+    - step: 73
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 75
+      expectation: The selected task detail is still visible.
+    - step: 76
+      expectation: The visible model selector has the expected current choice.
+    - step: 78
+      expectation: The ordinary text field has focus.
+    - step: 79
+      expectation: The visible text field contains the expected ordinary draft.
+    - step: 80
+      expectation: The ordinary visible draft byte count matches its current text.
+    results:
+    - 40
+    - 42
+    - 43
+    - 44
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 53
+    - 54
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 64
+    - 65
+    - 66
+    - 68
+    - 69
+    - 71
+    - 72
+    - 73
+    - 75
+    - 76
+    - 78
+    - 79
+    - 80
+  - id: R3
+    requirement: The real narrow Back action and reopening the same detail reset its ordinary visible draft.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-BTN-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-SEL-01
+    - UI-PAT-06
+    actions:
+    - 81
+    - 84
+    - 94
+    - 95
+    - 97
+    checkpoints:
+    - step: 82
+      expectation: The actual narrow task list is visible.
+    - step: 83
+      expectation: The original task's local chat panel is hidden by Back.
+    - step: 85
+      expectation: The same narrow detail opens.
+    - step: 86
+      expectation: The ordinary chat controls return.
+    - step: 87
+      expectation: The visible model selector has the expected current choice.
+    - step: 88
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 89
+      expectation: The blank model leaves the ordinary draft input disabled.
+    - step: 90
+      expectation: There is no prepared-review display in the returned blank panel.
+    - step: 91
+      expectation: There is no review checkbox displayed.
+    - step: 92
+      expectation: There is no review confirmation displayed.
+    - step: 93
+      expectation: The ordinary presentation flow has submitted no model request.
+    - step: 96
+      expectation: The visible model selector has the expected current choice.
+    - step: 98
+      expectation: The ordinary text field has focus.
+    - step: 99
+      expectation: The visible text field contains the expected ordinary draft.
+    - step: 100
+      expectation: The ordinary visible draft byte count matches its current text.
+    - step: 101
+      expectation: Filling a new ordinary draft has not submitted a request.
+    - step: 102
+      expectation: The ordinary draft-only presentation path completes without runtime errors.
+    results:
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+  visual:
+  - check: Observe the ordinary visible draft, overlay and returning compact task detail at the supported widths.
+    method: manual
+    reason: Use the actual visible Automation and Back controls, both languages and themes. Check ordinary model and text
+      display, not review or permission handling. Do not submit a model request.
+  native:
+  - check: Verify ordinary draft presentation through the actual desktop Automation and compact task detail transitions.
+    method: external
+    reason: Use a matching disposable Native desktop profile and harmless example text. No local-chat review, approval, confirmation,
+      request, model access or stop operation is needed. Verify ordinary model/text reset after a covered or hidden detail,
+      and the same draft while detail remains visible; preserve TC-AGENT-104 original independent external requirements.
+ui_standard:
+- UI-A11Y-01
+- UI-BTN-01
+- UI-INP-01
+- UI-INP-02
+- UI-SEL-01
+- UI-PAT-06
