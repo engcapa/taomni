@@ -16,12 +16,22 @@ type Listener = Parameters<PagePort["subscribe"]>[0];
 type Body = Omit<Parameters<Listener>[0], "owner" | "sequence">;
 const max = 0x7fffffff;
 
+type Closing = {
+  resolve: (closed: boolean) => void;
+  timer: number;
+  ack?: number;
+  view?: [show: boolean, width: number, height: number, source: number];
+  hidden?: boolean;
+  focus?: boolean;
+  denials: Map<number, object>;
+};
+
 export function pagePort(stream: PageStream): PagePort {
   const owner = Object.freeze({ ...stream.owner });
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let listener: Listener | undefined;
-  let stopping: { resolve: (closed: boolean) => void; timer: number } | undefined;
+  let stopping: Closing | undefined;
   let stopListening: (() => void) | undefined;
   let ended = false;
   let received = 0;
@@ -35,7 +45,7 @@ export function pagePort(stream: PageStream): PagePort {
   let visible = false;
   let source = 0;
   let lastPaint = 0;
-  const devices = new DeviceAccess(write, (media) => emit({ kind: "media", media } as Body));
+  const devices = new DeviceAccess(sendMedia, (media) => emit({ kind: "media", media } as Body));
   const tools = new PageTools((status) => emit({ kind: "tools", tools: status } as Body));
 
   function emit(body: Body) {
@@ -43,9 +53,19 @@ export function pagePort(stream: PageStream): PagePort {
   }
   function finish(closed: boolean) {
     if (!stopping) return;
-    clearTimeout(stopping.timer);
-    stopping.resolve(closed);
+    const deferred = stopping;
     stopping = undefined;
+    clearTimeout(deferred.timer);
+    // A close receipt retires the native handle. A veto keeps the same
+    // handle and sequence, so resume only the outstanding frame and state.
+    if (!closed && !ended) {
+      if (deferred.ack) acknowledge(deferred.ack);
+      for (const denial of deferred.denials.values()) write(denial);
+      if (deferred.hidden && deferred.view?.[0]) setVisible(false, 1, 1);
+      if (deferred.view) setVisible(...deferred.view);
+      if (visible && deferred.focus !== undefined) write({ kind: "focus", focused: deferred.focus });
+    }
+    deferred.resolve(closed);
   }
   function end(crashed: boolean) {
     if (ended) return;
@@ -66,10 +86,41 @@ export function pagePort(stream: PageStream): PagePort {
       end(true);
     }
   }
+  function sendMedia(message: object) {
+    if (!stopping) return write(message);
+    // Only DeviceAccess's automatic denials may survive a veto. A final
+    // outcome can arrive first, in which case the denial is discarded.
+    if (!("request" in message) || typeof message.request !== "number" ||
+        !("action" in message) || message.action !== "deny") return end(true);
+    stopping.denials.set(message.request, message);
+  }
   function acknowledge(frame: number) {
-    if (frame !== pending || !pending) { end(true); return; }
+    if (frame !== pending || !pending || stopping?.ack) { end(true); return; }
+    if (stopping) {
+      stopping.ack = frame;
+      return;
+    }
     pending = 0;
     write({ kind: "ack", frame });
+  }
+
+  function setVisible(show: boolean, w: number, h: number, doc = 0) {
+    if (ended) return;
+    if (stopping) {
+      stopping.view = [show, w, h, doc];
+      if (!show) {
+        stopping.hidden = true;
+        stopping.focus = false;
+      }
+      return;
+    }
+    if (!show || !visible || w !== width || h !== height) lastPaint = 0;
+    visible = show;
+    source = show ? doc : 0;
+    width = w;
+    height = h;
+    viewport++;
+    write({ kind: "visibility", visible: show, width, height, ...(source > 0 && { source }) });
   }
 
   function receive(bytes: Uint8Array) {
@@ -120,7 +171,11 @@ export function pagePort(stream: PageStream): PagePort {
       if (bytes[3] === 8 && bytes.length <= 1053) {
         return devices.request(frame, h, w, decoder.decode(bytes.subarray(28)), visible && !source && !stopping);
       }
-      if (bytes[3] === 9 && bytes.length === 28) return devices.outcome(frame, h, w);
+      if (bytes[3] === 9 && bytes.length === 28) {
+        devices.outcome(frame, h, w);
+        stopping?.denials.delete(frame);
+        return;
+      }
       if (bytes[3] === 7 && bytes.length === 28) return tools.receipt(w, h, frame);
       if (frame || h) throw Error("payload");
       if (bytes[3] === 5 && w <= 3 && bytes.length === 28) {
@@ -164,18 +219,9 @@ export function pagePort(stream: PageStream): PagePort {
       }
       return () => { if (listener === callback) listener = undefined; };
     },
-    visible(show, w, h, doc = 0) {
-      if (ended) return;
-      if (!show || !visible || w !== width || h !== height) lastPaint = 0;
-      visible = show;
-      source = show ? doc : 0;
-      width = w;
-      height = h;
-      viewport++;
-      write({ kind: "visibility", visible: show, width, height, ...(source > 0 && { source }) });
-    },
+    visible: setVisible,
     hit(x, y, frame) {
-      if (visible && lastPaint && lastPaint === frame && !pending && (x || y) &&
+      if (!ended && !stopping && visible && lastPaint && lastPaint === frame && !pending && (x || y) &&
           Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height) {
         return { x, y, frame, viewport };
       }
@@ -198,9 +244,15 @@ export function pagePort(stream: PageStream): PagePort {
       write(message);
       return !ended;
     },
-    send(input) { if (visible) write(input); },
+    send(input) {
+      if (stopping) {
+        if (input.kind === "focus") stopping.focus = input.focused;
+        return;
+      }
+      if (visible) write(input);
+    },
     acknowledge,
-    command(action, text) { if (visible) write({ kind: "command", action, text }); },
+    command(action, text) { if (visible && !stopping) write({ kind: "command", action, text }); },
     async navigate(address, revision, signal) {
       if (source || ended || signal.aborted || !visible || stopping) throw Error("inactive");
       write({ kind: "navigate", address, revision });
@@ -215,7 +267,9 @@ export function pagePort(stream: PageStream): PagePort {
       }
       if (stopping) return false;
       return new Promise<boolean>((resolve) => {
-        stopping = { resolve, timer: window.setTimeout(() => end(true), 10000) };
+        // Until veto or retirement, no ordinary commands may follow close.
+        // Even a paint ACK may otherwise arrive after CEF's OnBeforeClose.
+        stopping = { resolve, denials: new Map(), timer: window.setTimeout(() => end(true), 10000) };
         write({ kind: "close", force });
       });
     },
