@@ -101,6 +101,11 @@ pub(super) struct History {
     #[serde(default)]
     invalid_header: bool,
     context: Option<(String, String)>,
+    // Older cursors may contain a context that was not checked against
+    // its native thread. Preserve the cursor, but require fresh binding
+    // before it can contribute a model or an anonymous observation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    context_thread: Option<String>,
 }
 
 pub(super) fn id(value: &Value) -> Option<&str> {
@@ -143,16 +148,32 @@ fn copied(row: &Value) -> Option<bool> {
 impl History {
     pub(super) fn clear_context(&mut self) {
         self.context = None;
+        self.context_thread = None;
+    }
+
+    pub(super) fn native_header(&self) -> Option<(&str, bool)> {
+        if self.invalid_header {
+            return None;
+        }
+        Some((self.thread.as_deref()?, self.fork))
+    }
+
+    pub(super) fn bound_context(&self) -> Option<(&str, &str, &str)> {
+        let (thread, _) = self.native_header()?;
+        if self.context_thread.as_deref() != Some(thread) {
+            return None;
+        }
+        let (turn, model) = self.context.as_ref()?;
+        Some((thread, turn, model))
     }
 
     // A copied event lacks its own thread ID. Without the fork boundary
     // we cannot distinguish the parent's totals from an actual new turn.
     pub(super) fn anonymous(&self) -> Option<(&str, &str, &str)> {
-        if self.invalid_header || self.fork {
+        if self.fork {
             return None;
         }
-        let (turn, model) = self.context.as_ref()?;
-        Some((self.thread.as_deref()?, turn, model))
+        self.bound_context()
     }
 
     pub(super) fn fork(&self) -> bool {
@@ -173,7 +194,7 @@ impl History {
                 ..Self::default()
             };
         } else if kind == "turn_context" {
-            self.context = None;
+            self.clear_context();
         }
         if copied(line)? {
             return Some(Vec::new());
@@ -196,9 +217,23 @@ impl History {
                 self.invalid_header = false;
             }
             "turn_context" => {
-                // Some prior versions do not retain a turn ID.
+                let header = self.thread.as_deref().filter(|_| !self.invalid_header);
+                // An omitted native thread is compatible with logs whose
+                // validated session header supplies it. A present field
+                // must agree exactly; it cannot replace the header.
+                if let Some(thread) = row.get("thread_id") {
+                    if Some(id(thread)?) != header {
+                        return None;
+                    }
+                }
+                // Some prior versions do not retain a turn ID. Also accept
+                // a well-formed headerless context without deriving a model.
                 if let Some(turn) = row.get("turn_id").filter(|v| !v.is_null()) {
-                    self.context = Some((id(turn)?.into(), model_name(row.get("model")?)?.into()));
+                    let pair = (id(turn)?.into(), model_name(row.get("model")?)?.into());
+                    if let Some(thread) = header {
+                        self.context = Some(pair);
+                        self.context_thread = Some(thread.into());
+                    }
                 }
             }
             "token_usage_record" => {
@@ -218,11 +253,11 @@ impl History {
                 let model = match row.get("model").filter(|v| !v.is_null()) {
                     Some(v) => model_name(v)?,
                     None => {
-                        let (original, model) = self.context.as_ref()?;
-                        if original != turn {
+                        let (bound_thread, original, model) = self.bound_context()?;
+                        if bound_thread != thread || original != turn {
                             return None;
                         }
-                        model.as_str()
+                        model
                     }
                 };
                 let at = EventTime::Rollout.read(line)?;

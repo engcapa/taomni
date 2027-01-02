@@ -303,11 +303,39 @@ pub(super) fn parse_codex_jsonl_entry(
         }
         return result;
     }
-    if matches!(
-        val.get("type").and_then(Value::as_str),
-        Some("session_meta" | "turn_context" | "token_usage_record")
-    ) {
-        return cur.history.ingest(val, account_scope);
+    if let Some(kind @ ("session_meta" | "turn_context" | "token_usage_record")) =
+        val.get("type").and_then(Value::as_str)
+    {
+        let previous_header = if kind == "session_meta" {
+            cur.history
+                .native_header()
+                .map(|(thread, fork)| (thread.to_owned(), fork))
+        } else {
+            None
+        };
+        let result = cur.history.ingest(val, account_scope);
+        let interrupted = match kind {
+            // A skipped/copy or legacy context with no turn can be valid
+            // input while leaving no attribution for the following delta.
+            // A later healthy context cannot bridge that gap.
+            "turn_context" => cur.history.bound_context().is_none(),
+            // A copied or invalid header has no active native identity.
+            // An actual change of identity/fork status also cannot bridge
+            // two cumulative samples, even if the old header returns
+            // before another event. A repeated valid header can.
+            "session_meta" => cur.history.native_header().is_none_or(|(thread, fork)| {
+                previous_header
+                    .as_ref()
+                    .map_or(cur.initialized, |(old, old_fork)| {
+                        old != thread || *old_fork != fork
+                    })
+            }),
+            _ => false,
+        };
+        if interrupted {
+            cur.interrupted = true;
+        }
+        return result;
     }
     if val
         .get("copied_from_fork")
@@ -356,3 +384,7 @@ mod observed_tests;
 #[cfg(test)]
 #[path = "usage_scanner_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "usage_codex_context_tests.rs"]
+mod context_tests;
