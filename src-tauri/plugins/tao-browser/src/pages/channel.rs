@@ -183,6 +183,16 @@ pub(super) fn serve(
 ) -> io::Result<()> {
     let owner = &page.owner;
     let live = || !stop.load(Ordering::Acquire) && platform.current(owner.generation);
+    // On Linux a trusted route revocation still owes the native C/F/Q
+    // handshake. Dropping the pipes instead leaves the profile quarantined.
+    // This predicate is only for retirement, never WebView I/O or admission.
+    let can_finish = || {
+        platform.current(owner.generation)
+            && (!stop.load(Ordering::Acquire)
+                || cfg!(target_os = "linux")
+                    && platform.reviewed_launch()
+                    && verified.load(Ordering::Acquire))
+    };
     let mut socket = pair(listener, secrets.0, secrets.1, live)?;
     let context = root.context(owner, page.ephemeral)?;
     let mut media = super::media::Binding::new(&root, owner.identity, page.denials.clone());
@@ -200,8 +210,23 @@ pub(super) fn serve(
     let mut lost = false;
     loop {
         let now = Instant::now();
-        if !live() || !engine.current() || !ready && now >= until {
+        if !engine.current() || !ready && now >= until {
             return Err(closed());
+        }
+        if !live() {
+            if !ready || !can_finish() || !engine.sandbox_verified() {
+                return Err(closed());
+            }
+            // Detach the client before sending the owner-bound forced close.
+            // An unmount or native close may have already started the drain.
+            flushing = None;
+            lost = true;
+            if detached.is_none() {
+                detached = Some(now + TIMEOUT);
+                if waiting_for_end.is_none() {
+                    engine.disconnect()?;
+                }
+            }
         }
         // A native warm-up can complete after the open receipt. Do not
         // derive isolation from an issued launch or a successful pipe pair.
@@ -212,7 +237,7 @@ pub(super) fn serve(
             match socket.flush() {
                 Ok(()) => flushing = None,
                 Err(e) if pending(&e) => {
-                    wait(live(), deadline)?;
+                    wait(can_finish(), deadline)?;
                     continue;
                 }
                 Err(e) if ready && disconnected(&e) => {
@@ -284,13 +309,13 @@ pub(super) fn serve(
                         if !lost && let Some(binding) = &mut recovery {
                             binding.closed();
                         }
-                        if !page.ephemeral && data[3] == 3 {
+                        if !page.ephemeral && data[3] == 3 && live() {
                             retirements.closed.fetch_add(1, Ordering::Release);
                         }
                         waiting_for_end = Some(now + TIMEOUT);
                     }
                     if let Some(deadline) = detached {
-                        wait(live(), deadline)?;
+                        wait(can_finish(), deadline)?;
                         continue;
                     }
                     if let Err(e) = socket.send(Message::Binary(data.into())) {
@@ -315,14 +340,14 @@ pub(super) fn serve(
                     if !engine.finish()? {
                         return Ok(());
                     }
-                    while live() {
+                    while can_finish() {
                         if engine.shutdown_received()? {
-                            if !page.ephemeral {
+                            if !page.ephemeral && live() {
                                 retirements.shutdown.fetch_add(1, Ordering::Release);
                             }
                             return Ok(());
                         }
-                        wait(live(), now + TIMEOUT)?;
+                        wait(can_finish(), now + TIMEOUT)?;
                     }
                     return Err(closed());
                 }
@@ -330,7 +355,10 @@ pub(super) fn serve(
             }
         }
         if let Some(deadline) = waiting_for_end.or(detached) {
-            wait(live() && engine.current(), deadline)?;
+            wait(can_finish() && engine.current(), deadline)?;
+            continue;
+        }
+        if !live() {
             continue;
         }
         match socket.read() {
@@ -343,6 +371,9 @@ pub(super) fn serve(
                     binding.command(&bytes);
                 }
             }
+            // Revocation can race a successful non-blocking read. Never
+            // forward this client command into the closing native channel.
+            Ok(Message::Binary(_) | Message::Close(_)) if !live() && can_finish() => continue,
             Err(e) if pending(&e) => {
                 if idle {
                     thread::sleep(TICK);

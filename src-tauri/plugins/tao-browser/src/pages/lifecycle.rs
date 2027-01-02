@@ -8,6 +8,9 @@ use std::{
 };
 use tungstenite::{Message, client::IntoClientRequest};
 
+#[cfg(target_os = "linux")]
+mod revocation;
+
 #[derive(Default)]
 struct Fixture {
     commands: Mutex<Vec<String>>,
@@ -15,6 +18,8 @@ struct Fixture {
     lose_first: bool,
     fail_exit: bool,
     confirmed_retirement: bool,
+    reviewed: bool,
+    verified: bool,
 }
 struct Reader(mpsc::Receiver<Vec<u8>>, Cursor<Vec<u8>>);
 impl Read for Reader {
@@ -86,6 +91,9 @@ impl Write for Engine {
                     loss[8] = 1;
                     self.emit(id, &loss)?;
                 } else if action == "close" {
+                    if self.state.reviewed {
+                        assert_eq!(value["force"], true);
+                    }
                     let mut close = [0; 28];
                     close[..4].copy_from_slice(b"TB\x01\x03");
                     close[4] = 2;
@@ -108,6 +116,9 @@ impl Write for Engine {
 
 struct Backend(Arc<Fixture>);
 impl EngineLease for Backend {
+    fn sandbox_verified(&self) -> bool {
+        self.0.verified
+    }
     fn current(&self) -> bool {
         true
     }
@@ -129,6 +140,9 @@ impl EngineLease for Backend {
     }
 }
 impl Platform for Backend {
+    fn reviewed_launch(&self) -> bool {
+        self.0.reviewed
+    }
     fn current(&self, _: Uuid) -> bool {
         true
     }
@@ -231,6 +245,10 @@ pub(super) fn attach(session: &mut crate::Session, index: u8) -> Socket {
     let ticket = session
         .handle("browser/openPage", input, || Ok(()))
         .unwrap();
+    connect(ticket)
+}
+
+fn connect(ticket: Value) -> Socket {
     let authority = format!("127.0.0.1:{}", ticket["port"]);
     let mut request = format!("ws://{authority}/page")
         .into_client_request()
