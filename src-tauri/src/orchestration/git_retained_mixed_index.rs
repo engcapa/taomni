@@ -503,4 +503,4 @@ impl Closure {
 
 #[cfg(test)]
 #[path = "git_retained_mixed_index_tests.rs"]
-mod tests;
+pub(super) mod tests;
