@@ -63,6 +63,18 @@ enum Action {
         review: String,
         confirmed: bool,
     },
+    ReviewWinnerRecovery {
+        target: winner::Target,
+        against_run_base: String,
+        object: String,
+    },
+    ConfirmWinnerRecovery {
+        target: winner::Target,
+        against_run_base: String,
+        object: String,
+        review: String,
+        confirmed: bool,
+    },
     CheckWinnerCommit {
         target: winner::Target,
         against_run_base: String,
@@ -260,6 +272,28 @@ impl Context<'_> {
                 &against_run_base,
                 winner::Step::Save(&object, &review),
             ),
+            Action::ReviewWinnerRecovery {
+                target,
+                against_run_base,
+                object,
+            } => winner::save(
+                self,
+                &target,
+                &against_run_base,
+                winner::Step::ReviewRecovery(&object),
+            ),
+            Action::ConfirmWinnerRecovery {
+                target,
+                against_run_base,
+                object,
+                review,
+                confirmed: true,
+            } => winner::save(
+                self,
+                &target,
+                &against_run_base,
+                winner::Step::Recover(&object, &review),
+            ),
             Action::CheckWinnerCommit {
                 target,
                 against_run_base,
@@ -370,7 +404,9 @@ pub(crate) fn execute(
     | Action::InspectWinnerFiles { target, .. }
     | Action::ReviewWinnerCommit { target, .. }
     | Action::SaveWinnerCommit { target, .. }
-    | Action::CheckWinnerCommit { target, .. } = &req.command
+    | Action::CheckWinnerCommit { target, .. }
+    | Action::ReviewWinnerRecovery { target, .. }
+    | Action::ConfirmWinnerRecovery { target, .. } = &req.command
     {
         if actor.device_id.as_deref() != Some("local-desktop")
             || actor.run_id.is_some()

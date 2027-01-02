@@ -180,6 +180,34 @@ fn exercise(entry: &Entry) {
     assert!(!publication::present(&repo, &first, &|| Ok(())).unwrap());
     intact(None);
 
+    // Closing an old reservation is not a publication. The callback must
+    // run with absence fenced by Git itself, not just by a second listing.
+    let settlements = Cell::new(0);
+    publication::settle_absence(&repo, entry, BRANCH, &first, &|| Ok(()), &|finish| {
+        assert!(lock.is_file());
+        let competing = WorktreeManager::run_safe_git(
+            &repo.root,
+            &[
+                "-c",
+                "core.filesRefLockTimeout=0",
+                "update-ref",
+                "--no-deref",
+                PRIVATE,
+                &first.object,
+                &"0".repeat(entry.base.len()),
+            ],
+        );
+        assert!(
+            competing.is_err(),
+            "competing writer acquired the private name"
+        );
+        settlements.set(settlements.get() + 1);
+        finish()
+    })
+    .unwrap();
+    assert_eq!(settlements.get(), 1);
+    intact(None);
+
     // A fresh independent inspection precedes the second writer invocation.
     // An otherwise matching loose commit must not look like a saved result.
     let fresh = review(&repo, entry);
@@ -192,6 +220,14 @@ fn exercise(entry: &Entry) {
     .unwrap();
     assert_eq!(approvals.get(), 2);
     assert!(publication::present(&repo, &fresh, &|| Ok(())).unwrap());
+    intact(Some(&fresh));
+
+    assert!(
+        publication::settle_absence(&repo, entry, BRANCH, &fresh, &|| Ok(()), &|_| {
+            panic!("a present private name must never close an absent reservation")
+        })
+        .is_err()
+    );
     intact(Some(&fresh));
 
     let who = "Taomni review <candidate@taomni.invalid> 1700000000 +0000";

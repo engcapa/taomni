@@ -65,6 +65,58 @@ impl Slot {
         self.record(s, &row, "saved", now)
     }
 
+    /// Timeout is a prerequisite, not proof the previous writer stopped.
+    /// The caller must hold a prepared absence transaction to close the slot.
+    pub(super) fn interrupted(&self, s: &OrchestrationStore, now: i64) -> Result<Receipt> {
+        let prior = self.load(s)?.ok_or_else(changed)?;
+        if prior.saved.is_some() || prior.started.checked_add(TTL).is_none_or(|end| now < end) {
+            return Err(changed());
+        }
+        // A forged or duplicated settings row (including a stale copy of a
+        // previously acknowledged operation) cannot authorize reconciliation.
+        let matches: bool = s
+            .conn
+            .query_row(
+                "SELECT COUNT(*)=1 AND COUNT(CASE WHEN actor='desktop:main'
+             AND policy='race.commit.v1' AND decision='ownerConfirmed' AND result='pending'
+             AND created_at=?2 THEN 1 END)=1 FROM audit_log WHERE operation_id=?1",
+                params![prior.operation, prior.started],
+                |r| r.get(0),
+            )
+            .map_err(|_| changed())?;
+        if !matches {
+            return Err(changed());
+        }
+        Ok(prior)
+    }
+
+    pub(super) fn close_absent(
+        &self,
+        s: &OrchestrationStore,
+        prior: &Receipt,
+        now: i64,
+    ) -> Result<()> {
+        if s.conn.is_autocommit() || self.interrupted(s, now)? != *prior {
+            return Err(changed());
+        }
+        let removed = s
+            .conn
+            .execute("DELETE FROM settings WHERE key=?1", [&self.key])
+            .map_err(|_| changed())?;
+        let audit = s
+            .conn
+            .execute(
+                "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
+             VALUES(?1,'desktop:main','race.commit.v1','ownerConfirmed','absenceConfirmed',?2)",
+                params![prior.operation, now],
+            )
+            .map_err(|_| changed())?;
+        if removed != 1 || audit != 1 || self.load(s)?.is_some() {
+            return Err(changed());
+        }
+        Ok(())
+    }
+
     fn record(&self, s: &OrchestrationStore, row: &Receipt, status: &str, now: i64) -> Result<()> {
         if s.conn.is_autocommit() {
             return Err(changed());

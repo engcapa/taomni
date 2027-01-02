@@ -5,9 +5,14 @@ use super::*;
 use candidate::Candidate;
 use receipt::{Receipt, Slot};
 
+#[path = "recovery.rs"]
+mod recovery;
+
 pub(in crate::orchestration::checkpoint_publication::artifacts) enum Step<'a> {
     Review(&'a str),
     Save(&'a str, &'a str),
+    ReviewRecovery(&'a str),
+    Recover(&'a str, &'a str),
     Check,
 }
 
@@ -146,7 +151,14 @@ impl<'a> Plan<'a> {
     }
 
     fn inspect(&self, object: &str) -> Result<()> {
-        if object != self.candidate.object || self.read_receipt()?.is_some() {
+        if self.read_receipt()?.is_some() {
+            return Err(changed());
+        }
+        self.inspect_sources(object)
+    }
+
+    fn inspect_sources(&self, object: &str) -> Result<()> {
+        if object != self.candidate.object {
             return Err(changed());
         }
         // Reject known layout and namespace conflicts before reserving a
@@ -256,10 +268,21 @@ impl<'a> Plan<'a> {
             || self.check(),
         )?;
         let present = publication::present(&self.repo, &self.candidate, &|| self.check());
+        let available = matches!(present, Ok(false))
+            && before.is_some()
+            && self.recoverable().is_ok()
+            && self.inspect_sources(&self.candidate.object).is_ok();
         if self.read_receipt()? != before {
             return Err(changed());
         }
-        Ok(self.response(receipt::status(before.as_ref(), present), usage))
+        Ok(self.response(
+            if available {
+                "recoveryAvailable"
+            } else {
+                receipt::status(before.as_ref(), present)
+            },
+            usage,
+        ))
     }
 }
 
@@ -273,14 +296,14 @@ pub(in crate::orchestration::checkpoint_publication::artifacts) fn save(
     // reopen the original checkout must not resurrect this approval.
     let ticket = match &step {
         Step::Check => None,
-        Step::Review(_) => {
+        Step::Review(_) | Step::ReviewRecovery(_) => {
             ctx.service
                 .with_winner_review(&target.subscription_id, ctx.epoch, |pending| {
                     *pending = None;
                     Ok(None)
                 })?
         }
-        Step::Save(_, id) => {
+        Step::Save(_, id) | Step::Recover(_, id) => {
             ctx.service
                 .with_winner_review(&target.subscription_id, ctx.epoch, |pending| {
                     WinnerReview::take(pending, id).map(Some)
@@ -295,6 +318,8 @@ pub(in crate::orchestration::checkpoint_publication::artifacts) fn save(
     plan.check()?;
     match step {
         Step::Check => plan.reconcile(usage),
+        Step::ReviewRecovery(object) => plan.review_absence(object, usage),
+        Step::Recover(object, _) => plan.settle_absence(object, ticket.ok_or_else(changed)?, usage),
         Step::Review(object) => {
             plan.inspect(object)?;
             plan.review(usage)

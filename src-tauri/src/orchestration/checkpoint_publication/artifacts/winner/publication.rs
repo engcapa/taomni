@@ -184,6 +184,25 @@ pub(super) fn sources(
     Ok(())
 }
 
+/// Serialize the owner’s reconciliation with creation of the private name.
+/// An empty listing alone is insufficient: an earlier writer may already have
+/// sent its commit line. A prepared verify-only transaction excludes it.
+pub(super) fn settle_absence(
+    repo: &Repo,
+    entry: &Entry,
+    branch: &str,
+    candidate: &Candidate,
+    check: &impl Fn() -> Result<()>,
+    settle: &refs::Authorizer<'_>,
+) -> Result<()> {
+    sources(repo, entry, branch, candidate, check)?;
+    plan(entry, branch, candidate)?.verify_absence(
+        repo,
+        || sources(repo, entry, branch, candidate, check),
+        settle,
+    )
+}
+
 fn written(raw: &[u8], expected: &str) -> Result<()> {
     if raw != format!("{expected}\n").as_bytes() {
         return Err(changed());

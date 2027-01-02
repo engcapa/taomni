@@ -210,3 +210,6 @@ fn r2895_no_repository_author_or_destination_can_be_supplied_on_the_wire() {
         assert!(serde_json::from_value::<Request>(changed).is_ok());
     }
 }
+
+#[path = "recovery_tests.rs"]
+mod interrupted;

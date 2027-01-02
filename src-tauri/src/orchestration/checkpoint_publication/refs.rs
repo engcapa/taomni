@@ -183,7 +183,10 @@ fn retirement_line(reference: &str, tree: &str) -> Result<String> {
 
 /// A candidate is a new private commit ref, not a checkpoint or a tree.
 /// Keep the general create/delete grammar closed to this namespace.
-pub(super) struct CandidateUpdate(String);
+pub(super) struct CandidateUpdate {
+    publish: String,
+    absence: String,
+}
 
 impl CandidateUpdate {
     pub(super) fn new(
@@ -210,9 +213,16 @@ impl CandidateUpdate {
         {
             return Err(invalid());
         }
-        Ok(Self(format!(
-            "start\ncreate {reference} {object}\nverify {artifact} {tree}\nverify {branch} {parent}\nprepare\n"
-        )))
+        let guards = format!("verify {artifact} {tree}\nverify {branch} {parent}\nprepare\n");
+        Ok(Self {
+            publish: format!("start\ncreate {reference} {object}\n{guards}"),
+            // Empty old OID means the exact destination must not exist.
+            // Git holds its ref lock, plus the two source locks, at prepare.
+            absence: format!(
+                "start\nverify {reference} {}\n{guards}",
+                "0".repeat(object.len())
+            ),
+        })
     }
 
     pub(super) fn publish(
@@ -221,12 +231,24 @@ impl CandidateUpdate {
         check: impl FnOnce() -> Result<()>,
         authorize: &Authorizer<'_>,
     ) -> Result<()> {
-        transact_with(repo, &self.0, check, Some(authorize))
+        transact_with(repo, &self.publish, check, Some(authorize))
+    }
+
+    /// A verify-only ref transaction: no create, delete or update, even on
+    /// success. The caller settles its *SQLite* reservation while Git holds
+    /// these names, fencing any in-flight private publisher at the boundary.
+    pub(super) fn verify_absence(
+        self,
+        repo: &Repo,
+        check: impl FnOnce() -> Result<()>,
+        settle: &Authorizer<'_>,
+    ) -> Result<()> {
+        transact_with(repo, &self.absence, check, Some(settle))
     }
 
     #[cfg(test)]
     pub(super) fn commands(&self) -> &str {
-        &self.0
+        &self.publish
     }
 }
 
