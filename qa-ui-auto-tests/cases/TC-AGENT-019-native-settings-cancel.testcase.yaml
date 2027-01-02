@@ -201,6 +201,13 @@ verification:
       returning the old page or advancing its cursor. Verify an unchanged main owner still receives the full event.
       With two live windows check scoped notification and lag delivery, including the 80 percent budget warning.
       No other action type, entity, path, branch, operator or projection belongs in the notification stream.
+  - method: external
+    check: Pause notification reads and subscription replies in a hidden window while another window updates the limit.
+    reason: Release the earlier snapshot or empty page after more commits. Check the visible limit against a fresh
+      authorized snapshot without relying on foreground polling. Expect one catch-up for several later notices and
+      none for changes already covered. Confirm lag during refresh obtains a new snapshot and the current main
+      window still shows the budget warning promptly. Close and reopen with the first page unresolved. A late
+      response must neither overwrite the new owner nor release its pending read. Record only counts and timing.
   - check: Native runtime boundary
     method: automated
     reason: The refreshed snapshot must come from the desktop orchestration service.

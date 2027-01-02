@@ -58,6 +58,14 @@ async function review(name: "pause" | "allow" = "pause") {
 }
 const result = () => screen.findByTestId("fleet-dispatch-gate-result");
 
+async function expectPaused() {
+  // The renewed subscription can publish the release button while the
+  // previous command is still checking the pause receipt.
+  await screen.findByTestId("fleet-dispatch-gate-allow");
+  expect(await result()).toHaveTextContent("Scheduling paused");
+  await waitFor(() => expect(get("allow")).toBeEnabled());
+}
+
 it("starts only from the selected unclaimed task and returns focus without sending on cancellation", async () => {
   await open();
   await review();
@@ -119,7 +127,7 @@ it("keeps a verified release visible if the same task starts before readback com
   await open();
   await review();
   confirm();
-  await screen.findByTestId("fleet-dispatch-gate-allow");
+  await expectPaused();
   await review("allow");
   confirm();
   await waitFor(() => expect(get("result")).toHaveTextContent("Scheduling hold released"));
@@ -266,7 +274,7 @@ it("does not restore a stale confirmation after Escape or issue a release on a m
   expect(submissions()).toHaveLength(0);
   await review();
   confirm();
-  await screen.findByTestId("fleet-dispatch-gate-allow");
+  await expectPaused();
   await review("allow");
   act(() => fleet.setState((state) => ({
     tasks: state.tasks.map((row) => row.dispatchGate ? { ...row, dispatchGate: { ...row.dispatchGate,
@@ -302,7 +310,7 @@ it.each(["pause", "allow", "other hold", "lock"] as const)("checks %s when event
   if (mode === "allow") {
     await review();
     confirm();
-    await screen.findByTestId("fleet-dispatch-gate-allow");
+    await expectPaused();
   }
   const opening = mode !== "allow";
   await review(opening ? "pause" : "allow");

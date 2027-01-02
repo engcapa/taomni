@@ -54,7 +54,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
       const state = useOrchestrationStore.getState();
       // The event carries no account data. A refresh may already be in
       // progress for the preceding turn, so handle the warning before it.
-      if (payload.eventType === "budget.warning_80" && !payload.resync && state.connected &&
+      if (payload.eventType === "budget.warning_80" && !payload.resync && state.connected && state.subscriptionId &&
         state.windowLabel === "main" && payload.generation === state.generation && state.generation &&
         typeof payload.seq === "string" && /^[1-9]\d{0,18}$/.test(payload.seq)) {
         const seq = BigInt(payload.seq);
@@ -64,24 +64,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
           setWarning({ generation: state.generation, seq: payload.seq });
         }
       }
-      if (state.loading) return;
-      if (payload.resync || (payload.generation && state.generation && payload.generation !== state.generation)) {
-        void state.refresh();
-        return;
-      }
-      // Watermark deduplication (CR-03): ignore events already reflected at or before watermarkSeq.
-      if (payload.seq !== undefined) {
-        try {
-          if (BigInt(String(payload.seq)) <= BigInt(state.watermarkSeq || "0")) {
-            return;
-          }
-        } catch {
-          // Non-numeric payload falls through to bounded sync.
-        }
-      }
-      if (state.capabilities.includes("run.plan")) {
-        void state.syncEventsSince();
-      }
+      void state.syncEventsSince(payload);
     }).then((fn) => {
       if (disposed) fn();
       else unlisten = fn;

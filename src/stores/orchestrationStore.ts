@@ -12,6 +12,7 @@ import { approveModelPlan, reconcileModelPlans, type ModelPlanChecks } from "./m
 import { approveBranchPlan } from "./branchPlanOwner";
 import { checkpointCursor } from "./checkpointOwner";
 import { captureTaskDecision } from "./taskDecisionEvents";
+import { createEventCatchup, type EventHint } from "./eventCatchup";
 import { debugEventCursor } from "../lib/orchestration/debugEvents";
 import {
   clearPrivateUsage, invalidateUsageRequests, usageSummaryActions, type UsageSummaryActions,
@@ -99,7 +100,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
 
   init: () => Promise<void>;
   refresh: () => Promise<void>;
-  syncEventsSince: () => Promise<void>;
+  syncEventsSince: (hint?: EventHint) => Promise<void>;
   dispose: () => Promise<void>;
   selectTask: (taskId: string | null) => void;
   setFilter: (filter: FeedFilter) => void;
@@ -135,7 +136,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
 
 let refreshVersion = 0;
 export function currentRefreshVersion() { return refreshVersion; }
-let syncEventsInFlight = false;
+const catchup = createEventCatchup();
 async function saveReview(command: string, params: Record<string, unknown>): Promise<boolean> {
   const store = useOrchestrationStore.getState();
   if (!store.connected) return false;
@@ -198,6 +199,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
 
   refresh: async () => {
     const version = ++refreshVersion;
+    catchup.reset();
     const residentTasks = residentSnapshots.begin();
     const readLinks = feedLinks.begin();
     const readFlows = flowOwner.begin();
@@ -274,13 +276,19 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         usageLoading: false,
         error: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      if (version === refreshVersion) {
+        const pending = catchup.finish(get());
+        if (pending) void get().syncEventsSince(pending);
+      }
     }
   },
 
-  syncEventsSince: async () => {
+  syncEventsSince: async (hint) => {
     const state = get();
-    if (!state.connected || !state.generation || state.loading || syncEventsInFlight) return;
-    syncEventsInFlight = true;
+    const read = catchup.begin(state, hint);
+    if (read === "refresh") return state.refresh();
+    if (!read) return;
     try {
       const requestId = "events-since-" + crypto.randomUUID();
       const version = refreshVersion;
@@ -290,7 +298,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         generation: state.generation,
         afterSeq: state.watermarkSeq,
       }, requestId);
-      if (version !== refreshVersion || state.generation !== get().generation || state.subscriptionId !== get().subscriptionId) return;
+      if (version !== refreshVersion || !catchup.current(read, get())) return;
       if (resp.ok) {
         const events = resp.result?.events ?? [];
         if (events.length > 0) {
@@ -308,12 +316,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         await get().refresh();
       }
     } finally {
-      syncEventsInFlight = false;
+      const pending = catchup.finish(get(), read);
+      if (pending) void get().syncEventsSince(pending);
     }
   },
 
   dispose: async () => {
     ++refreshVersion;
+    catchup.reset();
     invalidateUsageRequests();
     const subId = get().subscriptionId;
     set({ ...clearPrivateUsage(get()), subscriptionId: null, slotReview: null, slotReceiptSeq: null, pendingSlotRequest: null, capabilities: [], acpV2Peer: null, ptyPresets: [], loading: false, usageLoading: false });
