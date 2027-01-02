@@ -127,15 +127,38 @@ jobs:
           df -h
       - name: Verify Windows driver
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
+          # Git Bash puts its POSIX link.exe before the Visual Studio linker.
+          # Keep both Cargo and CMake in the x64 developer environment.
+          $link = (Get-Command link.exe -CommandType Application).Source
+          if (-not $env:VCToolsInstallDir -or
+              -not $link.StartsWith($env:VCToolsInstallDir, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Expected the MSVC x64 linker, got $link"
+          }
           cargo install tauri-driver --version 2.0.4 --locked
+          if ($LASTEXITCODE) { throw 'Failed to install tauri-driver' }
           tauri-driver --help
+          if ($LASTEXITCODE) { throw 'Failed to verify tauri-driver' }
           msedgedriver --version
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/tao-verified-sdk
           key: tao-browser-sdk-158-8127-108-${{ matrix.target }}-${{ inputs.group == 'controlled' && 'with-reference' || 'cef' }}
+      - name: Install, qualify and run the selected Windows comparison
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $authorization = @()
+          switch ($env:QA_GROUP) {
+            'public' { $authorization += '--authorize-public' }
+            'diagnostic' { $authorization += '--authorize-diagnostic' }
+          }
+          python -B qa-ui-auto-tests/native/browser-v2/compat/campaign.py $env:QA_GROUP @authorization `
+            --cache (Join-Path $env:RUNNER_TEMP 'tao-verified-sdk') --target src-tauri/target/browser-host `
+            --output qa-ui-auto-report/comparison
       - name: Install, qualify and run the selected native comparison
+        if: runner.os == 'macOS'
         run: |
           args=()
           case "$QA_GROUP" in
