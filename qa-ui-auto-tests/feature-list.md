@@ -611,6 +611,7 @@ controls:
     - '[data-testid="module-action-enable-tao-browser"]'
     - '[data-testid="module-action-enable-tao-browser"]:enabled'
     - '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+    - '[data-testid="module-store-list"][aria-busy="false"] [data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-status-mfa
     selector: '[data-testid="module-status-mfa"]'
     kind: display
@@ -23116,6 +23117,8 @@ controls:
   - id: bv2-control
     selector: '[data-testid="bv2-control"]'
     kind: display
+    aliases:
+    - '[data-testid="bv2-control"]${fixture.compat_base_ready}'
   - id: bv2-destination
     selector: '[data-testid="bv2-destination"]'
     kind: display

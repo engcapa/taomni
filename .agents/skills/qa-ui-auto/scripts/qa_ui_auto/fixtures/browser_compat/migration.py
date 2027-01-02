@@ -14,7 +14,7 @@ from .desktop import painted
 from .lab import Lab
 from .lab_access import IP, PROXY, STUN
 from .monitor import engine_children, WINDOWS, alive, discover, redact, sample, until
-from .package import VERSION, check, obj, ordinary, read
+from .package import V2, VERSION, check, obj, ordinary, read
 from .release import exchange
 
 BEFORE, AFTER = ("legacy", "current") if WINDOWS else ("current", "upgrade")
@@ -48,8 +48,27 @@ class Gather:
         self.server.transport.close()
 
 
+def base_selector(descriptor):
+    if not WINDOWS:
+        check("migrationSource" not in descriptor and "legacy" not in descriptor["versions"],
+              "A desktop comparison cannot use an unexpected V2 baseline")
+        return '[data-engine="ready"][data-version="' + VERSION["current"] + '"]'
+    check(descriptor.get("migrationSource") == V2 and descriptor.get("platform") == "windows-x86_64"
+          and descriptor["versions"].get("legacy", {}).get("version") == VERSION["legacy"],
+          "Missing the frozen Windows V2 settings contract")
+    # 09d56900f control.ts accepts only blocked or ready. BrowserView.tsx
+    # always renders bv2-gate for blocked. Its live panel has no data-engine
+    # or data-version attributes until the separately verified V3 upgrade.
+    return (':is([data-testid="plugin-tab-panel"][data-plugin-slug="tao-browser"]'
+            '[data-plugin-version="0.1.0"] > .tb-settings):not([data-engine]):not([data-version])'
+            ':not(:has([data-testid="bv2-gate"], [role="alert"]))'
+            ':has([data-testid="bv2-identity"]:enabled)'
+            ' fieldset:enabled [data-testid="bv2-proxy-mode"][data-value="none"]:enabled')
+
+
 def prepare(case):
     check(not case.package.home.exists(), "Migration starts without an installed module")
+    case.owner.values["compat_base_ready"] = base_selector(case.package.descriptor)
     for tag, name in (("base", BEFORE), ("next", AFTER)):
         for suffix in ("", "_signature"):
             case.owner.values["compat_" + tag + suffix] = case.owner.values["compat_" + name + suffix]
@@ -133,6 +152,10 @@ def upgrade(case, ctx, phase):
         bundle.active = BEFORE
         case.original = until(lambda: discover(bundle), "No active baseline host")
         info = bundle.installed(BEFORE, None)
+        control = '[data-testid="bv2-control"]' + base_selector(bundle.descriptor)
+        ctx.session.find(control)
+        if not WINDOWS:
+            check(recovery.ready(ctx, VERSION[BEFORE]), "The initial desktop host is not ready")
         check(not engine_children(case.package, case.original) and policy(case) is None,
               "Fresh install acquired an engine or inherited policy")
         return dict(initial=info, v2=WINDOWS, gap=bundle.descriptor.get("migrationGap"))
