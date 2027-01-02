@@ -107,7 +107,8 @@ export function useLocalHtmlAccess() {
     try {
       const reply = await saveLocalHtmlAccess(saved, next, grant);
       if (!current(turn)) return;
-      setState(reply.accepted ? { saved: reply, justSaved: true } : { saved: reply, draft, problem: "changed" });
+      const stored = { revision: reply.revision, access: reply.access };
+      setState(reply.accepted ? { saved: stored, justSaved: true } : { saved: stored, draft, problem: "changed" });
     } catch {
       if (current(turn)) setState({ saved, draft, problem: "writeError" });
     } finally {

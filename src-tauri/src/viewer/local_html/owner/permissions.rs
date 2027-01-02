@@ -38,11 +38,11 @@ impl Permissions {
 
 impl Lifecycle {
     pub(super) fn permissions_for(&self, source: LocalSource) -> Permissions {
-        match source {
-            LocalSource::MailAttachment | LocalSource::RemoteTemp => Permissions::SINGLE,
-            LocalSource::Local if self.local_access.is_some() => self.local_access.unwrap().1,
+        match (source, self.local_access) {
+            (LocalSource::MailAttachment | LocalSource::RemoteTemp, _) => Permissions::SINGLE,
+            (LocalSource::Local, Some((_, access))) => access,
             // The local-file switches must never broaden a project grant.
-            LocalSource::Workspace | LocalSource::Local => Permissions {
+            (LocalSource::Workspace | LocalSource::Local, _) => Permissions {
                 scripts: self.scripts,
                 ..Permissions::OFFLINE
             },

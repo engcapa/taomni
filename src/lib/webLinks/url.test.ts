@@ -19,7 +19,7 @@ describe("Core web destinations without the address bar", () => {
     expect(validateWebUrl(target + "x")).toEqual({ ok: false, reason: "too-long" });
   });
 
-  it.each(["http://localhost:1980", "http://work.localhost:1980", "http://[::ffff:127.0.0.1]:1980/",
+  it.each(["http://localhost:1980", "http://work.localhost:1980", "http://work.localhost..:1980/", "http://[::ffff:127.0.0.1]:1980/",
     "https://ipc.localhost", "https://ipc.localhost../", "http://tauri.localhost", "https://taomni-preview.localhost",
     "http://[::ffff:169.254.169.254]/", "http://0.0.0.0/", "https://169.254.169.254/latest/meta-data/"])(
     "reserves the application and metadata destination %s", href => {

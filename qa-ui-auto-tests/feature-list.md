@@ -23679,6 +23679,42 @@ controls:
   - id: local-document-anchor
     selector: '[data-search-id="file-open-local-html"]'
     kind: display
+  - id: local-html-access-network
+    selector: '[data-testid="local-html-access-network"]'
+    aliases:
+    - '[data-testid="local-html-access-network"][aria-checked="false"]:not([aria-busy="true"])'
+    - '[data-testid="local-html-access-network"][aria-checked="true"]:not([aria-busy="true"])'
+    kind: interactive
+  - id: local-html-access-scripts
+    selector: '[data-testid="local-html-access-scripts"]'
+    aliases:
+    - '[data-testid="local-html-access-scripts"][aria-checked="false"]:not([aria-busy="true"])'
+    - '[data-testid="local-html-access-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+    - '[data-testid="local-html-access-scripts"][aria-checked="false"]'
+    kind: interactive
+  - id: local-html-access-resources
+    selector: '[data-testid="local-html-access-resources"]'
+    aliases:
+    - '[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])'
+    - '[data-testid="local-html-access-resources"][aria-checked="true"]:not([aria-busy="true"])'
+    kind: interactive
+  - id: local-html-access-offline
+    selector: '[data-testid="local-html-access-offline"]'
+    aliases:
+    - '[data-testid="local-html-access-offline"]:disabled'
+    kind: interactive
+  - id: html-network-access
+    selector: '[data-testid="html-network-access"]'
+    aliases:
+    - '[data-testid="html-network-access"][data-allowed="false"]'
+    - '[data-testid="html-network-access"][data-allowed="true"]'
+    kind: display
+  - id: html-script-access
+    selector: '[data-testid="html-script-access"]'
+    aliases:
+    - '[data-testid="html-script-access"][data-allowed="false"]'
+    - '[data-testid="html-script-access"][data-allowed="true"]'
+    kind: display
   - id: local-document-scripts
     selector: '[data-testid="local-document-scripts"]'
     aliases:
