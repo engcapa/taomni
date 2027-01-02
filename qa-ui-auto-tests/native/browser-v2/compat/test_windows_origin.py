@@ -64,3 +64,37 @@ class ReferenceOriginTests(unittest.TestCase):
     def test_no_local_or_mixed_authorization(self):
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(StepError):
             origin.main()
+
+
+class OriginLogTests(unittest.TestCase):
+    def test_truncated_capture_keeps_only_scoped_categories_and_deletes_raw_log(self):
+        import json
+        import tempfile
+        from qa_ui_auto.fixtures.browser_compat.chrome_preflight_log import classify
+
+        host = "secret.bv3.example.org"
+        codes = {"URL_REQUEST_START_JOB": 1, "TCP_CONNECT_ATTEMPT": 2,
+                 "SSL_CONNECT": 3, "private-name": 4}
+        events = [
+            (1, 100, {"url": f"https://{host}:{origin.TLS}/sensitive"}),
+            (2, 101, {"address": f"[{origin.V6}]:{origin.TLS}"}),
+            (2, 101, {"net_error": -118}),
+            (2, 102, {"address": f"{origin.IP}:{origin.TLS}"}),
+            (4, 100, {"cookie": "secret"}),
+            (1, 103, {"url": f"https://{host}:{origin.TLS}.invalid/sensitive"}),
+            (3, 103, {"net_error": -202}),
+        ]
+        data = json.dumps(dict(constants={"logEventTypes": codes}, events=[
+            dict(type=kind, source=dict(id=source), params=params)
+            for kind, source, params in events]))
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "private.json"
+            for text in (data, data[:-2] + ',\n{"type":'):
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(classify(path, host), dict(stages=["attempt", "request"],
+                                 failures=["connectTimeout"], attempts=["ipv4", "ipv6"]))
+                self.assertFalse(path.exists())
+            for broken in ("not a log", "{}", ""):
+                path.write_text(broken, encoding="utf-8")
+                self.assertEqual(classify(path, host), {"status": "unavailable"})
+                self.assertFalse(path.exists())

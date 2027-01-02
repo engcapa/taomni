@@ -161,6 +161,9 @@ def opened(case, name, route):
                 "--disable-sync", "--disable-component-update",
                 "--proxy-server=" + proxy if proxy else "--no-proxy-server", lab.bind(name)]
         observe = platform.system() == "Windows" and hosted()
+        capture = scratch / "origin-events.json" if observe and preflight else None
+        if capture:
+            args.insert(1, "--log-net-log=" + str(capture))
         if observe:
             lab.access.reference_hello = 0
         proc, startup = chrome_startup.launch(args, observe=observe, env=env, folder=folder)
@@ -183,4 +186,7 @@ def opened(case, name, route):
                 retire(proc, owner)
             finally:
                 startup.finish()
+                if capture:
+                    from .chrome_preflight_log import classify
+                    case.record(name + "-network", classify(capture, lab.access.name))
         until(lambda: not lab.proxies.tunnels, "A reference browser relay failed to retire", 8)

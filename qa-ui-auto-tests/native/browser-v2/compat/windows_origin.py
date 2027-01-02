@@ -46,6 +46,8 @@ def exercise(result):
     def record(key, data):
         if key == TASK + "-startup":
             result["startup"] = data
+        if key == TASK + "-network":
+            result["network"] = data
 
     with ExitStack() as stack:
         case = SimpleNamespace(number=35, stack=stack, owner=SimpleNamespace(values={}), record=record)
