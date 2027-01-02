@@ -54,7 +54,8 @@ fn ordered(
          FROM events WHERE generation=?1 AND entity_id=?2 AND event_type IN (
            'dispatch.claimed','dispatch.active','dispatch.stopping','dispatch.settled',
            'dispatch.failed','dispatch.auth_required','dispatch.exited_without_done',
-           'dispatch.interrupted','dispatch.fenced')
+           'dispatch.interrupted','dispatch.fenced','dispatch.fenced_exit_confirmed',
+           'dispatch.disconnected_unverifiable','dispatch.lease_lost')
          ORDER BY seq LIMIT 5",
     ).map_err(|_|denied())?;
     let mut rows = statement
@@ -250,6 +251,20 @@ pub(super) fn attest(
     binding: &Binding<'_>,
     now: i64,
 ) -> Result<String> {
+    // A fenced exit is not normal successful settlement cleanup: the writer
+    // only inserts it while the original dispatch is fenced. Independently
+    // reject its persistent receipt even if the fenced event is missing or
+    // the current dispatch row has been restored to a different state.
+    let fenced_exit: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM fenced_dispatch_exits WHERE dispatch_id=?1)",
+            [binding.dispatch],
+            |r| r.get(0),
+        )
+        .map_err(|_| denied())?;
+    if fenced_exit {
+        return Err(denied());
+    }
     let events = ordered(db, generation, run, binding, now)?;
     let (claim, active, stop, end) = match events.as_slice() {
         [claim, stop, end] => (claim, None, stop, end),

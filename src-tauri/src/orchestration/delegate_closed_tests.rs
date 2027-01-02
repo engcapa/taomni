@@ -167,6 +167,8 @@ fn r1041_same_value_reclassification_on_the_coordinator_invalidates_review_and_r
 fn r2929_original_closed_coordinator_claim_and_report_are_required_for_owner_review() {
     for damage in [
         "DELETE FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.claimed'",
+        "INSERT INTO fenced_dispatch_exits(dispatch_id,confirmed_at_ms,pid) SELECT id,created_at+1,NULL FROM dispatches WHERE id='@coordinator'",
+        "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,NULL,entity_id,1,'dispatch.fenced_exit_confirmed',json_object('dispatchId',entity_id,'confirmedAtMs',created_at),created_at FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.claimed'",
         "DELETE FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.stopping'",
         "UPDATE events SET run_id='foreign' WHERE entity_id='@coordinator' AND event_type='dispatch.claimed'",
         "UPDATE events SET projection_json=json_set(projection_json,'$.taskId','foreign') WHERE entity_id='@coordinator' AND event_type='dispatch.stopping'",

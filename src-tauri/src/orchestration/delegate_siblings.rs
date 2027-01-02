@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 
 #[path = "delegate_completed.rs"]
 mod completed;
+#[path = "delegate_live_receipts.rs"]
+mod live_receipts;
 
 // Avoid a partial roster. Never authorize more than the owner can read
 // and confirm in one bounded decision.
@@ -53,12 +55,31 @@ impl Roster {
         self.0.iter().any(|item| item.unused)
     }
 
+    fn fingerprint(&self) -> String {
+        digest(json!(
+            self.0.iter().map(|row| &row.proof).collect::<Vec<_>>()
+        ))
+    }
+
     pub(super) fn settlement(&self) -> Option<String> {
-        self.0.iter().any(|row| row.settled.is_some()).then(|| {
-            digest(json!(
-                self.0.iter().map(|row| &row.proof).collect::<Vec<_>>()
-            ))
-        })
+        self.0
+            .iter()
+            .any(|row| row.settled.is_some())
+            .then(|| self.fingerprint())
+    }
+
+    // Active observations also need the final transactional recheck. Keep
+    // a ready-only roster and the separate reviewedSettlements consent on
+    // their existing paths; never infer a financial approval from activity.
+    pub(super) fn confirmation(&self) -> Option<String> {
+        self.0
+            .iter()
+            .any(|row| {
+                row.settled.is_some()
+                    || row.summary["state"] == "running"
+                    || row.summary["leaf"]["state"] == "running"
+            })
+            .then(|| self.fingerprint())
     }
 
     // Only an exact roster may be disclosed where a new appointment is
@@ -240,11 +261,18 @@ fn checked(
         .as_ref()
         .map(|d| grant_lineage::dispatch_binding(s, run, d, now))
         .transpose()?;
+    let stamp = match dispatch.as_deref() {
+        Some(d) => {
+            let lifecycle = live_receipts::proof(s, run, task, d, agent, now)?;
+            digest(json!(["taomni.delegate.active.v2", raw, live, lifecycle]))
+        }
+        None => digest(json!([raw, live])), // preserve a genuinely unclaimed assignment
+    };
     Ok(Checked {
         closed: None,
         state,
         dispatch,
-        stamp: digest(json!([raw, live])),
+        stamp,
     })
 }
 
@@ -449,7 +477,7 @@ pub(super) fn confirm(
         || last.summary["state"] != "ready"
         || !last.needs_leaf
         || roster.0.iter().any(|row| row.coordinator_first)
-        || roster.settlement().as_deref() != Some(expected)
+        || roster.confirmation().as_deref() != Some(expected)
         || budget.unknown_nano != "0"
         || budget.blocked
         || budget.total_committed_nano

@@ -60,6 +60,7 @@ struct Root {
     decision: String,
     view: Value,
     settlement: Option<String>,
+    confirmation: Option<String>,
     has_closed: bool,
     has_unused: bool,
     previous: Vec<String>,
@@ -150,6 +151,7 @@ fn projection(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Projecti
     let has_closed = siblings.has_closed();
     let has_unused = siblings.has_unused();
     let settlement = siblings.settlement();
+    let confirmation = siblings.confirmation();
     let previous = siblings.disclose(&mut view);
     Ok(Projection::Offer(Box::new(Root {
         run,
@@ -160,6 +162,7 @@ fn projection(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Projecti
         decision: original.digest,
         view,
         settlement,
+        confirmation,
         has_closed,
         has_unused,
         previous,
@@ -352,7 +355,7 @@ pub(in crate::orchestration) fn create(
         .map_err(|_| denied())?;
     unused::issue(s, &record)?;
     verify(s, &created.0, now)?;
-    if let Some(expected) = root.settlement {
+    if let Some(expected) = root.confirmation {
         siblings::confirm(s, parent, &root.view, &created.0, &expected, now)?;
     }
     Ok(created)
