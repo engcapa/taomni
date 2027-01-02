@@ -8,6 +8,7 @@ mod archive;
 mod catalog;
 mod compat;
 pub(crate) use compat::comparison_handoff;
+pub(super) mod install_timing;
 mod installed;
 mod local_qa;
 mod package;
