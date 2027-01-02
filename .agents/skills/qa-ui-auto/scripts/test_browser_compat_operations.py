@@ -12,6 +12,7 @@ import yaml
 from native_build import ROOT
 from qa_ui_auto.fixtures.browser_compat import history_socket, operations as ops
 from qa_ui_auto.fixtures.browser_compat.lab import Lab
+from qa_ui_auto.fixtures.browser_compat.route_download import Payload
 from qa_ui_auto.steps import StepError
 
 
@@ -44,6 +45,27 @@ def arrive(case, key, kind="navigate", *, route="direct", method="GET"):
 
 
 class OperationTests(unittest.TestCase):
+    def test_durable_download_requires_its_ready_profile_and_no_auto_replay(self):
+        transfer = Payload(SimpleNamespace(lab=SimpleNamespace(extensions={})))
+        transfer.index = 0
+        transfer.events = [{"route": "direct", "first": 0, "mismatched": False}]
+        count = 2 * 1024 * 1024
+        row = {"phase": "paused", "text": f"{count} B", "ready": True}
+        ctx = Mock()
+        ctx.session.execute.return_value = row
+        with patch.object(transfer, "partial", return_value=count), patch(
+                "qa_ui_auto.fixtures.browser_compat.route_download.time.sleep"):
+            self.assertEqual(transfer.suspended(ctx), {
+                "paused": True, "profileReady": True, "offset": count, "oldConnections": 0})
+            for change in ({"ready": False}, {"phase": "cancelled"}, {"text": "0 B"}):
+                with self.subTest(change=change), self.assertRaises(StepError):
+                    ctx.session.execute.return_value = row | change
+                    transfer.suspended(ctx)
+            ctx.session.execute.return_value = row
+            transfer.events.append({"route": "http", "first": count, "mismatched": False})
+            with self.assertRaises(StepError):
+                transfer.suspended(ctx)
+
     def test_case_and_fixture_order_and_owned_html(self):
         path, = (ROOT / "qa-ui-auto-tests/cases").glob("TC-BV2-COMPAT-016-*.testcase.yaml")
         doc = yaml.safe_load(path.read_bytes())

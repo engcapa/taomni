@@ -103,7 +103,9 @@ class Payload:
                 .filter(e=>e.getClientRects().length);
               if (rows.length !== 1) return null;
               const row = rows[0];
-              return {phase:row.dataset.phase,text:row.textContent};
+              const owner = row.closest('[data-testid=bv2-control]');
+              return {phase:row.dataset.phase,text:row.textContent,
+                ready:owner?.dataset.engine === 'ready' && !owner.querySelector('[data-testid=bv2-gate]')};
             """)
         return until(available, "The active Downloads panel does not own exactly one action", 6)
 
@@ -127,12 +129,13 @@ class Payload:
     def suspended(self, ctx):
         until(lambda: not self.active, "A disconnected page kept the legacy transfer open", 15)
         row = self.transfer(ctx)
+        check(row["ready"] is True, "The paused download belongs to an unavailable browser profile")
         self.resume_at = self.partial()
         check(row["phase"] == "paused" and f"{self.resume_at} B" in row["text"]
               and self.resume_at > 0 and not self.finished, "Partial bytes did not survive route change")
         time.sleep(.35)
         check(len(self.events) == self.index+1, "A route change automatically resumed a download")
-        return {"paused": True, "offset": self.resume_at, "oldConnections": 0}
+        return {"paused": True, "profileReady": True, "offset": self.resume_at, "oldConnections": 0}
 
     def check_range(self, ctx, route, *, mismatch=False):
         until(lambda: not self.active, "The resumed response has not closed", 12)

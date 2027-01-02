@@ -435,7 +435,7 @@ verification:
     - {step: 65, expectation: The saved endpoint is the selected local comparison proxy.}
     - {step: 67, expectation: The host-owned transfer reached paused.}
     - {step: 68, expectation: The old worker cannot initiate a range replay.}
-    - {step: 69, expectation: The reviewed change paused a durable prefix and retired all old connections. No automatic retry happened.}
+    - {step: 69, expectation: The reviewed change paused a durable prefix and retired all old connections. The original profile remains ready without an unavailable notice or automatic retry.}
     - {step: 71, expectation: The revoked page requires a deliberate new action.}
     - {step: 74, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 75, expectation: 'Page, worker and web socket belong exclusively to the reviewed HTTP proxy.'}
@@ -460,7 +460,7 @@ verification:
     - {step: 104, expectation: The saved endpoint is the selected local comparison proxy.}
     - {step: 106, expectation: The host-owned transfer reached paused.}
     - {step: 107, expectation: The old worker cannot initiate a range replay.}
-    - {step: 108, expectation: The reviewed change paused a durable prefix and retired all old connections. No automatic retry happened.}
+    - {step: 108, expectation: The reviewed change paused a durable prefix and retired all old connections. The original profile remains ready without an unavailable notice or automatic retry.}
     - {step: 110, expectation: The revoked page requires a deliberate new action.}
     - {step: 113, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 114, expectation: The new SOCKS5 connection carries both the Worker and WebSocket.}

@@ -8,7 +8,6 @@ use std::{
 };
 use tungstenite::{Message, client::IntoClientRequest};
 
-#[cfg(target_os = "linux")]
 mod revocation;
 
 #[derive(Default)]
@@ -20,6 +19,8 @@ struct Fixture {
     confirmed_retirement: bool,
     reviewed: bool,
     verified: bool,
+    stale: AtomicBool,
+    transfer: bool,
 }
 struct Reader(mpsc::Receiver<Vec<u8>>, Cursor<Vec<u8>>);
 impl Read for Reader {
@@ -72,10 +73,14 @@ impl Write for Engine {
                 self.note("drain-first");
                 self.emit(id, b"end")?;
             }
+            (1, [b'D', b'B', 1, 0, 0, 0, path @ ..]) if self.state.transfer => self.stage(path)?,
             (1 | 2, data) => {
                 let value: Value = serde_json::from_slice(data)?;
                 let action = value["kind"].as_str().unwrap();
                 self.note(action);
+                if self.state.transfer && id == 1 {
+                    self.transfer_event(action)?;
+                }
                 if action == "visibility" {
                     let mut frame = vec![0; 32];
                     frame[..4].copy_from_slice(b"TB\x01\x01");
@@ -144,7 +149,7 @@ impl Platform for Backend {
         self.0.reviewed
     }
     fn current(&self, _: Uuid) -> bool {
-        true
+        !self.0.stale.load(Ordering::Acquire)
     }
     fn route(&self, _: &Network) -> Result<&'static str, RpcError> {
         Ok("direct")
@@ -430,70 +435,4 @@ fn two_tabs_share_one_engine_and_release_it_only_after_both_close() {
     assert_eq!(&calls[..4], ["pair", "open", "reserve-2", "open-2"]);
     assert_eq!(calls.iter().filter(|s| s.as_str() == "shutdown").count(), 1);
     assert_eq!(calls.last().unwrap(), "shutdown");
-}
-
-#[test]
-fn forced_unmount_and_disconnected_windows_drain_receipts_before_reentry() {
-    let temp = tempfile::tempdir().unwrap();
-    let mut session = crate::Session::open(&temp.path().canonicalize().unwrap()).unwrap();
-    let fixture = Arc::new(Fixture::default());
-    session.pages.platform = Some(Arc::new(Backend(fixture.clone())));
-    for turn in 0..4 {
-        fixture.reaped.store(false, Ordering::Release);
-        let mut tabs = [attach(&mut session, 1), attach(&mut session, 2)];
-        for socket in &mut tabs {
-            command(
-                socket,
-                json!({"kind":"visibility","sequence":1,"viewport":1,
-                "visible":true,"width":1,"height":1}),
-            );
-            let frame = socket.read().unwrap().into_data();
-            assert_eq!(&frame[..4], b"TB\x01\x01");
-            command(
-                socket,
-                json!({"kind":"ack","sequence":2,"viewport":1,"frame":1}),
-            );
-        }
-        let [mut first, mut last] = tabs;
-        command(
-            &mut first,
-            json!({"kind":"close","sequence":3,"viewport":1,"force":true}),
-        );
-        first.close(None).unwrap();
-        drop(first);
-        session
-            .pages
-            .workers
-            .remove(0)
-            .handle
-            .join()
-            .unwrap()
-            .unwrap();
-        assert!(!fixture.reaped.load(Ordering::Acquire));
-        assert!(session.pages.ready());
-        if matches!(turn, 0 | 2) {
-            command(
-                &mut last,
-                json!({"kind":"close","sequence":3,"viewport":1,"force":true}),
-            );
-        }
-        if turn != 3 {
-            last.close(None).unwrap();
-        } // Otherwise the native window disappeared without a WebSocket close frame.
-        drop(last);
-        assert_reaped(&fixture);
-        session
-            .pages
-            .workers
-            .remove(0)
-            .handle
-            .join()
-            .unwrap()
-            .unwrap();
-        assert!(!session.store.data_path().join(".cef-owner").exists());
-        assert!(session.pages.ready());
-    }
-    let calls = fixture.commands.lock().unwrap();
-    assert_eq!(calls.iter().filter(|s| s.as_str() == "shutdown").count(), 4);
-    assert_eq!(calls.iter().filter(|s| s.as_str() == "close").count(), 8);
 }

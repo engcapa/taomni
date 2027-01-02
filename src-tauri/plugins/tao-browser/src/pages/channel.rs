@@ -70,6 +70,12 @@ fn wait(valid: bool, deadline: Instant) -> io::Result<()> {
     Ok(())
 }
 
+// A detached page has one drain budget. A late close or end notification
+// cannot extend it again before the platform's bounded process-tree reap.
+fn retirement_deadline(prior: Option<Instant>, now: Instant) -> Instant {
+    prior.unwrap_or(now + TIMEOUT)
+}
+
 // A single absolute deadline also covers partial HTTP and WebSocket frames.
 fn pair(
     listener: TcpListener,
@@ -183,15 +189,13 @@ pub(super) fn serve(
 ) -> io::Result<()> {
     let owner = &page.owner;
     let live = || !stop.load(Ordering::Acquire) && platform.current(owner.generation);
-    // On Linux a trusted route revocation still owes the native C/F/Q
-    // handshake. Dropping the pipes instead leaves the profile quarantined.
+    // A trusted route revocation still owes the native close and shutdown
+    // receipts. Dropping the pipes instead leaves the profile quarantined.
     // This predicate is only for retirement, never WebView I/O or admission.
     let can_finish = || {
         platform.current(owner.generation)
             && (!stop.load(Ordering::Acquire)
-                || cfg!(target_os = "linux")
-                    && platform.reviewed_launch()
-                    && verified.load(Ordering::Acquire))
+                || platform.reviewed_launch() && verified.load(Ordering::Acquire))
     };
     let mut socket = pair(listener, secrets.0, secrets.1, live)?;
     let context = root.context(owner, page.ephemeral)?;
@@ -210,7 +214,10 @@ pub(super) fn serve(
     let mut lost = false;
     loop {
         let now = Instant::now();
-        if !engine.current() || !ready && now >= until {
+        if !engine.current()
+            || !ready && now >= until
+            || detached.or(waiting_for_end).is_some_and(|end| now >= end)
+        {
             return Err(closed());
         }
         if !live() {
@@ -222,7 +229,7 @@ pub(super) fn serve(
             flushing = None;
             lost = true;
             if detached.is_none() {
-                detached = Some(now + TIMEOUT);
+                detached = Some(retirement_deadline(waiting_for_end, now));
                 if waiting_for_end.is_none() {
                     engine.disconnect()?;
                 }
@@ -246,7 +253,7 @@ pub(super) fn serve(
                         engine.disconnect()?;
                         lost = true;
                     }
-                    detached = Some(deadline);
+                    detached = Some(waiting_for_end.unwrap_or(deadline).min(deadline));
                 }
                 Err(_) => return Err(closed()),
             }
@@ -312,7 +319,8 @@ pub(super) fn serve(
                         if !page.ephemeral && data[3] == 3 && live() {
                             retirements.closed.fetch_add(1, Ordering::Release);
                         }
-                        waiting_for_end = Some(now + TIMEOUT);
+                        waiting_for_end =
+                            Some(retirement_deadline(detached.or(waiting_for_end), now));
                     }
                     if let Some(deadline) = detached {
                         wait(can_finish(), deadline)?;
@@ -324,14 +332,14 @@ pub(super) fn serve(
                                 engine.disconnect()?;
                                 lost = true;
                             }
-                            detached = Some(now + TIMEOUT);
+                            detached = Some(retirement_deadline(waiting_for_end, now));
                             continue;
                         }
                         if !pending(&e) {
                             return Err(closed());
                         }
                         // Tungstenite retains the unwritten suffix. Never resend a frame.
-                        flushing = Some(now + TIMEOUT);
+                        flushing = Some(retirement_deadline(waiting_for_end, now));
                         continue;
                     }
                 }
@@ -340,21 +348,22 @@ pub(super) fn serve(
                     if !engine.finish()? {
                         return Ok(());
                     }
-                    while can_finish() {
+                    let deadline = retirement_deadline(detached.or(waiting_for_end), now);
+                    while can_finish() && Instant::now() < deadline {
                         if engine.shutdown_received()? {
                             if !page.ephemeral && live() {
                                 retirements.shutdown.fetch_add(1, Ordering::Release);
                             }
                             return Ok(());
                         }
-                        wait(can_finish(), now + TIMEOUT)?;
+                        wait(can_finish(), deadline)?;
                     }
                     return Err(closed());
                 }
                 _ => return Err(closed()),
             }
         }
-        if let Some(deadline) = waiting_for_end.or(detached) {
+        if let Some(deadline) = detached.or(waiting_for_end) {
             wait(can_finish() && engine.current(), deadline)?;
             continue;
         }
@@ -374,6 +383,7 @@ pub(super) fn serve(
             // Revocation can race a successful non-blocking read. Never
             // forward this client command into the closing native channel.
             Ok(Message::Binary(_) | Message::Close(_)) if !live() && can_finish() => continue,
+            Err(ref e) if !live() && can_finish() && disconnected(e) => continue,
             Err(e) if pending(&e) => {
                 if idle {
                     thread::sleep(TICK);
@@ -400,6 +410,17 @@ pub(super) fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neither_end_nor_shutdown_can_extend_a_detached_pages_deadline() {
+        let now = Instant::now();
+        let first = retirement_deadline(None, now);
+        assert_eq!(first, now + TIMEOUT);
+        assert_eq!(retirement_deadline(Some(first), first - TICK), first);
+        let expired = retirement_deadline(Some(now), now + TIMEOUT);
+        assert!(wait(true, expired).is_err());
+        assert!(wait(false, first).is_err());
+    }
 
     #[test]
     fn requires_a_matching_engine_policy_and_a_separate_sandbox_verdict() {
