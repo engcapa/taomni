@@ -328,6 +328,13 @@ verification:
       expired or retired tickets cannot release names/totals, issue new comparisons, repaint a late result or cancel
       a newer source/epoch. Verify actual original USB or aggregate source access, no device access/network traffic and
       original owner permission separately. Browser fixture evidence is not a real device/OS receipt.
+  visual:
+  - check: Review an independently timed consent and visible summary through natural expiry in both languages, themes,
+      narrow windows and font endpoints.
+    method: manual
+    reason: Check original scope, initial Cancel/clear focus, visible countdown limit text, expiration announcement and
+      restored focus. Neither the old consent nor private names/totals reappears after expiry; no manual clock adjustment
+      or actual device/network contact.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03
