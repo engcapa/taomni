@@ -1,6 +1,9 @@
 //! SQLite persistence, backup coordination, and legacy migration for orchestration (§3.1, §11).
 
 mod backup;
+pub(in crate::orchestration) mod delegate_ready_index;
+#[cfg(all(test, target_os = "linux"))]
+mod delegate_ready_index_native_tests;
 pub mod legacy_import;
 #[cfg(test)]
 mod restore_tests;
@@ -145,6 +148,9 @@ impl OrchestrationStore {
                      ON events(entity_id,generation,seq)
                      WHERE event_type IN ('run.created','task.created','task.ready','dispatch.claimed')", []
                 ).map_err(|e|super::scheduler::store_err("index original billing assignments",e))?;
+                #[cfg(target_os = "linux")]
+                delegate_ready_index::install(&store.conn)
+                    .map_err(|e|super::scheduler::store_err("index orphan delegated dispatch facts",e))?;
                 #[cfg(target_os = "linux")]
                 store.conn.execute(
                     "CREATE INDEX IF NOT EXISTS provider_rotation_timeline

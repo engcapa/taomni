@@ -335,3 +335,115 @@ fn r2940_active_receipt_drift_invalidates_old_approval_and_rolls_back_without_ch
     assert_eq!(f.count(), 3);
     assert_eq!(f.reserve(), "240");
 }
+
+#[test]
+fn r2949_ready_coordinator_and_leaf_require_the_original_ready_event_for_owner_appointment() {
+    for leaf_target in [false, true] {
+        for damage in [
+            "DELETE FROM events WHERE entity_id='@target' AND event_type='task.ready'",
+            "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,'orphan-dispatch',2,'dispatch.claimed',json_object('dispatchId','orphan-dispatch','taskId',entity_id,'attemptSeq',1,'branch',json_extract(projection_json,'$.branch'),'slotHeld',json('true')),created_at FROM events WHERE entity_id='@target' AND event_type='task.ready'",
+            "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,'orphan-dispatch',1,'dispatch.active',json_object('dispatchId','orphan-dispatch','taskId',entity_id),created_at FROM events WHERE entity_id='@target' AND event_type='task.ready'",
+            "UPDATE events SET run_id='foreign' WHERE entity_id='@target' AND event_type='task.ready'",
+            "UPDATE events SET generation='foreign' WHERE entity_id='@target' AND event_type='task.ready'",
+            "UPDATE events SET projection_json=json_set(projection_json,'$.taskId','foreign') WHERE entity_id='@target' AND event_type='task.ready'",
+            "UPDATE events SET projection_json=json_object('taskId','@target','unlockedBy','foreign') WHERE entity_id='@target' AND event_type='task.ready'",
+            "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,entity_id,revision,event_type,projection_json,created_at FROM events WHERE entity_id='@target' AND event_type='task.ready'",
+        ] {
+            let f = setup("Codex", "640");
+            let assigned = f.accept();
+            let id = if leaf_target {
+                let branch = claim(&f.owner);
+                let (_, token) = f.tokens(&branch);
+                let made = f.invoke(&token, true, 'a', leaf(&branch));
+                assert!(made.ok, "{:?}", made.error);
+                made.result.unwrap()["taskId"].as_str().unwrap().to_owned()
+            } else {
+                assigned
+            };
+            assert!(roster(&f, "main").is_object());
+            let before = extra(&f);
+            let count = f.count();
+            let held = f.reserve();
+            f.mutate(&damage.replace("@target", &id));
+            assert!(roster(&f, "main").is_null(), "{damage}");
+            assert!(
+                !call(&f.owner, "main", "task.create", before).ok,
+                "{damage}"
+            );
+            assert_eq!(f.count(), count);
+            assert_eq!(f.reserve(), held);
+        }
+    }
+}
+
+#[test]
+fn r2950_ready_receipt_drift_rolls_back_and_valid_queued_retry_keeps_original_creation() {
+    let f = setup("Codex", "640");
+    let task = f.accept();
+    let valid = extra(&f);
+    let original_seq: i64 = f
+        .owner
+        .store_guard()
+        .unwrap()
+        .conn
+        .query_row(
+            "SELECT seq FROM events WHERE entity_id=?1 AND event_type='task.ready'",
+            [&task],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let change = format!(
+        "UPDATE events SET seq=(SELECT max(seq)+5 FROM events) WHERE entity_id='{task}' AND event_type='task.ready'"
+    );
+    f.mutate(&change);
+    assert!(roster(&f, "main").is_object());
+    assert_ne!(extra(&f), valid);
+    assert!(!call(&f.owner, "main", "task.create", valid.clone()).ok);
+    assert_eq!(f.count(), 2);
+    assert_eq!(f.reserve(), "160");
+    f.mutate(&format!(
+        "UPDATE events SET seq={original_seq} WHERE entity_id='{task}' AND event_type='task.ready'"
+    ));
+    assert_eq!(extra(&f), valid);
+    f.mutate(&format!(
+        "CREATE TEMP TRIGGER drift_ready_receipt AFTER INSERT ON audit_log
+       WHEN NEW.policy='delegate.subCoordinator.v1' BEGIN {change}; END;"
+    ));
+    assert!(!call(&f.owner, "main", "task.create", valid.clone()).ok);
+    assert_eq!(extra(&f), valid);
+    assert_eq!(f.count(), 2);
+    assert_eq!(f.reserve(), "160");
+    f.mutate("DROP TRIGGER drift_ready_receipt");
+    assert!(call(&f.owner, "main", "task.create", valid).ok);
+    assert_eq!(f.count(), 3);
+    assert_eq!(f.reserve(), "240");
+
+    let f = setup("Codex", "640");
+    let task = f.accept();
+    let origin = || {
+        f.owner.store_guard().unwrap().conn.query_row(
+        "SELECT seq,projection_json FROM events WHERE entity_id=?1 AND event_type='task.ready'",[&task],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?))).unwrap()
+    };
+    let initial = origin();
+    assert!(call(&f.owner, "main", "worker.stop", json!({"taskId":task})).ok);
+    let after_stop = f.reserve();
+    assert!(call(&f.owner, "main", "worker.retry", json!({"taskId":task})).ok);
+    assert_eq!(origin(), initial, "retry is not a fresh original creation");
+    assert_eq!(
+        f.reserve(),
+        after_stop,
+        "retry must not recreate a released hold"
+    );
+    assert_eq!(f.count(), 2);
+    let state: String = f
+        .owner
+        .store_guard()
+        .unwrap()
+        .conn
+        .query_row("SELECT state FROM tasks WHERE id=?1", [&task], |r| r.get(0))
+        .unwrap();
+    assert_eq!(state, "ready");
+    // The existing reservation gate, not the creation proof, determines
+    // whether this requeued task can appear in the owner roster.
+    assert!(roster(&f, "main").is_null());
+}
