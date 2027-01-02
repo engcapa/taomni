@@ -27,13 +27,15 @@ SCENARIOS = {
     11: ("isolation", "tools desktop"),
     12: ("release", "interruption"),
     13: ("release", "version_pair"),
+    14: ("navigation", "desktop"),
+    15: ("navigation", "desktop"),
 }
 PREFIX = "browser_compat_"
 CASES = {f"TC-BV2-COMPAT-{n:03}": n for n in SCENARIOS}
 
 
 def required(num):
-    first = "installed" if num < 12 else "release"
+    first = "release" if num in (12, 13) else "installed"
     return ("reset_db", PREFIX + first, *(PREFIX + k for k in SCENARIOS[num][1].split()))
 
 
@@ -60,7 +62,7 @@ class Comparison:
         self.report = self.case_dir / "browser-comparison.jsonl"
         self.events = []
         self.ready = []
-        self.package = Package(owner, release=number >= 12, require_pair=number in (1, 7))
+        self.package = Package(owner, release=number in (12, 13), require_pair=number in (1, 7))
         self.record("inputs", self.package.descriptor)
         try:
             if os.name == "nt" and number in (2, 3, 4):

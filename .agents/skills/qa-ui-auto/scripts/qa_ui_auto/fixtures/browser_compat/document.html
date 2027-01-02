@@ -28,6 +28,26 @@ const task = p.task;
 const emit = event => fetch(p.base + "mark", {
   method: "POST", body: task + "." + event, cache: "no-store", keepalive: true
 });
+if (p.links) {
+  const control = (label, left) => {
+    const item = document.createElement("a");
+    item.textContent = label;
+    item.style.cssText = "position:absolute;z-index:2;height:46px;top:110px;margin:0;" +
+      "width:145px;display:block;background:white;left:" + left + "px";
+    document.body.append(item);
+    return item;
+  };
+  const blank = control("New tab", 20);
+  blank.href = p.links.child;
+  blank.target = "_blank";
+  const scripted = control("User popup", 190);
+  scripted.href = "#";
+  scripted.onclick = event => {
+    event.preventDefault();
+    if (event.isTrusted) window.open(p.links.scripted, "_blank", "noopener");
+  };
+  window.open(p.links.automatic, "_blank");
+}
 const frame = (url, permissions) => {
   const element = document.createElement("iframe");
   if (permissions) element.allow = permissions;

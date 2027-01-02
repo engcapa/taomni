@@ -29,7 +29,7 @@ def native(*numbers):
 
 
 GROUPS = {
-    "controlled": (DRAFT, *native(2, 3, 4, 8, 9, 10, 11)),
+    "controlled": (DRAFT, *native(2, 3, 4, 8, 9, 10, 11, 14, 15)),
     "migration": native(1),
     "media": native(5),
     "diagnostic": native(6, 7),

@@ -171,7 +171,7 @@ def certificates(base, name):
 
 class Access:
     def __init__(self, case, *, secure=True):
-        check(not os.getenv("TAOMNI_QA_BROWSER_PUBLIC") and case.number <= 11, "Public and local labs cannot mix")
+        check(not os.getenv("TAOMNI_QA_BROWSER_PUBLIC") and case.number in (*range(1, 12), 14, 15), "Public and local labs cannot mix")
         self.token = secrets.token_hex(8)
         self.name = self.token + ".bv3.example.org"
         self.base = Path(case.stack.enter_context(tempfile.TemporaryDirectory(prefix="bv3-net-"))).resolve()

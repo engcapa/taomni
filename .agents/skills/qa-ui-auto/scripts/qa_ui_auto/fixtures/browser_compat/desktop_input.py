@@ -57,7 +57,7 @@ class Window:
 
 class Input:
     def __init__(self, case):
-        check(os.getenv("TAOMNI_QA_BROWSER_OS_INPUT") == "1" and case.number < 12
+        check(os.getenv("TAOMNI_QA_BROWSER_OS_INPUT") == "1" and case.number in (*range(1, 12), 14, 15)
               and not os.getenv("TAOMNI_QA_BROWSER_PUBLIC"), "No isolated OS-input authorization")
         module = {"Windows": "windows", "Darwin": "macos", "Linux": "x11"}[platform.system()]
         if module == "x11" and os.getenv("GDK_BACKEND") == "wayland":
