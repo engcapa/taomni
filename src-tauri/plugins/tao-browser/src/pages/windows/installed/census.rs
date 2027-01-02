@@ -184,13 +184,11 @@ impl Census {
                 let process = self.process(pid, runtime)?;
                 super::observation::stage("child-command");
                 let args = arguments(&process)?;
-                let software = args
-                    .iter()
-                    .any(|v| v.strip_prefix("--use-angle=") == Some(graphics::WARP_BACKEND));
+                let backend = graphics::Backend::intent(&args);
                 if matches!(boundary, Boundary::Diagnostic { .. }) {
                     let role = diagnostic_role(args, &runtime.startup, warp_renderer)?;
                     security::diagnostic(&process)?;
-                    return Ok((process, role, true, software));
+                    return Ok((process, role, true, backend));
                 }
                 let role = role(&args, &runtime.startup, warp_renderer)?;
                 boundary.child(role, &args)?;
@@ -200,23 +198,23 @@ impl Census {
                     _ => "child-token",
                 });
                 match security::child(&process, role, runtime, profile) {
-                    Ok(()) => Ok((process, role, true, software)),
+                    Ok(()) => Ok((process, role, true, backend)),
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                         // A previously admitted process cannot return to startup.
                         if role != b'r' || self.observed.contains_key(&pid) {
                             return Err(failed());
                         }
-                        Ok((process, role, false, software))
+                        Ok((process, role, false, backend))
                     }
                     Err(e) => Err(e),
                 }
             };
-            let (process, role, software) = match identify() {
+            let (process, role, backend) = match identify() {
                 Ok((process, _, false, _)) => {
                     self.lockdown.entry(pid).or_insert(process);
                     continue;
                 }
-                Ok((process, role, true, software)) => (process, role, software),
+                Ok((process, role, true, backend)) => (process, role, backend),
                 Err(error) => {
                     // A tab may close between the Job snapshot and querying
                     // its token. Only tolerate a previously verified renderer
@@ -242,7 +240,7 @@ impl Census {
                 b'n' => singleton(&mut network, self.network, pid)?,
                 b'g' => {
                     singleton(&mut gpu, self.gpu, pid)?;
-                    self.graphics.select(software, boundary)?;
+                    self.graphics.select(backend, boundary)?;
                     if gpu_required {
                         self.graphics.check(&process, boundary, pid)?;
                     }
@@ -417,7 +415,13 @@ fn role(args: &[String], startup: &Path, warp_renderer: bool) -> io::Result<u8> 
             .get(..HINT.len())
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case(HINT))
         {
-            if compositor || !warp_renderer || arg != "--disable-gpu-compositing" {
+            if compositor {
+                return Err(failed());
+            }
+            if arg != "--disable-gpu-compositing" {
+                return Err(failed());
+            }
+            if !warp_renderer {
                 return Err(failed());
             }
             compositor = true;
@@ -459,7 +463,11 @@ fn role(args: &[String], startup: &Path, warp_renderer: bool) -> io::Result<u8> 
         }
     }
     let get = |key| flags.get(key).copied();
-    if compositor && (get("type") != Some("renderer") || software_disabled) {
+    if compositor && get("type") != Some("renderer") {
+        return Err(failed());
+    }
+    // ANGLE is selected and attested on the GPU, never by a renderer.
+    if compositor && (software_disabled || get("use-gl").is_some() || get("use-angle").is_some()) {
         return Err(failed());
     }
     match (

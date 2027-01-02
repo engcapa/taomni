@@ -25,6 +25,36 @@ const REQUIRED: [&str; 2] = ["d3d11.dll", "dxgi.dll"];
 const WARP: [&str; 2] = ["d3d10warp.dll", "d3d12warp.dll"];
 pub(super) const WARP_BACKEND: &str = "d3d11-warp-webgl";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Backend {
+    HardwareOnly,
+    D3d11,
+    Warp,
+}
+
+impl Backend {
+    // Only the GPU process that passed role() may commit this choice. The
+    // switch selects the backend. It cannot attest to the driver in use.
+    pub(super) fn intent(args: &[String]) -> Self {
+        if args.iter().any(|arg| {
+            matches!(
+                arg.split('=').next(),
+                Some("--disable-d3d11-warp" | "--disable-software-rasterizer")
+            )
+        }) {
+            return Self::HardwareOnly;
+        }
+        if args
+            .iter()
+            .any(|arg| arg.strip_prefix("--use-angle=") == Some(WARP_BACKEND))
+        {
+            Self::Warp
+        } else {
+            Self::D3d11
+        }
+    }
+}
+
 fn permits_warp(boundary: &Boundary) -> bool {
     !cfg!(feature = "windows-cef-local-qualification")
         && !matches!(boundary, Boundary::Restricted(_))
@@ -117,8 +147,9 @@ impl Image {
 #[derive(Default)]
 pub(super) struct Images {
     pinned: BTreeMap<String, Image>,
-    software: Option<bool>,
+    backend: Option<Backend>,
     verified_warp: Option<u32>,
+    sampled: bool,
     invalid: bool,
 }
 
@@ -126,20 +157,45 @@ impl Images {
     pub(super) fn renderer_compositor(&self, boundary: &Boundary, gpu: u32) -> bool {
         permits_warp(boundary)
             && !self.invalid
-            && self.software == Some(true)
+            && self.sampled
+            && matches!(self.backend, Some(Backend::Warp | Backend::D3d11))
             && self.verified_warp == Some(gpu)
             && gpu != 0
     }
 
-    pub(super) fn select(&mut self, software: bool, boundary: &Boundary) -> io::Result<()> {
+    pub(super) fn select(&mut self, backend: Backend, boundary: &Boundary) -> io::Result<()> {
         if self.invalid
-            || software && !permits_warp(boundary)
-            || self.software.is_some_and(|selected| selected != software)
+            || backend == Backend::Warp && !permits_warp(boundary)
+            || self.backend.is_some_and(|selected| selected != backend)
         {
             self.invalid = true;
             return Err(failed());
         }
-        self.software = Some(software);
+        self.backend = Some(backend);
+        Ok(())
+    }
+
+    // D3D11 may use the OS software adapter without changing its ANGLE
+    // command line. Accept the renderer hint only if that exact D3D11
+    // driver has passed the path, signature and mapping checks. Once it has
+    // qualified, every later sample must retain it on the same live GPU.
+    fn verified_images(&mut self, current: &BTreeSet<String>, pid: u32) -> io::Result<()> {
+        self.sampled = false;
+        let backend = self.backend.ok_or_else(failed)?;
+        let required = backend == Backend::Warp || self.verified_warp.is_some();
+        if self.invalid || pid == 0 || self.verified_warp.is_some_and(|owner| owner != pid) {
+            self.invalid = true;
+            return Err(failed());
+        }
+        if !complete(current, required) {
+            self.invalid |= self.verified_warp.is_some();
+            observation::stage("gpu-missing-d3d11");
+            return Err(failed());
+        }
+        if backend != Backend::HardwareOnly && current.contains("d3d10warp.dll") {
+            self.verified_warp = Some(pid);
+        }
+        self.sampled = true;
         Ok(())
     }
 
@@ -152,12 +208,12 @@ impl Images {
         // A partially observed image set is never an authorization. Only
         // the exact Job member whose mappings passed the full audit can
         // account for Chromium's software compositor on a later renderer.
-        self.verified_warp = None;
+        self.sampled = false;
         if self.invalid {
             return Err(failed());
         }
-        let software = self.software.ok_or_else(failed)?;
-        let allow_warp = permits_warp(boundary);
+        let allow_warp =
+            permits_warp(boundary) && self.backend.ok_or_else(failed)? != Backend::HardwareOnly;
         observation::stage("gpu-modules");
         let mut modules = [null_mut(); 512];
         let mut size = 0;
@@ -217,12 +273,7 @@ impl Images {
         }
         // D3D12 WARP can be loaded for unrelated WebGPU work. It cannot
         // substantiate a D3D11 software selection.
-        if !complete(&loaded, software) {
-            observation::stage("gpu-missing-d3d11");
-            return Err(failed());
-        }
-        self.verified_warp = software.then_some(pid);
-        Ok(())
+        self.verified_images(&loaded, pid)
     }
 }
 
@@ -236,18 +287,20 @@ mod tests {
         let desktop = Boundary::Desktop(DesktopRoute::new(Route::NativeDirect).unwrap());
         let mut images = Images::default();
         assert!(!images.renderer_compositor(&desktop, 71));
-        images.software = Some(true);
+        images.backend = Some(Backend::Warp);
         assert!(!images.renderer_compositor(&desktop, 71));
         images.verified_warp = Some(71);
+        assert!(!images.renderer_compositor(&desktop, 71));
+        images.sampled = true;
         assert_eq!(
             images.renderer_compositor(&desktop, 71),
             !cfg!(feature = "windows-cef-local-qualification")
         );
         assert!(!images.renderer_compositor(&Boundary::Restricted(3500), 71));
         assert!(!images.renderer_compositor(&desktop, 72));
-        images.software = Some(false);
+        images.backend = Some(Backend::HardwareOnly);
         assert!(!images.renderer_compositor(&desktop, 71));
-        images.software = Some(true);
+        images.backend = Some(Backend::Warp);
         images.invalid = true;
         assert!(!images.renderer_compositor(&desktop, 71));
     }
@@ -257,19 +310,27 @@ mod tests {
         use crate::pages::bootstrap::{Route, desktop::DesktopRoute};
 
         let mut images = Images::default();
-        assert!(images.select(true, &Boundary::Restricted(3500)).is_err());
-        assert!(images.select(false, &Boundary::Restricted(3500)).is_err());
+        assert!(
+            images
+                .select(Backend::Warp, &Boundary::Restricted(3500))
+                .is_err()
+        );
+        assert!(
+            images
+                .select(Backend::D3d11, &Boundary::Restricted(3500))
+                .is_err()
+        );
         let desktop = Boundary::Desktop(DesktopRoute::new(Route::NativeDirect).unwrap());
         let mut hardware = Images::default();
-        hardware.select(false, &desktop).unwrap();
-        assert!(hardware.select(true, &desktop).is_err());
+        hardware.select(Backend::D3d11, &desktop).unwrap();
+        assert!(hardware.select(Backend::Warp, &desktop).is_err());
         let mut software = Images::default();
         if cfg!(feature = "windows-cef-local-qualification") {
-            assert!(software.select(true, &desktop).is_err());
+            assert!(software.select(Backend::Warp, &desktop).is_err());
         } else {
-            software.select(true, &desktop).unwrap();
-            software.select(true, &desktop).unwrap();
-            assert!(software.select(false, &desktop).is_err());
+            software.select(Backend::Warp, &desktop).unwrap();
+            software.select(Backend::Warp, &desktop).unwrap();
+            assert!(software.select(Backend::D3d11, &desktop).is_err());
         }
         let mut loaded: BTreeSet<_> = REQUIRED.into_iter().map(String::from).collect();
         assert!(complete(&loaded, false));
@@ -282,6 +343,49 @@ mod tests {
             loaded.remove(name);
             assert!(!complete(&loaded, true));
             loaded.insert(name.into());
+        }
+    }
+
+    #[test]
+    fn d3d11_compositor_needs_the_same_verified_warp_mapping_on_every_poll() {
+        use crate::pages::bootstrap::{Route, desktop::DesktopRoute};
+
+        let desktop = Boundary::Desktop(DesktopRoute::new(Route::NativeDirect).unwrap());
+        let mut current: BTreeSet<_> = REQUIRED.into_iter().map(String::from).collect();
+        let mut images = Images::default();
+        images.select(Backend::D3d11, &desktop).unwrap();
+        images.verified_images(&current, 31).unwrap();
+        assert!(!images.renderer_compositor(&desktop, 31));
+        current.insert("d3d12warp.dll".into());
+        images.verified_images(&current, 31).unwrap();
+        assert!(!images.renderer_compositor(&desktop, 31));
+        current.insert("d3d10warp.dll".into());
+        images.verified_images(&current, 31).unwrap();
+        assert_eq!(
+            images.renderer_compositor(&desktop, 31),
+            !cfg!(feature = "windows-cef-local-qualification")
+        );
+        assert!(!images.renderer_compositor(&Boundary::Restricted(3500), 31));
+        assert!(!images.renderer_compositor(&desktop, 32));
+        assert!(images.verified_images(&current, 32).is_err());
+        assert!(!images.renderer_compositor(&desktop, 31));
+
+        let mut changed = Images::default();
+        changed.select(Backend::D3d11, &desktop).unwrap();
+        changed.verified_images(&current, 31).unwrap();
+        current.remove("d3d10warp.dll");
+        assert!(changed.verified_images(&current, 31).is_err());
+        assert!(!changed.renderer_compositor(&desktop, 31));
+        current.insert("d3d10warp.dll".into());
+        assert!(changed.verified_images(&current, 31).is_err());
+
+        for hint in ["--disable-d3d11-warp", "--disable-software-rasterizer"] {
+            let intent = Backend::intent(&["--use-angle=d3d11".into(), hint.into()]);
+            assert_eq!(intent, Backend::HardwareOnly);
+            let mut denied = Images::default();
+            denied.select(intent, &desktop).unwrap();
+            assert!(denied.select(Backend::D3d11, &desktop).is_err());
+            assert!(!denied.renderer_compositor(&desktop, 31));
         }
     }
 
