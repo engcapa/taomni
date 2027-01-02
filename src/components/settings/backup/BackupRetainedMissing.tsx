@@ -2,10 +2,10 @@
 // free-form identifier and actual profile path outside this guide.
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
+import { BackupRetainedCopySet, type MissingCopy } from "./BackupRetainedCopySet";
 import { retainedAgentRoles as roles } from "./retainedAgentRoles";
 
 type Group = "0" | "4";
-type Member = { ordinal: number; name: string };
 
 function Stop({ message, focus }: { message: string; focus?: boolean }) {
   const notice = useRef<HTMLParagraphElement>(null);
@@ -96,7 +96,7 @@ function Inventory({ group, total }: { group: Group; total: number }) {
   </>;
 }
 
-function Comparisons({ rows }: { rows: Member[] }) {
+function Comparisons({ rows }: { rows: MissingCopy[] }) {
   const t = useT();
   const [position, pick] = useState("");
   const [checked, setChecked] = useState<number[]>([]);
@@ -147,7 +147,11 @@ function Comparisons({ rows }: { rows: Member[] }) {
         </select>
       </label>
     </>}
-    {checked.length === rows.length && <p role="status" className="text-ui-warning"
-      data-testid="backup-retained-missing-complete">{t("orchestration.missingRecordsComplete")}</p>}
+    {checked.length === rows.length && <>
+      <p role="status" className="text-ui-warning" data-testid="backup-retained-missing-complete">
+        {t("orchestration.missingRecordsComplete")}
+      </p>
+      <BackupRetainedCopySet rows={rows} />
+    </>}
   </>;
 }

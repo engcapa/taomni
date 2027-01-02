@@ -15499,6 +15499,38 @@ controls:
   selector: '[data-testid="backup-retained-missing-complete"]'
   kind: display
   optional: true
+- id: backup-retained-set-evidence
+  selector: '[data-testid="backup-retained-set-evidence"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-set-result
+  selector: '[data-testid="backup-retained-set-result"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-set-primary
+  selector: '[data-testid="backup-retained-set-primary"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-set-journal
+  selector: '[data-testid="backup-retained-set-journal"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-set-shm
+  selector: '[data-testid="backup-retained-set-shm"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-set-wal
+  selector: '[data-testid="backup-retained-set-wal"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-set-command
+  selector: '[data-testid="backup-retained-set-command"]'
+  kind: display
+  optional: true
+- id: backup-retained-set-outcome
+  selector: '[data-testid="backup-retained-set-outcome"]'
+  kind: display
+  optional: true
 - id: backup-retained-member-evidence
   selector: '[data-testid="backup-retained-member-evidence"]'
   kind: interactive
@@ -28093,6 +28125,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2861–R2865 的 TC-AGENT-RETAINED-SET-01 在 F-WS-6 和 F-BACKUP-1 新增多份副本流程，核对原顺序、伴随文件、保全与失权撤回。
 
 R2856–R2860 的 TC-AGENT-336 保留 82 步，补充延迟导入、更换报价、同版再取和撤销后的独立主机检查。
 

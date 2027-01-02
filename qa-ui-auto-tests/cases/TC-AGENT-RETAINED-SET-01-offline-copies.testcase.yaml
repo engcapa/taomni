@@ -1,0 +1,539 @@
+id: TC-AGENT-RETAINED-SET-01
+title: Compare an ordered set of independent offline Agent copies
+description: Use synthetic choices only. The Windows backup guide displays an offline placeholder without accepting
+  a path, digest, journal, file or command result.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 220
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- vault_setup_from_settings: qa-agent-retained-set-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: retained
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: absent
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: independent
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: record
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: cannot verify the current profile
+- select_option:
+    selector: '[data-testid="backup-retained-generation"]'
+    value: independent
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- assert_not_visible: '[data-testid="backup-retained-result"]'
+- assert_not_visible: '[data-testid="backup-retained-member-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: matched
+- select_option:
+    selector: '[data-testid="backup-retained-member-mode"]'
+    value: multiple
+- select_option:
+    selector: '[data-testid="backup-retained-missing-group"]'
+    value: '4'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-members"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-others"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-primary"]'
+    value: missing
+- select_option:
+    selector: '[data-testid="backup-retained-missing-journal"]'
+    value: gap
+- select_option:
+    selector: '[data-testid="backup-retained-missing-shm"]'
+    value: gap
+- select_option:
+    selector: '[data-testid="backup-retained-missing-wal"]'
+    value: missing
+- assert_not_visible: '[data-testid="backup-retained-set-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '7'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-command"]'
+    contains: --ordinal 7 --agent-file
+- select_option:
+    selector: '[data-testid="backup-retained-missing-result"]'
+    value: matched
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-progress"]'
+    contains: 1 of 2
+- assert_not_visible: '[data-testid="backup-retained-set-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '4'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-command"]'
+    contains: --ordinal 4 --agent-file
+- select_option:
+    selector: '[data-testid="backup-retained-missing-result"]'
+    value: matched
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-progress"]'
+    contains: 2 of 2
+- assert_not_visible: '[data-testid="backup-retained-set-command"]'
+- assert_not_visible: '[data-testid="backup-retained-copy-command"]'
+- assert_not_visible: '[data-testid="backup-retained-primary-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-evidence"]'
+    value: partial
+- assert_text:
+    selector: '[data-testid="backup-retained-set-outcome"]'
+    contains: Do not skip a missing position
+- assert_not_visible: '[data-testid="backup-retained-set-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-evidence"]'
+    value: live
+- assert_not_visible: '[data-testid="backup-retained-set-result"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-evidence"]'
+    value: independent
+- assert_text:
+    selector: '[data-testid="backup-retained-set-command"]'
+    contains: --agent-retained-copy-set --copy-set-stdin
+- assert_text:
+    selector: '[data-testid="backup-retained-set-command"]'
+    contains: --members "4:orchestration.db,7:orchestration.db-wal"
+- assert_text:
+    selector: '[data-testid="backup-retained-set-command"]'
+    contains: --verified-member-records --verified-member-sizes --json
+- assert_text:
+    selector: '[data-testid="backup-journal-guide"]'
+    contains: 34,359,804,482
+- assert_not_visible: '[data-testid="backup-retained-set-primary"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-result"]'
+    value: content
+- assert_text:
+    selector: '[data-testid="backup-retained-set-outcome"]'
+    contains: No partial result is valid
+- assert_not_visible: '[data-testid="backup-retained-set-primary"]'
+- assert_not_visible: '[data-testid="backup-retained-set-wal"]'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-progress"]'
+    contains: 2 of 2
+- select_option:
+    selector: '[data-testid="backup-retained-set-evidence"]'
+    value: derived
+- assert_not_visible: '[data-testid="backup-retained-set-result"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-evidence"]'
+    value: independent
+- select_option:
+    selector: '[data-testid="backup-retained-set-result"]'
+    value: matched
+- assert_not_visible: '[data-testid="backup-retained-set-journal"]'
+- assert_not_visible: '[data-testid="backup-retained-set-shm"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-wal"]'
+    value: empty
+- assert_not_visible: '[data-testid="backup-retained-set-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-primary"]'
+    value: nonempty
+- assert_text:
+    selector: '[data-testid="backup-retained-set-outcome"]'
+    contains: cannot distinguish sources
+- assert_text:
+    selector: '[data-testid="backup-retained-set-outcome"]'
+    contains: Do not restore
+- select_option:
+    selector: '[data-testid="backup-retained-set-wal"]'
+    value: conflict
+- assert_text:
+    selector: '[data-testid="backup-retained-set-outcome"]'
+    contains: every comparison in this set as unverified
+- assert_focus_on: '[data-testid="backup-retained-set-outcome"]'
+- assert_not_visible: '[data-testid="backup-retained-set-command"]'
+- assert_not_visible: '[data-testid="backup-retained-set-primary"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-group"]'
+    value: '0'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-members"]'
+    value: '4'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-others"]'
+    value: '0'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-primary"]'
+    value: present
+- select_option:
+    selector: '[data-testid="backup-retained-missing-journal"]'
+    value: missing
+- select_option:
+    selector: '[data-testid="backup-retained-missing-shm"]'
+    value: missing
+- select_option:
+    selector: '[data-testid="backup-retained-missing-wal"]'
+    value: missing
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-progress"]'
+    contains: 0 of 3
+- assert_not_visible: '[data-testid="backup-retained-set-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '3'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-command"]'
+    contains: --ordinal 3 --agent-file
+- select_option:
+    selector: '[data-testid="backup-retained-missing-result"]'
+    value: matched
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-command"]'
+    contains: --ordinal 1 --agent-file
+- select_option:
+    selector: '[data-testid="backup-retained-missing-result"]'
+    value: matched
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '2'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-command"]'
+    contains: --ordinal 2 --agent-file
+- select_option:
+    selector: '[data-testid="backup-retained-missing-result"]'
+    value: matched
+- select_option:
+    selector: '[data-testid="backup-retained-set-evidence"]'
+    value: independent
+- assert_text:
+    selector: '[data-testid="backup-retained-set-command"]'
+    contains: --members "1:orchestration.db-journal,2:orchestration.db-shm,3:orchestration.db-wal"
+- select_option:
+    selector: '[data-testid="backup-retained-set-result"]'
+    value: matched
+- assert_not_visible: '[data-testid="backup-retained-set-primary"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-journal"]'
+    value: nonempty
+- select_option:
+    selector: '[data-testid="backup-retained-set-shm"]'
+    value: empty
+- assert_not_visible: '[data-testid="backup-retained-set-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-set-wal"]'
+    value: nonempty
+- assert_text:
+    selector: '[data-testid="backup-retained-set-outcome"]'
+    contains: WAL consistency
+- press:
+    selector: '[data-testid="backup-retained-set-wal"]'
+    key: Escape
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_not_visible: '[data-testid="backup-retained-set-outcome"]'
+- assert_not_visible: '[data-testid="backup-retained-set-command"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep the offline copy set out of an incomplete original record comparison.
+    ui_standard: &id001
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-03
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 7
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 33
+    - 36
+    - 38
+    checkpoints:
+    - step: 2
+      expectation: The isolated profile opens.
+    - step: 6
+      expectation: The synthetic Vault setup has finished.
+    - step: 9
+      expectation: The private backup guide is available.
+    - step: 11
+      expectation: Keyboard focus enters the guide.
+    - step: 16
+      expectation: The original journal alone cannot attest the current profile.
+    - step: 18
+      expectation: The live comparison is hidden.
+    - step: 19
+      expectation: The profile comparison result cannot be reused.
+    - step: 20
+      expectation: No member can be compared before checking the original record.
+    - step: 30
+      expectation: Neither member record has been checked.
+    - step: 32
+      expectation: The historical comparison remains pinned to the original slot.
+    - step: 34
+      expectation: Only the original WAL record was compared.
+    - step: 35
+      expectation: One missing position still has no verified record.
+    - step: 37
+      expectation: The historical comparison remains pinned to the original slot.
+    - step: 39
+      expectation: Both member records have now been checked.
+    - step: 40
+      expectation: No copy selection is preauthorized.
+    - step: 41
+      expectation: There is no single-copy fallback.
+    - step: 42
+      expectation: The published primary comparison remains unavailable.
+    results:
+    - 2
+    - 6
+    - 9
+    - 11
+    - 16
+    - 18
+    - 19
+    - 20
+    - 30
+    - 32
+    - 34
+    - 35
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
+  - id: R2
+    requirement: Show one placeholder for all previously missing slots only when every isolated copy has independent
+      evidence.
+    ui_standard: *id001
+    actions:
+    - 43
+    - 46
+    - 48
+    checkpoints:
+    - step: 44
+      expectation: Do not compare a partial set.
+    - step: 45
+      expectation: Partial evidence cannot produce a template.
+    - step: 47
+      expectation: The guide cannot take a reply for a live or untrusted file.
+    - step: 49
+      expectation: The example selects the independent binary stream.
+    - step: 50
+      expectation: Original numbers remain in order, including the gap.
+    - step: 51
+      expectation: All three independent attestations are required.
+    - step: 52
+      expectation: The total input limit is available before leaving the application.
+    - step: 53
+      expectation: A row cannot be accepted before the complete envelope is checked.
+    results:
+    - 44
+    - 45
+    - 47
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+  - id: R3
+    requirement: Treat any failure as a failure of the entire comparison and keep the original evidence in place.
+    ui_standard: *id001
+    actions:
+    - 54
+    - 59
+    - 61
+    - 62
+    - 65
+    - 67
+    - 70
+    checkpoints:
+    - step: 55
+      expectation: An incomplete or damaged stream cannot confirm any copy.
+    - step: 56
+      expectation: The primary has no independent success state.
+    - step: 57
+      expectation: The WAL has no independent success state.
+    - step: 58
+      expectation: The original historical comparisons remain separate.
+    - step: 60
+      expectation: Leaving the copy comparison discards its old reply.
+    - step: 63
+      expectation: The original journal gap is preserved.
+    - step: 64
+      expectation: The original shared-memory gap is preserved.
+    - step: 66
+      expectation: One row cannot establish a set result.
+    - step: 68
+      expectation: An empty companion cannot prove a source.
+    - step: 69
+      expectation: Matching every submitted length and digest grants no recovery authority.
+    - step: 71
+      expectation: A changed row withdraws even the previous complete comparison.
+    - step: 72
+      expectation: Focus moves to the conflict warning.
+    - step: 73
+      expectation: A conflict cannot issue a replacement template.
+    - step: 74
+      expectation: The previous primary answer is cleared.
+    results:
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 63
+    - 64
+    - 66
+    - 68
+    - 69
+    - 71
+    - 72
+    - 73
+    - 74
+  - id: R4
+    requirement: A different layout resets prior decisions and excludes the surviving primary even if all companions
+      were missing.
+    ui_standard: *id001
+    actions:
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 84
+    - 86
+    - 87
+    - 89
+    - 90
+    - 92
+    - 93
+    - 95
+    - 97
+    - 98
+    - 100
+    checkpoints:
+    - step: 82
+      expectation: All previous historical comparisons have been withdrawn.
+    - step: 83
+      expectation: The earlier scope does not authorize a new set.
+    - step: 85
+      expectation: The historical comparison remains pinned to the original slot.
+    - step: 88
+      expectation: The historical comparison remains pinned to the original slot.
+    - step: 91
+      expectation: The historical comparison remains pinned to the original slot.
+    - step: 94
+      expectation: The companion-only request preserves all three original roles.
+    - step: 96
+      expectation: The surviving primary is not a candidate.
+    - step: 99
+      expectation: The final companion still needs an independent check.
+    - step: 101
+      expectation: A complete set cannot establish SQLite consistency.
+    results:
+    - 82
+    - 83
+    - 85
+    - 88
+    - 91
+    - 94
+    - 96
+    - 99
+    - 101
+  - id: R5
+    requirement: Leaving the guide discards every reply and keeps focus on the original toggle.
+    ui_standard: *id001
+    actions:
+    - 102
+    - 105
+    checkpoints:
+    - step: 103
+      expectation: Escape closes the private guide.
+    - step: 104
+      expectation: Focus returns to the opener.
+    - step: 106
+      expectation: Reopening cannot show a previous result.
+    - step: 107
+      expectation: No copy template survives closing the guide.
+    - step: 108
+      expectation: The renderer has no runtime errors.
+    results:
+    - 103
+    - 104
+    - 106
+    - 107
+    - 108
+  visual:
+  - check: Check long commands, row names, keyboard focus and conflict announcements.
+    method: manual
+    reason: Inspect both languages, both themes, narrow windows, font endpoints and input method composition under
+      the authorized owner.
+  native:
+  - check: Verify the isolated Windows CLI stream and field restrictions independently.
+    method: external
+    reason: On an approved disposable Windows profile, use synthetic private records linked to one commit. Check
+      mixed commitments, duplicate slots, reordered headers, changed lengths, empty companions, damaged final bytes
+      and extra input. Require no partial success, digest, file path, authorization or write. Preserve all evidence
+      and keep true recovery and host acceptance separate.
+ui_standard: *id001

@@ -343,3 +343,106 @@ taomni-cli orchestration profile-privacy --unattributed-numbered-files --restore
 Require exit code 0, `ok=true`, `scope=unattributed-numbered-files`, `generationMatched=true`, `controlsAbsent=true`, `numberedOnly=true`, `sourceVerified=false`, `contentChecked=false`, `applied=false` and `restoreAuthorized=false`. Match `current.id` to the selected restore ID and every row of `current.files` to the untouched listing. Require at least one row, strictly increasing integer `ordinal` values from 0 through 11 and one boolean `readShared` per row. Reject missing, extra or inconsistent fields and any approval token.
 
 An observed `readShared=true` identifies an access rule classified as read sharing. It cannot show whether a particular person could read the contents or ever accessed them. Request an authorized security review. Preserve the reported numbers and keep all files isolated. If all flags are false, the check observed no read sharing on those files at that time. File roles, provenance, contents, history, completeness and database consistency remain unknown. Exit code 2 with `INVALID_INPUT` or exit code 5 with `WINDOWS_REQUIRED` or `NUMBERED_INVENTORY_UNVERIFIED` provides no usable evidence. Stop on any error. No result permits opening these files, changing permissions, restoring, restarting or cleaning up.
+
+## Compare several independently retained Agent copies on Windows
+
+Use this optional comparison only after the original retained record and **each** missing member record have passed the preceding checks. The original controls and the two to four numbered files must have been absent before handling. Preserve the profile, all remaining files, independent records and gaps. Do not move, rename, delete or create files to meet these conditions.
+
+Each missing position needs an authorized offline copy outside every profile, an independent original byte count, its original SHA-256 and the commit SHA-256 recorded for that member. Stop if the record linkage, original login, history of access, permissions or any member is uncertain. Never compute missing evidence from a candidate or the submitted journal. Do not use a live file, network or mapped drive, link, shared location or untrusted input. Use only independently verified ordinary local files. These precautions apply to the journal, header files and copies.
+
+`taomni-cli orchestration profile-privacy --agent-retained-copy-set --copy-set-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --members "<ordered-members>" --verified-independent-record --verified-member-records --verified-member-sizes --json`
+
+Save the placeholder offline, close every instance and use the matching CLI under the original Windows login. Keep member hashes, sizes, file paths and all file bytes out of arguments. Use the original lowercase UUID v4 identifiers and independent commit digest. List **all** previously identified missing positions in strictly increasing order, with exact names and no spaces. For example, use `4:orchestration.db,7:orchestration.db-wal` only for those two original positions. Use a single layout, 0–3 or 4–7. Never fill a gap or substitute a surviving file.
+
+Redirect a single binary stream. Write each ASCII line with LF only. Use canonical unsigned decimal numbers and 64 lowercase hexadecimal digits for each nonzero SHA-256. In order, supply
+
+1. One line with the byte count of the preserved committed journal (1–65,536), then the exact original bytes with no added separator.
+2. Four lines per selected position, in the listed order. Give its ordinal, independently recorded commit digest, independent member digest and original member length (0–8,589,934,592 bytes). Only companions may be empty. Finish all these lines before any copy data.
+3. The exact bytes of each copy in the same order, no delimiters or padding, then EOF. An empty companion still requires its four lines. Maximum combined input is 34,359,804,482 bytes.
+
+This example uses Windows PowerShell 5.1 or PowerShell 7. In a private console without transcription, replace the placeholders for the verified executable, independent commit digest, original generation and restore ID, and edit the ordered example rows to match the original records. Leave `<ordered-members>` inside the script for the script to substitute. The digest files may each have one final LF or CRLF. Do not paste binary data, pipe converted text or log the stream. Confirm ordinary local paths, file identity and read permissions independently before opening anything.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    function Read-RetainedSetEvidence([string]$Path, [int]$Limit) {
+        if ($Path -cnotmatch '\A[A-Za-z]:\\') { throw 'Stop.' }
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+        try {
+            $bytes = $reader.ReadBytes($Limit + 1)
+            if ($bytes.Length -lt 1 -or $bytes.Length -gt $Limit) { throw 'Stop.' }
+            return ,$bytes
+        } finally {
+            $reader.Dispose()
+        }
+    }
+    function Read-RetainedSetDigest([string]$Path) {
+        $raw = Read-RetainedSetEvidence $Path 66
+        $digest = [Text.Encoding]::ASCII.GetString($raw)
+        if ($digest -cnotmatch '\A(?!0{64})[0-9a-f]{64}(?:\r?\n)?\z') { throw 'Stop.' }
+        return $digest.Substring(0, 64)
+    }
+    $rows = @(
+        [pscustomobject]@{ Role='4:orchestration.db'; Commit='<record-4-commit-file>'; Digest='<record-4-member-file>'; Length='<original-4-length>'; Copy='<isolated-4>' }
+        [pscustomobject]@{ Role='7:orchestration.db-wal'; Commit='<record-7-commit-file>'; Digest='<record-7-member-file>'; Length='<original-7-length>'; Copy='<isolated-7>' }
+    )
+    $opened = [Collections.Generic.List[IO.FileStream]]::new()
+    $headers = [Collections.Generic.List[byte[]]]::new()
+    $paths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    try {
+        if ($rows.Count -lt 2 -or $rows.Count -gt 4) { throw 'Stop.' }
+        $journal = Read-RetainedSetEvidence '<separately-retained-original-journal>' 65536
+        $prefix = [Text.Encoding]::ASCII.GetBytes($journal.Length.ToString([Globalization.CultureInfo]::InvariantCulture) + "`n")
+        $prior = -1
+        foreach ($row in $rows) {
+            if ($row.Role -cnotmatch '\A[0-7]:orchestration\.db(?:-journal|-shm|-wal)?\z' -or
+                $row.Copy -cnotmatch '\A[A-Za-z]:\\' -or !$paths.Add([IO.Path]::GetFullPath($row.Copy)) -or
+                $row.Length -cnotmatch '\A(?:0|[1-9][0-9]{0,9})\z' -or [int64]$row.Length -gt 8589934592) { throw 'Stop.' }
+            $ordinal = $row.Role.Substring(0, 1)
+            if ([int]$ordinal -le $prior) { throw 'Stop.' }
+            $prior = [int]$ordinal
+            $commit = Read-RetainedSetDigest $row.Commit
+            $digest = Read-RetainedSetDigest $row.Digest
+            $headers.Add([Text.Encoding]::ASCII.GetBytes($ordinal + "`n" + $commit + "`n" + $digest + "`n" + $row.Length + "`n"))
+            $file = [IO.File]::OpenRead($row.Copy)
+            $opened.Add($file)
+            if ($file.Length -ne [int64]$row.Length) { throw 'Stop.' }
+        }
+        $info = [Diagnostics.ProcessStartInfo]::new()
+        $info.FileName = '<absolute-path-to-verified-taomni-cli.exe>'
+        $info.Arguments = 'orchestration profile-privacy --agent-retained-copy-set --copy-set-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --members "<ordered-members>" --verified-independent-record --verified-member-records --verified-member-sizes --json'
+        $info.Arguments = $info.Arguments.Replace('<ordered-members>', ($rows.Role -join ','))
+        $info.UseShellExecute = $false
+        $info.RedirectStandardInput = $true
+        if ($null -ne $info.PSObject.Properties['StandardInputEncoding']) {
+            $info.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
+        } elseif (([Console]::InputEncoding).GetPreamble().Length -ne 0) {
+            throw 'Use an encoding without a preamble.'
+        }
+        $child = [Diagnostics.Process]::Start($info)
+        try {
+            try {
+                $pipe = $child.StandardInput.BaseStream
+                $pipe.Write($prefix, 0, $prefix.Length)
+                $pipe.Write($journal, 0, $journal.Length)
+                foreach ($header in $headers) { $pipe.Write($header, 0, $header.Length) }
+                foreach ($source in $opened) { $source.CopyTo($pipe, 65536) }
+            } finally {
+                $child.StandardInput.Close()
+            }
+            $child.WaitForExit()
+            if ($child.ExitCode -ne 0) { throw 'Stop.' }
+        } finally {
+            $child.Dispose()
+        }
+    } catch {
+        throw 'Comparison incomplete. Preserve all records and copies separately.'
+    } finally {
+        foreach ($file in $opened) { $file.Dispose() }
+    }
+}
+```
+
+Require exit code 0 and exactly `ok=true`, `scope=agent-retained-copy-set`, `originalMatched=true`, `memberDigestsMatched=true`, `copyLengthsMatched=true`, `copyDigestsMatched=true`, `sourceVerified=false`, `profileChecked=false`, `restoreAuthorized=false`, `applied=false`, the same `id`, and `members` in the requested order. Each entry contains only `ordinal`, `name` and `empty`. Verify every original ordinal and name. Only a companion independently recorded at zero bytes can have `empty=true`.
+
+Exit code 2 covers `INVALID_INPUT` and `RETAINED_SET_STREAM_REQUIRED`. Exit code 5 covers `WINDOWS_REQUIRED`, `RETAINED_SET_STREAM_INVALID`, `RETAINED_SET_EVIDENCE_FAILED` and `RETAINED_SET_CONTENT_FAILED`. Any failure, incomplete or extra field, conflicting result or authorization token invalidates the entire comparison. Preserve every file. Matching lengths and digests cannot prove distinct file origins, prior access, current permissions, database integrity or consistency with a WAL. Equal bytes, especially empty files, cannot distinguish sources. Never use a report to restart, restore, change permissions or clean up.

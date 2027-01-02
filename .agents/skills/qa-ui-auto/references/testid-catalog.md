@@ -8390,6 +8390,14 @@
 - `[data-testid="backup-retained-missing-progress"]` — display [optional] — F-BACKUP-1.backup-retained-missing-progress
 - `[data-testid="backup-retained-missing-stop"]` — display [optional] — F-BACKUP-1.backup-retained-missing-stop
 - `[data-testid="backup-retained-missing-complete"]` — display [optional] — F-BACKUP-1.backup-retained-missing-complete
+- `[data-testid="backup-retained-set-evidence"]` — interactive [optional] — F-BACKUP-1.backup-retained-set-evidence
+- `[data-testid="backup-retained-set-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-set-result
+- `[data-testid="backup-retained-set-primary"]` — interactive [optional] — F-BACKUP-1.backup-retained-set-primary
+- `[data-testid="backup-retained-set-journal"]` — interactive [optional] — F-BACKUP-1.backup-retained-set-journal
+- `[data-testid="backup-retained-set-shm"]` — interactive [optional] — F-BACKUP-1.backup-retained-set-shm
+- `[data-testid="backup-retained-set-wal"]` — interactive [optional] — F-BACKUP-1.backup-retained-set-wal
+- `[data-testid="backup-retained-set-command"]` — display [optional] — F-BACKUP-1.backup-retained-set-command
+- `[data-testid="backup-retained-set-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-set-outcome
 - `[data-testid="backup-retained-member-evidence"]` — interactive [optional] — F-BACKUP-1.backup-retained-member-evidence
 - `[data-testid="backup-retained-member-command"]` — display [optional] — F-BACKUP-1.backup-retained-member-command
 - `[data-testid="backup-retained-member-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-member-result

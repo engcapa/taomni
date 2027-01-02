@@ -6,6 +6,11 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 use zeroize::Zeroizing;
 
+#[path = "retained_copy_set.rs"]
+mod set;
+#[cfg(windows)]
+pub use set::inspect_retained_copy_set;
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct RetainedMemberCopy {
     pub member: RetainedMemberRecord,
@@ -97,7 +102,7 @@ pub fn inspect_retained_member_copy(
     let plan = verified_plan(&raw, commit, Sha256::digest(&raw[..]).into(), generation)
         .map_err(|_| Evidence)?;
     let expected = digest.0;
-    let member = compare(plan, id, ordinal, name, digest).map_err(|_| Evidence)?;
+    let member = compare(&plan, id, ordinal, name, digest).map_err(|_| Evidence)?;
     // Do not process any candidate bytes before the original was verified.
     check_body(&mut input, member_bytes, expected)?;
     Ok(RetainedMemberCopy {

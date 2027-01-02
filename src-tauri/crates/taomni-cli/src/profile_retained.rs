@@ -6,6 +6,8 @@ use super::{ExitCode, closed_member, failure};
 mod member;
 #[path = "profile_retained_record.rs"]
 mod record;
+#[path = "profile_retained_set.rs"]
+mod set;
 #[path = "profile_unattributed.rs"]
 mod unattributed;
 
@@ -19,6 +21,7 @@ pub(super) fn handles(args: &[String]) -> bool {
                 | member::MODE
                 | member::PUBLISHED
                 | member::copy::MODE
+                | set::MODE
                 | unattributed::MODE
         )
     )
@@ -36,6 +39,9 @@ fn option(args: &[String]) -> Option<([u8; 32], &str)> {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|value| value == set::MODE) {
+        return set::run(args);
+    }
     if args
         .first()
         .is_some_and(|value| value == unattributed::MODE)

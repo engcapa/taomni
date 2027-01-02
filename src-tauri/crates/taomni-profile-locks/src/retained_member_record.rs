@@ -42,7 +42,7 @@ pub(crate) fn read_digest<'a>(
 }
 
 pub(crate) fn compare(
-    plan: Plan,
+    plan: &Plan,
     id: &str,
     ordinal: u32,
     name: &str,
@@ -57,7 +57,7 @@ pub(crate) fn compare(
         return Err(Digest);
     }
     Ok(RetainedMemberRecord {
-        id: plan.id,
+        id: plan.id.clone(),
         ordinal,
         name: saved.name,
     })
@@ -112,7 +112,7 @@ mod tests {
         assert!(read_exact_record(&mut stream, &mut raw));
         let plan =
             verified_plan(&raw, [9; 32], [9; 32], GENERATION).map_err(MemberRecordError::Record)?;
-        compare(plan, id, ordinal, name, evidence)
+        compare(&plan, id, ordinal, name, evidence)
     }
 
     #[test]

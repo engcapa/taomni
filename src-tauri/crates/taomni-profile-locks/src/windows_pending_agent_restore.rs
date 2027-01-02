@@ -15,7 +15,7 @@ mod copies;
 mod inputs;
 pub use crate::committed_journal::inputs::{InputMember, InputPhase, InputReview, InputSource};
 pub use crate::committed_journal::retained::member::copy::{
-    RetainedCopyError, RetainedMemberCopy, inspect_retained_member_copy,
+    RetainedCopyError, RetainedMemberCopy, inspect_retained_copy_set, inspect_retained_member_copy,
 };
 pub use crate::committed_journal::retained::member::{MemberRecordError, RetainedMemberRecord};
 pub use crate::committed_journal::retained::{RecordError, RetainedRecord};
@@ -304,7 +304,7 @@ pub fn inspect_retained_member_record(
     let (raw, observed) = retained_bytes(input).map_err(MemberRecordError::Record)?;
     let plan =
         verified_plan(&raw, commit, observed, generation).map_err(MemberRecordError::Record)?;
-    member::compare(plan, id, ordinal, name, evidence)
+    member::compare(&plan, id, ordinal, name, evidence)
 }
 
 /// The original numbered primary was already missing. Match its known
@@ -325,7 +325,7 @@ pub fn inspect_retained_published_primary(
     let plan = verified_plan_at(&raw, commit, observed, generation, Some(path))
         .map_err(|_| unsafe_object())?;
     let primary =
-        member::compare(plan, id, ordinal, MEMBERS[0], evidence).map_err(|_| unsafe_object())?;
+        member::compare(&plan, id, ordinal, MEMBERS[0], evidence).map_err(|_| unsafe_object())?;
 
     let journal = Journal::pin_source(
         path,
