@@ -7,7 +7,7 @@ from . import diagnostic_failures as fault, native_consent as dialog, recovery
 from .desktop import painted
 from .desktop_input import Input
 from .lab import Lab
-from .monitor import discover, redact, runtime_roots, sample, until
+from .monitor import engine_children, discover, redact, runtime_roots, sample, until
 from .package import check, obj
 
 WINDOWS = ("initial", "detached", "synchronized", "!bind", "!decline", "cancelled",
@@ -98,7 +98,7 @@ def no_grant(case, ctx):
 def quiet(case, *, orphan=False):
     pair = discover(case.package)
     check(pair and len(case.lab.rows) == case.at_start and case.before == runtime_roots(case.package)
-          and not pair[1].children(recursive=True) and not case.lab.proxies.tunnels
+          and not engine_children(case.package, pair) and not case.lab.proxies.tunnels
           and recovery.state_files(case.package) == case.bound,
           "A closed or stale question created a new launch, preference or request")
     if orphan:

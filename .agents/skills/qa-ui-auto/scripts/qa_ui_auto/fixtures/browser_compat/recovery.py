@@ -6,7 +6,7 @@ import os
 import time
 import uuid
 
-from .monitor import alive, discover, process_key, redact, sample, until
+from .monitor import engine_children, alive, discover, process_key, redact, sample, until
 from .package import check, obj, read
 
 
@@ -87,7 +87,7 @@ def disconnected(case, ctx):
         current = discover(case.package)
         if current:
             check(current[0] == previous.desktop and current[1] != previous.host
-                  and not current[1].children(recursive=True), "Automatic navigation after a host interruption")
+                  and not engine_children(case.package, current), "Automatic navigation after a host interruption")
         time.sleep(.15)
     until(lambda: previous.released(keep_host=False), "Product did not reclaim the interrupted lease", 15)
     check(state_files(case.package) == case.files, "Preferences changed during host recovery")
@@ -102,7 +102,7 @@ def reconnected(case, ctx):
         pair = discover(case.package)
         return pair if pair and pair[1] != case.original.host else None
     desktop, host = until(changed, "Explicit reconnect did not restore the verified host", 15)
-    check(desktop == case.original.desktop and not host.children(recursive=True)
+    check(desktop == case.original.desktop and not engine_children(case.package, (desktop, host))
           and not os.path.lexists(case.package.marker) and state_files(case.package) == case.files,
           "Reconnecting control restored a page or selected another identity")
     return {"host": redact(process_key(host)), "retained": True, "navigated": False}

@@ -215,7 +215,11 @@ mod tests {
         assert!(stream.event(&packet(11, 1, 1, 1, 0)).is_err());
         stream.event(&packet(6, 1, 3, 0x201, 1)).unwrap();
         for (shape, document, frame) in [(33, 1, 0), (1, 2, 0), (1, 1, 1)] {
-            assert!(stream.event(&packet(11, 2, shape, document, frame)).is_err());
+            assert!(
+                stream
+                    .event(&packet(11, 2, shape, document, frame))
+                    .is_err()
+            );
         }
         let mut extended = packet(11, 2, 1, 1, 0);
         extended.push(0);

@@ -13,7 +13,7 @@ from . import recovery
 from .desktop import painted
 from .lab import Lab
 from .lab_access import IP, PROXY, STUN
-from .monitor import WINDOWS, alive, discover, redact, sample, until
+from .monitor import engine_children, WINDOWS, alive, discover, redact, sample, until
 from .package import VERSION, check, obj, ordinary, read
 from .release import exchange
 
@@ -90,7 +90,7 @@ def preserve(case):
 def idle(case):
     time.sleep(.45)
     pair = discover(case.package)
-    check(pair and not pair[1].children(recursive=True) and not os.path.lexists(case.package.marker),
+    check(pair and not engine_children(case.package, pair) and not os.path.lexists(case.package.marker),
           "A pending review created an engine or acquired its lease")
     current = counts(case)
     check(current == case.wire and policy(case) == case.saved,
@@ -133,7 +133,7 @@ def upgrade(case, ctx, phase):
         bundle.active = BEFORE
         case.original = until(lambda: discover(bundle), "No active baseline host")
         info = bundle.installed(BEFORE, None)
-        check(not case.original[1].children(recursive=True) and policy(case) is None,
+        check(not engine_children(case.package, case.original) and policy(case) is None,
               "Fresh install acquired an engine or inherited policy")
         return dict(initial=info, v2=WINDOWS, gap=bundle.descriptor.get("migrationGap"))
     if phase in ("choose-custom", "save-custom"):

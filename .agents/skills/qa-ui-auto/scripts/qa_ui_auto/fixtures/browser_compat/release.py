@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from . import recovery
-from .monitor import alive, discover, process_key, redact, until
+from .monitor import engine_children, alive, discover, process_key, redact, until
 from .package import VERSION, check, obj, ordinary, read
 
 
@@ -33,7 +33,7 @@ def active(case, ctx, key, previous, *, restart=False):
     info = package.installed(key, previous)
     panel = until(lambda: recovery.ready(ctx, VERSION[key]), "Wrong live host or unavailable engine")
     pair = until(lambda: discover(package, key), "Could not confirm the installed host executable")
-    check(not os.path.lexists(package.marker) and not pair[1].children(recursive=True),
+    check(not os.path.lexists(package.marker) and not engine_children(case.package, pair),
           "The installer or preferences started a page process")
     if case.previous:
         desktop, host = case.previous
@@ -147,7 +147,7 @@ def run(case, ctx, phase):
         from ..browser_public import observe
         row = observe(ctx)
         check(not row["lease"] and not row["surfaces"] and row["error"]
-              and not case.previous[1].children(recursive=True), "Forbidden loopback triggered a navigation")
+              and not engine_children(case.package, case.previous), "Forbidden loopback triggered a navigation")
         return {"admitted": False}
     if phase in ("painted", "repainted"):
         from ..browser_public import visit

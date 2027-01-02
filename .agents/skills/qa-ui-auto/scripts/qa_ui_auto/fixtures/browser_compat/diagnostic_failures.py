@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from . import recovery, release
-from .monitor import alive, classify, discover, runtime_roots, until
+from .monitor import engine_children, alive, classify, discover, runtime_roots, until
 from .package import check, obj, ordinary, read
 
 PLAN = ("initial", "retained", "!refuse-sandbox", "!bind", "!ordinary", "sandbox-failed",
@@ -30,7 +30,7 @@ def arm(case):
 
 def refused(case):
     marker = case.package.home / "data/cef/.qa-refused-sandbox"
-    until(lambda: marker.exists() and not runtime_roots(case.package) and not discover(case.package)[1].children(recursive=True),
+    until(lambda: marker.exists() and not runtime_roots(case.package) and not engine_children(case.package, discover(case.package)),
           "Missing one-shot refusal or a browser survived the sandbox failure", 20)
     check(os.path.samestat(case.probe, ordinary(marker)) and read(marker) == case.lab.token.encode()
           and not case.lab.rows and not case.lab.proxies.connects and not case.temporary,

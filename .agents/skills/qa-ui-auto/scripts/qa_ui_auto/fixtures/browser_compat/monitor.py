@@ -83,6 +83,74 @@ def discover(bundle, version=None):
     return matches[0] if matches else None
 
 
+def pipe_mode(base, fd):
+    fields = dict(line.split(":", 1) for line in (base / "fdinfo" / fd).read_text().splitlines() if ":" in line)
+    return int(fields["flags"], 8) & os.O_ACCMODE
+
+
+def ownership_pipe(desktop, guard, procfs=Path("/proc")):
+    monitor = procfs / str(guard.pid)
+    owner = procfs / str(desktop.pid)
+    reader = monitor / "fd/3"
+    target = reader.readlink()
+    check(re.fullmatch(r"pipe:\[[0-9]+\]", str(target)) and pipe_mode(monitor, "3") == os.O_RDONLY,
+          "The containment watchdog lost its read-only ownership pipe")
+    for fd in (owner / "fd").iterdir():
+        try:
+            if (fd.readlink() == target and pipe_mode(owner, fd.name) == os.O_WRONLY
+                    and reader.samefile(fd)):
+                return
+        except FileNotFoundError:
+            # Other desktop descriptors can close during enumeration.
+            continue
+    raise StepError("The containment watchdog has no matching desktop writer")
+
+
+def verify_watchdog(bundle, desktop, host, guard):
+    from ...provenance import digest_file
+    argv = ["taomni-plugin-watchdog", "--plugin-watchdog", str(host.pid)]
+    check(host.parent() == desktop and guard.parent() == host and not guard.children()
+          and os.getpgid(host.pid) == os.getpgid(guard.pid) == host.pid
+          and os.getsid(host.pid) == os.getsid(guard.pid) == host.pid
+          and Path(desktop.exe()).resolve(strict=True) == Path(guard.exe()).resolve(strict=True) == bundle.binary,
+          "Containment watchdog is outside its desktop and signed host group")
+    if LINUX:
+        for process in (desktop, guard):
+            image = Path("/proc", str(process.pid), "exe")
+            check(image.readlink() == bundle.binary and image.samefile(bundle.binary),
+                  "Containment process is no longer running the verified desktop image")
+        ownership_pipe(desktop, guard)
+    else:
+        seconds, micros = divmod(round(desktop.create_time() * 1_000_000), 1_000_000)
+        argv.extend([str(desktop.pid), str(seconds), str(micros)])
+    check(guard.cmdline() == argv and all(map(alive, (desktop, host, guard))),
+          "Unrecognized containment watchdog arguments or stale process")
+    # Recheck the QA binary on each new process or file identity. The same
+    # observation can be polled many times during recovery.
+    info = bundle.binary.stat()
+    key = (process_key(guard), info.st_dev, info.st_ino, info.st_ctime_ns, info.st_size,
+           bundle.descriptor["coreSha256"])
+    if getattr(bundle, "_watchdog_identity", None) != key:
+        check(digest_file(bundle.binary) == bundle.descriptor["coreSha256"],
+              "Containment watchdog differs from the verified desktop build")
+        bundle._watchdog_identity = key
+
+
+def engine_children(bundle, pair):
+    desktop, host = pair
+    children = host.children(recursive=True)
+    if WINDOWS:
+        return children
+    # Unix containment forks one re-exec of the QA desktop before launching
+    # the module. It outlives page releases and is never a CEF process.
+    guards = [proc for proc in children if alive(proc) and proc.parent() == host
+              and Path(proc.exe()).resolve() == bundle.binary]
+    check(len(guards) == 1, "Expected one signed desktop containment watchdog")
+    guard, = guards
+    verify_watchdog(bundle, desktop, host, guard)
+    return [proc for proc in children if proc != guard]
+
+
 def linux_security(proc, role, diagnostic, floor):
     status = Path("/proc", str(proc.pid), "status").read_text(encoding="ascii", errors="replace")
     fields = dict(row.split(":", 1) for row in status.splitlines() if ":" in row)
@@ -218,7 +286,7 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
     if not pair:
         return None
     desktop, host = pair
-    pending = sorted(host.children(recursive=True), key=lambda c: c.create_time())
+    pending = sorted(engine_children(bundle, pair), key=lambda c: c.create_time())
     roots = runtime_roots(bundle)
     if len(roots) != instances:
         return None

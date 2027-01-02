@@ -24,6 +24,92 @@ def inputs(number):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_unix_watchdog_must_match_the_exact_desktop_host_group_and_birth(self):
+        from qa_ui_auto.fixtures.browser_compat import monitor
+        from qa_ui_auto.provenance import digest_file
+        desktop = Mock(pid=111)
+        host = Mock(pid=222)
+        host.parent.return_value = desktop
+        guard = Mock(pid=333)
+        guard.parent.return_value = host
+        guard.children.return_value = []
+        other = Mock(pid=444)
+        other.parent.return_value = host
+        other.exe.return_value = str(ROOT / "untrusted")
+        host.children.return_value = [other, guard]
+        desktop.create_time.return_value = 123.75
+        argv = ["taomni-plugin-watchdog", "--plugin-watchdog", "222", "111", "123", "750000"]
+        guard.cmdline.return_value = argv
+        with tempfile.TemporaryDirectory() as directory, patch.object(monitor, "LINUX", False), \
+             patch.object(monitor, "WINDOWS", False), patch.object(monitor, "alive", return_value=True), \
+             patch.object(os, "getpgid", create=True, return_value=222) as group, \
+             patch.object(os, "getsid", create=True, return_value=222):
+            binary = Path(directory).resolve() / "desktop"
+            binary.write_bytes(b"verified image")
+            desktop.exe.return_value = guard.exe.return_value = str(binary)
+            package = SimpleNamespace(binary=binary, descriptor={"coreSha256": digest_file(binary)})
+            def children():
+                return monitor.engine_children(package, (desktop, host))
+            self.assertEqual(children(), [other])
+            with self.assertRaisesRegex(StepError, "outside a leased engine tree"):
+                monitor.engine_tree(package, other, {})
+            for invalid in (argv[:2] + ["999"] + argv[3:], argv[:-1] + ["0"], argv + ["--extra"]):
+                guard.cmdline.return_value = invalid
+                with self.assertRaises(StepError):
+                    children()
+            guard.cmdline.return_value = argv
+            group.return_value = 999
+            with self.assertRaises(StepError):
+                children()
+            group.return_value = 222
+            guard.children.return_value = [other]
+            with self.assertRaises(StepError):
+                children()
+            guard.children.return_value = []
+            host.children.return_value = [guard, guard]
+            with self.assertRaises(StepError):
+                children()
+            host.children.return_value = [guard]
+            guard.parent.return_value = other
+            with self.assertRaises(StepError):
+                children()
+            guard.parent.return_value = host
+            binary.write_bytes(b"unverified replacement")
+            with self.assertRaises(StepError):
+                children()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file and descriptor identity")
+    def test_linux_watchdog_requires_matching_core_writer_and_read_only_fd_three(self):
+        from qa_ui_auto.fixtures.browser_compat.monitor import ownership_pipe
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            desktop, guard = Mock(pid=1), Mock(pid=2)
+            for pid, fd, mode in (("1", "42", "02000001"), ("2", "3", "00")):
+                base = root / pid
+                (base / "fd").mkdir(parents=True)
+                (base / "fdinfo").mkdir()
+                (base / "fdinfo" / fd).write_text(f"flags:\t{mode}\n")
+                (base / "fd" / fd).symlink_to("pipe:[501]")
+            writer = root / "1/fd/pipe:[501]"
+            writer.touch()
+            reader = root / "2/fd/pipe:[501]"
+            reader.hardlink_to(writer)
+            with patch.object(Path, "iterdir", return_value=[root / "1/fd/42"]):
+                ownership_pipe(desktop, guard, root)
+            for path, mode in (("1/fdinfo/42", "00"), ("2/fdinfo/3", "01")):
+                previous = (root / path).read_text()
+                (root / path).write_text(f"flags:\t{mode}\n")
+                with patch.object(Path, "iterdir", return_value=[root / "1/fd/42"]), self.assertRaises(StepError):
+                    ownership_pipe(desktop, guard, root)
+                (root / path).write_text(previous)
+            reader.unlink()
+            reader.touch()
+            with patch.object(Path, "iterdir", return_value=[root / "1/fd/42"]), self.assertRaises(StepError):
+                ownership_pipe(desktop, guard, root)
+            (root / "1/fd/42").unlink()
+            with patch.object(Path, "iterdir", return_value=[root / "1/fd/42"]), self.assertRaises(StepError):
+                ownership_pipe(desktop, guard, root)
+
     def test_every_case_has_its_ordered_observations_and_exact_role(self):
         files = sorted((ROOT / "qa-ui-auto-tests/cases").glob("TC-BV2-COMPAT-0*-*.testcase.yaml"))
         self.assertTrue(files)
