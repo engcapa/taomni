@@ -93,7 +93,7 @@ def base_env(group):
 
 
 def enroll_windows(group):
-    if os.name == "nt" and group not in ("restricted", "public", "rollback", "stock"):
+    if os.name == "nt" and group not in ("restricted", "public", "rollback", "stock", "media"):
         return PEERS
     return None
 
@@ -133,6 +133,7 @@ def pinned_env(env, group, stage, kit=None):
                 (("mediaSource", "media"), ("dock", "dock"), ("failureProbes", "probe")))
             and ("legacy" in record) == flags["legacy"] and ("upgrade" in record) == flags["upgrade"]
             and record.get("stockDesktop", False) is flags["stock"]
+            and record.get("mediaDesktopNetwork", False) is (os.name == "nt" and flags["media"])
             and record.get("relayDesktop", False) is flags["relay"]
             and record.get("namespaceSdk") == (kit.identity if kit else None)
             and "ports" not in record, "Group does not match the comparison binaries")
@@ -192,6 +193,7 @@ def record_stage(group, stage, output, record):
              "failureProbes": record["failureProbes"], "trust": "disposable comparison key",
              "relayDesktop": record.get("relayDesktop", False),
              "stockDesktop": record.get("stockDesktop", False),
+             "mediaDesktopNetwork": record.get("mediaDesktopNetwork", False),
              "namespaceSdk": record.get("namespaceSdk"),
              "versions": {k: {name: v for name, v in record[k].items() if name != "pin"}
                           for k in PINS if k in record}}

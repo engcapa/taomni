@@ -56,6 +56,7 @@ def prepare(case):
         data = json.loads(await request.read())
         check(isinstance(data, dict), "Invalid peer payload")
         phase = data.pop("phase", None)
+        check(data.pop("selectedPair", None) == "direct-both", "Missing direct UDP evidence at both endpoints")
         validate(phase, data, len(case.peer_counts))
         case.peer_counts[phase] = data
         return web.Response(status=204)
@@ -92,7 +93,8 @@ def run(case, ctx, phase):
         check(tree.host == case.active.host and tree.roots == case.active.roots,
               "The call moved to another process or identity")
         case.active = tree
-        return {"peerDeltas": case.peer_counts[phase], "indicators": expected, "process": tree.proof()}
+        return {"peerDeltas": case.peer_counts[phase], "selectedPair": "direct-both",
+                "indicators": expected, "process": tree.proof()}
     check(tuple(case.peer_counts) == EVENTS, "A required call observation is missing")
     if phase == "before-close":
         return recovery.closing(case)

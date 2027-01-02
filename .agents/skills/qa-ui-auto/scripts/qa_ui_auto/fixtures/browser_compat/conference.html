@@ -84,6 +84,16 @@ async function stats() {
   }
   return result;
 }
+function directPair(stats) {
+  const transports = [...stats.values()].filter(r => r.type === "transport" && r.selectedCandidatePairId);
+  if (transports.length !== 1 || transports[0].dtlsState !== "connected") return false;
+  const pair = stats.get(transports[0].selectedCandidatePairId);
+  if (pair?.type !== "candidate-pair" || !pair.nominated || pair.state !== "succeeded") return false;
+  const local = stats.get(pair.localCandidateId), remote = stats.get(pair.remoteCandidateId);
+  return local?.type === "local-candidate" && remote?.type === "remote-candidate" &&
+    [local,remote].every(c => c.protocol === "udp" && ["host","prflx","srflx"].includes(c.candidateType)
+      && !c.relayProtocol);
+}
 function syntheticPair(camera, mic) {
   return /^fake_device_\d+$/.test(camera.label) && /^Fake (?:Default )?Audio(?: Input(?: \d+)?)?$/i.test(mic.label);
 }
@@ -121,7 +131,8 @@ async function receiving(track = source.getVideoTracks()[0]) {
   });
   check(live(source) && remote.srcObject.getTracks().length === 2 && live(remote.srcObject));
   check(await transmitting(track));
-  return delta;
+  await waitFor(async () => directPair(await left.getStats()) && directPair(await right.getStats()));
+  return {...delta, selectedPair:"direct-both"};
 }
 async function join() {
   source = await navigator.mediaDevices.getUserMedia({audio:true, video:true});

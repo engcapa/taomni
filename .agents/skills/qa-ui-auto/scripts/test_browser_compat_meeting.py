@@ -6,6 +6,38 @@ from qa_ui_auto.steps import StepError
 
 
 class PeerEvidenceTest(unittest.TestCase):
+    def test_a_decoded_call_alone_does_not_identify_a_direct_connection(self):
+        from pathlib import Path
+        import subprocess
+
+        page = Path(conference.__file__).with_suffix(".html").read_text(encoding="utf-8")
+        pair = page[page.index("function directPair("):page.index("function syntheticPair(")]
+        script = r"""
+import assert from "node:assert/strict";
+const transport = {type:"transport", selectedCandidatePairId:"pair", dtlsState:"connected"};
+const pair = {type:"candidate-pair", nominated:true, state:"succeeded",
+  localCandidateId:"a", remoteCandidateId:"b"};
+const local = {type:"local-candidate", protocol:"udp", candidateType:"host"};
+const remote = {type:"remote-candidate", protocol:"udp", candidateType:"prflx"};
+const stats = new Map([["transport",transport],["pair",pair],["a",local],["b",remote]]);
+assert.equal(directPair(stats), true);
+for (const [row,key,value] of [
+  [transport,"selectedCandidatePairId","unknown"], [transport,"dtlsState","connecting"],
+  [pair,"nominated",false], [pair,"state","in-progress"], [pair,"localCandidateId","b"],
+  [local,"candidateType","relay"], [remote,"candidateType","relay"],
+  [local,"relayProtocol","udp"], [remote,"protocol","tcp"], [local,"protocol","tcp"],
+]) {
+  const original = row[key];
+  row[key] = value;
+  assert.equal(directPair(stats), false);
+  row[key] = original;
+}
+stats.set("second", transport);
+assert.equal(directPair(stats), false);
+"""
+        subprocess.run(["node", "--input-type=module", "-"], text=True, timeout=8, check=True,
+                       input=pair + script)
+
     def test_each_checkpoint_requires_received_and_sent_media_and_actual_decode(self):
         for position, phase in enumerate(conference.EVENTS):
             valid = dict(conference.COUNTS)

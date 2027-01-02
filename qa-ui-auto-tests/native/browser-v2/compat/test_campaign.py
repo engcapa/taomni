@@ -98,6 +98,31 @@ class CampaignTest(unittest.TestCase):
         with patch.object(qa.os, "name", "nt"):
             self.assertFalse(qa.enroll_windows("stock"))
 
+    def test_media_uses_desktop_ice_only_on_windows_without_becoming_a_stock_or_restricted_pack(self):
+        record = {"mediaSource": True, "failureProbes": False, "dock": False, "current": {"pin": "media"}}
+        with patch.object(qa, "read_receipt", return_value=record):
+            with patch.object(qa.os, "name", "nt"):
+                self.assertIsNone(qa.enroll_windows("media"))
+                self.assertEqual(qa.enroll_windows("controlled"), qa.PEERS)
+                with self.assertRaises(ValueError):
+                    qa.pinned_env({}, "media", "stage")
+                record["mediaDesktopNetwork"] = True
+                self.assertEqual(qa.pinned_env({}, "media", "stage"), record)
+                for group in qa.GROUPS.keys() - {"media"}:
+                    with self.assertRaises(ValueError):
+                        qa.pinned_env({}, group, "stage")
+                for key in ("stockDesktop", "ports", "legacy", "namespaceSdk", "upgrade",
+                            "relayDesktop", "failureProbes", "dock"):
+                    with patch.dict(record, {key: True}), self.assertRaises(ValueError):
+                        qa.pinned_env({}, "media", "stage")
+                with patch.dict(record, {"mediaSource": False}), self.assertRaises(ValueError):
+                    qa.pinned_env({}, "media", "stage")
+            with patch.object(qa.os, "name", "posix"):
+                with self.assertRaises(ValueError):
+                    qa.pinned_env({}, "media", "stage")
+                del record["mediaDesktopNetwork"]
+                self.assertEqual(qa.pinned_env({}, "media", "stage"), record)
+
     def test_type_checked_stage_prevents_synthetic_media_or_faults_in_a_release(self):
         with patch.object(qa, "read_receipt") as read:
             record = {"mediaSource": False, "failureProbes": False, "dock": False,

@@ -337,8 +337,13 @@ def build(stage: Path, scratch: Path, cache: Path, target: Path,
     (stage / "cef-index.json").write_bytes(raw)
     subprocess.run(["pnpm.cmd" if os.name == "nt" else "pnpm", "exec", "vite", "build",
                     "--config", "src-tauri/plugins/tao-browser/vite.config.ts"], cwd=ROOT, check=True)
+    # The two Chromium endpoints in a meeting negotiate ephemeral ICE ports.
+    # Use the desktop AppContainer path with a separately pinned test source.
+    # The restricted comparison still enrolls only its fixed WFP peers. This
+    # synthetic CEF binary can never qualify as the ordinary stock package.
+    media_desktop = media and os.name == "nt"
     host = compile_host(CORE, target, pin, workbench=ports is not None, namespace=bool(kit),
-                        relay=relay, stock=stock, local_drm=local_drm)
+                        relay=relay, stock=stock or media_desktop, local_drm=local_drm)
     signer = Signer()
     record = {"schema": 3, "platform": current(), "source": source, "dock": dock, "failureProbes": probe, "mediaSource": media,
               "current": package(stage / "current", signer, host, raw, files, BASE)}
@@ -346,6 +351,8 @@ def build(stage: Path, scratch: Path, cache: Path, target: Path,
         record["relayDesktop"] = True
     if stock:
         record["stockDesktop"] = True
+    if media_desktop:
+        record["mediaDesktopNetwork"] = True
     if kit:
         record["namespaceSdk"] = kit.identity
     if upgrade:
