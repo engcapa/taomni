@@ -222,6 +222,7 @@ def desktop(output, ids):
                  "wm": "Sway" if backend == "wayland" else "Openbox",
                  "ime": "ibus-libpinyin" if os.getenv("TAOMNI_QA_BROWSER_IME") == "ibus" else "fcitx5-pinyin",
                  "privateSecretService": keyring is not None,
+                 "isolatedIceInterface": os.getenv("TAOMNI_QA_BROWSER_LAB_ICE") == "1",
                  "fcitxSynchronous": os.getenv("FCITX_ENABLE_SYNC_MODE") == "1",
                  "network": "private" if os.getenv("TAOMNI_QA_BROWSER_LAB") else "public",
                  "runner": "local", "hosted": False, "cases": list(ids)}
@@ -242,6 +243,11 @@ def execute(group, ids, output, env, *, display="x11", ime="fcitx5"):
     with tempfile.TemporaryDirectory(prefix="bv3-desktop-") as raw:
         home = Path(raw).resolve()
         session = isolated(env, home)
+        # Only the STUN migration proof and the ICE comparison gather
+        # candidates. Leave all other private desktops loopback-only.
+        if (group == "controlled" and "TC-BV2-COMPAT-004" in ids or
+                group == "migration" and "TC-BV2-COMPAT-001" in ids):
+            session["TAOMNI_QA_BROWSER_LAB_ICE"] = "1"
         if group == "core":
             from local_regression import environment
             session.update(environment(ids, env))

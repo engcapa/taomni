@@ -9,6 +9,7 @@ from __future__ import annotations
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 import ipaddress
+import json
 import os
 from pathlib import Path
 import platform
@@ -42,10 +43,30 @@ def hosted():
             and os.getenv("TAOMNI_QA_BROWSER_LAB") == "disposable-runner")
 
 
+def isolated_interfaces():
+    links = socket.if_nameindex()
+    if os.getenv("TAOMNI_QA_BROWSER_LAB_ICE") != "1":
+        return links == [(1, "lo")]
+    if links != [(1, "lo"), (2, "rtc0")]:
+        return False
+    # A name alone does not prove isolation. Reject a renamed veth, a
+    # bridge, a second address or a route to any non-local destination.
+    info = json.loads(command("ip", "-j", "-d", "address", "show", "dev", "rtc0"))
+    if len(info) != 1:
+        return False
+    link = info[0]
+    addresses = [(row.get("family"), row.get("local"), row.get("prefixlen"))
+                 for row in link.get("addr_info", [])]
+    return (link.get("linkinfo", {}).get("info_kind") == "dummy" and "master" not in link
+            and addresses == [("inet", "192.0.2.8", 32)]
+            and all(not command("ip", family, "route", "show", "table", "main", "dev", "rtc0")
+                    for family in ("-4", "-6")))
+
+
 def scoped_aliases(stack: ExitStack, name):
     if SYSTEM_NAME == "Linux":
         check(os.getuid() != 0 and os.getenv("TAOMNI_QA_BROWSER_LAB") == str(Path("/proc/self/ns/net").stat().st_ino)
-              and socket.if_nameindex() == [(1, "lo")] and not command("ip", "route", "show", "default")
+              and isolated_interfaces() and not command("ip", "route", "show", "default")
               and not command("ip", "-6", "route", "show", "default"),
               "A controlled Linux origin requires the lab's route-free private network namespace")
     else:

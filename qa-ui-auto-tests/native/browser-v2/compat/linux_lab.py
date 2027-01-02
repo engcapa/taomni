@@ -78,6 +78,15 @@ def run_internal(net, mounts, command):
     execute("ip", "link", "set", "dev", "lo", "up")
     execute("ip", "address", "add", ADDRESS + "/32", "dev", "lo")
     execute("ip", "-6", "address", "add", V6 + "/128", "dev", "lo", "nodad")
+    if os.getenv("TAOMNI_QA_BROWSER_LAB_ICE") == "1":
+        # Chromium excludes loopback from ICE gathering. A kernel dummy
+        # has no peer or uplink. Assign one TEST-NET-1 host, no prefix
+        # route, no IPv6 autoconfiguration, no gateway or forwarding.
+        # All comparison servers remain on lo.
+        execute("ip", "link", "add", "rtc0", "type", "dummy")
+        execute("ip", "link", "set", "dev", "rtc0", "addrgenmode", "none")
+        execute("ip", "link", "set", "dev", "rtc0", "up")
+        execute("ip", "address", "add", "192.0.2.8/32", "dev", "rtc0")
     with tempfile.TemporaryDirectory(prefix="bv3-lab-") as raw, \
             socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         root = Path(raw).resolve()
@@ -97,7 +106,10 @@ def run_internal(net, mounts, command):
 
 
 def run_unprivileged(fd, directory, command):
-    require(socket.if_nameindex() == [(1, "lo")] and len(command) > 0, "missing loopback environment")
+    links = [(1, "lo")]
+    if os.getenv("TAOMNI_QA_BROWSER_LAB_ICE") == "1":
+        links.append((2, "rtc0"))
+    require(socket.if_nameindex() == links and len(command) > 0, "unexpected isolated network interfaces")
     for row in Path("/proc/self/status").read_text().splitlines():
         if row.startswith(("CapInh:", "CapAmb:", "CapPrm:", "CapEff:")):
             require(int(row.split()[1], 16) == 0, "the comparison must run without capabilities")

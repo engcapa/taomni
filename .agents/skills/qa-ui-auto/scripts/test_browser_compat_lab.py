@@ -1,5 +1,6 @@
 """No-network contracts for synthetic origins, private test trust and proxy scope."""
 import asyncio
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -19,6 +20,31 @@ class LabIsolationTests(unittest.TestCase):
                 access.scoped_aliases(None, "example.invalid")
         with patch.dict(os.environ, {"TAOMNI_QA_BROWSER_PUBLIC": "1"}), self.assertRaises(StepError):
             access.Access(SimpleNamespace(number=4))
+
+    def test_optional_ice_interface_must_be_a_single_isolated_kernel_dummy(self):
+        link = {"linkinfo": {"info_kind": "dummy"},
+                "addr_info": [{"family": "inet", "local": "192.0.2.8", "prefixlen": 32}]}
+        links = [(1, "lo"), (2, "rtc0")]
+        with patch.dict(os.environ, {}, clear=True), patch.object(access.socket, "if_nameindex") as interfaces, \
+                patch.object(access, "command") as command:
+            interfaces.return_value = links[:1]
+            self.assertTrue(access.isolated_interfaces())
+            interfaces.return_value = links
+            self.assertFalse(access.isolated_interfaces())
+            command.assert_not_called()
+            os.environ["TAOMNI_QA_BROWSER_LAB_ICE"] = "1"
+            for wrong in (links[:1], [*links, (3, "outside")], [(1, "lo"), (2, "eth0")]):
+                interfaces.return_value = wrong
+                self.assertFalse(access.isolated_interfaces())
+            interfaces.return_value = links
+            for wrong in (dict(link, linkinfo={"info_kind": "veth"}), dict(link, master="br0"),
+                          dict(link, addr_info=2 * link["addr_info"]),
+                          dict(link, addr_info=[dict(link["addr_info"][0], prefixlen=24)])):
+                command.return_value = json.dumps([wrong])
+                self.assertFalse(access.isolated_interfaces())
+            for v4, v6 in (("route", ""), ("", "route"), ("", "")):
+                command.side_effect = [json.dumps([link]), v4, v6]
+                self.assertEqual(access.isolated_interfaces(), not v4 and not v6)
 
     def test_diagnostics_never_install_a_test_root(self):
         case = SimpleNamespace(number=6, stack=Mock())
