@@ -9,9 +9,32 @@ pub(super) struct Active {
     media: Option<MediaAccess>,
     race_review_epoch: Option<u64>,
     winner_review: Option<crate::orchestration::artifact_retirement::WinnerReview>,
+    #[cfg(unix)]
+    ofs_review: Option<crate::orchestration::artifact_retirement::OfsReview>,
     activation: crate::orchestration::plugin_activation::Pending,
     serial: crate::orchestration::serial_inventory::Pending,
     interface: crate::orchestration::interface_inventory::Pending,
+}
+
+/// The exact main handle is pinned until the caller's SQLite transaction
+/// has ended. This only exposes the independently scoped OFS review slot.
+#[cfg(unix)]
+pub(in crate::orchestration) struct OfsSubscriptionGuard<'a> {
+    records: std::sync::MutexGuard<'a, HashMap<String, Active>>,
+    id: String,
+}
+#[cfg(unix)]
+impl OfsSubscriptionGuard<'_> {
+    pub(in crate::orchestration) fn with_slot<T>(
+        &mut self,
+        action: impl FnOnce(&mut Option<crate::orchestration::artifact_retirement::OfsReview>) -> T,
+    ) -> Result<T, OrchestrationError> {
+        let record = self
+            .records
+            .get_mut(&self.id)
+            .ok_or_else(owner_subscription_lost)?;
+        Ok(action(&mut record.ofs_review))
+    }
 }
 
 // A same-session module change can update just that module's capability.
@@ -100,6 +123,26 @@ impl OrchestrationService {
         action: impl FnOnce() -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
         self.with_owner_record(id, |_| action())
+    }
+
+    /// A purely local owner-ticket transition may retain the exact main
+    /// handle through its SQLite COMMIT. This does not grant race/winner
+    /// authority. Acquire only after SQLite writer and authority guard.
+    #[cfg(unix)]
+    pub(in crate::orchestration) fn owner_subscription_guard<'a>(
+        &'a self,
+        id: &str,
+    ) -> Result<OfsSubscriptionGuard<'a>, OrchestrationError> {
+        let records = self
+            .subscriptions
+            .lock()
+            .map_err(|_| owner_subscription_lost())?;
+        let record = records.get(id).ok_or_else(owner_subscription_lost)?;
+        self.check_owner_handle(id, record)?;
+        Ok(OfsSubscriptionGuard {
+            records,
+            id: id.into(),
+        })
     }
 
     pub(in crate::orchestration) fn check_race_review(
@@ -478,6 +521,8 @@ impl OrchestrationService {
                 media,
                 race_review_epoch,
                 winner_review: None,
+                #[cfg(unix)]
+                ofs_review: None,
                 activation: Default::default(),
                 serial: Default::default(),
                 interface: Default::default(),

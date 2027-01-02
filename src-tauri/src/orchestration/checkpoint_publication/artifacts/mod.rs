@@ -9,6 +9,8 @@ mod retirement;
 #[cfg(unix)]
 pub(in crate::orchestration) mod staging;
 mod winner;
+#[cfg(unix)]
+pub(in crate::orchestration) use cleanup::OfsReview;
 use entry::Entry;
 pub(in crate::orchestration) use entry::Publication;
 pub(in crate::orchestration) use winner::WinnerReview;
@@ -367,6 +369,7 @@ pub(crate) fn execute(
                 | cleanup::Operation::RetainedIndexV4 { .. }
                 | cleanup::Operation::RetainedConflicts { .. }
                 | cleanup::Operation::RetainedPackedConflicts { .. }
+                | cleanup::Operation::RetainedPackedOfsConflicts { .. }
                 | cleanup::Operation::StageRecovery { .. }
                 | cleanup::Operation::ConflictRecovery { .. }
                 | cleanup::Operation::Registration { .. }
@@ -400,6 +403,9 @@ pub(crate) fn execute(
                     subscription_id, ..
                 }
                 | cleanup::Operation::RetainedPackedConflicts {
+                    subscription_id, ..
+                }
+                | cleanup::Operation::RetainedPackedOfsConflicts {
                     subscription_id, ..
                 }
                 | cleanup::Operation::StageRecovery {

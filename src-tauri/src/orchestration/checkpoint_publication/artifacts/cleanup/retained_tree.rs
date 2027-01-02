@@ -12,13 +12,19 @@ pub(in super::super) enum Basis {
     IndexV4,
     Conflicts,
     PackedConflicts,
+    PackedOfsConflicts,
 }
 
 impl Basis {
     pub(super) fn staging(self) -> bool {
         matches!(
             self,
-            Self::Index | Self::IndexV3 | Self::IndexV4 | Self::Conflicts | Self::PackedConflicts
+            Self::Index
+                | Self::IndexV3
+                | Self::IndexV4
+                | Self::Conflicts
+                | Self::PackedConflicts
+                | Self::PackedOfsConflicts
         )
     }
     pub(super) fn target(self, ctx: &Context<'_>) -> Result<String> {
@@ -26,13 +32,19 @@ impl Basis {
             Self::Fingerprint => ctx.target(),
             Self::Checkpoint => digest(&("retained.checkpoint.v1", ctx.target()?)),
             Self::Index => digest(&("retained.index.v1", ctx.target()?)),
-            Self::IndexV3 | Self::IndexV4 | Self::Conflicts | Self::PackedConflicts => {
+            Self::IndexV3
+            | Self::IndexV4
+            | Self::Conflicts
+            | Self::PackedConflicts
+            | Self::PackedOfsConflicts => {
                 let sub = ctx.index_owner.ok_or_else(changed)?;
                 ctx.service.with_owner_subscription(sub, || Ok(()))?;
                 let scope = if self == Self::Conflicts {
                     "retained.conflict.compare.v1"
                 } else if self == Self::PackedConflicts {
                     "retained.conflict.pack.compare.v1"
+                } else if self == Self::PackedOfsConflicts {
+                    "retained.conflict.ofs-pack.compare.v1"
                 } else if self == Self::IndexV4 {
                     "retained.index.v4"
                 } else {

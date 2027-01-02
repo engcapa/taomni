@@ -62,13 +62,20 @@ impl Evidence {
     ) -> Result<Self> {
         let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
         let prior = staging::load(s, artifact)?;
-        if matches!(basis, Basis::Conflicts | Basis::PackedConflicts) {
+        if matches!(
+            basis,
+            Basis::Conflicts | Basis::PackedConflicts | Basis::PackedOfsConflicts
+        ) {
             let proof = prior
                 .as_ref()
                 .filter(|p| {
                     p.conflicted()
-                        && !p.ofs_conflicts()
-                        && p.packed_conflicts() == (basis == Basis::PackedConflicts)
+                        && match basis {
+                            Basis::Conflicts => !p.packed_conflicts() && !p.ofs_conflicts(),
+                            Basis::PackedConflicts => p.packed_conflicts() && !p.ofs_conflicts(),
+                            Basis::PackedOfsConflicts => p.packed_conflicts() && p.ofs_conflicts(),
+                            _ => false,
+                        }
                 })
                 .ok_or_else(changed)?;
             if hold.as_deref() != Some("unresolved")
@@ -108,7 +115,9 @@ impl Evidence {
     }
 
     pub(super) fn basis(&self) -> Basis {
-        if self
+        if self.prior.as_ref().is_some_and(IndexWitness::ofs_conflicts) {
+            Basis::PackedOfsConflicts
+        } else if self
             .prior
             .as_ref()
             .is_some_and(IndexWitness::packed_conflicts)
@@ -235,6 +244,26 @@ pub(super) fn compare(
     })
 }
 
+pub(super) fn inspect_ofs_origin(
+    candidate: &Candidate,
+    probe: &Probe,
+    check: &mut impl FnMut() -> bool,
+) -> std::result::Result<crate::orchestration::git_branch_read::retained::CheckedOfsOrigin, Issue> {
+    let origin = candidate.index.as_ref().ok_or(Issue::Identity)?;
+    let prior = origin.prior.as_ref().ok_or(Issue::Identity)?;
+    let artifact = candidate.artifact.as_ref().ok_or(Issue::Identity)?;
+    if origin.basis() != Basis::PackedOfsConflicts {
+        return Err(Issue::Identity);
+    }
+    probe.inspect_ofs_origin(
+        &candidate.anchor(),
+        prior,
+        &artifact.reference,
+        &artifact.tree,
+        check,
+    )
+}
+
 // Current comparison only. The independent capture is mandatory and
 // no observation, object lookup token or further decision is returned.
 pub(super) fn compare_conflicts(
@@ -251,7 +280,10 @@ pub(super) fn compare_conflicts(
     let basis = evidence.basis();
     if ticket.sample.is_some()
         || ticket.worktree != candidate.item.key
-        || !matches!(basis, Basis::Conflicts | Basis::PackedConflicts)
+        || !matches!(
+            basis,
+            Basis::Conflicts | Basis::PackedConflicts | Basis::PackedOfsConflicts
+        )
         || ticket.target != basis.target(ctx)?
     {
         return Err(changed());
@@ -271,13 +303,20 @@ pub(super) fn compare_conflicts(
             &artifact.tree,
             &mut || claim.live(),
         ),
+        Basis::PackedOfsConflicts => probe.verify_ofs_conflicts(
+            anchor,
+            prior,
+            &artifact.reference,
+            &artifact.tree,
+            &mut || claim.live(),
+        ),
         _ => return Err(changed()),
     };
     let measured = match result {
         Ok(v) => v,
         Err(issue) => return claim.reject(candidate, issue),
     };
-    ctx.service.commit_admitted(COMMAND,ctx.epoch,|s|{
+    claim.commit(|s|{
         let now=claim.check(s)?;
         candidate.current(s,ctx.run,now,probe,&ticket.stamp)?;
         measured.recheck(probe).map_err(|_| changed())?;

@@ -5,6 +5,8 @@ mod origin;
 #[cfg(unix)]
 mod retained;
 pub(in crate::orchestration) use origin::Origin;
+#[cfg(unix)]
+pub(in crate::orchestration) use retained::OfsReview;
 #[cfg(test)]
 mod tests;
 
@@ -49,6 +51,11 @@ pub(in crate::orchestration) enum Operation {
     },
     #[cfg(unix)]
     RetainedPackedConflicts {
+        subscription_id: String,
+        action: retained::PackedAction,
+    },
+    #[cfg(unix)]
+    RetainedPackedOfsConflicts {
         subscription_id: String,
         action: retained::PackedAction,
     },
@@ -520,6 +527,10 @@ pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
         #[cfg(unix)]
         Operation::RetainedPackedConflicts { action, .. } => {
             retained::execute_packed(context, action)
+        }
+        #[cfg(unix)]
+        Operation::RetainedPackedOfsConflicts { action, .. } => {
+            retained::execute_packed_ofs(context, action)
         }
         #[cfg(unix)]
         Operation::RetainedIndexV4 {
