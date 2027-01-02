@@ -1,6 +1,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { qaRequests } from "./release-qa.mjs";
 import { publishedModuleCatalogTag } from "./stage-published-module-catalog.mjs";
 
 export function validateTestVersion(version, tag) {
@@ -138,6 +139,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const packageVersion = JSON.parse(readFileSync("package.json", "utf8")).version;
     const plan = selectPublicationModules(releaseBuildPlan(process.env, packageVersion));
+    qaRequests({
+      mode: process.env.INPUT_QA_MODE || "none",
+      blocking: process.env.INPUT_QA_BLOCKING === "true",
+      head: process.env.INPUT_CANDIDATE_SOURCE || process.env.GITHUB_SHA,
+      roster: process.env.INPUT_FIRST_RELEASE_RUN || plan.candidate_run ||
+        (rehearsesFirstUpgrade(plan) ? process.env.GITHUB_RUN_ID : ""),
+    });
     if (!process.env.GITHUB_OUTPUT) throw new Error("GITHUB_OUTPUT is required.");
     appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(plan).map(([name, value]) => `${name}=${value}\n`).join(""));
     appendFileSync(process.env.GITHUB_OUTPUT, `rehearse_first_upgrade=${rehearsesFirstUpgrade(plan)}\n`);
