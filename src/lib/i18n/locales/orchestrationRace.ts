@@ -1,5 +1,9 @@
 export const raceEN = {
   raceSelection: "Choose a race winner",
+  raceHistory: "Recorded winners",
+  raceHistoryWinner: "Race {raceId} · Winner {winnerTaskId} · Dispatch {dispatchId}",
+  raceHistoryCount: "{when} · {size} contestants · Other worktrees kept at selection time · {count}",
+  raceHistoryEffect: "Selection only records the winner. It does not merge or publish changes.",
   raceContest: "Race · {raceId}",
   raceCandidate: "Completed task",
   raceNoChoice: "Choose a task to review",
@@ -15,6 +19,10 @@ export const raceEN = {
 
 export const raceZHCN: typeof raceEN = {
   raceSelection: "选择竞速胜者",
+  raceHistory: "已登记的竞速胜者",
+  raceHistoryWinner: "竞速 {raceId} · 胜者 {winnerTaskId} · 派发 {dispatchId}",
+  raceHistoryCount: "{when} · {size} 项参赛任务 · 登记时保留了 {count} 个其他工作树",
+  raceHistoryEffect: "选择胜者只记录决定，不会合并或发布更改。",
   raceContest: "竞速 · {raceId}",
   raceCandidate: "已完成的任务",
   raceNoChoice: "请选择要核对的任务",

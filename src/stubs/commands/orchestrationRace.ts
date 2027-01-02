@@ -3,12 +3,13 @@ import type { OrchestrationSubscriptionSnapshot, OrchestrationTask } from "../..
 import type { StubState } from "./orchestrationSeed";
 
 const enabled = () => new URLSearchParams(location.search).get("fleetFixture") === "race-select";
-const settled = new WeakSet<StubState>();
+const settled = new WeakMap<StubState, { winner: string; selectedAtMs: number; eventSeq: string }>();
 const raceId = "race-preview-01";
 const runId = "run-billing-1";
 
 function contestants(state: StubState): OrchestrationTask[] {
   const createdAtMs = state.runs[0].createdAtMs + 100;
+  const selection = settled.get(state);
   return ["cedar", "maple", "willow"].map((model, index) => {
     const done = index !== 2;
     return {
@@ -16,7 +17,11 @@ function contestants(state: StubState): OrchestrationTask[] {
       agentId: index === 0 ? "Codex" : "Claude Code", branch: "race/preview/" + model,
       runId, createdAtMs, updatedAtMs: createdAtMs + 200, attemptCount: 1, retryFailureStreak: 0, revision: "3",
       requestedScope: ["worktree:read", "worktree:write"], planOnly: false,
-      openRaceId: settled.has(state) ? null : raceId,
+      openRaceId: selection ? null : raceId,
+      ...(selection?.winner === "T-20" + (index + 1) ? { raceSelection: {
+        raceId, dispatchId: "disp-" + model, selectedAtMs: selection.selectedAtMs, eventSeq: selection.eventSeq,
+        contestantCount: 3, preservedLosingWorktreeCount: 2,
+      } } : {}),
       ...(!settled.has(state) && done ? { raceDispatchId: "disp-" + model } : {}),
       activeDispatchId: null, slotHeld: false, dispatchState: null,
       state: done ? "completed" : "failed", uiKind: done ? "done" : "work",
@@ -39,7 +44,7 @@ export function raceFixture(state: StubState, params: Record<string, unknown>, r
     || params.raceId !== raceId || params.runId !== runId || Object.keys(params).length !== 5) {
     return { ok: false, requestId, error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.previewStale" } };
   }
-  settled.add(state);
+  settled.set(state, { winner: winner.id, selectedAtMs: Math.max(Date.now(), winner.updatedAtMs), eventSeq: String(state.seq) });
   const conflict = new URLSearchParams(location.search).get("raceReceipt") === "conflict";
   return { ok: true, requestId, seq: String(state.seq), result: {
     raceId, winnerTaskId: winner.id, winnerDispatchId: conflict ? "disp-other" : winner.raceDispatchId,

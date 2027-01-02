@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
-import { useT } from "../../lib/i18n";
+import { getLocale, useT } from "../../lib/i18n";
+import { raceHistory, agreesWithHistory } from "../../lib/orchestration/raceHistory";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { preservedCount, raceClosed, raceGroups, type Contest, type RaceChoice } from "../../lib/orchestration/raceSelection";
 import { watchTaskReadback } from "../../stores/taskReadback";
@@ -53,6 +54,7 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
   const actor = useObservedOwner(taskId, principal);
   const owner = useObservedOwner(taskId, context);
   const tasks = fleet((state) => state.tasks);
+  const watermark = fleet((state) => state.watermarkSeq);
   const [selection, setSelection] = useState<{ binding: string; raceId: string; task: string }>();
   const [receipt, setReceipt] = useState<Receipt>();
   const [working, setWorking] = useState<string>();
@@ -136,7 +138,10 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
       const count = preservedCount(reply, id, choice, group.members.length);
       const verified = await readback.verify(reply.seq, count);
       if (!live()) return;
-      report(verified && raceClosed(fleet.getState().tasks, runId, group, member.id) ? count : undefined);
+      const current = fleet.getState();
+      report(verified && raceClosed(current.tasks, runId, group, member.id)
+        && agreesWithHistory(current.tasks, runId, current.watermarkSeq, choice, group.members.length, reply.seq, count)
+        ? count : undefined);
     } catch {
       report();
     } finally {
@@ -149,11 +154,17 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
   if (!tasks.some((row) => row.id === taskId && row.runId === runId)) return null;
   const groups = raceGroups(tasks, runId);
   const notice = receipt && receipt.binding === context(fleet.getState(), taskId) ? receipt : undefined;
-  if (!groups.length && !notice) return waiting || null;
+  // A pending command still requires its original receipt. Display historical
+  // evidence separately when reopening the tools or a later subscription.
+  const history = busy || working ? [] : raceHistory(tasks, runId, watermark)
+    .filter((record) => record.raceId !== notice?.choice.raceId);
+  if (!groups.length && !notice && !history.length) return waiting || null;
   const uncertain = notice && notice.count === undefined;
   return <section data-testid="fleet-race-selection" aria-labelledby={heading}
     className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3">
-    <h3 className="font-medium" id={heading}>{t("orchestration.raceSelection")}</h3>
+    <h3 className="font-medium" id={heading}>
+      {t(groups.length || notice ? "orchestration.raceSelection" : "orchestration.raceHistory")}
+    </h3>
     {groups.map((group) => {
       const value = selection?.binding === owner.binding && selection.raceId === group.id ? selection.task : "";
       const available = group.members.some((row) => row.dispatch);
@@ -184,5 +195,20 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
       {notice.count === undefined ? t("orchestration.raceUnverified")
         : t("orchestration.raceVerified", { ...notice.choice, count: notice.count })}
     </p>}
+    {history.length > 0 && <div className="space-y-1" data-testid="fleet-race-history">
+      {(groups.length > 0 || notice) && <h4 className="font-medium">{t("orchestration.raceHistory")}</h4>}
+      <ul className="space-y-2">
+        {history.map((record) => <li key={record.raceId} className="break-all">
+          <p>{t("orchestration.raceHistoryWinner", {
+            raceId: record.raceId, winnerTaskId: record.winnerTaskId, dispatchId: record.dispatchId,
+          })}</p>
+          <p className="text-[var(--taomni-text-muted)]">{t("orchestration.raceHistoryCount", {
+            when: new Date(record.selectedAtMs).toLocaleString(getLocale()),
+            size: record.contestantCount, count: record.preservedLosingWorktreeCount,
+          })}</p>
+        </li>)}
+      </ul>
+      <p className="text-[var(--taomni-text-muted)]">{t("orchestration.raceHistoryEffect")}</p>
+    </div>}
   </section>;
 }

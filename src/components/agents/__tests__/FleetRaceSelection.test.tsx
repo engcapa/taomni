@@ -211,6 +211,11 @@ it("can record a winner in a settled run with only two contestants and no other 
       const snap = await invokeOrchestration<OrchestrationSubscriptionSnapshot>(cmd, args);
       snap.runs[0].state = "settled";
       snap.tasks = snap.tasks.filter((task) => task.id !== "T-203");
+      for (const task of snap.tasks) {
+        if (task.raceSelection) task.raceSelection = {
+          ...task.raceSelection, contestantCount: 2, preservedLosingWorktreeCount: 0,
+        };
+      }
       return snap;
     }
     if (args?.request?.command === "race.select") {
@@ -355,5 +360,47 @@ it.each([
   }
   expect(el("tools-modal")).not.toHaveTextContent("qa-private");
   expect(reads()).toBe(count + (scenario === "second refresh" ? 2 : 1));
+  expect(submissions()).toHaveLength(1);
+});
+
+it.each(["en", "zh-CN"] as const)("reopens the recorded winner without replaying selection in %s", async (lang) => {
+  setLocale(lang);
+  await open();
+  await review("T-202");
+  confirm();
+  await screen.findByTestId("fleet-race-receipt");
+  absent("history");
+  fireEvent.click(el("tools-close"));
+  await act(async () => fleet.getState().refresh());
+  fireEvent.click(el("run-tools"));
+  const record = await screen.findByTestId("fleet-race-history");
+  expect(record).toHaveTextContent("race-preview-01");
+  expect(record).toHaveTextContent("T-202");
+  expect(record).toHaveTextContent("disp-maple");
+  expect(record).toHaveTextContent(lang === "en" ? "Other worktrees kept at selection time · 2" : "登记时保留了 2 个其他工作树");
+  expect(record).toHaveTextContent(lang === "en" ? "does not merge" : "不会合并或发布");
+  expect(record).not.toHaveTextContent(/qa-private|Compare callbacks|race\/preview/);
+  absent("receipt");
+  absent("choose");
+  act(() => vault.setState({ state: "locked" }));
+  absent("history");
+  expect(submissions()).toHaveLength(1);
+});
+
+it("does not confirm or show history for a contradictory renewed winner", async () => {
+  await open();
+  await review();
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration<OrchestrationSubscriptionSnapshot>(cmd, args);
+    if (cmd === "orchestration_subscribe") {
+      for (const task of reply.tasks) {
+        if (task.raceSelection) task.raceSelection.dispatchId = "replaced";
+      }
+    }
+    return reply;
+  });
+  confirm();
+  expect(await screen.findByTestId("fleet-race-receipt")).toHaveTextContent("Could not verify");
+  absent("history");
   expect(submissions()).toHaveLength(1);
 });

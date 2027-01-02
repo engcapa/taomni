@@ -1,10 +1,10 @@
 import type { OrchestrationResponse, OrchestrationTask as Task } from "./ipc";
 import { singleResult } from "./singleResult";
 
-const identifier = (value: unknown): value is string =>
+export const identifier = (value: unknown): value is string =>
   typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9:._-]{0,127}$/.test(value);
 
-function completed(task: Task) {
+export function completed(task: Task) {
   return task.state === "completed" && Number.isSafeInteger(task.attemptCount) && task.attemptCount > 0
     && task.activeDispatchId == null && task.dispatchState == null && task.slotHeld !== true
     && task.operationId == null && task.failureReason !== "EFFECT_UNKNOWN" && task.uiKind !== "unknown";

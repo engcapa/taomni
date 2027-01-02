@@ -84,6 +84,22 @@ steps:
 - click: '[data-testid="fleet-tools-close"]'
 - assert_focus_on: '[data-testid="fleet-run-tools"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-history"]'
+    contains: Race race-preview-01 · Winner T-202 · Dispatch disp-maple
+- assert_text:
+    selector: '[data-testid="fleet-race-history"]'
+    contains: 3 contestants · Other worktrees kept at selection time · 2
+- assert_text:
+    selector: '[data-testid="fleet-race-history"]'
+    contains: Selection only records the winner. It does not merge or publish changes.
+- assert_not_visible: '[data-testid="fleet-race-choose"]'
+- assert_not_visible: '[data-testid="fleet-race-receipt"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
 - open: ${cfg.app.base_url}/?fleetFixture=race-select&raceReceipt=conflict
 - click: '[data-testid="home-open-agents"]'
 - click: '[data-testid="fleet-task-item-T-141"]'
@@ -185,29 +201,51 @@ verification:
       expectation: The confirmation and refresh produced no renderer exception.
     results: [31, 32, 34, 35, 36, 37, 38, 40, 41]
   - id: R4
+    requirement: Reopen the tools to review the recorded decision without repeating the command.
+    ui_standard: [UI-I18N-01, UI-A11Y-02, UI-FOC-02]
+    actions: [42, 49]
+    checkpoints:
+    - step: 43
+      expectation: A previously selected winner is visible in the reopened tools.
+    - step: 44
+      expectation: The same race, winning task and dispatch appear together.
+    - step: 45
+      expectation: The count explicitly belongs to selection time and the original roster.
+    - step: 46
+      expectation: The screen describes the limited effect of registration.
+    - step: 47
+      expectation: There is no new selection action for a closed contest.
+    - step: 48
+      expectation: An earlier command receipt cannot stand in for the persisted decision.
+    - step: 50
+      expectation: Keyboard focus returns to the same task tools.
+    - step: 51
+      expectation: Reopening introduced no renderer error.
+    results: [43, 44, 45, 46, 47, 48, 50, 51]
+  - id: R5
     requirement: Suppress an inconsistent dispatch acknowledgement and prevent further submissions on the same snapshot.
     ui_standard: [UI-BTN-03, UI-BTN-04, UI-FOC-02, UI-I18N-01]
-    actions: [42, 43, 44, 45, 47, 48, 50, 56]
+    actions: [52, 53, 54, 55, 57, 58, 60, 66]
     checkpoints:
-    - step: 46
+    - step: 56
       expectation: The run tools show the independent race selection.
-    - step: 49
+    - step: 59
       expectation: The original choice is independently pinned.
-    - step: 51
+    - step: 61
       expectation: The mismatched reply leads to a check-before-continuing message.
-    - step: 52
+    - step: 62
       expectation: The nearby problem is announced to keyboard users.
-    - step: 53
+    - step: 63
       expectation: No mismatched dispatch, private path or success claim appears in the message.
-    - step: 54
+    - step: 64
       expectation: A fresh subscription is needed to consider any further choice.
-    - step: 55
+    - step: 65
       expectation: The uncertain selection cannot simply be repeated.
-    - step: 57
+    - step: 67
       expectation: The user can exit without retrying.
-    - step: 58
+    - step: 68
       expectation: The conflict is handled locally.
-    results: [46, 49, 51, 52, 53, 54, 55, 57, 58]
+    results: [56, 59, 61, 62, 63, 64, 65, 67, 68]
   visual:
   - check: Inspect the native choices, confirmation and wrapped identifiers in both locales at narrow widths and in light and dark themes.
     method: manual
