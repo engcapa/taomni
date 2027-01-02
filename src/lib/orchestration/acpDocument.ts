@@ -82,10 +82,10 @@ function hash(value: string) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
-export function acknowledgedDocument(raw: unknown, decision: DocumentDecision | undefined) {
+export function acknowledgedDocument(raw: unknown, decision: Pick<DocumentDecision, "workspace"> | undefined) {
   const result = raw as { acpDocumentReviewed?: unknown; acpWorkspaceReviewed?: { files: number; reviewRef: string } } | undefined;
   const actual = result?.acpWorkspaceReviewed;
-  if (!decision) return actual === undefined;
+  if (!decision) return result?.acpDocumentReviewed === undefined && actual === undefined;
   if (result?.acpDocumentReviewed !== true) return false;
   const expected = decision.workspace;
   return expected ? !!actual && fields(actual, 2) && actual.files === expected.entries.length

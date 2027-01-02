@@ -163,8 +163,8 @@ it("prevents alternate program arguments, tools, write access and unknown isolat
   expect(requests()).toEqual([]);
 });
 
-async function offlinePlan() {
-  window.history.replaceState({}, "", "/?fleetFixture=acp-text");
+async function offlinePlan(query = "") {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-text" + query);
   await open();
   change("acp-v2");
   fireEvent.click(el("submit"));
@@ -187,6 +187,55 @@ it("binds the main-window decision to the reviewed text program, denying extra a
     runId: task.runId, decision: "approve", expectedBaseRef: "main", expectedProjectId: "example",
     approvedScope: ["worktree:read"], acpPeerRef: "d".repeat(64),
   }]);
+});
+
+it("withdraws text-only approval when the root grant closes and keeps cancellation available", async () => {
+  await offlinePlan();
+  const capabilities = fleet.getState().capabilities;
+  act(() => fleet.setState({ capabilities: capabilities.filter((c) => c !== "run.approve") }));
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+  expect(screen.getByTestId("fleet-plan-cancel")).toBeEnabled();
+  expect(screen.getByTestId("fleet-acp-text-approval")).toHaveTextContent("Review this plan");
+  fireEvent.click(screen.getByTestId("fleet-plan-approve"));
+  expect(decisions()).toEqual([]);
+  act(() => fleet.setState({ capabilities }));
+  expect(screen.getByTestId("fleet-plan-approve")).toBeEnabled();
+});
+
+it("requires readback when the empty selection gets an unexpected document acknowledgment", async () => {
+  const task = await offlinePlan("&acpApproval=unexpected-file");
+  await act(async () => { fireEvent.click(screen.getByTestId("fleet-plan-approve")); });
+  const hint = screen.getByTestId("fleet-acp-text-approval");
+  expect(hint).toHaveAttribute("role", "alert");
+  expect(hint).toHaveTextContent("could not be verified");
+  expect(screen.getByTestId("fleet-error-banner")).toHaveTextContent("Refresh the task");
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+  expect(screen.queryByTestId("fleet-acp-file-choose")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(hint).toHaveTextContent("无法核实程序审批结果");
+  await act(async () => { fireEvent.click(screen.getByTestId("fleet-reconnect")); });
+  expect(screen.queryByTestId("fleet-plan-approve")).toBeNull();
+  expect(screen.queryByTestId("fleet-error-banner")).toBeNull();
+  expect(fleet.getState().selectedTaskId).toBe(task.id);
+  expect(decisions()).toHaveLength(1);
+  expect(decisions()[0]).not.toHaveProperty("acpDocumentReview");
+});
+
+it("does not label a replacement root with the earlier task's receipt", async () => {
+  const task = await offlinePlan();
+  invoke.mockImplementationOnce(async (_, { request }) => ({
+    ok: true, requestId: request.requestId, seq: String(BigInt(fleet.getState().watermarkSeq) + 1n), next: "observe_run",
+    result: { runId: task.runId, decision: "approve", affectedTasks: 1 },
+  }));
+  await act(async () => { fireEvent.click(screen.getByTestId("fleet-plan-approve")); });
+  expect(screen.getByTestId("fleet-acp-text-approval")).toHaveTextContent("Execution has not been confirmed");
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+  expect(screen.getByTestId("fleet-plan-cancel")).toBeDisabled();
+  const replacement = { ...task, id: "another" };
+  act(() => fleet.setState({ tasks: [replacement], selectedTaskId: replacement.id }));
+  expect(screen.getByTestId("fleet-acp-text-approval")).toHaveTextContent("Review this plan");
+  expect(screen.getByTestId("fleet-acp-text-approval")).not.toHaveTextContent("Approval received");
+  expect(decisions()).toHaveLength(1);
 });
 
 it("can cancel an offline plan after its provisioned peer has changed", async () => {

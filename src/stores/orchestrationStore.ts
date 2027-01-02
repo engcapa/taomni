@@ -1,7 +1,8 @@
 import { reviewCapabilities } from "../lib/orchestration/reanchor";
 import { slotLimitActions, slotSnapshot, type SlotLimitActions } from "./slotLimitActions";
 import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecision } from "../lib/orchestration/worktreeInput";
-import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
+import { acknowledgedDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
+import { acpPlanKey, approveAcpPlan, reconcileAcpPlans, type AcpPlanChecks } from "./acpPlanApproval";
 import { useVaultStore } from "./vaultStore";
 import { watchResidentSnapshots } from "./residentSnapshot";
 import { watchFeedLinks } from "./feedLinkOwner";
@@ -37,7 +38,7 @@ import { ptyProgramOwner, ptyRequest, ptyScopes, ptyTaskOwner, terminalTask } fr
 import { ownedRequest, withObservedOwner } from "./observedOwner";
 import { refreshRemote, remotePlanOwner, remoteTaskOwner } from "./remoteSessionOwner";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
-import { readAcpPeer, textApproval, workspaceAvailable, workspacePeer, type AcpPeer } from "../lib/orchestration/acpPeer";
+import { readAcpPeer, textApproval, type AcpPeer } from "../lib/orchestration/acpPeer";
 import {
   orchestrationRequest,
   orchestrationSubscribe,
@@ -84,6 +85,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
   runs: OrchestrationRun[];
   tasks: OrchestrationTask[];
   modelPlanChecks: ModelPlanChecks;
+  acpPlanChecks: AcpPlanChecks;
   approvals: OrchestrationApproval[];
   questions: OrchestrationQuestion[];
   maxConcurrentSlots: number;
@@ -175,6 +177,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   runs: [],
   tasks: [],
   modelPlanChecks: {},
+  acpPlanChecks: {},
   approvals: [],
   questions: [],
   ...slotLimitActions(set, get),
@@ -213,6 +216,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const readRaceArtifacts = artifactOwner.begin();
     const readPtyExits = ptyExitOwner.begin();
     const checks = get().modelPlanChecks;
+    const acpChecks = get().acpPlanChecks;
     set({ loading: true, error: null });
     try {
       const snap = await orchestrationSubscribe();
@@ -272,6 +276,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
             task.operationId || task.failureReason === "EFFECT_UNKNOWN" ? "unknown" : task.uiKind };
         })),
         modelPlanChecks: reconcileModelPlans(checks, get().modelPlanChecks, snap),
+        acpPlanChecks: reconcileAcpPlans(acpChecks, get().acpPlanChecks, snap, previous.subscriptionId),
         approvals: snap.approvals,
         questions: snap.questions,
         ...slotSnapshot(snap, previous),
@@ -473,6 +478,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const state = get();
     if (!state.connected) return false;
     const generation = state.generation;
+    const check = state.acpPlanChecks[acpPlanKey(generation, runId)];
+    if (check && (decision === "approve" || check.status !== "unknown")) return false;
     const params: Record<string, unknown> = { runId, decision };
     if (decision === "approve" && (state.error === "orch.error.inputReceiptMissing" || blockedPlanPreset(state, runId))) return false;
     if (input) {
@@ -485,6 +492,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     }
     const database = decision === "approve" && selectedDatabase(approvedScope);
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
+    if (!planned.length && state.acpV2Peer?.isolation
+      && state.runs.some((run) => run.id === runId && run.leadAgent === "acp-v2")) return false;
     const model = approvedScope?.includes("model.request") || planned.some((item) =>
       (item.state === "ready" || item.state === "pending") && item.requestedScope?.includes("model.request"));
     if (decision === "approve" && model) {
@@ -518,23 +527,10 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const text = decision === "approve" ? planned.map((item) => textApproval(item, state.acpV2Peer))
       .find((peer) => peer !== undefined) : undefined;
     if (text !== undefined) {
-      if (!text || !workspaceAvailable(text, state.capabilities) || state.windowLabel !== "main" || state.loading || planned.length !== 1 || delegateReview
-        || state.error === "orch.error.acpUnsynchronized"
-        || approvedScope?.length !== 1 || approvedScope[0] !== "worktree:read") return false;
-      params.acpPeerRef = text.peerRef;
+      if (!text || planned.length !== 1 || input || delegateReview != null) return false;
+      return approveAcpPlan(api, runId, expectedProjectId, expectedBaseRef, approvedScope, attachment);
     }
-    if (attachment) {
-      const vault = useVaultStore.getState();
-      if (!text || !generation || !state.capabilities.includes("acp.document")
-        || vault.state === "locked" || vault.requiresUnlock || vault.transitionPending) return false;
-      const snapshot = workspacePeer(text);
-      if (snapshot && !state.capabilities.includes("acp.workspaceSnapshot")) return false;
-      const review = approveDocument(attachment, {
-        generation, taskId: planned[0].id, runId, peerRef: text.peerRef,
-      }, planned[0].revision, vault.securityEpoch, snapshot);
-      if (!review) return false;
-      params.acpDocumentReview = review;
-    }
+    if (attachment) return false;
     if (decision === "approve" && (job || planned.some((task) => localAction(task.requestedScope)))) {
       if (!job || state.windowLabel !== "main" || state.loading || planned.length !== 1
         || !canApproveLocal(planned[0], state.capabilities, job) || state.error === "orch.error.sessionReadUnavailable"
@@ -590,8 +586,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       return false;
     }
     const missingFile = !acknowledgedDocument(resp.result, attachment);
-    if ((text || database || job || delegateReview) && resp.ok && (missingFile || !delegateReceipt(resp.result, runId, decision))) {
-      set({ error: text ? "orch.error.acpUnsynchronized" : database || job ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
+    if ((database || job || delegateReview) && resp.ok && (missingFile || !delegateReceipt(resp.result, runId, decision))) {
+      set({ error: database || job ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
       return false;
     }
     if (!resp.ok) {

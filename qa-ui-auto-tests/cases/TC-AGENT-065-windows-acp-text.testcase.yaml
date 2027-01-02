@@ -13,7 +13,7 @@ tags:
 - regression
 timeout_sec: 80
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=acp-text
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&acpApproval=unexpected-file
 - vault_first_run: qa-agent-065
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
@@ -73,6 +73,24 @@ steps:
 - assert_enabled: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-task-stop"]'
 - assert_not_visible: '[data-testid="fleet-acp-file-choose"]'
+- assert_no_runtime_errors: null
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-approve"]'
+- wait_for: '[data-testid="fleet-error-banner"]'
+- assert_text:
+    selector: '[data-testid="fleet-error-banner"]'
+    contains: Refresh the task
+- assert_text:
+    selector: '[data-testid="fleet-acp-text-approval"]'
+    contains: could not be verified
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-acp-file-choose"]'
+- click: '[data-testid="fleet-reconnect"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-error-banner"]'
+- assert_text:
+    selector: '[data-testid="fleet-task-detail"]'
+    contains: acp-v2
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -173,10 +191,42 @@ verification:
     - 33
     - 34
     - 35
+  - id: R2
+    requirement: When an empty selection receives a file acknowledgment, check the task again without a second approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions: [37, 43]
+    checkpoints:
+    - step: 36
+      expectation: No file is required to approve the reviewed program.
+    - step: 38
+      expectation: The contradictory receipt is reported on the originating screen.
+    - step: 39
+      expectation: The message asks the operator to recheck the task.
+    - step: 40
+      expectation: The task does not report success.
+    - step: 41
+      expectation: The operator cannot submit a duplicate.
+    - step: 42
+      expectation: A contradictory receipt never opens a file picker.
+    - step: 44
+      expectation: The refreshed fixture shows no pending plan.
+    - step: 45
+      expectation: The warning closes after readback.
+    - step: 46
+      expectation: The original ACP task remains selected.
+    - step: 47
+      expectation: No runtime errors.
+    results: [36, 38, 39, 40, 41, 42, 44, 45, 46, 47]
   visual:
   - check: Peer name and version
     method: manual
     reason: Verify both locales, keyboard selection, long names, IME, focus, themes and both font endpoints.
+  - check: Unverified approval
+    method: manual
+    reason: In both languages verify the warning fits at the largest font, is announced as an alert, and the refresh action remains reachable by keyboard.
   native:
   - check: Real LPAC text peer
     method: external
@@ -184,6 +234,9 @@ verification:
       fresh session, no workspace or lease, stop and cleanup. Repeat with a changed peer, revoked Vault, stale dispatch and rejected
       tool request. Check a real offline peer separately. Run both the original prompt and a separate owner-approved example. Check
       the exact additional text once with no filename, absolute path, or file capability in the program.
+  - check: Offline text and document approval receipts
+    method: external
+    reason: For each supported operating system verify the original decision against the main window and event cursor. Check text alone, one file and a supported workspace separately. Interrupt access during approval and confirm that only a fresh read can restore the pending view. Confirm no automatic retry.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

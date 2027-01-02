@@ -238,6 +238,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         return { ok: false, requestId, error: { code: "PREVIEW_STALE", messageKey: "orch.error.inputRejected" } } as T;
       }
       const planned = state.tasks.filter((t) => t.runId === runId && t.planOnly);
+      const offlineApproval = decision === "approve" && planned.length === 1 && planned[0].agentId === "acp-v2"
+        && typeof params.acpPeerRef === "string";
       if (decision === "approve" && planned.length === 1 && planned[0].requestedScope?.includes("model.request")) {
         const example = new URLSearchParams(location.search).get("modelPlanReply");
         if (example === "unknown") throw new Error("Preview unavailable");
@@ -278,12 +280,13 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         ok: true,
         requestId,
         seq: String(state.seq),
-        ...(decision === "approve" && planned[0].requestedScope?.some((action) =>
-          action === "model.request" || action === "git.list_branches") ? { next: "observe_run" } : {}),
+        ...(offlineApproval || (decision === "approve" && planned[0].requestedScope?.some((action) =>
+          action === "model.request" || action === "git.list_branches")) ? { next: "observe_run" } : {}),
         result: { runId, decision, affectedTasks: planned.length,
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("git.list_branches") ? { branchListApproved: true } : {}),
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("fs.list") ? { directoryApproved: true } : {}),
-          ...(await documentExampleReceipt(params.acpDocumentReview)) },
+          ...(offlineApproval && !params.acpDocumentReview && new URLSearchParams(location.search).get("acpApproval") === "unexpected-file"
+            ? { acpDocumentReviewed: true } : await documentExampleReceipt(params.acpDocumentReview)) },
         ...(decision === "approve" && planned[0].requestedScope?.includes("git.list_branches")
           && new URLSearchParams(location.search).get("branchApproval") === "conflict"
           ? { error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.previewStale" } } : {}),

@@ -6,6 +6,7 @@ import { FleetWorktreeRecovery } from "./FleetWorktreeRecovery";
 import { useWorktreeInput } from "./FleetWorktreeInput";
 import { useAcpDocument } from "./FleetAcpDocument";
 import { peerDescription, textApproval, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
+import { acpPlanKey, acpPlanOwner } from "../../stores/acpPlanApproval";
 import { canApproveLocal, debugSeries, debugStep, localAction, localApprovals } from "../../lib/orchestration/localPlan";
 import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, remoteSessionAction } from "../../lib/orchestration/databaseSession";
@@ -154,9 +155,20 @@ export function FleetTaskDetail({
   const textPeer = useOrchestrationStore((s) =>
     textApproval(task, workspaceAvailable(s.acpV2Peer, s.capabilities) ? s.acpV2Peer : null));
   const textInvalid = useOrchestrationStore((s) => s.error === "orch.error.acpUnsynchronized");
-  const textPending = textPeer !== undefined && (!textPeer || textInvalid || locked || label !== "main");
+  const textOwner = useObservedOwner(textPeer !== undefined ? task?.id : undefined, acpPlanOwner);
+  const textReceipt = useOrchestrationStore((s) => textPeer !== undefined && task
+    ? s.acpPlanChecks[acpPlanKey(s.generation, task.runId)] : undefined);
+  const textCheck = textReceipt?.status;
+  const textPending = textPeer !== undefined && (!textPeer || !textOwner.binding || !!textCheck);
+  const textNotice = !textPeer ? "orchestration.acpPeerChanged"
+    : textReceipt && textReceipt.taskId !== task?.id ? "orchestration.acpPlanUnavailable"
+    : textInvalid && textCheck === "unknown" ? "orchestration.acpPlanUnknown"
+    : !textOwner.binding ? "orchestration.acpPlanUnavailable"
+    : textCheck === "pending" ? "orchestration.acpPlanSending"
+    : textCheck === "received" ? "orchestration.acpPlanReceived" : "orchestration.acpPlanUnknown";
   const sample = useWorktreeInput(task?.id, editTask === task?.id, !!busyAction);
-  const attachment = useAcpDocument(task, run?.projectId, !textPending ? textPeer?.peerRef : undefined, !!busyAction);
+  const attachment = useAcpDocument(task, run?.projectId,
+    !textPending || textCheck === "pending" ? textPeer?.peerRef : undefined, !!busyAction || !!textCheck);
   const database = selectedDatabase(task?.requestedScope);
   const treeContinuity = useSshTreeContinuity(task, generation, epoch);
   const dbAllowed = useOrchestrationStore((s) => databaseTask(task, s.capabilities));
@@ -474,8 +486,8 @@ export function FleetTaskDetail({
           </label> : <p role="alert">{t(remoteSessionAction(database) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>)}
           {delegation.control}
           {textPeer !== undefined && <p data-testid="fleet-acp-text-approval" className="break-words"
-            role={textPending ? "alert" : "status"}>
-            {textPending || !textPeer ? t("orchestration.acpPeerChanged") : <>
+            role={textPending && textCheck !== "pending" ? "alert" : "status"}>
+            {textPending || !textPeer ? t(textNotice) : <>
               {t(peerDescription(textPeer), { name: textPeer.name, version: textPeer.version })}{" "}
               {t(workspacePeer(textPeer) ? "orchestration.acpWorkspaceScope" : "orchestration.acpTextScope")}
               {(textPeer.isolation === "linux-bwrap-text-v1" || textPeer.inlineWorkspace) && <span className="block" data-testid="fleet-acp-linux-boundary">
@@ -520,7 +532,8 @@ export function FleetTaskDetail({
                 busy={busyAction === "plan-approve"}
                 disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || modelPlan.missing}
                 onClick={() => {
-                  if ((remoteSessionAction(database) && !remoteOwner.current()) || (terminal && !terminalOwner.current())
+                  if ((textPeer !== undefined && !textOwner.current())
+                    || (remoteSessionAction(database) && !remoteOwner.current()) || (terminal && !terminalOwner.current())
                     || !canMutateCurrentRun() || !branches.current() || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || !modelPlan.current()) return;
                   const input = sample.submit();
                   if (sample.active && !input) return;
@@ -564,6 +577,7 @@ export function FleetTaskDetail({
               data-testid="fleet-plan-cancel"
               busy={busyAction === "plan-cancel"}
               disabled={!connected || attachment.picking || Boolean(busyAction)
+                || textCheck === "pending" || textCheck === "received"
                 || modelPlan.check?.status === "pending" || modelPlan.check?.status === "received"}
               onClick={() => {
                 if (!canMutateCurrentRun()) return;
