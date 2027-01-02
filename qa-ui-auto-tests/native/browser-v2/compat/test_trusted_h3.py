@@ -21,6 +21,16 @@ def sample():
 
 
 class TrustedChromeTests(unittest.TestCase):
+    def test_browser_fetch_never_combines_no_cors_with_forbidden_redirects(self):
+        import json
+        from urllib.request import build_opener, ProxyHandler
+        with h3.origin() as (url, *_):
+            with build_opener(ProxyHandler({})).open(url, timeout=3) as res:
+                document = res.read().decode("ascii")
+        options, _ = json.JSONDecoder().raw_decode(document.split("...", 1)[1])
+        self.assertEqual(options, dict(mode="cors", credentials="omit", redirect="error",
+                                       referrerPolicy="no-referrer", cache="no-store"))
+
     def test_real_request_response_and_data_on_one_verified_stream(self):
         result = h3.reduce_log(sample())
         self.assertTrue(result["passed"])

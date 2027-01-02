@@ -25,6 +25,10 @@ TARGETS = {
     "weather": "https://www.weather.com.cn/",
     "runoob": "https://www.runoob.com/",
 }
+# Fetch rejects no-cors with redirect:error before sending a request. CORS
+# allows the GET onto the wire but may deny access to the response body.
+# Only NetLog is used for evidence, never the JavaScript promise outcome.
+FETCH = dict(mode="cors", credentials="omit", referrerPolicy="no-referrer", cache="no-store", redirect="error")
 HOSTS = {urlsplit(url).hostname: key for key, url in TARGETS.items()}
 CERT = "QUIC_SESSION_CERTIFICATE_VERIFIED"
 BAD = "QUIC_SESSION_CERTIFICATE_VERIFY_FAILED"
@@ -130,14 +134,14 @@ def origin():
     (async () => {
       for (let i = 0; i < 4; i++) {
         await Promise.allSettled(URLS.map(url => fetch(url, {
-          mode: "no-cors", credentials: "omit", referrerPolicy: "no-referrer",
-          cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000)
+          ...OPTIONS, signal: AbortSignal.timeout(8000)
         })));
         await new Promise(resolve => setTimeout(resolve, 600));
       }
       await fetch("TOKEN/done", {method: "POST"});
     })();
-    </script>""".replace("TOKEN", token).replace("URLS", json.dumps(list(TARGETS.values())))).encode()
+    </script>""".replace("TOKEN", token).replace("OPTIONS", json.dumps(FETCH))
+        .replace("URLS", json.dumps(list(TARGETS.values())))).encode()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -215,7 +219,11 @@ def probe(browser, folder, proof):
     proof["stage"] = "netlog"
     require(0 < capture.stat().st_size < 32 * 1024 * 1024, "Invalid NetLog size")
     result = reduce_log(json.loads(capture.read_bytes()))
-    proof["stage"] = "complete"
+    if any(not row["requested"] for row in result["attempts"].values()):
+        proof["stage"] = "missing-get"
+        result["passed"] = False
+    else:
+        proof["stage"] = "complete"
     return result
 
 
