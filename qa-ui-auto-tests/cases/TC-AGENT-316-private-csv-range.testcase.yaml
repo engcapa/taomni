@@ -258,6 +258,27 @@ steps:
 - assert_not_visible: '[data-testid="fleet-csv-progress"]'
 - assert_focus_on: '[data-testid="fleet-csv-choose"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-csv-choose"]'
+- wait_for: '[data-testid="fleet-csv-source"]'
+- assert_disabled: '[data-testid="fleet-csv-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-owner-file-status"]'
+    contains: One private file review at a time.
+- assert_text:
+    selector: '[data-testid="fleet-owner-file-status"]'
+    contains: (CSV)
+- press:
+    selector: '[data-testid="fleet-owner-file-current"]'
+    key: Space
+- assert_focus_on: '[data-testid="fleet-csv-stop"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-csv-result"]'
+- wait_for: '[data-testid="fleet-csv-source"]'
+- click: '[data-testid="fleet-csv-stop"]'
+- assert_not_visible: '[data-testid="fleet-csv-source"]'
+- assert_not_visible: '[data-testid="fleet-owner-file-current"]'
+- assert_focus_on: '[data-testid="fleet-csv-choose"]'
+- assert_no_runtime_errors: null
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
@@ -694,12 +715,67 @@ verification:
     - 136
     - 137
     - 138
+  - id: R5
+    requirement: Return to the current CSV review without choosing, approving or clearing a file automatically.
+    ui_standard:
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-KEY-01
+    actions:
+    - 139
+    - 144
+    - 149
+    checkpoints:
+    - step: 140
+      expectation: A fresh choice exposes its own source only.
+    - step: 141
+      expectation: A second picker for this review stays unavailable.
+    - step: 142
+      expectation: The settings panel explains that one review can run at a time.
+    - step: 143
+      expectation: The current review is identified by its type.
+    - step: 145
+      expectation: The keyboard action moves focus to the original stop control without activating it.
+    - step: 146
+      expectation: Returning to the review cannot confirm the choice.
+    - step: 147
+      expectation: No private result is disclosed.
+    - step: 148
+      expectation: The original selection remains available for a separate decision.
+    - step: 150
+      expectation: The owner discards the pending selection.
+    - step: 151
+      expectation: No navigation target for the discarded review remains.
+    - step: 152
+      expectation: Focus returns to the original chooser.
+    - step: 153
+      expectation: The review ends without an unhandled renderer error.
+    results:
+    - 140
+    - 141
+    - 142
+    - 143
+    - 145
+    - 146
+    - 147
+    - 148
+    - 150
+    - 151
+    - 152
+    - 153
   visual:
   - check: Inspect the range field, dimensions and output grid in both themes
     method: manual
     reason: Check English and Chinese at both font-size endpoints in wide and narrow windows. Confirm focus rings, disabled,
       error and progress states, wrapping, row and column alignment, clearly labeled blank cells and scrolling.
   native:
+  - check: Exercise four simultaneous private file capabilities on the main subscription
+    method: external
+    reason: While this review owns the picker, input, confirmation, reading or a visible result, every other
+      file type must be unavailable. Locate the original stop or clear control without submitting another request.
+      Cancel the system dialog separately. Delay and lose a close receipt, reopen settings and retry only the
+      original release. Require a fresh choice and fresh consent before disclosure. Replace the subscription or
+      revoke the Vault while closing and ensure a late response cannot release a newer review.
   - check: Retire private CSV rows when this owner loses authority
     method: external
     reason: On the real main window, check picker, preview, consent, reading and visible result separately.

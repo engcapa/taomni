@@ -1,4 +1,11 @@
 export const filePairEN = {
+  ownerFilesPair: "two files",
+  ownerFilesActive: "One private file review at a time. To choose another file, stop the current review ({format}) or clear its result.",
+  ownerFilesCurrent: "Go to the current review",
+  ownerFilesClosing: "Closing the {format} review. Wait before choosing a different file type.",
+  ownerFilesDialog: "Cancel the file picker in the system dialog before choosing another file.",
+  ownerFilesUnknown: "The result is hidden. We could not confirm that the {format} review closed. Cancel any open system dialog and retry closing the review.",
+  ownerFilesRetry: "Retry closing the review",
   filePairTitle: "Compare two local files",
   filePairScope: "Choose two files in the same local folder. Core checks their attributes without reading their contents. Only this window sees the names and comparison. Workers, models and plugins receive nothing.",
   filePairLimits: "Use TXT, MD, CSV, PDF, DOCX, XLSX, ZIP or PNG. Names must have one extension and at most 72 characters. Use English letters, digits, spaces, hyphens or underscores. Avoid private names, links, shared drives and synchronized folders.",
@@ -26,6 +33,13 @@ export const filePairEN = {
 };
 
 export const filePairZHCN: typeof filePairEN = {
+  ownerFilesPair: "双文件比较",
+  ownerFilesActive: "一次只能复核一项本机文件。要选择其他文件，请先停止当前复核（{format}）或清除结果。",
+  ownerFilesCurrent: "前往当前复核",
+  ownerFilesClosing: "正在结束{format}复核。请稍候再选择其他文件类型。",
+  ownerFilesDialog: "请在系统对话框中取消文件选择，再选择其他文件。",
+  ownerFilesUnknown: "结果已隐藏，尚未确认{format}复核是否结束。请取消仍打开的系统对话框，再重试结束复核。",
+  ownerFilesRetry: "重试结束复核",
   filePairTitle: "比较两份本机文件",
   filePairScope: "请选择同一本机目录内的两份文件。Core 只核对属性，不读取正文。仅此窗口能看到文件名和比较结果，Worker、模型和插件都不会收到这些信息。",
   filePairLimits: "支持 TXT、MD、CSV、PDF、DOCX、XLSX、ZIP 和 PNG。文件名只含一个扩展名，最多 72 个字符，请用英文字母、数字、空格、短横线或下划线。请避开敏感名称、链接、共享盘或同步目录。",

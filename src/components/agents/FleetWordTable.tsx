@@ -76,7 +76,7 @@ function Panel(props: Props & { epoch: number; subscriptionId: string }) {
   const [index, setIndex] = useState("");
   const [range, setRange] = useState("");
   const [invalid, setInvalid] = useState(false);
-  const { stage, file, output, notice, open, selector, field, stop, clear, choose, reset, review } =
+  const { stage, file, output, notice, open, selector, field, stop, clear, picker, choose, reset, review } =
     useOwnerFileReview<DocumentTables, TableReview>(props, flow, () => {
       setIndex("");
       setRange("");
@@ -111,7 +111,7 @@ function Panel(props: Props & { epoch: number; subscriptionId: string }) {
     <section className="space-y-2 border-t border-[var(--taomni-card-border)] pt-3">
       <h3 className="font-medium text-[var(--taomni-text)]">{t("orchestration.wordTableTitle")}</h3>
       <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-word-scope">{t("orchestration.wordTableScope")}</p>
-      <Button ref={open} disabled={props.disabled || !!stage} data-testid="fleet-word-choose" onClick={() => void choose()}>
+      <Button ref={open} {...picker} data-testid="fleet-word-choose" onClick={() => void choose()}>
         {t("orchestration.wordTableChoose")}
       </Button>
       {file && <p className="break-all" data-testid="fleet-word-source">

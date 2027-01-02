@@ -77,7 +77,7 @@ function Result({ comparison }: { comparison: Comparison }) {
 
 function Panel(props: Props & { epoch: number; subscriptionId: string }) {
   const t = useT();
-  const { stage, file, output, notice, open, action, stop, clear, choose, reset, review } =
+  const { stage, file, output, notice, open, action, stop, clear, picker, choose, reset, review } =
     useOwnerFileReview<FilePair, PairReview, Comparison, []>(props, flow, () => undefined,
       (_item, decision, signal) => confirmAppDialog({
         title: t("orchestration.filePairConfirm"),
@@ -106,7 +106,7 @@ function Panel(props: Props & { epoch: number; subscriptionId: string }) {
       <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-file-pair-scope">
         {t("orchestration.filePairScope")}
       </p>
-      <Button ref={open} data-testid="fleet-file-pair-choose" disabled={props.disabled || !!stage}
+      <Button ref={open} data-testid="fleet-file-pair-choose" {...picker}
         onClick={() => void choose()} onKeyDown={keys}>
         {t("orchestration.filePairChoose")}
       </Button>

@@ -74,7 +74,7 @@ function ReviewPanel({ generation, subscriptionId, epoch, disabled }: Props & { 
   const [sheet, setSheet] = useState("");
   const [range, setRange] = useState("");
   const [invalid, setInvalid] = useState(false);
-  const { stage, file, output, notice, open, selector, field, stop, clear, choose, reset, review: decide } =
+  const { stage, file, output, notice, open, selector, field, stop, clear, picker, choose, reset, review: decide } =
     useOwnerFileReview<Workbook, Review>({ generation, subscriptionId, epoch, disabled }, {
       capability: "viewer.ownerWorkbook",
       choose: chooseWorkbook,
@@ -114,7 +114,7 @@ function ReviewPanel({ generation, subscriptionId, epoch, disabled }: Props & { 
     <section className="space-y-2 border-t border-[var(--taomni-card-border)] pt-3">
       <h3 className="font-medium text-[var(--taomni-text)]">{t("orchestration.workbookTitle")}</h3>
       <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-workbook-scope">{t("orchestration.workbookScope")}</p>
-      <Button ref={open} disabled={disabled || !!stage} data-testid="fleet-workbook-choose" onClick={() => void choose()}>
+      <Button ref={open} {...picker} data-testid="fleet-workbook-choose" onClick={() => void choose()}>
         {t("orchestration.workbookChoose")}
       </Button>
       {file && <p className="break-all" data-testid="fleet-workbook-source">

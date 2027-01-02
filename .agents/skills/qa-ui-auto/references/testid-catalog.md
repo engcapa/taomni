@@ -4252,6 +4252,9 @@
 - `[data-testid="fleet-branch-read"]` — interactive — F-WS-6.fleet-branch-read
 - `[data-testid="fleet-request-docx-read"]` — interactive — F-WS-6.fleet-request-docx-read
 - `[data-testid="fleet-approve-docx-read"]` — interactive — F-WS-6.fleet-approve-docx-read
+- `[data-testid="fleet-owner-file-current"]` — interactive [optional] — F-WS-6.fleet-owner-file-current
+- `[data-testid="fleet-owner-file-retry"]` — interactive [optional] — F-WS-6.fleet-owner-file-retry
+- `[data-testid="fleet-owner-file-status"]` — display [optional] — F-WS-6.fleet-owner-file-status
 - `[data-testid="fleet-docx-path"]` — interactive — F-WS-6.fleet-docx-path
 - `[data-testid="fleet-docx-read"]` — interactive — F-WS-6.fleet-docx-read
 - `[data-testid="fleet-docx-error"]` — display — F-WS-6.fleet-docx-error

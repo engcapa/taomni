@@ -247,6 +247,27 @@ steps:
 - assert_not_visible: '[data-testid="fleet-file-pair-result"]'
 - assert_focus_on: '[data-testid="fleet-file-pair-choose"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-file-pair-choose"]'
+- wait_for: '[data-testid="fleet-file-pair-source"]'
+- assert_disabled: '[data-testid="fleet-file-pair-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-owner-file-status"]'
+    contains: One private file review at a time.
+- assert_text:
+    selector: '[data-testid="fleet-owner-file-status"]'
+    contains: (two files)
+- press:
+    selector: '[data-testid="fleet-owner-file-current"]'
+    key: Space
+- assert_focus_on: '[data-testid="fleet-file-pair-stop"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- wait_for: '[data-testid="fleet-file-pair-source"]'
+- click: '[data-testid="fleet-file-pair-stop"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-source"]'
+- assert_not_visible: '[data-testid="fleet-owner-file-current"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-choose"]'
+- assert_no_runtime_errors: null
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
@@ -676,12 +697,67 @@ verification:
     - 131
     - 132
     - 133
+  - id: R5
+    requirement: Return to the current two files review without choosing, approving or clearing a file automatically.
+    ui_standard:
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-KEY-01
+    actions:
+    - 134
+    - 139
+    - 144
+    checkpoints:
+    - step: 135
+      expectation: A fresh choice exposes its own source only.
+    - step: 136
+      expectation: A second picker for this review stays unavailable.
+    - step: 137
+      expectation: The settings panel explains that one review can run at a time.
+    - step: 138
+      expectation: The current review is identified by its type.
+    - step: 140
+      expectation: The keyboard action moves focus to the original stop control without activating it.
+    - step: 141
+      expectation: Returning to the review cannot confirm the choice.
+    - step: 142
+      expectation: No private result is disclosed.
+    - step: 143
+      expectation: The original selection remains available for a separate decision.
+    - step: 145
+      expectation: The owner discards the pending selection.
+    - step: 146
+      expectation: No navigation target for the discarded review remains.
+    - step: 147
+      expectation: Focus returns to the original chooser.
+    - step: 148
+      expectation: The review ends without an unhandled renderer error.
+    results:
+    - 135
+    - 136
+    - 137
+    - 138
+    - 140
+    - 141
+    - 142
+    - 143
+    - 145
+    - 146
+    - 147
+    - 148
   visual:
   - check: Review the typed file comparison, result table and cancellation path in both themes
     method: manual
     reason: Check English and Chinese at both font-size endpoints, narrow and wide windows, long names, scrollable UTC
       timestamps, exact large byte counts, disabled, error, progress and focus states.
   native:
+  - check: Exercise four simultaneous private file capabilities on the main subscription
+    method: external
+    reason: While this review owns the picker, input, confirmation, reading or a visible result, every other
+      file type must be unavailable. Locate the original stop or clear control without submitting another request.
+      Cancel the system dialog separately. Delay and lose a close receipt, reopen settings and retry only the
+      original release. Require a fresh choice and fresh consent before disclosure. Replace the subscription or
+      revoke the Vault while closing and ensure a late response cannot release a newer review.
   - check: Retire private file attributes when this owner loses authority
     method: external
     reason: On the real main window, check picker, preview, consent, reading and visible result separately.

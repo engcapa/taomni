@@ -91,7 +91,7 @@ function Panel(props: Props & { epoch: number; subscriptionId: string }) {
     return layout.maxLines ? t("orchestration.csvMultiline", { details, count: layout.maxLines }) : details;
   }
 
-  const { stage, file, output, notice, open, field, stop, clear, choose, reset, review } =
+  const { stage, file, output, notice, open, field, stop, clear, picker, choose, reset, review } =
     useOwnerFileReview<CsvFile, CsvReview>(props, flow, () => {
       setRange("");
       setInvalid(false);
@@ -122,7 +122,7 @@ function Panel(props: Props & { epoch: number; subscriptionId: string }) {
     <section className="space-y-2 border-t border-[var(--taomni-card-border)] pt-3">
       <h3 className="font-medium text-[var(--taomni-text)]">{t("orchestration.csvTitle")}</h3>
       <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-csv-scope">{t("orchestration.csvScope")}</p>
-      <Button ref={open} data-testid="fleet-csv-choose" disabled={props.disabled || !!stage} onClick={() => void choose()}>
+      <Button ref={open} data-testid="fleet-csv-choose" {...picker} onClick={() => void choose()}>
         {t("orchestration.csvChoose")}
       </Button>
       {file ? (

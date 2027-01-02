@@ -1,3 +1,4 @@
+import { OwnerFileGroup } from "./OwnerFileReviewScope";
 import { useSlotLimitEditor } from "./useSlotLimitEditor";
 import type { SlotReview } from "../../lib/orchestration/slotReview";
 import { FleetModelArtifacts } from "./FleetModelArtifacts";
@@ -66,10 +67,12 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
 
         {connected && main && generation && <FleetLocalOcr key={"ocr-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetLocalVoice key={"speech-" + generation} generation={generation} disabled={saving} />}
-        {connected && main && generation && <FleetWorkbook key={"sheet-" + generation} generation={generation} disabled={saving} />}
-        {connected && main && generation && <FleetWordTable key={"word-table-" + generation} generation={generation} disabled={saving} />}
-        {connected && main && generation && <FleetCsvRange key={"csv-" + generation} generation={generation} disabled={saving} />}
-        {connected && main && generation && <FleetFilePair key={"files-" + generation} generation={generation} disabled={saving} />}
+        <OwnerFileGroup>
+          {connected && main && generation && <FleetWorkbook key={"sheet-" + generation} generation={generation} disabled={saving} />}
+          {connected && main && generation && <FleetWordTable key={"word-table-" + generation} generation={generation} disabled={saving} />}
+          {connected && main && generation && <FleetCsvRange key={"csv-" + generation} generation={generation} disabled={saving} />}
+          {connected && main && generation && <FleetFilePair key={"files-" + generation} generation={generation} disabled={saving} />}
+        </OwnerFileGroup>
         {connected && main && generation && <FleetWslInventory key={"wsl-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetSerialInventory key={"serial-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetInterfaceSummary key={"interfaces-" + generation} generation={generation} disabled={saving} />}

@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useFileChoice } from "./OwnerFileReviewScope";
+import type { EndReview, FileAction } from "./ownerFileReviews";
 import type { Cell, Owner } from "../../lib/orchestration/localWorkbook";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -6,6 +8,8 @@ import { useVaultStore as vault } from "../../stores/vaultStore";
 type Stage = "choosing" | "input" | "checking" | "review" | "reading" | "visible";
 interface Job<F, R> extends Owner {
   controller: AbortController;
+  end: EndReview;
+  pending?: Promise<void>;
   stage: Stage;
   expires?: number;
   monitor?: number;
@@ -22,7 +26,7 @@ interface Source {
   disabled: boolean;
 }
 interface Flow<F, R, Content, Selection extends unknown[]> {
-  capability: "viewer.ownerWorkbook" | "viewer.ownerWordTable" | "viewer.ownerCsvRange" | "fs.ownerFilePair";
+  capability: FileAction;
   choose: (job: Owner) => Promise<F | null>;
   clear: (job: Owner, review?: string) => Promise<void>;
   check: (job: Owner, file: F, decision?: R, shown?: boolean) => Promise<void>;
@@ -53,6 +57,14 @@ export function useOwnerFileReview<
   const stop = useRef<HTMLButtonElement>(null);
   const clear = useRef<HTMLButtonElement>(null);
   const back = useRef(false);
+  const { reserve, picker } = useFileChoice(flow.capability, disabled || !!stage);
+
+  function track<T>(job: Job<F, R>, request: Promise<T>) {
+    const pending = request.then(() => undefined, () => undefined);
+    job.pending = pending;
+    void pending.then(() => { if (job.pending === pending) job.pending = undefined; });
+    return request;
+  }
 
   function permitted() {
     const owner = fleet.getState();
@@ -73,7 +85,10 @@ export function useOwnerFileReview<
     window.clearTimeout(job.expires);
     window.clearTimeout(job.monitor);
     job.controller.abort();
-    void flow.clear(job, job.file?.review).catch(() => undefined);
+    const { generation, subscriptionId, context } = job;
+    job.end({
+      owner: { generation, subscriptionId, context }, review: job.file?.review, clear: flow.clear,
+    }, job.pending, job.stage === "choosing");
   }
 
   function reset(reason?: Reason) {
@@ -129,7 +144,7 @@ export function useOwnerFileReview<
     job.monitor = window.setTimeout(async () => {
       if (!live(job) || job.stage !== expected) return;
       try {
-        job.poll = flow.check(job, item, job.receipt, expected === "visible");
+        job.poll = track(job, flow.check(job, item, job.receipt, expected === "visible"));
         await job.poll;
         if (live(job) && job.stage === expected) observe(job, item);
       } catch {
@@ -150,15 +165,18 @@ export function useOwnerFileReview<
 
   async function choose() {
     if (active.current || disabled || !permitted()) return;
+    const context = crypto.randomUUID();
+    const end = reserve(flow.capability, () => (clear.current ?? stop.current)?.focus());
+    if (!end) return;
     const job: Job<F, R> = {
-      generation, subscriptionId, context: crypto.randomUUID(), controller: new AbortController(), stage: "choosing",
+      generation, subscriptionId, context, end, controller: new AbortController(), stage: "choosing",
     };
     active.current = job;
     setNotice(undefined);
     setStage(job.stage);
     job.expires = window.setTimeout(() => { if (live(job)) reset("expired"); }, 120000);
     try {
-      const item = await flow.choose(job);
+      const item = await track(job, flow.choose(job));
       if (!live(job)) {
         void flow.clear(job, item?.review).catch(() => undefined);
         return;
@@ -182,7 +200,7 @@ export function useOwnerFileReview<
     const item = job.file;
     try {
       if (!(await pause(job, "checking"))) return;
-      const decision = await flow.review(job, item, ...selection);
+      const decision = await track(job, flow.review(job, item, ...selection));
       if (!live(job)) return;
       job.receipt = decision;
       job.stage = "review";
@@ -192,7 +210,7 @@ export function useOwnerFileReview<
       if (!live(job)) return;
       if (!agreed) return reset("cancelled");
       if (!(await pause(job, "reading"))) return;
-      const cells = await flow.read(job, item, decision, job.controller.signal);
+      const cells = await track(job, flow.read(job, item, decision, job.controller.signal));
       if (!live(job)) return;
       if (Date.now() >= item.expiresAtMs) return reset("expired");
       job.stage = "visible";
@@ -204,5 +222,5 @@ export function useOwnerFileReview<
     }
   }
 
-  return { stage, file, output, notice, open, selector, field, action, stop, clear, choose, reset, review };
+  return { stage, file, output, notice, open, selector, field, action, stop, clear, picker, choose, reset, review };
 }

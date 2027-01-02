@@ -256,6 +256,27 @@ steps:
 - assert_not_visible: '[data-testid="fleet-workbook-source"]'
 - assert_focus_on: '[data-testid="fleet-workbook-choose"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-workbook-choose"]'
+- wait_for: '[data-testid="fleet-workbook-source"]'
+- assert_disabled: '[data-testid="fleet-workbook-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-owner-file-status"]'
+    contains: One private file review at a time.
+- assert_text:
+    selector: '[data-testid="fleet-owner-file-status"]'
+    contains: (XLSX)
+- press:
+    selector: '[data-testid="fleet-owner-file-current"]'
+    key: Space
+- assert_focus_on: '[data-testid="fleet-workbook-stop"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-workbook-result"]'
+- wait_for: '[data-testid="fleet-workbook-source"]'
+- click: '[data-testid="fleet-workbook-stop"]'
+- assert_not_visible: '[data-testid="fleet-workbook-source"]'
+- assert_not_visible: '[data-testid="fleet-owner-file-current"]'
+- assert_focus_on: '[data-testid="fleet-workbook-choose"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -670,6 +691,54 @@ verification:
     - 122
     - 123
     - 124
+  - id: R6
+    requirement: Return to the current XLSX review without choosing, approving or clearing a file automatically.
+    ui_standard:
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-KEY-01
+    actions:
+    - 125
+    - 130
+    - 135
+    checkpoints:
+    - step: 126
+      expectation: A fresh choice exposes its own source only.
+    - step: 127
+      expectation: A second picker for this review stays unavailable.
+    - step: 128
+      expectation: The settings panel explains that one review can run at a time.
+    - step: 129
+      expectation: The current review is identified by its type.
+    - step: 131
+      expectation: The keyboard action moves focus to the original stop control without activating it.
+    - step: 132
+      expectation: Returning to the review cannot confirm the choice.
+    - step: 133
+      expectation: No private result is disclosed.
+    - step: 134
+      expectation: The original selection remains available for a separate decision.
+    - step: 136
+      expectation: The owner discards the pending selection.
+    - step: 137
+      expectation: No navigation target for the discarded review remains.
+    - step: 138
+      expectation: Focus returns to the original chooser.
+    - step: 139
+      expectation: The review ends without an unhandled renderer error.
+    results:
+    - 126
+    - 127
+    - 128
+    - 129
+    - 131
+    - 132
+    - 133
+    - 134
+    - 136
+    - 137
+    - 138
+    - 139
   visual:
   - check: Inspect the range form, limited result and same-window confirmation
     method: manual
@@ -677,6 +746,13 @@ verification:
       inline errors, full digest, blank boundaries, long wrapped values, the scroll region, focus recovery and temporary status
       remain legible.
   native:
+  - check: Exercise four simultaneous private file capabilities on the main subscription
+    method: external
+    reason: While this review owns the picker, input, confirmation, reading or a visible result, every other
+      file type must be unavailable. Locate the original stop or clear control without submitting another request.
+      Cancel the system dialog separately. Delay and lose a close receipt, reopen settings and retry only the
+      original release. Require a fresh choice and fresh consent before disclosure. Replace the subscription or
+      revoke the Vault while closing and ensure a late response cannot release a newer review.
   - check: Retire private workbook cells when this owner loses authority
     method: external
     reason: On the real main window, check picker, preview, consent, reading and visible result separately.

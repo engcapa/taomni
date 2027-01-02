@@ -1,3 +1,4 @@
+import { OwnerFileReviewScope } from "./OwnerFileReviewScope";
 import { FleetStartupIssue } from "./FleetStartupIssue";
 import { FleetAutomationModal } from "./FleetAutomationModal";
 import { FleetDevelopmentProfiles } from "./FleetDevelopmentProfiles";
@@ -287,13 +288,15 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
 
       {automationOpen && <FleetAutomationModal onClose={() => setAutomationOpen(false)} />}
 
-      {store.settingsOpen && (
-        <FleetSettingsModal
-          maxConcurrentSlots={store.maxConcurrentSlots}
-          onClose={() => store.setSettingsOpen(false)}
-          onSave={store.updateMaxSlots}
-        />
-      )}
+      <OwnerFileReviewScope>
+        {store.settingsOpen && (
+          <FleetSettingsModal
+            maxConcurrentSlots={store.maxConcurrentSlots}
+            onClose={() => store.setSettingsOpen(false)}
+            onSave={store.updateMaxSlots}
+          />
+        )}
+      </OwnerFileReviewScope>
     </div>
   );
 }
