@@ -18,6 +18,9 @@ use uuid::Uuid;
 
 mod authorization;
 #[cfg(test)]
+#[path = "clock_tests.rs"]
+mod clock_tests;
+#[cfg(test)]
 pub(super) use authorization::validate;
 pub(super) use authorization::{admit, finish};
 
@@ -81,6 +84,9 @@ pub(super) struct Review {
     id: String,
     epoch: u64,
     started: i64,
+    // Capture every observation, not just the original confirmation.
+    // A later rollback cannot reuse a still-unexpired review.
+    observed_at: i64,
     pub(super) until: Instant,
     operation: String,
     pub(super) stage: Stage,
@@ -96,10 +102,12 @@ impl<S: Source> Default for Pending<S> {
 }
 impl<S: Source> Pending<S> {
     pub(super) fn offer(&mut self, epoch: u64) -> Value {
+        let started = now_ms();
         let item = Review {
             id: Uuid::new_v4().to_string(),
             epoch,
-            started: now_ms(),
+            started,
+            observed_at: started,
             until: Instant::now() + Duration::from_millis(TTL_MS as u64),
             operation: Uuid::new_v4().to_string(),
             stage: Stage::Waiting,
@@ -111,15 +119,34 @@ impl<S: Source> Pending<S> {
     }
 
     fn active(&mut self, id: &str, epoch: u64) -> Result<&mut Review> {
-        self.0
-            .as_mut()
-            .filter(|item| {
-                item.id == id
-                    && item.epoch == epoch
-                    && Instant::now() < item.until
-                    && (item.started..item.started + TTL_MS).contains(&now_ms())
-            })
-            .ok_or_else(denied)
+        self.active_at(id, epoch, now_ms(), Instant::now())
+    }
+
+    fn active_at(
+        &mut self,
+        id: &str,
+        epoch: u64,
+        wall: i64,
+        monotonic: Instant,
+    ) -> Result<&mut Review> {
+        let item = self
+            .0
+            .as_ref()
+            .filter(|item| item.id == id && item.epoch == epoch)
+            .ok_or_else(denied)?;
+        // Retire only the exact matching ticket. A stale request must not
+        // withdraw a newer review. A clock fault or elapsed deadline is
+        // terminal, even if a later wall-clock sample returns inside TTL.
+        if monotonic >= item.until
+            || wall < item.observed_at
+            || !(item.started..item.started + TTL_MS).contains(&wall)
+        {
+            self.0 = None;
+            return Err(denied());
+        }
+        let item = self.0.as_mut().ok_or_else(denied)?;
+        item.observed_at = wall;
+        Ok(item)
     }
 
     pub(super) fn cancel(&mut self, id: &str, epoch: u64) {
@@ -129,7 +156,7 @@ impl<S: Source> Pending<S> {
     fn claim(&mut self, id: &str, epoch: u64, compare: bool) -> Result<Claim> {
         let item = self.active(id, epoch)?;
         let (previous, authorized) = match (compare, item.stage) {
-            (false, Stage::Waiting) => (None, now_ms()),
+            (false, Stage::Waiting) => (None, item.observed_at),
             (
                 true,
                 Stage::Visible {
@@ -188,7 +215,11 @@ impl Claim {
                 |row| row.get(0),
             )
             .map_err(|_| denied())?;
-        if !ok || now_ms() < self.authorized {
+        // All review wall observations are taken in Pending::active under
+        // the scoped slot. That ratchet begins before authorization and
+        // brackets each audit check; a separate unsaved timestamp here
+        // would otherwise miss a subsequent rollback to an earlier sample.
+        if !ok {
             return Err(denied());
         }
         Ok(())
