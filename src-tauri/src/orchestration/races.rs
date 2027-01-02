@@ -395,3 +395,7 @@ pub(super) mod start;
 #[cfg(test)]
 #[path = "race_selection_tests.rs"]
 mod tests;
+// Share the same settled-attempt seed with the disposable full-service Git
+// regression. That scenario calls the real winner selector afterwards.
+#[cfg(test)]
+pub(in crate::orchestration) use tests::seed as seed_selection_fixture;

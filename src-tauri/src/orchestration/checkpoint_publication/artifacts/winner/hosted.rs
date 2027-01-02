@@ -13,6 +13,9 @@ const ARTIFACT: &str = "refs/taomni/artifacts/worker-1/try-1";
 const PRIVATE: &str = "refs/taomni/candidates/worker-1/try-1";
 const FILE: &str = "sample.txt";
 
+#[path = "hosted_profile.rs"]
+mod profile;
+
 #[test]
 #[ignore = "Requires hosted Git and isolated disposable repositories"]
 fn orchestration_native_private_winner_candidate_publication() {
