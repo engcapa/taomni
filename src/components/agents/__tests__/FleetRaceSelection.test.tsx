@@ -713,6 +713,38 @@ it.each(["en", "zh-CN"] as const)("r2895 checks the original winner independentl
   }
 });
 
+it("recovers a lost private save acknowledgement after the base branch moved, without re-reading files or writing", async () => {
+  try {
+    await winnerFiles();
+    window.history.replaceState({}, "", "/?fleetFixture=race-select&raceFiles=text&raceCommit=uncertain&raceBranch=movesOnRecheck");
+    click("draft-check");
+    await screen.findByTestId("fleet-race-commit-save");
+    click("commit-save");
+    fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+    expect(await screen.findByTestId("fleet-race-commit-result")).toHaveTextContent("Save result unconfirmed.");
+    click("files-toggle");
+    click("check-branch");
+    await waitFor(() => expect(get("branch-report")).toHaveTextContent("The branch points to a different commit."));
+    absent("files-toggle");
+    absent("files");
+    absent("draft-check");
+    absent("commit-save");
+    absent("commit-result");
+    get("commit-check").focus();
+    click("commit-check");
+    expect(await screen.findByTestId("fleet-race-commit-result")).toHaveTextContent("Candidate commit saved");
+    expect(get("commit-check")).toHaveFocus();
+    expect(get("branch-use")).toHaveTextContent("A worktree is using the base branch.");
+    expect(get("commit-result").parentElement).toHaveTextContent("does not grant exclusive access or allow a merge");
+    expect(commitCommands()).toEqual(["reviewWinnerCommit", "saveWinnerCommit", "checkWinnerCommit"]);
+    expect(dialog()).toBeNull();
+    absent("draft-check");
+    absent("commit-save");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 const revokeCommit = ["race.saveCommit", "race.previewCommit", "race.inspectFiles", "subscription", "vault", "revision"];
 
 it.each(revokeCommit)("r2895 revokes the open commit confirmation on a transient change to %s", async (change) => {

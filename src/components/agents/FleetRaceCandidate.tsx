@@ -13,7 +13,7 @@ export type CommitAccess = {
 
 type Props = {
   current: () => boolean;
-  preview: () => Promise<RaceCandidate>;
+  preview?: () => Promise<RaceCandidate>;
   commit?: CommitAccess;
 };
 
@@ -44,13 +44,32 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
   const object = (value: RaceCandidate) => t("orchestration.raceCommitId", { object: value.object });
   const reference = (value: RaceCandidate) => t("orchestration.raceCommitRef", { reference: value.reference });
 
-  useLayoutEffect(() => () => {
-    const pending = active.current;
-    active.current = null;
-    window.clearTimeout(pending?.timer);
-    pending?.controller.abort();
-    restore.current = null;
-    expected.current = undefined;
+  useLayoutEffect(() => {
+    function forget() {
+      const pending = active.current;
+      active.current = null;
+      window.clearTimeout(pending?.timer);
+      pending?.controller.abort();
+      restore.current = null;
+      expected.current = undefined;
+    }
+    function hide() {
+      forget();
+      setDraft(undefined);
+      setReceipt(undefined);
+      setFailure(undefined);
+      setBusy(undefined);
+    }
+    function visibility() {
+      if (document.hidden) hide();
+    }
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", hide);
+      forget();
+    };
   }, []);
   useLayoutEffect(() => {
     if (busy) return;
@@ -61,7 +80,8 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
 
   async function run(action: Action, button: HTMLButtonElement) {
     if (active.current || !current() || document.hidden || (action !== "preview" && !commit)
-      || (action === "save" && !draft) || (action !== "check" && commit && checkOnly.has(commit.registration))) return;
+      || (action !== "check" && (!preview || (commit && checkOnly.has(commit.registration))))
+      || (action === "save" && !draft)) return;
     const flight: Flight = { controller: new AbortController() };
     const live = () => active.current === flight && current() && !document.hidden;
     let reason: Failure = action === "save" ? "review" : action;
@@ -90,7 +110,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
     if (action !== "save") setDraft(undefined);
     arm();
     try {
-      if (action === "preview") {
+      if (action === "preview" && preview) {
         const next = await preview();
         if (!live()) return;
         expected.current = next;
@@ -109,7 +129,8 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
             title: t("orchestration.raceCommitTitle"), confirmLabel: t("orchestration.raceCommitSave"),
             message: [t("orchestration.raceCommitScope"),
               t("orchestration.raceCommitBase", { branch: proof.scope.againstRunBase }),
-              branchUse(proof.branchUse), object(proof.candidate), reference(proof.candidate)].join("\n"),
+              branchUse(proof.branchUse), t("orchestration.raceBranchObservation"),
+              object(proof.candidate), reference(proof.candidate)].join("\n"),
           });
           if (!live()) return;
           if (!confirmed) return finish();
@@ -141,7 +162,9 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
 
   return <div className="min-w-0 space-y-1">
     {commit && <>
-      <p id={checkHelp} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceCommitCheckHelp")}</p>
+      <p id={checkHelp} className="text-[var(--taomni-text-muted)]">
+        {t("orchestration.raceCommitCheckHelp")}{!preview && <> {t("orchestration.raceCommitCheckMoved")}</>}
+      </p>
       <Button ref={check} data-testid="fleet-race-commit-check" aria-describedby={checkHelp}
         disabled={!!busy} busy={busy === "check"} onClick={(event) => void run("check", event.currentTarget)}>
         {t("orchestration.raceCommitCheck")}
@@ -150,6 +173,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
         <p data-testid="fleet-race-commit-result">{t(receipt.status === "saved" ? "orchestration.raceCommitSaved"
           : receipt.status === "absent" ? "orchestration.raceCommitAbsent" : "orchestration.raceCommitUncertain")}</p>
         <p data-testid="fleet-race-branch-use">{branchUse(receipt.branchUse)}</p>
+        <p>{t("orchestration.raceBranchObservation")}</p>
         {receipt.status === "saved" && <div className="taomni-mono select-text break-all" dir="ltr">
           <p>{object(receipt.candidate)}</p>
           <p>{reference(receipt.candidate)}</p>
@@ -160,7 +184,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
       {t(failure === "preview" ? "orchestration.raceDraftFailed" : failure === "check" ? "orchestration.raceCommitCheckFailed"
         : failure === "review" ? "orchestration.raceCommitReviewFailed" : "orchestration.raceCommitUncertain")}
     </p>}
-    {!blocked && <>
+    {preview && !blocked && <>
       <p id={help} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceDraftHelp")}</p>
       <Button data-testid="fleet-race-draft-check" aria-describedby={help} busy={busy === "preview"} disabled={!!busy}
         onClick={(event) => void run("preview", event.currentTarget)}>{t("orchestration.raceDraftCheck")}</Button>
@@ -182,7 +206,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
         </div>)}
       </dl>
     </div>}
-    {draft && commit && !blocked && <>
+    {preview && draft && commit && !blocked && <>
       <p id={saveHelp} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceCommitScope")}</p>
       <Button variant="primary" data-testid="fleet-race-commit-save" aria-describedby={saveHelp}
         disabled={!!busy} busy={busy === "save"} onClick={(event) => void run("save", event.currentTarget)}>
