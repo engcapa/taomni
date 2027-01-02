@@ -14,9 +14,7 @@
 #include <linux/ipv6.h>
 #include <net/if.h>
 #include <net/route.h>
-#ifdef TAO_LINUX_NAMESPACE_SDK
 #include <linux/rtnetlink.h>
-#endif
 #include <poll.h>
 #include <sched.h>
 #include <signal.h>
@@ -133,6 +131,28 @@ bool Address(sockaddr& value, const char* text) {
   address->sin_family = AF_INET;
   return inet_pton(AF_INET, text, &address->sin_addr) == 1;
 }
+
+template <typename Request>
+bool CreateExclusive(Request& request) {
+  request.header.nlmsg_len = sizeof(request);
+  request.header.nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL;
+  const int netlink = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
+  if (netlink < 0) return false;
+  struct {
+    nlmsghdr header;
+    nlmsgerr response;
+    char extra[sizeof(request)];
+  } ack{};
+  pollfd ready{netlink, POLLIN, 0};
+  constexpr auto minimum = static_cast<ssize_t>(NLMSG_LENGTH(sizeof(nlmsgerr)));
+  bool created = send(netlink, &request, sizeof(request), 0) == sizeof(request) &&
+                 poll(&ready, 1, 1000) == 1 && (ready.revents & POLLIN) &&
+                 recv(netlink, &ack, sizeof(ack), 0) >= minimum &&
+                 ack.header.nlmsg_type == NLMSG_ERROR && ack.response.error == 0 &&
+                 ack.response.msg.nlmsg_type == request.header.nlmsg_type;
+  return !close(netlink) && created;
+}
+
 #ifdef TAO_LINUX_NAMESPACE_SDK
 // Chromium monitors links in the browser's namespace, while its actual
 // network service has a different one. A dummy /32 mirrors the service's
@@ -150,29 +170,14 @@ bool BrowserLink() {
     rtattr kind_attr;
     char kind[RTA_ALIGN(sizeof(type))];
   } request{};
-  request.header.nlmsg_len = sizeof(request);
   request.header.nlmsg_type = RTM_NEWLINK;
-  request.header.nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL;
   request.name_attr = {RTA_LENGTH(sizeof(name)), IFLA_IFNAME};
   request.info_attr = {RTA_LENGTH(RTA_SPACE(sizeof(type))), IFLA_LINKINFO};
   request.kind_attr = {RTA_LENGTH(sizeof(type)), IFLA_INFO_KIND};
   std::memcpy(request.ifname, name, sizeof(name));
   std::memcpy(request.kind, type, sizeof(type));
 
-  const int netlink = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
-  if (netlink < 0) return false;
-  struct {
-    nlmsghdr header;
-    nlmsgerr response;
-    char extra[sizeof(request)];
-  } ack{};
-  pollfd ready{netlink, POLLIN, 0};
-  constexpr auto minimum = static_cast<ssize_t>(NLMSG_LENGTH(sizeof(nlmsgerr)));
-  bool created = send(netlink, &request, sizeof(request), 0) == sizeof(request) &&
-                 poll(&ready, 1, 1000) == 1 && (ready.revents & POLLIN) &&
-                 recv(netlink, &ack, sizeof(ack), 0) >= minimum &&
-                 ack.header.nlmsg_type == NLMSG_ERROR && ack.response.error == 0;
-  if (close(netlink) || !created) return false;
+  if (!CreateExclusive(request)) return false;
 
   const int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
   if (sock < 0) return false;
@@ -255,18 +260,31 @@ bool PrepareLink(bool ipv4_only, bool& ipv6) {
 
 bool ConfigureIpv6(int sock, ifreq& dev) {
   if (ioctl(sock, SIOCGIFINDEX, &dev)) return false;
+  // SIOCSIFADDR can leave an IPv6 address tentative until the DAD worker
+  // runs even with accept_dad=0. The first route lookup then selects ::1.
+  // Only this private TAP and our gateway share the link. Mark this one
+  // fixed guest address ready at insertion, before publishing the route.
+  struct {
+    nlmsghdr header;
+    ifaddrmsg address;
+    rtattr local;
+    in6_addr value;
+  } request{};
+  request.header.nlmsg_type = RTM_NEWADDR;
+  request.address.ifa_family = AF_INET6;
+  request.address.ifa_index = dev.ifr_ifindex;
+  request.address.ifa_prefixlen = 64;
+  request.address.ifa_flags = IFA_F_NODAD;
+  request.local = {RTA_LENGTH(sizeof(in6_addr)), IFA_LOCAL};
+  if (inet_pton(AF_INET6, "fd00::f", &request.value) != 1 || !CreateExclusive(request))
+    return false;
   const int channel = socket(AF_INET6, SOCK_DGRAM | SOCK_CLOEXEC, 0);
   if (channel < 0) return false;
-  in6_ifreq address{};
-  address.ifr6_ifindex = dev.ifr_ifindex;
-  address.ifr6_prefixlen = 64;
   in6_rtmsg route{};
   route.rtmsg_ifindex = dev.ifr_ifindex;
   route.rtmsg_flags = RTF_UP | RTF_GATEWAY;
   route.rtmsg_metric = 1024;
-  const bool ok = inet_pton(AF_INET6, "fd00::f", &address.ifr6_addr) == 1 &&
-      ioctl(channel, SIOCSIFADDR, &address) == 0 &&
-      inet_pton(AF_INET6, "fd00::2", &route.rtmsg_gateway) == 1 &&
+  const bool ok = inet_pton(AF_INET6, "fd00::2", &route.rtmsg_gateway) == 1 &&
       ioctl(channel, SIOCADDRT, &route) == 0;
   return close(channel) == 0 && ok;
 }
@@ -340,7 +358,7 @@ void ReapFailure(int status, bool mismatch) {
 #endif
 
 #ifdef TAO_LINUX_NAMESPACE_SDK
-[[noreturn]] void Wait(int control, pid_t child, bool init, int retirement = -1, bool drain = false) {
+[[noreturn]] void Wait(int control, pid_t child, bool init, [[maybe_unused]] int retirement = -1, bool drain = false) {
 #else
 [[noreturn]] void Wait(int control, pid_t child, bool init, int retirement = -1) {
 #endif
