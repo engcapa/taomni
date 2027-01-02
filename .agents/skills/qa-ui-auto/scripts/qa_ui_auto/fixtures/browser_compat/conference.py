@@ -99,6 +99,9 @@ def run(case, ctx, phase):
         check(not case.peer_counts, "Media started before consent")
         return {"content": content, "testSources": True, **recovery.capture(case, ctx)}
     if "!" + phase in case.plan:
+        if case.number == 27 and phase == "end-meeting":
+            check(tuple(case.peer_counts) == EVENTS[:-1], "Premature TURN teardown")
+            lab.perform(lab.service.finish())
         case.input.page(ctx, x=109, y=68)
         return {"nativeGesture": True}
     if phase in EVENTS:
@@ -124,4 +127,7 @@ def run(case, ctx, phase):
     if phase == "receipts":
         return recovery.receipts(case, ctx)
     check(phase == "stopped", "Unexpected call teardown")
-    return recovery.stopped(case)
+    result = recovery.stopped(case)
+    if case.number == 27:
+        result["turn"] = lab.perform(lab.service.retirement())
+    return result

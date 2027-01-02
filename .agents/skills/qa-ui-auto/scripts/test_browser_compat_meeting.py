@@ -239,3 +239,67 @@ class PairedTurnTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(a.permissions or b.permissions)
         a.transport.sendto.assert_not_called()
         b.transport.sendto.assert_not_called()
+
+    async def test_mapping_probe_needs_an_authenticated_address_and_is_never_media(self):
+        from aioice import stun
+        server = self.relay
+        probe = stun.Message(stun.Method.BINDING, stun.Class.REQUEST)
+        source = conference_relay.IP, 40320
+        server.datagram_received(bytes(probe), source)
+        server.transport.sendto.assert_not_called()
+        await self.allocate()
+        response, = [stun.parse_message(call.args[0]) for call in server.transport.sendto.call_args_list
+                     if call.args[1] == source]
+        self.assertEqual(response.transaction_id, probe.transaction_id)
+        self.assertEqual(response.message_class, stun.Class.RESPONSE)
+        self.assertEqual(response.attributes["XOR-MAPPED-ADDRESS"], source)
+        self.assertFalse(server.received or server.bindings or server.lab.errors)
+        with self.assertRaises(StepError):
+            server.receipt()
+        server.transport.sendto.reset_mock()
+        server.datagram_received(bytes(probe), ("192.0.2.1", 40123))
+        probe.add_fingerprint()
+        server.datagram_received(bytes(probe), source)
+        malformed = bytearray(bytes(probe)[:20])
+        malformed[2:8] = bytes(6)
+        server.datagram_received(bytes(malformed), source)
+        self.assertEqual(len(server.lab.errors), 2)
+        server.transport.sendto.assert_not_called()
+        await server.stop()
+        self.assertEqual(len(server.lab.errors), 3)
+
+    async def test_close_drains_only_a_known_channel_and_never_forwards_or_counts_late_bytes(self):
+        from aioice import stun
+        server = self.relay
+        pair = await self.allocate()
+        with self.assertRaises(StepError):
+            await server.finish()
+        for node in pair:
+            other = pair[1-node.side]
+            self.request(node.side, stun.Method.CHANNEL_BIND,
+                         {"CHANNEL-NUMBER": 0x4000, "XOR-PEER-ADDRESS": other.address})
+            node.datagram_received(b"live", other.address)
+        server.receipt()
+        await server.finish()
+        self.request(0, stun.Method.REFRESH, {"LIFETIME": 0})
+        with self.assertRaises(StepError):
+            await server.retirement()
+        frame = struct.pack("!HH", 0x4000, 4) + b"late"
+        server.datagram_received(frame, pair[1].source)
+        pair[1].datagram_received(b"late", pair[0].address)
+        pair[1].transport.sendto.assert_not_called()
+        self.assertFalse(server.lab.errors)
+        with self.assertRaises(StepError):
+            server.receipt()
+        self.request(1, stun.Method.REFRESH, {"LIFETIME": 0})
+        async with asyncio.timeout(2):
+            while server.clients:
+                await asyncio.sleep(.01)
+        self.assertEqual(await server.retirement(), {"closedAllocations": [1, 1], "addressProbes": 0,
+                                                     "discardedOnClose": 2})
+        for node in pair:
+            node.transport.close.assert_called_once()
+            server.datagram_received(frame, node.source)
+        self.assertEqual(len(server.lab.errors), 2)
+        with self.assertRaises(StepError):
+            await server.retirement()

@@ -21,6 +21,7 @@ class Allocation(asyncio.DatagramProtocol):
         self.server, self.source, self.side = server, source, side
         self.channels = {}
         self.permissions = set()
+        self.closing = None
 
     def connection_made(self, transport):
         self.transport = transport
@@ -34,6 +35,10 @@ class Allocation(asyncio.DatagramProtocol):
     def send(self, target, data):
         peer = self.peer(target)
         check(peer in self.permissions and 0 < len(data) <= 2048, "Invalid TURN permission or size")
+        check(not self.closing, "Sender already released its allocation")
+        if peer.closing:
+            self.server.discarded += 1
+            return
         self.transport.sendto(data, peer.address)
 
     def datagram_received(self, packet, address):
@@ -41,6 +46,9 @@ class Allocation(asyncio.DatagramProtocol):
         try:
             peer = self.peer(address)
             check(0 < len(packet) <= 2048, "Invalid TURN datagram")
+            if self.closing or peer.closing:
+                self.server.discarded += 1
+                return
             # ICE may check one direction before the other grants permission.
             if peer not in self.permissions:
                 return
@@ -65,6 +73,9 @@ class MeetingRelay(asyncio.DatagramProtocol):
         self.nonce = secrets.token_hex(16).encode("ascii")
         self.pending, self.clients, self.sockets = {}, {}, {}
         self.allocated, self.received = Counter(), Counter()
+        self.bindings = {}
+        self.probes = self.discarded = 0
+        self.finishing = False
         self.reported = [0, 0]
         self.transport = None
         self.issued = False
@@ -88,6 +99,21 @@ class MeetingRelay(asyncio.DatagramProtocol):
     def reject(self):
         self.lab.errors.append("unowned meeting datagram")
 
+    def answer_probes(self):
+        # Chromium can probe the TURN port for a mapped address from a
+        # different socket. Only answer an empty STUN request after a
+        # credentialed allocation proves the source IP belongs to this lab.
+        from aioice import stun
+        owners = {node.source[0] for node in self.clients.values() if not node.closing}
+        for source, transaction in list(self.bindings.items()):
+            if source[0] in owners:
+                reply = stun.Message(stun.Method.BINDING, stun.Class.RESPONSE, transaction,
+                                     {"XOR-MAPPED-ADDRESS": source})
+                reply.add_fingerprint()
+                self.transport.sendto(bytes(reply), source)
+                self.probes += 1
+                del self.bindings[source]
+
     def datagram_received(self, packet, source):
         from aioice import stun
         try:
@@ -98,6 +124,7 @@ class MeetingRelay(asyncio.DatagramProtocol):
                 client = self.clients[source]
                 client.send(client.channels[number].address, packet[4:4 + size])
                 return
+            check(packet[4:8] == b"\x21\x12\xa4\x42", "Invalid STUN cookie")
             msg = stun.parse_message(packet)
             attrs, method = msg.attributes, msg.message_method
             if msg.message_class == stun.Class.INDICATION:
@@ -105,6 +132,13 @@ class MeetingRelay(asyncio.DatagramProtocol):
                 self.clients[source].send(attrs["XOR-PEER-ADDRESS"], attrs["DATA"])
                 return
             check(msg.message_class == stun.Class.REQUEST, "Unexpected meeting reply")
+            if method == stun.Method.BINDING:
+                check(packet[:4] == b"\x00\x01\x00\x00" and len(packet) == 20 and
+                      self.probes + len(self.bindings) < 64 and
+                      self.bindings.get(source, msg.transaction_id) == msg.transaction_id,
+                      "Unexpected TURN address probe")
+                self.bindings[source] = msg.transaction_id
+                return self.answer_probes()
             if method == stun.Method.ALLOCATE and "MESSAGE-INTEGRITY" not in attrs:
                 self.reply(msg, source, {"ERROR-CODE": (401, "Unauthorized"), "REALM": REALM,
                                          "NONCE": self.nonce}, None)
@@ -120,14 +154,22 @@ class MeetingRelay(asyncio.DatagramProtocol):
                     self.pending[source] = asyncio.create_task(self.allocate(msg, source, side, key))
                 return
             node = self.clients[source]
-            check(node.side == side, "TURN client changed identity")
+            check(node.side == side and not node.closing, "Inactive or replaced TURN client")
             if method == stun.Method.REFRESH:
                 lifetime = 600 if attrs["LIFETIME"] else 0
+                if not lifetime and self.finishing:
+                    # During a paired shutdown, stop forwarding immediately.
+                    # Retain the channel map until the delete acknowledgement
+                    # so the other peer's last datagrams remain attributable.
+                    node.closing = asyncio.get_running_loop().call_later(
+                        .1, self.acknowledge_close, node, msg, key)
+                    return
                 self.reply(msg, source, {"LIFETIME": lifetime}, key)
                 if not lifetime:
                     self.retire(node)
                 return
             peer = node.peer(attrs["XOR-PEER-ADDRESS"])
+            check(not peer.closing, "TURN counterpart already closing")
             if method == stun.Method.CHANNEL_BIND:
                 number = attrs["CHANNEL-NUMBER"]
                 check(0x4000 <= number <= 0x7fff and node.channels.get(number, peer) is peer,
@@ -158,7 +200,8 @@ class MeetingRelay(asyncio.DatagramProtocol):
                     lambda: Allocation(self, source, side), local_addr=(IP, 0))
                 self.sockets[node.address] = self.clients[source] = node
                 self.allocated[side] += 1
-            check(node.side == side, "TURN allocation changed identity")
+            check(node.side == side and not node.closing, "TURN allocation changed identity")
+            self.answer_probes()
             self.reply(msg, source, {"LIFETIME": 600, "XOR-RELAYED-ADDRESS": node.address,
                                      "XOR-MAPPED-ADDRESS": source}, key)
         except Exception:
@@ -166,7 +209,13 @@ class MeetingRelay(asyncio.DatagramProtocol):
         finally:
             self.pending.pop(source, None)
 
+    def acknowledge_close(self, node, msg, key):
+        self.reply(msg, node.source, {"LIFETIME": 0}, key)
+        self.retire(node)
+
     def retire(self, node):
+        if node.closing:
+            node.closing.cancel()
         self.clients.pop(node.source)
         self.sockets.pop(node.address)
         node.transport.close()
@@ -177,10 +226,22 @@ class MeetingRelay(asyncio.DatagramProtocol):
     def receipt(self):
         observed = [self.received[k] for k in range(2)]
         delta = [n - old for n, old in zip(observed, self.reported)]
-        check(self.issued and all(self.allocated[k] for k in range(2)) and min(delta) > 0,
+        check(self.issued and not self.bindings and all(self.allocated[k] for k in range(2)) and min(delta) > 0,
               "Both signed-in TURN endpoints must receive new bytes")
         self.reported = observed
         return {"allocations": [self.allocated[k] for k in range(2)], "forwardedBytes": delta}
+
+    async def finish(self):
+        check(not self.finishing and self.issued and min(self.reported) > 0,
+              "Unexpected meeting shutdown")
+        self.finishing = True
+
+    async def retirement(self):
+        check(self.issued and self.finishing and not self.lab.errors and not self.bindings
+              and not (self.pending or self.clients or self.sockets),
+              "Missing authenticated TURN release or unattributed traffic")
+        return {"closedAllocations": [self.allocated[k] for k in range(2)],
+                "addressProbes": self.probes, "discardedOnClose": self.discarded}
 
     async def stop(self):
         self.issued = False
@@ -190,6 +251,9 @@ class MeetingRelay(asyncio.DatagramProtocol):
             await asyncio.gather(*self.pending.values())
         for node in list(self.clients.values()):
             self.retire(node)
+        if self.bindings:
+            self.reject()
+            self.bindings.clear()
         self.users.clear()
         self.keys.clear()
         check(not (self.clients or self.sockets or self.pending), "TURN allocation outlived the lab")

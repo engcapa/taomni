@@ -146,7 +146,7 @@ verification:
     - {step: 67, expectation: 'Native close receipts match a single orderly CEF shutdown under the original identity.'}
     - {step: 71, expectation: 'The module store completes scanning before disable.'}
     - {step: 73, expectation: 'The module is disabled.'}
-    - {step: 74, expectation: 'The host exits without leaving any engine or lease. The desktop remains alive. The isolated lab closes all TURN allocations at teardown.'}
+    - {step: 74, expectation: 'The host exits without leaving any engine or lease. The desktop remains alive. Both peers release their authenticated TURN allocations before lab teardown. Address probes and dropped closing packets cannot count as forwarded bytes.'}
     - {step: 75, expectation: 'The app reports no uncaught runtime errors.'}
     results: [60, 62, 67, 71, 73, 74, 75]
   native:
