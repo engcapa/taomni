@@ -482,6 +482,23 @@ verification:
     reason: On a disposable archived run, hide the window or revoke the Vault after inspection. Verify old confirmations
       are dismissed. Interrupt delivery of a submitted receipt and compare the new preview with the actual retained rows,
       managed transcript and usage cursor before confirming any outcome.
+  - check: An archived batch or policy change crosses its original five-minute review deadline
+    method: external
+    reason: >-
+      In a disposable hosted profile use an injected clock. Confirm on the original main window just before
+      expiry. Delay manifest reconstruction, then storage or the final event, until the exact deadline or
+      a jump before issuance. Verify no partial redaction, changed policy, consumed preview, deletion proof or
+      applied event survives the failure. A new preview needs separate owner confirmation. Preserve the
+      original worktrees, Git references, billing holds and backups throughout.
+  - check: Managed transcript timing, staged recovery and a completed deletion receipt on hosted Linux
+    method: external
+    reason: >-
+      Use only a disposable synthetic managed transcript and a controlled clock. Delay release after acquiring
+      the Vault guard or verifying the staged fingerprint. At expiry or before issuance no new deletion may
+      begin. Check the original or staged bytes, pending intent and cursor. Replaying an unfinished request
+      cannot remove the file. Confirm a fresh matching preview, then cross the deadline after removal and
+      verify one durable completion, retirement of only its own cursor and read-only replay for the original
+      owner and generation. A changed identity remains protected. Do not alter the host clock.
   - check: Managed transcript identity, interrupted staging, cursor retirement and protected files
     method: external
     reason: Requires a hosted Linux Core run with disposable provider archives and the matching ORCHESTRATION_SCHEMA_VERSION (currently 43). Verify changed files and links are preserved.

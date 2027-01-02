@@ -208,7 +208,7 @@ impl Candidate {
 
     // Move into a private directory with NOREPLACE, then recheck the actual
     // moved object. A swapped entry is never unlinked or overwritten.
-    fn remove(&self, root: &Path) -> Result<Seal> {
+    fn remove(&self, root: &Path, window: &super::review::Window<'_>) -> Result<Seal> {
         let (path, seal) = self.locate(root)?;
         let archive = std::fs::OpenOptions::new()
             .read(true)
@@ -244,21 +244,22 @@ impl Candidate {
             )
         };
         let moved = path != root.join(self.stage());
-        if moved && rename(&parent, &original, &archive, &staged) != 0 {
-            return Err(denied());
-        }
-        let checked = child(&archive, &staged, false)
-            .ok()
-            .and_then(|file| fingerprint(&file).ok());
-        if checked.as_ref() != Some(&seal) {
-            if moved {
+        execution::unlink_reviewed(
+            window,
+            moved,
+            || rename(&parent, &original, &archive, &staged) == 0,
+            || {
+                child(&archive, &staged, false)
+                    .ok()
+                    .and_then(|file| fingerprint(&file).ok())
+                    .as_ref()
+                    == Some(&seal)
+            },
+            || {
                 rename(&archive, &staged, &parent, &original);
-            }
-            return Err(denied());
-        }
-        if unsafe { libc::unlinkat(archive.as_raw_fd(), staged.as_ptr(), 0) } != 0 {
-            return Err(denied());
-        }
+            },
+            || unsafe { libc::unlinkat(archive.as_raw_fd(), staged.as_ptr(), 0) == 0 },
+        )?;
         parent
             .sync_all()
             .and_then(|_| archive.sync_all())
@@ -340,62 +341,9 @@ pub(super) fn review(
     Ok(())
 }
 
-pub(in crate::orchestration) fn finish(
-    service: &OrchestrationService,
-    actor: &AuthenticatedPrincipal,
-    req: &OrchestrationRequest,
-    epoch: u64,
-    value: &mut Value,
-    replay: bool,
-) -> Result<()> {
-    let Some(intent) = value["historyIntent"].as_str().map(String::from) else {
-        return Ok(());
-    };
-    let input: Input = parse_params(&req.params)?;
-    let run = input.run_id;
-    if actor.channel != "desktop:main"
-        || !crate::orchestration::domain_auth::is_desktop_human(actor)
-        || actor.audience != "taomni.orchestration.desktop"
-        || input.generation != service.generation()
-        || input.mode != "apply"
-        || input.confirm != Some(true)
-        || value["runId"] != run
-    {
-        return Err(denied());
-    }
-    let profile = service.data_dir().ok_or_else(denied)?;
-    service.commit(|s| {
-        let now=now_ms();
-        let (id,deleted):(String,Option<i64>)=s.conn.query_row(
-            "SELECT h.id,h.deleted_at FROM managed_history h JOIN dispatches d ON d.id=h.dispatch_id
-             JOIN tasks t ON t.id=d.task_id JOIN runs r ON r.id=t.run_id
-             WHERE h.intent=?1 AND h.generation=?2 AND r.id=?3 AND r.coordinator_principal=?4",
-            params![intent,s.generation,run,actor.subject],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|_|denied())?;
-        if deleted.is_some(){return Ok(());}
-        // A previous request may have crashed or lost authority. A cached
-        // receipt must not reattempt the effect without a fresh preview.
-        if replay || value["executeBefore"].as_i64().is_none_or(|until|until<=now){return Err(denied());}
-        let policy:Policy=parse_params(&s.retention_setting(POLICY)?.ok_or_else(denied)?)?;
-        let cutoff=now-policy.usage_days.max(policy.content_days)*DAY;
-        let after = value["historyAfter"].as_str().ok_or_else(denied)?;
-        let manifest = s.retention_manifest(&run, &actor.subject, now, policy, after)?;
-        if value["digest"]!=manifest.digest()? || manifest.rows.len()!=1
-            || manifest.rows[0].kind!=Kind::History || manifest.rows[0].id!=id{return Err(denied());}
-        let candidate=eligible(s,&run,cutoff,after)?.into_iter().find(|c|c.id==id).ok_or_else(denied)?;
-        let root=archive_root(profile,&candidate.dispatch)?;
-        let _guard=service.authority_guard("run.retention",epoch)?;
-        let seal=candidate.remove(&root)?;
-        s.conn.execute("DELETE FROM usage_scan_cursors WHERE file_id=?1",[format!("{}:{}",seal.device,seal.inode)])
-            .map_err(|e|store_err("expire transcript cursor",e))?;
-        s.conn.execute("UPDATE managed_history SET deleted_at=?2,relative_path=?3 WHERE id=?1",
-            params![id,now,format!("expired-{id}")]).map_err(|e|store_err("record history deletion",e))?;
-        s.append_event(Some(&run),&run,1,"run.history_expired",&json!({"intent":intent,"expired":1}),now)
-            .map_err(|e|store_msg_err(&e))?;
-        Ok(())
-    })?;
-    value["expired"] = json!(1);
-    Ok(())
-}
+#[path = "retention_history_finish.rs"]
+mod execution;
+pub(in crate::orchestration) use execution::finish;
 
 #[cfg(test)]
 mod tests {

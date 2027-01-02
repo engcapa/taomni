@@ -1,6 +1,9 @@
 use super::*;
 use crate::orchestration::contract::{CreateRunParams, ORCHESTRATION_PROTOCOL_V1};
 
+#[path = "retention_window_tests.rs"]
+mod window;
+
 const NOW: i64 = 140 * DAY;
 fn seeded() -> (OrchestrationStore, String) {
     seed(OrchestrationStore::open_in_memory("g").unwrap())
