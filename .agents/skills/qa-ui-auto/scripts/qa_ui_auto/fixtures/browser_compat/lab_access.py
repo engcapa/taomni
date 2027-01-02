@@ -28,14 +28,14 @@ PROXY, SOCKS, AUTH, SYSTEM = range(38680, 38684)
 SYSTEM_NAME = platform.system()
 
 
-def command(*args, stdin=None):
-    return subprocess.run(list(map(str, args)), input=stdin, text=True, check=True, timeout=25,
+def command(*args, stdin=None, timeout=25):
+    return subprocess.run(list(map(str, args)), input=stdin, text=True, check=True, timeout=timeout,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 
 
-def powershell(code):
+def powershell(code, *, timeout=25):
     return command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                   "$ErrorActionPreference='Stop';" + code).strip()
+                   "$ErrorActionPreference='Stop';" + code, timeout=timeout).strip()
 
 
 def hosted():

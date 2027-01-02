@@ -151,6 +151,8 @@ def _removed(instance):
 
 
 def _attach(instance):
+    # The first WMI query can block on runner device inventory while PnP is
+    # registering the driver. Bound setup separately from all browser deadlines.
     # Resolve the held instance anew for each write. Dispatcher-assigned names
     # and indices are not authority to mutate any interface.
     output = powershell(_identity(instance) + r"""
@@ -209,7 +211,7 @@ def _attach(instance):
     } catch {
         'failure-' + $_.InvocationInfo.ScriptLineNumber
     }
-    """)
+    """, timeout=90)
     reason = output if re.fullmatch(r"failure-[0-9]{1,3}", output) else "unknown"
     check(output == "ready", "Windows comparison adapter setup failed at " + reason)
 

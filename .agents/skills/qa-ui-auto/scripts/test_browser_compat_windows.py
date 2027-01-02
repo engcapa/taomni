@@ -57,6 +57,7 @@ class AliasTests(unittest.TestCase):
         with patch.object(aliases, "powershell", return_value="ready") as run:
             aliases._attach(INSTANCE)
             script = run.call_args.args[0]
+            self.assertEqual(run.call_args.kwargs, {"timeout": 90})
             self.assertIn(INSTANCE, script)
             self.assertIn("PnPDeviceID -eq $instance", script)
             self.assertIn("InterfaceGuid -ne $owner.InterfaceGuid", script)
@@ -129,7 +130,8 @@ class AliasTests(unittest.TestCase):
             scope.enter_context(patch.object(aliases, "_function", function))
             scope.enter_context(patch.object(aliases, "_require", require))
 
-            def shell(script):
+            def shell(script, *, timeout=25):
+                self.assertEqual(timeout, 25 if "'removed'" in script else 90)
                 if "'removed'" in script:
                     events.append("verified-removal")
                     return "removed" if failure != "removal" else ""
