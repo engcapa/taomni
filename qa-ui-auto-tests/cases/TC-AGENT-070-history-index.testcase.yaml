@@ -629,6 +629,19 @@ verification:
       Vault relock during confirmation and pagination, denial from a detached window and an observer, source-specific deletion
       and backup exclusion. Check linked and replaced documents, Git subjects and byte caps in domain search. Require real WebView
       IPC, disk and native key evidence.
+  - check: Preserve the original active history and unresolved actor when a legal abandoned attempt is not yet
+      verified to have exited.
+    method: external
+    reason: On an approved isolated native writer use the original held-slot and provider-idle slot-zero
+      abandonment paths, retaining the failed task/current dispatch pointer, fenced attempt, unverifiable
+      session and quarantine. Attempt archival before verified exit, then with future, reordered, malformed
+      or inconsistent-held receipt projections only in disposable copies. Require RunBusy and unchanged
+      Run/task/dispatch/slot/index rows, event and audit state, exit receipt and quarantine. With a
+      genuinely verified original exit and slot zero, and separately an ordinary settled attempt, archive
+      only if all other guards pass; retain original historical fence/pointer and no new actor or cleanup
+      authority. Preserve active wait, running task, unknown effect and unrelated Run controls. Require
+      actual OS exit and Native owner/writer evidence separately; synthetic trusted receipt SQL is not
+      proof of a stopped process. This check does not close any independent terminal-task wait residue.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
