@@ -43,6 +43,30 @@ class LinuxStockTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 stock.runner({**ENV, key: bad}, HEAD)
 
+    def test_controlled_selection_and_signed_stock_are_not_interchangeable(self):
+        env = dict(ENV, QA_GROUP="linux-controlled")
+        ids = stock.qa.native(2, 3, 4, 8, 9, 11)
+        self.assertEqual(stock.matrix(env), ("controlled", ids))
+        self.assertEqual(stock.runner(env, HEAD), env)
+        self.assertEqual(stock.qa.selection(*stock.matrix(env)), ids)
+        self.assertTrue(stock.qa.options("controlled")["probe"])
+        self.assertFalse(stock.qa.options("controlled")["stock"])
+        with self.assertRaises(ValueError):
+            stock.validate(selection(), env)
+        plan = selection()
+        for item in [*plan["entries"], *plan["builds"]]:
+            item.update(selected_ids=list(ids), case_digests=dict.fromkeys(ids, "d" * 64))
+        self.assertEqual(stock.validate(plan, env)["id"], "job")
+        with self.assertRaises(ValueError):
+            stock.validate(plan, ENV)
+        for invalid in ("linux-public", "linux-diagnostic", "linux-media", "controlled", ""):
+            with self.assertRaises(ValueError):
+                stock.runner(dict(env, QA_GROUP=invalid), HEAD)
+        with patch.dict(os.environ, env, clear=True):
+            self.assertEqual(posix_compilers("linux-x86_64", False),
+                             ["-DCMAKE_CXX_COMPILER=g++-12", "-DCMAKE_C_COMPILER=gcc-12"])
+            self.assertIn("-DCMAKE_CXX_COMPILER=clang++", posix_compilers("linux-x86_64", True))
+
     def test_jammy_release_compiler_is_specific_to_hosted_stock(self):
         default = ["-DCMAKE_CXX_COMPILER=clang++", "-DCMAKE_C_COMPILER=clang"]
         with patch.dict(os.environ, ENV, clear=True):

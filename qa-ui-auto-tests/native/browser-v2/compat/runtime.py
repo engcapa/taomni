@@ -136,9 +136,10 @@ def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: d
 def posix_compilers(target: str, stock: bool) -> list[str]:
     # Match the release toolchain in tao-browser-runtime/portable.py on
     # the dedicated Jammy runner. Local and private SDK recipes stay intact.
-    hosted_stock = (target == "linux-x86_64" and stock and os.getenv("QA_GROUP") == "linux-stock"
+    group = "linux-stock" if stock else "linux-controlled"
+    hosted_vendor = (target == "linux-x86_64" and os.getenv("QA_GROUP") == group
                     and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted")
-    cxx, cc = ("g++-12", "gcc-12") if hosted_stock else ("clang++", "clang")
+    cxx, cc = ("g++-12", "gcc-12") if hosted_vendor else ("clang++", "clang")
     return [f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_C_COMPILER={cc}"]
 
 

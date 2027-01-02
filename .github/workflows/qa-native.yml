@@ -15,9 +15,9 @@ on:
         description: Browser QA. public and trusted-h3 opt in to public HTTPS separately from diagnostic.
         type: choice
         default: none
-        options: [none, controlled, migration, media, diagnostic, public, rollback, dock, relay, stock, restricted, trusted-h3, linux-contracts, linux-stock]
+        options: [none, controlled, migration, media, diagnostic, public, rollback, dock, relay, stock, restricted, trusted-h3, linux-contracts, linux-stock, linux-controlled]
       browser_compat_target:
-        description: Use ubuntu-22.04 for linux-stock, linux-contracts or trusted-h3. Other groups run on Windows or macOS.
+        description: Use ubuntu-22.04 for linux-stock, linux-controlled, linux-contracts or trusted-h3. Other groups run on Windows or macOS.
         type: choice
         default: all
         options: [all, windows-2025, macos-15, macos-15-intel, ubuntu-22.04]

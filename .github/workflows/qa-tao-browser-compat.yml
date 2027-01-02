@@ -25,7 +25,7 @@ jobs:
           import json, os
           group, selected = os.environ["CHECK"], os.environ["IMAGE"]
           targets = ["windows-2025", "macos-15", "macos-15-intel"]
-          if group in ("linux-contracts", "trusted-h3", "linux-stock"):
+          if group in ("linux-contracts", "trusted-h3", "linux-stock", "linux-controlled"):
               if selected != "ubuntu-22.04":
                   raise SystemExit("Select the isolated Ubuntu runner explicitly")
               raise SystemExit(0)
@@ -113,14 +113,14 @@ jobs:
 
   linux-stock:
     needs: select
-    if: inputs.group == 'linux-stock'
+    if: inputs.group == 'linux-stock' || inputs.group == 'linux-controlled'
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     defaults:
       run:
         shell: bash
     env:
-      QA_GROUP: linux-stock
+      QA_GROUP: ${{ inputs.group }}
       PYTHONPATH: .agents/skills/qa-ui-auto/scripts
       PYTHONDONTWRITEBYTECODE: '1'
       CARGO_PROFILE_RELEASE_LTO: 'false'
@@ -162,7 +162,7 @@ jobs:
           python -m pip check
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: browser-linux-stock
+          shared-key: browser-${{ inputs.group }}
           cache-workspace-crates: false
           workspaces: |
             src-tauri -> target/qa-ui-auto
@@ -185,7 +185,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tao-browser-linux-stock-${{ github.run_id }}-${{ github.run_attempt }}
+          name: tao-browser-${{ inputs.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
           retention-days: 14
           path: |
@@ -197,7 +197,7 @@ jobs:
 
   native:
     needs: select
-    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock'
+    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' && inputs.group != 'linux-controlled'
     name: ${{ inputs.group }} on ${{ matrix.target }}
     strategy:
       fail-fast: false

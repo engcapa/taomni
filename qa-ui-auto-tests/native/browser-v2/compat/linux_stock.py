@@ -19,14 +19,18 @@ from runtime import require
 from qa_ui_auto.linux_profiles import LINUX_PROFILES
 
 IDS = qa.native(10, 33, 34, 35)
+MATRICES = {
+    "linux-stock": ("stock", IDS),
+    "linux-controlled": ("controlled", qa.native(2, 3, 4, 8, 9, 11)),
+}
 PROFILE = "ubuntu-22.04-x11"
 OUTPUT = qa.ROOT / "qa-ui-auto-report/comparison"
 IDENTITY = {
     "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
-    "GITHUB_EVENT_NAME": "workflow_dispatch", "QA_GROUP": "linux-stock",
+    "GITHUB_EVENT_NAME": "workflow_dispatch",
     "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64", "ImageOS": "ubuntu22",
 }
-METADATA = (*IDENTITY, "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "ImageVersion")
+METADATA = (*IDENTITY, "QA_GROUP", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "ImageVersion")
 # No tokens, inherited QA packages, credential helpers, CI output files, proxies
 # or desktop session references. The build alone needs the runner toolchains.
 TOOLS = {
@@ -38,17 +42,24 @@ TOOLS = {
 }
 
 
+def matrix(env):
+    name = env.get("QA_GROUP")
+    require(name in MATRICES, "Expected an explicit Linux browser matrix")
+    return MATRICES[name]
+
+
 def runner(env, head):
+    matrix(env)
     require(all(env.get(k) == v for k, v in IDENTITY.items())
             and env.get("GITHUB_SHA") == head and re.fullmatch("[a-f0-9]{40}", head)
             and all(re.fullmatch("[1-9][0-9]*", env.get(k, "")) for k in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"))
             and re.fullmatch("[0-9]+(?:[.][0-9]+)+", env.get("ImageVersion", "")),
-            "Expected an explicit hosted Linux stock run at its checked-out commit")
+            "Expected an explicit hosted Linux browser run at its checked-out commit")
     return {k: env[k] for k in METADATA}
 
 
 def build_environment(env, head):
-    qa.check_scope("stock", env=env)
+    qa.check_scope(matrix(env)[0], env=env)
     require(not any(value for key, value in env.items() if key.startswith(
         ("TAOMNI_QA_BROWSER_", "TAOMNI_CEF_", "TAOMNI_LOCAL_", "QA_BROWSER_RELEASE_"))),
         "Do not inherit a lab, package, trust pin, device snapshot or authorization")
@@ -57,6 +68,7 @@ def build_environment(env, head):
 
 
 def validate(plan, env):
+    _, ids = matrix(env)
     require(plan["head"] == env["GITHUB_SHA"] and plan["run_id"] == env["GITHUB_RUN_ID"]
             and plan["attempt"] == env["GITHUB_RUN_ATTEMPT"] and plan["native_release"] is True
             and not plan["gaps"] and not plan["unreviewed"] and len(plan["entries"]) == len(plan["builds"]) == 1,
@@ -64,12 +76,12 @@ def validate(plan, env):
     entry, build = plan["entries"][0], plan["builds"][0]
     require(all(item["platform"] == "Linux" and item["mode"] == "native" and item["workers"] == 1
                 and item["runner"] == "ubuntu-22.04" and item["arch"] == "X64" and item["linux_profile"] == PROFILE
-                and set(item["capabilities"]) == {"display", "release"} and sorted(item["selected_ids"]) == list(IDS)
-                and set(item["case_digests"]) == set(IDS) for item in (entry, build))
+                and set(item["capabilities"]) == {"display", "release"} and sorted(item["selected_ids"]) == list(ids)
+                and set(item["case_digests"]) == set(ids) for item in (entry, build))
             and entry["case_digests"] == build["case_digests"]
             and entry["linux_wrapper"] == "xvfb" and entry["desktop"] == LINUX_PROFILES[PROFILE].identity(PROFILE)
             and entry["build_id"] == build["id"] and build["profile"] == "release",
-            "Expected one serial Ubuntu release shard for the four stock cases")
+            "Expected one serial Ubuntu release shard for the exact selected cases")
     return entry
 
 
@@ -77,7 +89,7 @@ def select(output, env):
     path = output / "selection.json"
     qa.run([sys.executable, "-m", "qa_ui_auto.ci", "plan", "--scope", "selected", "--head", env["GITHUB_SHA"],
             "--platforms", "linux", "--linux-profiles", PROFILE, "--modes", "native", "--shards", "1",
-            "--native-release", "--exact-cases", "--case-ids", ",".join(qa.selection("stock", IDS)),
+            "--native-release", "--exact-cases", "--case-ids", ",".join(qa.selection(*matrix(env))),
             "--output", path], env=env)
     return path, validate(json.loads(path.read_bytes()), env)
 
@@ -85,7 +97,7 @@ def select(output, env):
 def isolated(env, home, archive):
     require(not any(env.get(key) for key in ("TAOMNI_QA_BROWSER_LAB", "TAOMNI_QA_BROWSER_PUBLIC",
                                              "TAOMNI_QA_BROWSER_DIAGNOSTIC", "QA_NATIVE_ARTIFACT")),
-            "Conflicting authorization for a controlled stock desktop")
+            "Conflicting authorization for a controlled desktop")
     session = seat.isolated(env, home)
     session.update(runner(env, env["GITHUB_SHA"]), QA_NATIVE_ARTIFACT=str(archive),
                    TAOMNI_QA_BROWSER_DISPLAY="x11", TAOMNI_QA_BROWSER_LAB_ICE="1",
@@ -105,7 +117,7 @@ def desktop():
             and not seat.query("ip", "-6", "route", "show", "default")
             and not env.get("TAOMNI_QA_BROWSER_PUBLIC") and not env.get("TAOMNI_QA_BROWSER_DIAGNOSTIC")
             and env.get("TAOMNI_QA_BROWSER_COMPAT") == env.get("TAOMNI_QA_BROWSER_OS_INPUT") == "1",
-            "Missing route-free stock desktop")
+            "Missing route-free Linux desktop")
     stage = Path(env["TAOMNI_QA_BROWSER_COMPAT_STAGE"])
     archive = Path(env["QA_NATIVE_ARTIFACT"])
     require(stage.parent.parent == Path("/tmp") and re.fullmatch("browser-stock-[a-z0-9_]{8}", stage.parent.name)
@@ -126,7 +138,7 @@ def desktop():
         qa.run([sys.executable, qa.SCRIPTS / "ci_execute.py", "--selection", selected,
                 "--entry", entry["id"], "--report", OUTPUT / "reports" / entry["id"]], env=env)
         require(server.is_running() and keyring.poll() is None and ime.poll() is None,
-                "A private desktop service exited during the stock run")
+                "A private desktop service exited during the browser run")
 
 
 def execute(selected, entry, env, archive, build):
@@ -148,10 +160,10 @@ def execute(selected, entry, env, archive, build):
             "Incomplete Linux qualification. Inspect the original reports and receipts")
     shard = reports / entry["id"]
     outcome = json.loads((shard / "ci-outcome.json").read_bytes())
-    report = seat.verify_report(shard, IDS, build, outcome["runner_exit_code"])
+    report = seat.verify_report(shard, matrix(env)[1], build, outcome["runner_exit_code"])
     require(report["runner_image"] == {"label": entry["runner"], "image": env["ImageOS"],
                                        "version": env["ImageVersion"], "architecture": env["RUNNER_ARCH"]},
-            "Runner image does not match the stock comparison")
+            "Runner image does not match the browser comparison")
 
 
 def main():
@@ -175,7 +187,8 @@ def main():
     os.environ.update(tools)
     runner(os.environ, qa.clean_source())
     OUTPUT.mkdir(mode=0o700, parents=True, exist_ok=False)
-    env = qa.base_env("stock")
+    group, _ = matrix(tools)
+    env = qa.base_env(group)
     # Linux provisions per-profile NSS inside the lab. It never uses the
     # disposable-runner trust mechanism for Windows and macOS.
     env.pop("TAOMNI_QA_BROWSER_LAB")
@@ -184,10 +197,10 @@ def main():
         scratch = Path(raw).resolve()
         stage = scratch / ("bv3-" + uuid.uuid4().hex)
         with tempfile.TemporaryDirectory(prefix="browser-sdk-") as root:
-            qa.assemble("stock", stage, Path(root).resolve() / "build", cache, target)
+            qa.assemble(group, stage, Path(root).resolve() / "build", cache, target)
         qa.qualify(stage, upgrade=False)
-        record = qa.pinned_env(env, "stock", stage)
-        qa.record_stage("stock", stage, OUTPUT, record)
+        record = qa.pinned_env(env, group, stage)
+        qa.record_stage(group, stage, OUTPUT, record)
         env["TAOMNI_QA_BROWSER_CHROME"] = str(qa.provision(cache, scratch / "chrome"))
         archive = scratch / "core.tar.gz"
         qa.run([sys.executable, qa.SCRIPTS / "ci_native_artifact.py", "--selection", selected,
@@ -195,7 +208,7 @@ def main():
         build = seat.verify_identity(seat.qa_binary(release=True))
         require(build["identifier"] == seat.QA_APP_ID and build["profile"] == "release"
                 and build["build_inputs"]["environment"][qa.PINS["current"]] == record["current"]["pin"],
-                "The QA Release Core does not match the stock browser")
+                "The QA Release Core does not match the selected browser")
         execute(selected, entry, env, archive, build)
 
 

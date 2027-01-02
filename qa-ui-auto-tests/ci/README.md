@@ -862,6 +862,7 @@ gh workflow run qa-native.yml --ref feat/browser-v3 \
 | Group | Selection and scope |
 | --- | --- |
 | linux-stock | Select `ubuntu-22.04` explicitly. [Run 010 and 033–035](../native/browser-v2/compat/linux_stock.py) on a disposable X11 desktop with a matching QA Release Core and installed vendor SDK. Require private NSS, local fixture routing, a verified sandbox and a Chrome comparison. This group has no GPU claim and does not count 020. |
+| linux-controlled | Select `ubuntu-22.04` explicitly. Run 002–004, 008, 009 and 011 serially in a separate X11 lab. The paired comparison package includes controlled failure probes and the restricted transport control. Its trust pins, receipts and case selection remain separate from linux-stock. No public or unsandboxed diagnostic access. |
 | linux-contracts | Select `ubuntu-22.04` explicitly. Run the Core restart trust, browser unit, EGL worker isolation and private TAP first-route checks. No desktop case is credited |
 | trusted-h3 | Select `ubuntu-22.04` explicitly with public authorization. The pinned, sandboxed Chrome reference fetches three fixed PUBLIC-001 homepages without a temporary CA. Require a verified HTTP/3 GET with status 200 and a nonempty DATA frame on the same session and stream. Retain only the reduced evidence. A WebTransport CONNECT or fallback cannot qualify |
 | controlled | DRAFT-002, COMPAT-002–004, 008–009, 011, 014–017, 021–025 and 030. Windows and macOS also run 010. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
