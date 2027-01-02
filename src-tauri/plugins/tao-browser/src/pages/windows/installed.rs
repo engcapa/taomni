@@ -24,6 +24,7 @@ mod runtime;
 mod security;
 mod sockets;
 mod wire;
+use super::observation;
 use census::Census;
 use runtime::Inventory;
 pub(super) use runtime::Runtime;
@@ -242,6 +243,7 @@ impl Watch {
             b'v' if self.devices => 5,
             _ => return Err(failed()),
         };
+        observation::child(index);
         self.reports[index] = self.reports[index].checked_add(1).ok_or_else(failed)?;
         if index < 2 && self.reports[index] > 1 {
             return Err(failed());
@@ -256,7 +258,9 @@ impl Watch {
             .ok_or_else(failed)?
             .lock()
             .map_err(|_| failed())?;
+        observation::stage("verify-boundary");
         boundary.verify()?;
+        observation::stage("job");
         self.census.check(runtime, &self.profile, &boundary, gpu)?;
         if !self.devices
             && self
@@ -304,6 +308,7 @@ impl Watch {
                     if gpu {
                         return Ok(());
                     }
+                    observation::stage("gpu-intent");
                     send(&mut self.pipe, b"N")?;
                     network = true;
                 }
@@ -507,7 +512,7 @@ impl Supervisor for Installed {
         diagnostic::blocked(self)
     }
     fn diagnose(&self, request: super::Diagnostic<'_>) -> io::Result<()> {
-        diagnostic::run(self, request)
+        observation::observe(&self.install, true, || diagnostic::run(self, request))
     }
     fn reviewed_launch(&self) -> bool {
         true
@@ -579,6 +584,12 @@ impl Supervisor for Installed {
         }
     }
     fn launch(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
+        observation::observe(&self.install, false, || self.launch_inner(job, req))
+    }
+}
+
+impl Installed {
+    fn launch_inner(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
         let public = crate::profile::ordinary_page(req.initial);
         if self.quarantined
             || !self.current(req.owner.generation)
@@ -596,13 +607,17 @@ impl Supervisor for Installed {
         job.hold(runtime.clone())?;
         #[cfg(test)]
         eprintln!("candidate runtime verified");
+        observation::stage("profile");
         seed(req.root_cache)?;
+        observation::stage("route");
         let (boundary, packet) = wire::prepare(self, &req, &runtime, public)?;
         runtime
             .boundary
             .set(Mutex::new(boundary))
             .map_err(|_| failed())?;
+        observation::stage("spawn");
         let mut channels = job.launch_installed(&runtime)?;
+        observation::stage("bootstrap");
         let until = Instant::now() + Duration::from_secs(9);
         wire::exchange(&mut channels.control, &packet, public, until)?;
         let mut watch = Watch {
@@ -616,6 +631,7 @@ impl Supervisor for Installed {
             closed: 0,
             failed: false,
         };
+        observation::stage("intent");
         watch.admit(until)?;
         #[cfg(test)]
         eprintln!("candidate admitted");

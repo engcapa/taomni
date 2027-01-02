@@ -185,10 +185,10 @@ def run(case, ctx, phase):
         check(not runtime_roots(case.package) and not case.lab.rows, "A page ran before first consent")
         return dict(available=case.available, ordinaryDefault=True, installations=1)
     if phase == "detached":
-        case.detached = case.input.desktop(ctx).handle
+        case.detached = dialog.owner(case, ctx).handle
         return policy(case, "askEachLaunch")
     if phase == "synchronized":
-        check(case.input.desktop(ctx).handle != case.detached, "Both observers use the same application window")
+        check(dialog.owner(case, ctx).handle != case.detached, "Both observers use the same application window")
         return policy(case, "askEachLaunch")
     if phase == "bind":
         case.bound = recovery.state_files(case.package)

@@ -123,6 +123,9 @@ def teardown(owner):
     if os.name == "posix":
         from . import posix_metrics
         instance.record("retirements", posix_metrics.collect(instance.package.home))
+    elif os.name == "nt":
+        from . import windows_admission
+        instance.record("windows-admission", windows_admission.collect(instance.package.home))
     instance.record("cleanup", {"completed": len(instance.events), "required": len(instance.plan)})
     check(len(instance.events) == len(instance.plan), "Native comparison did not complete every phase")
 

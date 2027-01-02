@@ -228,6 +228,9 @@ def visit(ctx, key, *, repeat=False):
             break
         time.sleep(0.25)
     row = observe(ctx, capture=True)
+    if platform.system() == "Windows" and os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
+        from .browser_compat import windows_admission
+        row["windowsAdmission"] = windows_admission.collect(ctx.fixture_context.workbench_marker.parent.parent)
     uninterrupted &= bool(first and continuity(first, row))
     row["continuousSurface"] = uninterrupted
     preview = row.pop("preview", "")

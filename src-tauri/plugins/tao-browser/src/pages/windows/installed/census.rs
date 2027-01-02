@@ -167,7 +167,9 @@ impl Census {
                 continue;
             }
             let identify = || {
+                super::observation::stage("child-image");
                 let process = self.process(pid, runtime)?;
+                super::observation::stage("child-command");
                 let args = arguments(&process)?;
                 if matches!(boundary, Boundary::Diagnostic { .. }) {
                     let role = diagnostic_role(args, &runtime.startup)?;
@@ -175,6 +177,11 @@ impl Census {
                     return Ok((process, role, true));
                 }
                 let role = role(&args, &runtime.startup)?;
+                super::observation::stage(match role {
+                    b'n' => "network-token",
+                    b'g' => "gpu-token",
+                    _ => "child-token",
+                });
                 match security::child(&process, role, runtime, profile) {
                     Ok(()) => Ok((process, role, true)),
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
@@ -227,12 +234,14 @@ impl Census {
             self.observed.insert(pid, role);
             self.held.entry(pid).or_insert(process);
         }
+        super::observation::stage("required-children");
         let Some(service) = network else {
             return Err(failed());
         };
         if (gpu_required || self.gpu.is_some()) && gpu.is_none() {
             return Err(failed());
         }
+        super::observation::stage("sockets");
         self.connected |= sockets::check(&pids, [service, self.browser], boundary)?;
         self.network = network;
         self.gpu = gpu;
@@ -443,6 +452,7 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
 }
 
 fn graphics(process: &OwnedHandle) -> io::Result<()> {
+    super::observation::stage("gpu-modules");
     let mut modules = [null_mut(); 512];
     let mut size = 0;
     // SAFETY: module values are borrowed identifiers within the held GPU
@@ -471,12 +481,16 @@ fn graphics(process: &OwnedHandle) -> io::Result<()> {
         }
         loaded.insert(String::from_utf16_lossy(&text[..count]).to_ascii_lowercase());
     }
-    if !loaded.contains("d3d11.dll")
-        || !loaded.contains("dxgi.dll")
-        || ["d3d10warp.dll", "d3d12warp.dll", "vk_swiftshader.dll"]
-            .iter()
-            .any(|s| loaded.contains(*s))
-    {
+    if loaded.contains("d3d10warp.dll") || loaded.contains("d3d12warp.dll") {
+        super::observation::stage("gpu-warp");
+        return Err(failed());
+    }
+    if loaded.contains("vk_swiftshader.dll") {
+        super::observation::stage("gpu-swiftshader");
+        return Err(failed());
+    }
+    if !loaded.contains("d3d11.dll") || !loaded.contains("dxgi.dll") {
+        super::observation::stage("gpu-missing-d3d11");
         return Err(failed());
     }
     Ok(())

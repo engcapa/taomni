@@ -21,13 +21,15 @@ use url::Url;
 use uuid::Uuid;
 mod installed;
 mod job;
+mod observation;
 pub use installed::serve_installed;
 #[cfg(feature = "windows-cef-candidate")]
 pub(crate) use installed::tls_document;
 pub use job::{Channels, Job};
 
-#[cfg_attr(test, track_caller)]
+#[track_caller]
 fn failed() -> io::Error {
+    observation::failure(std::panic::Location::caller().line());
     #[cfg(test)]
     return io::Error::other(format!(
         "windows-browser-admission at {}",

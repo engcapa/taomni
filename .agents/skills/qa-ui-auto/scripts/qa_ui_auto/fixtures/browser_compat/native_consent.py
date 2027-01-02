@@ -25,14 +25,35 @@ def authorized(case):
           and not case.lab.access.secure, "No isolated diagnostic authorization")
 
 
+def owner(case, ctx):
+    if SYSTEM_NAME != "Windows":
+        return case.input.desktop(ctx)
+    import win32gui
+    from . import windows_consent
+    title = windows_consent.title(ctx.session.execute(windows_consent.OWNER))
+    pair = discover(case.package)
+    check(pair, "No verified diagnostic application owner")
+    current = case.input.select([pair[0]], lambda candidate: candidate == title)
+    check(win32gui.GetClassName(current.handle) != "#32770" and
+          (title != "Tao Browser" or case.detached in (None, current.handle)), "Changed diagnostic owner")
+    return current
+
+
 def bind(case, ctx):
     authorized(case)
-    case.parent = case.input.desktop(ctx)
+    case.parent = owner(case, ctx)
     case.arm = time.monotonic()
     case.at_start = len(case.lab.rows)
     case.before = runtime_roots(case.package)
-    check(not any(title in ("Tao Browser", TITLE) and h != case.parent.handle
-                  for h, _, title in case.input.port.windows()), "A previous question or diagnostic is still open")
+    for handle, pid, title in case.input.port.windows():
+        if handle == case.parent.handle or title not in ("Tao Browser", TITLE):
+            continue
+        if (SYSTEM_NAME == "Windows" and title == "Tao Browser" and handle == case.detached
+                and pid == case.parent.pid):
+            import win32gui
+            check(win32gui.GetClassName(handle) != "#32770", "A question replaced the detached owner")
+            continue
+        check(False, "A previous question or diagnostic is still open")
     return dict(owned=True, openQuestions=0)
 
 
@@ -117,7 +138,11 @@ def answer(case, action, *, fixed=False):
         return rows[0] if len(rows) == 1 and is_sheet(device.port, rows[0], parent) else None
     dialog = until(locate, "No foreground native question attached to the issuing window", 18)
     device.pinned[dialog.handle] = device.pinned[parent.handle]
-    point = device.text(dialog, find=lambda words: find_button(words, action, fixed))
+    if SYSTEM_NAME == "Windows":
+        from . import windows_consent
+        point = windows_consent.locate(device, dialog, action, fixed)
+    else:
+        point = device.text(dialog, find=lambda words: find_button(words, action, fixed))
     check(locate() == dialog and len(case.lab.rows) == case.at_start and runtime_roots(case.package) == case.before,
           "Consent target changed, or a new browser or request preceded confirmation")
     if action == "close-parent":

@@ -214,7 +214,9 @@ impl Runtime {
         generation: Uuid,
         owner: Uuid,
     ) -> io::Result<Self> {
+        super::observation::stage("inventory");
         let mut originals = index.verify(&install.join("runtime"))?;
+        super::observation::stage("copy");
         let name = recovery::name(owner)?;
         let temp = tempfile::Builder::new()
             .prefix(&name)
@@ -237,7 +239,9 @@ impl Runtime {
             }
             target.flush()?;
         }
+        super::observation::stage("copy-integrity");
         let locked = index.verify(&directory)?;
+        super::observation::stage("container");
         let sid = security::prepare(&directory, &startup, EXECUTABLE)?;
         let result = Self {
             boundary: Default::default(),
@@ -248,6 +252,7 @@ impl Runtime {
             sid,
             temp,
         };
+        super::observation::stage("ownership");
         result.recheck()?;
         recovery::record(&result, &data.canonicalize()?, generation, owner)?;
         Ok(result)

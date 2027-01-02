@@ -178,6 +178,7 @@ pub(super) struct Guard {
 
 fn required(status: u32) -> io::Result<()> {
     if status != 0 {
+        super::observation::wfp(status);
         Err(io::Error::other("browser-wfp-unavailable"))
     } else {
         Ok(())
@@ -225,6 +226,7 @@ impl Guard {
     ) -> io::Result<Self> {
         let exe = job::local_name(&directory.join("taomni_browser.exe"))?;
         let path: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
+        super::observation::stage("wfp-engine");
         let mut app = Block::<FWP_BYTE_BLOB>(null_mut());
         let key = GUID::from_u128(uuid::Uuid::new_v4().as_u128());
         let mut name: Vec<u16> = "Tao Browser • isolated engine\0".encode_utf16().collect();
@@ -265,6 +267,7 @@ impl Guard {
             required(FwpmTransactionBegin0(raw, 0))?;
             required(FwpmSubLayerAdd0(raw, &layer, null_mut()))?;
         }
+        super::observation::stage("wfp-rules");
         for rule in plan.0 {
             let layer = if rule.v6 {
                 FWPM_LAYER_ALE_AUTH_CONNECT_V6
@@ -289,6 +292,7 @@ impl Guard {
             return Ok(guard);
         }
         // SAFETY: the session remains owned by this guard.
+        super::observation::stage("wfp-commit");
         unsafe { required(FwpmTransactionCommit0(raw))? };
         guard.verify()?;
         Ok(guard)
