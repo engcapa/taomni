@@ -523,3 +523,61 @@ fn r671_exact_owner_media_is_not_code_egress_but_workers_windows_and_wider_grant
         assert!(public(&original, &other));
     }
 }
+
+#[test]
+fn r2737_unsubscribe_erases_only_the_original_voice_ticket_without_waiting_for_polling() {
+    let service = OrchestrationService::open_in_memory("g").unwrap();
+    let manager = &service.local_voice;
+    for (phase, by_window) in [
+        (CHOOSING, true),
+        (RUNNING, false),
+        (READY, true),
+        (VISIBLE, false),
+    ] {
+        let old = service.subscribe("main").unwrap().subscription_id;
+        let current = service.subscribe("main").unwrap().subscription_id;
+        let mut item = ticket();
+        item.subscription = current.clone();
+        item.phase.store(phase, Ordering::Release);
+        let item = Arc::new(item);
+        manager.register(item.clone()).unwrap();
+        assert!(!service.unsubscribe_window(&current, "other"));
+        assert!(service.unsubscribe(&old));
+        assert!(item.live() && item.text.lock().unwrap().is_some());
+        if by_window {
+            assert!(service.unsubscribe_window(&current, "main"));
+        } else {
+            assert!(service.unsubscribe(&current));
+        }
+        assert!(item.cancel.is_cancelled());
+        assert!(item.text.lock().unwrap().is_none());
+        let mut late = ticket();
+        late.subscription = current;
+        late.context.clone_from(&item.context);
+        assert!(manager.register(Arc::new(late)).is_err());
+    }
+}
+
+#[test]
+fn r2737_voice_availability_loss_cancels_a_job_but_an_unrelated_refresh_does_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    crate::orchestration::store::snapshot::Directory::create(&profile).unwrap();
+    let service = OrchestrationService::open_persistent(&profile, "g").unwrap();
+    let subscription = service.subscribe("main").unwrap().subscription_id;
+    let mut item = ticket();
+    item.subscription = subscription.clone();
+    let item = Arc::new(item);
+    service.local_voice.register(item.clone()).unwrap();
+    let read = |module| {
+        service
+            .private_availability("main", "g", &subscription, module)
+            .unwrap()
+    };
+    assert_eq!(read("screenshot")["enabled"], false);
+    assert!(item.live());
+    assert_eq!(read("ai-voice-local")["enabled"], false);
+    assert!(item.cancel.is_cancelled());
+    assert!(item.text.lock().unwrap().is_none());
+    assert!(service.has_subscription(&subscription));
+}

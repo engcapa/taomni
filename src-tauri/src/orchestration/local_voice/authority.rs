@@ -188,7 +188,7 @@ impl Job {
         {
             let _gate = owner.authority_guard(COMMAND, epoch)?;
             client.current(&ticket)?;
-            owner.with_owner_subscription(&ticket.subscription, || {
+            owner.with_voice_subscription(&ticket.subscription, ticket.epoch, || {
                 owner.local_voice.register(ticket.clone())
             })?;
         }
@@ -229,7 +229,7 @@ impl Job {
     fn admitted<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
         let owner = &self.client.owner;
         self.client.current(&self.ticket)?;
-        owner.with_owner_subscription(&self.ticket.subscription, || {
+        owner.with_voice_subscription(&self.ticket.subscription, self.ticket.epoch, || {
             let current = owner.local_voice.active.lock().map_err(|_| denied())?;
             if !self.ticket.live()
                 || !current

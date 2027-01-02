@@ -236,6 +236,26 @@ steps:
 - assert_not_visible: '[data-testid="fleet-voice-model"]'
 - assert_enabled: '[data-testid="fleet-voice-choose"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-voice-inspect"]'
+- wait_for: '[data-testid="fleet-voice-stop"]'
+- press:
+    selector: '[data-testid="fleet-voice-stop"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-voice-inspect"]'
+- assert_not_visible: '[data-testid="fleet-voice-model"]'
+- assert_not_visible: '[data-testid="fleet-voice-stop"]'
+- assert_enabled: '[data-testid="fleet-voice-inspect"]'
+- click: '[data-testid="fleet-voice-inspect"]'
+- wait_for: '[data-testid="fleet-voice-outcome"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-outcome"]'
+    contains: matched the catalog
+- assert_not_visible: '[data-testid="fleet-voice-result"]'
+- click: '[data-testid="fleet-voice-dismiss"]'
+- assert_focus_on: '[data-testid="fleet-voice-inspect"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -707,12 +727,34 @@ verification:
     - 158
     - 159
     - 160
+  - id: R5
+    requirement: Close a pending model check and inspect the model independently after reopening settings.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-KEY-01, UI-A11Y-01, UI-FOC-02]
+    actions: [161, 163, 165, 170, 174]
+    checkpoints:
+    - {step: 162, expectation: The original model check is pending.}
+    - {step: 164, expectation: Escape closes the original settings screen.}
+    - {step: 166, expectation: The model action is available again.}
+    - {step: 167, expectation: A prior model receipt cannot appear in the reopened view.}
+    - {step: 168, expectation: The original stop action has been removed.}
+    - {step: 169, expectation: The owner can start a fresh check.}
+    - {step: 171, expectation: The newly requested catalog result is available.}
+    - {step: 172, expectation: The result shows a successful catalog comparison.}
+    - {step: 173, expectation: A model check does not approve or display any audio.}
+    - {step: 175, expectation: Dismissal restores focus to the current model action.}
+    - {step: 176, expectation: The interrupted and fresh checks raise no runtime errors.}
+    results: [162, 164, 166, 167, 168, 169, 171, 172, 173, 175, 176]
   visual:
   - check: Inspect model metadata, expiry, focus and both locales
     method: manual
     reason: Check the full SHA-256 with minimum and maximum fonts, both themes, English and Chinese. Verify dismissal, IME,
       the stop button and the original window.
   native:
+  - check: Model-only result remains bound to the issuing subscription and speech configuration
+    method: external
+    reason: Change the Vault epoch, cancel a subscription or temporarily switch the speech model and language while
+      the digest is pending. Verify the original report stays hidden after recovery, another module's refresh cannot
+      reactivate voice, and only a fresh model check can publish its observation on the replacement subscription.
   - check: TC-MODULES-067 on matching signed Local Voice builds
     method: external
     reason: Use a pinned model and prove its size and SHA-256. Recheck lock, module replacement, account, close, timeout and

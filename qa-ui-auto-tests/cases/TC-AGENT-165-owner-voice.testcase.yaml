@@ -270,6 +270,13 @@ steps:
 - assert_enabled: '[data-testid="fleet-voice-choose"]'
 - assert_not_visible: '[data-testid="fleet-voice-clear"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-voice-choose"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-voice-text"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_enabled: '[data-testid="fleet-voice-choose"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -684,13 +691,7 @@ verification:
     - UI-FOC-02
     - UI-A11Y-01
     - UI-A11Y-02
-    actions:
-    - 135
-    - 136
-    - 138
-    - 140
-    - 143
-    - 148
+    actions: [135, 136, 138, 140, 143, 148, 157, 161]
     checkpoints:
     - step: 137
       expectation: The isolated main window is available.
@@ -724,23 +725,12 @@ verification:
       expectation: No stale control survives the invalidated result.
     - step: 156
       expectation: No unhandled error escaped the private flow.
-    results:
-    - 137
-    - 139
-    - 141
-    - 142
-    - 144
-    - 145
-    - 146
-    - 147
-    - 149
-    - 150
-    - 151
-    - 152
-    - 153
-    - 154
-    - 155
-    - 156
+    - {step: 158, expectation: A fresh decision opens after the previous result was withdrawn.}
+    - {step: 159, expectation: The fresh decision starts on cancellation.}
+    - {step: 160, expectation: No transcript survives or appears before approval.}
+    - {step: 162, expectation: A cancelled review releases the chooser.}
+    - {step: 163, expectation: Reopening and cancelling raise no runtime errors.}
+    results: [137, 139, 141, 142, 144, 145, 146, 147, 149, 150, 151, 152, 153, 154, 155, 156, 158, 159, 160, 162, 163]
   visual:
   - check: Review the consent details, busy state, wrapping, result and focus in both languages
     method: manual
@@ -748,6 +738,12 @@ verification:
       Check long names, the complete digest, safety guidance, the clock limit and the original focus on cancel. Verify IME
       and real OS key delivery separately.
   native:
+  - check: Original main-window WAV subscription and late replies
+    method: external
+    reason: Replace or remove the issuing subscription at file selection, confirmation, decoding and before text release.
+      While the window is locked, subscribe again and then unlock. Neither previous handle may start another operation.
+      Verify the exact pending decoder stops, no prior text appears, PNG-only access cannot enable WAV, and the new
+      authorized window requires its own file decision. A delayed response or cleanup cannot affect that later review.
   - check: Require real signed Local Voice, the pinned local model and disposable public speech on all declared platforms
     method: external
     reason: Run TC-MODULES-067 and retain source, package and host signatures, runner receipts, model hash, WAV digest, review,

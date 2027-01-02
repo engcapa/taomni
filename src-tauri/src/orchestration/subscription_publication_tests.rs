@@ -183,3 +183,64 @@ fn r2718_png_approval_requires_the_publishing_main_subscription_and_its_unlocked
     assert!(service.unsubscribe_window("fresh", "main"));
     assert!(check("fresh", next).is_err());
 }
+
+#[test]
+fn r2736_voice_and_png_keep_separate_rights_on_the_original_unlocked_subscription() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    crate::orchestration::store::snapshot::Directory::create(&profile).unwrap();
+    let service = OrchestrationService::open_persistent(&profile, "g").unwrap();
+    let publish = |id: &str, label: &str, png: bool, voice: bool| {
+        let mut snapshot = staged(label);
+        snapshot.subscription_id = id.to_owned();
+        snapshot.settings = json!({"personalOcr":png,"personalVoice":voice});
+        service
+            .publish_subscription(service.request_authority.load(Ordering::Acquire), snapshot)
+            .unwrap();
+    };
+    let voice = |id: &str, epoch| service.with_voice_subscription(id, epoch, || Ok(()));
+    let png = |id: &str, epoch| service.with_png_subscription(id, epoch, || Ok(()));
+    let first = service.vault_epoch();
+    publish("sound", "main", false, true);
+    publish("image", "main", true, false);
+    publish("other", "tools", true, true);
+    assert!(voice("sound", first).is_ok());
+    assert!(png("sound", first).is_err());
+    assert!(voice("image", first).is_err());
+    assert!(png("image", first).is_ok());
+    assert!(voice("other", first).is_err());
+    assert!(voice("sound", first + 1).is_err());
+
+    // A fresh check against a fixture without modules only withdraws the
+    // queried right. It cannot confer a different private capability.
+    for (id, module) in [("both1", "ai-voice-local"), ("both2", "screenshot")] {
+        publish(id, "main", true, true);
+        let reply = service
+            .private_availability("main", "g", id, module)
+            .unwrap();
+        assert_eq!(reply["enabled"], false);
+        assert_eq!(voice(id, first).is_ok(), module == "screenshot");
+        assert_eq!(png(id, first).is_ok(), module == "ai-voice-local");
+        assert!(service.has_subscription(id));
+    }
+
+    service.on_vault_locked(now_ms()).unwrap();
+    assert!(voice("sound", first).is_err());
+    publish("locked", "main", true, true);
+    service.on_vault_unlocked();
+    let next = service.vault_epoch();
+    assert_ne!(next, first);
+    for id in ["sound", "locked"] {
+        assert!(voice(id, first).is_err());
+        assert!(voice(id, next).is_err());
+        assert!(
+            service
+                .private_availability("main", "g", id, "ai-voice-local")
+                .is_err()
+        );
+    }
+    publish("fresh", "main", false, true);
+    assert!(voice("fresh", next).is_ok());
+    assert!(service.unsubscribe("fresh"));
+    assert!(voice("fresh", next).is_err());
+}

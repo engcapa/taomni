@@ -216,7 +216,20 @@ pub(super) struct Manager {
 }
 impl Manager {
     pub(super) fn revoke(&self) {
+        self.withdraw(None);
+    }
+    pub(super) fn unsubscribe(&self, subscription: &str) {
+        self.withdraw(Some(subscription));
+    }
+    fn withdraw(&self, subscription: Option<&str>) {
         let mut active = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        if active
+            .item
+            .as_ref()
+            .is_some_and(|job| subscription.is_some_and(|id| id != job.subscription))
+        {
+            return;
+        }
         if let Some(job) = active.item.take() {
             active.remember(&job.subscription, &job.context);
             job.stop();
@@ -317,6 +330,7 @@ impl Job {
     }
 
     fn readback(&self, reveal: bool) -> Result<Value> {
+        self.live()?;
         let t = &self.ticket;
         let current = t.choice()?;
         current.file.check(self.profile()?)?;

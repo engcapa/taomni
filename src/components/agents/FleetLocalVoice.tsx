@@ -22,6 +22,7 @@ interface Job extends VoiceOwner {
   stage: Stage;
 }
 const messages = {
+  changed: "orchestration.localVoiceChanged",
   expired: "orchestration.localVoiceExpired",
   stopped: "orchestration.localVoiceStopped",
   modelFailed: "orchestration.localModelFailed",
@@ -29,24 +30,29 @@ const messages = {
 } as const;
 type Notice = keyof typeof messages;
 
+function selection(state: ReturnType<typeof ai.getState>) {
+  const asr = state.config?.asr;
+  return JSON.stringify([asr?.mode, asr?.active, asr?.language]);
+}
+
 export function FleetLocalVoice(props: Props) {
   const epoch = vault((s) => s.securityEpoch);
   const unlocked = vault((s) => s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending);
   const blocked = ai((s) => s.config?.fully_disabled === true);
-  const mode = ai((s) => s.config?.asr?.mode);
-  const model = ai((s) => s.config?.asr?.active);
-  const language = ai((s) => s.config?.asr?.language);
+  const engine = ai(selection);
   const subscriptionId = fleet((s) => s.subscriptionId);
   const allowed = fleet((s) => s.generation === props.generation && !s.loading && s.connected
     && s.windowLabel === "main" && s.capabilities.includes("voice.ownerTranscribe"));
   const [revision, invalidate] = useState(0);
   const tracking = usePrivateRegistry("ai-voice-local", unlocked, () => invalidate((v) => v + 1));
   if (!tracking || blocked || !unlocked || !allowed || !subscriptionId) return null;
-  return <PrivateVoice key={[epoch, revision, subscriptionId, mode, model, language].join("/")}
-    {...props} epoch={epoch} subscriptionId={subscriptionId} />;
+  return <PrivateVoice key={JSON.stringify([props.generation, epoch, revision, subscriptionId, engine])}
+    {...props} epoch={epoch} subscriptionId={subscriptionId} engine={engine} />;
 }
 
-function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & { epoch: number; subscriptionId: string }) {
+function PrivateVoice({ generation, disabled, epoch, subscriptionId, engine }: Props & {
+  epoch: number; subscriptionId: string; engine: string;
+}) {
   const t = useT();
   const [stage, setStage] = useState<Stage>();
   const [result, setResult] = useState("");
@@ -60,14 +66,18 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
   const clear = useRef<HTMLButtonElement>(null);
   const restore = useRef(false);
 
-  function live(job: Job) {
+  function current() {
     const v = vault.getState();
     const s = fleet.getState();
-    return active.current === job && !job.controller.signal.aborted
-      && v.state === "unlocked" && !v.transitionPending && !v.requiresUnlock && v.securityEpoch === epoch
-      && s.windowLabel === "main" && !s.loading && s.connected && s.generation === generation
+    const a = ai.getState();
+    return v.state === "unlocked" && !v.transitionPending && !v.requiresUnlock && v.securityEpoch === epoch
+      && s.windowLabel === "main" && s.settingsOpen && !s.loading && s.connected && s.generation === generation
       && s.subscriptionId === subscriptionId && s.capabilities.includes("voice.ownerTranscribe")
-      && !ai.getState().config?.fully_disabled;
+      && !a.config?.fully_disabled && selection(a) === engine;
+  }
+
+  function live(job: Job) {
+    return active.current === job && !job.controller.signal.aborted && current();
   }
 
   function cancel() {
@@ -90,7 +100,17 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
     setNotice(reason);
   }
 
-  useLayoutEffect(() => cancel, []);
+  useLayoutEffect(() => {
+    // Abort before a pending decoder can advance to reveal. A loss followed
+    // by restoration in one React render still ends the original decision.
+    const checkOwner = () => {
+      if (active.current && !current()) reset("changed");
+    };
+    const offFleet = fleet.subscribe(checkOwner);
+    const offVault = vault.subscribe(checkOwner);
+    const offAi = ai.subscribe(checkOwner);
+    return () => { offFleet(); offVault(); offAi(); cancel(); };
+  }, [generation, epoch, subscriptionId, engine]);
   useLayoutEffect(() => {
     if (stage === "visible" || stage === "checked") clear.current?.focus();
     else if (stage === "running" || stage === "model") stop.current?.focus();
@@ -118,7 +138,7 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
   }
 
   async function inspect() {
-    if (active.current || disabled) return;
+    if (active.current || disabled || !current()) return;
     backToCheck.current = true;
     const job: Job = { generation, subscriptionId, context: crypto.randomUUID(), controller: new AbortController(), stage: "model" };
     active.current = job;
@@ -145,7 +165,7 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
   }
 
   async function choose() {
-    if (active.current || disabled) return;
+    if (active.current || disabled || !current()) return;
     backToCheck.current = false;
     const job: Job = { generation, subscriptionId, context: crypto.randomUUID(), controller: new AbortController(), stage: "choose" };
     active.current = job;
