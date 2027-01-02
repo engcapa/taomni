@@ -115,56 +115,105 @@ static int valid_binding(const struct TaoBinding* binding) {
   return binding && binding->diagnostic <= 1 && binding->port >= 1024;
 }
 
+// XNU exports a snapshot of a protocol control block, not a connect event.
+// Every accepted peer still goes through the Rust route. A freshly created
+// socket can have no endpoint at all. It must be inert, never a listener.
+static int pristine_tcp(const struct socket_info* s, const struct in_sockinfo* peer) {
+  const struct in6_addr empty = IN6ADDR_ANY_INIT;
+  return s->soi_proto.pri_tcp.tcpsi_state == TSI_S_CLOSED &&
+         !(s->soi_state & (SOI_S_ISCONNECTED | SOI_S_ISCONNECTING | SOI_S_ISDISCONNECTING |
+                           SOI_S_INCOMP | SOI_S_COMP)) && !(s->soi_options & SO_ACCEPTCONN) &&
+         !s->soi_qlen && !s->soi_incqlen && !s->soi_snd.sbi_cc && !s->soi_rcv.sbi_cc &&
+         !peer->insi_fport && !peer->insi_lport &&
+         !memcmp(&peer->insi_faddr.ina_6, &empty, sizeof(empty)) &&
+         !memcmp(&peer->insi_laddr.ina_6, &empty, sizeof(empty));
+}
+
+enum { FD_CHANGED = -10, FD_DENIED = -11, FD_LIST = -12, WRONG_ROLE = -13,
+       TCP_LISTENER = -14, SOCKET_KIND = -15, TCP_PEER = -16, UDP_PEER = -17,
+       RELAY_PEER = -18, SOCKET_ADDRESS = -19, TCP_NO_PEER = -20 };
+
 static int ordinary_peer(const struct socket_info* s, const struct TaoNative* native) {
   const struct in_sockinfo* peer;
-  if (s->soi_protocol == IPPROTO_TCP && s->soi_kind == SOCKINFO_TCP) {
-    if (s->soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN) return 0;
+  int protocol = s->soi_protocol;
+  // bsd/kern/socket_info.c reports SOCKINFO_TCP only for a stream with
+  // a real TCP control block and IPPROTO_TCP or the default protocol.
+  if ((protocol == IPPROTO_TCP || protocol == 0) && s->soi_type == SOCK_STREAM &&
+      s->soi_kind == SOCKINFO_TCP) {
+    protocol = IPPROTO_TCP;
+    if (s->soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN ||
+        (s->soi_options & SO_ACCEPTCONN)) return TCP_LISTENER;
     peer = &s->soi_proto.pri_tcp.tcpsi_ini;
-  } else if (s->soi_protocol == IPPROTO_UDP && s->soi_kind == SOCKINFO_IN) {
+    if (!peer->insi_fport) return pristine_tcp(s, peer) ? 1 : TCP_NO_PEER;
+  } else if (protocol == IPPROTO_UDP && s->soi_type == SOCK_DGRAM && s->soi_kind == SOCKINFO_IN) {
     peer = &s->soi_proto.pri_in;
     // An unconnected UDP descriptor has no observable peer. It is never
     // proof of a datagram, a remote address, ICE or HTTP/3.
     if (!peer->insi_fport) return 1;
   } else {
-    return 0;
+    return SOCKET_KIND;
   }
-  int v4 = s->soi_family == AF_INET;
+  // A dual-stack descriptor can have an IPv4 PCB. The leading twelve
+  // bytes of ina_46 are padding, not an IPv6 address or a mapped prefix.
+  int v4 = (peer->insi_vflag & (INI_IPV4 | INI_IPV6)) == INI_IPV4;
+  if (!v4 && (s->soi_family != AF_INET6 ||
+              (peer->insi_vflag & (INI_IPV4 | INI_IPV6)) != INI_IPV6))
+    return SOCKET_ADDRESS;
   const uint8_t* data = v4 ? (const uint8_t*)&peer->insi_faddr.ina_46.i46a_addr4
                            : (const uint8_t*)&peer->insi_faddr;
-  return native->peer(native->route, v4 ? 4 : 6, data,
-                      ntohs((uint16_t)peer->insi_fport), (uint16_t)s->soi_protocol) == 1;
+  if (native->peer(native->route, v4 ? 4 : 6, data,
+                   ntohs((uint16_t)peer->insi_fport), (uint16_t)protocol) == 1) return 1;
+  return protocol == IPPROTO_TCP ? TCP_PEER : UDP_PEER;
+}
+
+int tao_mac_socket(pid_t pid, int fd, int role, const struct TaoBinding* binding,
+                   const struct TaoNative* native, uint16_t source, int* matches) {
+  struct socket_fdinfo info;
+  errno = 0;
+  int size = proc_pidfdinfo(pid, fd, PROC_PIDFDSOCKETINFO, &info, sizeof(info));
+  if (size != sizeof(info)) {
+    if (size <= 0 && (errno == EBADF || errno == ENOTSOCK)) return FD_CHANGED;
+    return FD_DENIED;
+  }
+  const struct socket_info* s = &info.psi;
+  if (s->soi_family != AF_INET && s->soi_family != AF_INET6) return 1;
+  if (role != 'n') return WRONG_ROLE;
+  if (native) return source ? RELAY_PEER : ordinary_peer(s, native);
+  if (!valid_binding(binding) || s->soi_family != AF_INET || s->soi_type != SOCK_STREAM ||
+      s->soi_protocol != IPPROTO_TCP || s->soi_kind != SOCKINFO_TCP ||
+      s->soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN || (s->soi_options & SO_ACCEPTCONN))
+    return RELAY_PEER;
+  const struct in_sockinfo* connection = &s->soi_proto.pri_tcp.tcpsi_ini;
+  if (ntohs((uint16_t)connection->insi_fport) != binding->port ||
+      ntohl(connection->insi_faddr.ina_46.i46a_addr4.s_addr) != INADDR_LOOPBACK) return RELAY_PEER;
+  // Only an established *outbound* socket owned by this particular
+  // network helper can authorize a connection to the diagnostic relay.
+  if (source && ntohs((uint16_t)connection->insi_lport) == source &&
+      ntohl(connection->insi_laddr.ina_46.i46a_addr4.s_addr) == INADDR_LOOPBACK &&
+      s->soi_proto.pri_tcp.tcpsi_state == TSI_S_ESTABLISHED)
+    ++*matches;
+  return 1;
 }
 
 static int endpoints(pid_t pid, int role, const struct TaoBinding* binding,
                      const struct TaoNative* native, uint16_t source) {
-  int matches = 0;
-  struct proc_fdinfo entries[4096];
-  int size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, entries, sizeof(entries));
-  if (size <= 0 || size >= (int)sizeof(entries) || size % sizeof(entries[0])) return 0;
-  for (size_t i = 0; i < (size_t)size / sizeof(entries[0]); ++i) {
-    if (entries[i].proc_fdtype != PROX_FDTYPE_SOCKET) continue;
-    struct socket_fdinfo info;
-    if (proc_pidfdinfo(pid, entries[i].proc_fd, PROC_PIDFDSOCKETINFO, &info, sizeof(info))
-        != sizeof(info)) return 0;
-    const struct socket_info* s = &info.psi;
-    if (s->soi_family != AF_INET && s->soi_family != AF_INET6) continue;
-    if (native) {
-      if (role != 'n' || source || !ordinary_peer(s, native)) return 0;
-      continue;
+  // PIDLISTFDS and PIDFDSOCKETINFO take separate file-table locks. A stale
+  // slot requires a whole new snapshot, never skipping that descriptor.
+  // A known policy violation or inaccessible socket always ends the audit.
+  for (unsigned attempt = 0; attempt < 3; ++attempt) {
+    struct proc_fdinfo entries[4096];
+    int size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, entries, sizeof(entries));
+    if (size <= 0 || size >= (int)sizeof(entries) || size % sizeof(entries[0])) return FD_LIST;
+    int matches = 0, stale = 0;
+    for (size_t i = 0; i < (size_t)size / sizeof(entries[0]); ++i) {
+      if (entries[i].proc_fdtype != PROX_FDTYPE_SOCKET) continue;
+      int status = tao_mac_socket(pid, entries[i].proc_fd, role, binding, native, source, &matches);
+      if (status == FD_CHANGED) stale = 1;
+      else if (status != 1) return status;
     }
-    if (role != 'n' || s->soi_family != AF_INET || s->soi_protocol != IPPROTO_TCP ||
-        s->soi_kind != SOCKINFO_TCP) return 0;
-    const struct in_sockinfo* connection = &s->soi_proto.pri_tcp.tcpsi_ini;
-    if (ntohs((uint16_t)connection->insi_fport) != binding->port ||
-        ntohl(connection->insi_faddr.ina_46.i46a_addr4.s_addr) != INADDR_LOOPBACK) return 0;
-    // Only an established *outbound* socket owned by this particular
-    // network helper can authorize a connection to the diagnostic relay.
-    if (source && ntohs((uint16_t)connection->insi_lport) == source &&
-        ntohl(connection->insi_laddr.ina_46.i46a_addr4.s_addr) == INADDR_LOOPBACK &&
-        s->soi_proto.pri_tcp.tcpsi_state == TSI_S_ESTABLISHED)
-      ++matches;
+    if (!stale) return !source || matches == 1 ? 1 : RELAY_PEER;
   }
-  return !source || matches == 1;
+  return FD_CHANGED;
 }
 
 // Chromium 158 GpuProcessHost selects CHILD_NORMAL for Metal. CHILD_GPU
@@ -215,7 +264,8 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
     }
     if (!tao_mac_expected_image(app, role, path)) return -5;
     if (binding->diagnostic && check(pid, NULL, 0) != 0) return -8;
-    if (!endpoints(pid, role, binding, native, 0)) return -6;
+    int status = endpoints(pid, role, binding, native, 0);
+    if (status != 1) return status < 0 ? status : -6;
     if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &after, sizeof(after)) != sizeof(after) ||
         after.pbi_start_tvsec != before.pbi_start_tvsec ||
         after.pbi_start_tvusec != before.pbi_start_tvusec || after.pbi_ppid != before.pbi_ppid ||
@@ -243,7 +293,7 @@ int tao_mac_authorize(int group, const char* app, int pid, uint64_t birth,
     if (values[i].pid != pid || values[i].birth != birth) return 0;
     ++matches;
   }
-  if (matches != 1 || !endpoints(pid, 'n', &binding, NULL, client)) return 0;
+  if (matches != 1 || endpoints(pid, 'n', &binding, NULL, client) != 1) return 0;
   struct proc_bsdinfo peer;
   return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &peer, sizeof(peer)) == sizeof(peer) &&
          peer.pbi_pgid == (uint32_t)group && peer.pbi_ppid == (uint32_t)group &&
