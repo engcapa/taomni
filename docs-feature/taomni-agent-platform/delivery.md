@@ -35,6 +35,8 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R2941–R2944 · 单份未曾见价署名 enclosure 的确切认证**。[开发检查点](rounds-2941-2944.md)。原 `restoreReceipt` 只接受具名对象和原 release/issuer/key/endpoint/older sequence/floor；有效未见旧报价只发布当前，错 enclosure 原子全拒绝、不得导入历史或改账。独立窄源码审查及 actual signed SQLite 17/17，TC-AGENT-336/346 增独立实际外验；仍未执行完整 Core、真实发行者或账户。
+
 **R2936–R2940 · 原活动 roster 与独立 fenced-exit 反证**。[开发检查点](rounds-2936-2940.md)。原首次 accepted claim/activation 的准确 active fingerprint 绑定 owner 复核与事务内最终回查；任一独立原 run-less 围栏退出事件或持久 exit row 必须否定 active/成功。保留 ready/settled/正常 resume 与 late ineffective stop，不增加预算/授权；独立窄审查、isolated source SQL 双模式各 28/28，TC-AGENT-050/239/147 原动作不变并追加实际外验；完整 Core 与真实 owner/MCP/Provider/账户尚未执行。
 
 **R2928–R2935 · 原闭合协调员及托管 ACP 双原始执行映像**。[开发检查点](rounds-2928-2935.md)。第 6 组以完整原成功 lifecycle 与原 grant/charge 规范化 v2 审核 fingerprint，旧确认失效和事务内回滚，窄源码独立复核及隔离 SQLite 双模式各 22/22；第 4 组 Linux 托管 ACP v2 双映像封存、原 pin/source/path 和 guarded launch/reuse，独立复核及实际源码命令构造/无害进程 guard 4/4。TC-AGENT-050/239/119/121/131/270 原浏览器步骤不变，增独立外验清单。基线完整 Core 编译与固定候选 metadata-only check 都在非测试主 lib SIGKILL，未进入实际用例。完整 Core/真实进程、namespace、安装对端/MCP 和外部账户仍待；raw-command 脱附保护窄范围独立审查通过，原开发缺口不关闭。
