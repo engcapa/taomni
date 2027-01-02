@@ -352,6 +352,35 @@ verification:
       the current activation, confirmed exit and settlement does each read return finished with failed. An exit without
       worker completion or a missing confirmation must not supply that result. Inspect both text and structured replies
       for absence of stop reasons, sign-in details, file locations, credentials, artifact data and previous attempts.
+  - check: In independently approved disposable coordinator/child sessions for each supported original client/peer,
+      record the exact original direct child/current attempt claim, authenticated accepted successful report and
+      original settlement. Repeat with a worker report while starting before activation and with normal activation.
+      After report acceptance but before settlement request a late ineffective stop; separately perform legitimate
+      same-dispatch recovery with exact consecutive resume epochs from 2 through the recorded current epoch before
+      the report. Exercise distinct timestamps and same-millisecond events whose ordered sequence is authoritative.
+      Preserve earlier failed attempts, owner retry/archival records and the exact current original parent grant.
+    method: external
+    reason: A valid report even during starting is pending/stopping until settlement, then finished/succeeded only
+      for that exact claimed attempt and authorized coordinator. Actual optional activation and consecutive
+      pre-report resume receipts must match original generation/run/task/dispatch, epoch, ordered sequence and
+      timestamp. A late stop after accepted report cannot overwrite the already-stopping outcome. Verify exact
+      promoted dependent readiness receipts from that settlement if present, with no newly inferred task or promotion.
+      Repeated review leaves existing budget/reservations, tasks, dispatches, leases, prior failure/archival state
+      and original authorization unchanged. No extra recipient, trigger, prompt or task/content/credential details.
+  - check: From an independently verified successful current-child history, create separate disposable negative
+      variants missing original current claim, accepted success report, settlement or required resume/activation
+      receipt; bind one to a prior attempt or different generation/run/task/dispatch; alter canonical reported outcome,
+      status, revision, order, timestamp, epoch sequence, duplicate or contradict a receipt. Move the stop request
+      before report acceptance, add a late resume/retry, and separately omit, duplicate or rebind a promoted readiness
+      receipt from the settlement. Try an unrelated or revoked coordinator with otherwise matching child evidence.
+    method: external
+    reason: A terminal state or isolated settlement, another valid prior attempt, reordered or contradictory
+      evidence cannot independently establish current success. Deny the status read without returning child details
+      for the wrong or revoked owner, do not relabel known failure/archival or expand capability. Verify actual
+      event, task, lease, dispatch and budget/reservation counts before and after the rejected read. The original
+      approved direct-child read is status only and never grants execution, cancellation, funding, promotion or
+      access to another parent's child. A matching actual native service/stdio and installed client receipt is
+      required separately from source-linked SQLite or renderer projections.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
