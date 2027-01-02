@@ -1,6 +1,6 @@
-//! Termination proof for the stock Chromium syscall brokers only. On the
-//! final F barrier send their verified kernel identities to PID 1. The CEF
-//! process and all web children lack both ends of this one-shot channel.
+//! Termination proof for the stock Chromium syscall brokers and the
+//! independent namespace SDK's GPU guardian. Only stock brokers use the
+//! one-shot PID 1 channel. The CEF process and web children lack both ends.
 use super::{Census, Role, gap, start};
 use std::{
     fs::File,
@@ -15,10 +15,14 @@ fn denied() -> io::Error {
 
 impl Census {
     fn broker(&self, tag: u8) -> io::Result<File> {
+        self.pin_owner(Role::Broker(tag))
+    }
+
+    fn pin_owner(&self, role: Role) -> io::Result<File> {
         let mut owners = self
             .critical
             .iter()
-            .filter(|key| self.observed.get(key) == Some(&Role::Broker(tag)));
+            .filter(|key| self.observed.get(key) == Some(&role));
         let &(pid, created) = owners.next().ok_or_else(denied)?;
         if owners.next().is_some() {
             return Err(denied());
@@ -84,9 +88,72 @@ impl Census {
     }
 }
 
+#[cfg(feature = "linux-namespace-comparison")]
+impl super::super::Guard {
+    // Pin the single authenticated GPU guardian before F. Chromium may
+    // finish its own shutdown while the worker is still draining Mojo.
+    pub fn pin_gpu_keeper(&self) -> io::Result<File> {
+        if !self.census.ready || self.census.vendor || self.census.diagnostic {
+            return Err(denied());
+        }
+        self.census.pin_owner(Role::Keeper(b'g'))
+    }
+
+    pub fn await_gpu_keeper(&self, handle: &File, until: std::time::Instant) -> io::Result<()> {
+        let mut item = libc::pollfd {
+            fd: handle.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        while self.current() && std::time::Instant::now() < until {
+            // SAFETY: poll borrows one live pidfd and one stack entry.
+            let ready = unsafe { libc::poll(&mut item, 1, 15) };
+            if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return Err(denied());
+            }
+            if ready == 1 {
+                if item.revents & !libc::POLLHUP == libc::POLLIN
+                    && self.current()
+                    && std::time::Instant::now() < until
+                {
+                    return Ok(());
+                }
+                return Err(denied());
+            }
+        }
+        Err(denied())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "linux-namespace-comparison")]
+    #[test]
+    fn gpu_shutdown_requires_exactly_one_verified_live_keeper() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join(super::super::IMAGE), b"test").unwrap();
+        let me = std::process::id();
+        let mut census = Census::new(me, root.path(), false, false, false, false).unwrap();
+        let live = (me, census.created);
+        let stale = (me, census.created + 1);
+        let keeper = Role::Keeper(b'g');
+        census.observed.insert(live, keeper);
+        assert!(census.pin_owner(keeper).is_err());
+        census.critical.insert(live);
+        for role in [Role::Broker(b'g'), Role::Keeper(b'n'), Role::Child(b'g')] {
+            census.observed.insert(live, role);
+            assert!(census.pin_owner(keeper).is_err());
+        }
+        census.observed.insert(live, keeper);
+        assert!(census.pin_owner(keeper).is_ok());
+        census.observed.insert(stale, keeper);
+        census.critical.insert(stale);
+        assert!(census.pin_owner(keeper).is_err());
+        census.critical.remove(&live);
+        assert!(census.pin_owner(keeper).is_err());
+    }
 
     #[test]
     fn an_unverified_disappeared_or_reused_pid_never_authorizes_a_broker_exit() {

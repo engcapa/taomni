@@ -397,6 +397,8 @@ impl Prepared {
         let mut admitted = false;
         let mut ending = None;
         let mut retiring = false;
+        #[cfg(all(target_os = "linux", feature = "linux-namespace-comparison"))]
+        let mut gpu_keeper = None;
         let mut last = Instant::now();
         let until = Instant::now() + START;
         let mut closed = 0u32;
@@ -438,7 +440,19 @@ impl Prepared {
                     if event[0] != b'Q' {
                         return Err(failed());
                     }
-                    return guard.complete(closed);
+                    guard.complete(closed)?;
+                    #[cfg(all(target_os = "linux", feature = "linux-namespace-comparison"))]
+                    if !self.diagnostic {
+                        guard.await_gpu_keeper(
+                            gpu_keeper.as_ref().ok_or_else(failed)?,
+                            ending.ok_or_else(failed)?,
+                        )?;
+                        if !self.context.current() {
+                            return Err(failed());
+                        }
+                        socket.write_all(b"Q")?;
+                    }
+                    return Ok(());
                 }
                 Ok(0)
                     if !self.diagnostic
@@ -501,6 +515,10 @@ impl Prepared {
                         // All pages have closed. Keep the packet boundary
                         // intact but expect child processes to begin exiting.
                         guard.complete(closed)?;
+                        #[cfg(all(target_os = "linux", feature = "linux-namespace-comparison"))]
+                        if !self.diagnostic {
+                            gpu_keeper = Some(guard.pin_gpu_keeper()?);
+                        }
                         ending.get_or_insert_with(|| Instant::now() + END);
                         retiring = true;
                         socket.write_all(b"F")?;

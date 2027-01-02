@@ -6,6 +6,7 @@
 #include "../child_policy.h"
 
 #include <climits>
+#include <csignal>
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
@@ -80,8 +81,15 @@ bool Map(int proc, uid_t uid, gid_t gid) {
 
 // The guardian cannot create descriptors or handle commands. Keep only
 // a kernel reference to this one child, and the one-shot ready pipe.
-[[noreturn]] void WaitOnly(pid_t child, int barrier, int browser) {
+[[noreturn]] void WaitOnly(pid_t child, int barrier, int browser, bool gpu) {
   using namespace service;
+  // Only this wait-only process receives Chromium's routine SIGTERM.
+  // Killing it would trigger PDEATHSIG(SIGKILL) on a GPU still draining
+  // its Mojo channel. Block TERM here after clone, not in the GPU itself.
+  // The browser-death and timeout paths both use unmaskable SIGKILL.
+  sigset_t blocked;
+  if (gpu && (sigemptyset(&blocked) || sigaddset(&blocked, SIGTERM) ||
+              sigprocmask(SIG_BLOCK, &blocked, nullptr))) _exit(121);
   int fd = static_cast<int>(syscall(SYS_pidfd_open, child, 0));
   int copy = fcntl(barrier, F_DUPFD_CLOEXEC, kStart + 1);
   if (fd < 0 || copy < 0 || !Bound(browser) || getppid() != 2 ||
@@ -90,8 +98,19 @@ bool Map(int proc, uid_t uid, gid_t gid) {
       syscall(SYS_close_range, 0U, 2U, 0U) ||
       syscall(SYS_close_range, kStart + 1U, UINT_MAX, 0U) ||
       prctl(PR_SET_NAME, "tao-pid-guard", 0, 0, 0) || !policy::NoCapabilities() ||
-      getppid() != 2 || !Single() || !filter(child)) _exit(121);
+      getppid() != 2 || !Single() || !filter(child, gpu)) _exit(121);
   if (syscall(SYS_write, kStart, "R", 1) != 1 || syscall(SYS_close, kStart)) _exit(122);
+  if (gpu) {
+    // Leave this exact worker for the namespace init. Chromium may reap
+    // the guard itself without relaying a failing exit to its parent.
+    siginfo_t info{};
+    long result;
+    do {
+      result = syscall(SYS_waitid, P_PIDFD, kProcess, &info, WEXITED | WNOWAIT, nullptr);
+    } while (result < 0 && errno == EINTR);
+    if (result || info.si_pid != child || info.si_code != CLD_EXITED) _exit(123);
+    _exit(info.si_status);
+  }
   int status = 0;
   long pid;
   do {
@@ -203,7 +222,7 @@ bool NamespaceService(int argc, char** argv) {
   const auto child = static_cast<pid_t>(syscall(
       SYS_clone, policy::kChildFlags | CLONE_NEWNS, nullptr, nullptr, nullptr, 0));
   if (child < 0) return false;
-  if (child > 0) WaitOnly(child, start[1], parent);
+  if (child > 0) WaitOnly(child, start[1], parent, role == Role::Gpu);
   return close(start[1]) == 0 && close(parent) == 0 &&
          Isolate(owner, start[0], proc, channel, uid, gid);
 }

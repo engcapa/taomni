@@ -208,6 +208,15 @@ class Native final {
     }
     int code = RunEngine(args, nullptr, std::move(lease));
     if (code != 0) return code;
+#ifdef TAO_LINUX_NAMESPACE_SDK
+    if (!config_.diagnostic) {
+      // Keep the guardian's parent alive until the host observes the
+      // pinned GPU guardian exit. The same stream and F deadline apply.
+      char response = 0;
+      return !failed_ && Notify('Q') && Read(&response, 1, Clock::now() + 7s) &&
+             response == 'Q' ? 0 : 94;
+    }
+#endif
     return !failed_ && Notify('Q') ? 0 : 94;
   }
 

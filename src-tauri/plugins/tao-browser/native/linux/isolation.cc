@@ -346,7 +346,11 @@ void ReapFailure(int status, bool mismatch) {
 }
 #endif
 
+#ifdef TAO_LINUX_NAMESPACE_SDK
+[[noreturn]] void Wait(int control, pid_t child, bool init, int retirement = -1, bool drain = false) {
+#else
 [[noreturn]] void Wait(int control, pid_t child, bool init, int retirement = -1) {
+#endif
   if (!DropPrivileges()) _exit(103);
   close(control);
   close(STDIN_FILENO);
@@ -385,6 +389,15 @@ void ReapFailure(int status, bool mismatch) {
 #endif
     pid_t result = waitpid(next, &status, 0);
     if (result == -1 && errno == EINTR) continue;
+#ifdef TAO_LINUX_NAMESPACE_SDK
+    // An orderly browser can exit just before PID 1 receives an adopted
+    // worker. Require every outstanding wait status, including failures.
+    if (drain && init && result == child && WIFEXITED(status) && !WEXITSTATUS(status)) {
+      child = 0;
+      continue;
+    }
+    if (!child && result == -1 && errno == ECHILD) _exit(0);
+#endif
     if (result == child) break;
     if (result == -1) _exit(104);
     // No unsupervised child with an abnormal status is a clean receipt.
@@ -455,7 +468,11 @@ bool Enter(int control, bool diagnostic, [[maybe_unused]] bool restricted) {
 #endif
   child = fork();
   if (child < 0) _exit(109);
+#ifdef TAO_LINUX_NAMESPACE_SDK
+  if (child) Wait(control, child, true, retirement, !diagnostic);
+#else
   if (child) Wait(control, child, true, retirement);
+#endif
   if (retirement >= 0 && close(retirement)) _exit(111);
   return close(203) == 0 && NoOrphan(parent) && getppid() == 1 && getpid() == 2 && DropPrivileges();
 }
