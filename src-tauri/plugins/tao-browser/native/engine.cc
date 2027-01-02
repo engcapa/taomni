@@ -96,14 +96,14 @@ bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic, bool child = fal
   return true;
 }
 
-void RequireFeature(std::string& enabled, const std::string& disabled, const std::string& name) {
-  if (disabled.find(name) != std::string::npos) std::_Exit(74);
-  if (enabled.find(name) != std::string::npos) {
-    if (("," + enabled + ",").find("," + name + ",") == std::string::npos) std::_Exit(74);
+void RequireFeature(std::string& required, const std::string& opposite, const std::string& name) {
+  if (opposite.find(name) != std::string::npos) std::_Exit(74);
+  if (required.find(name) != std::string::npos) {
+    if (("," + required + ",").find("," + name + ",") == std::string::npos) std::_Exit(74);
     return;
   }
-  if (!enabled.empty()) enabled += ',';
-  enabled += name;
+  if (!required.empty()) required += ',';
+  required += name;
 }
 
 // Chromium 158's standalone video capture utility requests kNoSandbox.
@@ -152,6 +152,10 @@ void RequireFeatures(CefRefPtr<CefCommandLine> args, bool media) {
 #if defined(__linux__)
   RequireFeature(enabled, disabled, "NetworkServiceSyscallFilter");
   RequireFeature(enabled, disabled, "NetworkServiceFileAllowlist");
+  // Chromium retries form-classification requests even after the document
+  // is idle. As on Windows, keep local form handling without sending site
+  // metadata to the Autofill crowdsourcing service.
+  RequireFeature(disabled, enabled, "AutofillServerCommunication");
   if (media) {
     // Chromium 158 normally launches both device utilities with sandbox
     // type "none" on Linux. Keep capture and mixing in its existing
