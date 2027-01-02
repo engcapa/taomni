@@ -4,7 +4,6 @@ use super::contract::{CreateTaskParams, ErrorCode, OrchestrationError};
 use super::scheduler::store_err;
 use super::service::OrchestrationService;
 use super::store::OrchestrationStore;
-use super::supervisor_actors::resolve_provider_model;
 use super::worktree_mgr::WorktreeManager;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -18,6 +17,10 @@ pub struct RaceContestant {
     #[serde(default)]
     pub provider_instance: String,
     pub model_id: String,
+    /// Older rosters always carried an explicit task model, even when its
+    /// spelling was also the provider label. Never reinterpret those rows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub provider_default: bool,
     pub branch: String,
     pub worktree_path: PathBuf,
     pub budget_scope_key: String,
@@ -145,7 +148,7 @@ pub fn create_multi_model_race(
 
 /// Store-level multi-model race creation invoked directly from `race.create` wire dispatch (R3-01 / CR-20 / R4-10).
 /// Pre-validates all contestants via `resolve_provider_model`, creates real claimable tasks (`planOnly: false`)
-/// with explicit `providerInstance` + `modelId`, isolated branches/worktrees/budgets, and rolls back ONLY
+/// with a provider and explicit or default model, isolated branches/worktrees/budgets, and rolls back ONLY
 /// newly created Git objects on any mid-way failure!
 #[allow(clippy::too_many_arguments)]
 pub fn create_multi_model_race_in_store(
@@ -201,28 +204,7 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
         ));
     }
     // R4-10: Pre-validate ALL models BEFORE creating any SQLite or Git state!
-    let mut resolved_models = Vec::with_capacity(models.len());
-    for model in models {
-        let resolved = resolve_provider_model(model, None)?;
-        let duplicate = resolved_models.iter().any(
-            |(_, old): &(String, super::supervisor_actors::ResolvedProviderModel)| {
-                old.provider_instance == resolved.provider_instance
-                    && match (&old.model, &resolved.model) {
-                        (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
-                        // A provider-default model could resolve to any explicit model.
-                        _ => true,
-                    }
-            },
-        );
-        if duplicate {
-            return Err(OrchestrationError::new(
-                ErrorCode::InvalidInput,
-                false,
-                "orch.error.raceNeedsMultipleModels",
-            ));
-        }
-        resolved_models.push((model.clone(), resolved));
-    }
+    let resolved_models = models::resolve(models)?;
     let canon_repo = std::fs::canonicalize(repo_root).map_err(|_| {
         OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRepoRoot")
     })?;
@@ -256,32 +238,27 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
     let mut created_git: Vec<(PathBuf, String)> = Vec::new();
 
     let build_res: Result<(), OrchestrationError> = (|| {
-        for (idx, (raw_model, resolved)) in resolved_models.into_iter().enumerate() {
-            let actual_model = resolved.model.unwrap_or(raw_model);
+        for (idx, resolved) in resolved_models.into_iter().enumerate() {
+            let actual_model = resolved.label();
             let slug = actual_model
                 .to_ascii_lowercase()
                 .replace(|c: char| !c.is_ascii_alphanumeric(), "-");
             let branch = format!("race/{}/{}-{}", &race_id[5..11], idx + 1, slug);
             let budget_scope_key = format!("race:{race_id}:{}-{slug}", idx + 1);
-            let est_turn_nano = per_model_budget_nano.min(100_000_000).max(1);
             store.set_budget_policy(&budget_scope_key, per_model_budget_nano, None, now)?;
             let (task_id, _, _) = store.create_task(
                 &CreateTaskParams {
                     run_id: run_id.to_string(),
                     title: format!("[Race {}] {objective}", actual_model),
-                    agent_id: resolved.provider_instance.to_string(),
+                    agent_id: resolved.provider().to_owned(),
                     parent_task_id: None,
                     depends_on: vec![],
-                    spec: json!({
-                        "raceId": race_id,
-                        "providerInstance": resolved.provider_instance,
-                        "modelId": actual_model,
-                        "objective": objective,
-                        "budgetScopeKey": budget_scope_key,
-                        "budgetLimitNano": per_model_budget_nano.to_string(),
-                        "estimatedTurnNano": est_turn_nano.to_string(),
-                        "planOnly": false
-                    }),
+                    spec: resolved.spec(
+                        &race_id,
+                        objective,
+                        &budget_scope_key,
+                        per_model_budget_nano,
+                    ),
                     requested_scope: vec!["worktree:read".into(), "worktree:write".into()],
                     branch: Some(branch.clone()),
                 },
@@ -323,8 +300,9 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
                 .map_err(|e| store_err("insert race worktree", e))?;
             contestants.push(RaceContestant {
                 task_id,
-                provider_instance: resolved.provider_instance.to_string(),
-                model_id: actual_model,
+                provider_instance: resolved.provider().to_owned(),
+                model_id: actual_model.to_owned(),
+                provider_default: resolved.is_default(),
                 branch,
                 worktree_path: wt_path,
                 budget_scope_key,
@@ -405,6 +383,9 @@ pub fn select_race_winner(
 ) -> Result<RaceSelectionReceipt, OrchestrationError> {
     selection::select(store, race_id, winner_task_id, Some(contestants), None, now)
 }
+
+#[path = "race_models.rs"]
+mod models;
 
 #[path = "race_selection.rs"]
 pub(super) mod selection;

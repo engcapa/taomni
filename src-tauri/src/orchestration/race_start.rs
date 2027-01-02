@@ -200,7 +200,16 @@ impl Start {
 
     fn receipt(&self, race: &CreatedRace) -> Result<Value> {
         let Some(source) = &self.source else {
-            return serde_json::to_value(race).map_err(|_| invalid());
+            // Keep the original unbound wire shape. The additional marker
+            // belongs to the stored roster, not the legacy checkout receipt.
+            let mut legacy = serde_json::to_value(race).map_err(|_| invalid())?;
+            for member in legacy["contestants"].as_array_mut().ok_or_else(invalid)? {
+                member
+                    .as_object_mut()
+                    .ok_or_else(invalid)?
+                    .remove("providerDefault");
+            }
+            return Ok(legacy);
         };
         let contestants:Vec<Value> = race.contestants.iter().zip(&self.models)
             .map(|(member,input)|json!({"taskId":member.task_id,"inputModel":input,"budgetLimitNano":member.budget_limit_nano}))

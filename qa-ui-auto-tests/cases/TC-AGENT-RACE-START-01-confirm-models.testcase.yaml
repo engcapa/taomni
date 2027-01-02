@@ -287,4 +287,9 @@ verification:
     reason: Use disposable projects and approved models only. Verify the registered model order and budgets through an independent read.
       Check detached windows, changed projects, stale revisions, reordered receipts, Vault withdrawal and interrupted responses.
       Do not infer a provider result, select a winner or retain any checkout path in the evidence.
+  - check: Compare first launch and resume in an authorized disposable race using provider defaults, then repeat with explicit model IDs.
+    method: external
+    reason: Claude Code, Codex and ACP Gemini defaults must omit an explicit model. An explicit ID must reach the intended adapter once.
+      Check that a same-spelling model cannot replace a default on readback. Reject unapproved ACP v2, personal API and PTY entrants
+      before any budget reservation, task, branch or worktree is created. Inspect raw provider requests without retaining secrets.
 ui_standard: [UI-A11Y-01, UI-A11Y-02, UI-BTN-01, UI-BTN-03, UI-DLG-01, UI-DLG-04, UI-DLG-07, UI-FOC-02, UI-I18N-01, UI-INP-01, UI-INP-02, UI-INP-06, UI-KEY-01, UI-PAT-06]

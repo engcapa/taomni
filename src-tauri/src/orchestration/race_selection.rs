@@ -124,6 +124,11 @@ fn registered(
     for (index, member) in members.iter().enumerate() {
         let tree = format!("wt-race-{prefix}-{}", index + 1);
         let path = member.worktree_path.to_str().ok_or_else(corrupt)?;
+        if member.provider_default
+            && !super::models::is_default(&member.model_id, &member.provider_instance)
+        {
+            return Err(corrupt());
+        }
         // The scheduler can complete a claim without adopting the original
         // checkout. Once adopted, only the exact winning dispatch may own it.
         let (root,scope): ((String,String),String) = store.conn.query_row(
@@ -133,7 +138,8 @@ fn registered(
                AND t.role='worker' AND t.parent_task_id IS NULL
                AND json_extract(t.spec_json,'$.raceId')=?5
                AND json_extract(t.spec_json,'$.providerInstance')=?4
-               AND json_extract(t.spec_json,'$.modelId')=?6
+               AND ((NOT ?13 AND json_extract(t.spec_json,'$.modelId')=?6 AND json_type(t.spec_json,'$.raceDefault') IS NULL)
+                    OR (?13 AND json_type(t.spec_json,'$.modelId') IS NULL AND json_extract(t.spec_json,'$.raceDefault')=?6))
                AND json_extract(t.spec_json,'$.budgetScopeKey')=?7
                AND json_extract(t.spec_json,'$.budgetLimitNano')=?8
                AND json_extract(t.spec_json,'$.planOnly')=0
@@ -141,7 +147,8 @@ fn registered(
                AND (t.id<>?11 OR (w.quarantined=0 AND (w.owner_dispatch_id IS NULL OR w.owner_dispatch_id=?12)))
                AND NOT EXISTS (SELECT 1 FROM worktrees x WHERE x.id<>w.id AND x.worktree_path=w.worktree_path)",
              params![member.task_id,run,member.branch,member.provider_instance,race,
-                 member.model_id,member.budget_scope_key,member.budget_limit_nano,tree,path,winner,dispatch],
+                 member.model_id,member.budget_scope_key,member.budget_limit_nano,tree,path,winner,dispatch,
+                 member.provider_default],
              |r| Ok(((r.get(0)?,r.get(1)?),r.get(2)?)),
         ).optional().map_err(|e| store_err("verify race registration",e))?.ok_or_else(corrupt)?;
         if !race_scope(&scope) || origin.get_or_insert(root.clone()) != &root {

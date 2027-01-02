@@ -158,6 +158,7 @@ fn r2680_bound_receipt_exposes_the_requested_order_and_limit_without_paths() {
         .map(|i| RaceContestant {
             task_id: format!("task-{i}"),
             provider_instance: "internal".into(),
+            provider_default: true,
             model_id: "normalized".into(),
             branch: "sensitive".into(),
             worktree_path: "private".into(),
@@ -177,6 +178,17 @@ fn r2680_bound_receipt_exposes_the_requested_order_and_limit_without_paths() {
             {"taskId":"task-0","inputModel":"Codex","budgetLimitNano":"9007199254740993"},
             {"taskId":"task-1","inputModel":"Claude Code","budgetLimitNano":"9007199254740993"}]})
     );
+    let legacy = Start::review(
+        &store,
+        &json!({"runId":"run","repoRoot":root(),
+        "objective":"compare","models":["Codex","Claude Code"]}),
+    )
+    .unwrap();
+    let stored = serde_json::to_value(&race).unwrap();
+    assert_eq!(stored["contestants"][0]["providerDefault"], true);
+    let receipt = legacy.receipt(&race).unwrap();
+    assert!(receipt["contestants"][0].get("providerDefault").is_none());
+    assert_eq!(receipt["contestants"][0]["modelId"], "normalized");
 }
 
 #[test]

@@ -40,6 +40,7 @@ fn seed(store: &OrchestrationStore) -> Vec<RaceContestant> {
         members.push(RaceContestant {
             task_id: task.into(),
             provider_instance: agent.into(),
+            provider_default: false,
             model_id: "model".into(),
             branch,
             worktree_path: path,
