@@ -38,7 +38,7 @@ steps:
 - wait_for: '[data-testid="vault-setup-dialog"]'
 - vault_first_run: qa-storage-disposable
 - wait_for: '[data-testid="storage-security-discover"]:enabled'
-- click: '[data-testid="storage-reveal-notes"]:enabled'
+- click: {selector: '[data-testid="storage-reveal-notes"]:enabled', activate_windows: true}
 - wait_for: '[data-testid="storage-security-password"]'
 - press: Escape
 - assert_count: {selector: '[data-testid="storage-security-dialog"]', equal: 0}
@@ -46,7 +46,7 @@ steps:
 - click: '[data-testid="storage-security-open"]:enabled'
 - click: '[data-testid="storage-security-open"]:enabled'
 - wait_for: '[data-testid="storage-reveal-notes"]:enabled'
-- click: '[data-testid="storage-reveal-notes"]:enabled'
+- click: {selector: '[data-testid="storage-reveal-notes"]:enabled', activate_windows: true}
 - wait_for: '[data-testid="storage-security-password"]'
 - assert_attribute: {selector: '[data-testid="storage-security-password"]', name: type, equals: 'password'}
 - assert_disabled: '[data-testid="storage-security-submit"]'
@@ -101,7 +101,7 @@ verification:
     - {step: 34, expectation: 'Cancelling discloses no recovery credential.'}
     - {step: 40, expectation: 'The local master password is masked.'}
     - {step: 41, expectation: 'Empty credentials cannot reveal the notes code.'}
-    - {step: 46, expectation: 'A wrong password keeps the user in the verification dialog.'}
+    - {step: 46, expectation: 'The verification dialog explicitly rejects the incorrect master password.'}
     - {step: 47, expectation: 'An incorrect password reveals no recovery field.'}
     - {step: 48, expectation: 'A failed password has been cleared.'}
     - {step: 53, expectation: 'The retrieved notes credential starts masked.'}

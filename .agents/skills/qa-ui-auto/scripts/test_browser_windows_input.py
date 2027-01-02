@@ -6,11 +6,54 @@ from unittest.mock import Mock, call, patch
 
 from qa_ui_auto.browser_leave import validate
 from qa_ui_auto.browser_windows_input import _activate, _point
+from qa_ui_auto.native_click import native_click
 from qa_ui_auto.native_extensions import _native_click_in_frame
 from qa_ui_auto.steps import StepError
 
 
 class BrowserInputTests(unittest.TestCase):
+    @patch("platform.system", return_value="Windows")
+    @patch("native_pointer_buttons._native_window", return_value={"title": "QA Settings"})
+    @patch("qa_ui_auto.browser_windows_input.window_api")
+    @patch("qa_ui_auto.browser_windows_input._window", return_value=(10, 100))
+    def test_owned_shell_is_foreground_before_the_one_webdriver_click(self, window, api, title, _):
+        ctx = Mock()
+        args = {"selector": "#open", "activate_windows": True}
+        user = api.return_value
+        user.GetForegroundWindow.return_value = 10
+        ctx.session.click.side_effect = lambda _: user.GetForegroundWindow.assert_called_once_with()
+        native_click(ctx, args)
+        title.assert_called_once_with(ctx.session)
+        window.assert_called_once_with(user, ctx.session.application, "QA Settings")
+        ctx.session.click.assert_called_once_with("#open")
+        user.mouse_event.assert_not_called()
+        user.keybd_event.assert_not_called()
+
+    @patch("platform.system", return_value="Windows")
+    @patch("native_pointer_buttons._native_window", return_value={"title": "QA Settings"})
+    @patch("qa_ui_auto.browser_windows_input.window_api")
+    @patch("qa_ui_auto.browser_windows_input._window")
+    def test_unverified_or_lost_foreground_stops_before_click(self, window, api, *_):
+        ctx = Mock()
+        args = {"selector": "#open", "activate_windows": True}
+        window.side_effect = [StepError("ambiguous window"), (10, 100)]
+        api.return_value.GetForegroundWindow.return_value = 20
+        for error in ("ambiguous window", "lost foreground"):
+            with self.assertRaisesRegex(StepError, error):
+                native_click(ctx, args)
+        ctx.session.click.assert_not_called()
+
+    @patch("qa_ui_auto.browser_windows_input.activate_qa_window")
+    def test_activation_is_opt_in_and_windows_only(self, activate):
+        ctx = Mock()
+        for system in ("Darwin", "Linux", "Windows"):
+            with patch("platform.system", return_value=system):
+                native_click(ctx, {"selector": "#open", "activate_windows": system != "Windows"})
+        with self.assertRaisesRegex(StepError, "boolean"):
+            native_click(ctx, {"selector": "#open", "activate_windows": "false"})
+        activate.assert_not_called()
+        self.assertEqual(ctx.session.click.call_args_list, [call("#open")] * 3)
+
     @patch("qa_ui_auto.browser_windows_input.time.sleep")
     def test_foreground_activation_releases_both_queues_before_dispatch(self, _):
         user = Mock()

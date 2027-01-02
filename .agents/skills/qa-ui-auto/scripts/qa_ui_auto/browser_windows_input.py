@@ -1,4 +1,4 @@
-"""Single Windows pointer action for an owned browser_site WebView2 child."""
+"""Verified Windows QA window activation and browser_site WebView2 input."""
 
 from __future__ import annotations
 
@@ -144,6 +144,17 @@ def window_api():
     user.WindowFromPoint.argtypes = [wt.POINT]
     user.GetParent.restype = wt.HWND
     return user
+
+
+def activate_qa_window(session):
+    """Activate the current native shell without sending any pointer or key events."""
+    from native_pointer_buttons import _native_window
+
+    title = _native_window(session)["title"]
+    user = window_api()
+    hwnd, _ = _window(user, session.application, title)
+    if user.GetForegroundWindow() != hwnd:
+        raise StepError("click: QA window lost foreground before input")
 
 
 def click_site(ctx, title, state, page, target_name, target):
