@@ -35,6 +35,10 @@ impl PackedFixture {
     }
 
     fn mode(ofs: bool) -> Self {
+        Self::encoding(ofs, false)
+    }
+
+    fn encoding(ofs: bool, ref_delta: bool) -> Self {
         let mut f = unsealed(2, false);
         let common = f.origin.repo.common.clone();
         let raw=(0..1000).map(|i|format!(
@@ -98,7 +102,11 @@ impl PackedFixture {
                 "pack-objects",
                 if ofs { "--window=16" } else { "--window=0" },
                 if ofs { "--depth=4" } else { "--depth=0" },
-                "--delta-base-offset",
+                if ref_delta {
+                    "--no-delta-base-offset"
+                } else {
+                    "--delta-base-offset"
+                },
                 "--no-reuse-delta",
                 "--no-reuse-object",
                 source.to_str().unwrap(),
@@ -136,8 +144,10 @@ impl PackedFixture {
         for body in [BASE, OURS, THEIRS] {
             fs::remove_file(object_path(&f, body)).unwrap();
         }
-        bind(&f);
-        unresolved(&mut f);
+        if !ref_delta {
+            bind(&f);
+            unresolved(&mut f);
+        }
         Self {
             f,
             pack,
@@ -510,3 +520,6 @@ fn r3015_ofs_rolled_back_issue_never_installs_live_offer_and_new_owner_needs_new
     );
     active(&f);
 }
+
+#[path = "retained_ref_publication_tests.rs"]
+mod ref_origin;

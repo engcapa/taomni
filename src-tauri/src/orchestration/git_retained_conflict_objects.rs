@@ -15,8 +15,8 @@ mod packed_index;
 mod delta_decode;
 #[path = "git_retained_ofs_index.rs"]
 mod ofs_index;
-// Parser groundwork only. The production pair classifier, persisted
-// origin, owner route and capability still reject REF_DELTA.
+// Separate bounded REF provenance only at original capture. No owner
+// route or capability may decode or compare it yet.
 #[allow(dead_code)]
 #[path = "git_retained_ref_index.rs"]
 mod ref_index;
@@ -65,6 +65,7 @@ enum Storage {
     Loose(Loose),
     Packed(packed::Packed),
     PackedOfs(packed::OfsPacked),
+    PackedRef(packed::RefPacked),
 }
 
 impl Objects {
@@ -73,6 +74,27 @@ impl Objects {
         blobs: &BTreeSet<tree::Oid>,
         commits: &[tree::Oid],
         auto: Option<tree::Oid>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Self> {
+        Self::capture_with(probe, blobs, commits, auto, false, check)
+    }
+
+    pub(in super::super) fn capture_publication(
+        probe: &Probe,
+        blobs: &BTreeSet<tree::Oid>,
+        commits: &[tree::Oid],
+        auto: Option<tree::Oid>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Self> {
+        Self::capture_with(probe, blobs, commits, auto, true, check)
+    }
+
+    fn capture_with(
+        probe: &Probe,
+        blobs: &BTreeSet<tree::Oid>,
+        commits: &[tree::Oid],
+        auto: Option<tree::Oid>,
+        original_publication: bool,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
         if blobs.is_empty()
@@ -97,22 +119,29 @@ impl Objects {
         }
         let storage = match Loose::capture(probe, kinds.clone(), check) {
             Ok(loose) => Storage::Loose(loose),
-            Err(Issue::Missing) => packed::capture(probe, kinds, check)?,
+            Err(Issue::Missing) => packed::capture(probe, kinds, original_publication, check)?,
             Err(reason) => return Err(reason),
         };
         Ok(Self { storage })
     }
     pub(in super::super) fn packed(&self) -> bool {
-        matches!(self.storage, Storage::Packed(_) | Storage::PackedOfs(_))
+        matches!(
+            self.storage,
+            Storage::Packed(_) | Storage::PackedOfs(_) | Storage::PackedRef(_)
+        )
     }
     pub(in super::super) fn ofs(&self) -> bool {
         matches!(self.storage, Storage::PackedOfs(_))
+    }
+    pub(in super::super) fn ref_delta(&self) -> bool {
+        matches!(self.storage, Storage::PackedRef(_))
     }
     pub(in super::super) fn fingerprint(&self) -> Result<String> {
         match &self.storage {
             Storage::Loose(v) => v.fingerprint(),
             Storage::Packed(v) => v.fingerprint(),
             Storage::PackedOfs(v) => v.fingerprint(),
+            Storage::PackedRef(v) => v.fingerprint(),
         }
     }
     pub(in super::super) fn recheck(&self, probe: &Probe) -> Result<()> {
@@ -120,6 +149,7 @@ impl Objects {
             Storage::Loose(v) => v.recheck(probe),
             Storage::Packed(v) => v.recheck(probe),
             Storage::PackedOfs(v) => v.recheck(probe),
+            Storage::PackedRef(v) => v.recheck(probe),
         }
     }
     pub(in super::super) fn verify(
@@ -131,6 +161,9 @@ impl Objects {
             Storage::Loose(v) => v.verify(probe, check),
             Storage::Packed(v) => v.verify(probe, check),
             Storage::PackedOfs(v) => v.verify(probe, check),
+            // No REF owner compare route in this slice. Original evidence
+            // is only a location capture and never a decoded permission.
+            Storage::PackedRef(_) => Err(Issue::Unsupported),
         }
     }
 }

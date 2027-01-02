@@ -9,6 +9,7 @@ use markers::{Mode, State};
 // Keep marker parsing, object checks and the durable review under one bound.
 pub(super) const MAX_INCOMING: usize = 8;
 pub(super) const DOMAIN: &str = "retained.conflict.site.v1";
+pub(super) const REF_DOMAIN: &str = "retained.conflict.ref.site.v1";
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +27,11 @@ pub(super) struct Origin {
     // for every historical loose or direct witness.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     ofs: bool,
+    // REF is an exclusive compact representation, not packed+ref flags.
+    // Keep the worst valid DIRC4 multi-merge envelope under 512 bytes,
+    // and every historical loose/direct/OFS serialized byte unchanged.
+    #[serde(rename = "ref", default, skip_serializing_if = "std::ops::Not::not")]
+    ref_delta: bool,
     // Keep the original 512-byte canonical settings limit. The two numbers
     // are the redacted path position and the presence mask for stages 1..3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,6 +49,14 @@ fn digest_value(value: &str) -> bool {
 }
 
 impl Origin {
+    pub(super) fn ref_delta(&self) -> bool {
+        self.ref_delta
+    }
+
+    fn packed(&self) -> bool {
+        self.packed || self.ref_delta
+    }
+
     fn attach(&mut self, value: Option<String>) -> bool {
         let Some(raw) = value.filter(|v| digest_value(v)) else {
             return false;
@@ -77,7 +91,8 @@ impl Origin {
             && self.blobs <= 3 * self.groups
             && self.pending.is_none()
             && (!self.ofs || self.packed)
-            && (!self.packed || self.sides.is_none())
+            && (!self.ref_delta || (!self.packed && !self.ofs))
+            && (!self.packed() || self.sides.is_none())
             && self.sides.is_none_or(|(position, mask)| {
                 matches!(mask, 3 | 5 | 6 | 7)
                     && usize::from(position) > 0
@@ -126,11 +141,14 @@ impl IndexWitness {
     }
 
     pub fn packed_conflicts(&self) -> bool {
-        self.conflicts.as_ref().is_some_and(|v| v.packed)
+        self.conflicts.as_ref().is_some_and(Origin::packed)
     }
 
     pub fn ofs_conflicts(&self) -> bool {
         self.conflicts.as_ref().is_some_and(|v| v.ofs)
+    }
+    pub fn ref_conflicts(&self) -> bool {
+        self.conflicts.as_ref().is_some_and(Origin::ref_delta)
     }
 
     pub fn conflicted(&self) -> bool {
@@ -149,7 +167,9 @@ impl IndexWitness {
         if let Some(count) = origin.heads {
             scope["heads"] = json!(count);
         }
-        if origin.ofs {
+        if origin.ref_delta {
+            scope["storage"] = json!("packedRef");
+        } else if origin.ofs {
             scope["storage"] = json!("packedOfs");
         } else if origin.packed {
             scope["storage"] = json!("packed");
@@ -168,7 +188,12 @@ struct Image {
 }
 
 impl Image {
-    fn read(probe: &Probe, anchor: &Anchor<'_>, check: &mut impl FnMut() -> bool) -> Result<Self> {
+    fn read(
+        probe: &Probe,
+        anchor: &Anchor<'_>,
+        original_publication: bool,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Self> {
         let markers = State::read(probe, anchor, check)?;
         let index = index_stamp(probe)?;
         let data = probe.image_bytes(index, check, index_stamp)?;
@@ -180,13 +205,30 @@ impl Image {
             _ => return Err(Issue::Unsupported),
         };
         let ids = files.objects();
-        let objects = public::Objects::capture(probe, &ids, &markers.commits, markers.auto, check)?;
+        let objects = if original_publication {
+            public::Objects::capture_publication(
+                probe,
+                &ids,
+                &markers.commits,
+                markers.auto,
+                check,
+            )?
+        } else {
+            public::Objects::capture(probe, &ids, &markers.commits, markers.auto, check)?
+        };
         let inventory = probe.inventory(check)?;
-        let site = hash(&(DOMAIN, anchor))?;
+        // A marker removal or substitution is not an old provenance.
+        // Both the site and image use distinct REF-only domains.
+        let (site_domain, image_domain) = if objects.ref_delta() {
+            (REF_DOMAIN, "retained.conflict.ref.image.v1")
+        } else {
+            (DOMAIN, "retained.conflict.image.v1")
+        };
+        let site = hash(&(site_domain, anchor))?;
         let proof = IndexWitness {
             site,
             image: hash(&(
-                "retained.conflict.image.v1",
+                image_domain,
                 &probe.stamp,
                 index,
                 hex::encode(Sha256::digest(&*data)),
@@ -204,8 +246,9 @@ impl Image {
                 mode: markers.mode,
                 heads: markers.mode.multiple().then(|| markers.commits.len() - 1),
                 publication: None,
-                packed: objects.packed(),
+                packed: objects.packed() && !objects.ref_delta(),
                 ofs: objects.ofs(),
+                ref_delta: objects.ref_delta(),
                 sides: None,
                 pending: None,
             }),
@@ -269,9 +312,9 @@ pub(super) fn capture(
     check: &mut impl FnMut() -> bool,
     publication: Option<(&str, &str)>,
 ) -> Result<(IndexWitness, Option<String>)> {
-    let mut image = Image::read(probe, anchor, check)?;
+    let mut image = Image::read(probe, anchor, true, check)?;
     if let Some(origin) = &mut image.proof.conflicts
-        && !origin.packed
+        && !origin.packed()
     {
         origin.pending = match public::read_sides(&image.files, probe, None, check) {
             Ok((group, None)) => Some(group),
@@ -346,12 +389,12 @@ enum StorageMode {
     OfsPacked,
 }
 impl StorageMode {
-    fn matches(self, packed: bool, ofs: bool) -> bool {
+    fn matches(self, packed: bool, ofs: bool, ref_delta: bool) -> bool {
         matches!(
-            (self, packed, ofs),
-            (Self::Loose, false, false)
-                | (Self::DirectPacked, true, false)
-                | (Self::OfsPacked, true, true)
+            (self, packed, ofs, ref_delta),
+            (Self::Loose, false, false, false)
+                | (Self::DirectPacked, true, false, false)
+                | (Self::OfsPacked, true, true, false)
         )
     }
 }
@@ -378,12 +421,16 @@ impl Probe {
         check: &mut impl FnMut() -> bool,
     ) -> Result<CheckedOfsOrigin> {
         if !prior.conflicted()
-            || !StorageMode::OfsPacked.matches(prior.packed_conflicts(), prior.ofs_conflicts())
+            || !StorageMode::OfsPacked.matches(
+                prior.packed_conflicts(),
+                prior.ofs_conflicts(),
+                prior.ref_conflicts(),
+            )
             || !prior.valid(anchor)?
         {
             return Err(Issue::Identity);
         }
-        let first = Image::read(self, anchor, check)?;
+        let first = Image::read(self, anchor, false, check)?;
         if !first.objects.ofs() {
             return Err(Issue::Identity);
         }
@@ -459,14 +506,21 @@ impl Probe {
         storage: StorageMode,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Verified> {
-        if !storage.matches(prior.packed_conflicts(), prior.ofs_conflicts())
-            || !prior.conflicted()
+        if !storage.matches(
+            prior.packed_conflicts(),
+            prior.ofs_conflicts(),
+            prior.ref_conflicts(),
+        ) || !prior.conflicted()
             || !prior.valid(anchor)?
         {
             return Err(Issue::Identity);
         }
-        let first = Image::read(self, anchor, check)?;
-        if !storage.matches(first.objects.packed(), first.objects.ofs()) {
+        let first = Image::read(self, anchor, false, check)?;
+        if !storage.matches(
+            first.objects.packed(),
+            first.objects.ofs(),
+            first.objects.ref_delta(),
+        ) {
             return Err(Issue::Identity);
         }
         drop(first.bound(self, prior, self.artifact(reference, tree)?, None, check)?);
@@ -485,8 +539,12 @@ impl Probe {
         if current.stamp != self.stamp {
             return Err(Issue::Identity);
         }
-        let last = Image::read(&current, anchor, check)?;
-        if !storage.matches(last.objects.packed(), last.objects.ofs()) {
+        let last = Image::read(&current, anchor, false, check)?;
+        if !storage.matches(
+            last.objects.packed(),
+            last.objects.ofs(),
+            last.objects.ref_delta(),
+        ) {
             return Err(Issue::Identity);
         }
         drop(last.bound(

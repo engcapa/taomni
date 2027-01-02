@@ -290,6 +290,32 @@ pub(in crate::orchestration) fn requires_hold(s: &OrchestrationStore, id: &str) 
     Ok(proof.v3() || proof.v4() || proof.conflicted())
 }
 
+// Generic retained observations must not treat a new REF original as
+// an older absent/index-only witness, including a missing hold marker.
+// Canonical load is read-only. Valid older originals and actual absence
+// of both ledger halves keep their existing behavior; damaged evidence
+// cannot authorize a generic file comparison or Keep.
+pub(in crate::orchestration) fn blocks_unadvertised_ref(
+    s: &OrchestrationStore,
+    id: &str,
+) -> Result<bool> {
+    let recorded: bool = s
+        .conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1)
+         OR EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?2)",
+            params![format!("{PREFIX}{id}"), audit_id(s, id)?],
+            |row| row.get(0),
+        )
+        .map_err(|_| changed())?;
+    if !recorded {
+        return Ok(false);
+    }
+    let row = Entry::retained(s, id)?;
+    let proof = load(s, &row)?.ok_or_else(changed)?;
+    Ok(proof.ref_conflicts())
+}
+
 // Called only by the pre-existing, separately approved artifact retirement.
 pub(super) fn forget(s: &OrchestrationStore, row: &Entry) -> Result<()> {
     // Never discard damaged or unbound evidence as a side effect of

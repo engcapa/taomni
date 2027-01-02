@@ -187,7 +187,12 @@ impl Candidate {
             return Err(changed());
         }
         let raw: Intent = serde_json::from_str(&item.raw).map_err(|_| changed())?;
-        if raw.stage_hold.is_some() && !basis.staging() {
+        if !basis.staging()
+            && (raw.stage_hold.is_some()
+                || crate::orchestration::artifact_retirement::staging::blocks_unadvertised_ref(
+                    s, key,
+                )?)
+        {
             return Err(changed());
         }
         let artifact = match basis {
