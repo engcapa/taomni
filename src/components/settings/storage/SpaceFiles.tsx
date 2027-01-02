@@ -1,3 +1,4 @@
+import { useStorageModule } from "../../../lib/useStorageModule";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog, promptAppDialog } from "../../../lib/appDialogs";
@@ -9,11 +10,12 @@ import type { Task } from "./StoragePanel";
 import type { OpenDocument } from "./StorageTextEditor";
 const Editor = lazy(() => import("./StorageTextEditor").then((m) => ({ default: m.StorageTextEditor })));
 
-type Props = { space: Space; health?: StorageHealth; serial: number; run: Task; disabled: boolean };
+type Props = { links?: boolean; versions?: boolean; space: Space; health?: StorageHealth; serial: number; run: Task; disabled: boolean };
 const stamp = (v: Revision) => new Date(v.created).toLocaleString() + " · " + v.id.slice(0, 8);
 
-export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
+export function SpaceFiles({ links = true, versions = true, space, health, serial, run, disabled }: Props) {
   const t = useT();
+  const activity = useStorageModule("files", true, space.id);
   const [editor, setEditor] = useState<OpenDocument>();
   const [downloads, setDownloads] = useState<{ id: string; version: string }[]>([]);
   const [files, setFiles] = useState<FileIndex>();
@@ -123,14 +125,14 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
     });
   }
 
-  return <div className="space-y-3" data-testid="storage-files">
+  return <div {...activity} className="space-y-3" data-testid="storage-files">
     <p>{t(space.protection === "encrypted" ? "centralStorage.privateHint" : "centralStorage.publicHint")}</p>
     {files?.offline && <p role="status" data-testid="storage-offline" className="text-ui-warning">{t("centralStorage.cachedFiles")}</p>}
     {space.available && <><label className="grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2">{t("centralStorage.name")}
       <input data-testid="storage-name" value={name} className={backupInput} disabled={disabled} placeholder={t("centralStorage.originalName")} onChange={(e) => setName(e.target.value)} />
     </label>
     <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button>
-    <Button data-testid="storage-import-link" disabled={disabled || !files} onClick={() => execute(
+    <Button data-testid="storage-import-link" disabled={!links || disabled || !files} onClick={() => execute(
       { kind: "import", link: true, object: null, path: name, parents: [] }, t("centralStorage.importLinkHint"))}>
       {t("centralStorage.importLink")}
     </Button></>}
@@ -182,7 +184,7 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
             {conflict && !v.deleted && <Button data-testid="storage-resolve" disabled={disabled} onClick={() => execute({ kind: "update", object, parents, path: v.path, change: { kind: "resolve", from: v.id } }, v.path + " · " + stamp(v) + "\n" + t("centralStorage.resolveNote"))}>{t("centralStorage.resolve")}</Button>}
           </div>
         </div>)}
-        {link ? <div className="space-y-1">
+        {!links ? null : link ? <div className="space-y-1">
           <p data-testid="storage-linked" className="select-text break-all">{t("centralStorage.linked")} · {link.path}</p>
           {issue && <p role="alert" className="text-ui-warning">{t("centralStorage." + issue)}</p>}
           <Button data-testid="storage-unlink" disabled={disabled} onClick={() => execute({ kind: "unlink", object }, t("centralStorage.unlinkHint"))}>
@@ -195,7 +197,7 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
             { kind: "link", object, version: current.id, existing: false }, t("centralStorage.downloadLinkHint"))}>{t("centralStorage.downloadLink")}</Button>
         </div>}
         <div className="flex flex-wrap gap-2">
-          <Button data-testid="storage-history" disabled={disabled} onClick={() => history?.object === object ? setHistory(undefined) : loadHistory(object)}>{t(history?.object === object ? "centralStorage.close" : "centralStorage.history")}</Button>
+          <Button data-testid="storage-history" disabled={!versions || disabled} onClick={() => history?.object === object ? setHistory(undefined) : loadHistory(object)}>{t(history?.object === object ? "centralStorage.close" : "centralStorage.history")}</Button>
           {(!current.deleted || conflict) && <Button data-testid="storage-delete" disabled={disabled} onClick={() => execute({ kind: "update", object, path: current.path, parents, change: { kind: "remove" } }, current.path + "\n" + t("centralStorage.deleteNote"))}>{t("centralStorage.remove")}</Button>}
         </div>
         {history?.object === object && <section data-testid="storage-versions" className="space-y-2 border-t border-theme-border pt-2">

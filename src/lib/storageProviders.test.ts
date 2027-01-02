@@ -3,11 +3,12 @@ import { feishu, preferred, providerOf, registry, supports } from "./storageProv
 import type { StorageStatus } from "./storage";
 
 const account = { id: "a", label: "", account: "Same", registered: true };
-const fixture = {
+const fixture: StorageStatus = {
+  proxy: { mode: "app", custom: { enabled: false, mode: "manual", host: "", port: 3128, kind: "http", session_id: "", password_ref: "", username: "" } },
   connections: [{ ...account, id: "b", providerId: "other" }, account],
   datasets: [{ id: "stable", connection: "a", kind: "notes", available: true, automatic: true }],
   spaces: [], active: null,
-} as StorageStatus;
+};
 
 it("preserves unknown ownership and distinguishes absent from empty capabilities", () => {
   const before = JSON.stringify(fixture);

@@ -1,9 +1,11 @@
+import { setupEn, setupZh } from "./storageSetup";
 import { feedbackEn, feedbackZh } from "./storageFeedback";
 import { pairingEn, pairingZh } from "./storagePairing";
 import { securityEn, securityZh } from "./storageSecurity";
 import { syncEn, syncZh } from "./storageSync";
 
 export const storageEn = {
+  ...setupEn,
   ...feedbackEn,
   ...syncEn,
   ...securityEn,
@@ -216,6 +218,7 @@ export const storageEn = {
 };
 
 export const storageZh = {
+  ...setupZh,
   ...feedbackZh,
   ...syncZh,
   ...securityZh,
@@ -330,11 +333,11 @@ export const storageZh = {
   title: "集中存储",
   intro: "在飞书云盘保存文件的历史版本，并在多台电脑之间加密同步便签和 TOTP。",
   connection: "飞书连接",
-  connect: "连接飞书",
+  connect: "连接飞书云盘",
   reauth: "重新授权",
   newAccount: "添加其他连接",
   choose: "请选择",
-  create: "新建文件空间",
+  create: "创建文件空间",
   join: "加入已有空间",
   home: "我的云盘",
   parent: "上一级",
