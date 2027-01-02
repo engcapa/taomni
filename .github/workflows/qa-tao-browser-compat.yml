@@ -113,6 +113,9 @@ jobs:
             | tee "$RUNNER_TEMP/stock-tests.log"
           grep -F 'only_the_pinned_dead_leaf_can_retire_before_its_parent_reaps_it ... ok' "$RUNNER_TEMP/stock-tests.log"
           grep -F 'even_a_pinned_leaf_cannot_retire_after_a_failure_or_signal ... ok' "$RUNNER_TEMP/stock-tests.log"
+          cargo test --locked --lib plugin::verify::install_timing::tests:: | tee "$RUNNER_TEMP/install-timing-tests.log"
+          grep -F 'tracing_requires_both_the_comparison_verifier_and_its_qa_profile ... ok' "$RUNNER_TEMP/install-timing-tests.log"
+          grep -F 'events_have_only_a_fixed_phase_and_monotonic_elapsed_milliseconds ... ok' "$RUNNER_TEMP/install-timing-tests.log"
           cargo test --locked --lib plugin::runtime::restart_tests:: | tee "$RUNNER_TEMP/restart-tests.log"
           grep -Eq 'test result: ok. ([6-9]|[1-9][0-9]+) passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/restart-tests.log"
         shell: bash

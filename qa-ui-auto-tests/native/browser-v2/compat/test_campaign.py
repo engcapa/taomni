@@ -287,6 +287,8 @@ class CampaignTest(unittest.TestCase):
         self.assertIn("bash .github/actions/tao-browser-runtime/install-slirp.sh", contracts)
         self.assertIn("cargo test --locked -p taomni-plugin-tao-browser --features linux-stock-comparison --lib", contracts)
         self.assertIn('test -r "/proc/$$/task/$$/children"', contracts)
+        self.assertIn("tracing_requires_both_the_comparison_verifier_and_its_qa_profile ... ok", contracts)
+        self.assertIn("events_have_only_a_fixed_phase_and_monotonic_elapsed_milliseconds ... ok", contracts)
         self.assertIn("only_the_pinned_dead_leaf_can_retire_before_its_parent_reaps_it ... ok", contracts)
         self.assertIn("even_a_pinned_leaf_cannot_retire_after_a_failure_or_signal ... ok", contracts)
         for step in checks["steps"]:
