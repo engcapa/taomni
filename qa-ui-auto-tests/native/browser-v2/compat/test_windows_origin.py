@@ -127,8 +127,10 @@ class OriginLogTests(unittest.TestCase):
         data = self.capture(
             ("HOST_RESOLVER_MANAGER_REQUEST", 11, {"host": host, "is_speculative": True}),
             ("SOCKET_ALIVE", 12, {"source_dependency": {"id": 11}}),
-            ("UDP_CONNECT", 12, {"address": "[2001:4860:4860::8888]:443"}),
-            ("UDP_CONNECT", 12, {"net_error": -109}),
+            ("SOCKET_ALIVE", 14, {"source_dependency": {"id": 12}}),
+            ("UDP_CONNECT", 14, {"address": "[2001:4860:4860::8888]:443"}),
+            ("UDP_CONNECT", 14, {"net_error": -109}),
+            ("SOCKET_CONNECT", 12, {"address": "[2001:4860:4860::8888]:443", "net_error": -109}),
             ("HOST_RESOLVER_MANAGER_IPV6_REACHABILITY_CHECK", 11, {"ipv6_available": False}),
             ("HOST_RESOLVER_MANAGER_HOSTS_HIT", 11, {"secret": "never dump DNS replies"}),
             ("UDP_CONNECT", 13, {"net_error": -105}))

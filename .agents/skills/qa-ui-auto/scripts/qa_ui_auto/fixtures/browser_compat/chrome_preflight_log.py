@@ -38,6 +38,9 @@ _STAGES = {
     "TCP_CONNECT_JOB_VERIFY_IP_ENDPOINT_USABLE": "endpointUsable",
     "TCP_CONNECT_JOB_CONNECTOR_CONNECT_START": "connector",
     "TCP_STREAM_ATTEMPT_CONNECT": "tcpStream",
+    # M158 emits the same probe twice. UDPClientSocket uses SOCKET_CONNECT
+    # on a separate source and its child UDPSocketWin uses UDP_CONNECT.
+    "SOCKET_CONNECT": "udp",
     "UDP_CONNECT": "udp",
     "URL_REQUEST_REDIRECTED": "redirect",
     "TCP_CLIENT_SOCKET_POOL_REQUESTED_SOCKET": "pool",
