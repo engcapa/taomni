@@ -78,3 +78,30 @@ it("rejects gaps, truncated pixels, future layouts and duplicate in-flight frame
   receive(packet(1, 2, 1, 2));
   expect(stream.dispose).toHaveBeenCalledOnce();
 });
+
+it("forwards only current negotiated cursor codes and rejects payloads, foreign documents and handles", () => {
+  for (const [shape, document, extra] of [[33, 1, 0], [1, 2, 0], [1, 1, 1]]) {
+    const { port, receive, notify, stream } = setup();
+    function cursor(seq: number, revision: number, code: number, doc = 1) {
+      const bytes = packet(11, seq, revision);
+      const header = new DataView(bytes.buffer);
+      header.setUint32(12, code, true);
+      header.setUint32(16, doc, true);
+      return bytes;
+    }
+    port.visible(true, 1, 1);
+    const caps = cursor(1, 1, 3, 0x201);
+    caps[3] = 6;
+    new DataView(caps.buffer).setUint32(20, 1, true);
+    receive(caps);
+    port.visible(true, 1, 1);
+    receive(cursor(2, 1, 2));
+    receive(cursor(3, 2, 1));
+    receive(cursor(4, 2, 0));
+    expect(notify.mock.calls.map(([e]) => e.shape).filter(Boolean)).toEqual(["pointer", "default"]);
+    expect(stream.dispose).not.toHaveBeenCalled();
+    const malformed = cursor(5, 2, shape, document);
+    receive(extra ? Uint8Array.from([...malformed, 0]) : malformed);
+    expect(stream.dispose).toHaveBeenCalledOnce();
+  }
+});

@@ -1,3 +1,4 @@
+import { pageCursors } from "./pageCursors";
 import { DeviceAccess } from "./media";
 import { PageTools } from "./pageTools";
 import type { Binding, PagePort } from "./PageSurface";
@@ -98,6 +99,13 @@ export function pagePort(stream: PageStream): PagePort {
         tools.capabilities(w, h, frame);
         documentId = frame;
         return devices.capabilities(w, frame);
+      }
+      if (bytes[3] === 11) {
+        if (frame || !revision || !h || h !== documentId || w >= pageCursors.length || bytes.length !== 28) {
+          throw Error("cursor");
+        }
+        if (visible && !source && !stopping && revision === viewport) emit({ kind: "cursor", shape: pageCursors[w] } as Body);
+        return;
       }
       if (bytes[3] === 10) {
         if (frame || !revision || !h || h !== documentId || w > 1 || bytes.length > 8220) throw Error("new-tab");

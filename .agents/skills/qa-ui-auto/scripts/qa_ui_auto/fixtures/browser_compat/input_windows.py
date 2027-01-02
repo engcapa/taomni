@@ -82,6 +82,8 @@ class Backend:
         check(self.api.SetCursorPos(x, y) and self.api.GetAncestor(
             self.api.WindowFromPoint(wt.POINT(x, y)), 2) == window.handle
             and self.foreground() == window.handle, "Mouse hit a different top-level window")
+        if button is None:
+            return
         flags = {1: (2, 4), 3: (8, 16), 4: (0x800,), 5: (0x800,)}[button]
         records = (NativeInput * len(flags))()
         for row, flag in zip(records, flags):

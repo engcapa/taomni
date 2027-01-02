@@ -99,6 +99,8 @@ class Backend(XSeat):
               "Wayland focus or geometry changed before delivery")
         mouse = self.deliver("xdotool", "getmouselocation", "--shell").splitlines()
         check(mouse[:2] == [f"X={point[0]}", f"Y={point[1]}"], "Seat pointer moved")
+        if button is None:
+            return
         self.deliver("xdotool", "click", button)
 
     def capture(self, box):

@@ -4,6 +4,7 @@ import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconBu
 import { PageContextMenu, type Location } from "./PageContextMenu";
 import { isMac, type Hit, type SourceAction, type ToolDispatch, type ToolStatus } from "./pageTools";
 import type { MediaState, Reply } from "./media";
+import type { PageCursor } from "./pageCursors";
 import type { Translate } from "./control";
 
 // Only an authenticated native owner may supply a PagePort. The page receives
@@ -16,6 +17,7 @@ export type Status = { loading: boolean; canBack: boolean; canForward: boolean; 
 type Event = {
   owner: Binding; sequence: number;
 } & (
+  | { kind: "cursor"; shape: PageCursor }
   | { kind: "newTab"; address: string; background: boolean; document: number }
   | { kind: "media"; media: MediaState }
   | { kind: "tools"; tools: ToolStatus }
@@ -166,13 +168,16 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       if (!live || !sameOwner(event.owner, port.owner)) return;
       if (event.sequence !== sequence + 1) { revoke(); return; }
       sequence = event.sequence;
-      if (event.kind === "newTab") {
+      if (event.kind === "cursor") {
+        if (visible.current && field.current) field.current.style.cursor = event.shape;
+      } else if (event.kind === "newTab") {
         if (visible.current) newTab.current?.(event.address, event.background, event.document);
       } else if (event.kind === "media") {
         onMedia?.(event.media);
       } else if (event.kind === "tools") {
         onTools?.(event.tools);
       } else if (event.kind === "status") {
+        if (event.status.loading && !lastStatus?.loading && field.current) field.current.style.cursor = "";
         lastStatus = event.status;
         setStatus(event.status);
         onStatus?.(event.status);
@@ -207,8 +212,9 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       node.getContext("2d")?.clearRect(0, 0, node.width, node.height);
       delete node.dataset.frame;
     }
+    if (field.current) field.current.style.cursor = "";
     setQuery("");
-  }, [source, active]);
+  }, [source, active, port]);
   useLayoutEffect(() => {
     const node = canvas.current;
     if (!node || failed) return;
@@ -216,6 +222,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       const { width, height } = node.getBoundingClientRect();
       const scale = Math.min(window.devicePixelRatio || 1, 4096 / Math.max(width, height, 1));
       visible.current = active && !document.hidden && width >= 1 && height >= 1;
+      if (!visible.current && field.current) field.current.style.cursor = "";
       port.visible(visible.current, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), source);
     };
     const resize = new ResizeObserver(refresh);

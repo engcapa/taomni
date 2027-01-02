@@ -91,6 +91,8 @@ class Backend:
               "X11 foreground changed before pointer delivery")
         point = run("xdotool", "getmouselocation", "--shell").splitlines()
         check(point[:2] == [f"X={x}", f"Y={y}"], "X11 pointer moved")
+        if button is None:
+            return
         run("xdotool", "click", button)
 
     def ime(self, window, send):

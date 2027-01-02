@@ -82,6 +82,8 @@ class Backend:
             None, q.kCGEventMouseMoved, (x, y), q.kCGMouseButtonLeft))
         time.sleep(.08)
         check(self.foreground() == window.handle, "AppKit focus changed before click")
+        if button is None:
+            return
         if button in (4, 5):
             event = q.CGEventCreateScrollWheelEvent(None, q.kCGScrollEventUnitLine, 1, 4 if button == 4 else -4)
             q.CGEventPost(q.kCGHIDEventTap, event)

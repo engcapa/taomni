@@ -132,6 +132,17 @@ class Input:
         self.button(window, geometry["x"] * scale, geometry["y"] * scale + toolbar, button)
         return window
 
+    def link_hover(self, ctx):
+        cursor = """
+        const e = document.querySelector("[data-testid=bv2-workbench] [data-testid=bv2-page-input]");
+        return e?.matches(":hover") && getComputedStyle(e).cursor;
+        """
+        # The plain area is an empty part of the colored banner. Deliver a
+        # real mouse move without a button and observe the visible input.
+        for x, y, shape in ((84, 131, "pointer"), (12, 175, "default"), (84, 131, "pointer")):
+            self.page(ctx, x=x, y=y, button=None)
+            until(lambda: ctx.session.execute(cursor) == shape, "Missing CEF link cursor transition", 4)
+
     def ime(self, ctx, task):
         lab = self.case.lab
         window = self.page(ctx)

@@ -1,11 +1,12 @@
 """Installed browser entry, user-initiated new tabs and Markdown dispatch."""
 from __future__ import annotations
 
+from ..browser_public import observe
 from . import recovery
 from .desktop import painted
 from .desktop_input import Input
 from .lab import Lab
-from .monitor import sample
+from .monitor import alive, discover, process_key, redact, runtime_roots, sample, until
 from .package import check
 
 
@@ -14,7 +15,7 @@ def plan(number):
     if number == 15:
         return ("markdown", *release, "stopped")
     return ("opening", "!click-link", "child", "returned", "!click-popup", "scripted",
-            "restored", *release, "reentry", *release, "stopped")
+            "restored", *release, "reentry", *release, "blank", "restart", *release, "stopped")
 
 
 def prepare(case):
@@ -27,7 +28,9 @@ def prepare(case):
                                          encoding="utf-8")
         case.owner.values["compat_notes"] = str(folder)
         return
-    lab = Lab(case, secure=False, paths=("opening", "child", "scripted", "automatic", "reentry"))
+    lab = Lab(case, secure=False, paths=("opening", "child", "scripted", "automatic", "reentry", "restart"))
+    for page in ("reentry", "restart"):
+        lab.options[page] = {"localState": True}
     lab.bind("opening", host="127.0.0.1")
     lab.bind("scripted", host="127.0.0.1")
     lab.options["opening"] = {"links": {
@@ -36,9 +39,46 @@ def prepare(case):
     Input(case)
 
 
+def cold_ready(case, ctx):
+    previous = case.active
+    panel = recovery.ready(ctx)
+    desktop, host = until(lambda: discover(case.package), "The installed browser host did not restart", 12)
+    row = observe(ctx)
+    check(not alive(previous.desktop) and not alive(previous.host) and not any(map(alive, previous.children))
+          and desktop != previous.desktop and host != previous.host,
+          "The original desktop or browser host survived a cold restart")
+    check(panel and not panel["trouble"] and panel["session"] != case.panel["session"]
+          and panel["closed"] == panel["retired"] == 0 and recovery.state_files(case.package) == case.files,
+          "The verified module did not load a new session with the same preferences")
+    check(row["tabs"] == 1 and row["empty"] and not row["error"] and not row["surfaces"] and not row["lease"]
+          and not runtime_roots(case.package) and not case.lab.count("automatic") and not case.lab.count("restart")
+          and all(case.lab.count(key) == 1 for key in ("opening", "child", "scripted", "reentry")),
+          "Reopening the rail silently restored a page, owner lease or previously approved request")
+    case.cold = (desktop, host, panel["session"])
+    return {"desktop": redact(process_key(desktop)), "host": redact(process_key(host)),
+            "session": redact(panel["session"]), "retained": True, "automaticNavigation": False}
+
+
 def run(case, ctx, phase):
+    if phase == "blank":
+        return cold_ready(case, ctx)
+    if phase == "restart":
+        page = painted(case, ctx, "restart")
+        case.lab.wait("restart", "same")
+        previous, files = case.active, case.files
+        evidence = recovery.capture(case, ctx)
+        check(case.cold == (case.active.desktop, case.active.host, case.panel["session"])
+              and set(previous.roots).isdisjoint(case.active.roots)
+              and set(previous.roles).isdisjoint(case.active.roles)
+              and files == case.files and not case.lab.count("automatic"),
+              "The cold page reused a retired owner or switched host, session or identity")
+        case.pages = 1
+        return {"page": page, "retainedStorage": True, **evidence}
+
     if phase in ("opening", "markdown", "reentry"):
         page = painted(case, ctx, phase, tabs=2 if phase == "markdown" else 1)
+        if phase == "reentry":
+            case.lab.wait(phase, "different")
         previous = getattr(case, "active", None)
         evidence = recovery.capture(case, ctx)
         if previous:
@@ -49,8 +89,11 @@ def run(case, ctx, phase):
         case.pages = 1
         return {"page": page, **evidence}
     if phase in ("click-link", "click-popup"):
+        if phase == "click-link":
+            case.input.link_hover(ctx)
         case.input.page(ctx, x=84 if phase == "click-link" else 245, y=131)
-        return {"nativeClick": True}
+        return {"nativeClick": True, **({"cursor": ["pointer", "default", "pointer"]}
+                                       if phase == "click-link" else {})}
     if phase in ("child", "scripted", "returned", "restored"):
         child = phase in ("child", "scripted")
         page = painted(case, ctx, phase if child else "opening",
