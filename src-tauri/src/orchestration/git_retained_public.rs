@@ -317,3 +317,6 @@ impl Index {
         Ok(result)
     }
 }
+
+#[cfg(test)]
+pub(in crate::orchestration) use conflicts::mixed_test_pair;

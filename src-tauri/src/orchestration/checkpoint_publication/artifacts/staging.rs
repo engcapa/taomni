@@ -15,7 +15,7 @@ pub(in crate::orchestration) struct Capture {
     origin: String,
     proof: IndexWitness,
     // Private in-memory lifecycle, never a persisted receipt field.
-    // A new REF original may not be published before the matching second
+    // New REF and mixed originals may not publish before the matching second
     // boundary, even if an internal caller invokes record too early.
     paired: bool,
 }
@@ -193,25 +193,44 @@ impl Capture {
         {
             return Ok(());
         }
-        if self.proof.ref_conflicts() && (!self.paired || !self.proof.ref_receipt_ready()) {
+        if (self.proof.ref_conflicts() && (!self.paired || !self.proof.ref_receipt_ready()))
+            || (self.proof.mixed_conflicts() && (!self.paired || !self.proof.mixed_receipt_ready()))
+        {
             return Err(changed());
         }
         let row = Entry::read(s, id)?;
         if !row.dirty || row.preserved != at || entry_owner(s, &row)? != self.origin {
             return Err(changed());
         }
-        publish(s, &row, &self.proof)
+        if self.proof.mixed_conflicts() {
+            publish_bound(s, &row, &self.proof, self.paired)
+        } else {
+            publish(s, &row, &self.proof)
+        }
     }
 }
 
 pub(super) fn publish(s: &OrchestrationStore, row: &Entry, proof: &IndexWitness) -> Result<()> {
-    if proof.ref_conflicts() && !proof.ref_receipt_ready() {
+    // Preserve the older internal helper, but no caller may publish a
+    // mixed receipt without the actual original Capture lifecycle.
+    publish_bound(s, row, proof, false)
+}
+
+fn publish_bound(
+    s: &OrchestrationStore,
+    row: &Entry,
+    proof: &IndexWitness,
+    matched_mixed: bool,
+) -> Result<()> {
+    if (proof.ref_conflicts() && !proof.ref_receipt_ready())
+        || (proof.mixed_conflicts() && (!matched_mixed || !proof.mixed_receipt_ready()))
+    {
         return Err(changed());
     }
     let op = audit_id(s, &row.worktree)?;
     let digest = seal(s, row, proof)?;
     let raw = json!({"proof":proof,"seal":digest}).to_string();
-    if proof.ref_conflicts() && raw.len() > 512 {
+    if (proof.ref_conflicts() || proof.mixed_conflicts()) && raw.len() > 512 {
         return Err(changed());
     }
     let saved = s
@@ -269,7 +288,9 @@ pub(super) fn load(s: &OrchestrationStore, row: &Entry) -> Result<Option<IndexWi
     let data: Value = serde_json::from_str(&raw).map_err(|_| changed())?;
     let proof: IndexWitness =
         serde_json::from_value(data["proof"].clone()).map_err(|_| changed())?;
-    if proof.ref_conflicts() && !proof.ref_receipt_ready() {
+    if (proof.ref_conflicts() && !proof.ref_receipt_ready())
+        || (proof.mixed_conflicts() && !proof.mixed_receipt_ready())
+    {
         return Err(changed());
     }
     let digest = seal(s, row, &proof)?;
@@ -308,7 +329,7 @@ pub(in crate::orchestration) fn requires_hold(s: &OrchestrationStore, id: &str) 
     Ok(proof.v3() || proof.v4() || proof.conflicted())
 }
 
-// Generic retained observations must not treat a new REF original as
+// Generic retained observations must not treat a REF or mixed original as
 // an older absent/index-only witness, including a missing hold marker.
 // Canonical load is read-only. Valid older originals and actual absence
 // of both ledger halves keep their existing behavior; damaged evidence
@@ -331,7 +352,7 @@ pub(in crate::orchestration) fn blocks_unadvertised_ref(
     }
     let row = Entry::retained(s, id)?;
     let proof = load(s, &row)?.ok_or_else(changed)?;
-    Ok(proof.ref_conflicts())
+    Ok(proof.ref_conflicts() || proof.mixed_conflicts())
 }
 
 // Called only by the pre-existing, separately approved artifact retirement.

@@ -314,7 +314,9 @@ impl IndexWitness {
             if self.recovery.is_some() || !evidence.valid() {
                 return Ok(false);
             }
-            if evidence.ref_delta() {
+            if evidence.mixed() {
+                conflicts::MIXED_DOMAIN
+            } else if evidence.ref_delta() {
                 conflicts::REF_DOMAIN
             } else {
                 conflicts::DOMAIN
@@ -416,3 +418,6 @@ impl IndexWitness {
         Ok((seen, published))
     }
 }
+
+#[cfg(test)]
+pub(in crate::orchestration) use public::mixed_test_pair;

@@ -366,3 +366,6 @@ fn r3070_ref_owner_uses_only_exact_positive_original_ticket_and_returns_redacted
         "conflictsReport"
     );
 }
+
+#[path = "retained_mixed_publication_tests.rs"]
+mod mixed_publication;

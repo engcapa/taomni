@@ -345,3 +345,6 @@ impl Anchor<'_> {
         Ok(probe)
     }
 }
+
+#[cfg(test)]
+pub(in crate::orchestration) use staging::mixed_test_pair;

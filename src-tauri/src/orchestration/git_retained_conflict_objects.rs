@@ -20,9 +20,8 @@ mod ofs_index;
 #[allow(dead_code)]
 #[path = "git_retained_ref_index.rs"]
 mod ref_index;
-// Independent mixed same-pack parser groundwork only. Existing direct,
-// OFS and REF classifiers, original storage/receipt and owner routes do
-// not accept mixed encoding or borrow this proof.
+// Independent mixed same-pack parser. Only a new original publication
+// can classify this protected family; old owner readers stay closed.
 #[allow(dead_code)]
 #[path = "git_retained_mixed_index.rs"]
 mod mixed_index;
@@ -72,6 +71,7 @@ enum Storage {
     Packed(packed::Packed),
     PackedOfs(packed::OfsPacked),
     PackedRef(packed::RefPacked),
+    PackedMixed(packed::MixedPacked),
 }
 
 impl Objects {
@@ -82,17 +82,18 @@ impl Objects {
         auto: Option<tree::Oid>,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
-        Self::capture_with(probe, blobs, commits, auto, false, check)
+        Self::capture_with(probe, blobs, commits, auto, None, check)
     }
 
     pub(in super::super) fn capture_publication(
         probe: &Probe,
+        anchor: &Anchor<'_>,
         blobs: &BTreeSet<tree::Oid>,
         commits: &[tree::Oid],
         auto: Option<tree::Oid>,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
-        Self::capture_with(probe, blobs, commits, auto, true, check)
+        Self::capture_with(probe, blobs, commits, auto, Some(anchor), check)
     }
 
     // An explicitly matched original REF observation may reopen only
@@ -142,13 +143,13 @@ impl Objects {
         blobs: &BTreeSet<tree::Oid>,
         commits: &[tree::Oid],
         auto: Option<tree::Oid>,
-        original_publication: bool,
+        original: Option<&Anchor<'_>>,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
         let kinds = Self::kinds(blobs, commits, auto)?;
         let storage = match Loose::capture(probe, kinds.clone(), check) {
             Ok(loose) => Storage::Loose(loose),
-            Err(Issue::Missing) => packed::capture(probe, kinds, original_publication, check)?,
+            Err(Issue::Missing) => packed::capture(probe, kinds, original, check)?,
             Err(reason) => return Err(reason),
         };
         Ok(Self { storage })
@@ -156,7 +157,10 @@ impl Objects {
     pub(in super::super) fn packed(&self) -> bool {
         matches!(
             self.storage,
-            Storage::Packed(_) | Storage::PackedOfs(_) | Storage::PackedRef(_)
+            Storage::Packed(_)
+                | Storage::PackedOfs(_)
+                | Storage::PackedRef(_)
+                | Storage::PackedMixed(_)
         )
     }
     pub(in super::super) fn ofs(&self) -> bool {
@@ -165,12 +169,16 @@ impl Objects {
     pub(in super::super) fn ref_delta(&self) -> bool {
         matches!(self.storage, Storage::PackedRef(_))
     }
+    pub(in super::super) fn mixed(&self) -> bool {
+        matches!(self.storage, Storage::PackedMixed(_))
+    }
     pub(in super::super) fn fingerprint(&self) -> Result<String> {
         match &self.storage {
             Storage::Loose(v) => v.fingerprint(),
             Storage::Packed(v) => v.fingerprint(),
             Storage::PackedOfs(v) => v.fingerprint(),
             Storage::PackedRef(v) => v.fingerprint(),
+            Storage::PackedMixed(v) => v.fingerprint(),
         }
     }
     pub(in super::super) fn recheck(&self, probe: &Probe) -> Result<()> {
@@ -179,8 +187,23 @@ impl Objects {
             Storage::Packed(v) => v.recheck(probe),
             Storage::PackedOfs(v) => v.recheck(probe),
             Storage::PackedRef(v) => v.recheck(probe),
+            Storage::PackedMixed(_) => Err(Issue::Unsupported),
         }
     }
+    // New original mixed location requires the actual same Anchor and
+    // Probe; generic/old recheck and decode must never accept this family.
+    pub(in super::super) fn recheck_publication(
+        &self,
+        probe: &Probe,
+        anchor: &Anchor<'_>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
+        match &self.storage {
+            Storage::PackedMixed(v) => v.recheck_publication(probe, anchor, check),
+            _ => self.recheck(probe),
+        }
+    }
+
     pub(in super::super) fn verify(
         &self,
         probe: &Probe,
@@ -192,7 +215,7 @@ impl Objects {
             Storage::PackedOfs(v) => v.verify(probe, check),
             // No REF owner compare route in this slice. Original evidence
             // is only a location capture and never a decoded permission.
-            Storage::PackedRef(_) => Err(Issue::Unsupported),
+            Storage::PackedRef(_) | Storage::PackedMixed(_) => Err(Issue::Unsupported),
         }
     }
 
@@ -417,3 +440,9 @@ fn valid_tree(mut data: &[u8], address: &tree::Oid) -> Result<()> {
 #[cfg(test)]
 #[path = "git_retained_conflict_object_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+pub(in crate::orchestration) fn mixed_test_pair() -> (Vec<u8>, Vec<u8>, [u8; 20], [String; 5]) {
+    let fixture = mixed_index::tests::RealMixed::new();
+    (fixture.pack, fixture.index, fixture.id, fixture.bodies)
+}

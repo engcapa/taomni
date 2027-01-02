@@ -3,7 +3,7 @@
 //! checkout Anchor, freshly verified around a single immutable local pair.
 use super::*;
 
-pub(super) struct MixedPacked {
+pub(in super::super) struct MixedPacked {
     origin: Origin,
     files: Files,
     dirs: Directories,
@@ -19,7 +19,7 @@ pub(super) struct MixedPacked {
 // helper owns a fresh Anchor verification at both observation boundaries;
 // older location helpers and original receipt formats are unchanged.
 #[derive(PartialEq, Eq)]
-struct Origin {
+pub(super) struct Origin {
     binding: String,
     repo: Stamp,
     parent: Stamp,
@@ -32,7 +32,7 @@ impl Origin {
         hash(&("retained.conflict.mixed-anchor.v1", anchor))
     }
 
-    fn read(anchor: &Anchor<'_>, probe: &Probe) -> Result<Self> {
+    pub(super) fn read(anchor: &Anchor<'_>, probe: &Probe) -> Result<Self> {
         let repo = root(anchor.repo).map_err(|_| Issue::Offline)?;
         let parent = root(anchor.checkout.parent().ok_or(Issue::Unsupported)?)
             .map_err(|_| Issue::Offline)?;
@@ -89,7 +89,7 @@ fn alternate_guard(root: &File, device: u64, inspect: bool) -> Result<()> {
     Ok(())
 }
 
-type Loaded = (MixedPacked, Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>);
+pub(super) type Loaded = (MixedPacked, Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>);
 
 impl MixedPacked {
     // Explicit, independent reader only. Do not fall back to this after
@@ -122,7 +122,7 @@ impl MixedPacked {
     // Consume exactly the one descriptor-read pair. This private helper
     // never classifies original publication or falls through from another
     // location proof.
-    fn from_pair(
+    pub(super) fn from_pair(
         anchor: &Anchor<'_>,
         probe: &Probe,
         origin: Origin,
@@ -177,7 +177,7 @@ impl MixedPacked {
         Ok((found, bytes, index))
     }
 
-    pub(super) fn fingerprint(&self) -> Result<String> {
+    pub(in super::super) fn fingerprint(&self) -> Result<String> {
         // Entire immutable pair and exact file stamps, original root and
         // every member's fanout identity. Full directory stamps are also
         // required for the live observation throughout capture/verify.
@@ -204,6 +204,17 @@ impl MixedPacked {
         check: &mut impl FnMut() -> bool,
     ) -> Result<()> {
         self.recheck_anchor(anchor, None, check)
+    }
+
+    // Original publication's enclosing index/marker observation must be
+    // the same verified Probe, not a newly substituted registration.
+    pub(in super::super) fn recheck_publication(
+        &self,
+        probe: &Probe,
+        anchor: &Anchor<'_>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
+        self.recheck_anchor(anchor, Some(&probe.stamp), check)
     }
 
     fn recheck_anchor(
