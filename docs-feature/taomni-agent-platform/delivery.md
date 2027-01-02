@@ -35,6 +35,8 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R3086–R3090 · mixed 未公布的原 Anchor/全闭包位置证明**。[开发检查点](rounds-3086-3090.md)。精确 `8c7ab04970e884403df02f635e78f16f4742da04` 独立窄复核通过；fresh Anchor、原 root/parent/admin/common/checkout、exact protected pair及完整 closure ancestor fanout身份/loose与lock缺失、重开解析/typed私有核验与末尾再次 recheck，actual late ancestor rename拒；不声称未观察到的 FS 原子性。真实 disposable Git/source103/103、独立5/5（重叠）。原旧模式与 QA 不改，生产 classification/capture/owner/capability/UI/Native 未接或未验，无恢复或写分支权限。
+
 **R3081–R3085 · 未公布同原 mixed OFS/REF pack parser 基础**。[开发检查点](rounds-3081-3085.md)。精确 `9142354c006c69b9ac724cb6ad05eb08ab6a8f0a` 独立窄复核通过；真实 disposable Git 压缩 programs 组装的混合2611/1212 bytes，空库 strict index-pack、双方向依赖，完整 graph/frame 及选中与 transitive typed closure 私有核验（非闭包 body 未验证），独立 fingerprint；实际98/98、独立新5/5（重叠）。原纯模式不改变；产品分类、原 descriptor location、capture/owner/capability/UI 未接，完整 Core/Native、Keep/restore 等未验/未开放。
 
 **R3076–R3080 · 明确合成 REF renderer 的原独立核对**。[开发检查点](rounds-3076-3080.md)。严格17字段 redacted inspection、18字段报告及原 owner/expiry，源码原110/110、独立旧31/31，独立 raw wrong-worktree fixture0/1红；follow-up `d4b947b0266fba5e865d5669191d5d480f292dd5` scoped43/43、独立32/32（重叠、Native不变）。TC-AGENT-REF-CONFLICT-01(B) 匹配 frozen source/YAML 的实际单次 Linux Chromium308/308、R1–R5、自然原期限58.591s等待，错误 storage 不回退，原老模式与所有断言保留。真实 Native/文件/Git/owner IPC未验，未公布 capability 或恢复权限。
