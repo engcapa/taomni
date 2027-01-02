@@ -7,6 +7,8 @@ use crate::orchestration::scheduler::{store_err, store_msg_err};
 use rusqlite::params;
 use serde_json::{Value, json};
 
+#[path = "debug_history_evidence.rs"]
+mod debug_history_evidence;
 #[path = "language_history_evidence.rs"]
 mod language_history_evidence;
 #[path = "remote_history_phase.rs"]
@@ -244,6 +246,10 @@ pub(super) fn matching_history<const N: usize>(
             && let Some(scope) = storage_history_evidence::scope(&action)
         {
             storage_history_evidence::verify(s, &id, scope, &state, started, updated, expires)?;
+        } else if action == super::workspace::DEBUG
+            && matches!(state.as_str(), "reading" | "cancelling" | "ready")
+        {
+            debug_history_evidence::verify(s, &id, &state, started, updated, expires)?;
         }
         output.push(json!({
             "operationId":id,"dispatchId":dispatch,"state":state,
