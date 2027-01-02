@@ -163,6 +163,21 @@ jobs:
         with:
           path: ${{ runner.temp }}/tao-verified-sdk
           key: tao-browser-sdk-158-8127-108-${{ matrix.target }}-${{ (inputs.group == 'controlled' || inputs.group == 'stock') && 'with-reference' || 'cef' }}
+      - name: Verify the Windows HTTPS aliases in a clean Chrome profile
+        if: runner.os == 'Windows' && inputs.group == 'stock'
+        id: windows-origin
+        timeout-minutes: 10
+        env:
+          TAOMNI_QA_BROWSER_LAB: disposable-runner
+        run: python -B qa-ui-auto-tests/native/browser-v2/compat/windows_origin.py
+      - name: Retain the Windows reference preflight separately
+        if: always() && runner.os == 'Windows' && inputs.group == 'stock'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-reference-origin-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tao-reference-origin.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Install, qualify and run the selected Windows comparison
         if: runner.os == 'Windows'
         shell: pwsh
