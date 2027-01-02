@@ -442,8 +442,8 @@ test("compare process peaks and stage samples only with an equivalent complete p
 function intervalFixture() {
   return treeFixture().map((row) => {
     const endpointOffsets = row.processTree.samples.map((sample, i) => ({
-      phase: sample.phase, startUs: [0, 120000, 300000, 480000][i],
-      endUs: [0, 120000, 300000, 480000][i] + sample.walkUs,
+      phase: sample.phase, startUs: [0, 120000, 330000, 520000][i],
+      endUs: [0, 120000, 330000, 520000][i] + sample.walkUs,
     }));
     const observations = [
       { startUs: 100100, endUs: 100500, status: "sampled", attempts: 2,
@@ -455,7 +455,7 @@ function intervalFixture() {
     row.processTree.interval = {
       platform: "Linux", source: "proc_vmrss_stable_tree", clock: "monotonic_elapsed_us",
       uncertainty: "sampled_nonatomic_shared_rss", pollDelayUs: 100000, maxObservations: 2048,
-      startUs: 100, endUs: 470000, endpointOffsets, observations, successful: 2, missed: 0,
+      startUs: 100, endUs: 510000, endpointOffsets, observations, successful: 2, missed: 0,
       truncated: false, intervalPeakRssKb: observations[0].totalRssKb,
       combinedSampledPeakRssKb: observations[0].totalRssKb,
     };
@@ -492,7 +492,7 @@ test("R3039 reject inconsistent interval source, bounds, timestamps, RSS totals 
     (v) => v.endUs = 299000, (v) => v.startUs = 0, (v) => v.startUs = 120001,
     (v) => v.endpointOffsets.reverse(), (v) => v.endpointOffsets[1].endUs += 2,
     (v) => v.endpointOffsets[1].phase = "reopened", (v) => v.observations.reverse(),
-    (v) => v.observations[0].startUs -= 20, (v) => v.observations[0].endUs = 500000,
+    (v) => v.observations[0].startUs -= 20, (v) => v.observations[0].endUs = 600000,
     (v) => v.observations[0].totalRssKb++, (v) => v.observations[0].attempts = 4,
     (v) => v.observations[0].pid = 12, (v) => v.observations[0].status = "unavailable",
     (v) => v.observations[0].descendants = 256, (v) => v.intervalPeakRssKb++,
@@ -545,4 +545,69 @@ test("R3040 only compare equivalent nontruncated successful interval observation
   tree.interval.successful--;
   tree.interval.missed++;
   assert.throws(() => compareMeasurements(pairId, before, pairedRun({ ...nextIdentity, version: 8 }, rows)), /incomplete interval/);
+});
+
+
+test("R3039 interval timestamps must contain the measured supervisor and sequential tail durations", () => {
+  const identity = { ...context, version: 7 };
+  const atBoundary = (preUs, tailUs) => {
+    const rows = intervalFixture();
+    const interval = rows[0].processTree.interval;
+    const settled = interval.endpointOffsets[2];
+    const reopened = interval.endpointOffsets[3];
+    settled.startUs = interval.startUs + preUs;
+    settled.endUs = settled.startUs + rows[0].processTree.samples[2].walkUs;
+    interval.endUs = settled.endUs + tailUs;
+    reopened.startUs = interval.endUs + 100;
+    reopened.endUs = reopened.startUs + rows[0].processTree.samples[3].walkUs;
+    return rows;
+  };
+  // Original totalWallMs is rounded to 0.1ms; the remainder is unrounded.
+  // Allow only the actual quantization and keep the independent calls separate.
+  extractMeasurements(log(atBoundary(319949, 173999), identity), sha);
+  assert.throws(() => extractMeasurements(log(atBoundary(319947, 180000), identity), sha),
+    /measured supervisor phase/);
+  assert.throws(() => extractMeasurements(log(atBoundary(330000, 173997), identity), sha),
+    /cancellation, questions, shutdown and reopen/);
+  // The previously accepted (physically impossible) fixture fits all
+  // endpoint ordering rules but not the measured duration.
+  assert.throws(() => extractMeasurements(log(atBoundary(299900, 180000), identity), sha),
+    /measured supervisor phase/);
+  assert.throws(() => extractMeasurements(log(atBoundary(330000, 169913), identity), sha),
+    /cancellation, questions, shutdown and reopen/);
+  for (const change of [
+    (row) => row.cancelToCleanupMs += 10,
+    (row) => {
+      row.questionCohort.wallMs += 10;
+      row.questionCohort.processCpuPercent =
+        row.questionCohort.processCpuMs * 100 / row.questionCohort.wallMs;
+    },
+    (row) => row.shutdownMs += 10,
+    (row) => {
+      row.questionCohort.reopenSnapshot.samplesMs[2] += 10;
+      row.questionCohort.reopenSnapshot.p95Ms += 10;
+    },
+  ]) {
+    const rows = atBoundary(330000, 174000);
+    change(rows[0]);
+    assert.throws(() => extractMeasurements(log(rows, identity), sha),
+      /cancellation, questions, shutdown and reopen/, change.toString());
+  }
+});
+
+test("R3040 paired elapsed clock must contain all three complete observation windows", () => {
+  const rows = intervalFixture();
+  const durationUs = rows.reduce((sum, row) => {
+    const offsets = row.processTree.interval.endpointOffsets;
+    return sum + offsets.at(-1).endUs - offsets[0].startUs;
+  }, 0);
+  const identity = (elapsedUs) => ({ ...pairedIdentity, version: 8,
+    pairing: { ...pairedIdentity.pairing, endUs: pairedIdentity.pairing.startUs + elapsedUs } });
+  // The prior floor and thread-only intervals both fit 1.54s. Complete
+  // four-endpoint windows take 1.560261s, so that log cannot be genuine.
+  assert.throws(() => extractMeasurements(log(rows, identity(1540000)), sha),
+    /complete process observation windows/);
+  extractMeasurements(log(rows, identity(durationUs - 7)), sha);
+  assert.throws(() => extractMeasurements(log(rows, identity(durationUs - 9)), sha),
+    /complete process observation windows/);
 });

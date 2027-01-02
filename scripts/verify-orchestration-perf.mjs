@@ -194,7 +194,7 @@ function verifyRssSample(sample) {
 
 const nonnegative = (value, label) => assert.ok(Number.isSafeInteger(value) && value >= 0, label);
 
-function verifyInterval(interval, endpoints, endpointPeak) {
+function verifyInterval(interval, endpoints, endpointPeak, timing) {
   exact(interval, [
     "platform", "source", "clock", "uncertainty", "pollDelayUs", "maxObservations",
     "startUs", "endUs", "endpointOffsets", "observations", "successful", "missed",
@@ -226,6 +226,18 @@ function verifyInterval(interval, endpoints, endpointPeak) {
   assert.ok(offsets[0].endUs <= interval.startUs && interval.startUs <= offsets[1].startUs
     && offsets[2].endUs <= interval.endUs && interval.endUs <= offsets[3].startUs,
     "interval does not cover the named benchmark phases");
+  // The interval starts before t_total and the settled endpoint starts
+  // after its measurement. totalWallMs is rounded to 0.1ms, so allow
+  // 50us plus 2us for the relative monotonic offset quantization.
+  assert.ok(offsets[2].startUs - interval.startUs + 52 >= timing.totalWallMs * 1000,
+    "interval does not cover the measured supervisor phase");
+  // These measured durations are sequential after the settled endpoint
+  // and before interval stop, including all three actual reopen samples.
+  // They are unrounded milliseconds; only allow the 2us clock granularity.
+  const tailMs = timing.cancelToCleanupMs + timing.questionCohort.wallMs + timing.shutdownMs
+    + timing.questionCohort.reopenSnapshot.samplesMs.reduce((sum, ms) => sum + ms, 0);
+  assert.ok(interval.endUs - offsets[2].endUs + 2 >= tailMs * 1000,
+    "interval does not cover measured cancellation, questions, shutdown and reopen");
   const values = interval.observations;
   assert.ok(Array.isArray(values) && values.length <= interval.maxObservations, "observation limit");
   assert.equal(interval.truncated, values.length === interval.maxObservations, "observation truncation");
@@ -256,7 +268,9 @@ function verifyInterval(interval, endpoints, endpointPeak) {
   assert.equal(interval.combinedSampledPeakRssKb, Math.max(peak ?? 0, endpointPeak), "inconsistent combined peak");
 }
 
-function verifyProcessTree(tree, workers, wallMs, serialMs, withInterval) {
+function verifyProcessTree(tree, timing, serialMs, withInterval) {
+  const workers = timing.workers;
+  const wallMs = timing.totalWallMs;
   exact(tree, ["samples", "sampledPeakRssKb", ...(withInterval ? ["interval"] : [])]);
   const phases = ["baseline", "blocked", "settled", "reopened"];
   assert.ok(Array.isArray(tree.samples) && tree.samples.length === phases.length, "process phases");
@@ -274,7 +288,7 @@ function verifyProcessTree(tree, workers, wallMs, serialMs, withInterval) {
     peak = Math.max(peak, sample.totalRssKb);
   }
   assert.equal(tree.sampledPeakRssKb, peak, "inconsistent process peak");
-  if (withInterval) verifyInterval(tree.interval, tree.samples, peak);
+  if (withInterval) verifyInterval(tree.interval, tree.samples, peak, timing);
 }
 
 function verifyIdentity(context, source) {
@@ -341,7 +355,7 @@ export function extractMeasurements(log, source) {
       && row.approvalToSettleMs.at(-1) <= row.totalWallMs, "worker time exceeds supervisor phase");
     verifyQuestionCohort(row.questionCohort, row.workers);
     verifyDisk(row.disk, row.workers);
-    if (context.version >= 5) verifyProcessTree(row.processTree, row.workers, row.totalWallMs, serialMs, context.version >= 7);
+    if (context.version >= 5) verifyProcessTree(row.processTree, row, serialMs, context.version >= 7);
   }
   if (context.pairing) {
     // These phases run sequentially. Include a rounding allowance for totalWallMs.
@@ -354,6 +368,19 @@ export function extractMeasurements(log, source) {
       const intervalsMs = metrics.reduce((sum, row) => sum +
         (row.processTree.interval.endUs - row.processTree.interval.startUs) / 1000, 0);
       assert.ok(elapsedMs >= intervalsMs, "interval samples exceed the paired interval");
+      // The three complete baseline-to-reopened observation windows
+      // are also sequential within the paired benchmark. Account for
+      // every endpoint walk and gap, not just the interval thread lifetime.
+      // Each relative window can overstate by <2us due to quantization,
+      // and the paired clock may understate by <1us. Allow 8us across three.
+      let windowsUs = 0;
+      for (const row of metrics) {
+        const offsets = row.processTree.interval.endpointOffsets;
+        windowsUs += offsets.at(-1).endUs - offsets[0].startUs;
+        assert.ok(Number.isSafeInteger(windowsUs), "unsafe complete observation windows");
+      }
+      assert.ok(windowsUs - (context.pairing.endUs - context.pairing.startUs) <= 8,
+        "complete process observation windows exceed the paired interval");
     }
   }
   return { source, context, metrics };
