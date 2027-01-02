@@ -128,6 +128,15 @@ verification:
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+  - check: Verify unused original operation approvals at a genuinely confirmed terminal actor boundary.
+    method: external
+    reason: In a separately authorized disposable native profile compare open and allowed-but-unconsumed original
+      approvals, consumed allowed history and denied history independently. A normal or confirmed abnormal stop
+      must expire only its unused original approval, bump the version once, and retain the recorded decision,
+      principal, preview and consumption data; a report alone or failed writer transaction must not do so.
+      Never synthesize an approval outcome or consumption to settle a Run. Historical consumed or denied
+      receipt, other run/task and original resources remain unchanged. Actual native actor/process evidence is
+      required; synthetic confirmed receipt SQL does not establish actual exit or delivery.
 ui_standard:
 - UI-BTN-03
 - UI-LST-06

@@ -126,6 +126,15 @@ verification:
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+  - check: Independently confirm an original normal or abnormal actor exit with an open question, then inspect
+      the original answered history in a separate approved fixture.
+    method: external
+    reason: A worker result/report alone is not confirmed stop and must not rewrite an open question. On the
+      matching disposable native writer, actual confirmed terminal exit of that original dispatch cancels only
+      its open question. Keep the original question revision, no fabricated answer, no new message receipt;
+      an already answered original question and any existing pending wake evidence remain unchanged.
+      Verify actual OS exit, normal/abnormal writer rollback and unrelated attempt preservation separately.
+      Do not infer wake delivery, queue closure, actor restart or unrelated owner gate release from terminal state.
 ui_standard:
 - UI-BTN-03
 - UI-INP-02
