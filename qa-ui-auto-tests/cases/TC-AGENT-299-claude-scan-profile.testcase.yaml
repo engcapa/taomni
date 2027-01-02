@@ -470,6 +470,14 @@ verification:
     reason: Use isolated application data and a source-matched packaged QA binary. Verify primary and adviser records, repeated
       snapshots in both orders, incomplete lines and cursor replay, conflicts and corrected records, revocation during import,
       restart, retention approvals and absence of duplicate settlement. Check system key and IME behavior separately.
+  - check: Reconcile Claude Code stream-json usage with the matching authorized transcript, including synthetic events
+    method: external
+    reason: Use an isolated packaged host and a supported authenticated provider with explicit approval. Check a marked
+      synthetic assistant before and after a real request, and an actual turn summary with only synthetic assistants.
+      Keep genuine request counts once and use a genuine summary only when no request usage arrived. Check that a synthetic
+      result still closes permissions and reports authentication failure if present, with no new usage for the default model.
+      Reimport matching records with a synthetic advisor and a real primary. Verify the confirmed input, cache reads,
+      short and long cache creation and output after restart. Record any unavailable marker or version as unverified.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03

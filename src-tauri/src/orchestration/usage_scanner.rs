@@ -118,8 +118,21 @@ impl EventTime {
     }
 }
 
+// Keep stream-json and transcript markers identical. A missing model alone
+// is not a marker: real turn summaries can omit the request's model.
+pub(super) fn synthetic_claude_usage(record: &Value) -> bool {
+    record["isSynthetic"] == true
+        || record["model"]
+            .as_str()
+            .is_some_and(|s| s.trim() == "<synthetic>")
+}
+
+pub(super) fn synthetic_claude_message(frame: &Value) -> bool {
+    frame["isSynthetic"] == true || synthetic_claude_usage(&frame["message"])
+}
+
 /// Parse one Claude Code JSONL record (matching T3 Code `claudeUsage.ts` T6):
-/// - Skips `<synthetic>` model entries.
+/// - Skips explicitly synthetic messages and advisor entries.
 /// - Keyed by `claude:<account>:<session>:<message.id>:<requestId>` so duplicate streaming snapshots
 ///   merge channel-wise via MAX instead of double-counting.
 /// - Splits nested advisor tool usage into `category = "advisor"`.
@@ -140,7 +153,7 @@ pub(super) fn parse_claude_jsonl_entry(
         .and_then(Value::as_str)
         .unwrap_or("")
         .trim();
-    if model.is_empty() || model == "<synthetic>" {
+    if model.is_empty() || synthetic_claude_message(val) {
         return Some(out);
     }
     let Some(usage) = msg.get("usage") else {
@@ -206,7 +219,10 @@ pub(super) fn parse_claude_jsonl_entry(
     ));
 
     // Optional advisor sub-call split (T6).
-    if let Some(adv) = usage.get("advisor_usage").filter(|v| !v.is_null()) {
+    if let Some(adv) = usage
+        .get("advisor_usage")
+        .filter(|v| !v.is_null() && !synthetic_claude_usage(v))
+    {
         let writes = Writes::transcript(adv)?;
         let (measurement, reasoning) = Measurement::transcript(adv, writes.basis)?;
         let adv_model = adv

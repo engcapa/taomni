@@ -2,6 +2,7 @@
 
 use super::actor_io::{PendingPermission, PermissionKey};
 use super::adapters::{AdapterEvent, AdapterEventEnvelope, LivenessState, ResumeOutcome};
+use super::usage_scanner::{synthetic_claude_message, synthetic_claude_usage};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -399,7 +400,12 @@ pub(super) fn handle_stdout_frame(
             }
         }
         "assistant" => {
-            if let Some(usage) = val.pointer("/message/usage") {
+            // Ignore only the counters. Synthetic progress must not displace
+            // the turn's fallback summary or clear earlier real usage.
+            if let Some(usage) = val
+                .pointer("/message/usage")
+                .filter(|_| !synthetic_claude_message(val))
+            {
                 let req_id = val
                     .get("requestId")
                     .or_else(|| val.get("request_id"))
@@ -417,7 +423,7 @@ pub(super) fn handle_stdout_frame(
                     .pointer("/message/model")
                     .and_then(Value::as_str)
                     .map(str::trim)
-                    .filter(|s| !s.is_empty() && *s != "<synthetic>")
+                    .filter(|s| !s.is_empty())
                     .map(ToOwned::to_owned);
                 let native_turn = val
                     .get("turnId")
@@ -473,7 +479,7 @@ pub(super) fn handle_stdout_frame(
             };
             // R5-07: `result.usage` is a cumulative turn summary; ONLY emit it if no per-request
             // `assistant` usage frames were observed during this turn (avoids double-counting!).
-            if !already_emitted {
+            if !already_emitted && !synthetic_claude_usage(val) {
                 if let Some(usage) = val.get("usage") {
                     let req_id = val
                         .get("requestId")
@@ -486,7 +492,7 @@ pub(super) fn handle_stdout_frame(
                         .get("model")
                         .and_then(Value::as_str)
                         .map(str::trim)
-                        .filter(|s| !s.is_empty() && *s != "<synthetic>")
+                        .filter(|s| !s.is_empty())
                         .map(ToOwned::to_owned);
                     let _ = emit_usage(
                         shared,
@@ -597,6 +603,10 @@ fn emit_usage(
     }
     false
 }
+
+#[cfg(test)]
+#[path = "cc_usage_frame_tests.rs"]
+mod usage_tests;
 
 #[cfg(test)]
 mod permission_tests {
