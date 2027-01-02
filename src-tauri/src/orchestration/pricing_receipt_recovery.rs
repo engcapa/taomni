@@ -12,7 +12,7 @@ const ORIGINAL: &str = "usage.pricing.original.v1";
 const RESTORED: &str = "usage.pricing.restored.v1";
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Archive {
     sequence: i64,
     envelope: String,
@@ -22,7 +22,20 @@ pub(super) struct Archive {
 pub(super) fn archive<'de, D: serde::Deserializer<'de>>(
     de: D,
 ) -> Result<Option<Archive>, D::Error> {
-    Archive::deserialize(de).map(Some)
+    use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+    struct Object;
+    impl<'de> Visitor<'de> for Object {
+        type Value = Archive;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("an archived price receipt")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Archive, A::Error> {
+            Archive::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+    de.deserialize_map(Object).map(Some)
 }
 
 fn operation(version: &str) -> String {
@@ -195,9 +208,17 @@ pub(super) fn restore(
         {
             return Err(invalid());
         }
-        return refresh
-            .recover(&current.issuer, candidate.sequence, &candidate.envelope)
-            .map(|_| ());
+        // Legacy archives are same-issuer only, but need the same release
+        // floor and exact enclosure authentication as the batch even when
+        // no local observation exists. Never create a historical receipt
+        // merely because its later carrier is itself valid.
+        let rank = policy.archive_rank(&current.issuer, candidate.sequence, now)?;
+        if let Observation::Unseen =
+            refresh.recover(&current.issuer, candidate.sequence, &candidate.envelope)?
+        {
+            policy.check_unseen(rank, candidate.sequence, &candidate.envelope)?;
+        }
+        return Ok(());
     }
     current.restore_receipts.apply(&mut refresh, current)
 }

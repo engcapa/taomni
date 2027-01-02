@@ -167,3 +167,6 @@ mod restore;
 
 #[path = "pricing_receipt_batch_tests.rs"]
 mod batch;
+
+#[path = "pricing_receipt_singular_tests.rs"]
+mod singular;
