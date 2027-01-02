@@ -10,7 +10,13 @@ export type ConflictAction =
   | { type: "compare"; review: string; worktreeId: string; confirmed: true }
   | { type: "dismiss"; review: string };
 
-type ConflictStorage = "loose" | "packed";
+export type ConflictStorage = "loose" | "packed" | "packedOfs";
+
+export const conflictOperations = {
+  loose: "retainedConflicts",
+  packed: "retainedPackedConflicts",
+  packedOfs: "retainedPackedOfsConflicts",
+} as const satisfies Record<ConflictStorage, string>;
 
 export interface ConflictScope {
   recorded: true;
@@ -22,7 +28,7 @@ export interface ConflictScope {
     groups: number;
     blobs: number;
     heads?: number;
-    storage?: "packed";
+    storage?: "packed" | "packedOfs";
     mode: "index" | "merge" | "autoMerge" | "multiMerge" | "multiMergeAuto" | "cherryPick" | "cherryPickAuto" | "revert" | "revertAuto";
   };
 }
@@ -63,6 +69,19 @@ export interface ConflictReport extends ArchiveTarget {
   entries: ConflictEntry[];
 }
 
+export interface OfsConflictScope extends ConflictScope {
+  conflicts: ConflictScope["conflicts"] & { storage: "packedOfs" };
+}
+export interface OfsConflictInspection extends ConflictInspection {
+  indexScope: OfsConflictScope;
+}
+export interface OfsConflictReport extends ConflictReport {
+  indexScope: OfsConflictScope;
+}
+
+type InspectionFor<S extends ConflictStorage> = S extends "packedOfs" ? OfsConflictInspection : ConflictInspection;
+type ReportFor<S extends ConflictStorage> = S extends "packedOfs" ? OfsConflictReport : ConflictReport;
+
 const snapshots = new WeakMap<ConflictInspection, { owner: string; storage: ConflictStorage; json: string }>();
 const range = (n: number, min: number, max: number) => Number.isSafeInteger(n) && n >= min && n <= max;
 const validDifference = (v: string) => v === "unchanged" || v === "contentOnly" || v === "modeOnly"
@@ -73,8 +92,8 @@ function validScope(scope: ConflictScope, storage: ConflictStorage) {
     || scope.hold !== "unresolved" || scope.recorded !== true || scope.limitBytes !== 131072) return false;
   const { format, records, groups, blobs, mode, heads } = scope.conflicts;
   const multiple = mode === "multiMerge" || mode === "multiMergeAuto";
-  if (!fields(scope.conflicts, (multiple ? 6 : 5) + (storage === "packed" ? 1 : 0))
-    || (storage === "packed" ? scope.conflicts.storage !== "packed" : "storage" in scope.conflicts)
+  if (!fields(scope.conflicts, (multiple ? 6 : 5) + (storage === "loose" ? 0 : 1))
+    || (storage === "loose" ? "storage" in scope.conflicts : scope.conflicts.storage !== storage)
     || (multiple ? typeof heads !== "number" || !range(heads, 2, 8) : "heads" in scope.conflicts)) return false;
   return (format === 2 || format === 3 || format === 4) && range(records, 2, 128)
     && range(groups, 1, Math.floor(records / 2)) && range(blobs, 1, Math.min(records, 3 * groups))
@@ -141,7 +160,7 @@ async function ask<T>(target: ArchiveTarget, subscriptionId: string, action: Con
     || new TextEncoder().encode(subscriptionId).length > 128) throw new Error();
   const result = await invoke<ArchiveTarget & { subscriptionId: string }>("orchestration_artifact_retirement", {
     request: { runId: target.runId, generation: target.generation, command: { type: "cleanup",
-      operation: { type: storage === "packed" ? "retainedPackedConflicts" : "retainedConflicts", subscriptionId, action } } },
+      operation: { type: conflictOperations[storage], subscriptionId, action } } },
   });
   if (!result || result.runId !== target.runId || result.generation !== target.generation
     || result.subscriptionId !== subscriptionId) throw new Error();
@@ -155,9 +174,9 @@ function validate(target: ArchiveTarget, view: ConflictInspection, storage: Conf
   validateCheckoutInspection(target, identity, true);
 }
 
-async function inspect(target: ArchiveTarget, item: Checkout, owner: string, storage: ConflictStorage) {
+async function inspect<S extends ConflictStorage>(target: ArchiveTarget, item: Checkout, owner: string, storage: S) {
   if (!validId(item.worktreeId) || !validId(item.taskId)) throw new Error();
-  const view = await ask<ConflictInspection | Protected>(target, owner, { type: "inspect", worktreeId: item.worktreeId }, storage);
+  const view = await ask<InspectionFor<S> | Protected>(target, owner, { type: "inspect", worktreeId: item.worktreeId }, storage);
   if (view.status === "protected") return protectedCheckout(view, item.worktreeId);
   validate(target, view, storage);
   if (!item.quarantined || item.state !== "protected" || view.taskId !== item.taskId
@@ -166,12 +185,14 @@ async function inspect(target: ArchiveTarget, item: Checkout, owner: string, sto
   return view;
 }
 
-async function compare(target: ArchiveTarget, view: ConflictInspection, owner: string, storage: ConflictStorage) {
+async function compare<S extends ConflictStorage>(target: ArchiveTarget, view: InspectionFor<S>, owner: string, storage: S) {
   const original = snapshots.get(view);
+  // A different owner or route cannot consume a healthy local approval.
+  if (!original || original.owner !== owner || original.storage !== storage) throw new Error();
   snapshots.delete(view);
   validate(target, view, storage);
-  if (!original || original.owner !== owner || original.storage !== storage || original.json !== JSON.stringify(view)) throw new Error();
-  const answer = await ask<ConflictReport | Protected>(target, owner, {
+  if (original.json !== JSON.stringify(view)) throw new Error();
+  const answer = await ask<ReportFor<S> | Protected>(target, owner, {
     type: "compare", review: view.review, worktreeId: view.worktreeId, confirmed: true,
   }, storage);
   if (answer.status === "protected") return protectedCheckout(answer, view.worktreeId);
@@ -201,3 +222,9 @@ export const dismissConflicts = (target: ArchiveTarget, review: string, owner: s
 export const inspectPackedConflicts = (target: ArchiveTarget, item: Checkout, owner: string) => inspect(target, item, owner, "packed");
 export const comparePackedConflicts = (target: ArchiveTarget, view: ConflictInspection, owner: string) => compare(target, view, owner, "packed");
 export const dismissPackedConflicts = (target: ArchiveTarget, review: string, owner: string) => dismiss(target, review, owner, "packed");
+
+// OFS is a separate original packed-closure proof. Neither its approval
+// nor its receipt can be interpreted as the direct-packed or loose mode.
+export const inspectOfsConflicts = (target: ArchiveTarget, item: Checkout, owner: string) => inspect(target, item, owner, "packedOfs");
+export const compareOfsConflicts = (target: ArchiveTarget, view: OfsConflictInspection, owner: string) => compare(target, view, owner, "packedOfs");
+export const dismissOfsConflicts = (target: ArchiveTarget, review: string, owner: string) => dismiss(target, review, owner, "packedOfs");

@@ -18,7 +18,7 @@ export interface CheckoutReviewProps extends ArchiveTarget {
 
 interface Actions<I, M, R, P> {
   capability: "worktree.retained" | "worktree.retainedTree" | "worktree.retainedIndex" | "worktree.retainedIndexV3" | "worktree.retainedIndexV4"
-    | "worktree.retainedConflicts" | "worktree.retainedPackedConflicts" | "worktree.registration" | "worktree.unregistered";
+    | "worktree.retainedConflicts" | "worktree.retainedPackedConflicts" | "worktree.retainedPackedOfsConflicts" | "worktree.registration" | "worktree.unregistered";
   inspect: (target: ArchiveTarget, choice: Checkout) => Promise<I | P>;
   compare: (target: ArchiveTarget, view: I) => Promise<M | P>;
   keep?: (target: ArchiveTarget, view: I, proof: M) => Promise<R | P>;
@@ -50,7 +50,8 @@ export function useCheckoutReview<
   const pending = useRef<Step | undefined>(undefined);
   const release = useRef<(() => void) | undefined>(undefined);
   const restore = useRef(false);
-  const conflictReview = api.capability === "worktree.retainedConflicts" || api.capability === "worktree.retainedPackedConflicts";
+  const conflictReview = api.capability === "worktree.retainedConflicts" || api.capability === "worktree.retainedPackedConflicts"
+    || api.capability === "worktree.retainedPackedOfsConflicts";
   const expired = useDeadline(!measured || measured.review || conflictReview
     ? inspection?.expiresAtMs : undefined);
   const choice = page?.items.find((row) => row.worktreeId === selected);

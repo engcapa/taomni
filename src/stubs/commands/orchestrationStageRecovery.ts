@@ -52,6 +52,16 @@ export function packedConflictSample(worktreeId: string, params = new URLSearchP
   return params.get("retainedPackedConflicts") === "1" && ["wt-d-05", "wt-d-07", "wt-d-08", "wt-d-10"].includes(worktreeId);
 }
 
+// Separate synthetic original: it cannot be reinterpreted as a direct
+// packed or loose original even if every fixture capability is present.
+export function ofsConflictSample(worktreeId: string, params = new URLSearchParams(location.search)) {
+  return params.get("retainedPackedOfsConflicts") === "1" && worktreeId === "wt-d-09";
+}
+
+export function packBackedConflictSample(worktreeId: string, params = new URLSearchParams(location.search)) {
+  return packedConflictSample(worktreeId, params) || ofsConflictSample(worktreeId, params);
+}
+
 export function stageFixture(owner: RecoveryOwner, action: Ordinary, side?: ConflictSide) {
   const params = new URLSearchParams(location.search);
   if (!owner.subscriptionId || params.get("stageRecovery") !== "1") throw new Error();
@@ -64,7 +74,7 @@ export function stageFixture(owner: RecoveryOwner, action: Ordinary, side?: Conf
     retire();
     const { worktreeId } = action;
     const n = Number(worktreeId.slice(-2));
-    const packed = packedConflictSample(worktreeId, params);
+    const packed = packBackedConflictSample(worktreeId, params);
     const available = !packed && (side ? [5, 9, 11].includes(n) && !(n === 9 && side === "ours") && !(n === 11 && side === "base")
       : [5, 7, 8].includes(n) && !(conflicts && n === 5));
     if (!available) return { ...owner, worktreeId, status: "unavailable" };
@@ -123,7 +133,7 @@ export async function receiptFixture(owner: RecoveryOwner, action: Reconcile, si
   const { decision, operationId, worktreeId } = action;
   const key = JSON.stringify([owner.generation, owner.runId, worktreeId, side ?? "ordinary"]);
   const now = Date.now();
-  if (packedConflictSample(worktreeId, query) || !owner.subscriptionId || query.get("stageRecovery") !== "1" || query.get("copyReconciliation") !== "1"
+  if (packBackedConflictSample(worktreeId, query) || !owner.subscriptionId || query.get("stageRecovery") !== "1" || query.get("copyReconciliation") !== "1"
     || (query.get("stagePending") !== "1" && !interrupted.has(key)) || pendingIds.get(key) !== operationId || completed.has(key)
     || (side && (query.get("conflictRecovery") !== "1" || query.get("retainedConflicts") !== "1"))) throw new Error();
   const source = { ...owner, operationId, worktreeId };
