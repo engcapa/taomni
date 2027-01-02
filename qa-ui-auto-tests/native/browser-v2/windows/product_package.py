@@ -23,6 +23,8 @@ from product_stage import NAMES, STAGE, unsigned
 PLUGIN = ROOT / "src-tauri/plugins/tao-browser"
 HOST = MODULE + ".exe"
 ARTIFACTS = STAGE.parent
+SOURCE_PLATFORMS = ["linux-aarch64", "windows-aarch64", "linux-x86_64", "windows-x86_64",
+                    "darwin-aarch64", "darwin-x86_64"]
 VERSIONS = {"workbench": "0.2.0", "upgrade": "0.2.1-qa.1"}
 
 
@@ -50,9 +52,11 @@ def payload(host: Path) -> tuple[dict[str, Path], dict]:
 def workbench_manifest(name: str) -> dict:
     manifest = json.loads((PLUGIN / "module.json").read_bytes())
     require(manifest["id"] == MODULE and manifest["version"] == VERSIONS["workbench"]
-            and manifest["status"] == "stable" and manifest["platforms"] == [PLATFORM]
+            and manifest["status"] == "stable" and manifest["platforms"] == SOURCE_PLATFORMS
+            and manifest["coreApiVersion"] == "1" and manifest["minCoreVersion"] == "0.6.16"
+            and manifest["entry"]["host"] == MODULE
             and manifest["permissions"] == ["fs.dataDir", "network.egress"], "unexpected module source")
-    manifest.update(name="Tao Browser (isolated QA)", version=VERSIONS[name])
+    manifest.update(name="Tao Browser (isolated QA)", platforms=[PLATFORM], version=VERSIONS[name])
     manifest["entry"]["host"] = HOST
     return manifest
 

@@ -38,7 +38,9 @@ class WorkbenchPackageTests(unittest.TestCase):
         source = json.loads((PLUGIN / "module.json").read_bytes())
         for change in ({"permissions": ["fs.dataDir"]}, {"status": "provisional"},
                        {"permissions": source["permissions"] + ["network.egress"]},
-                       {"platforms": [PLATFORM, "linux-x86_64"]}):
+                       {"platforms": [PLATFORM, "linux-x86_64"]}, {"platforms": [PLATFORM]},
+                       {"platforms": source["platforms"] + [PLATFORM]}, {"minCoreVersion": "0.6.15"},
+                       {"coreApiVersion": "2"}, {"entry": {**source["entry"], "host": "foreign"}}):
             (self.root / "module.json").write_text(json.dumps(source | change), encoding="utf8")
             with patch("product_package.PLUGIN", self.root), self.assertRaises(ValueError):
                 workbench_manifest("workbench")
