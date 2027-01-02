@@ -490,3 +490,6 @@ fn r866_a_single_original_merge_and_auto_tree_require_consistent_heads_and_marke
         active(&f);
     }
 }
+
+#[path = "retained_packed_tests.rs"]
+mod packed;

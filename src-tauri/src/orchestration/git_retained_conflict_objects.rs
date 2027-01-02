@@ -6,7 +6,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const DECODED: usize = 128 * 1024;
 
-#[derive(Serialize, PartialEq, Eq, Clone, Copy)]
+#[path = "git_retained_packed_conflict.rs"]
+mod packed;
+#[path = "git_retained_packed_index.rs"]
+mod packed_index;
+
+#[derive(Debug, Serialize, PartialEq, Eq, Clone, Copy)]
 enum Kind {
     Blob,
     Commit,
@@ -33,22 +38,22 @@ struct Item {
 // Directory timestamps can change as Git publishes an unrelated tree.
 // Check them for stability during one scan, but keep the original stamped
 // object and directory identities as the permanent publication evidence.
-pub(in super::super) struct Objects {
+struct Loose {
     items: Vec<Item>,
     roots: (Stamp, Stamp, Option<Stamp>),
     fans: BTreeMap<String, Stamp>,
 }
 
-fn directories(probe: &Probe) -> Result<((Stamp, Stamp, Option<Stamp>), File)> {
-    let root = subdir(&probe.common, "objects")?.ok_or(Issue::Missing)?;
-    let info = subdir(&root, "info")?
-        .as_ref()
-        .map(|dir| stamp(dir, true))
-        .transpose()?;
-    Ok((
-        (stamp(&probe.common, true)?, stamp(&root, true)?, info),
-        root,
-    ))
+/// Keep the original loose representation byte-compatible. A new packed
+/// witness is explicitly distinct and cannot stand in for a moved loose
+/// object from a prior publication.
+pub(in super::super) struct Objects {
+    storage: Storage,
+}
+
+enum Storage {
+    Loose(Loose),
+    Packed(packed::Packed),
 }
 
 impl Objects {
@@ -79,6 +84,58 @@ impl Objects {
         {
             return Err(Issue::Conflict);
         }
+        let storage = match Loose::capture(probe, kinds.clone(), check) {
+            Ok(loose) => Storage::Loose(loose),
+            Err(Issue::Missing) => Storage::Packed(packed::Packed::capture(probe, kinds, check)?),
+            Err(reason) => return Err(reason),
+        };
+        Ok(Self { storage })
+    }
+    pub(in super::super) fn packed(&self) -> bool {
+        matches!(self.storage, Storage::Packed(_))
+    }
+    pub(in super::super) fn fingerprint(&self) -> Result<String> {
+        match &self.storage {
+            Storage::Loose(v) => v.fingerprint(),
+            Storage::Packed(v) => v.fingerprint(),
+        }
+    }
+    pub(in super::super) fn recheck(&self, probe: &Probe) -> Result<()> {
+        match &self.storage {
+            Storage::Loose(v) => v.recheck(probe),
+            Storage::Packed(v) => v.recheck(probe),
+        }
+    }
+    pub(in super::super) fn verify(
+        &self,
+        probe: &Probe,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
+        match &self.storage {
+            Storage::Loose(v) => v.verify(probe, check),
+            Storage::Packed(v) => v.verify(probe, check),
+        }
+    }
+}
+
+fn directories(probe: &Probe) -> Result<((Stamp, Stamp, Option<Stamp>), File)> {
+    let root = subdir(&probe.common, "objects")?.ok_or(Issue::Missing)?;
+    let info = subdir(&root, "info")?
+        .as_ref()
+        .map(|dir| stamp(dir, true))
+        .transpose()?;
+    Ok((
+        (stamp(&probe.common, true)?, stamp(&root, true)?, info),
+        root,
+    ))
+}
+
+impl Loose {
+    fn capture(
+        probe: &Probe,
+        kinds: BTreeMap<tree::Oid, Kind>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Self> {
         let (roots, root) = directories(probe)?;
         let mut identities = BTreeSet::new();
         let mut items = Vec::with_capacity(kinds.len());
