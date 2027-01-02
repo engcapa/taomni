@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,6 +25,44 @@ def inputs(number):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_desktop_retirement_baseline_does_not_replace_the_comparison_clock(self):
+        from qa_ui_auto.fixtures.browser_compat import desktop
+        for closed, retired in ((0, 0), (1, 0), (0, 1)):
+            panel = {"closed": closed, "retired": retired, "session": "private-session"}
+            owner = inputs(8)
+            tree = SimpleNamespace(roots={"first": (Path("first"), 1)}, host=object(), proof=lambda: {"verified": True})
+            clock = SimpleNamespace(monotonic=Mock(side_effect=[20.0, 20.125, 20.5]))
+            with (self.subTest(closed=closed, retired=retired), tempfile.TemporaryDirectory() as raw,
+                  patch.dict(os.environ, {"TAOMNI_QA_BROWSER_COMPAT": "1",
+                                         "TAOMNI_QA_BROWSER_PUBLIC": "", "TAOMNI_QA_BROWSER_DIAGNOSTIC": ""}),
+                  patch.object(fixtures, "time", clock), patch("platform.system", return_value="Linux"),
+                  patch.object(fixtures, "Package", return_value=SimpleNamespace(descriptor={"verified": True})),
+                  patch.object(desktop, "prepare"), patch.object(desktop, "sample", return_value=tree),
+                  patch.object(desktop.recovery, "ready", return_value=panel),
+                  patch.object(desktop, "painted", return_value={"mount": "original"})):
+                owner.case_dir = raw
+                case = fixtures.Comparison(owner, 8)
+                case.ready.extend(owner.fixtures[1:])
+                case.lab = Mock()
+                ctx = SimpleNamespace(fixture_context=owner, case_dir=raw, session=Mock())
+                ctx.session.execute.return_value = "tauri://localhost"
+                if closed or retired:
+                    with self.assertRaisesRegex(StepError, "unexpected retirement counters"):
+                        case.perform(ctx, "first", False)
+                    self.assertEqual(case.events, [])
+                else:
+                    case.perform(ctx, "first", False)
+                    self.assertEqual(case.events, ["first"])
+                    case.atlas = tree
+                    desktop.identities(case, ctx, "identity-closed")
+                    self.assertIs(case.panel, panel)
+                rows = [json.loads(line) for line in case.report.read_text(encoding="utf-8").splitlines()]
+                self.assertEqual([(row["phase"], row["elapsedMs"]) for row in rows],
+                                 [("inputs", 125), ("first", 500)])
+                self.assertNotIn("private-session", repr(rows))
+                if closed or retired:
+                    self.assertEqual(rows[1]["result"], {"failed": "StepError"})
+
     def test_unix_watchdog_must_match_the_exact_desktop_host_group_and_birth(self):
         from qa_ui_auto.fixtures.browser_compat import monitor
         from qa_ui_auto.provenance import digest_file

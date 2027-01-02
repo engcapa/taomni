@@ -51,10 +51,10 @@ def painted(case, ctx, key, *, tabs=1, surfaces=1, route="direct", number=1, lea
 
 def first(case, ctx):
     case.primary = sample(case.package)
-    case.start = recovery.ready(ctx)
+    case.initial_panel = recovery.ready(ctx)
     case.opening = painted(case, ctx, "first")
     case.lab.wait("first", "different")
-    check(case.start and case.start["closed"] == case.start["retired"] == 0,
+    check(case.initial_panel and case.initial_panel["closed"] == case.initial_panel["retired"] == 0,
           "The clean profile has unexpected retirement counters")
     return {"first": case.opening, "owner": case.primary.proof()}
 
@@ -120,7 +120,7 @@ def identities(case, ctx, phase):
     until(lambda: not any((p / ".cef-owner").exists() for marker, (p, _) in case.atlas.roots.items()
                           if marker not in case.primary.roots), "The secondary lease did not retire", 15)
     case.active = sample(case.package)
-    case.panel = case.start
+    case.panel = case.initial_panel
     check(case.active.roots == case.primary.roots and case.active.host == case.primary.host,
           "Secondary close damaged the original identity")
     return {"original": painted(case, ctx, "first"), "independent": True}
