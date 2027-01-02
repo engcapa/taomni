@@ -13,6 +13,9 @@
 #include <sys/socket.h>
 #if defined(__APPLE__)
 #include <sys/un.h>
+#ifdef TAO_MAC_DIAGNOSTIC
+#include "../macos/diagnostic_identity.h"
+#endif
 #endif
 #include <unistd.h>
 
@@ -81,7 +84,13 @@ class Native final {
       return 83;
     EngineLease lease;
 #ifdef __linux__
-#ifdef TAO_QA_FAILURE_PROBES
+#ifdef TAO_LINUX_RELEASE_RELAY
+    // Diagnostics have a separate launch, no destination and no relay
+    // credentials. An ordinary release can only accept the signed relay.
+    if (config_.diagnostic ? (config_.restricted || config_.relay) :
+        (!config_.restricted || config_.kind != Bootstrap::Kind::AuthenticatedRelay ||
+         config_.relay < 1024)) return 84;
+#elif defined(TAO_QA_FAILURE_PROBES)
     if (config_.restricted && (!config_.relay || config_.diagnostic)) return 84;
 #else
     if (config_.restricted) return 84;
@@ -95,8 +104,19 @@ class Native final {
     else return 85;
     lease.route.relay_host = "10.0.2.2";
 #elif defined(__APPLE__)
-    if (!config_.restricted || !config_.relay || config_.diagnostic ||
-        fcntl(203, F_SETFD, FD_CLOEXEC) != 0) return 84;
+    if (fcntl(203, F_SETFD, FD_CLOEXEC) != 0) return 84;
+#ifdef TAO_MAC_DIAGNOSTIC
+    if (!config_.diagnostic || !config_.ephemeral || config_.restricted || config_.relay ||
+        !config_.cache.empty() || !config_.first.empty() ||
+        !macos::diagnostic::TemporaryRoot(config_.root)) return 84;
+    // Only this image waits for the one-shot host grant after echoing all
+    // six launch IDs. A normal packet cannot activate the diagnostic app.
+    Bootstrap::Id token{};
+    if (!Read(token.data(), token.size(), deadline) || token != config_.ids[0] ||
+        !macos::diagnostic::BrowserOwner()) return 84;
+#else
+    if (!config_.restricted || !config_.relay || config_.diagnostic) return 84;
+#endif
 #endif
     lease.route.ordinary_web = OrdinaryPage();
     lease.tools = !config_.diagnostic;
@@ -184,7 +204,9 @@ class Native final {
     return n == 0 || (n < 0 && errno == EINTR);
   }
   bool OrdinaryPage() const {
-#ifdef __linux__
+#ifdef TAO_LINUX_RELEASE_RELAY
+    return !config_.diagnostic && config_.restricted && config_.relay >= 1024;
+#elif defined(__linux__)
     return !config_.diagnostic && !config_.restricted;
 #else
     // The mandatory macOS relay restricts transport independently of which

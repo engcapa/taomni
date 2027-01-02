@@ -199,7 +199,23 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(list(sub.get(True, sub.get("on"))), ["workflow_call"])
         self.assertEqual(sub["permissions"], {"contents": "read"})
         steps = sub["jobs"]["native"]["steps"]
-        launch = next(step["run"] for step in steps if "campaign.py" in step.get("run", ""))
+        launches = {step["if"]: step for step in steps if "campaign.py" in step.get("run", "")}
+        self.assertEqual(set(launches), {"runner.os == 'macOS'", "runner.os == 'Windows'"})
+        win = launches["runner.os == 'Windows'"]
+        self.assertEqual(win["shell"], "pwsh")
+        self.assertIn("'public' { $authorization += '--authorize-public' }", win["run"])
+        self.assertIn("'diagnostic' { $authorization += '--authorize-diagnostic' }", win["run"])
+        driver = next(s for s in steps if "cargo install tauri-driver" in s.get("run", ""))
+        self.assertEqual(driver["shell"], "pwsh")
+        self.assertIn("VCToolsInstallDir", driver["run"])
+        mac = launches["runner.os == 'macOS'"]
+        stage = next(s for s in steps if "bundle-krb5-macos.sh stage" in s.get("run", ""))
+        self.assertEqual(stage["if"], "runner.os == 'macOS'")
+        self.assertLess(steps.index(stage), steps.index(mac))
+        for item in launches.values():
+            self.assertEqual(item["run"].count("--authorize-public"), 1)
+            self.assertEqual(item["run"].count("--authorize-diagnostic"), 1)
+        launch = mac["run"]
         self.assertIn("public) args+=(--authorize-public)", launch)
         self.assertIn("diagnostic) args+=(--authorize-diagnostic)", launch)
         self.assertNotIn("TAOMNI_QA_BROWSER_DIAGNOSTIC", sub["jobs"]["native"]["env"])

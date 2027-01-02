@@ -65,13 +65,13 @@ def download(cache: Path, name: str, size: int, sha: str) -> None:
     require(dest.stat().st_size == size and digest(dest) == sha, "wrong cached SDK")
 
 
-def sign_adhoc(app: Path) -> None:
+def sign_adhoc(app: Path, *, diagnostic=False) -> None:
     """Sign only the isolated comparison bundle. Do not change system trust."""
     frameworks = app / "Contents/Frameworks"
     framework = frameworks / (posix_runtime.FRAMEWORK + ".framework")
     libraries = framework / "Versions/A/Libraries"
-    for path in [*sorted(libraries.glob("*.dylib")), framework,
-                 *sorted(frameworks.glob("*.app")), app]:
+    sdk = [] if diagnostic else [*sorted(libraries.glob("*.dylib")), framework]
+    for path in [*sdk, *sorted(frameworks.glob("*.app")), app]:
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none",
                         str(path)], check=True)
 
@@ -154,7 +154,12 @@ def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: boo
         args.extend(kit.assemble(sdk))
     compile_client(sdk, objects, args, dock, os.environ.copy(), probe, media)
     if target.startswith("darwin"):
-        sign_adhoc(objects / "Release" / (posix_runtime.APP + ".app"))
+        output = objects / "Release"
+        sign_adhoc(output / posix_runtime.APP_DIR)
+        # Both apps use exactly one signed framework. Do not seal a second
+        # ad-hoc SDK, since the archive only carries the first one.
+        with posix_runtime.diagnostic_framework(output):
+            sign_adhoc(output / posix_runtime.DIAGNOSTIC / posix_runtime.APP_DIR, diagnostic=True)
     raw, files = posix_runtime.inventory(sdk, objects / "Release", target)
     if kit:
         kit.confirm(raw)

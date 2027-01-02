@@ -159,7 +159,7 @@ fn text(path: &Path) -> io::Result<&str> {
         .ok_or_else(refused)
 }
 
-// The authenticated transport used in production on macOS and Windows
+// The authenticated transport used in desktop production releases
 // is independent from the extra public-only QA negative control.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum WebScope {
@@ -171,7 +171,7 @@ impl WebScope {
     pub fn for_transport(restricted: bool) -> Self {
         if restricted
             && cfg!(any(
-                target_os = "linux",
+                all(target_os = "linux", not(feature = "posix-cef-release")),
                 all(windows, feature = "windows-cef-comparison")
             ))
         {

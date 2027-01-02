@@ -158,20 +158,10 @@ impl Pin {
 }
 
 fn darwin(tree: &TreeDigests, files: usize) -> bool {
-    const ROOT: &str = "runtime/taomni_browser.app/Contents";
     (10..=4096).contains(&files)
-        && tree.keys().filter(|p| p.starts_with("runtime/"))
-            .all(|p| p.starts_with("runtime/taomni_browser.app/Contents/")
-                || matches!(p.as_str(), "runtime/LICENSE.txt" | "runtime/CREDITS.html"))
-        && ["Info.plist","MacOS/taomni_browser","_CodeSignature/CodeResources",
-            "Frameworks/Chromium Embedded Framework.framework/Versions/A/Chromium Embedded Framework"]
-            .iter().all(|name| tree.contains_key(&format!("{ROOT}/{name}")))
-        && [""," (GPU)"," (Alerts)"," (Plugin)"," (Renderer)"].iter().all(|suffix| {
-            let helper = format!("taomni_browser Helper{suffix}");
-            let path = format!("{ROOT}/Frameworks/{helper}.app/Contents");
-            tree.contains_key(&format!("{path}/MacOS/{helper}"))
-                && tree.contains_key(&format!("{path}/_CodeSignature/CodeResources"))
-        })
+        && taomni_browser_routing::windows_release::mac_inventory(
+            tree.keys().filter_map(|path| path.strip_prefix("runtime/")),
+        )
 }
 
 fn candidates(current: &str, next: Option<&str>) -> Result<Vec<Pin>, TrustError> {

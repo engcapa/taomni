@@ -20,6 +20,7 @@ use std::{
 mod census;
 mod gateway;
 pub(super) const NAMESPACE_SDK: bool = cfg!(feature = "linux-namespace-comparison");
+const RELEASE: bool = cfg!(feature = "posix-cef-release");
 
 #[cfg(target_arch = "x86_64")]
 pub(super) const PLATFORM: &str = "linux-x86_64";
@@ -172,6 +173,9 @@ impl Display {
 }
 
 pub(super) fn unavailable() -> Option<&'static str> {
+    if RELEASE && (NAMESPACE_SDK || option_env!("TAOMNI_CEF_COMPARISON_CONTROLS").is_some()) {
+        return Some("browser-incompatible-release");
+    }
     if unsafe { libc::getuid() } == 0 {
         return Some("non-root-required");
     }
@@ -196,6 +200,26 @@ pub(super) fn diagnostic_blocked() -> Option<&'static str> {
     unavailable()
 }
 
+fn vendor_relay(
+    release: bool,
+    namespace_sdk: bool,
+    route: Route,
+    diagnostic: bool,
+    restricted: bool,
+) -> io::Result<bool> {
+    if !release {
+        return Ok(false);
+    }
+    if namespace_sdk {
+        return Err(refused());
+    }
+    match (diagnostic, restricted, route) {
+        (false, true, Route::AuthenticatedRelay(1024..)) => Ok(true),
+        (true, false, Route::NativeDirect | Route::NativeProxy(..)) => Ok(false),
+        _ => Err(refused()),
+    }
+}
+
 pub(super) struct Guard {
     link: gateway::Boundary,
     census: census::Census,
@@ -210,6 +234,9 @@ impl Guard {
         diagnostic: bool,
         restricted: bool,
     ) -> io::Result<Self> {
+        // Select before any traffic. An unauthenticated candidate cannot
+        // retry as a release, and a release never obtains a direct page.
+        let vendor = vendor_relay(RELEASE, NAMESPACE_SDK, route, diagnostic, restricted)?;
         let link = gateway::Boundary::receive(socket, route, diagnostic, restricted)?;
         Ok(Self {
             link,
@@ -219,6 +246,7 @@ impl Guard {
                 base,
                 diagnostic,
                 !restricted && route == Route::NativeDirect,
+                vendor,
             )?,
         })
     }
@@ -345,5 +373,35 @@ pub(super) fn verify_retired(base: &Path) -> io::Result<()> {
             return Err(refused());
         }
         thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_sdk_can_only_admit_pages_through_its_own_authenticated_relay() {
+        let relay = Route::AuthenticatedRelay(38571);
+        let check = |route, diagnostic, restricted| {
+            vendor_relay(true, false, route, diagnostic, restricted)
+        };
+        assert!(check(relay, false, true).unwrap());
+        for (route, diagnostic, restricted) in [
+            (Route::NativeDirect, false, false),
+            (Route::NativeDirect, false, true),
+            (relay, false, false),
+            (Route::AuthenticatedRelay(443), false, true),
+            (relay, true, true),
+            (relay, true, false),
+            (Route::NativeDirect, true, true),
+        ] {
+            assert!(check(route, diagnostic, restricted).is_err());
+        }
+        assert!(!check(Route::NativeDirect, true, false).unwrap());
+        assert!(vendor_relay(true, true, relay, false, true).is_err());
+        for namespace in [true, false] {
+            assert!(!vendor_relay(false, namespace, relay, false, true).unwrap());
+        }
     }
 }

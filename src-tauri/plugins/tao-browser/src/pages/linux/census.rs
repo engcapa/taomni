@@ -2,6 +2,7 @@
 //! by start time. A nested user namespace alone cannot satisfy capability or
 //! seccomp checks, and our entry filter never counts as Chromium's policy.
 mod proof;
+mod release;
 mod topology;
 
 use super::{IMAGE, NAMESPACE_SDK, refused};
@@ -302,6 +303,7 @@ pub(super) struct Census {
     library: PathBuf,
     diagnostic: bool,
     direct: bool,
+    vendor: bool,
     floor: u32,
     intent: BTreeMap<u8, u32>,
     observed: BTreeMap<(u32, u64), Role>,
@@ -311,7 +313,16 @@ pub(super) struct Census {
 }
 
 impl Census {
-    pub fn new(pid: u32, base: &Path, diagnostic: bool, direct: bool) -> io::Result<Self> {
+    pub fn new(
+        pid: u32,
+        base: &Path,
+        diagnostic: bool,
+        direct: bool,
+        vendor: bool,
+    ) -> io::Result<Self> {
+        if vendor && (!super::RELEASE || NAMESPACE_SDK || diagnostic || direct) {
+            return Err(refused());
+        }
         let entry = PathBuf::from(format!("/proc/{pid}"));
         let status = fs::read_to_string("/proc/self/status")?;
         Ok(Self {
@@ -323,6 +334,7 @@ impl Census {
             library: base.join("libcef.so"),
             diagnostic,
             direct: direct && !diagnostic,
+            vendor,
             floor: number(field(&status, "Seccomp_filters")?)?,
             intent: BTreeMap::new(),
             observed: BTreeMap::new(),
@@ -360,6 +372,7 @@ impl Census {
         let mut todo = VecDeque::from([(self.owner, std::process::id(), Role::Guard)]);
         let mut seen = BTreeSet::new();
         let mut topology = topology::Tree::default();
+        let mut vendor = self.vendor.then(release::Tree::default);
         let mut critical = BTreeSet::new();
         let mut roles = BTreeSet::new();
         let mut checked = BTreeMap::new();
@@ -394,8 +407,12 @@ impl Census {
                     let args = fs::read(entry.join("cmdline"))?;
                     let argv0 = program(&args, &entry, &self.image, &self.binary)?;
                     let mut fields = arguments(&args, argv0)?;
-                    take_loopback_mapping(&mut fields, self.direct)?;
-                    topology.classify(&entry, ppid, &fields, self.diagnostic)?
+                    if let Some(tree) = &vendor {
+                        tree.classify(ppid, &fields)?
+                    } else {
+                        take_loopback_mapping(&mut fields, self.direct)?;
+                        topology.classify(&entry, ppid, &fields, self.diagnostic)?
+                    }
                 }
             };
             if role == Role::Browser && pids.last() != Some(&2) {
@@ -420,12 +437,17 @@ impl Census {
             {
                 return Err(gap("browser-private-namespace"));
             }
-            credentials(&status, role, self.diagnostic, self.floor)?;
             same_image(&entry.join("exe"), &self.binary)?;
-            if self.diagnostic {
-                topology.record_diagnostic(&entry, pid, ppid, role)?;
+            if let Some(tree) = &mut vendor {
+                tree.record(&entry, pid, ppid, role, &pids)?;
+                tree.credentials(pid, &status, self.floor)?;
             } else {
-                topology.record(&entry, pid, ppid, role, &pids, &status, self.floor)?;
+                credentials(&status, role, self.diagnostic, self.floor)?;
+                if self.diagnostic {
+                    topology.record_diagnostic(&entry, pid, ppid, role)?;
+                } else {
+                    topology.record(&entry, pid, ppid, role, &pids, &status, self.floor)?;
+                }
             }
             if let Role::Child(tag) = role {
                 if tag == b'n' && self.network_pid.is_some_and(|service| service != pid) {
@@ -459,7 +481,11 @@ impl Census {
                 if number(field(&details, "Tgid")?)? != pid {
                     return Err(refused());
                 }
-                credentials(&details, role, self.diagnostic, self.floor)?;
+                if let Some(tree) = &vendor {
+                    tree.credentials(pid, &details, self.floor)?;
+                } else {
+                    credentials(&details, role, self.diagnostic, self.floor)?;
+                }
                 let children = list(&fs::read_to_string(thread.join("children"))?)?;
                 for child in children {
                     todo.push_back((
@@ -487,7 +513,9 @@ impl Census {
         {
             return Err(gap("browser-incomplete-role-census"));
         }
-        if self.diagnostic {
+        if let Some(tree) = vendor {
+            tree.complete()?;
+        } else if self.diagnostic {
             topology.complete_diagnostic()?;
         } else if NAMESPACE_SDK {
             topology.authenticate(&mut self.evidence)?;

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import plistlib
 import stat
+import shutil
 import subprocess
 
 CEF = "158.0.7+g8900448+chromium-158.0.8127.108"
@@ -21,6 +22,7 @@ FRAMEWORK = "Chromium Embedded Framework"
 IDENTIFIER = "com.taomni.app.qa.browserengine"
 RELEASE_IDENTIFIER = "com.taomni.browser"
 APP_DIR = APP + ".app"
+DIAGNOSTIC = "diagnostic/"
 FRAMEWORKS = APP_DIR + "/Contents/Frameworks/"
 CEF_DIR = FRAMEWORKS + FRAMEWORK + ".framework/"
 CEF_VERSION = CEF_DIR + "Versions/A/"
@@ -79,7 +81,8 @@ def validate_plist(bundle: Path, name: str, identifier: str) -> Path:
     values = plistlib.loads(info.read_bytes())
     require(values["CFBundleIdentifier"] == identifier and values["CFBundleExecutable"] == name
             and values["CFBundlePackageType"] == "APPL" and values["LSUIElement"] is True
-            and values["NSCameraUsageDescription"] and values["NSMicrophoneUsageDescription"],
+            and all(isinstance(values[key], str) and values[key].strip()
+                    for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription")),
             "unexpected signed browser identity")
     image = bundle / "Contents/MacOS" / name
     ordinary(image)
@@ -91,11 +94,14 @@ def signed(bundle: Path) -> None:
                     "--all-architectures", str(bundle)], check=True)
 
 
-def mac_bundles(identifier: str):
-    yield APP_DIR, APP, identifier
+def mac_bundles(identifier: str, *, diagnostic=False):
+    prefix = DIAGNOSTIC if diagnostic else ""
+    if diagnostic:
+        identifier += ".diagnostic"
+    yield prefix + APP_DIR, APP, identifier
     for suffix, role in HELPERS.items():
         name = APP + " Helper" + suffix
-        yield FRAMEWORKS + name + ".app", name, identifier + ".helper" + role
+        yield prefix + FRAMEWORKS + name + ".app", name, identifier + ".helper" + role
 
 
 def validate_aliases(root: Path, *, bundle_only=False) -> None:
@@ -140,37 +146,63 @@ def framework_links(root: Path):
                 link.unlink()
 
 
+@contextmanager
+def diagnostic_framework(root: Path):
+    """Sign and verify against the sealed framework, then discard the extra copy.
+
+    A second SDK is never accepted from an artifact. Upon installation the
+    same authenticated framework is extracted into exactly one of the apps.
+    """
+    source = root / CEF_DIR
+    target = root / DIAGNOSTIC / CEF_DIR
+    validate_aliases(root, bundle_only=True)
+    require(target.parent.resolve(strict=True) == target.parent and not target.exists()
+            and not target.is_symlink(), "duplicate diagnostic framework")
+    target.mkdir()
+    try:
+        shutil.copytree(source, target, symlinks=True, dirs_exist_ok=True)
+        validate_aliases(root / DIAGNOSTIC, bundle_only=True)
+        yield
+        validate_aliases(root / DIAGNOSTIC, bundle_only=True)
+    finally:
+        shutil.rmtree(target)
+
+
 def executable(name: str) -> bool:
     return (name == APP or name == CEF_VERSION + FRAMEWORK
             or (name.startswith(CEF_VERSION + "Libraries/") and name.endswith(".dylib"))
             or any(name == f"{bundle}/Contents/MacOS/{image}"
-                   for bundle, image, _ in mac_bundles(RELEASE_IDENTIFIER)))
+                   for diagnostic in (False, True)
+                   for bundle, image, _ in mac_bundles(RELEASE_IDENTIFIER, diagnostic=diagnostic)))
 
 
 def darwin(files: dict, output: Path, platform: str) -> None:
-    app = output / (APP + ".app")
-    frameworks = app / "Contents/Frameworks"
-    framework = frameworks / (FRAMEWORK + ".framework")
-    images = [validate_plist(app, APP, IDENTIFIER)]
-    expected_helpers = set()
-    for suffix, role in HELPERS.items():
-        name = APP + " Helper" + suffix
-        helper = frameworks / (name + ".app")
-        expected_helpers.add(helper)
-        images.append(validate_plist(helper, name, IDENTIFIER + ".helper" + role))
-        signed(helper)
-    require(set(frameworks.glob("*.app")) == expected_helpers, "unexpected helper set")
-    images.append(framework / "Versions/A" / FRAMEWORK)
+    images = [output / CEF_VERSION / FRAMEWORK]
     validate_aliases(output, bundle_only=True)
-    for path in sorted(app.rglob("*")):
-        if not path.is_symlink() and not path.is_dir():
-            add(files, path.relative_to(output).as_posix(), path, bool(path.stat().st_mode & 0o111))
+    for diagnostic in (False, True):
+        bundles = list(mac_bundles(IDENTIFIER, diagnostic=diagnostic))
+        app = output / bundles[0][0]
+        frameworks = app / "Contents/Frameworks"
+        helpers = {output / path for path, _, _ in bundles[1:]}
+        require(set(frameworks.glob("*.app")) == helpers, "unexpected helper set")
+        for bundle, name, identifier in bundles:
+            images.append(validate_plist(output / bundle, name, identifier))
+        for helper in helpers:
+            signed(helper)
+        if diagnostic:
+            with diagnostic_framework(output):
+                signed(app)
+        else:
+            signed(app)
+        for path in sorted(app.rglob("*")):
+            if not path.is_symlink() and not path.is_dir():
+                key = path.relative_to(output).as_posix()
+                add(files, key, path, executable(key))
     for image in images:
         ordinary(image)
         require(os.access(image, os.X_OK), "non-executable CEF image")
         subprocess.run(["/usr/bin/lipo", str(image), "-verify_arch",
                         "arm64" if platform == "darwin-aarch64" else "x86_64"], check=True)
-    signed(app)
 
 
 def inventory(sdk: Path, output: Path, platform: str) -> tuple[bytes, dict]:

@@ -21,6 +21,7 @@ fn failed() -> io::Error {
 
 struct Installed {
     restricted: bool,
+    comparison: bool,
     generation: Uuid,
     data: std::path::PathBuf,
     inventory: Arc<inventory::Inventory>,
@@ -44,8 +45,12 @@ impl Installed {
         let data = base.join("data");
         inventory::recover(&data)?;
         owners::recover(&data, inventory::recover)?;
+        let comparison = super::bootstrap::restricted_control(&data)?;
         Ok(Self {
-            restricted: super::bootstrap::restricted_control(&data)? || cfg!(target_os = "macos"),
+            comparison,
+            restricted: comparison
+                || cfg!(target_os = "macos")
+                || cfg!(all(target_os = "linux", feature = "posix-cef-release")),
             generation,
             data,
             inventory,
@@ -119,7 +124,7 @@ impl Platform for Installed {
         if let Some(reason) = self
             .available()
             .or_else(system::diagnostic_blocked)
-            .or(self.restricted.then_some("restricted-comparison"))
+            .or(self.comparison.then_some("restricted-comparison"))
         {
             caps["sandboxDiagnostic"] = json!({"state":"unsupported","reason":reason});
         } else {
@@ -149,7 +154,7 @@ impl Platform for Installed {
     fn diagnostic_blocked(&self, network: &Network) -> Option<&'static str> {
         self.available()
             .or_else(system::diagnostic_blocked)
-            .or(self.restricted.then_some("restricted-comparison"))
+            .or(self.comparison.then_some("restricted-comparison"))
             .or_else(|| self.route(network).is_err().then_some("route-unavailable"))
     }
 

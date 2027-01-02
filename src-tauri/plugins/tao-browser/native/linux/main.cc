@@ -1,6 +1,6 @@
 #include "../posix/entry.h"
 #include "isolation.h"
-#ifdef TAO_QA_FAILURE_PROBES
+#if defined(TAO_QA_FAILURE_PROBES) || defined(TAO_LINUX_RELEASE_RELAY)
 #include "../windows_renderer.h"
 #endif
 #include "include/cef_version.h"
@@ -16,7 +16,10 @@ int main(int argc, char** argv) {
     if (fcntl(posix_host::kControl, F_GETFD) >= 0 || fcntl(203, F_GETFD) >= 0 ||
         !linux_host::CheckChild(argc, argv)) return 95;
     CefRefPtr<CefApp> app;
-#ifdef TAO_QA_FAILURE_PROBES
+#ifdef TAO_LINUX_RELEASE_RELAY
+    // No child switch may opt the signed vendor SDK into native UDP.
+    app = new WindowsRenderer(WindowsRenderer::Routing::MandatoryRelay);
+#elif defined(TAO_QA_FAILURE_PROBES)
     // The paired fixture uses the same immutable V8 policy as Windows.
     // Authentication and the TAP boundary are owned by the browser parent.
     app = new WindowsRenderer(WindowsRenderer::Routing::Installed);

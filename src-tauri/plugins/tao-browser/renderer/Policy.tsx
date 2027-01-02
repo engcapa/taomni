@@ -205,7 +205,7 @@ export function RouteStatus(panel: Panel) {
     </p>
     <p data-testid="bv2-transport-policy" data-policy={policy}>
       {t("Transport policy", "传输策略")} · {policy === "chromeDefault" ? t("Chrome defaults", "Chrome 默认") :
-        policy === "restrictedFixture" ? t("Restricted test network", "受限测试网络") : t("Unverified", "未验证")}
+        policy === "restrictedFixture" ? t("Restricted transport", "受限传输") : t("Unverified", "未验证")}
     </p>
     <p>{t("Web requests never fall back to direct on proxy failure. WebRTC may connect outside the web proxy.",
       "网页代理失败不会回退直连。WebRTC 可能使用网页代理以外的网络接口。")}</p>

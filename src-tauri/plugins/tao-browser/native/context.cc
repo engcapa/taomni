@@ -52,7 +52,9 @@ bool Route::Valid() const {
     case Kind::NativeDirect: return proxy_server.empty() && !relay_port;
     case Kind::AuthenticatedRelay:
       return proxy_server.empty() && relay_port >= 1024 && (relay_host == "127.0.0.1"
-#if defined(__linux__) && defined(TAO_QA_FAILURE_PROBES)
+#if defined(__linux__) && defined(TAO_LINUX_RELEASE_RELAY)
+          || (!Chrome() && ordinary_web && worker_active && relay_host == "10.0.2.2")
+#elif defined(__linux__) && defined(TAO_QA_FAILURE_PROBES)
           || (worker_active && relay_host == "10.0.2.2")
 #elif defined(__linux__)
           || (Chrome() && relay_host == "10.0.2.2")

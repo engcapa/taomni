@@ -101,6 +101,9 @@ jobs:
           echo "LIBGSSAPI_IMPL=mit" >> "$GITHUB_ENV"
           echo "LIBGSSAPI_PREFIX=$(brew --prefix krb5)" >> "$GITHUB_ENV"
           echo "PKG_CONFIG_PATH=$(brew --prefix krb5)/lib/pkgconfig" >> "$GITHUB_ENV"
+          # The standalone installer tests invoke tauri-build directly,
+          # before native_build.py or the Tauri beforeBuildCommand runs.
+          bash scripts/bundle-krb5-macos.sh stage
           bash .github/actions/qa-runtime/install-macos-ocr.sh
           xcodebuild -version
       - uses: Swatinem/rust-cache@v2

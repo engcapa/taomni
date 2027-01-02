@@ -6,6 +6,9 @@
 
 #include "../posix/entry.h"
 #include "runtime_check.h"
+#ifdef TAO_MAC_DIAGNOSTIC
+#include "diagnostic_identity.h"
+#endif
 #include "include/cef_application_mac.h"
 #include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_library_loader.h"
@@ -90,6 +93,9 @@ void Menu() {
 
 int main(int argc, char** argv) {
   if (argc != 1 || getuid() == 0 || !NativeCpu()) return 71;
+#ifdef TAO_MAC_DIAGNOSTIC
+  if (!tao_browser::macos::diagnostic::BrowserOwner()) return 75;
+#endif
   CefScopedLibraryLoader loader;
   if (!loader.LoadInMain() || !tao_browser::macos::LoadedSdkMatches()) return 72;
   @autoreleasepool {
@@ -98,6 +104,13 @@ int main(int argc, char** argv) {
         ![NSApp conformsToProtocol:@protocol(CefAppProtocol)]) return 73;
     TaoBrowserApplication* app = (TaoBrowserApplication*)NSApp;
     app.desktop = Core();
+#ifdef TAO_MAC_DIAGNOSTIC
+#ifdef TAO_MAC_SIGNED_RELEASE
+    if (![app.desktop.bundleIdentifier isEqualToString:@"com.taomni.app"]) return 76;
+#else
+    if (![app.desktop.bundleIdentifier isEqualToString:@"com.taomni.app.qa"]) return 76;
+#endif
+#endif
     BrowserDelegate* delegate = [[BrowserDelegate alloc] init];
     app.delegate = delegate;
     [app setActivationPolicy:NSApplicationActivationPolicyAccessory];

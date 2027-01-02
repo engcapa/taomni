@@ -10,6 +10,9 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use taomni_browser_routing::windows_release::{
+    MAC_DIAGNOSTIC, MAC_FRAMEWORK, executable, mac_inventory,
+};
 mod census;
 pub(super) use census::Guard;
 pub(super) use census::verify_retired;
@@ -29,26 +32,23 @@ fn denied() -> io::Error {
 }
 
 pub(super) fn layout(files: &BTreeMap<String, Entry>) -> bool {
-    let mut required = vec![
-        IMAGE.to_owned(),
-        format!("{FRAMEWORK}/Versions/A/Chromium Embedded Framework"),
-    ];
-    for suffix in HELPERS {
-        let name = format!("taomni_browser Helper{suffix}");
-        required.push(format!(
-            "{APP}/Contents/Frameworks/{name}.app/Contents/MacOS/{name}"
-        ));
+    mac_inventory(files.keys().map(String::as_str))
+        && files
+            .iter()
+            .all(|(name, entry)| entry.executable == executable(name))
+}
+
+/// Select one complete signed app. Never extract the other app or any of
+/// its helpers beside a live engine. Both signatures cover the same SDK.
+pub(super) fn selected(name: &str, diagnostic: bool) -> Option<std::borrow::Cow<'_, str>> {
+    if !diagnostic {
+        return (!name.starts_with(MAC_DIAGNOSTIC)).then_some(name.into());
     }
-    files.keys().all(|key| {
-        key.starts_with("taomni_browser.app/Contents/")
-            || matches!(key.as_str(), "CREDITS.html" | "LICENSE.txt")
-    }) && required
-        .iter()
-        .all(|path| files.get(path).is_some_and(|e| e.executable))
-        && files.contains_key("taomni_browser.app/Contents/Info.plist")
-        && files.contains_key("taomni_browser.app/Contents/_CodeSignature/CodeResources")
-        && files.contains_key("LICENSE.txt")
-        && files.contains_key("CREDITS.html")
+    if name.starts_with(MAC_FRAMEWORK) {
+        return Some(format!("{MAC_DIAGNOSTIC}{name}").into());
+    }
+    (name.starts_with(MAC_DIAGNOSTIC) || matches!(name, "LICENSE.txt" | "CREDITS.html"))
+        .then_some(name.into())
 }
 
 fn tool(absolute: &str, args: &[&str], path: &Path) -> io::Result<()> {
@@ -163,7 +163,10 @@ pub(super) fn unavailable() -> Option<&'static str> {
     None
 }
 pub(super) fn diagnostic_blocked() -> Option<&'static str> {
-    Some("signed-helper-sandbox-required")
+    // The normal bundle and the separate signed diagnostic entry were
+    // verified as one immutable inventory. Refuse before presenting a
+    // choice when the OS cannot independently report helper sandbox state.
+    (!census::supported()).then_some("signed-helper-sandbox-required")
 }
 
 pub(super) fn reap(child: &mut Child, orderly: bool, limit: Duration) -> io::Result<Option<i32>> {

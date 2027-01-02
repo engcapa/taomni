@@ -179,7 +179,15 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
                             "disable-software-rasterizer", "disable-webgl", "disable-webgl2"}) {
       args->AppendSwitch(key);
     }
-#if defined(TAO_LINUX_NAMESPACE_SDK) && !defined(TAO_LINUX_IRIS)
+#if defined(TAO_LINUX_RELEASE_RELAY)
+    // Use the desktop Ozone backend for native tools and device pickers.
+    // A software compositor avoids starting GL driver threads before the
+    // GPU sandbox and keeps its out-of-process, fail-closed Chromium policy.
+    args->AppendSwitchWithValue("use-gl", "disabled");
+    args->AppendSwitch("disable-3d-apis");
+    args->AppendSwitch("disable-gpu-compositing");
+    args->AppendSwitch("disable-gpu-rasterization");
+#elif defined(TAO_LINUX_NAMESPACE_SDK) && !defined(TAO_LINUX_IRIS)
     // Explicit software compositor comparison. This keeps an isolated
     // GPU process and its mandatory Chromium filter. No SwiftShader JIT.
     args->AppendSwitchWithValue("use-gl", "disabled");
@@ -206,7 +214,18 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
     const bool wayland = lease_.display == EngineLease::Display::Wayland;
-#if !defined(TAO_LINUX_NAMESPACE_SDK) || defined(TAO_LINUX_IRIS)
+#ifdef TAO_LINUX_RELEASE_RELAY
+    if (!lease_.diagnostic) {
+      if (lease_.route.Chrome() || !lease_.route.ordinary_web ||
+          lease_.route.kind != Route::Kind::AuthenticatedRelay ||
+          lease_.route.relay_host != "10.0.2.2" || lease_.route.relay_port < 1024)
+        std::_Exit(74);
+      args->AppendSwitch("disable-chrome-login-prompt");
+      args->AppendSwitch("disable-quic");
+      args->AppendSwitchWithValue("force-webrtc-ip-handling-policy", "disable_non_proxied_udp");
+      args->AppendSwitchWithValue("host-resolver-rules", "EXCLUDE 10.0.2.2, MAP * ~NOTFOUND");
+    }
+#elif !defined(TAO_LINUX_NAMESPACE_SDK) || defined(TAO_LINUX_IRIS)
     args->AppendSwitchWithValue("use-angle", lease_.route.Chrome() ? "gl-egl" : "gl");
 #endif
     args->AppendSwitchWithValue("ozone-platform", wayland ? "wayland" :
@@ -218,7 +237,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       args->AppendSwitch("no-zygote");
     } else {
       args->AppendSwitch("no-unsandboxed-zygote");
-#ifndef TAO_LINUX_NAMESPACE_SDK
+#if !defined(TAO_LINUX_NAMESPACE_SDK) && !defined(TAO_LINUX_RELEASE_RELAY)
       args->AppendSwitch("gpu-sandbox-start-early");
 #endif
       args->AppendSwitchWithValue("gpu-sandbox-failures-fatal", "yes");

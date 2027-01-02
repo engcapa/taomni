@@ -144,7 +144,19 @@ impl Prepared {
         network: &Network,
         destination: Option<&Url>,
     ) -> io::Result<Self> {
-        let (route, mandatory) = if install.restricted {
+        let diagnostic = destination.is_none();
+        // An independent, explicitly confirmed launch never inherits the
+        // ordinary session's relay credentials, driver or private cache.
+        if diagnostic
+            && (install.comparison
+                || context.relay.is_some()
+                || context.cache().is_some()
+                || !context.admits(owner, true))
+        {
+            return Err(failed());
+        }
+        let restricted = install.restricted && !diagnostic;
+        let (route, mandatory) = if restricted {
             restricted_egress(network, context)?
         } else {
             (Route::resolve(network, context.relay.as_deref())?, None)
@@ -155,7 +167,7 @@ impl Prepared {
             route,
             destination,
         };
-        let packet = if install.restricted {
+        let packet = if restricted {
             launch.restricted()?
         } else {
             launch.packet()?
@@ -172,7 +184,7 @@ impl Prepared {
         };
         let display = install.display.as_ref().map_err(|_| failed())?.clone();
         let observation = Observation::create(&install.data)?;
-        let runtime = Runtime::stage(&install.inventory, context, owner.generation)?;
+        let runtime = Runtime::stage(&install.inventory, context, owner.generation, diagnostic)?;
         Ok(Self {
             packet,
             proof,
@@ -181,14 +193,14 @@ impl Prepared {
             context: context.clone(),
             runtime,
             observation,
-            diagnostic: destination.is_none(),
-            restricted: install.restricted,
+            diagnostic,
+            restricted,
             mandatory,
         })
     }
 
     fn spawn(&self, channel: &UnixStream) -> io::Result<Child> {
-        let mut command = Command::new(self.runtime.image());
+        let mut command = Command::new(self.runtime.image(self.diagnostic));
         let home = super::super::contexts::directory(self.context.root(), ".home")?;
         let temp = super::super::contexts::directory(self.context.root(), ".temp")?;
         command
@@ -264,6 +276,20 @@ impl Prepared {
                 self.diagnostic,
                 self.restricted,
             )?);
+            #[cfg(target_os = "macos")]
+            if self.diagnostic {
+                if !diagnostic.is_some_and(Control::current)
+                    || !self.context.current()
+                    || self.proof.is_some()
+                    || self.mandatory.is_some()
+                    || !guard.as_ref().is_some_and(system::Guard::current)
+                {
+                    return Err(failed());
+                }
+                // Release only the fresh diagnostic image bound to this
+                // control stream. There is no command-line launch token.
+                socket.write_all(self.context.launch.as_bytes())?;
+            }
             self.observation.at("bootstrap");
             socket.set_read_timeout(Some(POLL))?;
             self.monitor(

@@ -135,6 +135,10 @@ pub fn inspect_browser(payload: &Path) -> Result<Value> {
 }
 
 #[cfg(test)]
+#[path = "browser_inventory_tests.rs"]
+mod inventory_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{sha256, signing::ReleaseSigner, write_payload_zip};

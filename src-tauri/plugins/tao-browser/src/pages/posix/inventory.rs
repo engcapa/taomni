@@ -111,18 +111,25 @@ impl Inventory {
         Ok(value)
     }
 
-    fn extract(&self, base: &Path) -> io::Result<()> {
+    fn extract(&self, base: &Path, diagnostic: bool) -> io::Result<()> {
         let mut dirs = BTreeSet::new();
         let mut buf = vec![0; 1024 * 1024];
         for (name, entry) in &self.files {
+            #[cfg(target_os = "macos")]
+            let Some(target) = system::selected(name, diagnostic) else {
+                continue;
+            };
+            #[cfg(target_os = "linux")]
+            let target = name;
             let source = self.source.join(name);
             let mut input = file(&source, entry.bytes)?;
             if input.metadata()?.len() != entry.bytes {
                 return Err(failed());
             }
-            let dest = base.join(name);
+            let target: &str = target.as_ref();
+            let dest = base.join(target);
             let mut parent = base.to_owned();
-            for part in Path::new(name).parent().ok_or_else(failed)?.iter() {
+            for part in Path::new(target).parent().ok_or_else(failed)?.iter() {
                 parent.push(part);
                 if dirs.insert(parent.clone()) {
                     directory(&parent)?;
@@ -150,7 +157,15 @@ impl Inventory {
                 return Err(failed());
             }
         }
-        system::seal(base)
+        system::seal(&app_root(base, diagnostic))
+    }
+}
+
+fn app_root(base: &Path, diagnostic: bool) -> PathBuf {
+    if cfg!(target_os = "macos") && diagnostic {
+        base.join(taomni_browser_routing::windows_release::MAC_DIAGNOSTIC)
+    } else {
+        base.to_owned()
     }
 }
 
@@ -177,7 +192,12 @@ pub(super) struct Runtime {
 }
 
 impl Runtime {
-    pub fn stage(index: &Inventory, context: &Context, generation: Uuid) -> io::Result<Self> {
+    pub fn stage(
+        index: &Inventory,
+        context: &Context,
+        generation: Uuid,
+        diagnostic: bool,
+    ) -> io::Result<Self> {
         let parent = context.root().parent().ok_or_else(failed)?.to_path_buf();
         if !ordinary(&parent) || generation.is_nil() || context.launch.is_nil() {
             return Err(failed());
@@ -212,7 +232,7 @@ impl Runtime {
             lock,
             proof,
         };
-        if let Err(err) = index.extract(&runtime.base) {
+        if let Err(err) = index.extract(&runtime.base, diagnostic) {
             if runtime.retire().is_err() {
                 context.quarantine();
             }
@@ -221,8 +241,8 @@ impl Runtime {
         Ok(runtime)
     }
 
-    pub fn image(&self) -> PathBuf {
-        self.base.join(system::IMAGE)
+    pub fn image(&self, diagnostic: bool) -> PathBuf {
+        app_root(&self.base, diagnostic).join(system::IMAGE)
     }
 
     // Re-open the marker, descriptor and directory. Even knowing a stale

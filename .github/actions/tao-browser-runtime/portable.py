@@ -1,6 +1,7 @@
 """Build platform-native CEF bundles and verify every SDK file before signing."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -108,7 +109,9 @@ def compile_client(platform, sdk, build, runtime):
                     posix.APP], check=True)
     runtime.mkdir()
     if mac:
-        shutil.copytree(build / "Release" / posix.APP_DIR, runtime / posix.APP_DIR, symlinks=True)
+        for prefix in ("", posix.DIAGNOSTIC):
+            shutil.copytree(build / "Release" / prefix / posix.APP_DIR,
+                            runtime / prefix / posix.APP_DIR, symlinks=True)
         posix.flatten(runtime)
     elif windows:
         shutil.copyfile(build / "taomni_browser.dll", runtime / "taomni_browser.dll")
@@ -157,13 +160,14 @@ def verify(platform, sdk, payload):
     check_arch(host, platform)
     if platform.startswith("darwin"):
         check_arch(runtime / posix.CEF_VERSION / posix.FRAMEWORK, platform)
-        for bundle, name, identifier in posix.mac_bundles(posix.RELEASE_IDENTIFIER):
-            exe = posix.validate_plist(runtime / bundle, name, identifier)
-            check_arch(exe, platform)
-            remaining.remove(exe.relative_to(runtime).as_posix())
-            remaining.remove(bundle + "/Contents/Info.plist")
-            remaining.discard(bundle + "/Contents/PkgInfo")
-            remaining.discard(bundle + "/Contents/_CodeSignature/CodeResources")
+        for diagnostic in (False, True):
+            for bundle, name, identifier in posix.mac_bundles(posix.RELEASE_IDENTIFIER, diagnostic=diagnostic):
+                exe = posix.validate_plist(runtime / bundle, name, identifier)
+                check_arch(exe, platform)
+                remaining.remove(exe.relative_to(runtime).as_posix())
+                remaining.remove(bundle + "/Contents/Info.plist")
+                remaining.discard(bundle + "/Contents/PkgInfo")
+                remaining.discard(bundle + "/Contents/_CodeSignature/CodeResources")
     elif platform.startswith("linux"):
         check_arch(runtime / posix.APP, platform)
         check_arch(runtime / "libcef.so", platform)
@@ -201,7 +205,6 @@ def sign_macos(platform, payload, certificate, timestamp):
     unsigned = inventory(runtime, platform)
     require(unsigned == index.read_bytes(), "runtime changed between verification and signing")
     framework = runtime / posix.CEF_DIR
-    bundles = list(posix.mac_bundles(posix.RELEASE_IDENTIFIER))
     codesign = ["/usr/bin/codesign", "--force", "--sign", certificate, "--options", "runtime", timestamp]
     for name, entry in json.loads(unsigned)["files"].items():
         if entry["executable"]:
@@ -212,16 +215,18 @@ def sign_macos(platform, payload, certificate, timestamp):
             check_signature(library, certificate)
         subprocess.run([*codesign, framework], check=True)
         check_signature(framework, certificate)
-        for bundle, name, identifier in reversed(bundles):
-            path = runtime / bundle
-            image = posix.validate_plist(path, name, identifier)
-            check_arch(image, platform)
-            # TCC is still required. Only the browser and general utility
-            # helper can request devices, never the renderer or GPU.
-            media = name in (posix.APP, posix.APP + " Helper")
-            entitlements = Path(__file__).resolve().with_name("media.plist" if media else "jit.plist")
-            subprocess.run([*codesign, "--entitlements", entitlements, path], check=True)
-            check_signature(path, certificate)
+        for diagnostic in (False, True):
+            bundles = list(posix.mac_bundles(posix.RELEASE_IDENTIFIER, diagnostic=diagnostic))
+            with posix.diagnostic_framework(runtime) if diagnostic else nullcontext():
+                for bundle, name, identifier in reversed(bundles):
+                    path = runtime / bundle
+                    image = posix.validate_plist(path, name, identifier)
+                    check_arch(image, platform)
+                    # No diagnostic image can receive the hardened runtime device entitlements.
+                    media = not diagnostic and name in (posix.APP, posix.APP + " Helper")
+                    policy = Path(__file__).resolve().with_name("media.plist" if media else "jit.plist")
+                    subprocess.run([*codesign, "--entitlements", policy, path], check=True)
+                    check_signature(path, certificate)
     # Codesign rewrites executable bytes and creates CodeResources. Do not
     # seal the earlier uploaded index, or archive any reconstructed alias.
     signed = inventory(runtime, platform)

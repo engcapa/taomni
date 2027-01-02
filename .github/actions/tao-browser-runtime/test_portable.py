@@ -24,6 +24,24 @@ class RuntimeTest(unittest.TestCase):
         self.runtime.mkdir()
         self.index = self.root / "cef-index.json"
 
+    def test_release_and_media_builds_reject_qualification_controls(self):
+        sdk = self.root / "sdk"
+        self.write(sdk / "include/cef_version.h", b"contract")
+        for label, flags, reason in (
+            ("release", ["TAO_POSIX_RELEASE", "TAO_QA_MEDIA_SOURCE"], "cannot include comparison"),
+            ("media", ["TAO_QA_MEDIA_SOURCE", "TAO_QA_FAILURE_PROBES"], "synthetic media"),
+            ("media-dock", ["TAO_QA_MEDIA_SOURCE", "TAO_VIEWS_DOCK_PROTOTYPE"], "synthetic media"),
+            ("release-dock", ["TAO_POSIX_RELEASE", "TAO_VIEWS_DOCK_PROTOTYPE"], "cannot include comparison"),
+        ):
+            with self.subTest(label=label):
+                result = subprocess.run([
+                    "cmake", "-S", release.NATIVE, "-B", self.root / label, f"-DCEF_ROOT={sdk}",
+                    "-DCMAKE_BUILD_TYPE=Release", "-DTAO_POSIX_CANDIDATE=ON", "-DUSE_SANDBOX=ON",
+                    *(f"-D{flag}=ON" for flag in flags),
+                ], text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reason, result.stderr)
+
     def test_windows_uses_the_pinned_public_shape_without_comparison_ports(self):
         self.write(self.runtime / "taomni_browser.dll", b"comparison")
         record = {"cef": "158.0.7", "files": {"taomni_browser.dll": {
@@ -63,13 +81,14 @@ class RuntimeTest(unittest.TestCase):
         for name, source in release.vendor("darwin-aarch64", self.sdk):
             self.write(self.runtime / name, source.read_bytes())
         self.framework = self.runtime / posix.CEF_DIR
-        for bundle, name, identifier in posix.mac_bundles(posix.RELEASE_IDENTIFIER):
-            self.write(self.runtime / bundle / "Contents/MacOS" / name, macho)
-            self.write(self.runtime / bundle / "Contents/Info.plist", plistlib.dumps({
-                "CFBundleIdentifier": identifier, "CFBundleExecutable": name, "LSUIElement": True,
-                "CFBundlePackageType": "APPL", "NSCameraUsageDescription": "camera",
-                "NSMicrophoneUsageDescription": "microphone",
-            }))
+        for diagnostic in (False, True):
+            for bundle, name, identifier in posix.mac_bundles(posix.RELEASE_IDENTIFIER, diagnostic=diagnostic):
+                self.write(self.runtime / bundle / "Contents/MacOS" / name, macho)
+                self.write(self.runtime / bundle / "Contents/Info.plist", plistlib.dumps({
+                    "CFBundleIdentifier": identifier, "CFBundleExecutable": name, "LSUIElement": True,
+                    "CFBundlePackageType": "APPL", "NSCameraUsageDescription": "camera",
+                    "NSMicrophoneUsageDescription": "microphone",
+                }))
         self.index.write_bytes(release.inventory(self.runtime, "darwin-aarch64"))
 
     def test_mac_inventory_rejects_foreign_helpers_and_vendor_replacements(self):
@@ -79,7 +98,7 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(record.keys(), {"schema", "cef", "platform", "files"})
         self.assertEqual((record["schema"], record["platform"], record["cef"]),
                          (3, "darwin-aarch64", posix.CEF))
-        self.assertEqual(sum(f["executable"] for f in record["files"].values()), 8)
+        self.assertEqual(sum(f["executable"] for f in record["files"].values()), 14)
         extra = self.runtime / posix.FRAMEWORKS / "tao_browser Helper.app/Contents/MacOS/other"
         self.write(extra, b"other")
         self.index.write_bytes(release.inventory(self.runtime, "darwin-aarch64"))
@@ -121,6 +140,36 @@ class RuntimeTest(unittest.TestCase):
         self.assertFalse(any(p.is_symlink() for p in self.runtime.rglob("*")))
         self.assertEqual(self.index.read_bytes(), unsigned)
 
+    def test_diagnostic_identity_and_single_framework_are_mandatory(self):
+        self.apple_fixture()
+        diagnostic = self.runtime / posix.DIAGNOSTIC
+        info = diagnostic / posix.APP_DIR / "Contents/Info.plist"
+        signed = info.read_bytes()
+        for key, bad in [("CFBundleIdentifier", posix.RELEASE_IDENTIFIER),
+                         ("NSMicrophoneUsageDescription", True)]:
+            values = plistlib.loads(signed)
+            values[key] = bad
+            info.write_bytes(plistlib.dumps(values))
+            self.index.write_bytes(release.inventory(self.runtime, "darwin-aarch64"))
+            with self.assertRaisesRegex(ValueError, "unexpected signed browser identity"):
+                release.verify("darwin-aarch64", self.sdk, self.root)
+        info.write_bytes(signed)
+        with posix.framework_links(self.runtime):
+            with self.assertRaisesRegex(RuntimeError, "cancelled"):
+                with posix.diagnostic_framework(self.runtime):
+                    raise RuntimeError("cancelled")
+            self.assertFalse((diagnostic / posix.CEF_DIR).exists())
+        duplicate = diagnostic / posix.CEF_VERSION / posix.FRAMEWORK
+        self.write(duplicate, b"untrusted")
+        self.index.write_bytes(release.inventory(self.runtime, "darwin-aarch64"))
+        with self.assertRaisesRegex(ValueError, "unexpected CEF resources"):
+            release.verify("darwin-aarch64", self.sdk, self.root)
+        with posix.framework_links(self.runtime):
+            with self.assertRaisesRegex(ValueError, "duplicate diagnostic framework"):
+                with posix.diagnostic_framework(self.runtime):
+                    self.fail("duplicate framework accepted")
+        self.assertEqual(duplicate.read_bytes(), b"untrusted")
+
     def test_valid_but_foreign_signing_identity_is_refused(self):
         def signed_by_other(args, **kwargs):
             if "-d" in args:
@@ -139,8 +188,13 @@ class RuntimeTest(unittest.TestCase):
         def codesign(args, check, **options):
             self.assertTrue(check)
             self.assertEqual(args[0], "/usr/bin/codesign")
-            posix.validate_aliases(self.runtime)
+            posix.validate_aliases(self.runtime, bundle_only=True)
             path = Path(args[-1])
+            diagnostic = self.runtime / posix.DIAGNOSTIC in path.parents
+            if diagnostic:
+                posix.validate_aliases(self.runtime / posix.DIAGNOSTIC, bundle_only=True)
+                self.assertEqual((self.runtime / posix.DIAGNOSTIC / posix.CEF_VERSION /
+                                  "Libraries/libEGL.dylib").read_bytes(), b"signed library")
             if "-d" in args:
                 self.assertTrue(args[2].startswith("--extract-certificates="))
                 Path(args[2].split("=", 1)[1] + "0").write_bytes(b"test identity")
@@ -156,7 +210,7 @@ class RuntimeTest(unittest.TestCase):
                 entitlements = plistlib.loads(Path(args[args.index("--entitlements") + 1]).read_bytes())
                 for key in ("camera", "audio-input"):
                     self.assertEqual(bool(entitlements.get("com.apple.security.device." + key)),
-                                     path.stem in (posix.APP, posix.APP + " Helper"))
+                                     not diagnostic and path.stem in (posix.APP, posix.APP + " Helper"))
                 self.write(path / "Contents/_CodeSignature/CodeResources", b"seal")
             elif path.suffix == ".framework":
                 self.write(path / "Versions/A/_CodeSignature/CodeResources", b"seal")
@@ -166,13 +220,15 @@ class RuntimeTest(unittest.TestCase):
         with patch.object(subprocess, "run", side_effect=codesign):
             release.sign_macos("darwin-aarch64", self.root, certificate, "--timestamp")
         self.assertEqual(signed[:2], [self.framework / "Versions/A/Libraries/libEGL.dylib", self.framework])
-        self.assertEqual(len(checked), 8)
+        self.assertEqual(len(checked), 14)
         self.assertEqual(signed, checked)
-        self.assertEqual(checked[-1], self.runtime / posix.APP_DIR)
+        self.assertEqual(checked[7], self.runtime / posix.APP_DIR)
+        self.assertEqual(checked[-1], self.runtime / posix.DIAGNOSTIC / posix.APP_DIR)
+        self.assertFalse((self.runtime / posix.DIAGNOSTIC / posix.CEF_DIR).exists())
         self.assertFalse(any(p.is_symlink() for p in self.runtime.rglob("*")))
         self.assertEqual(self.index.read_bytes(), release.inventory(self.runtime, "darwin-aarch64"))
         files = json.loads(self.index.read_bytes())["files"]
-        self.assertEqual(sum(n.endswith("_CodeSignature/CodeResources") for n in files), 7)
+        self.assertEqual(sum(n.endswith("_CodeSignature/CodeResources") for n in files), 13)
         self.assertEqual(files[posix.CEF_VERSION + "Libraries/libEGL.dylib"]["sha256"],
                          hashlib.sha256(b"signed library").hexdigest())
 

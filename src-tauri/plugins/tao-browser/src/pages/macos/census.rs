@@ -12,15 +12,63 @@ struct Sample {
     role: u32,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Binding {
+    port: u16,
+    family: u8,
+    diagnostic: u8,
+    address: [u8; 16],
+}
+
+impl Binding {
+    fn new(route: Route, diagnostic: bool, restricted: bool) -> io::Result<Self> {
+        let mut value = Self {
+            diagnostic: u8::from(diagnostic),
+            ..Self::default()
+        };
+        match (route, diagnostic, restricted) {
+            (Route::AuthenticatedRelay(port), false, true) if port >= 1024 => {
+                value.port = port;
+                value.family = 4;
+                value.address[..4].copy_from_slice(&std::net::Ipv4Addr::LOCALHOST.octets());
+            }
+            (Route::NativeDirect, true, false) => (),
+            (Route::NativeProxy(_, peer), true, false) if peer.port() != 0 => {
+                value.port = peer.port();
+                match peer.ip() {
+                    std::net::IpAddr::V4(ip) => {
+                        value.family = 4;
+                        value.address[..4].copy_from_slice(&ip.octets());
+                    }
+                    std::net::IpAddr::V6(ip) => {
+                        value.family = 6;
+                        value.address = ip.octets();
+                    }
+                }
+            }
+            _ => return Err(denied()),
+        }
+        Ok(value)
+    }
+}
+
 unsafe extern "C" {
+    fn tao_mac_diagnostic_supported() -> c_int;
+    fn tao_mac_admit(group: c_int, app: *const c_char) -> c_int;
     fn tao_mac_sample(
         group: c_int,
         app: *const c_char,
-        relay: u16,
+        binding: *const Binding,
         result: *mut Sample,
         capacity: c_int,
     ) -> c_int;
     fn tao_mac_retired(app: *const c_char) -> c_int;
+}
+
+pub(super) fn supported() -> bool {
+    // SAFETY: reads the caller's own OS sandbox status, without pointers.
+    unsafe { tao_mac_diagnostic_supported() == 1 }
 }
 
 fn bundle(base: &Path) -> io::Result<CString> {
@@ -28,11 +76,15 @@ fn bundle(base: &Path) -> io::Result<CString> {
 }
 
 pub(in crate::pages) fn verify_retired(base: &Path) -> io::Result<()> {
-    let app = bundle(base)?;
+    let apps = [bundle(base)?, bundle(&base.join(MAC_DIAGNOSTIC))?];
     let until = Instant::now() + Duration::from_secs(4);
     while Instant::now() < until {
-        // SAFETY: the literal canonical app path is NUL terminated and live.
-        if unsafe { tao_mac_retired(app.as_ptr()) } == 1 {
+        // SAFETY: both literal canonical app paths remain NUL terminated
+        // through the check. Never retire one while a sibling survives.
+        if apps
+            .iter()
+            .all(|app| unsafe { tao_mac_retired(app.as_ptr()) == 1 })
+        {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(25));
@@ -43,7 +95,7 @@ pub(in crate::pages) fn verify_retired(base: &Path) -> io::Result<()> {
 pub(in crate::pages) struct Guard {
     group: i32,
     app: CString,
-    relay: u16,
+    binding: Binding,
     intents: BTreeMap<u8, u32>,
     observed: BTreeMap<(i32, u64), u8>,
     required: BTreeSet<(i32, u64)>,
@@ -59,16 +111,21 @@ impl Guard {
         diagnostic: bool,
         restricted: bool,
     ) -> io::Result<Self> {
-        let Route::AuthenticatedRelay(relay) = route else {
-            return Err(denied());
+        let binding = Binding::new(route, diagnostic, restricted)?;
+        let group = i32::try_from(pid).map_err(|_| denied())?;
+        let app = if diagnostic {
+            bundle(&base.join(MAC_DIAGNOSTIC))?
+        } else {
+            bundle(base)?
         };
-        if !restricted || diagnostic || pid <= 1 || relay < 1024 {
+        // SAFETY: this is the exact single-use app path verified on install.
+        if group <= 1 || unsafe { tao_mac_admit(group, app.as_ptr()) } != 1 {
             return Err(denied());
         }
         Ok(Self {
-            group: i32::try_from(pid).map_err(|_| denied())?,
-            app: bundle(base)?,
-            relay,
+            group,
+            app,
+            binding,
             intents: BTreeMap::new(),
             observed: BTreeMap::new(),
             required: BTreeSet::new(),
@@ -82,7 +139,7 @@ impl Guard {
         self.current().then_some(()).ok_or_else(denied)
     }
     pub fn intent(&mut self, role: u8) -> io::Result<()> {
-        if !b"gnsrav".contains(&role) {
+        if !b"gnsrav".contains(&role) || self.binding.diagnostic != 0 && b"av".contains(&role) {
             return Err(denied());
         }
         let count = self.intents.entry(role).or_default();
@@ -111,7 +168,7 @@ impl Guard {
             tao_mac_sample(
                 self.group,
                 self.app.as_ptr(),
-                self.relay,
+                &self.binding,
                 values.as_mut_ptr(),
                 256,
             )
@@ -145,7 +202,7 @@ impl Guard {
         Ok(())
     }
     pub fn complete(&self, closed: u32) -> io::Result<()> {
-        if !self.ready || closed == 0 {
+        if !self.ready || (closed == 0) != (self.binding.diagnostic == 1) {
             return Err(denied());
         }
         for tag in b"gnsrav" {
@@ -167,6 +224,35 @@ impl Guard {
                 ]
             })
             .collect();
-        Ok(serde_json::json!({"intent":counts}))
+        Ok(serde_json::json!({"intent":counts, "diagnostic":self.binding.diagnostic == 1}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use taomni_browser_routing::portable::ProxyKind;
+
+    #[test]
+    fn independent_modes_never_borrow_each_others_route() {
+        assert_eq!(std::mem::size_of::<Binding>(), 20);
+        let relay = Route::AuthenticatedRelay(40500);
+        let direct = Route::NativeDirect;
+        let proxy = Route::NativeProxy(ProxyKind::Http, "[::1]:8888".parse().unwrap());
+        for route in [relay, direct, proxy] {
+            assert!(Binding::new(route, true, true).is_err());
+            assert!(Binding::new(route, false, false).is_err());
+        }
+        assert!(Binding::new(relay, true, false).is_err());
+        assert!(Binding::new(direct, false, true).is_err());
+        assert!(Binding::new(proxy, false, true).is_err());
+        let ordinary = Binding::new(relay, false, true).unwrap();
+        assert_eq!(ordinary.family, 4);
+        assert_eq!(&ordinary.address[..4], &[127, 0, 0, 1]);
+        let native = Binding::new(direct, true, false).unwrap();
+        assert_eq!((native.family, native.port, native.diagnostic), (0, 0, 1));
+        let fixed = Binding::new(proxy, true, false).unwrap();
+        assert_eq!((fixed.family, fixed.port, fixed.diagnostic), (6, 8888, 1));
+        assert_eq!(fixed.address, std::net::Ipv6Addr::LOCALHOST.octets());
     }
 }

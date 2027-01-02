@@ -96,6 +96,13 @@ if(TAO_POSIX_CANDIDATE)
     if(TAO_QA_FAILURE_PROBES)
       target_compile_definitions(${CEF_TARGET} PRIVATE TAO_QA_FAILURE_PROBES)
     endif()
+    if(TAO_POSIX_RELEASE)
+      # The public SDK has no private zygote challenge ABI. Both halves
+      # of the signed release must enforce the fixed, authenticated relay.
+      foreach(target IN ITEMS ${CEF_TARGET} tao_browser_page)
+        target_compile_definitions(${target} PRIVATE TAO_LINUX_RELEASE_RELAY)
+      endforeach()
+    endif()
     if(TAO_LINUX_NAMESPACE_SDK)
       if(NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64" OR
          NOT IS_ABSOLUTE "${TAO_LINUX_NAMESPACE_SDK}" OR
