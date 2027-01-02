@@ -1,5 +1,6 @@
 import * as React from "react";
 import { openBrowserDrafts } from "./browserDrafts";
+import { browserWorkbenchRequests } from "./browserWorkbenchActivation";
 import { receiveBrowserLinks } from "./webLinks/browserHandoff";
 import { browserDownloads } from "./browserDownloads";
 import { browserDiagnostics, browserPages } from "./browserPage";
@@ -36,6 +37,7 @@ export interface PluginFrontendApi {
   /** Signed modules can request an ordinary GET link, never inspect browser data. */
   openBrowserLink?: (url: string) => Promise<void>;
   receiveBrowserLinks?: typeof receiveBrowserLinks;
+  onBrowserWorkbenchRequested?: ReturnType<typeof browserWorkbenchRequests>;
   openDrafts?: ReturnType<typeof openBrowserDrafts>;
   openPage?: ReturnType<typeof browserPages>;
   downloads?: ReturnType<typeof browserDownloads>;
@@ -131,7 +133,10 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean, 
       receiveBrowserLinks,
       ...(tabId?.startsWith("plugin-") && !window.location.hash.startsWith("#plugin=") &&
         !new URLSearchParams(window.location.search).has("plugin")
-        ? { openDrafts: openBrowserDrafts(tabId, () => !disposed && isCurrent(), linkLifetime.signal) } : {}),
+        ? {
+          openDrafts: openBrowserDrafts(tabId, () => !disposed && isCurrent(), linkLifetime.signal),
+          onBrowserWorkbenchRequested: browserWorkbenchRequests(tabId, isCurrent, linkLifetime.signal),
+        } : {}),
       onBrowserRevocation: (callback: () => void) => {
         let stopped = false;
         const revoke = () => { if (!stopped && !disposed && isCurrent()) callback(); };

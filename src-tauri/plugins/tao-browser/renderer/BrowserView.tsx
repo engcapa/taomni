@@ -54,6 +54,15 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
     enteringSettings.current = true;
     setGroup(id);
   };
+  // The shell can request the workbench while this tab is still in the
+  // background. An ordinary tab switch alone must preserve the current view.
+  useEffect(() => {
+    if (settingsSection || draftWindow) return;
+    return api.onBrowserWorkbenchRequested?.(() => {
+      enteringSettings.current = false;
+      setGroup("pages");
+    });
+  }, [api, settingsSection, draftWindow]);
   useEffect(() => {
     if (enteringSettings.current && active && !pages) {
       returnButton.current?.focus();

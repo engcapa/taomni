@@ -44,7 +44,7 @@ function setup(extra: Partial<Api> = {}) {
       return next.stream;
     }),
   };
-  render(<BrowserView active api={api} />);
+  const view = render(<BrowserView active api={api} />);
   const go = async (address: string) => {
     const count = channels.length;
     const addressBar = await screen.findByTestId("bv2-address");
@@ -56,7 +56,7 @@ function setup(extra: Partial<Api> = {}) {
     });
     return channels[count];
   };
-  return { channels, go, api };
+  return { channels, go, api, view };
 }
 
 function channel(identityId: string, surface: number) {
@@ -85,6 +85,40 @@ function channel(identityId: string, surface: number) {
   }
   return { stream, writes, notify, attached: () => typeof emit === "function" };
 }
+
+it("returns from internal settings on a rail request without replacing a live page or submitting a draft", async () => {
+  let showPages: (() => void) | undefined;
+  const { api, go, view } = setup({ onBrowserWorkbenchRequested: (callback) => {
+    showPages = callback;
+    return () => { showPages = undefined; };
+  } });
+  const page = await go("https://first.example.test/");
+  fireEvent.click(screen.getByTestId("bv2-new-tab"));
+  fireEvent.change(screen.getByTestId("bv2-address"), { target: { value: "keep this draft" } });
+  const settings = () => {
+    fireEvent.click(screen.getByTestId("bv2-more"));
+    fireEvent.click(screen.getByTestId("bv2-open-settings"));
+    fireEvent.click(screen.getByTestId("bv2-browser-about"));
+  };
+  settings();
+  expect(screen.queryByTestId("bv2-workbench")).toBeNull();
+  view.rerender(<BrowserView active={false} api={api} />);
+  view.rerender(<BrowserView active api={api} />);
+  expect(screen.getByTestId("bv2-browser-about")).toHaveAttribute("aria-selected", "true");
+  view.rerender(<BrowserView active={false} api={api} />);
+  expect(showPages).toBeDefined();
+  act(() => showPages!());
+  view.rerender(<BrowserView active api={api} />);
+  expect(await screen.findByTestId("bv2-address")).toHaveValue("keep this draft");
+  expect(screen.getAllByTestId("bv2-document-tab")).toHaveLength(2);
+  settings();
+  act(() => showPages!());
+  expect(await screen.findByTestId("bv2-address")).toHaveValue("keep this draft");
+  expect(api.openPage).toHaveBeenCalledOnce();
+  expect(page.stream.dispose).not.toHaveBeenCalled();
+  view.unmount();
+  expect(showPages).toBeUndefined();
+});
 
 it("keeps pinned and ordinary tab orders separate and preserves drafts when closing a background tab", async () => {
   const tabs = [1, 2, 3].map((id) => ({ id, draft: String(id) }));

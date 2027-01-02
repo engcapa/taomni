@@ -1,5 +1,6 @@
 import { usePluginFrontendRegistry } from "./usePluginFrontendRegistry";
 import { openPluginTab } from "./pluginTabs";
+import { requestBrowserWorkbench } from "./browserWorkbenchActivation";
 
 export const browserModule = { slug: "tao-browser", kind: "tao-browser" } as const;
 
@@ -13,5 +14,7 @@ export function useBrowserModule() {
 }
 
 export function openBrowserModule() {
-  return openPluginTab(browserModule);
+  const tabId = openPluginTab(browserModule);
+  requestBrowserWorkbench(tabId);
+  return tabId;
 }

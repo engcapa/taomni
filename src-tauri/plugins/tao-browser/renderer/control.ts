@@ -91,6 +91,7 @@ export type Api = {
   downloads?: DownloadService;
   watchBrowserState?: (callback: () => void) => () => void;
   onBrowserRevocation?: (callback: () => void) => () => void;
+  onBrowserWorkbenchRequested?: (callback: () => void) => () => void;
   requestDiagnostics?: (request: {
     identityId: string; hostInstance: string; revision: number; routeRevision: number;
   }, signal: AbortSignal) => Promise<boolean>;

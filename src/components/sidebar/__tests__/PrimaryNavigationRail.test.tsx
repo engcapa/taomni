@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrimaryNavigationRail } from "../PrimaryNavigationRail";
+import { browserWorkbenchRequests } from "../../../lib/browserWorkbenchActivation";
 import { useAppStore } from "../../../stores/appStore";
 import { useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import { useToolWindowStripeStore } from "../../editor/workspace/toolWindowStripeStore";
@@ -119,8 +120,14 @@ describe("PrimaryNavigationRail (TASK-02)", () => {
       const id = useAppStore.getState().activeTabId;
       expect(entry).toHaveAttribute("aria-pressed", "true");
       expect(screen.getByTestId("side-tab-sessions")).toHaveAttribute("aria-pressed", "false");
+      const showPages = vi.fn();
+      const stop = browserWorkbenchRequests(id!, () => true, new AbortController().signal)(showPages);
       act(() => useAppStore.getState().setActiveSideTab("home"));
       await user.dblClick(entry);
+      expect(showPages).toHaveBeenCalledOnce();
+      await user.click(entry);
+      expect(showPages).toHaveBeenCalledTimes(2);
+      stop();
       expect(useAppStore.getState().activeTabId).toBe(id);
       expect(useAppStore.getState().tabs.filter((tab) => tab.plugin?.slug === slug)).toHaveLength(1);
       act(() => usePluginFrontendStore.setState({ pending: new Set([slug]) }));
