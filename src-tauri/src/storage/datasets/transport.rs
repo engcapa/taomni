@@ -2,7 +2,7 @@
 //! even during first migration, keeps the SDK frame bound independent of history.
 use super::Owner;
 use std::collections::BTreeSet;
-use taomni_storage::{Context, Fingerprint, ObjectStore, Upload};
+use taomni_storage::{Activity, Context, Fingerprint, ObjectStore, Upload};
 use taomni_sync::{Action, Approval, Packet, Result, Review};
 use uuid::Uuid;
 
@@ -19,6 +19,7 @@ async fn publish(
     ctx: &Context,
 ) -> Result<()> {
     let op = packet.op;
+    ctx.activity(Activity::Transfer);
     ctx.check().map_err(|e| e.to_string())?;
     let file = tempfile::NamedTempFile::new()
         .map_err(|_| "LOCAL_IO")?
@@ -39,6 +40,7 @@ async fn publish(
         .await
         .map_err(|e| e.to_string())?;
     owner.run(Action::Ack { op }).await?;
+    ctx.activity(Activity::Committed);
     Ok(())
 }
 
@@ -207,9 +209,11 @@ pub(super) async fn sync(
         if known.contains(op) {
             continue;
         }
+        ctx.activity(Activity::Transfer);
         let packet = packet(objects, owner, *op, ctx).await?;
         let outcome = owner.run(Action::Receive { packet }).await?;
         known.extend(outcome.known);
+        ctx.activity(Activity::Observed);
     }
     ctx.check().map_err(|e| e.to_string())?;
     let committing = approval.is_some();
@@ -231,7 +235,13 @@ async fn finish(
     ctx: &Context,
 ) -> Result<Review> {
     ctx.check().map_err(|e| e.to_string())?;
+    if committing {
+        ctx.activity(Activity::Sync);
+    }
     let result = owner.run(action).await?;
+    if committing && !result.changed.is_empty() {
+        ctx.activity(Activity::Committed);
+    }
     if let Some(packet) = result.pending {
         publish(owner, objects, packet, ctx)
             .await

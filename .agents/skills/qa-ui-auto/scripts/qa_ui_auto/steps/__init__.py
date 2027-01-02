@@ -99,6 +99,11 @@ from . import browser_obs  # noqa: E402,F401
 from ..window_context import browser_switch
 verb("switch_window")(browser_switch)
 
+from .. import storage_checks
+verb("assert_storage_quiet")(storage_checks.browser_quiet)
+verb("storage_fixture")(storage_checks.browser_fixture)
+verb("assert_storage_scopes")(storage_checks.browser_scopes)
+
 from ..runtime_errors import browser_assert
 verb("assert_no_runtime_errors")(browser_assert)
 

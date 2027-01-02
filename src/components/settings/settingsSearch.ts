@@ -171,7 +171,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   {
     id: "central-storage",
     titleKeys: ["centralStorage.title", "centralStorage.history", "centralStorage.connection"],
-    terms: ["central storage", "file versions", "feishu", "drive", "集中存储", "飞书", "云盘", "版本历史"],
+    terms: ["central storage", "files", "notes", "MFA", "TOTP", "recovery code", "sync", "普通文件", "便签", "恢复码", "同步", "file versions", "feishu", "drive", "集中存储", "飞书", "云盘", "版本历史"],
   },
   {
     id: "app-proxy",

@@ -14,8 +14,11 @@ steps:
 - wait_for: '[data-testid="settings-panel"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
 - click: '[data-testid="storage-connect"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-migrate-notes"]:enabled'
 - click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - click: '[data-testid="storage-dataset-saved"]:enabled'
 - click: '[data-testid="storage-dataset-bind"]:enabled'
 - wait_for: '[data-testid="storage-dataset-apply"]:enabled'
@@ -23,8 +26,11 @@ steps:
 - wait_for: '[data-testid="storage-dataset-later"]:enabled'
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
 - click: '[data-testid="storage-dataset-later"]:enabled'
-- select_option: {selector: '[data-testid="storage-dataset-kind"]', value: 'totp'}
+- click: '[data-testid="storage-migrate-totp"]:enabled'
 - click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - click: '[data-testid="storage-dataset-saved"]:enabled'
 - fill: {selector: '[data-testid="storage-dataset-password"]', value: 'qa-storage-disposable'}
 - click: '[data-testid="storage-dataset-bind"]:enabled'
@@ -34,6 +40,9 @@ steps:
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
 - click: '[data-testid="storage-dataset-later"]:enabled'
 - click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-legacy-show"]'
 - assert_attribute: {selector: '[data-testid="storage-code"]', name: type, equals: 'password'}
 - assert_enabled: '[data-testid="storage-legacy-copy"]'
@@ -135,53 +144,53 @@ verification:
   - id: R1
     ui_standard: [UI-CHK-03, UI-A11Y-03, UI-FRM-01]
     requirement: 'Create each type of legacy space and retain separate controls for the existing credentials.'
-    actions: [3, 5, 6, 7, 8, 9, 10, 12, 15, 16, 17, 18, 19, 20, 22, 25, 26, 30, 34, 36, 38, 39, 41, 43]
+    actions: [3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 31, 32, 33, 34, 35, 39, 43, 45, 47, 48, 50, 52]
     checkpoints:
-    - {step: 14, expectation: 'The legacy Notes version was committed.'}
-    - {step: 24, expectation: 'The legacy TOTP version was committed.'}
-    - {step: 28, expectation: 'The newly generated file credential is masked by default.'}
-    - {step: 29, expectation: 'A separate copy control is available without revealing the credential.'}
-    - {step: 32, expectation: 'The browser acknowledges copying the disposable preview code.'}
-    - {step: 33, expectation: 'Copying a masked credential keeps the field hidden.'}
-    - {step: 35, expectation: 'Showing a new credential requires a deliberate action.'}
-    - {step: 37, expectation: 'Hiding it restores the protected field.'}
-    - {step: 45, expectation: 'A Notes credential is available.'}
-    - {step: 46, expectation: 'A TOTP credential is available.'}
-    - {step: 47, expectation: 'A file credential is available.'}
-    results: [14, 24, 28, 29, 32, 33, 35, 37, 45, 46, 47]
+    - {step: 17, expectation: 'The legacy Notes version was committed.'}
+    - {step: 30, expectation: 'The legacy TOTP version was committed.'}
+    - {step: 37, expectation: 'The newly generated file credential is masked by default.'}
+    - {step: 38, expectation: 'A separate copy control is available without revealing the credential.'}
+    - {step: 41, expectation: 'The browser acknowledges copying the disposable preview code.'}
+    - {step: 42, expectation: 'Copying a masked credential keeps the field hidden.'}
+    - {step: 44, expectation: 'Showing a new credential requires a deliberate action.'}
+    - {step: 46, expectation: 'Hiding it restores the protected field.'}
+    - {step: 54, expectation: 'A Notes credential is available.'}
+    - {step: 55, expectation: 'A TOTP credential is available.'}
+    - {step: 56, expectation: 'A file credential is available.'}
+    results: [17, 30, 37, 38, 41, 42, 44, 46, 54, 55, 56]
   - id: R2
     ui_standard: [UI-DLG-04, UI-INP-04, UI-FRM-01, UI-BTN-03]
     requirement: 'Require a new masked password for every scope and remove each result before showing another.'
-    actions: [48, 50, 53, 58, 59, 65, 66, 69, 72, 74, 76, 81, 82, 85, 88, 90, 92, 97, 98, 101, 105, 108, 110]
+    actions: [57, 59, 62, 67, 68, 74, 75, 78, 81, 83, 85, 90, 91, 94, 97, 99, 101, 106, 107, 110, 114, 117, 119]
     checkpoints:
-    - {step: 51, expectation: 'Escape returns focus to the originating TOTP control.'}
-    - {step: 52, expectation: 'No credential remains available after cancellation.'}
-    - {step: 55, expectation: 'The local master password is masked.'}
-    - {step: 56, expectation: 'Empty credentials cannot reveal the notes code.'}
-    - {step: 61, expectation: 'A wrong password keeps the user in the verification dialog.'}
-    - {step: 62, expectation: 'An incorrect password reveals no recovery field.'}
-    - {step: 63, expectation: 'A failed password has been cleared.'}
-    - {step: 68, expectation: 'The retrieved notes credential starts masked.'}
-    - {step: 70, expectation: 'A deliberate reveal makes the notes code visible.'}
-    - {step: 71, expectation: 'The field contains a nonempty credential instead of the mask.'}
-    - {step: 73, expectation: 'Hiding the code restores the mask.'}
-    - {step: 75, expectation: 'Closing removes the notes code from the DOM.'}
-    - {step: 78, expectation: 'The local master password is masked.'}
-    - {step: 79, expectation: 'Empty credentials cannot reveal the totp code.'}
-    - {step: 84, expectation: 'The retrieved totp credential starts masked.'}
-    - {step: 86, expectation: 'A deliberate reveal makes the totp code visible.'}
-    - {step: 87, expectation: 'The field contains a nonempty credential instead of the mask.'}
-    - {step: 89, expectation: 'Hiding the code restores the mask.'}
-    - {step: 91, expectation: 'Closing removes the totp code from the DOM.'}
-    - {step: 94, expectation: 'The local master password is masked.'}
-    - {step: 95, expectation: 'Empty credentials cannot reveal the files code.'}
-    - {step: 100, expectation: 'The retrieved files credential starts masked.'}
-    - {step: 103, expectation: 'The retrieved synthetic credential can be copied without disclosure.'}
-    - {step: 104, expectation: 'An explicit copy does not reveal the credential in the form.'}
-    - {step: 106, expectation: 'A deliberate reveal makes the files code visible.'}
-    - {step: 107, expectation: 'The field contains a nonempty credential instead of the mask.'}
-    - {step: 109, expectation: 'Hiding the code restores the mask.'}
-    - {step: 111, expectation: 'Closing removes the files code from the DOM.'}
-    - {step: 112, expectation: 'Independent credentials are not silently converted into a shared code.'}
-    - {step: 113, expectation: 'No uncaught renderer errors occurred.'}
-    results: [51, 52, 55, 56, 61, 62, 63, 68, 70, 71, 73, 75, 78, 79, 84, 86, 87, 89, 91, 94, 95, 100, 103, 104, 106, 107, 109, 111, 112, 113]
+    - {step: 60, expectation: 'Escape returns focus to the originating TOTP control.'}
+    - {step: 61, expectation: 'No credential remains available after cancellation.'}
+    - {step: 64, expectation: 'The local master password is masked.'}
+    - {step: 65, expectation: 'Empty credentials cannot reveal the notes code.'}
+    - {step: 70, expectation: 'A wrong password keeps the user in the verification dialog.'}
+    - {step: 71, expectation: 'An incorrect password reveals no recovery field.'}
+    - {step: 72, expectation: 'A failed password has been cleared.'}
+    - {step: 77, expectation: 'The retrieved notes credential starts masked.'}
+    - {step: 79, expectation: 'A deliberate reveal makes the notes code visible.'}
+    - {step: 80, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 82, expectation: 'Hiding the code restores the mask.'}
+    - {step: 84, expectation: 'Closing removes the notes code from the DOM.'}
+    - {step: 87, expectation: 'The local master password is masked.'}
+    - {step: 88, expectation: 'Empty credentials cannot reveal the totp code.'}
+    - {step: 93, expectation: 'The retrieved totp credential starts masked.'}
+    - {step: 95, expectation: 'A deliberate reveal makes the totp code visible.'}
+    - {step: 96, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 98, expectation: 'Hiding the code restores the mask.'}
+    - {step: 100, expectation: 'Closing removes the totp code from the DOM.'}
+    - {step: 103, expectation: 'The local master password is masked.'}
+    - {step: 104, expectation: 'Empty credentials cannot reveal the files code.'}
+    - {step: 109, expectation: 'The retrieved files credential starts masked.'}
+    - {step: 112, expectation: 'The retrieved synthetic credential can be copied without disclosure.'}
+    - {step: 113, expectation: 'An explicit copy does not reveal the credential in the form.'}
+    - {step: 115, expectation: 'A deliberate reveal makes the files code visible.'}
+    - {step: 116, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 118, expectation: 'Hiding the code restores the mask.'}
+    - {step: 120, expectation: 'Closing removes the files code from the DOM.'}
+    - {step: 121, expectation: 'Independent credentials are not silently converted into a shared code.'}
+    - {step: 122, expectation: 'No uncaught renderer errors occurred.'}
+    results: [60, 61, 64, 65, 70, 71, 72, 77, 79, 80, 82, 84, 87, 88, 93, 95, 96, 98, 100, 103, 104, 109, 112, 113, 115, 116, 118, 120, 121, 122]

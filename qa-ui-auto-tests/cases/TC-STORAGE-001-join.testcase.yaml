@@ -18,18 +18,18 @@ steps:
 - click: '[data-testid="storage-add-connection"]:enabled'
 - wait_for: '[data-testid="storage-connection"]:enabled'
 - select_option: {selector: '[data-testid="storage-connection"]', value: preview-2}
-- click: '[data-testid="storage-browse"]:enabled'
-- click: '[data-testid="storage-folder"]:enabled'
 - click: '[data-testid="storage-join"]:enabled'
+- click: '[data-testid="storage-folder"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-code"]'
 - assert_attribute: {selector: '[data-testid="storage-code"]', name: type, equals: password}
 - assert_disabled: '[data-testid="storage-bind"]'
 - fill: {selector: '[data-testid="storage-code"]', value: invalid}
 - click: '[data-testid="storage-bind"]:enabled'
-- wait_for: '[data-testid="storage-panel"] [role="alert"]'
-- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Check the recovery code}
+- wait_for: '[role="dialog"] [role="alert"]'
+- assert_text: {selector: '[role="dialog"] [role="alert"]', contains: Check the recovery code}
 - assert_count: {selector: '[data-testid="storage-files"]', equal: 0}
-- click: '[data-testid="storage-join"]:enabled'
+- assert_enabled: '[data-testid="storage-code"]'
 - fill: {selector: '[data-testid="storage-code"]', value: browser-fixture}
 - click: '[data-testid="storage-bind"]:enabled'
 - wait_for: '[data-testid="storage-save-as"]:enabled'
@@ -41,7 +41,7 @@ steps:
 - assert_text: {selector: '[data-testid="storage-files"]', contains: Operation completed}
 - click: '[data-testid="storage-leave"]'
 - click: '[data-testid="confirm-dialog-confirm"]'
-- wait_for: '[data-testid="storage-browse"]:enabled'
+- wait_for: '[data-testid="storage-join"]:enabled'
 - assert_count: {selector: '[data-testid="storage-space"]', equal: 0}
 - assert_no_runtime_errors: null
 verification:

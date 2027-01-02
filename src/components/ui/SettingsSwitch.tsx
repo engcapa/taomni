@@ -5,6 +5,7 @@ interface SettingsSwitchProps {
   "data-testid": string;
   label: string;
   description: string;
+  compact?: boolean;
   icon: ReactNode;
   checked: boolean;
   saving: boolean;
@@ -14,7 +15,7 @@ interface SettingsSwitchProps {
 
 /** UI-CHK-03. The persisted value determines the switch state after a save. */
 export function SettingsSwitch({
-  label, description, icon, checked, saving, tone = "info", onToggle, ...props
+  label, description, compact = false, icon, checked, saving, tone = "info", onToggle, ...props
 }: SettingsSwitchProps) {
   const descriptionId = useId();
   const errorId = useId();
@@ -34,18 +35,18 @@ export function SettingsSwitch({
 
   return (
     <div>
-      <button {...props} type="button" role="switch" aria-checked={checked}
+      <button {...props} data-taomni-tooltip={compact ? description : undefined} type="button" role="switch" aria-checked={checked}
         aria-label={label} aria-describedby={error ? `${descriptionId} ${errorId}` : descriptionId}
         aria-disabled={busy || undefined} aria-busy={busy || undefined}
         onClick={() => { if (!busy) void action.run(); }}
-        className={`flex w-full items-center gap-3 rounded border p-3 text-left focus-visible:keyboard-outline aria-busy:cursor-wait ${
+        className={`flex w-full items-center ${compact ? "gap-2 p-1" : "gap-3 p-3"} rounded border text-left focus-visible:keyboard-outline aria-busy:cursor-wait ${
           checked ? selected : "border-[var(--taomni-divider)] bg-[var(--taomni-bg)] text-[var(--taomni-text)]"
         }`}
       >
         <span aria-hidden="true" className="shrink-0">{icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block text-ui-body font-semibold">{label}</span>
-          <span id={descriptionId} className="block text-ui-small">{description}</span>
+          <span id={descriptionId} className={compact ? "sr-only" : "block text-ui-small"}>{description}</span>
         </span>
         <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full ${
           checked ? "bg-[var(--taomni-primary-bg)]" : "bg-[var(--taomni-text-muted)]"

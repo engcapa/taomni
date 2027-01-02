@@ -1,0 +1,212 @@
+id: TC-STORAGE-016
+title: Retain independent Notes and signed TOTP when two encrypted spaces share one credential
+description: Exercise restart, local reauthentication and binding preservation on a disposable signed MFA installation and loopback Drive.
+covers: [F-STORAGE-1]
+tags: [storage, settings, p0]
+modes: [native]
+fixtures: [reset_db, backup_cloud, module_signed_mfa_archive]
+timeout_sec: 800
+ui_standard: [UI-BTN-03, UI-CHK-03, UI-DLG-04, UI-DLG-16, UI-FRM-01, UI-FRM-07]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.mfa_signed_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.mfa_signed_signature_text}'}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- assert_file_sha256: {path: '${fixture.mfa_signed_frontend}', equals: '${fixture.mfa_signed_frontend_sha256}'}
+- press: {selector: '[data-testid="module-action-enable-mfa"]:enabled', key: Enter}
+- wait_for: '[data-testid="module-action-disable-mfa"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-mfa"]'
+- wait_for: '[data-testid="plugin-tab-panel"][data-plugin-slug="mfa"][data-plugin-kind="manager"] [data-testid="mfa-tab"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-mfa-renderer-native
+- wait_for: {selector: '[data-testid="mfa-empty"]', timeout_sec: 30}
+- click: '[data-testid="mfa-add"]'
+- fill: {selector: '[data-testid="mfa-add-issuer"]', value: Signed Module HOTP}
+- fill: {selector: '[data-testid="mfa-add-secret"]', value: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ}
+- click: '[data-testid="mfa-add-advanced"]'
+- select_option: {selector: '[data-testid="mfa-add-kind"]', value: hotp}
+- click: '[data-testid="mfa-add-submit"]'
+- assert_text_equals: {selector: '[data-testid="mfa-account-code"]', equals: 755 224, timeout_sec: 30}
+- click: '[data-testid="mfa-account-hotp-next"]'
+- assert_text_equals: {selector: '[data-testid="mfa-account-code"]', equals: 287 082}
+- click: '[data-testid="mfa-add"]'
+- fill: {selector: '[data-testid="mfa-add-issuer"]', value: Existing TOTP}
+- fill: {selector: '[data-testid="mfa-add-secret"]', value: JBSWY3DPEHPK3PXP}
+- click: '[data-testid="mfa-add-submit"]'
+- wait_for: '[data-testid="mfa-account-row"][data-issuer="Existing TOTP"]'
+- assert_count: {selector: '[data-testid="mfa-account-row"]', equal: 2}
+- assert_file_exists: '${fixture.mfa_module_database}'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: central storage}
+- click: '[data-testid="storage-network-toggle"]:enabled'
+- wait_for: '[data-testid="storage-proxy"]:enabled'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: none}
+- wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
+- click: '[data-testid="storage-migrate-totp"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- wait_for: {selector: '[role="dialog"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[role="dialog"] [role="alert"]', contains: Cannot reach Feishu}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
+- click: '[data-testid="storage-retry-folders"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- wait_for: '[data-testid="storage-dataset-password"]'
+- assert_attribute: {selector: '[data-testid="storage-dataset-password"]', name: type, equals: password}
+- click: '[data-testid="storage-dataset-saved"]'
+- assert_disabled: '[data-testid="storage-dataset-bind"]'
+- fill: {selector: '[data-testid="storage-dataset-password"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-review-dialog"]'
+- assert_text: {selector: '[data-testid="storage-dataset-review-dialog"]', contains: HOTP remaining on this device}
+- assert_count: {selector: '[data-testid="storage-dataset-password"]', equal: 0}
+- click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="storage-dataset-review"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- click: '[data-testid="storage-migrate-notes"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-dataset-saved"]:enabled'
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- assert_storage_scopes: baseline
+- assert_no_runtime_errors: null
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+- wait_for: {selector: '[data-testid="status-bar"]', timeout_sec: 60}
+- wait_for: '[data-testid="vault-unlock-dialog"]'
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="vault-unlock-confirm"]'
+- wait_for: {selector: '[data-testid="vault-unlock-dialog"]', state: detached}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: central storage}
+- wait_for: '[data-testid="storage-reveal-notes"]:enabled'
+- assert_storage_scopes: restarted
+- press: {selector: '[data-testid="storage-reveal-notes"]:enabled', key: Enter}
+- fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: {selector: '[data-testid="storage-recovery-show"]:enabled', timeout_sec: 25}
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: password}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
+- click: '[data-testid="storage-recovery-close"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- press: {selector: '[data-testid="storage-reveal-totp"]:enabled', key: Enter}
+- fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: {selector: '[data-testid="storage-recovery-show"]:enabled', timeout_sec: 25}
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: password}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
+- click: '[data-testid="storage-recovery-close"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-managed"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-security-discover"]:enabled'
+- click: '[data-testid="storage-security-prepare"]:enabled'
+- fill: {selector: '[data-testid="storage-security-name"]', value: QA desktop}
+- fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: {selector: '[data-testid="storage-recovery-show"]:enabled', timeout_sec: 25}
+- assert_disabled: '[data-testid="storage-security-create"]'
+- click: '[data-testid="storage-recovery-saved"]:enabled'
+- click: '[data-testid="storage-security-create"]:enabled'
+- fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: {selector: '[data-testid="storage-security-catalog"]:enabled', timeout_sec: 45}
+- click: '[data-testid="storage-security-catalog"]:enabled'
+- wait_for: {selector: '[data-testid="storage-security-add-files"]:enabled', timeout_sec: 45}
+- click: '[data-testid="storage-security-add-files"]:enabled'
+- fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: {selector: '[data-testid="storage-save-as"]:enabled', timeout_sec: 60}
+- assert_text: {selector: '[data-testid="storage-files"]', contains: 'Names and content are encrypted'}
+- assert_storage_scopes: first-space
+- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-managed"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-security-discover"]:enabled'
+- wait_for: {selector: '[data-testid="storage-security-catalog"]:enabled', timeout_sec: 45}
+- assert_count: {selector: '[data-testid="storage-security-prepare"]', equal: 0}
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- click: '[data-testid="storage-security-catalog"]:enabled'
+- wait_for: {selector: '[data-testid="storage-security-add-files"]:enabled', timeout_sec: 45}
+- click: '[data-testid="storage-security-add-files"]:enabled'
+- fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: {selector: '[data-testid="storage-save-as"]:enabled', timeout_sec: 60}
+- assert_text: {selector: '[data-testid="storage-files"]', contains: 'Names and content are encrypted'}
+- assert_storage_scopes: second-space
+- assert_no_runtime_errors: null
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There is 1 open tab. Exit Taomni and close it?
+      confirm_label: Exit
+- wait_for: {selector: '[data-testid="status-bar"]', timeout_sec: 60}
+- wait_for: '[data-testid="vault-unlock-dialog"]'
+- fill: {selector: '[data-testid="vault-unlock-pw"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="vault-unlock-confirm"]'
+- wait_for: {selector: '[data-testid="vault-unlock-dialog"]', state: detached}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: central storage}
+- wait_for: '[data-testid="storage-reveal-notes"]:enabled'
+- assert_storage_scopes: reopened
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  visual:
+  - check: Rendered controls and state
+    method: automated
+    reason: Check the visible project controls and result indicators in the active window.
+  native:
+  - check: Native boundary
+    method: automated
+    reason: Runs against an official matching signed MFA package, an isolated OS credential service and local protocol fixture. Second-device and live Drive recovery require separate qualification.
+  requirements:
+  - id: R1
+    requirement: The signed host and Notes each bind once. Both remain independently recoverable after restart.
+    ui_standard: [UI-FRM-01, UI-DLG-04, UI-CHK-03]
+    actions: [1, 3, 4, 5, 6, 7, 10, 12, 13, 14, 17, 19, 20, 21, 22, 23, 24, 26, 28, 29, 30, 31, 35, 36, 37, 39, 41, 42, 43, 44, 49, 50, 53, 55, 56, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 76, 79, 82, 83, 85, 86, 89, 90, 91, 94, 96, 98, 99, 100, 103, 105]
+    checkpoints:
+    - {step: 88, expectation: 'Same independent IDs after restart'}
+    - {step: 93, expectation: 'Notes starts masked'}
+    - {step: 95, expectation: 'Notes can be revealed'}
+    - {step: 97, expectation: 'Notes material cleared'}
+    - {step: 102, expectation: 'MFA starts masked'}
+    - {step: 104, expectation: 'MFA can be revealed'}
+    - {step: 106, expectation: 'MFA material cleared'}
+    results: [88, 93, 95, 97, 102, 104, 106]
+  - id: R2
+    requirement: Only creation of the shared store issues its recovery code. Both encrypted file spaces retain the original store and independent datasets.
+    ui_standard: [UI-DLG-16, UI-FRM-07, UI-BTN-03]
+    actions: [107, 108, 109, 110, 111, 112, 113, 114, 117, 118, 119, 120, 122, 124, 125, 126, 130, 131, 132, 133, 137, 139, 140, 141, 146, 149, 150, 152, 153]
+    checkpoints:
+    - {step: 115, expectation: 'First store emits a code'}
+    - {step: 116, expectation: 'Creation requires saved-code confirmation'}
+    - {step: 129, expectation: 'One managed encrypted file space'}
+    - {step: 135, expectation: 'No duplicate store creation'}
+    - {step: 136, expectation: 'No additional code issued'}
+    - {step: 144, expectation: 'Two encrypted spaces share the store'}
+    - {step: 155, expectation: 'Initial preferences and IDs survived another restart'}
+    - {step: 156, expectation: 'No unhandled runtime error'}
+    results: [115, 116, 129, 135, 136, 144, 155, 156]

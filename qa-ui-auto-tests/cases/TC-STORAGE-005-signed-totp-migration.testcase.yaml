@@ -48,17 +48,20 @@ steps:
 - assert_file_exists: '${fixture.mfa_module_database}'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: central storage}
+- click: '[data-testid="storage-network-toggle"]:enabled'
 - wait_for: '[data-testid="storage-proxy"]:enabled'
 - select_option: {selector: '[data-testid="storage-proxy"]', value: none}
 - wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
-- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- click: '[data-testid="storage-migrate-totp"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- wait_for: {selector: '[role="dialog"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[role="dialog"] [role="alert"]', contains: Cannot reach Feishu}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
-- click: '[data-testid="storage-browse"]:enabled'
-- select_option: {selector: '[data-testid="storage-dataset-kind"]', value: totp}
-- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-retry-folders"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-dataset-password"]'
 - assert_attribute: {selector: '[data-testid="storage-dataset-password"]', name: type, equals: password}
 - click: '[data-testid="storage-dataset-saved"]'
@@ -89,9 +92,11 @@ steps:
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=2, timeout_sec: 35}
 - wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusReady"]', timeout_sec: 30}
 - click: '[data-testid="storage-indicator"]'
+- click: '[data-testid="storage-open-settings"]:enabled'
 - wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
 - click: '[data-testid="storage-auto"]:not([aria-busy="true"])'
 - wait_for: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-manage-totp"]:enabled'
 - click: '[data-testid="storage-dataset-history"]:enabled'
 - wait_for: '[data-testid="storage-dataset-restore"]:enabled'
 - assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
@@ -131,44 +136,44 @@ verification:
   - id: R2
     ui_standard: [UI-FRM-01, UI-BTN-03]
     requirement: Require a password and review before committing the first migration.
-    actions: [35, 36, 38, 40, 45, 46, 47, 50, 52, 53, 57, 58, 59, 63, 67, 68, 69]
+    actions: [35, 36, 39, 41, 42, 43, 44, 49, 50, 53, 55, 56, 60, 61, 62, 66, 70, 71, 72]
     checkpoints:
-    - {step: 42, expectation: First listing fails visibly}
-    - {step: 43, expectation: Grant refreshed}
-    - {step: 44, expectation: Failure recorded by the fixture}
-    - {step: 49, expectation: Master password input is masked}
-    - {step: 51, expectation: Blank password prevents pairing}
-    - {step: 55, expectation: Review explains the local HOTP exception}
-    - {step: 56, expectation: Password field removed}
-    - {step: 61, expectation: Upload completed after approval}
-    - {step: 62, expectation: Drive observed download for verification}
-    - {step: 71, expectation: Both accounts retained}
-    - {step: 72, expectation: HOTP counter unchanged}
-    - {step: 95, expectation: No runtime errors}
-    results: [42, 43, 44, 49, 51, 55, 56, 61, 62, 71, 72, 95]
+    - {step: 46, expectation: First listing fails visibly}
+    - {step: 47, expectation: Grant refreshed}
+    - {step: 48, expectation: Failure recorded by the fixture}
+    - {step: 52, expectation: Master password input is masked}
+    - {step: 54, expectation: Blank password prevents pairing}
+    - {step: 58, expectation: Review explains the local HOTP exception}
+    - {step: 59, expectation: Password field removed}
+    - {step: 64, expectation: Upload completed after approval}
+    - {step: 65, expectation: Drive observed download for verification}
+    - {step: 74, expectation: Both accounts retained}
+    - {step: 75, expectation: HOTP counter unchanged}
+    - {step: 100, expectation: No runtime errors}
+    results: [46, 47, 48, 52, 54, 58, 59, 64, 65, 74, 75, 100]
   - id: R3
     requirement: Enabling automatic sync sends a later TOTP pin change without reopening settings.
     ui_standard: [UI-CHK-03, UI-OTH-03, UI-DLG-04]
-    actions: [65, 73]
+    actions: [68, 76]
     checkpoints:
-    - {step: 64, expectation: One distinct initial batch}
-    - {step: 66, expectation: Automatic synchronization is enabled}
-    - {step: 74, expectation: The signed renderer shows the saved pin}
-    - {step: 75, expectation: Drive verifies a second distinct encrypted batch}
-    - {step: 76, expectation: Global status returns to ready}
-    results: [64, 66, 74, 75, 76]
+    - {step: 67, expectation: One distinct initial batch}
+    - {step: 69, expectation: Automatic synchronization is enabled}
+    - {step: 77, expectation: The signed renderer shows the saved pin}
+    - {step: 78, expectation: Drive verifies a second distinct encrypted batch}
+    - {step: 79, expectation: Global status returns to ready}
+    results: [67, 69, 77, 78, 79]
 
   - id: R4
     requirement: Restoring a TOTP snapshot in the signed host reverses the pin change and preserves the local HOTP counter.
     ui_standard: [UI-DLG-04, UI-CHK-03]
-    actions: [77, 79, 81, 84, 85, 89, 90, 91]
+    actions: [80, 81, 83, 86, 89, 90, 94, 95, 96]
     checkpoints:
-    - {step: 80, expectation: Automatic sync off}
-    - {step: 83, expectation: Unpinned snapshot available}
-    - {step: 86, expectation: Confirmed restore completed}
-    - {step: 87, expectation: Third encrypted version verified by Drive}
-    - {step: 88, expectation: Both earlier snapshots remain}
-    - {step: 92, expectation: TOTP pin cleared}
-    - {step: 93, expectation: Both accounts retained}
-    - {step: 94, expectation: HOTP still at its advanced counter}
-    results: [80, 83, 86, 87, 88, 92, 93, 94]
+    - {step: 84, expectation: Automatic sync off}
+    - {step: 88, expectation: Unpinned snapshot available}
+    - {step: 91, expectation: Confirmed restore completed}
+    - {step: 92, expectation: Third encrypted version verified by Drive}
+    - {step: 93, expectation: Both earlier snapshots remain}
+    - {step: 97, expectation: TOTP pin cleared}
+    - {step: 98, expectation: Both accounts retained}
+    - {step: 99, expectation: HOTP still at its advanced counter}
+    results: [84, 88, 91, 92, 93, 97, 98, 99]

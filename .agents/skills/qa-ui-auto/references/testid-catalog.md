@@ -5840,6 +5840,33 @@
 
 ## settings/storage (F-STORAGE-1)
 
+- `[data-testid="storage-file-projects"]` — display — F-STORAGE-1.storage-file-projects
+- `[data-testid="storage-summary"]` — display — F-STORAGE-1.storage-summary
+- `[data-testid="storage-recovery-dialog"]` — display [optional] — F-STORAGE-1.storage-recovery-dialog
+- `[data-testid="storage-progress"]` — display [optional] — F-STORAGE-1.storage-progress
+- `[data-testid="storage-manage-connection"]` — interactive — F-STORAGE-1.storage-manage-connection
+- `[data-testid="storage-manage-files"]` — interactive — F-STORAGE-1.storage-manage-files
+- `[data-testid="storage-back"]` — interactive — F-STORAGE-1.storage-back
+- `[data-testid="storage-join-managed"]` — interactive [optional] — F-STORAGE-1.storage-join-managed
+- `[data-testid="storage-status-retry"]` — interactive [optional] — F-STORAGE-1.storage-status-retry
+- `[data-testid^="storage-issue-"]` — interactive [optional] — F-STORAGE-1.storage-issue
+- `[data-testid="storage-provider-type"]` — interactive — F-STORAGE-1.storage-provider-type
+  ↳ `select[data-testid="storage-provider-type"]` — alias
+- `[data-testid="storage-network-toggle"]` — interactive — F-STORAGE-1.storage-network-toggle
+- `[data-testid="storage-independent"]` — interactive — F-STORAGE-1.storage-independent
+- `[data-testid="storage-managed"]` — interactive — F-STORAGE-1.storage-managed
+- `[data-testid="storage-next"]` — interactive — F-STORAGE-1.storage-next
+- `[data-testid="storage-retry-folders"]` — interactive — F-STORAGE-1.storage-retry-folders
+- `[data-testid="storage-go-to-binding"]` — interactive — F-STORAGE-1.storage-go-to-binding
+- `[data-testid="storage-manage-notes"]` — interactive — F-STORAGE-1.storage-manage-notes
+- `[data-testid="storage-manage-totp"]` — interactive — F-STORAGE-1.storage-manage-totp
+- `[data-testid="storage-details"]` — interactive — F-STORAGE-1.storage-details
+- `[data-testid="storage-details-close"]` — interactive — F-STORAGE-1.storage-details-close
+- `[data-testid="storage-open-settings"]` — interactive — F-STORAGE-1.storage-open-settings
+- `[data-testid="storage-recovery-mode"]` — display — F-STORAGE-1.storage-recovery-mode
+- `[data-testid="storage-details-dialog"]` — display — F-STORAGE-1.storage-details-dialog
+- `[data-testid="storage-bubble"]` — display — F-STORAGE-1.storage-bubble
+- `[data-testid="storage-announcement"]` — display — F-STORAGE-1.storage-announcement
 - `[data-testid="storage-inventory-refresh"]` — interactive — F-STORAGE-1.storage-inventory-refresh
 - `[data-testid="storage-migrate-notes"]` — interactive — F-STORAGE-1.storage-migrate-notes
 - `[data-testid="storage-migrate-totp"]` — interactive — F-STORAGE-1.storage-migrate-totp
@@ -5933,7 +5960,6 @@
 - `[data-testid="storage-dataset-create"]` — interactive [optional] — F-STORAGE-1.storage-dataset-create
 - `[data-testid="storage-dataset-dialog"]` — display [optional] — F-STORAGE-1.storage-dataset-dialog
 - `[data-testid="storage-dataset-join"]` — interactive [optional] — F-STORAGE-1.storage-dataset-join
-- `[data-testid="storage-dataset-kind"]` — interactive [optional] — F-STORAGE-1.storage-dataset-kind
 - `[data-testid="storage-dataset-later"]` — interactive [optional] — F-STORAGE-1.storage-dataset-later
 - `[data-testid="storage-dataset-leave"]` — interactive [optional] — F-STORAGE-1.storage-dataset-leave
 - `[data-testid="storage-dataset-password"]` — interactive [optional] — F-STORAGE-1.storage-dataset-password
@@ -5941,7 +5967,6 @@
 - `[data-testid="storage-dataset-review-dialog"]` — display [optional] — F-STORAGE-1.storage-dataset-review-dialog
 - `[data-testid="storage-dataset-saved"]` — interactive [optional] — F-STORAGE-1.storage-dataset-saved
 - `[data-testid="storage-dataset-summary"]` — display [optional] — F-STORAGE-1.storage-dataset-summary
-- `[data-testid="storage-datasets"]` — display [optional] — F-STORAGE-1.storage-datasets
 - `[data-testid="storage-versions"]` — display — F-STORAGE-1.storage-versions
 - `[data-testid="storage-pair"]` — display — F-STORAGE-1.storage-pair
 - `[data-testid="storage-legacy-show"]` — interactive — F-STORAGE-1.storage-legacy-show

@@ -3,40 +3,41 @@ import { CloudSync } from "lucide-react";
 import { confirmAppDialog } from "../../../lib/appDialogs";
 import { useT } from "../../../lib/i18n";
 import { storage, type Dataset, type Space, type StorageHealth, type Snapshot, type Timeline } from "../../../lib/storage";
+import { projectHealth } from "../../../lib/storageSummary";
+import { useStorageStatus } from "../../../stores/storageStatusStore";
 import { Button } from "../../ui/Button";
 import { SettingsSwitch } from "../../ui/SettingsSwitch";
 import type { Task } from "./StoragePanel";
 
 type Actions = { run: Task; disabled: boolean };
 
-export function SyncControls({ source, health, disabled, run }: Actions & { source: Dataset | Space; health?: StorageHealth }) {
+export function SyncControls({ source, health, disabled, run, compact }: Actions & { source: Dataset | Space; health?: StorageHealth; compact?: boolean }) {
   const t = useT();
   const files = "protection" in source;
   const checked = !!source.automatic;
+  const { failed, offline, status } = useStorageStatus();
   const error = health?.error;
   const issue = error && t("centralStorage." + error);
-  const label = !source.available ? t("centralStorage.statusAuth")
+  const label = failed ? t("centralStorage.statusUnavailable")
     : issue && issue !== "centralStorage." + error ? issue
-    : error ? t("centralStorage.statusAttention")
-    : health?.conflicts ? t("centralStorage.statusConflict")
-    : health?.pending ? t("centralStorage.statusWaiting")
-    : !checked ? t("centralStorage.statusManual")
-    : !health?.checkedAt ? t("centralStorage.statusChecking") : t("centralStorage.statusReady");
-  return <div className="space-y-2">
-    <SettingsSwitch data-testid={files ? "storage-files-auto" : "storage-auto"} icon={<CloudSync size={16} />}
+    : t("centralStorage." + projectHealth(source, health, offline));
+  const first = !files && source.confirmed === false;
+  const sameTask = status?.active?.sourceId === source.id && status.active.purpose !== "probe";
+  return <div className={compact ? "flex flex-wrap items-center gap-2" : "space-y-2"}>
+    <SettingsSwitch compact={compact} data-testid={files ? "storage-files-auto" : "storage-auto"} icon={<CloudSync size={16} />}
       label={t(files ? "centralStorage.autoFiles" : "centralStorage.automatic")}
-      description={t(files ? "centralStorage.autoFilesHint" : "centralStorage.autoHint")}
-      checked={checked} saving={disabled || (!checked && !source.available)}
+      description={t(first ? "centralStorage.FIRST_REVIEW" : files ? "centralStorage.autoFilesHint" : "centralStorage.autoHint")}
+      checked={checked} saving={failed || first || disabled || (!checked && !source.available)}
       onToggle={() => run(() => files ? storage.automaticFiles(source.id, !checked) : storage.automatic(source.id, !checked))} />
     <div className="flex flex-wrap items-center gap-2">
-      <Button data-testid={files ? "storage-files-now" : "storage-dataset-now"} disabled={disabled || !source.available}
+      <Button data-testid={files ? "storage-files-now" : "storage-dataset-now"} disabled={failed || first || disabled || !source.available || sameTask}
         onClick={() => void run(() => storage.syncNow(source.id))}>
         {t("centralStorage.syncNow")}
       </Button>
-      <span role="status" data-testid="storage-sync-health" className={error ? "text-ui-warning" : "text-theme-muted"}>
+      {first && <p>{t("centralStorage.FIRST_REVIEW")}</p>}
+      <span role="status" data-testid="storage-sync-health" className={error ? "text-ui-warning" : "text-[var(--taomni-text-muted)]"}>
         {label}
         {!!health?.pending && " · " + t("centralStorage.queue") + " " + health.pending}
-        {!!health?.checkedAt && " · " + t("centralStorage.lastCheck") + " " + new Date(health.checkedAt).toLocaleString()}
       </span>
     </div>
   </div>;
@@ -81,7 +82,7 @@ export function DatasetHistory({ dataset, disabled, run }: Actions & { dataset: 
       if (history) setHistory(undefined);
       else void run(() => load());
     }}>{t(history ? "centralStorage.closeHistory" : "centralStorage.history")}</Button>
-    {history && <section data-testid="storage-dataset-versions" className="space-y-2 border-t border-theme-border pt-2">
+    {history && <section data-testid="storage-dataset-versions" className="space-y-2 border-t border-[var(--taomni-card-border)] pt-2">
       <strong>{t("centralStorage.history")} · {history.total}</strong>
       {restored && <p role="status" data-testid="storage-dataset-restored">{t("centralStorage.restored")}</p>}
       {history.versions.map((item) => <div key={item.version} className="flex flex-wrap items-center gap-2">

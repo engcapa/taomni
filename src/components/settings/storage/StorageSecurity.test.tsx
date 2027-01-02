@@ -42,12 +42,12 @@ async function open(folder = false) {
   render(<StoragePanel />);
   await find("security-open");
   fireEvent.change(get("connection"), { target: { value: connection } });
+  await click("security-open");
   if (folder) {
     await click("browse");
     await click("folder");
     await find("up");
   }
-  await click("security-open");
 }
 
 async function submit(fields: Record<string, string> = {}) {
@@ -388,4 +388,54 @@ it("directs expired native authorization back to local master verification witho
   override = undefined;
   await submit();
   await find("recovery-dialog");
+});
+
+it("creates two managed file spaces from the project wizard without touching independent Notes or TOTP", async () => {
+  for (const dataset of ["notes", "totp"] as const) {
+    const plan = await storage.pair({ op: "bind", dataset, create: true, folder: dataset, code: "legacy", connection, password });
+    await storage.review(plan.id, { proof: plan.review.proof, choices: {} });
+    await storage.automatic(plan.id, dataset === "notes");
+  }
+  const before = status().datasets!;
+  const history = await Promise.all(before.map(({ id }) => storage.timeline(id)));
+  render(<StoragePanel />);
+  fireEvent.change(await find("connection"), { target: { value: connection } });
+  for (const count of [1, 2]) {
+    await click("create");
+    expect(get("next")).toBeDisabled();
+    expect(get("managed")).not.toBeChecked();
+    await click("managed");
+    await click("next");
+    expect(has("space-mode")).toBe(false);
+    await click("security-discover");
+    if (count === 1) {
+      await click("security-prepare");
+      await submit({ name: "Test desktop" });
+      await click("recovery-saved");
+      await click("security-create");
+      await submit();
+    }
+    await click("security-catalog");
+    expect(has("security-include")).toBe(false);
+    expect(has("security-add-notes")).toBe(false);
+    await click("security-add-files");
+    await submit();
+    await find("save-as");
+    expect(status().spaces).toHaveLength(count);
+    expect(status().datasets).toEqual(before);
+    expect(actions("prepare")).toHaveLength(1);
+    expect(actions("migrate")).toHaveLength(0);
+    expect(has("recovery-dialog")).toBe(false);
+  }
+  const store = status().spaces[0].managed;
+  expect(store).toBeTruthy();
+  expect(status().spaces[1]).toMatchObject({ protection: "encrypted", managed: store });
+  expect(await Promise.all(before.map(({ id }) => storage.timeline(id)))).toEqual(history);
+  fireEvent.click(screen.getAllByTestId("storage-reveal-files")[1]);
+  await submit();
+  expect(actions("reveal").at(-1)).toMatchObject({ scope: "store", id: store });
+  await click("recovery-close");
+  await click("reveal-notes");
+  await submit();
+  expect(actions("reveal").at(-1)).toMatchObject({ scope: "notes", id: before[0].id });
 });

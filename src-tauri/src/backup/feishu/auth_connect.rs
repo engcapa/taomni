@@ -27,6 +27,7 @@ fn connection(config: &ControlConfig, id: &str) -> Result<FeishuConnection, Stri
 }
 fn new_connection() -> FeishuConnection {
     FeishuConnection {
+        provider_id: None,
         id: uuid::Uuid::new_v4().to_string(),
         app_id: String::new(),
         label: "Feishu".into(),

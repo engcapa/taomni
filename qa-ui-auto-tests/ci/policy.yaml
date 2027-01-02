@@ -1055,6 +1055,9 @@ cases:
 - TC-STORAGE-012
 - TC-STORAGE-013
 - TC-STORAGE-014
+- TC-STORAGE-015
+- TC-STORAGE-016
+- TC-STORAGE-017
 - TC-UIC-DLG-storage-editor-browser
 - TC-SYNC-009
 - TC-UIC-DLG-storage-space-browser
