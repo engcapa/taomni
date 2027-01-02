@@ -7,6 +7,9 @@ use crate::orchestration::scheduler::{store_err, store_msg_err};
 use rusqlite::params;
 use serde_json::{Value, json};
 
+#[path = "remote_history_phase.rs"]
+mod remote_history_phase;
+
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
@@ -201,20 +204,8 @@ pub(super) fn matching_history<const N: usize>(
         .conn
         .prepare(
             "SELECT r.operation_id,r.dispatch_id,CASE
-                WHEN r.state='failed' THEN COALESCE(f.reason,'failed')
-                WHEN r.state='reading' AND r.action='terminal.run' THEN COALESCE((
-                    SELECT MAX(a.result) FROM audit_log a WHERE a.operation_id=r.operation_id
-                     AND a.actor='desktop:main' AND a.policy='worker.session.ssh.revision.v1'
-                     AND a.decision='confirmed' AND a.created_at=r.started_at
-                     AND a.result IN ('awaitingAuthentication','authenticating') HAVING COUNT(*)=1
-                ),r.state)
-                WHEN r.state='reading' AND r.action='sftp.read_public_text' THEN COALESCE((
-                    SELECT MAX(a.result) FROM audit_log a WHERE a.operation_id=r.operation_id
-                     AND a.actor='desktop:main' AND a.policy='worker.session.sftp.public-text.v1'
-                     AND a.decision='confirmed' AND a.created_at=r.started_at
-                     AND a.result IN ('awaitingText','checkingText') HAVING COUNT(*)=1
-                ),r.state) ELSE r.state END,
-                r.started_at,r.updated_at,r.expires_at
+                WHEN r.state='failed' THEN COALESCE(f.reason,'failed') ELSE r.state END,
+                r.started_at,r.updated_at,r.expires_at,r.action
          FROM worker_session_receipts r LEFT JOIN worker_session_failures f ON f.operation_id=r.operation_id
          WHERE generation=?1 AND task_id=?2 AND action IN (SELECT value FROM json_each(?3))
          ORDER BY updated_at DESC,r.rowid DESC LIMIT 20",
@@ -224,15 +215,34 @@ pub(super) fn matching_history<const N: usize>(
         .query_map(
             params![s.generation(), task, json!(actions.as_slice()).to_string()],
             |row| {
-                Ok(json!({
-                    "operationId":row.get::<_,String>(0)?,"dispatchId":row.get::<_,String>(1)?,
-                    "state":row.get::<_,String>(2)?,"startedAtMs":row.get::<_,i64>(3)?,
-                    "updatedAtMs":row.get::<_,i64>(4)?,"expiresAtMs":row.get::<_,i64>(5)?
-                }))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, String>(6)?,
+                ))
             },
         )
         .map_err(|_| denied())?;
-    rows.collect::<rusqlite::Result<_>>().map_err(|_| denied())
+    let mut output = Vec::new();
+    // Keep the page statement active during the additional bounded receipt
+    // checks, so the evidence comes from the same SQLite read snapshot.
+    for row in rows {
+        let (id, dispatch, mut state, started, updated, expires, action) =
+            row.map_err(|_| denied())?;
+        if state == "reading" && matches!(action.as_str(), super::REVISION | super::SFTP_TEXT) {
+            state =
+                remote_history_phase::reading_phase(s, &id, &action, started, updated, expires)?;
+        }
+        output.push(json!({
+            "operationId":id,"dispatchId":dispatch,"state":state,
+            "startedAtMs":started,"updatedAtMs":updated,"expiresAtMs":expires
+        }));
+    }
+    Ok(output)
 }
 
 pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
