@@ -4,6 +4,8 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
+**R3051–R3055 · 未公布 REF 原同一 pair 位置证明基础**。[开发检查点](rounds-3051-3055.md)。精确 `8cf84fad5400e968e8f3ddae47051a3b1ad49f45` 独立窄复核通过；原 descriptor/pair/完整 closure、root/fan 身份、选中与未选中闭包 loose/lock 缺失、独立重开解析、typed 内容核验前后位置重查。实际 disposable Git/source-linked 75/75，独立新5+原1定向6/6（重叠不相加）；位置 capture 不等于内容证明，也不是互斥锁。生产分类/原归档来源持久化、owner、capability、UI、真实 Native/Git 产品验收皆未完成，原 loose/direct/OFS 不改，不授权 Keep/copy/restore/清理/分支移动。
+
 **R3046–R3050 · 未公布 REF 同 pack parser 基础**。[开发检查点](rounds-3046-3050.md)。精确 SHA-1 原 pair、完整 REF graph/forward base、有界 typed 私有解码；两组实际定向各70/70（源范围重叠）。独立 location/classifier/capture、owner、capability 与 Native 尚无，不扩原 OFS/direct 或 Keep/恢复权。
 
 **R3041–R3045 · 真实 compact detail 的原审核生命周期**。[开发检查点](rounds-3041-3045.md)。<701 隐藏才退旧名单/图，首次从未显示无 hidden history、显现可独立首次读；701与wide可见不误退。定向104/104，TC-AGENT-WORKTREE-COMPACT-01(B) 236/236步及三项映射实际 Chromium 通过；真实 Native/文件/CLI 未验，原180/205流程保持。
