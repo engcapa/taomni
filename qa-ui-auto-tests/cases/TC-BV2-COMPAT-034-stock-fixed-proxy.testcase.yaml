@@ -79,6 +79,7 @@ steps:
 - browser_compat_action: refuse
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_refused}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - wait_for: '[data-navigation-error]'
 - assert_browser_compat: refused
 - click: '[data-testid="bv2-close-tab"]'
@@ -86,6 +87,7 @@ steps:
 - browser_compat_action: offline
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_offline}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - wait_for: '[data-navigation-error]'
 - assert_browser_compat: offline
 - click: '[data-testid="bv2-close-tab"]'
@@ -123,17 +125,17 @@ verification:
   - id: V-C34-recovery
     requirement: Reject and disconnect the selected proxy, then retry explicitly after service restoration.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [67, 68, 69, 72, 74, 75, 76, 79, 81, 82, 83, 86]
+    actions: [67, 68, 69, 73, 75, 76, 77, 81, 83, 84, 85, 88]
     checkpoints:
-    - {step: 71, expectation: 'The refusal was visible and no origin request arrived.'}
-    - {step: 73, expectation: 'The refused session retired without leaving a browser process.'}
-    - {step: 78, expectation: 'A disconnected SOCKS5 session reported failure with no direct request.'}
-    - {step: 80, expectation: 'The disconnected session retired with a successful process exit.'}
-    - {step: 85, expectation: 'The repaired proxy carried the explicit retry, Worker and WebSocket.'}
-    - {step: 87, expectation: 'The repaired session retired without an open tunnel.'}
-    - {step: 88, expectation: 'Five independent signed engine lifetimes ended and no direct origin request was observed.'}
-    - {step: 89, expectation: 'The workbench and native desktop finished without runtime errors.'}
-    results: [71, 73, 78, 80, 85, 87, 88, 89]
+    - {step: 72, expectation: 'The refusal was visible and no origin request arrived.'}
+    - {step: 74, expectation: 'The refused session retired without leaving a browser process.'}
+    - {step: 80, expectation: 'A disconnected SOCKS5 session reported failure with no direct request.'}
+    - {step: 82, expectation: 'The disconnected session retired with a successful process exit.'}
+    - {step: 87, expectation: 'The repaired proxy carried the explicit retry, Worker and WebSocket.'}
+    - {step: 89, expectation: 'The repaired session retired without an open tunnel.'}
+    - {step: 90, expectation: 'Five independent signed engine lifetimes ended and no direct origin request was observed.'}
+    - {step: 91, expectation: 'The workbench and native desktop finished without runtime errors.'}
+    results: [72, 74, 80, 82, 87, 89, 90, 91]
   native:
   - {check: Signed process and transport evidence, method: automated, reason: 'Use an installed SDK, a real sandbox and independent listeners. Verify each process and its matching successful exit. Require Linux TAP counters and Windows kernel attribution on their respective platforms.'}
   visual:
