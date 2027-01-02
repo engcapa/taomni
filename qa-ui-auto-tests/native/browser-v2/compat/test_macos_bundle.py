@@ -21,6 +21,18 @@ class MacBundleTest(unittest.TestCase):
                            check=True, timeout=60)
             subprocess.run([executable], check=True, timeout=15, cwd=folder)
 
+    @unittest.skipUnless(sys.platform == "darwin", "requires Darwin proc_pidfdinfo")
+    def test_real_udp_control_blocks_route_every_connected_peer_and_retain_vetoes(self):
+        source = Path(__file__).with_name("macos_udp_test.c").resolve()
+        native = source.parents[4] / "src-tauri/plugins/tao-browser/native"
+        with tempfile.TemporaryDirectory() as folder:
+            executable = Path(folder) / "test-macos-udp"
+            compiler = shlex.split(os.environ.get("CC", "cc"))
+            subprocess.run([*compiler, "-std=gnu11", "-Wall", "-Wextra", "-Werror",
+                            "-O2", "-UNDEBUG", "-I", native, source, "-o", executable],
+                           check=True, timeout=60)
+            subprocess.run([executable], check=True, timeout=15, cwd=folder)
+
 
 if __name__ == "__main__":
     unittest.main()

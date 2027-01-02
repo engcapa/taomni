@@ -1,6 +1,7 @@
 //! Read the real tree, not just child-launch announcements. Pin each process
 //! by start time. A nested user namespace alone cannot satisfy capability or
 //! seccomp checks, and our entry filter never counts as Chromium's policy.
+mod launch;
 mod proof;
 mod release;
 mod renderer_exit;
@@ -310,6 +311,7 @@ pub(super) struct Census {
     floor: u32,
     intent: BTreeMap<u8, u32>,
     observed: BTreeMap<(u32, u64), Role>,
+    launching: Option<launch::Fork>,
     renderers: BTreeMap<(u32, u64), renderer_exit::Renderer>,
     critical: BTreeSet<(u32, u64)>,
     ready: bool,
@@ -346,6 +348,7 @@ impl Census {
             floor: number(field(&status, "Seccomp_filters")?)?,
             intent: BTreeMap::new(),
             observed: BTreeMap::new(),
+            launching: None,
             renderers: BTreeMap::new(),
             critical: BTreeSet::new(),
             ready: false,
@@ -366,14 +369,6 @@ impl Census {
             self.diagnostic,
             self.floor,
         )
-    }
-    pub fn intent(&mut self, tag: u8) -> io::Result<()> {
-        let count = self.intent.entry(tag).or_default();
-        *count = count.checked_add(1).ok_or_else(refused)?;
-        if *count > 512 || matches!(tag, b'g' | b'n') && *count != 1 {
-            return Err(gap("browser-service-restart"));
-        }
-        Ok(())
     }
     fn pin_renderers(&self) -> bool {
         self.vendor || (NAMESPACE_SDK && !self.diagnostic)
@@ -397,8 +392,11 @@ impl Census {
             let entry = PathBuf::from(format!("/proc/{pid}"));
             let stamp = start(&entry)?;
             let status = fs::read_to_string(entry.join("status"))?;
-            if number(field(&status, "PPid")?)? != ppid || number(field(&status, "Tgid")?)? != pid {
-                return Err(gap("browser-process-ownership"));
+            if number(field(&status, "PPid")?)? != ppid {
+                return Err(gap("browser-process-parent-mismatch"));
+            }
+            if number(field(&status, "Tgid")?)? != pid {
+                return Err(gap("browser-process-leader-mismatch"));
             }
             if field(&status, "State")?.starts_with(['Z', 'X']) {
                 // A document swap may leave a reaped-later renderer under
@@ -421,7 +419,11 @@ impl Census {
                 ) {
                     return Err(io::ErrorKind::NotFound.into());
                 }
-                return Err(gap("browser-process-ownership"));
+                return Err(gap(if self.observed.contains_key(&(pid, stamp)) {
+                    "browser-critical-process-exit"
+                } else {
+                    "browser-unverified-process-exit"
+                }));
             }
             let pids = list(field(&status, "NSpid")?)?;
             let role = match expected {
@@ -464,7 +466,19 @@ impl Census {
             }
             same_image(&entry.join("exe"), &self.binary)?;
             if let Some(tree) = &mut vendor {
-                tree.record(&entry, pid, ppid, role, &pids)?;
+                if let release::Record::WorkerClone = tree.record(&entry, pid, ppid, role, &pids)? {
+                    if retiring
+                        || !self.ready
+                        || !self
+                            .critical
+                            .intersection(&critical)
+                            .any(|&(p, _)| p == ppid)
+                    {
+                        return Err(gap("browser-release-process-topology"));
+                    }
+                    release::unprivileged_clone(&status, self.floor)?;
+                    return self.defer_renderer((pid, stamp), ppid, &pids);
+                }
                 tree.credentials(pid, &status, self.floor)?;
             } else {
                 credentials(&status, role, self.diagnostic, self.floor)?;
@@ -557,6 +571,10 @@ impl Census {
         }
         // Never count a half-read process or a tree whose thread credentials,
         // namespace topology or independent challenge failed authentication.
+        if let Some(launch) = &self.launching {
+            launch.verify(&pinned)?;
+            self.launching = None;
+        }
         self.critical = critical;
         self.renderers.retain(|(pid, _), _| seen.contains(pid));
         self.renderers.extend(pinned);
@@ -596,42 +614,6 @@ impl Census {
             return Err(refused());
         }
         self.sample(true)
-    }
-    pub fn counts(&self) -> Vec<[u32; 2]> {
-        b"zgnsrav"
-            .iter()
-            .map(|&tag| {
-                [
-                    self.intent.get(&tag).copied().unwrap_or_default(),
-                    self.observed
-                        .values()
-                        .filter(|v| **v == Role::Child(tag))
-                        .count() as u32,
-                ]
-            })
-            .collect()
-    }
-    pub fn complete(&self, closed: u32) -> io::Result<()> {
-        if !self.ready || self.diagnostic != (closed == 0) {
-            return Err(refused());
-        }
-        self.reconcile()
-    }
-    fn reconcile(&self) -> io::Result<()> {
-        for tag in b"gnsrav" {
-            let count = self
-                .observed
-                .values()
-                .filter(|r| **r == Role::Child(*tag))
-                .count();
-            if count != self.intent.get(tag).copied().unwrap_or_default() as usize {
-                return Err(io::Error::new(
-                    io::ErrorKind::WouldBlock,
-                    "browser-child-intent-gap",
-                ));
-            }
-        }
-        Ok(())
     }
 }
 

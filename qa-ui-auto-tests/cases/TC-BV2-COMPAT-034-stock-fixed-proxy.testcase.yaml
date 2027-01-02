@@ -2,6 +2,8 @@ id: TC-BV2-COMPAT-034
 title: Use native HTTP and SOCKS5 proxies and retain the failed route
 description: >-
   Require the signed desktop engine to use only each selected web proxy. Refuse, disconnect and restore the same SOCKS5 server while monitoring actual origin traffic.
+  On Windows, require each new renderer to be observed and sandboxed before accepting its page.
+  Preserve the failing launch or token verification stage on a rejected process.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_routes]

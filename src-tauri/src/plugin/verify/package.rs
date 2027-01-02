@@ -9,6 +9,7 @@ use tempfile::{NamedTempFile, TempDir};
 
 use super::archive::{self, TreeDigests};
 use super::catalog::{PLATFORMS, reject_symlink, valid_slug};
+use super::install_timing::{InstallTiming, Phase};
 use super::signature::{MAX_SIGNATURE_BYTES, SignatureVerifier, signature_envelope};
 use super::{TrustError, TrustedComment, VerifiedCatalog, trusted_fields, verify_trusted_comment};
 use crate::plugin::ModuleManifest;
@@ -53,6 +54,7 @@ pub struct VerifiedPackage {
     archive_sha256: String,
     pub(super) manifest: ModuleManifest,
     pub(super) checksums: TreeDigests,
+    pub(in crate::plugin) timing: InstallTiming,
 }
 
 #[derive(Debug, Clone)]
@@ -196,8 +198,11 @@ impl VerifiedPackage {
         verifier: &SignatureVerifier,
         expected: Option<(&TrustedComment<'_>, u64)>,
     ) -> Result<Self, TrustError> {
+        let timing = InstallTiming::start(verifier.compat.is_some(), crate::qa_profile_active());
+        timing.enter(Phase::AuthenticateSnapshot);
         let mut verified =
             verify_archive_snapshot(archive_path, detached, platform, verifier, expected)?;
+        timing.enter(Phase::Extract);
         let directory = tempfile::tempdir()?;
         let inspection = archive::extract(
             verified.snapshot.as_file_mut(),
@@ -210,6 +215,7 @@ impl VerifiedPackage {
             platform,
             &inspection.checksums,
         )?;
+        timing.enter(Phase::AwaitRegistry);
         Ok(Self {
             directory,
             archive: verified.snapshot,
@@ -217,6 +223,7 @@ impl VerifiedPackage {
             archive_sha256: verified.archive_sha256,
             manifest,
             checksums: inspection.checksums,
+            timing,
         })
     }
 }

@@ -179,13 +179,13 @@ def verify(ctx, args, *, click_text=False):
         return text_center(text, expected, occurrence=occurrence) if click_text else read_text(text)
 
     for attempt in range(3):
-        scale = 4 if region is not None else 2 + attempt
+        # Preserve the CSS crop across retries. At a single raster scale a
+        # field border can make OCR drop the entire placeholder line.
+        scale = (4 if region is not None else 2) + attempt
         resample = Image.Resampling.LANCZOS
-        if relative is not None:
-            scale += attempt
-            if attempt == 2:
-                # Avoid ringing on very small footer text at fit-page zoom.
-                resample = Image.Resampling.BILINEAR
+        if region is not None and attempt == 2:
+            # Avoid ringing on small text at fit-page zoom.
+            resample = Image.Resampling.BILINEAR
         session.screenshot(path)
         with Image.open(path) as image:
             sx, sy = image.width / bounds["width"], image.height / bounds["height"]

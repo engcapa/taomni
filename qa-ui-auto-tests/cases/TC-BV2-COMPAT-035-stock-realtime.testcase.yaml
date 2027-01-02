@@ -4,6 +4,8 @@ description: >-
   Compare Chrome and the signed stock browser on direct, HTTP CONNECT and SOCKS5 routes.
   Check HTTP/3, WebTransport, regular ICE and relay-only TURN data channels independently.
   Refuse each proxy before recovery and account for every request and each retired engine.
+  On Windows, require each new renderer to be observed and sandboxed before accepting its page.
+  Preserve the failing launch or token verification stage on a rejected process.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_routes, browser_compat_h3, browser_compat_rtc]

@@ -326,6 +326,9 @@ impl Guard {
         self.census.establish(service)?;
         self.link.activate()
     }
+    pub fn pending_audit(&self, poll: Duration) -> bool {
+        recheck::pending_audit(self.pending, Instant::now(), poll)
+    }
     pub fn audit(&mut self) -> io::Result<()> {
         match self.census.audit() {
             Ok(()) => {

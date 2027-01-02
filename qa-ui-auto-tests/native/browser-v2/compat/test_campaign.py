@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import hashlib
+import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,58 @@ import restricted
 
 
 class CampaignTest(unittest.TestCase):
+    def test_windows_secondary_profile_fits_and_uploads_only_the_comparison(self):
+        workflow = yaml.safe_load((qa.ROOT / ".github/workflows/qa-tao-browser-compat.yml").read_bytes())
+        steps = workflow["jobs"]["native"]["steps"]
+        launch, = (s for s in steps if s.get("if") == "runner.os == 'Windows'"
+                   and "campaign.py" in s.get("run", ""))
+        self.assertIn("--output (Join-Path $env:RUNNER_TEMP 'bv3')", launch["run"])
+        uploads = [s for s in steps if s.get("uses") == "actions/upload-artifact@v4"
+                   and s["with"]["name"].startswith("tao-browser-")]
+        self.assertEqual(len(uploads), 2)
+        windows, = (s["with"] for s in uploads if s["if"] == "always() && runner.os == 'Windows'")
+        mac, = (s["with"] for s in uploads if s["if"] == "always() && runner.os == 'macOS'")
+        self.assertEqual(windows["name"], mac["name"])
+        self.assertIs(windows["include-hidden-files"], True)
+        private = ("native-appdata", "native-appconfig", "native-appcache", "_workdirs")
+        for upload, base in ((windows, "${{ runner.temp }}/bv3"), (mac, "qa-ui-auto-report/comparison")):
+            self.assertEqual(upload["path"].splitlines(), [base + "/", *(f"!{base}/**/{d}/**" for d in private)])
+
+        # The second identity owns a separate Chromium root as well as its
+        # per-identity request context. Include the terminating NUL.
+        run = "reports/windows-native/run-20270102-113528-959311500/native-appdata"
+        identity = "00000000-0000-4000-8000-000000000001"
+        cache = PureWindowsPath(run, "com.taomni.app.qa/plugins/tao-browser/data/engines",
+                                identity, "cef", identity, "Site Characteristics Database/000003.log")
+        old = PureWindowsPath("D:/a/taomni/taomni/qa-ui-auto-report/comparison")
+        self.assertGreater(len(str(old / cache)) + 1, 260)
+        self.assertLessEqual(len(str(PureWindowsPath("D:/a/_temp/bv3") / cache)) + 1, 260)
+
+    def test_windows_temp_report_goes_directly_to_the_runner_and_its_verifier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp).resolve() / "bv3"
+            reports = output / "reports"
+            reports.mkdir(parents=True)
+            selection = output / "selection.json"
+            entry = {"id": "windows-native"}
+            env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}
+            for passed in (True, False):
+                summary = dict(report_ok=True, passed=passed, gaps=[], unreviewed=[])
+                (reports / "ci-summary.json").write_text(json.dumps(summary), encoding="utf-8")
+                with (patch.object(qa.platform, "system", return_value="Windows"),
+                      patch.object(qa, "plan", return_value=(selection, entry)),
+                      patch.object(qa, "run", return_value=0) as run):
+                    if passed:
+                        qa.hosted("media", qa.GROUPS["media"], output, env)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "required native checks failed"):
+                            qa.hosted("media", qa.GROUPS["media"], output, env)
+                execute, verify = (c.args[0] for c in run.call_args_list)
+                self.assertEqual(execute[1:], [qa.SCRIPTS / "ci_execute.py", "--selection", selection,
+                                               "--entry", "windows-native", "--report", reports / "windows-native"])
+                self.assertEqual(verify[1:], ["-m", "qa_ui_auto.ci", "report", "--selection", selection,
+                                              "--reports", reports])
+
     def test_source_reader_requires_ordinary_cache_and_one_matching_package(self):
         for system, group in (("Linux", "stock"), ("Darwin", "controlled"), ("Windows", "controlled")):
             with self.subTest(system=system):
@@ -252,7 +305,7 @@ class CampaignTest(unittest.TestCase):
         options = workflow.get(True, workflow.get("on"))["workflow_dispatch"]["inputs"]
         choose = options["browser_compat_group"]
         self.assertEqual(choose["default"], "none")
-        linux = {"trusted-h3", "linux-contracts", "linux-stock"}
+        linux = {"trusted-h3", "linux-contracts", "linux-stock", "linux-controlled", "linux-synthetic"}
         self.assertTrue(linux.isdisjoint(qa.GROUPS))
         self.assertEqual(set(choose["options"]), set(qa.GROUPS) | linux | {"none"})
         self.assertEqual(set(options["browser_compat_target"]["options"]),
@@ -263,12 +316,16 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(list(sub.get(True, sub.get("on"))), ["workflow_call"])
         self.assertEqual(sub["permissions"], {"contents": "read"})
         stock = sub["jobs"]["linux-stock"]
-        self.assertEqual(stock["if"], "inputs.group == 'linux-stock'")
+        self.assertEqual(stock["if"], "inputs.group == 'linux-stock' || inputs.group == 'linux-controlled' || inputs.group == 'linux-synthetic'")
         self.assertEqual(stock["needs"], "select")
         self.assertEqual(stock["runs-on"], "ubuntu-22.04")
-        self.assertEqual(stock["env"]["QA_GROUP"], "linux-stock")
+        self.assertEqual(stock["env"]["QA_GROUP"], "${{ inputs.group }}")
         commands = "\n".join(step.get("run", "") for step in stock["steps"])
         self.assertEqual(commands.count("/linux_stock.py"), 1)
+        for job in (stock, sub["jobs"]["native"]):
+            preflight = "\n".join(s.get("run", "") for s in job["steps"] if "if" not in s)
+            self.assertEqual(preflight.count("discover -s .agents/skills/qa-ui-auto/scripts -p 'test_browser_compat_*.py'"), 1)
+            self.assertEqual(preflight.count("unittest test_browser_public test_browser_fixture_scope"), 1)
         for forbidden in ("--authorize-", "campaign.py", "runner_trust", "--namespace-kit"):
             self.assertNotIn(forbidden, commands)
         checks = sub["jobs"]["linux-checks"]
@@ -276,8 +333,17 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(checks["runs-on"], "ubuntu-22.04")
         self.assertEqual(checks["if"], "inputs.group == 'trusted-h3' || inputs.group == 'linux-contracts'")
         self.assertEqual(sub["jobs"]["native"]["if"],
-                         "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock'")
+                         "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' "
+                         "&& inputs.group != 'linux-controlled' && inputs.group != 'linux-synthetic'")
         self.assertEqual(sub["jobs"]["native"]["strategy"]["max-parallel"], 1)
+        contracts = "\n".join(s.get("run", "") for s in checks["steps"] if s.get("if") == "inputs.group == 'linux-contracts'")
+        self.assertIn("bash .github/actions/tao-browser-runtime/install-slirp.sh", contracts)
+        self.assertIn("cargo test --locked -p taomni-plugin-tao-browser --features linux-stock-comparison --lib", contracts)
+        self.assertIn('test -r "/proc/$$/task/$$/children"', contracts)
+        self.assertIn("tracing_requires_both_the_comparison_verifier_and_its_qa_profile ... ok", contracts)
+        self.assertIn("events_have_only_a_fixed_phase_and_monotonic_elapsed_milliseconds ... ok", contracts)
+        self.assertIn("only_the_pinned_dead_leaf_can_retire_before_its_parent_reaps_it ... ok", contracts)
+        self.assertIn("even_a_pinned_leaf_cannot_retire_after_a_failure_or_signal ... ok", contracts)
         for step in checks["steps"]:
             run = step.get("run", "")
             self.assertNotIn("campaign.py", run)

@@ -32,6 +32,8 @@ use taomni_egress_forwarder::LocalProxyForwarder;
 use url::Url;
 use zeroize::Zeroizing;
 
+mod retirement;
+
 const START: Duration = Duration::from_secs(23);
 const END: Duration = Duration::from_secs(6);
 const POLL: Duration = Duration::from_millis(15);
@@ -55,6 +57,7 @@ struct Prepared {
     runtime: Runtime,
     observation: Observation,
     diagnostic: bool,
+    handed_off: bool,
     restricted: bool,
     mandatory: Option<LocalProxyForwarder>,
     #[cfg(target_os = "macos")]
@@ -214,6 +217,7 @@ impl Prepared {
             runtime,
             observation,
             diagnostic,
+            handed_off: false,
             restricted,
             mandatory,
             #[cfg(target_os = "macos")]
@@ -323,73 +327,7 @@ impl Prepared {
                 diagnostic,
             )
         })();
-        if result.is_err() {
-            state.failed.store(true, Ordering::Release);
-        }
-        // Revoke forwarding before signalling the process tree. Even a
-        // failed admission must drain the exact launch before releasing data.
-        #[cfg(target_os = "macos")]
-        drop(self.diagnostic_relay.take());
-        let boundary = guard.as_mut().map(system::Guard::finish).transpose();
-        let denied = self
-            .mandatory
-            .take()
-            .is_some_and(|relay| relay.denied_origin());
-        let exit = child
-            .map(|mut child| system::reap(&mut child, result.is_ok(), END))
-            .transpose();
-        let status = exit.as_ref().ok().copied().flatten().flatten();
-        let mut retired = false;
-        let retirement = if exit.is_err() || system::verify_retired(&self.runtime.base).is_err() {
-            Err(io::Error::other("browser-engine-not-retired"))
-        } else {
-            self.runtime.retire()
-        };
-        if retirement.is_err() {
-            self.context.quarantine();
-        } else {
-            retired = true;
-            // Record only an observed child exit, independently checked
-            // process census and successful authenticated runtime removal.
-            // This is never a successful shutdown or a lease release.
-            #[cfg(target_os = "linux")]
-            if exit.as_ref().is_ok_and(Option::is_some) {
-                self.context.private_engine_reaped();
-            }
-        }
-        let evidence = boundary.as_ref().ok().cloned().flatten();
-        // 78 records a failed CEF teardown, never a successful session.
-        // Releasing its profile requires independent proof of every page,
-        // child, network boundary, runtime directory and the actual exit.
-        let release = status == Some(78)
-            && !self.diagnostic
-            && retired
-            && !denied
-            && evidence.is_some()
-            && state.verified.load(Ordering::Acquire)
-            && state.closed_census.load(Ordering::Acquire);
-        let verdict = (|| {
-            result?;
-            retirement?;
-            boundary?;
-            if denied {
-                return Err(io::Error::other("browser-unexpected-egress"));
-            }
-            if exit? != Some(Some(0)) {
-                return Err(io::Error::other("browser-abnormal-exit"));
-            }
-            Ok(())
-        })();
-        self.observation.finish(
-            self.diagnostic,
-            state.verified.load(Ordering::Acquire),
-            verdict.as_ref().err(),
-            status,
-            retired,
-            evidence,
-        )?;
-        state.retired.store(release, Ordering::Release);
-        verdict
+        self.finish(state, child, guard, result)
     }
 
     fn monitor(
@@ -488,6 +426,9 @@ impl Prepared {
                                 output: child.stdout.take().ok_or_else(failed)?,
                             };
                             tx.send(Ok(pipes)).map_err(|_| failed())?;
+                            // From this point the page driver owns a lease,
+                            // even if the subsequent sandbox audit fails.
+                            self.handed_off = true;
                         }
                     }
                     tag @ (b'R' | b'D')
@@ -535,9 +476,17 @@ impl Prepared {
                 },
                 _ => return Err(failed()),
             }
-            if verified && !retiring && last.elapsed() >= Duration::from_millis(45) {
-                guard.audit()?;
-                last = Instant::now();
+            if verified && !retiring {
+                // A Linux launch pauses TAP. Once a poll has elapsed, sample
+                // on every tick until every intent has a verified owner. A
+                // short-lived reader can otherwise miss the next idle audit.
+                let periodic = last.elapsed() >= Duration::from_millis(45);
+                #[cfg(target_os = "linux")]
+                let periodic = periodic || guard.pending_audit(POLL);
+                if periodic {
+                    guard.audit()?;
+                    last = Instant::now();
+                }
             }
         }
     }

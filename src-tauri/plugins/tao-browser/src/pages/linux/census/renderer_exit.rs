@@ -51,6 +51,13 @@ impl Renderer {
         Ok(this)
     }
 
+    pub(super) fn same_live_process(&self, current: &Self) -> io::Result<bool> {
+        Ok(self.parent == current.parent
+            && self.namespace_pids == current.namespace_pids
+            && self.poll(0)? == 0
+            && current.poll(0)? == 0)
+    }
+
     fn poll(&self, wait_ms: i32) -> io::Result<i16> {
         let mut event = libc::pollfd {
             fd: self.handle.as_raw_fd(),

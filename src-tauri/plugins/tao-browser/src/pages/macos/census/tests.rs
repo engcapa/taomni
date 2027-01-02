@@ -2,9 +2,39 @@ use super::*;
 use taomni_browser_routing::portable::ProxyKind;
 
 #[test]
+fn duplicate_bootstrap_intents_are_never_admitted_or_counted_as_observed_children() {
+    for (role, name, index) in [
+        (b'g', "browser-apple-gpu-relaunch", 1),
+        (b'n', "browser-apple-network-relaunch", 2),
+    ] {
+        let mut guard = Guard {
+            group: 0,
+            app: CString::default(),
+            binding: Binding::default(),
+            native: None,
+            intents: BTreeMap::new(),
+            observed: BTreeMap::new(),
+            required: BTreeSet::new(),
+            ready: false,
+        };
+        guard.intent(role).unwrap();
+        assert_eq!(guard.intent(role).unwrap_err().to_string(), name);
+        assert_eq!(
+            guard.finish().unwrap()["intent"][index],
+            serde_json::json!([2, 0])
+        );
+        assert!(guard.complete(1).is_err());
+        assert!(guard.intent(b'?').is_err());
+        guard.binding.diagnostic = 1;
+        assert!(guard.intent(b'a').is_err());
+        assert!(guard.intent(b'v').is_err());
+    }
+}
+
+#[test]
 fn darwin_descriptor_snapshot_separates_unbound_listening_connected_and_stale_sockets() {
     use std::{
-        net::{TcpListener, TcpStream},
+        net::{TcpListener, TcpStream, UdpSocket},
         os::fd::{AsRawFd, FromRawFd, OwnedFd},
     };
     unsafe extern "C" {
@@ -57,17 +87,34 @@ fn darwin_descriptor_snapshot_separates_unbound_listening_connected_and_stale_so
     // SAFETY: the previous call returned the sole descriptor owner.
     let inert = unsafe { OwnedFd::from_raw_fd(raw) };
     assert_eq!(sample(inert.as_raw_fd(), b'n', 0, true), (1, 0));
-    assert_eq!(sample(inert.as_raw_fd(), b'n', 0, false), (-18, 0));
+    assert_eq!(sample(inert.as_raw_fd(), b'n', 0, false), (-37, 0));
     assert_eq!(sample(inert.as_raw_fd(), b'r', 0, true), (-13, 0));
     assert_eq!(sample(listener.as_raw_fd(), b'n', 0, true), (-14, 0));
+    assert_eq!(sample(listener.as_raw_fd(), b'n', 0, false), (-14, 0));
     let client = TcpStream::connect(peer).unwrap();
     let (server, source) = listener.accept().unwrap();
     let client_fd = client.as_raw_fd();
     assert_eq!(sample(client_fd, b'n', 0, true), (1, 0));
     assert_eq!(sample(client_fd, b'b', 0, true), (-13, 0));
     assert_eq!(sample(server.as_raw_fd(), b'n', 0, true), (-16, 0));
+    assert_eq!(sample(server.as_raw_fd(), b'n', 0, false), (-39, 0));
     assert_eq!(sample(client_fd, b'n', source.port(), false), (1, 1));
     assert_eq!(sample(client_fd, b'n', source.port(), true), (-18, 0));
+    for host in ["127.0.0.1", "::1"] {
+        let udp = UdpSocket::bind((host, 0)).unwrap();
+        assert_eq!(sample(udp.as_raw_fd(), b'n', 0, true), (1, 0));
+        assert_eq!(sample(udp.as_raw_fd(), b'n', 0, false), (-34, 0));
+        // No payload. Check the actual Darwin PCB, including byte order.
+        udp.connect((host, 1980)).unwrap();
+        assert_eq!(sample(udp.as_raw_fd(), b'n', 0, true), (UDP_LOOPBACK, 0));
+        assert_eq!(sample(udp.as_raw_fd(), b'n', 0, false), (-35, 0));
+        let dns_port = UdpSocket::bind((host, 0)).unwrap();
+        dns_port.connect((host, 53)).unwrap();
+        assert_eq!(
+            sample(dns_port.as_raw_fd(), b'n', 0, true),
+            (UDP_DNS_PORT, 0)
+        );
+    }
     // A reused slot now containing a non-socket forces a fresh census.
     let file = std::fs::File::open("/dev/null").unwrap();
     assert_eq!(sample(file.as_raw_fd(), b'n', 0, true), (-10, 0));
@@ -150,7 +197,33 @@ fn sampled_apple_peer_cannot_expand_the_context_route() {
     assert_eq!(check(&proxy, [127, 0, 0, 1], 8081, libc::IPPROTO_TCP), 0);
     assert_eq!(check(&proxy, [8, 8, 8, 8], 443, libc::IPPROTO_TCP), 0);
     assert_eq!(check(&direct, [8, 8, 8, 8], 443, libc::IPPROTO_TCP), 1);
-    assert_eq!(check(&direct, [127, 0, 0, 1], 1980, libc::IPPROTO_UDP), 0);
+    for (ip, port, expected) in [
+        ([127, 0, 0, 1], 1980, UDP_LOOPBACK),
+        ([8, 8, 8, 8], 53, UDP_DNS_PORT),
+        ([127, 0, 0, 1], 53, UDP_DNS_PORT),
+        ([8, 8, 8, 8], 22, UDP_UNSAFE_PORT),
+        ([224, 0, 0, 251], 5353, UDP_MULTICAST),
+        ([169, 254, 169, 254], 53, UDP_RESERVED),
+        ([0, 0, 0, 0], 443, UDP_RESERVED),
+    ] {
+        for route in [&direct, &proxy] {
+            assert!(!route.udp((ip, port).into()));
+            assert_eq!(check(route, ip, port, libc::IPPROTO_UDP), expected);
+            let mapped = std::net::Ipv4Addr::from(ip).to_ipv6_mapped().octets();
+            // SAFETY: the callback borrows this 16-byte address and live route.
+            let result = unsafe {
+                check_peer(
+                    std::ptr::from_ref(route).cast(),
+                    6,
+                    mapped.as_ptr(),
+                    port,
+                    libc::IPPROTO_UDP as u16,
+                )
+            };
+            assert_eq!(result, expected);
+        }
+    }
+    assert_eq!(check(&direct, [8, 8, 8, 8], 443, libc::IPPROTO_UDP), 1);
     assert_eq!(
         check(&direct, [169, 254, 169, 254], 443, libc::IPPROTO_TCP),
         0

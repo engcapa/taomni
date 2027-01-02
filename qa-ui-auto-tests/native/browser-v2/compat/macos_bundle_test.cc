@@ -1,9 +1,48 @@
 #include "macos/bundle_path.h"
 
+#include "macos/compositor.h"
+
 #include <cassert>
+#include <map>
 #include <string>
 
+namespace {
+struct Flags {
+  std::map<std::string, std::string> switches;
+  void AppendSwitchWithValue(const char* key, const char* value) {
+    assert(switches.emplace(key, value).second);
+  }
+  void AppendSwitch(const char* key) { AppendSwitchWithValue(key, ""); }
+};
+
+void CheckCompositor() {
+  using namespace tao_browser::macos;
+  for (auto low : {"Macmini6,2", "Macmini7,1", "MacBookAir7,2", "MacBook8,1",
+                   "MacBookPro12,1", "iMac16,2"}) assert(BelowMetalFloor(low));
+  for (auto keep : {"Macmini8,1", "Macmini10,1", "MacBookAir8,1", "MacBook9,1",
+                    "MacBookPro13,1", "iMac17,1", "iMacPro1,1", "MacPro6,1", "VirtualMac2,1",
+                    "Macmini", "Macmini06,2", "Macmini6,2x", "Macmini6,0", "Macmini6,",
+                    "Macmini6,2,1", "Macmini6,4294967296", ""}) assert(!BelowMetalFloor(keep));
+  assert(!BelowMetalFloor(std::string_view("Macmini6,2\0", 11)));
+  for (bool ordinary : {false, true}) {
+    Flags metal, cpu;
+    ConfigureCompositor(metal, false, ordinary);
+    ConfigureCompositor(cpu, true, ordinary);
+    const Flags hardware{{{"use-angle", "metal"}, {"use-gl", "angle"}}};
+    Flags expected{{{"use-gl", "disabled"}, {"disable-3d-apis", ""},
+                    {"disable-gpu-rasterization", ""}, {"disable-gpu-compositing", ""}}};
+    if (ordinary) {
+      expected.AppendSwitch("disable-webgl");
+      expected.AppendSwitch("disable-webgl2");
+    }
+    assert(metal.switches == hardware.switches);
+    assert(cpu.switches == expected.switches);
+  }
+}
+}  // namespace
+
 int main() {
+  CheckCompositor();
   using tao_browser::macos::EngineBundlePath;
   const std::string runtime = "/.cef-runtime-a93d7eb1-1886-4173-af8d-fa0271d158d9";
   const std::string executable = "/Contents/MacOS/taomni_browser";

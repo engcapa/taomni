@@ -68,6 +68,11 @@ def discover(bundle, version=None):
     import psutil
     target = bundle.directory(version) / HOST
     matches = []
+    if WINDOWS:
+        # Windows caches names and images on the Process object. A PID can
+        # change owners between two cases without leaving process_iter's
+        # snapshot, so refresh before filtering by name or checking ancestry.
+        psutil.process_iter.cache_clear()
     for proc in psutil.process_iter(["name"]):
         try:
             if (proc.info["name"] or "") not in (HOST, HOST_NAME, HOST[:16]):

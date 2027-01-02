@@ -25,7 +25,7 @@ jobs:
           import json, os
           group, selected = os.environ["CHECK"], os.environ["IMAGE"]
           targets = ["windows-2025", "macos-15", "macos-15-intel"]
-          if group in ("linux-contracts", "trusted-h3", "linux-stock"):
+          if group in ("linux-contracts", "trusted-h3", "linux-stock", "linux-controlled", "linux-synthetic"):
               if selected != "ubuntu-22.04":
                   raise SystemExit("Select the isolated Ubuntu runner explicitly")
               raise SystemExit(0)
@@ -87,7 +87,8 @@ jobs:
         run: |
           python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
           bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
-          sudo apt-get install -y --no-install-recommends libegl-dev libgl-dev
+          sudo apt-get install -y --no-install-recommends libegl-dev libgl-dev meson pkg-config libglib2.0-dev ninja-build
+          bash .github/actions/tao-browser-runtime/install-slirp.sh
       - name: Check first-route selection and GPU sandbox prerequisites
         if: inputs.group == 'linux-contracts'
         env:
@@ -107,20 +108,28 @@ jobs:
           pnpm exec vite build --mode qa
           cd src-tauri
           cargo test --locked -p taomni-plugin-tao-browser -p taomni-browser-routing
+          test -r "/proc/$$/task/$$/children"
+          cargo test --locked -p taomni-plugin-tao-browser --features linux-stock-comparison --lib \
+            | tee "$RUNNER_TEMP/stock-tests.log"
+          grep -F 'only_the_pinned_dead_leaf_can_retire_before_its_parent_reaps_it ... ok' "$RUNNER_TEMP/stock-tests.log"
+          grep -F 'even_a_pinned_leaf_cannot_retire_after_a_failure_or_signal ... ok' "$RUNNER_TEMP/stock-tests.log"
+          cargo test --locked --lib plugin::verify::install_timing::tests:: | tee "$RUNNER_TEMP/install-timing-tests.log"
+          grep -F 'tracing_requires_both_the_comparison_verifier_and_its_qa_profile ... ok' "$RUNNER_TEMP/install-timing-tests.log"
+          grep -F 'events_have_only_a_fixed_phase_and_monotonic_elapsed_milliseconds ... ok' "$RUNNER_TEMP/install-timing-tests.log"
           cargo test --locked --lib plugin::runtime::restart_tests:: | tee "$RUNNER_TEMP/restart-tests.log"
           grep -Eq 'test result: ok. ([6-9]|[1-9][0-9]+) passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/restart-tests.log"
         shell: bash
 
   linux-stock:
     needs: select
-    if: inputs.group == 'linux-stock'
+    if: inputs.group == 'linux-stock' || inputs.group == 'linux-controlled' || inputs.group == 'linux-synthetic'
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     defaults:
       run:
         shell: bash
     env:
-      QA_GROUP: linux-stock
+      QA_GROUP: ${{ inputs.group }}
       PYTHONPATH: .agents/skills/qa-ui-auto/scripts
       PYTHONDONTWRITEBYTECODE: '1'
       CARGO_PROFILE_RELEASE_LTO: 'false'
@@ -162,7 +171,7 @@ jobs:
           python -m pip check
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: browser-linux-stock
+          shared-key: browser-${{ inputs.group }}
           cache-workspace-crates: false
           workspaces: |
             src-tauri -> target/qa-ui-auto
@@ -172,6 +181,8 @@ jobs:
           TAOMNI_QA_TAP_USERNS: '1'
         run: |
           python -B -m unittest discover -v -s qa-ui-auto-tests/native/browser-v2/compat
+          python -B -m unittest discover -s .agents/skills/qa-ui-auto/scripts -p 'test_browser_compat_*.py'
+          python -B -m unittest test_browser_public test_browser_fixture_scope
           cargo install tauri-driver --version 2.0.4 --locked
           tauri-driver --help
           pnpm build:mobile
@@ -185,7 +196,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tao-browser-linux-stock-${{ github.run_id }}-${{ github.run_attempt }}
+          name: tao-browser-${{ inputs.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
           retention-days: 14
           path: |
@@ -197,7 +208,7 @@ jobs:
 
   native:
     needs: select
-    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock'
+    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' && inputs.group != 'linux-controlled' && inputs.group != 'linux-synthetic'
     name: ${{ inputs.group }} on ${{ matrix.target }}
     strategy:
       fail-fast: false
@@ -284,7 +295,8 @@ jobs:
           fi
           python -B -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat
           node --test qa-ui-auto-tests/native/browser-v2/compat/capture_stop.test.mjs qa-ui-auto-tests/native/browser-v2/compat/rtc_pair.test.mjs
-          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab test_browser_compat_operations test_browser_compat_media test_browser_compat_meeting test_browser_compat_stock test_browser_compat_graphics_session test_browser_compat_web_interactions test_browser_compat_relay test_browser_compat_windows test_browser_compat_windows_consent test_browser_compat_windows_identity test_browser_public test_browser_compat_chrome_startup test_browser_compat_macos test_browser_compat_macos_trust
+          python -B -m unittest discover -s .agents/skills/qa-ui-auto/scripts -p 'test_browser_compat_*.py'
+          python -B -m unittest test_browser_public test_browser_fixture_scope
           cmake --version
           ninja --version
           cargo --version
@@ -340,6 +352,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # The second identity nests two UUIDs under native-appdata.
+          # Keep Chromium's own database files within the Win32 path limit.
           $authorization = @()
           switch ($env:QA_GROUP) {
             'public' { $authorization += '--authorize-public' }
@@ -347,7 +361,7 @@ jobs:
           }
           python -B qa-ui-auto-tests/native/browser-v2/compat/campaign.py $env:QA_GROUP @authorization `
             --cache (Join-Path $env:RUNNER_TEMP 'tao-verified-sdk') --target src-tauri/target/browser-host `
-            --output qa-ui-auto-report/comparison
+            --output (Join-Path $env:RUNNER_TEMP 'bv3')
       - name: Install, qualify and run the selected native comparison
         if: runner.os == 'macOS'
         run: |
@@ -366,7 +380,20 @@ jobs:
           TAOMNI_QA_BROWSER_LAB: disposable-runner
         run: python -B -m qa_ui_auto.fixtures.browser_compat.runner_trust cleanup
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && runner.os == 'Windows'
+        with:
+          name: tao-browser-${{ inputs.group }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/bv3/
+            !${{ runner.temp }}/bv3/**/native-appdata/**
+            !${{ runner.temp }}/bv3/**/native-appconfig/**
+            !${{ runner.temp }}/bv3/**/native-appcache/**
+            !${{ runner.temp }}/bv3/**/_workdirs/**
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
         with:
           name: tao-browser-${{ inputs.group }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           include-hidden-files: true

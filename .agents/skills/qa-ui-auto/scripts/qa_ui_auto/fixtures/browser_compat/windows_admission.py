@@ -19,7 +19,7 @@ FIELDS = {"schema", "stage", "diagnostic", "admitted", "elapsedMs", "childMask",
 WATCH_STAGES = SOCKET_VETO | frozenset("""
 watch-control verify-boundary job child-image child-command network-token gpu-token
 child-token required-children sockets gpu-modules gpu-warp gpu-swiftshader
-gpu-missing-d3d11 renderer-settle
+gpu-missing-d3d11 renderer-settle renderer-missing renderer-rescan renderer-unannounced
 exit-code exit-ack exit-census exit-intents exit-ownership exit-dictionaries exit-container exit-files
 """.split())
 WATCH_KINDS = frozenset({"timeout", "closed", "system", "refused"})

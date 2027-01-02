@@ -268,6 +268,11 @@ class AdmissionTests(unittest.TestCase):
     def test_watch_accepts_only_bounded_failure_codes_and_never_replaces_admission(self):
         row = dict(schema=1, stage="child-command", line=419, kind="refused")
         self.assertEqual(admission.project_watch(json.dumps(row)), row)
+        for stage in ("renderer-settle", "renderer-missing", "renderer-rescan", "renderer-unannounced"):
+            event = dict(row, stage=stage)
+            self.assertEqual(admission.project_watch(json.dumps(event)), event)
+            with self.assertRaises(StepError):
+                admission.project(json.dumps(dict(ok(), stage=stage)))
         for key, value in (("schema", True), ("schema", 2), ("url", "secret"), ("kind", "path"),
                            ("line", False), ("line", -1), ("line", 2**32), ("kind", []),
                            ("stage", "private"), ("stage", "entry"), ("stage", {})):

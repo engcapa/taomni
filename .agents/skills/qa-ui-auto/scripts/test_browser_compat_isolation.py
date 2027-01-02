@@ -29,13 +29,44 @@ class DebuggerRetirementTests(unittest.TestCase):
         ctx = SimpleNamespace(session=Mock())
         with patch.object(tools, "visible", return_value=("native", "tree")), \
                 patch.object(tools, "text") as text, patch.object(tools, "no_listener", return_value=7):
-            ctx.session.execute.return_value = True
+            ctx.session.execute.side_effect = [False, True, False, False]
             with self.assertRaises(StepError):
                 tools.run(case, ctx, "selected")
-            ctx.session.execute.return_value = False
             self.assertEqual(tools.run(case, ctx, "selected")["checked"], 7)
             self.assertEqual([call.args[1] for call in text.call_args_list],
                              ["inspecttoola", "orchid", "inspecttoola", "orchid"])
+
+    def test_inspect_distinguishes_a_rejected_hit_from_a_focus_failure(self):
+        ctx = SimpleNamespace(session=Mock())
+        ctx.session.execute.return_value = True
+        with patch.object(tools, "visible") as visible, self.assertRaisesRegex(StepError, "Inspect was rejected"):
+            tools.run(SimpleNamespace(input=object(), lab=object()), ctx, "selected")
+        visible.assert_not_called()
+
+    def test_inspect_waits_for_hover_and_fade_before_one_secondary_press(self):
+        case = SimpleNamespace(lab=SimpleNamespace(geometry=dict(x=101, y=202, moved=True, zoomed=True)),
+                               input=Mock(), base=dict(document=1, mount=monitor.redact("active"), frame=5))
+        row = dict(mount="active", document=1, frame=6, error="", loading=False,
+                   lease=True, surfaces=1, sandbox="enabled")
+        ctx = object()
+        clock = [0]
+        def tick(_):
+            clock[0] += .5
+        with patch.object(tools.time, "sleep", side_effect=tick), \
+                patch.object(tools.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(tools, "observe", side_effect=[row, row, *[dict(row, frame=7)] * 4]) as read:
+            self.assertEqual(tools.inspect(case, ctx)["frame"], 7)
+            self.assertEqual(read.call_count, 6)
+        deliveries = case.input.page.call_args_list
+        self.assertEqual(len(deliveries), 4)
+        self.assertEqual([call.kwargs for call in deliveries[-2:]], [{"button": None}, {"button": 3}])
+        self.assertTrue(all(call.args == (ctx, 101, 202) for call in deliveries[-2:]))
+        for change in (dict(mount="other"), dict(document=2), dict(lease=False), dict(frame=4)):
+            case.input.reset_mock()
+            with patch.object(tools.time, "sleep"), patch.object(tools, "observe", return_value=dict(row, **change)), \
+                    self.assertRaisesRegex(StepError, "owner changed"):
+                tools.inspect(case, ctx)
+            self.assertFalse(any(call.kwargs.get("button") == 3 for call in case.input.page.call_args_list))
 
     def setUp(self):
         folder = TemporaryDirectory()

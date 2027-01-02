@@ -145,9 +145,11 @@ def teardown(owner):
             refusals = windows_admission.token_denials(instance.package.home)
             if refusals:
                 instance.record("windows-token-denial", refusals)
-    if os.name == "posix":
-        from . import posix_metrics
-        instance.record("retirements", posix_metrics.collect(instance.package.home))
+        elif os.name == "posix":
+            # A quarantined engine may also prevent profile trust removal.
+            # Collect the signed host's independent verdict even in that case.
+            from . import posix_metrics
+            instance.record("retirements", posix_metrics.collect(instance.package.home))
     instance.record("cleanup", {"completed": len(instance.events), "required": len(instance.plan)})
     check(len(instance.events) == len(instance.plan), "Native comparison did not complete every phase")
 

@@ -131,7 +131,9 @@ static int pristine_tcp(const struct socket_info* s, const struct in_sockinfo* p
 
 enum { FD_CHANGED = -10, FD_DENIED = -11, FD_LIST = -12, WRONG_ROLE = -13,
        TCP_LISTENER = -14, SOCKET_KIND = -15, TCP_PEER = -16, UDP_PEER = -17,
-       RELAY_PEER = -18, SOCKET_ADDRESS = -19, TCP_NO_PEER = -20 };
+       RELAY_PEER = -18, SOCKET_ADDRESS = -19, TCP_NO_PEER = -20,
+       RELAY_UDP_NO_PEER = -34, RELAY_UDP_PEER = -35, RELAY_FAMILY = -36,
+       RELAY_TCP_NO_PEER = -37, RELAY_TCP_ADDRESS = -38, RELAY_TCP_PORT = -39 };
 
 static int ordinary_peer(const struct socket_info* s, const struct TaoNative* native) {
   const struct in_sockinfo* peer;
@@ -161,9 +163,32 @@ static int ordinary_peer(const struct socket_info* s, const struct TaoNative* na
     return SOCKET_ADDRESS;
   const uint8_t* data = v4 ? (const uint8_t*)&peer->insi_faddr.ina_46.i46a_addr4
                            : (const uint8_t*)&peer->insi_faddr;
-  if (native->peer(native->route, v4 ? 4 : 6, data,
-                   ntohs((uint16_t)peer->insi_fport), (uint16_t)protocol) == 1) return 1;
-  return protocol == IPPROTO_TCP ? TCP_PEER : UDP_PEER;
+  int verdict = native->peer(native->route, v4 ? 4 : 6, data,
+                             ntohs((uint16_t)peer->insi_fport), (uint16_t)protocol);
+  if (verdict == 1) return 1;
+  if (protocol == IPPROTO_TCP) return TCP_PEER;
+  // Only forward the fixed UDP veto categories in macos/census.rs.
+  // A zero, unknown or otherwise unexpected result is still a rejection.
+  return verdict >= -33 && verdict <= -29 ? verdict : UDP_PEER;
+}
+
+// Both restricted and diagnostic helpers require the exact IPv4 TCP relay.
+// Even an inert or unconnected socket is a veto. These categories describe
+// only the observed socket shape, not a request, protocol exchange or leak.
+static int relay_peer(const struct socket_info* s, const struct TaoBinding* binding) {
+  if (!valid_binding(binding)) return RELAY_PEER;
+  if (s->soi_type == SOCK_DGRAM && s->soi_protocol == IPPROTO_UDP && s->soi_kind == SOCKINFO_IN)
+    return s->soi_proto.pri_in.insi_fport ? RELAY_UDP_PEER : RELAY_UDP_NO_PEER;
+  if (s->soi_family != AF_INET) return RELAY_FAMILY;
+  if (s->soi_type != SOCK_STREAM || s->soi_kind != SOCKINFO_TCP) return SOCKET_KIND;
+  if (s->soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN || (s->soi_options & SO_ACCEPTCONN))
+    return TCP_LISTENER;
+  const struct in_sockinfo* peer = &s->soi_proto.pri_tcp.tcpsi_ini;
+  if (!peer->insi_fport) return RELAY_TCP_NO_PEER;
+  if (s->soi_protocol != IPPROTO_TCP) return SOCKET_KIND;
+  if (ntohl(peer->insi_faddr.ina_46.i46a_addr4.s_addr) != INADDR_LOOPBACK) return RELAY_TCP_ADDRESS;
+  if (ntohs((uint16_t)peer->insi_fport) != binding->port) return RELAY_TCP_PORT;
+  return 1;
 }
 
 int tao_mac_socket(pid_t pid, int fd, int role, const struct TaoBinding* binding,
@@ -179,13 +204,9 @@ int tao_mac_socket(pid_t pid, int fd, int role, const struct TaoBinding* binding
   if (s->soi_family != AF_INET && s->soi_family != AF_INET6) return 1;
   if (role != 'n') return WRONG_ROLE;
   if (native) return source ? RELAY_PEER : ordinary_peer(s, native);
-  if (!valid_binding(binding) || s->soi_family != AF_INET || s->soi_type != SOCK_STREAM ||
-      s->soi_protocol != IPPROTO_TCP || s->soi_kind != SOCKINFO_TCP ||
-      s->soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN || (s->soi_options & SO_ACCEPTCONN))
-    return RELAY_PEER;
+  int status = relay_peer(s, binding);
+  if (status != 1) return status;
   const struct in_sockinfo* connection = &s->soi_proto.pri_tcp.tcpsi_ini;
-  if (ntohs((uint16_t)connection->insi_fport) != binding->port ||
-      ntohl(connection->insi_faddr.ina_46.i46a_addr4.s_addr) != INADDR_LOOPBACK) return RELAY_PEER;
   // Only an established *outbound* socket owned by this particular
   // network helper can authorize a connection to the diagnostic relay.
   if (source && ntohs((uint16_t)connection->insi_lport) == source &&

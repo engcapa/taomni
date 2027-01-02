@@ -6,6 +6,11 @@ description: >-
   before checking the complete set. Never enter personal data, click an advertisement, sign in or
   submit a form. On release timeout, record which ownership checks remain outstanding and any
   verified Windows exit stage. Stop before the next site if the previous profile is still leased.
+  Record elapsed times for the verified origin, visible detail, successful document and full load.
+  A painted page that is still loading at the original deadline fails.
+  For macOS and Linux comparisons, require a new successful native shutdown receipt for each site.
+  Keep the supervisor verdict with any failed close, even if the process already exited.
+  Save a separate release receipt before advancing. A clean release alone cannot pass navigation.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 covers: [F-BROWSER-1, F-Modules-1]

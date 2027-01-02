@@ -8,6 +8,10 @@ use std::{
 
 pub(super) const WINDOW: Duration = Duration::from_millis(750);
 
+pub(super) fn pending_audit(since: Option<Instant>, now: Instant, poll: Duration) -> bool {
+    since.is_some_and(|at| now.saturating_duration_since(at) >= poll)
+}
+
 pub(super) fn transient(error: &io::Error) -> bool {
     matches!(
         error.kind(),
@@ -33,6 +37,29 @@ pub(super) fn finish_paused(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paused_launch_is_due_on_the_next_poll_until_the_full_audit_clears_it() {
+        let at = Instant::now();
+        let tick = Duration::from_millis(15);
+        assert!(!pending_audit(None, at + WINDOW, tick));
+        assert!(!pending_audit(
+            Some(at),
+            at + tick - Duration::from_millis(1),
+            tick
+        ));
+        for elapsed in [tick, tick * 2, WINDOW] {
+            assert!(pending_audit(Some(at), at + elapsed, tick));
+        }
+        for reason in [
+            "browser-process-parent-mismatch",
+            "browser-process-leader-mismatch",
+            "browser-critical-process-exit",
+            "browser-unverified-process-exit",
+        ] {
+            assert!(!transient(&io::Error::other(reason)));
+        }
+    }
 
     #[test]
     fn renderer_exit_can_race_a_thread_sample_but_must_pass_the_entire_census() {

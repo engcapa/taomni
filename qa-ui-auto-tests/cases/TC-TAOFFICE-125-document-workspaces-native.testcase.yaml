@@ -127,7 +127,9 @@ steps:
 - assert_craft_canvas_text:
     name: word-editing-mode
     pattern: 'Print Layout|Views'
-    region: {x: 0, y: 36, width: 260, height: 96}
+    # The expanded ribbon puts Views below Print Layout. The compact ribbon
+    # puts Views on a button. Keep the menu row and the document out of frame.
+    region: {x: 0, y: 68, width: 246, height: 92}
 - craft_open_document: wordcraft
 - native_file_dialog: {kind: open, title: Open file, action: cancel}
 - assert_focus_on: '[data-testid="taoffice-craft"] iframe'

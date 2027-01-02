@@ -192,11 +192,18 @@ def admitted_frame(row):
             and row.get("width", 0) >= 128 and row.get("height", 0) >= 96)
 
 
-def accepted(key, row):
+def assigned_origin(key, row):
     hosts = (urlsplit(ALL_SITES[key]).hostname, *REDIRECTS.get(key, ()))
-    return (row["origin"].removesuffix("/") in {"https://" + host for host in hosts}
-            and admitted_frame(row) and not row["loading"] and row["document"] > 0
-            and row["colors"] >= 6 and row["detail"] >= 150)
+    return row["origin"].removesuffix("/") in {"https://" + host for host in hosts}
+
+
+def detailed(row):
+    return row["colors"] >= 6 and row["detail"] >= 150
+
+
+def accepted(key, row):
+    return (assigned_origin(key, row) and admitted_frame(row)
+            and not row["loading"] and row["document"] > 0 and detailed(row))
 
 
 def observe(ctx, capture=False):
@@ -219,6 +226,7 @@ def visit(ctx, key, *, repeat=False):
     start = time.monotonic()
     deadline = start + 35
     first_frame = None
+    milestones = dict(origin=None, detail=None, document=None, complete=None)
     windows = platform.system() == "Windows"
     ready = None
     first = None
@@ -230,14 +238,25 @@ def visit(ctx, key, *, repeat=False):
         uninterrupted &= continuity(first, row)
         if row["error"] or now > deadline:
             break
-        if first_frame is None and uninterrupted and admitted_frame(row):
+        observed = uninterrupted and admitted_frame(row)
+        if first_frame is None and observed:
             first_frame = now
             # Each cold Windows visit verifies and stages the signed CEF
             # runtime. Give the document its own bounded interval after the
             # first leased frame. No redirect or repaint restarts this clock.
             if windows:
                 deadline = now + 35
-        if accepted(key, row):
+        # Sample the existing host observations only. A painted origin can
+        # precede OnLoadEnd by many seconds. No observation restarts the
+        # deadline or substitutes for a complete, stable final document.
+        complete = accepted(key, row)
+        if observed and assigned_origin(key, row):
+            for name, present in (("origin", True), ("detail", detailed(row)),
+                                  ("document", row["document"] > 0),
+                                  ("complete", complete)):
+                if present and milestones[name] is None:
+                    milestones[name] = round(now - start, 2)
+        if complete:
             if ready is None:
                 ready = now
             if now - ready >= 0.8:
@@ -263,10 +282,40 @@ def visit(ctx, key, *, repeat=False):
         with (Path(ctx.case_dir) / ("public-" + key + ("-repeat" if repeat else "") + ".png")).open("xb") as stream:
             stream.write(base64.b64decode(preview, validate=True))
     return dict(key=key, url=ALL_SITES[key], seconds=round(time.monotonic() - start, 2),
+                milestoneSeconds=milestones,
                 firstFrameSeconds=None if first_frame is None else round(first_frame - start, 2),
                 passed=bool(first_frame is not None and ready is not None and now <= deadline and now - ready >= 0.8
                             and accepted(key, row) and recorded and uninterrupted),
                 **row)
+
+
+def posix_retirements(owner):
+    if platform.system() not in ("Darwin", "Linux") or not os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
+        return None
+    from .browser_compat import posix_metrics
+    return posix_metrics.collect(owner.workbench_marker.parent.parent)
+
+
+def check_posix_release(ctx, row):
+    owner = ctx.fixture_context
+    records = posix_retirements(owner)
+    if records is None:
+        return
+    # Each new site starts in a new native process after the previous
+    # lease is gone. Refuse a missing, reused or failed shutdown even if
+    # a supervisor independently proved that all descendants had exited.
+    remaining = {item["binding"]: item for item in records}
+    intact = all(remaining.pop(site["nativeExit"]["binding"], None) == site["nativeExit"]
+                 for site in owner.public_rows[:-1])
+    fresh = next(iter(remaining.values()), None)
+    if (not intact or len(records) != len(owner.public_rows) or len(remaining) != 1
+            or fresh["diagnostic"] or not fresh["admitted"] or not fresh["retired"]
+            or fresh["failure"] is not None or fresh["exitCode"] != 0
+            or fresh["phase"] != "shutdown" or not fresh["evidence"]
+            or "cef-fatal" in fresh["notices"]):
+        save_close_failure(ctx, owner.public_rows[-1]["key"], row)
+        raise StepError("Missing unique orderly public browser retirement")
+    owner.public_rows[-1]["nativeExit"] = fresh
 
 
 def save_close_failure(ctx, key, row):
@@ -281,6 +330,9 @@ def save_close_failure(ctx, key, row):
         from .browser_compat import windows_admission
         home = ctx.fixture_context.workbench_marker.parent.parent
         evidence["windowsWatchFailures"] = windows_admission.watch_failures(home)
+    retirements = posix_retirements(ctx.fixture_context)
+    if retirements is not None:
+        evidence["posixRetirements"] = retirements
     with (Path(ctx.case_dir) / ("public-" + key + "-close.json")).open("x", encoding="utf8") as out:
         json.dump(evidence, out, sort_keys=True)
 
@@ -318,7 +370,8 @@ def run(ctx, phase):
     if owner.public_open:
         if phase != "closed":
             raise StepError("Close the previous document first")
-        until = time.monotonic() + 24
+        started = time.monotonic()
+        until = started + 24
         while True:
             row = observe(ctx)
             if (row["tabs"] == 1 and not row["surfaces"] and not row["lease"]
@@ -329,8 +382,20 @@ def run(ctx, phase):
                 save_close_failure(ctx, rows[-1]["key"], row)
                 raise StepError(f"Browser did not release the tab and profile after {rows[-1]['key']}")
             time.sleep(0.2)
+        check_posix_release(ctx, row)
+        # Preserve each verified close even if a later site prevents the
+        # aggregate report. The receipt does not confer a navigation pass.
+        site = rows[-1]
+        if site["key"] not in sites:
+            raise StepError("Unexpected release target")
+        receipt = dict(key=site["key"], released=True, seconds=round(time.monotonic() - started, 3))
+        if "nativeExit" in site:
+            receipt["nativeExit"] = site["nativeExit"]
+        path = folder / ("public-" + site["key"] + "-release.json")
+        with path.open("x", encoding="utf8") as stream:
+            json.dump(receipt, stream, sort_keys=True)
         owner.public_open = False
-        rows[-1]["released"] = True
+        site.update(released=True, releaseSeconds=receipt["seconds"])
         return "Closed the native surface and released the profile"
     if len(rows) < len(sites):
         if phase != tuple(sites)[len(rows)]:

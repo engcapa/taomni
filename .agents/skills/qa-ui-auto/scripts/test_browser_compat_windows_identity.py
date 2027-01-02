@@ -1,15 +1,56 @@
 """Keep the comparison observer independent of the signed host's token code."""
 import ctypes as ct
 import os
+from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from qa_ui_auto.fixtures.browser_compat import windows_identity as win
+from qa_ui_auto.fixtures.browser_compat import monitor, windows_identity as win
 from qa_ui_auto.steps import StepError
 
 
 class WindowsIdentityTests(unittest.TestCase):
+    def test_discovery_refreshes_reused_windows_pids_and_rechecks_ownership(self):
+        import psutil
+
+        root = Path.cwd().resolve()
+        bundle = Mock(active="current", binary=root / "desktop.exe")
+        bundle.directory.return_value = root
+        desktop = Mock(pid=23)
+        desktop.exe.return_value = bundle.binary
+        # process_iter retains Process objects by PID. On Windows even the
+        # name filter can discard a new host before is_running checks birth.
+        old = Mock(pid=42, info={"name": "old-utility.exe"})
+        host = Mock(pid=42, info={"name": monitor.HOST})
+        host.exe.return_value = root / monitor.HOST
+        host.parents.return_value = [desktop]
+        current, cache = {42: old}, {}
+
+        def snapshot(attrs):
+            self.assertEqual(attrs, ["name"])
+            return [cache.setdefault(pid, proc) for pid, proc in current.items()]
+
+        with (patch.object(monitor, "WINDOWS", True),
+              patch.object(psutil, "process_iter", side_effect=snapshot) as processes):
+            processes.cache_clear.side_effect = cache.clear
+            self.assertIsNone(monitor.discover(bundle))
+            current[42] = host
+            self.assertEqual(monitor.discover(bundle), (desktop, host))
+            # A later PID reuse must not inherit the old image or desktop.
+            outsider = Mock(pid=42, info={"name": monitor.HOST})
+            outsider.exe.return_value = root / "unrelated" / monitor.HOST
+            current[42] = outsider
+            self.assertIsNone(monitor.discover(bundle))
+            outsider.exe.return_value = root / monitor.HOST
+            outsider.parents.return_value = []
+            with self.assertRaisesRegex(StepError, "outside the QA desktop"):
+                monitor.discover(bundle)
+            current[42] = host
+            host.is_running.return_value = False
+            with self.assertRaisesRegex(StepError, "outside the QA desktop"):
+                monitor.discover(bundle)
+
     def test_fixed_information_classes_use_the_windows_abi_exactly(self):
         self.assertEqual(ct.sizeof(win.Statistics), 56)
         self.assertEqual(win.Statistics.authentication.offset, 8)

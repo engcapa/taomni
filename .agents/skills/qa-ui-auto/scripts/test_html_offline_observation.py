@@ -234,7 +234,9 @@ class OfflineObservations(unittest.TestCase):
             for name in observed:
                 self.assertIn(name, json.dumps(schema))
                 validate_observe({"state": name})
-            self.assertEqual(data["fixtures"], ["reset_db", "browser_site", "html_network_test"])
+            # Local documents default to enabled scripts and network. Both security cases
+            # must seed the offline policy in a reset profile before starting the listeners.
+            self.assertEqual(data["fixtures"], ["reset_db", "offline_local_html", "browser_site", "html_network_test"])
             self.assertFalse(any("native_linux_html_origin" in s for s in data["steps"]))
         with self.assertRaises(StepError):
             validate_observe({"state": "offline-other"})

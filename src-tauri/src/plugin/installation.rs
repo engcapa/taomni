@@ -1,6 +1,7 @@
 //! Trusted installation boundary for the registry.
 
 use super::*;
+use verify::install_timing::Phase;
 
 pub(crate) enum InstallIntent<'a> {
     Explicit,
@@ -102,6 +103,7 @@ impl PluginRegistry {
         // the pointer. A bad download never interrupts the active version.
         let destination = installer.stage_verified(package)?;
         self.validate_manifest(manifest, &self.root.join(slug))?;
+        package.timing.enter(Phase::VerifyInstalled);
         let checked = verify::verify_installed(&destination, current_platform())?;
         if checked != *manifest {
             return Err(PluginError::InvalidManifest(
@@ -112,9 +114,13 @@ impl PluginRegistry {
             // Also covers interruption before uninstall cleared the preference.
             self.persist_enabled_preference(slug, None)?;
         }
+        package.timing.enter(Phase::Activate);
         self.activate_transaction(manifest, &previous, || {
-            installer.activate(slug, &manifest.version)
+            installer
+                .activate(slug, &manifest.version)
+                .inspect(|_| package.timing.enter(Phase::Rescan))
         })
+        .inspect(|_| package.timing.enter(Phase::Activated))
         .map(Some)
     }
 

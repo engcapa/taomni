@@ -6,6 +6,7 @@
 #include "child_policy.h"
 #ifdef __APPLE__
 #include "macos/bundle_path.h"
+#include "macos/compositor.h"
 #include <libproc.h>
 #include <unistd.h>
 #endif
@@ -270,6 +271,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     // Explicit software compositor comparison. This keeps an isolated
     // GPU process and its mandatory Chromium filter. No SwiftShader JIT.
     args->AppendSwitchWithValue("use-gl", "disabled");
+#elif defined(__APPLE__)
+    macos::ConfigureCompositor(*args.get(), macos::NeedsCpuCompositor(), ordinary);
 #else
     args->AppendSwitchWithValue("use-gl", "angle");
 #endif
@@ -290,7 +293,6 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
     args->AppendSwitchWithValue("disable-features",
         disabled.empty() ? "NativeNotifications" : disabled + ",NativeNotifications");
-    args->AppendSwitchWithValue("use-angle", "metal");
 #else
     const bool wayland = lease_.display == EngineLease::Display::Wayland;
 #if defined(TAO_LINUX_NAMESPACE_SDK) && defined(TAO_QA_FAILURE_PROBES)

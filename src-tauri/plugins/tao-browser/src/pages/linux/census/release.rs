@@ -13,6 +13,11 @@ struct Node {
     pid: u64,
 }
 
+pub(super) enum Record {
+    Verified,
+    WorkerClone,
+}
+
 #[derive(Default)]
 pub(super) struct Tree {
     native: bool,
@@ -207,6 +212,16 @@ impl Tree {
         Ok(role)
     }
 
+    fn worker_child(&self, parent: u32, owner: Node, node: Node, init: bool) -> bool {
+        self.worker == Some(parent)
+            && owner.role == Role::Child(b'z')
+            && owner.user == node.user
+            && owner.net == node.net
+            && owner.pid != node.pid
+            && init
+            && self.nodes.values().all(|n| n.pid != node.pid)
+    }
+
     pub fn record(
         &mut self,
         entry: &Path,
@@ -214,7 +229,7 @@ impl Tree {
         parent: u32,
         role: Role,
         pids: &[u32],
-    ) -> io::Result<()> {
+    ) -> io::Result<Record> {
         let node = Node {
             role,
             user: ns(entry, "user")?,
@@ -239,6 +254,11 @@ impl Tree {
                         && self.reaper.replace(pid).is_none()
                 }
                 (Role::Child(b'z'), Role::Child(b'z')) => {
+                    // clone(CLONE_NEWPID) precedes the renderer's argv rewrite.
+                    // Never insert it as another zygote or as a renderer.
+                    if self.worker_child(parent, *owner, node, init) && single()? {
+                        return Ok(Record::WorkerClone);
+                    }
                     self.reaper == Some(parent)
                         && same_user
                         && same_net
@@ -248,12 +268,7 @@ impl Tree {
                         && self.worker.replace(pid).is_none()
                 }
                 (Role::Child(b'z'), Role::Child(b'r' | b's' | b'v')) => {
-                    self.worker == Some(parent)
-                        && same_user
-                        && same_net
-                        && !same_pid
-                        && init
-                        && self.nodes.values().all(|n| n.pid != node.pid)
+                    self.worker_child(parent, *owner, node, init)
                 }
                 // Stock GPU / NetworkService are direct exec children with
                 // their own syscall policies. Chromium can rebuild the user
@@ -275,7 +290,7 @@ impl Tree {
         if !valid || self.nodes.insert(pid, node).is_some() {
             return Err(gap("browser-release-process-topology"));
         }
-        Ok(())
+        Ok(Record::Verified)
     }
 
     pub fn credentials(&self, pid: u32, status: &str, floor: u32) -> io::Result<()> {
@@ -308,6 +323,10 @@ impl Tree {
         }
         Ok(())
     }
+}
+
+pub(super) fn unprivileged_clone(status: &str, floor: u32) -> io::Result<()> {
+    zygote(status, floor, false)
 }
 
 fn zygote(status: &str, floor: u32, worker: bool) -> io::Result<()> {
@@ -475,3 +494,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fork_tests;

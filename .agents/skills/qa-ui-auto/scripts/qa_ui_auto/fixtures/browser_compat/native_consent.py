@@ -142,10 +142,16 @@ def answer(case, action, *, fixed=False):
     if SYSTEM_NAME == "Windows":
         from . import windows_consent
         point = windows_consent.locate(device, dialog, action, fixed)
+    elif SYSTEM_NAME == "Darwin":
+        from . import macos_consent
+        question = macos_consent.locate(device, dialog, parent, action, fixed)
+        point = question.point
     else:
         point = device.text(dialog, find=lambda words: find_button(words, action, fixed))
     check(locate() == dialog and len(case.lab.rows) == case.at_start and runtime_roots(case.package) == case.before,
           "Consent target changed, or a new browser or request preceded confirmation")
+    if SYSTEM_NAME == "Darwin":
+        macos_consent.confirm(device, dialog, parent, action, fixed, question)
     if action == "close-parent":
         check(case.detached == parent.handle, "Only the disposable detached owner may be closed")
         close_parent(device.port, parent)

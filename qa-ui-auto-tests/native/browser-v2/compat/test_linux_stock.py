@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import linux_stock as stock
+from runtime import posix_compilers
 
 HEAD = "a" * 40
 ENV = dict(GITHUB_SHA=HEAD, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="workflow_dispatch",
@@ -40,6 +42,68 @@ class LinuxStockTest(unittest.TestCase):
                          ("ImageVersion", ""), ("QA_GROUP", "stock")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 stock.runner({**ENV, key: bad}, HEAD)
+
+    def test_controlled_selection_and_signed_stock_are_not_interchangeable(self):
+        env = dict(ENV, QA_GROUP="linux-controlled")
+        ids = stock.qa.native(2, 3, 4, 8, 9, 11)
+        self.assertEqual(stock.matrix(env), ("controlled", ids))
+        self.assertEqual(stock.runner(env, HEAD), env)
+        self.assertEqual(stock.qa.selection(*stock.matrix(env)), ids)
+        self.assertTrue(stock.qa.options("controlled")["probe"])
+        self.assertFalse(stock.qa.options("controlled")["stock"])
+        with self.assertRaises(ValueError):
+            stock.validate(selection(), env)
+        plan = selection()
+        for item in [*plan["entries"], *plan["builds"]]:
+            item.update(selected_ids=list(ids), case_digests=dict.fromkeys(ids, "d" * 64))
+        self.assertEqual(stock.validate(plan, env)["id"], "job")
+        with self.assertRaises(ValueError):
+            stock.validate(plan, ENV)
+        for invalid in ("linux-public", "linux-diagnostic", "linux-media", "controlled", ""):
+            with self.assertRaises(ValueError):
+                stock.runner(dict(env, QA_GROUP=invalid), HEAD)
+        with patch.dict(os.environ, env, clear=True):
+            self.assertEqual(posix_compilers("linux-x86_64", False),
+                             ["-DCMAKE_CXX_COMPILER=g++-12", "-DCMAKE_C_COMPILER=gcc-12"])
+            self.assertIn("-DCMAKE_CXX_COMPILER=clang++", posix_compilers("linux-x86_64", True))
+
+    def test_synthetic_uses_its_own_engine_and_exact_media_cases(self):
+        env = dict(ENV, QA_GROUP="linux-synthetic")
+        ids = stock.qa.native(5, 18, 26, 27)
+        self.assertEqual(stock.matrix(env), ("media", ids))
+        self.assertEqual(stock.qa.selection(*stock.matrix(env)), ids)
+        flags = stock.qa.options("media")
+        self.assertEqual({k for k, on in flags.items() if on}, {"media"})
+        with patch.dict(os.environ, env, clear=True):
+            self.assertIn("-DCMAKE_CXX_COMPILER=g++-12", posix_compilers("linux-x86_64", False, media=True))
+            self.assertIn("-DCMAKE_CXX_COMPILER=clang++", posix_compilers("linux-x86_64", False))
+            with self.assertRaises(ValueError):
+                posix_compilers("linux-x86_64", True, media=True)
+        plan = selection()
+        with self.assertRaises(ValueError):
+            stock.validate(plan, env)
+        for item in [*plan["entries"], *plan["builds"]]:
+            item.update(selected_ids=list(ids), case_digests=dict.fromkeys(ids, "d" * 64))
+        self.assertEqual(stock.validate(plan, env)["id"], "job")
+        for group in ("linux-controlled", "linux-stock"):
+            with self.assertRaises(ValueError):
+                stock.validate(plan, dict(ENV, QA_GROUP=group))
+        for substitute in (17, 19, 20):
+            bad = deepcopy(plan)
+            for item in [*bad["entries"], *bad["builds"]]:
+                item["selected_ids"][-1] = stock.qa.native(substitute)[0]
+            with self.assertRaises(ValueError):
+                stock.validate(bad, env)
+
+    def test_jammy_release_compiler_is_specific_to_hosted_stock(self):
+        default = ["-DCMAKE_CXX_COMPILER=clang++", "-DCMAKE_C_COMPILER=clang"]
+        with patch.dict(os.environ, ENV, clear=True):
+            self.assertEqual(posix_compilers("linux-x86_64", True),
+                             ["-DCMAKE_CXX_COMPILER=g++-12", "-DCMAKE_C_COMPILER=gcc-12"])
+            self.assertEqual(posix_compilers("darwin-x86_64", True), default)
+            self.assertEqual(posix_compilers("linux-x86_64", False), default)
+            del os.environ["GITHUB_ACTIONS"]
+            self.assertEqual(posix_compilers("linux-x86_64", True), default)
 
     def test_reject_inherited_authority_or_build_input(self):
         for key in (*stock.qa.PINS.values(), "TAOMNI_LOCAL_QA_MODULE_PINS", "QA_NATIVE_ARTIFACT",

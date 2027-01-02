@@ -67,20 +67,23 @@ class Backend:
         error, value = self.ax.AXUIElementCopyAttributeValue(element, key, None)
         return value if error == 0 else None
 
-    def matches(self, element, window):
+    def bounds(self, element, pid):
         ax = self.ax
-        if element is None or ax.AXUIElementGetPid(element, None) != (0, window.pid):
-            return False
+        if element is None or ax.AXUIElementGetPid(element, None) != (0, pid):
+            return None
         bounds = []
         for key, kind in [("AXPosition", ax.kAXValueTypeCGPoint), ("AXSize", ax.kAXValueTypeCGSize)]:
             value = self.attribute(element, key)
             if value is None:
-                return False
+                return None
             ok, pair = ax.AXValueGetValue(value, kind, None)
             if not ok:
-                return False
+                return None
             bounds.extend(round(x) for x in pair)
-        return tuple(bounds) == self.rect(window)
+        return tuple(bounds)
+
+    def matches(self, element, window):
+        return self.bounds(element, window.pid) == self.rect(window)
 
     def target(self, window):
         check(self.ax.AXIsProcessTrusted(), "No pre-existing macOS accessibility authorization")

@@ -1,7 +1,9 @@
 """Deliver OS editing chords to the focused QA window."""
 from __future__ import annotations
 
+from contextlib import contextmanager, nullcontext, suppress
 import json
+import re
 from pathlib import Path
 import platform
 import subprocess
@@ -276,13 +278,65 @@ def select_all(ctx, args):
     return _editing_key(ctx, args, "native_select_all", "a")
 
 
-def _watch_windows_key(session, selector, key):
+def _active_craft_frame(session, selector):
+    # Return the active element's W3C reference. A selector lookup could
+    # choose another tab's editor when multiple documents are open.
+    target = session.execute("""
+        const frame = document.activeElement;
+        if (window !== window.top || !(frame instanceof HTMLIFrameElement) ||
+            !frame.matches(%s) || !frame.getClientRects().length ||
+            frame.getAttribute("sandbox") !== "allow-scripts" ||
+            new URL(frame.src).origin !== location.origin) return null;
+        return {frame, src: frame.src};
+    """ % json.dumps(selector))
+    element = "element-6066-11e4-a52e-4f735466cecf"
+    if (not isinstance(target, dict) or not isinstance(target.get("frame"), dict)
+            or not isinstance(target["frame"].get(element), str) or not target["frame"][element]
+            or not isinstance(target.get("src"), str)):
+        raise StepError("Windows editor requires the focused sandboxed Craft frame")
+    src = target["src"]
+    asset = re.fullmatch(
+        r"https?://tauri\.localhost/__taomni_plugins__/taoffice-(word|excel|ppt|pdf)/"
+        r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?/frontend/craft-editor\.sandbox\.html(#workspace)?", src)
+    if not asset or (asset[2] and asset[1] != "pdf"):
+        raise StepError("Windows editor requires the installed Craft document")
+    return {element: target["frame"][element]}, src
+
+
+@contextmanager
+def _windows_key_observer(session, selector, key, observation):
+    from .craft_menu_input import SELECTOR as craft_selector
+
+    # Keyboard events never propagate from a child document to its parent.
+    # Enter only the installed Craft frame. Keep its opaque origin intact.
+    src = None
+    if selector == craft_selector:
+        frame, src = _active_craft_frame(session, selector)
+        session.request("POST", session.endpoint("/frame"), {"id": frame})
+        observation["editorContext"] = "craft-frame"
+    try:
+        token = _watch_windows_key(session, selector, key, src)
+        try:
+            yield token
+        finally:
+            with suppress(Exception):
+                session.execute(f"window[{token}]?.dispose()")
+    finally:
+        if src is not None:
+            session.request("POST", session.endpoint("/frame"), {"id": None})
+
+
+def _watch_windows_key(session, selector, key, src=None):
     """Observe one trusted chord at the original editor without capturing its contents."""
     from uuid import uuid4
     token = json.dumps("__qaEditorKey" + uuid4().hex)
     script = """
         const element = document.activeElement;
-        const field = [...document.querySelectorAll(%s)].find(node =>
+        const frameUrl = %s;
+        if (frameUrl && (window === window.top || window.origin !== "null" ||
+            location.href !== frameUrl || !document.hasFocus() ||
+            element instanceof HTMLIFrameElement)) return false;
+        const field = frameUrl ? document.documentElement : [...document.querySelectorAll(%s)].find(node =>
           node.getClientRects().length && (node === element || node.contains(element)));
         if (!element || !field) return false;
         const token = %s;
@@ -290,7 +344,8 @@ def _watch_windows_key(session, selector, key):
         const keydown = event => {
           if (event.isTrusted && event.ctrlKey && !event.repeat && !event.altKey &&
               !event.shiftKey && !event.metaKey && event.code === %s &&
-              event.target === element && element.isConnected && field.contains(element)) {
+              event.target === element && element.isConnected && field.contains(element) &&
+              (!frameUrl || (document.hasFocus() && location.href === frameUrl))) {
             received = true;
           }
         };
@@ -303,7 +358,7 @@ def _watch_windows_key(session, selector, key):
         }
         window[token] = {received: () => received, dispose};
         return true;
-    """ % (json.dumps(selector), token, json.dumps("Key" + key.upper()))
+    """ % (json.dumps(src), json.dumps(selector), token, json.dumps("Key" + key.upper()))
     if session.execute(script) is not True:
         raise StepError("Windows editor lost its original focus before input")
     return token
@@ -334,7 +389,6 @@ def _editing_key(ctx, args, action, key):
     if focused is not True:
         raise StepError(f"{action}: target does not own focus")
     observation = {"selector": selector, "syntheticClipboardEvent": False, "passed": False}
-    watched = None
     try:
         system = platform.system()
         if system == "Linux":
@@ -353,42 +407,40 @@ def _editing_key(ctx, args, action, key):
             env = {**os.environ, "QA_PASTE_APPLICATION": str(Path(ctx.session.application).resolve()),
                    "QA_EDIT_KEY": key}
             if system == "Darwin":
+                observer = nullcontext()
                 argv = ["osascript", "-l", "JavaScript", "-e", MAC]
             elif system == "Windows":
                 from native_pointer_buttons import _native_window
                 env["QA_EDIT_TITLE"] = _native_window(ctx.session)["title"]
-                watched = _watch_windows_key(ctx.session, selector, key)
+                observer = _windows_key_observer(ctx.session, selector, key, observation)
                 argv = ["powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", WIN]
             else:
                 raise StepError(f"{action}: unsupported OS")
             options = {"creationflags": 0x08000000} if system == "Windows" else {}
-            result = subprocess.run(argv, env=env, text=True, capture_output=True, timeout=20, **options)
-            if result.returncode:
-                raise StepError(f"{action}: " + (result.stderr or result.stdout).strip())
-            receipt = json.loads(result.stdout)
-            if system == "Windows":
-                if (not isinstance(receipt, dict)
-                        or set(receipt) != {"pid", "window", "focusedChild", "transport", "osInputsAccepted"}
-                        or receipt["transport"] != f"Windows OS Ctrl+{key.upper()}"
-                        or any(type(receipt[k]) is not int or receipt[k] <= 0
-                               for k in ("pid", "window", "focusedChild", "osInputsAccepted"))
-                        or receipt["focusedChild"] == receipt["window"]
-                        or receipt["osInputsAccepted"] != 4):
-                    raise StepError(f"{action}: incomplete Windows input receipt")
-            observation.update(receipt)
-            if watched is not None:
-                observation["trustedKeydown"] = _trusted_editor_key(ctx.session, watched)
-                if not observation["trustedKeydown"]:
-                    raise StepError(f"{action}: no trusted Ctrl+{key.upper()} reached the original editor")
+            with observer as watched:
+                result = subprocess.run(argv, env=env, text=True, capture_output=True, timeout=20, **options)
+                if result.returncode:
+                    raise StepError(f"{action}: " + (result.stderr or result.stdout).strip())
+                receipt = json.loads(result.stdout)
+                if system == "Windows":
+                    if (not isinstance(receipt, dict)
+                            or set(receipt) != {"pid", "window", "focusedChild", "transport", "osInputsAccepted"}
+                            or receipt["transport"] != f"Windows OS Ctrl+{key.upper()}"
+                            or any(type(receipt[k]) is not int or receipt[k] <= 0
+                                   for k in ("pid", "window", "focusedChild", "osInputsAccepted"))
+                            or receipt["focusedChild"] == receipt["window"]
+                            or receipt["osInputsAccepted"] != 4):
+                        raise StepError(f"{action}: incomplete Windows input receipt")
+                observation.update(receipt)
+                if watched is not None:
+                    observation["trustedKeydown"] = _trusted_editor_key(ctx.session, watched)
+                    if not observation["trustedKeydown"]:
+                        raise StepError(f"{action}: no trusted Ctrl+{key.upper()} reached the original editor")
         observation["passed"] = True
         return f"Delivered {observation['transport']} to the focused QA window"
     except Exception as error:
         observation["error"] = str(error)
         raise
     finally:
-        if watched is not None:
-            from contextlib import suppress
-            with suppress(Exception):
-                ctx.session.execute(f"window[{watched}]?.dispose()")
         with (ctx.case_dir / (action.replace("_", "-") + ".jsonl")).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(observation) + "\n")

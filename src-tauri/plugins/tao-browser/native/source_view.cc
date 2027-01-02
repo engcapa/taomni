@@ -1,4 +1,5 @@
 #include "source_view.h"
+#include "source_navigation.h"
 #include "include/cef_request_context_handler.h"
 #include <algorithm>
 #include <atomic>
@@ -9,10 +10,8 @@ namespace tao_browser {
 namespace {
 // Only an in-memory resource handler can serve this exact top-level request.
 // It has no route to a socket, a file or the target's cookie/cache context.
-constexpr char kSourceUrl[] = "https://tao-source.invalid/text";
-
 bool Document(CefRefPtr<CefRequest> request) {
-  return request && request->GetMethod() == "GET" && request->GetURL() == kSourceUrl;
+  return request && SourceDocument(request->GetMethod().ToString(), request->GetURL().ToString());
 }
 
 class MemoryBody final : public CefResourceHandler {
@@ -80,11 +79,13 @@ class Reader final : public SourceView, public CefRequestContextHandler, public 
     settings.javascript_dom_paste = STATE_DISABLED;
     settings.local_storage = STATE_DISABLED;
     settings.image_loading = STATE_DISABLED;
-    browser_ = CefBrowserHost::CreateBrowserSync(info, this, "", settings, nullptr, context);
+    // Supply the only permitted document up front. An empty browser followed
+    // by LoadURL can launch and discard a renderer before the first census.
+    // OnBeforeBrowse checks the context even if startup re-enters this client.
+    browser_ = CefBrowserHost::CreateBrowserSync(info, this, kSourceUrl, settings, nullptr, context);
     if (!browser_) return Finish();
-    if (!browser_->GetHost()->GetRequestContext()->IsSame(context)) return Stop();
+    if (!OwnsContext(browser_)) return Stop();
     Viewport(visible_, width_, height_, focus_);
-    browser_->GetMainFrame()->LoadURL(kSourceUrl);
   }
   void Stop() override {
     if (closing_.exchange(true)) return;
@@ -118,7 +119,7 @@ class Reader final : public SourceView, public CefRequestContextHandler, public 
   }
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int status) override {
     if (!closing_ && frame->IsMain() && frame->GetURL() == kSourceUrl && !loaded_) {
-      loaded_ = status == 200 && served_;
+      loaded_ = status == 200 && navigation_.Served();
       if (auto callback = std::exchange(events_.loaded, {})) callback(loaded_);
       if (auto host = Host(); loaded_ && host && visible_) host->Invalidate(PET_VIEW);
     }
@@ -130,21 +131,24 @@ class Reader final : public SourceView, public CefRequestContextHandler, public 
   void OnBeforeClose(CefRefPtr<CefBrowser>) override { Finish(); }
   void OnRenderProcessTerminated(CefRefPtr<CefBrowser>, TerminationStatus,
                                  int, const CefString&) override { Stop(); }
-  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                       CefRefPtr<CefRequest> request, bool, bool redirect) override {
-    return closing_ || redirect || served_ || !frame->IsMain() || !Document(request);
+    return closing_ || redirect || !browser || !frame || !frame->IsMain() || !Document(request) ||
+        !navigation_.Bind(browser->GetIdentifier(), OwnsContext(browser));
   }
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(CefRefPtr<CefBrowser> browser,
       CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool navigation, bool download,
       const CefString&, bool& disable) override {
     disable = true;
-    if (!closing_ && !served_ && browser && frame && frame->IsMain() &&
+    if (!closing_ && browser && navigation_.Pending(browser->GetIdentifier()) &&
+        frame && frame->IsMain() &&
         navigation && !download && Document(request)) return this;
     return nullptr;
   }
-  CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+  CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
       CefRefPtr<CefRequest> request) override {
-    if (!closing_ && frame && frame->IsMain() && Document(request) && !served_.exchange(true))
+    if (!closing_ && browser && frame && frame->IsMain() && Document(request) &&
+        navigation_.Consume(browser->GetIdentifier()))
       return new MemoryBody(std::move(body_));
     return nullptr;
   }
@@ -170,6 +174,13 @@ class Reader final : public SourceView, public CefRequestContextHandler, public 
   }
 
  private:
+  // Request context access stays on the UI thread. IO callbacks only observe
+  // the bound browser ID and still disable the default network loader.
+  bool OwnsContext(CefRefPtr<CefBrowser> browser) const {
+    if (!browser || !context_) return false;
+    auto bound = browser->GetHost()->GetRequestContext();
+    return bound && !bound->IsGlobal() && bound->GetCachePath().empty() && bound->IsSame(context_);
+  }
   void Finish() {
     CefRefPtr<Reader> keep_alive(this);
     closing_ = true;
@@ -180,7 +191,8 @@ class Reader final : public SourceView, public CefRequestContextHandler, public 
   }
   Events events_;
   std::string body_;
-  std::atomic<bool> served_{false}, closing_{false};
+  SourceNavigation navigation_;
+  std::atomic<bool> closing_{false};
   CefRefPtr<CefRequestContext> context_;
   CefRefPtr<CefBrowser> browser_;
   bool visible_ = false, focus_ = false, loaded_ = false;

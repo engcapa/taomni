@@ -66,6 +66,9 @@ pub(super) use tests::handoff_fixture;
     any(test, feature = "windows-cef-candidate")
 ))]
 pub mod windows;
+#[cfg(all(test, not(windows)))]
+#[path = "pages/windows/installed/renderer_watch.rs"]
+mod windows_renderer_watch;
 
 #[derive(Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

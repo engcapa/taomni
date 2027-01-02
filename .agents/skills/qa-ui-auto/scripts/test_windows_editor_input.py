@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from qa_ui_auto import native_paste
+from qa_ui_auto.craft_menu_input import SELECTOR as CRAFT
 from qa_ui_auto.steps import StepError
 
 
@@ -89,6 +90,81 @@ class WindowsEditorInput(unittest.TestCase):
         record = json.loads((self.ctx.case_dir / "native-paste.jsonl").read_text("utf-8"))
         self.assertFalse(record["passed"])
         self.assertFalse(record["trustedKeydown"])
+
+    def test_windows_confirms_craft_only_in_original_focused_frame_and_always_exits(self):
+        ref = {"element-6066-11e4-a52e-4f735466cecf": "focused-second-editor"}
+        src = "http://tauri.localhost/__taomni_plugins__/taoffice-pdf/0.3.47/frontend/craft-editor.sandbox.html#workspace"
+        receipt = {"pid": 7, "window": 28, "transport": "Windows OS Ctrl+V",
+                   "osInputsAccepted": 4, "focusedChild": 32}
+
+        def request(method, path, body):
+            if path == "/execute/async":
+                return {"title": "QA fixture", "width": 800, "height": 600}
+            self.assertEqual((method, path), ("POST", "/frame"))
+            transitions.append(body["id"])
+
+        def execute(script):
+            if "return {frame" in script:
+                self.assertIn("document.activeElement", script)
+                self.assertIn('frame.getAttribute("sandbox") !== "allow-scripts"', script)
+                return {"frame": ref, "src": src}
+            if "isTrusted" in script:
+                self.assertEqual(transitions, [ref])
+                self.assertIn(src, script)
+                self.assertIn('window.origin !== "null"', script)
+                self.assertIn("location.href !== frameUrl", script)
+                self.assertIn("event.target === element", script)
+                self.assertIn("document.hasFocus()", script)
+                self.assertNotIn("dispatchEvent", script)
+                return focused
+            if ".received()" in script:
+                self.assertEqual(transitions, [ref])
+                return received
+            if ".dispose()" in script:
+                transitions.append("disposed")
+            return True
+
+        def send(*args, **kwargs):
+            self.assertEqual(transitions, [ref])
+            return subprocess.CompletedProcess([], 0, stdout=json.dumps(receipt))
+
+        self.ctx.session.request = request
+        self.ctx.session.execute = execute
+        for focused, received in [(True, True), (False, None), (True, None)]:
+            with self.subTest(focused=focused, received=received), \
+                    patch.object(native_paste.platform, "system", return_value="Windows"), \
+                    patch.object(native_paste.subprocess, "run", side_effect=send) as run:
+                transitions = []
+                if received:
+                    native_paste.run(self.ctx, {"selector": CRAFT})
+                else:
+                    with self.assertRaisesRegex(StepError, "original focus|no trusted"):
+                        native_paste.run(self.ctx, {"selector": CRAFT})
+                self.assertEqual(run.call_count, int(focused))
+                self.assertEqual(transitions, [ref, "disposed", None] if focused else [ref, None])
+                lines = (self.ctx.case_dir / "native-paste.jsonl").read_text("utf-8").splitlines()
+                record = json.loads(lines[-1])
+                self.assertEqual(record["editorContext"], "craft-frame")
+                self.assertIs(record["passed"], bool(received))
+                if focused:
+                    self.assertIs(record["trustedKeydown"], bool(received))
+                self.assertNotIn(src, lines[-1])
+
+    def test_windows_never_enters_an_unidentified_or_unexpected_editor_frame(self):
+        ref = {"element-6066-11e4-a52e-4f735466cecf": "editor"}
+        src = "http://tauri.localhost/__taomni_plugins__/taoffice-word/0.6.55/frontend/craft-editor.sandbox.html"
+        for target in [None, {"frame": {}, "src": src}, {"frame": ref, "src": src + "#workspace"},
+                       {"frame": ref, "src": src.replace("tauri.localhost", "other.test")},
+                       {"frame": ref, "src": src.replace("taoffice-word", "other")},
+                       {"frame": ref, "src": src.replace("craft-editor.sandbox", "other")}]:
+            with self.subTest(target=target), patch.object(native_paste.platform, "system", return_value="Windows"), \
+                    patch.object(native_paste.subprocess, "run") as run, \
+                    patch.object(self.ctx.session, "request", wraps=self.ctx.session.request) as request:
+                self.ctx.session.execute = lambda script: target if "return {frame" in script else True
+                with self.assertRaisesRegex(StepError, "Craft"):
+                    native_paste.run(self.ctx, {"selector": CRAFT})
+                self.assertEqual([call.args[1] for call in request.call_args_list], ["/execute/async"])
+                run.assert_not_called()
 
     def test_windows_requires_a_unique_owned_webview_and_refuses_shell_only_focus(self):
         script = native_paste.WIN

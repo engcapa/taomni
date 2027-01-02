@@ -1,6 +1,7 @@
 """Physical XTest input on an isolated X server. Bind clients using X-Resource."""
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 import os
 import re
@@ -8,6 +9,8 @@ import subprocess
 import time
 
 from ...browser_x11_client_geometry import read
+from ...linux_ime import current_fcitx_engine
+from ...steps import StepError
 from .monitor import until
 from .package import check
 
@@ -15,6 +18,15 @@ from .package import check
 def run(*args):
     return subprocess.run(list(map(str, args)), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           check=True, timeout=5, text=True).stdout.strip()
+
+
+def fcitx_engine():
+    # Jammy supports engine selection with fcitx5-remote -s, but only the
+    # session controller can report the active input method on that release.
+    try:
+        return current_fcitx_engine()
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise StepError("Could not observe the private fcitx5 input method over D-Bus") from exc
 
 
 class Backend:
@@ -99,22 +111,23 @@ class Backend:
         if os.getenv("TAOMNI_QA_BROWSER_IME") == "ibus":
             expected = "unix:path=" + str(Path(os.environ["XDG_RUNTIME_DIR"]) / "test-ibus")
             check(os.getenv("IBUS_ADDRESS") == expected, "Unexpected input bus")
-            read_engine = ("ibus", "engine")
+            read_engine = partial(run, "ibus", "engine")
             select_engine = ("gdbus", "call", "--address", expected, "--dest", "org.freedesktop.IBus",
                              "--object-path", "/org/freedesktop/IBus", "--method",
                              "org.freedesktop.IBus.SetGlobalEngine")
             english, chinese = "xkb:us::eng", "libpinyin"
         else:
-            read_engine, select_engine = ("fcitx5-remote", "-n"), ("fcitx5-remote", "-s")
+            read_engine = fcitx_engine
+            select_engine = ("fcitx5-remote", "-s")
             english, chinese = "keyboard-us", "pinyin"
-        before = run(*read_engine)
+        before = read_engine()
         check(before in (english, chinese), "Missing the private test input profile")
         try:
             run(*select_engine, english)
-            until(lambda: run(*read_engine) == english, "English input did not activate", 2)
+            until(lambda: read_engine() == english, "English input did not activate", 2)
             send("x")
             run(*select_engine, chinese)
-            until(lambda: run(*read_engine) == chinese, "Pinyin input did not activate", 2)
+            until(lambda: read_engine() == chinese, "Pinyin input did not activate", 2)
             for key in "nihao ":
                 send(key)
                 time.sleep(.09)
@@ -124,7 +137,7 @@ class Backend:
                 await_commit()
         finally:
             run(*select_engine, before)
-            until(lambda: run(*read_engine) == before, "Original input method did not return", 2)
+            until(lambda: read_engine() == before, "Original input method did not return", 2)
 
     def clipboard(self):
         result = subprocess.run(["xclip", "-selection", "clipboard", "-out", "-target", "UTF8_STRING"],

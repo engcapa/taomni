@@ -15,6 +15,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use super::verify::install_timing::Phase;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct ActivePointer {
     #[serde(rename = "activeVersion")]
@@ -194,6 +196,7 @@ impl ModuleInstaller {
             }
         }
         if fs::symlink_metadata(&destination).is_ok() {
+            package.timing.enter(Phase::CheckExisting);
             package.check_installed_contents(&destination)?;
             return Ok(destination);
         }
@@ -201,12 +204,19 @@ impl ModuleInstaller {
         let staging = tempfile::Builder::new()
             .prefix(".verified-staging-")
             .tempdir_in(versions)?;
+        package.timing.enter(Phase::CheckSource);
         package.check_contents(package.directory())?;
+        package.timing.enter(Phase::CopyTree);
         copy_tree(package.directory(), staging.path())?;
+        package.timing.enter(Phase::CheckCopy);
         package.check_contents(staging.path())?;
+        package.timing.enter(Phase::PersistProof);
         package.persist_proof(staging.path())?;
+        package.timing.enter(Phase::CheckStaged);
         package.check_installed_contents(staging.path())?;
+        package.timing.enter(Phase::SyncTree);
         sync_tree(staging.path())?;
+        package.timing.enter(Phase::PublishVersion);
         // `TempDir` removes interrupted/failed staging automatically. Keeping
         // the directory only after rename avoids leaving an unverified tree.
         fs::rename(staging.path(), &destination)?;
