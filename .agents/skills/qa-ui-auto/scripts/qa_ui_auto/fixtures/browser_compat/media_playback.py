@@ -1,6 +1,7 @@
 """Playback and camera/microphone recording through the installed CEF surface."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -71,6 +72,31 @@ def probe_outcome(data, prompted):
             "physicalCapture": {"status": "ignored", "reason": reason}, "liveTracks": 0}
 
 
+FIELD = """
+const nodes = document.querySelectorAll("[data-testid=bv2-workbench] section[data-document-sequence]:not([hidden]) canvas");
+if (nodes.length !== 1) return null;
+const canvas = nodes[0];
+const {width, height} = canvas;
+if (!width || !height || width * height > 16777216) return null;
+const pixels = canvas.getContext("2d").getImageData(0, 0, width, height).data;
+let red = 0, blue = 0;
+for (let y = 0; y < height; y += 8) for (let x = 0; x < width; x += 8) {
+  const offset = (y * width + x) * 4;
+  const r = pixels[offset], g = pixels[offset+1], b = pixels[offset+2];
+  if (r > 180 && g < 70 && b < 70) red++;
+  if (b > 180 && g < 70 && r < 70) blue++;
+}
+return {red, blue, frame: Number(canvas.dataset.frame || 0)};
+"""
+
+
+def presented(field, previous, sample):
+    if not sample or sample["frame"] <= previous:
+        return False
+    other = "blue" if field == "red" else "red"
+    return sample[field] >= 120 and sample[other] < 20
+
+
 class Media:
     def __init__(self, case):
         self.synthetic = case.number == 18
@@ -79,12 +105,53 @@ class Media:
         self.lab = case.lab
         self.hashes = {}
         self.prompts = {}
+        self.pending = None
+        self.measured = {}
+        self.last_frame = 0
+        self.failure = None
         self.lab.extensions.update({"media": self.document, "media-event": self.record})
         if not self.synthetic:
+            self.lab.extensions["media-field"] = self.field
             for codec in VIDEO:
                 payload = webm(codec)
                 self.hashes[codec] = hashlib.sha256(payload).hexdigest()
                 self.lab.extensions["clip-" + codec] = clip_route(payload)
+
+    async def field(self, request, route):
+        # Hold the generated field on screen while the native driver samples
+        # the installed renderer canvas. Do not send pixels over the wire.
+        from aiohttp import web
+        check(not self.synthetic and request.method == "POST" and request.secure and route == "direct"
+              and not request.query_string and request.headers.get("Origin") == self.lab.access.origin()
+              and 0 < (request.content_length or 0) <= 12 and self.pending is None,
+              "Unexpected image checkpoint request")
+        value = (await request.read()).decode("ascii")
+        expected = ("vp8-red", "vp8-blue", "vp9-red", "vp9-blue")
+        check(len(self.measured) < len(expected) and value == expected[len(self.measured)]
+              and value.startswith(self.events[len(self.received)] + "-"), "Replayed or out-of-order video field")
+        ready = asyncio.Event()
+        self.pending = value, ready
+        try:
+            await asyncio.wait_for(ready.wait(), timeout=12)
+        finally:
+            self.pending = None
+        return web.Response(status=204)
+
+    def confirm_frames(self, ctx, codec):
+        for field in ("red", "blue"):
+            expected = codec + "-" + field
+            def seen():
+                self.healthy()
+                if not self.pending or self.pending[0] != expected:
+                    return None
+                sample = ctx.session.execute(FIELD)
+                if presented(field, self.last_frame, sample):
+                    return sample, self.pending[1]
+            sample, ready = until(seen, f"Missing decoded {expected} pixels on the native browser surface", 14)
+            self.last_frame = sample["frame"]
+            self.measured[expected] = sample
+            self.lab.loop.call_soon_threadsafe(ready.set)
+        return {key: value for key, value in self.measured.items() if key.startswith(codec + "-")}
 
     async def document(self, request, route):
         from aiohttp import web
@@ -103,6 +170,12 @@ class Media:
               and request.content_type == "application/json" and 0 < (request.content_length or 0) <= 512,
               "An unknown origin or unbounded payload attempted to report media")
         data = json.loads(await request.read())
+        if isinstance(data, dict) and data.keys() == {"event", "step"} and data["event"] == "failed":
+            check(data["step"] in ("start", "playback", "pause", "seek", "resume", "probe", "request",
+                                   "record", "replay", "revoke") and self.failure is None,
+                  "Invalid media failure signal")
+            self.failure = data["step"]
+            return web.Response(status=204)
         check(isinstance(data, dict) and len(self.received) < len(self.events)
               and data.get("event") == self.events[len(self.received)], "Repeated or out-of-order media result")
         event = data.pop("event")
@@ -112,7 +185,8 @@ class Media:
 
     def healthy(self):
         self.lab.healthy()
-        check(not self.lab.seen("media", "failed"), "A media control, device or decoder failed")
+        check(not self.failure and not self.lab.seen("media", "failed"),
+              "A media control, device or decoder failed during " + (self.failure or "startup"))
         check(all(row["tls"] and row["route"] == "direct" for row in self.lab.rows),
               "The media fixture left its controlled direct HTTPS route")
 
@@ -139,18 +213,15 @@ def prepare(case):
 
 def device_prompt(case, ctx):
     """Only dismiss the verified current site's deny-focused native question."""
-    def shown():
-        case.media.healthy()
-        result = ctx.session.execute("""
-          const prompt = document.querySelector('[data-testid=bv2-media-prompt]');
-          if (!prompt || !prompt.getClientRects().length) return null;
-          const deny = prompt.querySelector('[data-testid=bv2-media-deny]');
-          return {focused: !!deny && document.activeElement === deny, label: prompt.innerText};
-        """)
-        if result and result["focused"]:
-            return result["label"]
-        return False
-    return shown()
+    case.media.healthy()
+    return ctx.session.execute("""
+        const prompt = document.querySelector('[data-testid=bv2-media-prompt]');
+        if (!prompt || !prompt.getClientRects().length) return null;
+        const deny = prompt.querySelector('[data-testid=bv2-media-deny]');
+        if (!deny || document.activeElement !== deny) return null;
+        return {device: prompt.querySelector("h2")?.textContent,
+                origins: Array.from(prompt.querySelectorAll("bdi"), el => el.textContent)};
+    """)
 
 
 def click(case, ctx, phase):
@@ -164,7 +235,7 @@ def click(case, ctx, phase):
         def response():
             question = device_prompt(case, ctx)
             if question:
-                check(device.title() in question and case.lab.access.origin() in question,
+                check(question == {"device": device.title(), "origins": [case.lab.access.origin()]},
                       "The device permission prompt is for another resource")
                 return "prompt"
             return "rejected" if device in media.received else None
@@ -179,6 +250,7 @@ def click(case, ctx, phase):
 
 def observe(case, ctx, phase):
     media = case.media
+    fields = media.confirm_frames(ctx, phase) if phase in VIDEO else None
     data = media.wait(phase)
     check(not os.path.lexists(case.package.home / "data/site-denials-v1.json")
           and recovery.state_files(case.package) == case.files,
@@ -188,7 +260,7 @@ def observe(case, ctx, phase):
     if phase in VIDEO:
         count = case.lab.count("clip-" + phase, "direct")
         check(1 <= count <= 20, "Missing or excessive requests for the WebM test pattern")
-        return dict(data, codec=phase, audio="opus", resources=count, sha256=media.hashes[phase])
+        return dict(data, codec=phase, audio="opus", resources=count, sha256=media.hashes[phase], canvas=fields)
     if phase in ("recording", "renewed"):
         current = sample(case.package)
         check(current.host == case.active.host and current.roots == case.active.roots,
@@ -203,6 +275,7 @@ def observe(case, ctx, phase):
 def run(case, ctx, phase):
     if phase == "media-ready":
         page = painted(case, ctx, "media")
+        case.media.last_frame = page["frame"]
         case.media.healthy()
         check(not case.media.received and not case.media.prompts and not any(
             case.lab.count("clip-" + key) for key in VIDEO), "Media was acquired before a trusted gesture")

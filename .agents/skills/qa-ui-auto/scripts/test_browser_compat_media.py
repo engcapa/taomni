@@ -79,14 +79,51 @@ class MediaEvidenceTests(unittest.TestCase):
         lab.access.origin.return_value = "https://site.invalid:99"
         state = Mock(synthetic=False, prompts={}, received={})
         case = SimpleNamespace(lab=lab, media=state, input=Mock())
-        with patch.object(media, "device_prompt", return_value="Microphone https://site.invalid:99"):
+        with patch.object(media, "device_prompt", return_value={"device": "Microphone", "origins": [lab.access.origin()]}):
             with self.assertRaises(StepError):
                 media.click(case, None, "probe-camera")
         case.input.key.assert_not_called()
-        with patch.object(media, "device_prompt", return_value="Camera https://site.invalid:99"):
+        with patch.object(media, "device_prompt", return_value={"device": "Camera", "origins": [lab.access.origin()]}):
             result = media.click(case, None, "probe-camera")
         self.assertFalse(result["allowed"])
         case.input.key.assert_called_once_with(case.input.page.return_value, "Escape")
+
+    def test_surface_must_present_two_distinct_non_black_decoded_fields(self):
+        self.assertTrue(media.presented("red", 1, {"frame": 2, "red": 1000, "blue": 0}))
+        self.assertTrue(media.presented("blue", 2, {"frame": 3, "red": 0, "blue": 120}))
+        for sample in (None, {"frame": 2, "blue": 1000, "red": 0}, {"frame": 3, "blue": 0, "red": 0},
+                       {"frame": 4, "blue": 800, "red": 800}, {"frame": 5, "blue": 5, "red": 2000}):
+            self.assertFalse(media.presented("blue", 2, sample))
+
+    @unittest.skipUnless(importlib.util.find_spec("aiohttp"), "requires controlled native HTTP dependencies")
+    def test_document_waits_for_native_frame_observer_and_rejects_replayed_fields(self):
+        async def run():
+            origin = "https://site.invalid:883"
+            lab = SimpleNamespace(access=SimpleNamespace(origin=lambda: origin), extensions={},
+                                  healthy=lambda: None, seen=lambda *_: 0, rows=[], loop=asyncio.get_running_loop())
+            with patch.object(media, "webm", return_value=b"only testing barrier sequencing"):
+                case = media.Media(SimpleNamespace(number=17, lab=lab))
+            driver = Mock()
+            driver.session.execute.side_effect = [
+                {"frame": 1, "red": 200, "blue": 0},
+                {"frame": 2, "red": 0, "blue": 300}
+            ]
+
+            async def field(name):
+                request = SimpleNamespace(method="POST", secure=True, query_string="", headers={"Origin": origin},
+                                          content_length=len(name), read=AsyncMock(return_value=name.encode()))
+                return await case.field(request, "direct")
+            with self.assertRaises(StepError):
+                await field("vp8-blue")
+            observed = asyncio.create_task(asyncio.to_thread(case.confirm_frames, driver, "vp8"))
+            for name in ("vp8-red", "vp8-blue"):
+                result = await asyncio.wait_for(field(name), timeout=3)
+                self.assertEqual(result.status, 204)
+            self.assertEqual(set(await observed), {"vp8-red", "vp8-blue"})
+            self.assertEqual(case.last_frame, 2)
+            with self.assertRaises(StepError):
+                await field("vp8-red")
+        asyncio.run(run())
 
     def test_range_requests_include_real_seek_offsets(self):
         for request, expected in ((None, (200, 0, 100)), ("bytes=0-", (206, 0, 100)),

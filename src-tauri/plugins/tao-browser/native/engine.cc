@@ -73,9 +73,9 @@ class NetworkProbe final : public CefResolveCallback, public CefTask {
   IMPLEMENT_REFCOUNTING(NetworkProbe);
 };
 #else
-void RequireFeatures(CefRefPtr<CefCommandLine> args) {
+void RequireFeatures(CefRefPtr<CefCommandLine> args, [[maybe_unused]] bool media) {
   auto enabled = args->GetSwitchValue("enable-features").ToString();
-  const auto disabled = args->GetSwitchValue("disable-features").ToString();
+  auto disabled = args->GetSwitchValue("disable-features").ToString();
   if (enabled.find("NetworkServiceInProcess") != std::string::npos) std::_Exit(74);
   auto require = [&](const std::string& name) {
     if (disabled.find(name) != std::string::npos) std::_Exit(74);
@@ -90,6 +90,19 @@ void RequireFeatures(CefRefPtr<CefCommandLine> args) {
 #if defined(__linux__)
   require("NetworkServiceSyscallFilter");
   require("NetworkServiceFileAllowlist");
+  if (media) {
+    // Chromium 158 normally launches both device utilities with sandbox
+    // type "none" on Linux. Keep capture and mixing in its existing
+    // supervised browser, inside our private OS namespaces. Decoder and
+    // renderer sandboxes, site consent and helper admission stay intact.
+    require("RunVideoCaptureServiceInBrowserProcess");
+    require("AudioServiceSandbox");
+    constexpr char audio[] = "AudioServiceOutOfProcess";
+    if (enabled.find(audio) != std::string::npos || disabled.find(audio) != std::string::npos)
+      std::_Exit(74);
+    if (!disabled.empty()) disabled += ',';
+    disabled += audio;
+  }
 #endif
   args->AppendSwitchWithValue("enable-features", enabled);
   // An OSR client has no Chrome tab strip to consume a renderer warmed
@@ -97,8 +110,11 @@ void RequireFeatures(CefRefPtr<CefCommandLine> args) {
   // to the shutdown barrier. This does not change site isolation.
   constexpr char spare[] = "SpareRendererForSitePerProcess";
   if (enabled.find(spare) != std::string::npos) std::_Exit(74);
-  if (disabled.find(spare) == std::string::npos)
-    args->AppendSwitchWithValue("disable-features", disabled.empty() ? spare : disabled + "," + spare);
+  if (disabled.find(spare) == std::string::npos) {
+    if (!disabled.empty()) disabled += ',';
+    disabled += spare;
+  }
+  args->AppendSwitchWithValue("disable-features", disabled);
 }
 #endif
 
@@ -170,7 +186,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitch("disable-component-extensions-with-background-pages");
     args->AppendSwitch("disable-default-apps");
 #else
-    RequireFeatures(args);
+    RequireFeatures(args, lease_.devices && lease_.route.ordinary_web && !lease_.diagnostic);
     args->AppendSwitch("disable-extensions");
     args->AppendSwitch("disable-component-extensions-with-background-pages");
     args->AppendSwitch("disable-default-apps");

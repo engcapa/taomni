@@ -44,6 +44,11 @@ const mark = name => fetch("mark", {
   method: "POST", body: "media." + name, cache: "no-store", keepalive: true
 });
 let failure = false;
+let step = "start";
+async function showField(codec, color) {
+  const response = await fetch("media-field", {method: "POST", body: codec + "-" + color, cache: "no-store"});
+  requireState(response.status === 204);
+}
 let capture = null;
 let replay = null;
 function detach() {
@@ -68,7 +73,7 @@ function failed() {
   failure = true;
   button.disabled = true;
   statusLine.textContent = "Media verification failed";
-  void mark("failed");
+  void send("failed", {step}).catch(() => mark("failed"));
   cleanup();
 }
 addEventListener("pagehide", cleanup, {once: true});
@@ -111,6 +116,7 @@ function frames() {
 }
 let context, analyser;
 async function playback(codec) {
+  step = "playback";
   statusLine.textContent = "Playing " + codec.toUpperCase() + " with Opus";
   if (!context) {
     // Analyse decoded samples without emitting the calibration signal to speakers.
@@ -135,10 +141,11 @@ async function playback(codec) {
     return player.currentTime > 0.45 && frequency > 0 && counter.times.size >= 3;
   });
   requireState(!player.paused && !player.muted && player.videoWidth === 192 && player.videoHeight === 112);
+  step = "pause";
   const [red, , initialBlue] = pixel();
   player.pause();
   const pauseTime = player.currentTime;
-  await delay(350);
+  await Promise.all([delay(350), showField(codec, "red")]);
   requireState(player.paused);
   const drift = Math.round(Math.abs(player.currentTime - pauseTime) * 1000);
   let volumeEvents = 0;
@@ -146,17 +153,20 @@ async function playback(codec) {
   player.addEventListener("volumechange", volumeChanged);
   player.muted = true;
   await waitFor(() => player.muted && volumeEvents === 1);
+  step = "seek";
   let sought = false;
   player.addEventListener("seeked", () => { sought = true; }, {once: true});
   player.currentTime = 2.45;
   await waitFor(() => sought && !player.seeking && player.paused);
   const seek = player.currentTime;
+  step = "resume";
   await player.play();
   await waitFor(() => player.currentTime > 2.78 && player.muted && !player.paused);
   const [laterRed, , blue] = pixel();
   player.muted = false;
   await waitFor(() => !player.muted && volumeEvents === 2);
   player.removeEventListener("volumechange", volumeChanged);
+  await showField(codec, "blue");
   await waitFor(() => player.ended && player.paused);
   const result = {
     ...counter.end(), frequency, drift, volumeEvents, redMargin: red - initialBlue,
@@ -173,6 +183,7 @@ async function playback(codec) {
   await send(codec, result);
 }
 async function probe(device) {
+  step = "probe";
   requireState(!synthetic && !capture && !replay);
   const video = device === "camera";
   const kind = video ? "videoinput" : "audioinput";
@@ -195,6 +206,7 @@ async function probe(device) {
   await send(device, {present, blocked, reason});
 }
 async function request(phase) {
+  step = "request";
   requireState(synthetic && !capture && !replay);
   let stream;
   try {
@@ -212,7 +224,14 @@ async function request(phase) {
     for (const track of stream.getTracks()) track.stop();
     return failed();
   }
-  const writer = new MediaRecorder(stream, {mimeType: "video/webm;codecs=vp8,opus"});
+  step = "record";
+  let writer;
+  try {
+    writer = new MediaRecorder(stream, {mimeType: "video/webm;codecs=vp8,opus"});
+  } catch {
+    for (const track of stream.getTracks()) track.stop();
+    return failed();
+  }
   const session = capture = {writer, stream, parts: [], stopped: false, video, audio};
   writer.onerror = failed;
   writer.ondataavailable = ({data}) => {
@@ -232,6 +251,7 @@ async function request(phase) {
   else next("Use the browser toolbar");
   await send(phase, {chunks: session.parts.length, synthetic: true});
   if (phase === "renewed") {
+    step = "revoke";
     await waitFor(() => video.readyState === "ended", 45000);
     requireState(audio.readyState === "live" && writer.state === "recording");
     await send("camera-revoked");
@@ -242,6 +262,7 @@ async function request(phase) {
   }
 }
 async function replayCapture() {
+  step = "replay";
   const {stream, writer, parts} = capture;
   writer.stop();
   for (const track of stream.getTracks()) track.stop();
