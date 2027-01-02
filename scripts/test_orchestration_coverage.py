@@ -212,6 +212,22 @@ class SelectionContract(unittest.TestCase):
         self.assertCountEqual(policies["presto_trino"]["workerActions"], ["db.presto.describe", "db.trino.describe"])
         self.assertCountEqual(domains["D08"]["databasePolicies"], ["redis", "hbase"])
 
+    def test_pending_summary_counts_each_row_once_per_category(self):
+        rows = [
+            "| TASK-01 | source | evidence | D one。D two。H hosted。X external |",
+            "| AC-01 | tasks | evidence | X one。X two。X three |",
+            "| D01 | domain | evidence | D one。H`src` |",
+        ]
+        self.assertEqual(COVERAGE.pending_summary(rows),
+                         "前 3 条中有 2 条明确列出开发工作，2 条涉及受控环境，2 条涉及外部条件。")
+
+    def test_stale_summary_cannot_publish_an_inconsistent_review_index(self):
+        status, payload, errors = self.selection(
+            ("runtime-evidence-audit", "前 81 条中有 ", "前 81 条中有 999"), "--review-index")
+        self.assertEqual(status, 1)
+        self.assertEqual(payload, "")
+        self.assertIn("待办统计", errors)
+
     def test_broken_catalog_never_prints_a_partial_review_index(self):
         for change in [
             ("policy.yaml", "- TC-AGENT-338", "- TC-AGENT-338x"),

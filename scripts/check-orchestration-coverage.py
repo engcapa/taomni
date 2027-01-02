@@ -354,6 +354,17 @@ def review_index(review, draft, entries, evidence, catalog, read, by_domain):
     return result
 
 
+def pending_summary(rows):
+    """Count an item once in each applicable category, even with repeated notes."""
+    counts = Counter()
+    for row in rows:
+        if len(row.split("|")) != 6:
+            raise ValueError("证据表字段数量变化 " + row.split()[1])
+        counts.update(pending_work(row.split("|")[-2]).keys())
+    return (f"前 {len(rows)} 条中有 {counts['development']} 条明确列出开发工作，"
+            f"{counts['hosted']} 条涉及受控环境，{counts['external']} 条涉及外部条件。")
+
+
 def check(root, document, inspect_plan=None, case_ids=None, index=None):
     errors = []
 
@@ -436,10 +447,10 @@ def check(root, document, inspect_plan=None, case_ids=None, index=None):
             if not found or not re.search(r'#\[(?:(?:tokio|async_std)::)?test\b',
                                           code[max(0, found.start()-280):found.start()]):
                 errors.append("测试声明需复核 " + symbol)
-    for row in task_rows + ac_rows + domains:
-        if len(row.split("|")) != 6:
-            raise ValueError("证据表字段数量变化 " + row.split()[1])
-        pending_work(row.split("|")[-2])
+    summary = pending_summary(task_rows + ac_rows + domains)
+    declared = re.findall(r"前 [0-9]+ 条中有 [^。\n]+条涉及外部条件。", draft)
+    if declared != [summary]:
+        errors.append("待办统计需与逐项证据同步。应为 " + summary)
     expected = agent_catalog(read(ORCH + "/adapters.rs"))
     preset_rows = groups(draft, r"^\| P\d\d ")
     items = (["TASK-" + key for key in tasks] + ["AC-" + key for key in ac]
@@ -492,6 +503,7 @@ def check(root, document, inspect_plan=None, case_ids=None, index=None):
                                   task_rows + ac_rows + domains + preset_rows, expected, read, by_domain))
     if case_ids is not None and not errors:
         case_ids.extend(sorted(selected))
+    print(summary)
     print(f"声明范围：{len(roots)} 主项、{len(tasks)} 子项、{len(ac)} AC、{len(domains)} 域、"
           f"{len(db)} 引擎策略、{len(actions)} 独立动作、{len(expected)} 预设")
     print(f"锚点 {len(anchors)}，引用用例 {len(refs)}，Agent 用例 {len(active)}，"
