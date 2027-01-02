@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
-import { useAiStore as ai } from "../../../stores/aiStore";
+import { type AiConfig, useAiStore as ai } from "../../../stores/aiStore";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeApplication } from "../../../stubs/commands/application";
@@ -26,7 +26,7 @@ beforeEach(async () => {
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
   vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
-  ai.setState({ ...ai.getInitialState(), config: await invokeApplication("get_ai_config") }, true);
+  ai.setState({ ...ai.getInitialState(), config: await invokeApplication<AiConfig>("get_ai_config") }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
   await fleet.getState().refresh();
