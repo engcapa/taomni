@@ -301,7 +301,7 @@ class ReferencePolicyTests(unittest.TestCase):
     wow32 = (1, chrome.CHROME_MACHINE, 0, 0x201)
     wow64 = (1, chrome.CHROME_MACHINE, 0, 0x101)
 
-    def read(self, keys, *, subkeys=0, env=None, changed=False):
+    def read(self, keys, *, subkeys=0, env=None, changed=False, preflight=None):
         seen = []
         registry = SimpleNamespace(HKEY_LOCAL_MACHINE=1, HKEY_CURRENT_USER=2, REG_DWORD=4,
                                    KEY_WOW64_32KEY=0x200, KEY_WOW64_64KEY=0x100, KEY_READ=1)
@@ -319,7 +319,7 @@ class ReferencePolicyTests(unittest.TestCase):
             registry.QueryInfoKey = Mock(side_effect=[(0, 1, 123), (0, 1, 124)])
         registry.EnumValue = lambda rows, index: rows[index]
         with patch.dict(os.environ, self.hosted if env is None else env, clear=True):
-            result = chrome.windows_policies(registry)
+            result = chrome.windows_policies(registry, preflight=preflight)
         self.assertEqual(len(set(seen)), 8)
         return result
 
@@ -335,6 +335,27 @@ class ReferencePolicyTests(unittest.TestCase):
         for key in self.hosted:
             with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
                 self.read({self.wow64: [self.image]}, env=dict(self.hosted, **{key: ""}))
+
+    def test_preflight_only_recognizes_the_owning_verified_stock_directory(self):
+        with TemporaryDirectory() as raw:
+            exe = Path(raw) / "tao-origin-h0_24abc" / "reference" / "chrome-win64" / "chrome.exe"
+            exe.parent.mkdir(parents=True)
+            exe.touch()
+            env = {k: v for k, v in self.hosted.items() if not k.startswith("TAOMNI_QA_BROWSER_COMPAT")}
+            env.update(QA_GROUP="stock", RUNNER_TEMP=raw, TAOMNI_QA_BROWSER_CHROME=str(exe))
+            machine = {self.wow64: [self.image]}
+            self.assertEqual(self.read(machine, env=env, preflight=exe)["wow64"],
+                             "machineDefaultBrowserCheckOff")
+            for key, value in (("QA_GROUP", "media"), ("RUNNER_OS", "Linux"),
+                               ("RUNNER_ENVIRONMENT", "self-hosted"), ("RUNNER_TEMP", str(exe.parent)),
+                               ("TAOMNI_QA_BROWSER_PUBLIC", "1"), ("TAOMNI_QA_BROWSER_DIAGNOSTIC", "1"),
+                               ("TAOMNI_QA_BROWSER_COMPAT_STAGE", raw), ("TAOMNI_QA_BROWSER_CHROME", raw)):
+                with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                    self.read(machine, env=dict(env, **{key: value}), preflight=exe)
+            with self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read(machine, env=env)
+            with self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow64: [("ProxyMode", "direct", 1)]}, env=env, preflight=exe)
 
     def test_rejects_user_testing_subkeys_wrong_types_other_values_and_changed_keys(self):
         user = (2, *self.wow64[1:])
