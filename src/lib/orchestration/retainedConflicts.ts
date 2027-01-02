@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { validId, type ArchiveTarget } from "./artifactRetirement";
 import type { Category, IndexDetail } from "./extendedIndex";
-import { protectedCheckout, validateCheckoutInspection, type Inspection, type Protected } from "./retainedCheckout";
+import { checkoutProbeStart, protectedCheckout, validateCheckoutInspection, type Inspection, type Protected } from "./retainedCheckout";
 import { fields, time, uuid } from "./workerOperation";
 import type { Checkout } from "./worktreeRecovery";
 
@@ -10,12 +10,13 @@ export type ConflictAction =
   | { type: "compare"; review: string; worktreeId: string; confirmed: true }
   | { type: "dismiss"; review: string };
 
-export type ConflictStorage = "loose" | "packed" | "packedOfs";
+export type ConflictStorage = "loose" | "packed" | "packedOfs" | "packedRef";
 
 export const conflictOperations = {
   loose: "retainedConflicts",
   packed: "retainedPackedConflicts",
   packedOfs: "retainedPackedOfsConflicts",
+  packedRef: "retainedPackedRefConflicts",
 } as const satisfies Record<ConflictStorage, string>;
 
 export interface ConflictScope {
@@ -28,7 +29,7 @@ export interface ConflictScope {
     groups: number;
     blobs: number;
     heads?: number;
-    storage?: "packed" | "packedOfs";
+    storage?: "packed" | "packedOfs" | "packedRef";
     mode: "index" | "merge" | "autoMerge" | "multiMerge" | "multiMergeAuto" | "cherryPick" | "cherryPickAuto" | "revert" | "revertAuto";
   };
 }
@@ -79,10 +80,24 @@ export interface OfsConflictReport extends ConflictReport {
   indexScope: OfsConflictScope;
 }
 
-type InspectionFor<S extends ConflictStorage> = S extends "packedOfs" ? OfsConflictInspection : ConflictInspection;
-type ReportFor<S extends ConflictStorage> = S extends "packedOfs" ? OfsConflictReport : ConflictReport;
+export interface RefConflictScope extends ConflictScope {
+  conflicts: ConflictScope["conflicts"] & { storage: "packedRef" };
+}
+// REF deliberately never receives worktree/repository paths, branch or head.
+export interface RefConflictInspection extends Omit<ConflictInspection, "checkout" | "repoRoot" | "branch" | "head"> {
+  indexScope: RefConflictScope;
+}
+export interface RefConflictReport extends ConflictReport {
+  indexScope: RefConflictScope;
+}
 
-const snapshots = new WeakMap<ConflictInspection, { owner: string; storage: ConflictStorage; json: string }>();
+type AnyConflictInspection = ConflictInspection | RefConflictInspection;
+type InspectionFor<S extends ConflictStorage> = S extends "packedRef" ? RefConflictInspection
+  : S extends "packedOfs" ? OfsConflictInspection : ConflictInspection;
+type ReportFor<S extends ConflictStorage> = S extends "packedRef" ? RefConflictReport
+  : S extends "packedOfs" ? OfsConflictReport : ConflictReport;
+
+const snapshots = new WeakMap<AnyConflictInspection, { owner: string; storage: ConflictStorage; json: string }>();
 const range = (n: number, min: number, max: number) => Number.isSafeInteger(n) && n >= min && n <= max;
 const validDifference = (v: string) => v === "unchanged" || v === "contentOnly" || v === "modeOnly"
   || v === "contentAndMode" || v === "indexOnly";
@@ -168,8 +183,27 @@ async function ask<T>(target: ArchiveTarget, subscriptionId: string, action: Con
   return data as T & ArchiveTarget;
 }
 
-function validate(target: ArchiveTarget, view: ConflictInspection, storage: ConflictStorage) {
-  if (!fields(view, 21) || view.previousAtMs !== null || !validScope(view.indexScope, storage)) throw new Error();
+function validateRef(target: ArchiveTarget, view: AnyConflictInspection) {
+  const now = Date.now();
+  const start = checkoutProbeStart(view.expiresAtMs);
+  // Unlike older routes, a REF inspection's exact redacted identity has
+  // 17 fields after subscriptionId is checked and stripped by ask().
+  if (!fields(view, 17) || ["checkout", "repoRoot", "head", "branch"].some((key) => key in view)
+    || view.status !== "inspection" || view.runId !== target.runId || view.generation !== target.generation
+    || !validId(view.taskId) || !validId(view.dispatchId) || !validId(view.worktreeId)
+    || view.worktreeId !== "wt-" + view.dispatchId || view.quarantined !== true
+    || view.limitEntries !== 128 || view.limitBytes !== 16777216 || typeof view.gitLocked !== "boolean"
+    || !uuid(view.review) || !time(view.expiresAtMs) || start > now || view.expiresAtMs <= now
+    || !time(view.startedAtMs) || view.startedAtMs > start
+    || !time(view.checkpointAtMs) || view.checkpointAtMs > view.startedAtMs
+    || view.gitStatusChecked !== false || view.previousAtMs !== null
+    || !validScope(view.indexScope, "packedRef")) throw new Error();
+}
+
+function validate(target: ArchiveTarget, view: AnyConflictInspection, storage: ConflictStorage) {
+  if (storage === "packedRef") return validateRef(target, view);
+  if (!fields(view, 21) || !("repoRoot" in view) || view.previousAtMs !== null
+    || !validScope(view.indexScope, storage)) throw new Error();
   const { indexScope: _, ...identity } = view;
   validateCheckoutInspection(target, identity, true);
 }
@@ -228,3 +262,9 @@ export const dismissPackedConflicts = (target: ArchiveTarget, review: string, ow
 export const inspectOfsConflicts = (target: ArchiveTarget, item: Checkout, owner: string) => inspect(target, item, owner, "packedOfs");
 export const compareOfsConflicts = (target: ArchiveTarget, view: OfsConflictInspection, owner: string) => compare(target, view, owner, "packedOfs");
 export const dismissOfsConflicts = (target: ArchiveTarget, review: string, owner: string) => dismiss(target, review, owner, "packedOfs");
+
+// REF has a separate redacted original inspection and a distinct exact
+// approval route. No old loose, direct or OFS decision is eligible.
+export const inspectRefConflicts = (target: ArchiveTarget, item: Checkout, owner: string) => inspect(target, item, owner, "packedRef");
+export const compareRefConflicts = (target: ArchiveTarget, view: RefConflictInspection, owner: string) => compare(target, view, owner, "packedRef");
+export const dismissRefConflicts = (target: ArchiveTarget, review: string, owner: string) => dismiss(target, review, owner, "packedRef");

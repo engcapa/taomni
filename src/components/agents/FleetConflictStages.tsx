@@ -3,7 +3,9 @@ import { getLocale, useT } from "../../lib/i18n";
 import {
   compareConflicts, dismissConflicts, inspectConflicts, comparePackedConflicts, dismissPackedConflicts, inspectPackedConflicts,
   compareOfsConflicts, dismissOfsConflicts, inspectOfsConflicts,
+  compareRefConflicts, dismissRefConflicts, inspectRefConflicts,
   type ConflictInspection, type ConflictReport, type ConflictStorage, type OfsConflictInspection, type OfsConflictReport,
+  type RefConflictInspection, type RefConflictReport,
   type ConflictEntry, type ConflictScope, type Side, type Unmerged,
 } from "../../lib/orchestration/retainedConflicts";
 import type { IndexDetail } from "../../lib/orchestration/extendedIndex";
@@ -89,6 +91,7 @@ function Line({ entry }: { entry: ConflictEntry }) {
 const size = 4;
 function Summary({ report, disabled, storage }: { report: ConflictReport; disabled: boolean; storage: ConflictStorage }) {
   const t = useT();
+  const ref = storage === "packedRef";
   const ofs = storage === "packedOfs";
   const packed = storage === "packed";
   const [offset, setOffset] = useState(0);
@@ -96,14 +99,14 @@ function Summary({ report, disabled, storage }: { report: ConflictReport; disabl
   const pages = Array.from({ length: Math.ceil(entries.length / size) }, (_, i) => i * size);
   const missing = entries.filter((e) => e.role === "unmerged"
     && (e.base === "indexOnly" || e.ours === "indexOnly")).length;
-  return <section className="space-y-2" data-testid={ofs ? "fleet-ofs-conflict-report" : packed ? "fleet-packed-conflict-report" : "fleet-conflict-report"}>
+  return <section className="space-y-2" data-testid={ref ? "fleet-ref-conflict-report" : ofs ? "fleet-ofs-conflict-report" : packed ? "fleet-packed-conflict-report" : "fleet-conflict-report"}>
     <p role="status">{t("orchestration.conflictChecked", {
       at: date(report.comparedAtMs), files, bytes, missing,
     })}</p>
     <p>{t("orchestration.conflictOrder")}</p>
     {pages.length > 1 && <label className="block">
       {t("orchestration.indexCompressedPage")}
-      <select data-testid={ofs ? "fleet-ofs-conflict-range" : packed ? "fleet-packed-conflict-range" : "fleet-conflict-range"} className="taomni-input w-full" value={offset} disabled={disabled}
+      <select data-testid={ref ? "fleet-ref-conflict-range" : ofs ? "fleet-ofs-conflict-range" : packed ? "fleet-packed-conflict-range" : "fleet-conflict-range"} className="taomni-input w-full" value={offset} disabled={disabled}
         onChange={(event) => {
           const selected = Number(event.target.value);
           if (pages.includes(selected)) setOffset(selected);
@@ -113,45 +116,50 @@ function Summary({ report, disabled, storage }: { report: ConflictReport; disabl
         })}</option>)}
       </select>
     </label>}
-    <ol aria-live="polite" data-testid={ofs ? "fleet-ofs-conflict-entries" : packed ? "fleet-packed-conflict-entries" : "fleet-conflict-entries"} className="space-y-2">
+    <ol aria-live="polite" data-testid={ref ? "fleet-ref-conflict-entries" : ofs ? "fleet-ofs-conflict-entries" : packed ? "fleet-packed-conflict-entries" : "fleet-conflict-entries"} className="space-y-2">
       {entries.slice(offset, offset + size).map((entry) => <li key={entry.position} value={entry.position}
         className="space-y-1 rounded border border-[var(--taomni-card-border)] p-2">
         <Line entry={entry} />
       </li>)}
     </ol>
-    <p className="text-[var(--taomni-warning-text)]" data-testid={ofs ? "fleet-ofs-conflict-preserve" : packed ? "fleet-packed-conflict-preserve" : "fleet-conflict-preserve"}>{t("orchestration.conflictNext")}</p>
+    <p className="text-[var(--taomni-warning-text)]" data-testid={ref ? "fleet-ref-conflict-preserve" : ofs ? "fleet-ofs-conflict-preserve" : packed ? "fleet-packed-conflict-preserve" : "fleet-conflict-preserve"}>{t("orchestration.conflictNext")}</p>
   </section>;
 }
 
-function Source({ view, storage }: { view: ConflictInspection; storage: ConflictStorage }) {
+function Source({ view, storage }: { view: ConflictInspection | RefConflictInspection; storage: ConflictStorage }) {
   const t = useT();
+  const ref = storage === "packedRef";
   const ofs = storage === "packedOfs";
   const packed = storage === "packed";
   const { groups, blobs, records, format, mode, heads } = view.indexScope.conflicts;
   return <>
-    <div className="select-text space-y-1 break-all" data-testid={ofs ? "fleet-ofs-conflict-source" : packed ? "fleet-packed-conflict-source" : "fleet-conflict-source"}>
+    <div className="select-text space-y-1 break-all" data-testid={ref ? "fleet-ref-conflict-source" : ofs ? "fleet-ofs-conflict-source" : packed ? "fleet-packed-conflict-source" : "fleet-conflict-source"}>
       <p>{view.taskId} · {view.worktreeId} · {view.dispatchId}</p>
-      <p>{t("orchestration.recoveryRepo")} · <bdi>{view.repoRoot}</bdi></p>
-      <p>{t("orchestration.recoveryCheckout")} · <bdi>{view.checkout}</bdi></p>
-      <p>{t("orchestration.recoveryBranch")} · <bdi>{view.branch}</bdi> · <span className="font-mono">{view.head}</span></p>
+      {!ref && "repoRoot" in view && <>
+        <p>{t("orchestration.recoveryRepo")} · <bdi>{view.repoRoot}</bdi></p>
+        <p>{t("orchestration.recoveryCheckout")} · <bdi>{view.checkout}</bdi></p>
+        <p>{t("orchestration.recoveryBranch")} · <bdi>{view.branch}</bdi> · <span className="font-mono">{view.head}</span></p>
+      </>}
+      {ref && <p>{t("orchestration.refConflictRedacted")}</p>}
       <p>{t("orchestration.recoveryIntent", { date: date(view.startedAtMs) })}</p>
       <p>{t(view.gitLocked ? "orchestration.retainedLocked" : "orchestration.retainedUnlocked")}</p>
     </div>
-    <div data-testid={ofs ? "fleet-ofs-conflict-origin" : packed ? "fleet-packed-conflict-origin" : "fleet-conflict-origin"} className="space-y-1">
+    <div data-testid={ref ? "fleet-ref-conflict-origin" : ofs ? "fleet-ofs-conflict-origin" : packed ? "fleet-packed-conflict-origin" : "fleet-conflict-origin"} className="space-y-1">
       <p className="font-semibold">{t("orchestration.conflictScope", { format, records, groups, blobs })}</p>
       <p>{t(modeNames[mode])}</p>
-      {heads !== undefined && <p data-testid={ofs ? "fleet-ofs-conflict-heads" : packed ? "fleet-packed-conflict-heads" : "fleet-conflict-heads"} className="font-medium">
+      {heads !== undefined && <p data-testid={ref ? "fleet-ref-conflict-heads" : ofs ? "fleet-ofs-conflict-heads" : packed ? "fleet-packed-conflict-heads" : "fleet-conflict-heads"} className="font-medium">
         {t("orchestration.conflictHeadCount", { count: heads })}
       </p>}
       <p>{t("orchestration.conflictOrigin", { date: date(view.checkpointAtMs) })}</p>
       {packed && <p>{t("orchestration.packedConflictOrigin")}</p>}
       {ofs && <p>{t("orchestration.ofsConflictOrigin")}</p>}
+      {ref && <p>{t("orchestration.refConflictOrigin")}</p>}
     </div>
   </>;
 }
 
-interface ConflictRoute<I extends ConflictInspection, M extends ConflictReport> {
-  capability: "worktree.retainedConflicts" | "worktree.retainedPackedConflicts" | "worktree.retainedPackedOfsConflicts";
+interface ConflictRoute<I extends ConflictInspection | RefConflictInspection, M extends ConflictReport> {
+  capability: "worktree.retainedConflicts" | "worktree.retainedPackedConflicts" | "worktree.retainedPackedOfsConflicts" | "worktree.retainedPackedRefConflicts";
   inspect: (target: ArchiveTarget, row: Checkout, owner: string) => Promise<I | Protected>;
   compare: (target: ArchiveTarget, view: I, owner: string) => Promise<M | Protected>;
   dismiss: (target: ArchiveTarget, review: string, owner: string) => Promise<void>;
@@ -166,6 +174,10 @@ const ofsRoute: ConflictRoute<OfsConflictInspection, OfsConflictReport> = {
   capability: "worktree.retainedPackedOfsConflicts", inspect: inspectOfsConflicts, compare: compareOfsConflicts, dismiss: dismissOfsConflicts,
 };
 
+const refRoute: ConflictRoute<RefConflictInspection, RefConflictReport> = {
+  capability: "worktree.retainedPackedRefConflicts", inspect: inspectRefConflicts, compare: compareRefConflicts, dismiss: dismissRefConflicts,
+};
+
 export function FleetConflictStages({ packed = false, ...props }: CheckoutReviewProps & { packed?: boolean }) {
   return <ConflictDialog {...props} storage={packed ? "packed" : "loose"} route={packed ? packedRoute : looseRoute} />;
 }
@@ -176,9 +188,16 @@ export function FleetOfsConflictStages(props: CheckoutReviewProps) {
   return <ConflictDialog<OfsConflictInspection, OfsConflictReport> {...props} storage="packedOfs" route={ofsRoute} />;
 }
 
-function ConflictDialog<I extends ConflictInspection, M extends ConflictReport>({ storage, route, ...props }:
+// REF receives only the exact redacted inspection, never the older
+// path/head-bearing identity nor another route's approval.
+export function FleetRefConflictStages(props: CheckoutReviewProps) {
+  return <ConflictDialog<RefConflictInspection, RefConflictReport> {...props} storage="packedRef" route={refRoute} />;
+}
+
+function ConflictDialog<I extends ConflictInspection | RefConflictInspection, M extends ConflictReport>({ storage, route, ...props }:
   CheckoutReviewProps & { storage: ConflictStorage; route: ConflictRoute<I, M> }) {
   const t = useT();
+  const ref = storage === "packedRef";
   const ofs = storage === "packedOfs";
   const packed = storage === "packed";
   const owner = props.subscription;
@@ -192,36 +211,36 @@ function ConflictDialog<I extends ConflictInspection, M extends ConflictReport>(
     });
 
   return <>
-    <Button ref={opener} data-testid={ofs ? "fleet-ofs-conflict-open" : packed ? "fleet-packed-conflict-open" : "fleet-conflict-open"} disabled={!!busy || disabled || !!page} busy={busy === "open"}
-      onClick={() => void act("open")}>{t(ofs ? "orchestration.ofsConflictOpen" : packed ? "orchestration.packedConflictOpen" : "orchestration.conflictOpen")}</Button>
-    {notice && <p role="alert" data-testid={ofs ? "fleet-ofs-conflict-error" : packed ? "fleet-packed-conflict-error" : "fleet-conflict-error"}>{t("orchestration.conflictStale")}</p>}
-    {page && <Modal testId={ofs ? "fleet-ofs-conflict-dialog" : packed ? "fleet-packed-conflict-dialog" : "fleet-conflict-dialog"} title={t(ofs ? "orchestration.ofsConflictTitle" : packed ? "orchestration.packedConflictTitle" : "orchestration.conflictTitle")} size="wide"
-      initialFocus={ofs ? '[data-testid="fleet-ofs-conflict-dialog-cancel"]' : packed ? '[data-testid="fleet-packed-conflict-dialog-cancel"]' : '[data-testid="fleet-conflict-dialog-cancel"]'} returnFocus={opener.current}
+    <Button ref={opener} data-testid={ref ? "fleet-ref-conflict-open" : ofs ? "fleet-ofs-conflict-open" : packed ? "fleet-packed-conflict-open" : "fleet-conflict-open"} disabled={!!busy || disabled || !!page} busy={busy === "open"}
+      onClick={() => void act("open")}>{t(ref ? "orchestration.refConflictOpen" : ofs ? "orchestration.ofsConflictOpen" : packed ? "orchestration.packedConflictOpen" : "orchestration.conflictOpen")}</Button>
+    {notice && <p role="alert" data-testid={ref ? "fleet-ref-conflict-error" : ofs ? "fleet-ofs-conflict-error" : packed ? "fleet-packed-conflict-error" : "fleet-conflict-error"}>{t("orchestration.conflictStale")}</p>}
+    {page && <Modal testId={ref ? "fleet-ref-conflict-dialog" : ofs ? "fleet-ofs-conflict-dialog" : packed ? "fleet-packed-conflict-dialog" : "fleet-conflict-dialog"} title={t(ref ? "orchestration.refConflictTitle" : ofs ? "orchestration.ofsConflictTitle" : packed ? "orchestration.packedConflictTitle" : "orchestration.conflictTitle")} size="wide"
+      initialFocus={ref ? '[data-testid="fleet-ref-conflict-dialog-cancel"]' : ofs ? '[data-testid="fleet-ofs-conflict-dialog-cancel"]' : packed ? '[data-testid="fleet-packed-conflict-dialog-cancel"]' : '[data-testid="fleet-conflict-dialog-cancel"]'} returnFocus={opener.current}
       onCancel={() => void act("cancel")} footer={<div className="flex flex-wrap justify-end gap-2">
-        <Button data-testid={ofs ? "fleet-ofs-conflict-dialog-cancel" : packed ? "fleet-packed-conflict-dialog-cancel" : "fleet-conflict-dialog-cancel"} ref={cancel} disabled={busy === "back" || busy === "cancel"}
+        <Button data-testid={ref ? "fleet-ref-conflict-dialog-cancel" : ofs ? "fleet-ofs-conflict-dialog-cancel" : packed ? "fleet-packed-conflict-dialog-cancel" : "fleet-conflict-dialog-cancel"} ref={cancel} disabled={busy === "back" || busy === "cancel"}
           busy={busy === "cancel"} onClick={() => void act("cancel")}>
           {t(measured ? "orchestration.conflictClose" : "orchestration.recoveryCancel")}
         </Button>
         {inspection ? <>
-          <Button data-testid={ofs ? "fleet-ofs-conflict-back" : packed ? "fleet-packed-conflict-back" : "fleet-conflict-back"} disabled={!!busy} busy={busy === "back"}
+          <Button data-testid={ref ? "fleet-ref-conflict-back" : ofs ? "fleet-ofs-conflict-back" : packed ? "fleet-packed-conflict-back" : "fleet-conflict-back"} disabled={!!busy} busy={busy === "back"}
             onClick={() => void act("back")}>{t("orchestration.retainedBack")}</Button>
-          {!measured && <Button data-testid={ofs ? "fleet-ofs-conflict-dialog-confirm" : packed ? "fleet-packed-conflict-dialog-confirm" : "fleet-conflict-dialog-confirm"} variant="primary" busy={busy === "compare"}
+          {!measured && <Button data-testid={ref ? "fleet-ref-conflict-dialog-confirm" : ofs ? "fleet-ofs-conflict-dialog-confirm" : packed ? "fleet-packed-conflict-dialog-confirm" : "fleet-conflict-dialog-confirm"} variant="primary" busy={busy === "compare"}
             disabled={!accepted || expired || !!busy} onClick={() => void act("compare")}>
             {t("orchestration.stagingCompare")}
           </Button>}
         </> : <>
-          {page.more && <Button data-testid={ofs ? "fleet-ofs-conflict-next" : packed ? "fleet-packed-conflict-next" : "fleet-conflict-next"} busy={busy === "next"} disabled={!!busy}
+          {page.more && <Button data-testid={ref ? "fleet-ref-conflict-next" : ofs ? "fleet-ofs-conflict-next" : packed ? "fleet-packed-conflict-next" : "fleet-conflict-next"} busy={busy === "next"} disabled={!!busy}
             onClick={() => void act("next")}>{t("orchestration.recoveryNext")}</Button>}
-          <Button data-testid={ofs ? "fleet-ofs-conflict-inspect" : packed ? "fleet-packed-conflict-inspect" : "fleet-conflict-inspect"} variant="primary" disabled={!choice || !!busy} busy={busy === "inspect"}
+          <Button data-testid={ref ? "fleet-ref-conflict-inspect" : ofs ? "fleet-ofs-conflict-inspect" : packed ? "fleet-packed-conflict-inspect" : "fleet-conflict-inspect"} variant="primary" disabled={!choice || !!busy} busy={busy === "inspect"}
             onClick={() => void act("inspect")}>{t("orchestration.stagingInspect")}</Button>
         </>}
       </div>}>
       <div className="space-y-3 break-words text-xs">
-        <p>{t(ofs ? "orchestration.ofsConflictPurpose" : packed ? "orchestration.packedConflictPurpose" : "orchestration.conflictPurpose", { run: target.runId })}</p>
+        <p>{t(ref ? "orchestration.refConflictPurpose" : ofs ? "orchestration.ofsConflictPurpose" : packed ? "orchestration.packedConflictPurpose" : "orchestration.conflictPurpose", { run: target.runId })}</p>
         {!page.items.length && <p role="status">{t("orchestration.recoveryEmpty")}</p>}
         {!inspection && !!page.items.length && <label className="block">
           {t("orchestration.recoveryChoice")}
-          <select data-testid={ofs ? "fleet-ofs-conflict-choice" : packed ? "fleet-packed-conflict-choice" : "fleet-conflict-choice"} className="taomni-input w-full" value={selected}
+          <select data-testid={ref ? "fleet-ref-conflict-choice" : ofs ? "fleet-ofs-conflict-choice" : packed ? "fleet-packed-conflict-choice" : "fleet-conflict-choice"} className="taomni-input w-full" value={selected}
             disabled={!!busy} onChange={(e) => choose(e.target.value)}>
             <option value="">{t("orchestration.recoveryChoose")}</option>
             {page.items.map((item) => <option key={item.worktreeId} value={item.worktreeId}>
@@ -229,22 +248,24 @@ function ConflictDialog<I extends ConflictInspection, M extends ConflictReport>(
             </option>)}
           </select>
         </label>}
-        {protection && <p role="status" data-testid={ofs ? "fleet-ofs-conflict-block" : packed ? "fleet-packed-conflict-block" : "fleet-conflict-block"} className="text-[var(--taomni-warning-text)]">
-          {t(ofs && ["partial", "missing", "identity", "unverified", "unsupported"].includes(protection.reason)
+        {protection && <p role="status" data-testid={ref ? "fleet-ref-conflict-block" : ofs ? "fleet-ofs-conflict-block" : packed ? "fleet-packed-conflict-block" : "fleet-conflict-block"} className="text-[var(--taomni-warning-text)]">
+          {t(ref && ["partial", "missing", "identity", "unverified", "unsupported"].includes(protection.reason)
+            ? "orchestration.refConflictIncomplete" : ref && protection.reason === "limit"
+              ? "orchestration.refConflictLimit" : ofs && ["partial", "missing", "identity", "unverified", "unsupported"].includes(protection.reason)
             ? "orchestration.ofsConflictIncomplete" : ofs && protection.reason === "limit"
               ? "orchestration.ofsConflictLimit" : packed && (protection.reason === "partial" || protection.reason === "missing")
                 ? "orchestration.packedConflictIncomplete" : packed && protection.reason === "limit"
                   ? "orchestration.packedConflictLimit" : warning[protection.reason])}
         </p>}
-        {expired && <p role="alert" data-testid={ofs ? "fleet-ofs-conflict-expired" : packed ? "fleet-packed-conflict-expired" : "fleet-conflict-expired"}>{t("orchestration.recoveryExpired")}</p>}
+        {expired && <p role="alert" data-testid={ref ? "fleet-ref-conflict-expired" : ofs ? "fleet-ofs-conflict-expired" : packed ? "fleet-packed-conflict-expired" : "fleet-conflict-expired"}>{t("orchestration.recoveryExpired")}</p>}
         {inspection && !expired && <>
           <Source view={inspection} storage={storage} />
           {measured ? <Summary key={measured.inspection} report={measured} disabled={!!busy} storage={storage} /> : <>
-            <p data-testid={ofs ? "fleet-ofs-conflict-limits" : packed ? "fleet-packed-conflict-limits" : "fleet-conflict-limits"}>{t(ofs ? "orchestration.ofsConflictLimit" : packed ? "orchestration.packedConflictLimit" : "orchestration.conflictLimit")}</p>
+            <p data-testid={ref ? "fleet-ref-conflict-limits" : ofs ? "fleet-ofs-conflict-limits" : packed ? "fleet-packed-conflict-limits" : "fleet-conflict-limits"}>{t(ref ? "orchestration.refConflictLimit" : ofs ? "orchestration.ofsConflictLimit" : packed ? "orchestration.packedConflictLimit" : "orchestration.conflictLimit")}</p>
             <label className="flex min-h-6 items-start gap-2">
-              <input type="checkbox" className="taomni-checkbox" data-testid={ofs ? "fleet-ofs-conflict-consent" : packed ? "fleet-packed-conflict-consent" : "fleet-conflict-consent"}
+              <input type="checkbox" className="taomni-checkbox" data-testid={ref ? "fleet-ref-conflict-consent" : ofs ? "fleet-ofs-conflict-consent" : packed ? "fleet-packed-conflict-consent" : "fleet-conflict-consent"}
                 disabled={!!busy} checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
-              {t(ofs ? "orchestration.ofsConflictAllow" : packed ? "orchestration.packedConflictAllow" : "orchestration.conflictAllow")}
+              {t(ref ? "orchestration.refConflictAllow" : ofs ? "orchestration.ofsConflictAllow" : packed ? "orchestration.packedConflictAllow" : "orchestration.conflictAllow")}
             </label>
           </>}
         </>}

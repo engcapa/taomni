@@ -5,7 +5,10 @@ import { listCheckouts, type Checkout, type Inventory } from "../../lib/orchestr
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
-import { beginOfsReviewClock, bindOfsReviewClock, remainingOfsReview, type OfsReviewClock } from "./ofsReviewDeadline";
+import {
+  beginOfsReviewClock as beginDeltaClock, bindOfsReviewClock as bindDeltaClock,
+  remainingOfsReview as remainingDeltaReview, type OfsReviewClock as DeltaReviewClock,
+} from "./ofsReviewDeadline";
 
 type Step = "open" | "next" | "inspect" | "compare" | "keep" | "back" | "cancel";
 type Notice<R> = R | "changed" | "uncertain";
@@ -19,7 +22,7 @@ export interface CheckoutReviewProps extends ArchiveTarget {
 
 interface Actions<I, M, R, P> {
   capability: "worktree.retained" | "worktree.retainedTree" | "worktree.retainedIndex" | "worktree.retainedIndexV3" | "worktree.retainedIndexV4"
-    | "worktree.retainedConflicts" | "worktree.retainedPackedConflicts" | "worktree.retainedPackedOfsConflicts" | "worktree.registration" | "worktree.unregistered";
+    | "worktree.retainedConflicts" | "worktree.retainedPackedConflicts" | "worktree.retainedPackedOfsConflicts" | "worktree.retainedPackedRefConflicts" | "worktree.registration" | "worktree.unregistered";
   inspect: (target: ArchiveTarget, choice: Checkout) => Promise<I | P>;
   compare: (target: ArchiveTarget, view: I) => Promise<M | P>;
   keep?: (target: ArchiveTarget, view: I, proof: M) => Promise<R | P>;
@@ -51,22 +54,25 @@ export function useCheckoutReview<
   const pending = useRef<Step | undefined>(undefined);
   const release = useRef<(() => void) | undefined>(undefined);
   const restore = useRef(false);
-  const ofsReview = api.capability === "worktree.retainedPackedOfsConflicts";
-  const conflictReview = api.capability === "worktree.retainedConflicts" || api.capability === "worktree.retainedPackedConflicts" || ofsReview;
-  const ofsClock = useRef<OfsReviewClock | undefined>(undefined);
-  const [, tickOfs] = useState(0);
-  const wallExpired = useDeadline(!ofsReview && (!measured || measured.review || conflictReview)
+  // Both delta modes have independent original owner tickets, with the
+  // same bounded renderer lifetime. Older loose/direct reviews are unchanged.
+  const deltaReview = api.capability === "worktree.retainedPackedOfsConflicts"
+    || api.capability === "worktree.retainedPackedRefConflicts";
+  const conflictReview = api.capability === "worktree.retainedConflicts" || api.capability === "worktree.retainedPackedConflicts" || deltaReview;
+  const deltaClock = useRef<DeltaReviewClock | undefined>(undefined);
+  const [, tickDelta] = useState(0);
+  const wallExpired = useDeadline(!deltaReview && (!measured || measured.review || conflictReview)
     ? inspection?.expiresAtMs : undefined);
-  const remaining = ofsReview && inspection ? remainingOfsReview(ofsClock.current, inspection.review) : null;
+  const remaining = deltaReview && inspection ? remainingDeltaReview(deltaClock.current, inspection.review) : null;
   const expired = wallExpired || remaining === 0;
 
   useLayoutEffect(() => {
     if (remaining === null || remaining === 0) return;
-    const clock = ofsClock.current;
+    const clock = deltaClock.current;
     const timer = window.setTimeout(() => {
-      if (clock && ofsClock.current === clock) {
+      if (clock && deltaClock.current === clock) {
         clock.expired = true;
-        tickOfs((n) => n + 1);
+        tickDelta((n) => n + 1);
       }
     }, Math.max(1, Math.ceil(remaining)));
     return () => window.clearTimeout(timer);
@@ -126,7 +132,7 @@ export function useCheckoutReview<
   }, [busy, page, inspection, measured, expired]);
 
   function reset() {
-    ofsClock.current = undefined;
+    deltaClock.current = undefined;
     ticket.current = undefined;
     setAccepted(false);
     setInspection(undefined);
@@ -160,8 +166,8 @@ export function useCheckoutReview<
     if (step === "inspect" && (!choice || inspection)) return;
     if ((step === "compare" || step === "keep") && (!accepted || expired || !inspection
       || inspection.worktreeId !== selected || (step === "keep" ? !confirming : !!measured))) return;
-    if (step === "compare" && ofsReview && inspection && remainingOfsReview(ofsClock.current, inspection.review) === 0) {
-      tickOfs((n) => n + 1);
+    if (step === "compare" && deltaReview && inspection && remainingDeltaReview(deltaClock.current, inspection.review) === 0) {
+      tickDelta((n) => n + 1);
       return;
     }
     if (step === "open") {
@@ -183,17 +189,17 @@ export function useCheckoutReview<
         setSelected("");
         setPage(result);
       } else if (step === "inspect" && choice) {
-        const clock = ofsReview ? beginOfsReviewClock() : undefined;
+        const clock = deltaReview ? beginDeltaClock() : undefined;
         const view = await api.inspect(target, choice);
         if (!current(request)) {
           if (!blocked(view)) revoke(view.review);
         } else if (blocked(view)) protect(view);
         else if (!page || page.archivedAtMs > checkoutProbeStart(view.expiresAtMs)
-          || (clock && !bindOfsReviewClock(clock, view.review, view.expiresAtMs))) {
+          || (clock && !bindDeltaClock(clock, view.review, view.expiresAtMs))) {
           revoke(view.review);
           close("changed");
         } else {
-          ofsClock.current = clock;
+          deltaClock.current = clock;
           ticket.current = () => api.dismiss(target, view.review);
           setInspection(view);
         }
@@ -201,12 +207,12 @@ export function useCheckoutReview<
         const result = await api.compare(target, inspection);
         if (!current(request)) {
           if (!blocked(result)) revoke(result.review);
-        } else if (ofsReview && remainingOfsReview(ofsClock.current, inspection.review) === 0) {
+        } else if (deltaReview && remainingDeltaReview(deltaClock.current, inspection.review) === 0) {
           // Compare consumed the original ticket. A late reply cannot
           // repaint the redacted evidence or create another approval.
           ticket.current = undefined;
           if (!blocked(result)) revoke(result.review);
-          tickOfs((n) => n + 1);
+          tickDelta((n) => n + 1);
         } else if (blocked(result)) protect(result);
         else {
           const id = result.review;
