@@ -48,6 +48,10 @@ Core 0.6.16 对应模块 0.2.0，保留 `coreApiVersion=1`、协议 1 和数据�
 | Linux x64、ARM64 | 发行 SDK 使用私有 TAP，稳定配置私有 IPv4 和可用的 IPv6，保留沙箱、进程核对、回环映射和宿主端点隔离。认证中继仅作为明确选择的出口或独立对照 | 020 需要实际 WebGL 读回。033～035 需要普通 SDK 双向流量和站点证据。受控命名空间 SDK、裸 CEF 探针和签名安装分别计数。逐项核对 X11、XWayland、Wayland 与处理器架构 |
 | macOS Apple Silicon、Intel | 签名应用包、独立上下文、沙箱、进程组与端点复核。Metal GPU 使用无后缀 Helper，渲染进程使用 Renderer Helper，完整库存仍需验签 | 两个架构分别验证真实进程、图形输出、设备授权与出口。端点采样只用于否决异常，不能单凭采样证明 HTTP/3 或 ICE 成功 |
 
+Linux 普通构建在进入浏览器用户命名空间前核实 DRM 设备的属主、类型、主次设备号和读写权限，进入后再核对设备、inode、权限及变更时间。Linux 本地 stock 比较还要先进入实验室的外层用户命名空间。此时宿主的 root 不在 UID 映射内。构建器只在外层隔离前对可访问的真实设备采样一次，C++ 与 Rust 各自复核并绑定同一个设备。设备改变需重建比较包。未映射的 UID 本身不构成许可。生产包、GitHub Runner、诊断和受限对照均禁用该构建参数。
+
+设备核验只能说明可尝试加速。020 仍须用实际 WebGL 1 和 WebGL 2 上下文完成着色、像素读回、滚动重绘和宿主画面核对。只有系统设备或普通网页显示成功，均不足以计入 WebGL 通过。
+
 035 在直连、HTTP 和 SOCKS5 每种出口上对照 Chrome。普通 HTTPS 请求的 Alt-Svc 协商与 WebTransport 的扩展 CONNECT 分开计数。双方普通请求均回落时，保留协商缺口。拒绝代理、传输故障、异常退出或缺失应有的回执不得计作正向通过。
 
 Windows 托管比较须记录两个注册表视图的原始策略分类。[GitHub 镜像的 Chrome 安装脚本](https://github.com/actions/runner-images/blob/e0e698c0069024388ecf0f892e63270d337dc4ca/images/windows/scripts/build/Install-Chrome.ps1#L26-L46)仅设置系统默认浏览器提示时，记录为 `machineDefaultBrowserCheckOff`。该提示在对照命令中已显式关闭。只允许已核验的一次性 Windows runner 上的这一个 DWORD 零值。任意其他设置、子键、每用户策略或运行中变化均终止比较。只读检测，保留两侧实际流量要求。这类结果单列，不计作注册表全空环境的证据。

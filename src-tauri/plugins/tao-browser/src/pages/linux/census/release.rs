@@ -22,6 +22,31 @@ pub(super) struct Tree {
     worker: Option<u32>,
 }
 
+// The lab user namespace can hide a host root owner. Only the local
+// stock comparison may use the independently compiled device snapshot.
+fn render_owner(uid: u32, key: impl FnOnce() -> String) -> bool {
+    #[cfg(all(
+        feature = "linux-stock-comparison",
+        not(any(
+            feature = "posix-cef-release",
+            feature = "linux-namespace-comparison",
+            feature = "posix-cef-relay-control"
+        ))
+    ))]
+    let proof = option_env!("TAOMNI_LOCAL_DRM");
+    #[cfg(not(all(
+        feature = "linux-stock-comparison",
+        not(any(
+            feature = "posix-cef-release",
+            feature = "linux-namespace-comparison",
+            feature = "posix-cef-relay-control"
+        ))
+    )))]
+    let proof: Option<&str> = None;
+    uid == 0
+        || (uid == 65534 && proof.is_some_and(|expected| !expected.is_empty() && key() == expected))
+}
+
 fn render_node() -> bool {
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
     (128..192).any(|index| {
@@ -32,8 +57,18 @@ fn render_node() -> bool {
         let Ok(path) = std::ffi::CString::new(path) else {
             return false;
         };
+        let owned = render_owner(node.uid(), || {
+            let ns = i128::from(node.ctime()) * 1_000_000_000 + i128::from(node.ctime_nsec());
+            format!(
+                "{}:{}:{}:{}:{ns}",
+                node.dev(),
+                node.ino(),
+                node.rdev(),
+                node.mode()
+            )
+        });
         node.file_type().is_char_device()
-            && node.uid() == 0
+            && owned
             && libc::major(node.rdev()) == 226
             && libc::minor(node.rdev()) == index
             // SAFETY: path owns this NUL-terminated string through access.
@@ -298,6 +333,9 @@ fn zygote(status: &str, floor: u32, worker: bool) -> io::Result<()> {
 }
 
 #[cfg(test)]
+mod render_node_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -362,50 +400,6 @@ mod tests {
         assert_eq!(tree.classify(3, &gpu).unwrap(), Role::Child(b'g'));
         assert!(tree.classify(3, &gpu[..2]).is_err());
         assert!(tree.classify(3, &[gpu[0], gpu[2]]).is_err());
-    }
-
-    #[test]
-    fn egl_requires_a_render_device_and_the_fatal_external_gpu_sandbox() {
-        let mut tree = Tree::new(false);
-        tree.nodes.insert(
-            1,
-            Node {
-                role: Role::Browser,
-                user: 1,
-                net: 2,
-                pid: 3,
-            },
-        );
-        let gpu = [
-            "--type=gpu-process",
-            "--gpu-sandbox-failures-fatal=yes",
-            "--use-gl=angle",
-            "--use-angle=gl-egl",
-        ];
-        tree.graphics = false;
-        assert!(tree.classify(1, &gpu).is_err());
-        tree.graphics = true;
-        assert_eq!(tree.classify(1, &gpu).unwrap(), Role::Child(b'g'));
-        for i in 0..gpu.len() {
-            let mut missing = gpu.to_vec();
-            missing.remove(i);
-            assert!(tree.classify(1, &missing).is_err());
-        }
-        for extra in [
-            gpu[2],
-            gpu[3],
-            "--use-gl=disabled",
-            "--disable-gpu-sandbox",
-            "--use-angle=swiftshader",
-            "--ignore-gpu-blocklist",
-            "--enable-unsafe-swiftshader",
-        ] {
-            let mut duplicate = gpu.to_vec();
-            duplicate.push(extra);
-            assert!(tree.classify(1, &duplicate).is_err());
-        }
-        tree.native = false;
-        assert!(tree.classify(1, &gpu).is_err());
     }
 
     #[test]

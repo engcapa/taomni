@@ -24,6 +24,7 @@ import zipfile
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from linux_drm import snapshot as drm_snapshot
 from runtime import (
     ROOT, MODULE, current, prepare, windows, inventory, canonical, digest, ordinary, require,
 )
@@ -92,11 +93,16 @@ def workspace(scratch: Path) -> Path:
 
 
 def compile_host(core: Path, target: Path, pin: str, *, workbench: bool, namespace=False, relay=False,
-                 stock=False) -> Path:
+                 stock=False, local_drm="") -> Path:
     env = dict(os.environ, TAOMNI_CEF_RUNTIME_SHA256=pin, CARGO_TARGET_DIR=str(target))
     require(not any(env.get(key) for key in ("TAOMNI_CEF_WORKBENCH_PIN", "TAOMNI_CEF_COMPAT_PIN",
                                                 "TAOMNI_CEF_COMPAT_UPGRADE_PIN", "TAOMNI_CEF_COMPAT_LEGACY_PIN")),
             "do not reuse a desktop pin while constructing a new host")
+    env.pop("TAOMNI_LOCAL_DRM", None)
+    if local_drm:
+        require(stock and sys.platform == "linux" and local_drm == drm_snapshot(),
+                "Local stock DRM ownership changed before host compilation")
+        env["TAOMNI_LOCAL_DRM"] = local_drm
     if stock:
         require(not (workbench or namespace or relay) and not any(
             env.get(key) for key in ("TAOMNI_CEF_DATAGRAM_AUTHORITIES",
@@ -322,12 +328,17 @@ def build(stage: Path, scratch: Path, cache: Path, target: Path,
             "Only stock POSIX comparisons can qualify the relay")
     require(not stock or not (ports or probe or dock or upgrade or kit or legacy or media or relay),
             "The ordinary desktop package has no failure probes, private SDK or synthetic source")
-    raw, files = prepare(cache, scratch / "engine", dock, probe, media, kit, relay=relay)
+    # One object identity for both halves of the comparison. A replaced
+    # device is not an invitation to build a host with a different policy.
+    local_drm = drm_snapshot() if stock and sys.platform == "linux" else ""
+    raw, files = prepare(cache, scratch / "engine", dock, probe, media, kit, relay=relay,
+                         stock=stock, local_drm=local_drm)
     raw, pin = inventory(raw, files, ports)
     (stage / "cef-index.json").write_bytes(raw)
     subprocess.run(["pnpm.cmd" if os.name == "nt" else "pnpm", "exec", "vite", "build",
                     "--config", "src-tauri/plugins/tao-browser/vite.config.ts"], cwd=ROOT, check=True)
-    host = compile_host(CORE, target, pin, workbench=ports is not None, namespace=bool(kit), relay=relay, stock=stock)
+    host = compile_host(CORE, target, pin, workbench=ports is not None, namespace=bool(kit),
+                        relay=relay, stock=stock, local_drm=local_drm)
     signer = Signer()
     record = {"schema": 3, "platform": current(), "source": source, "dock": dock, "failureProbes": probe, "mediaSource": media,
               "current": package(stage / "current", signer, host, raw, files, BASE)}

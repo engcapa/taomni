@@ -6,6 +6,10 @@
 
 #include <string>
 
+#if defined(TAO_QA_DRM_PROOF) && (!defined(TAO_LINUX_STOCK_COMPARISON) || defined(TAO_POSIX_RELEASE))
+#error "DRM ownership snapshots require the local stock comparison"
+#endif
+
 namespace tao_browser::linux_host {
 
 // Enter maps only the caller's non-root UID. A root-owned DRM node will
@@ -34,8 +38,22 @@ class RenderNode {
   }
 
   static bool Trusted(unsigned index, const struct stat& node) {
-    return index >= 128 && index < 192 && S_ISCHR(node.st_mode) && node.st_uid == 0 &&
-           major(node.st_rdev) == 226 && minor(node.st_rdev) == index;
+    if (index < 128 || index >= 192 || !S_ISCHR(node.st_mode) ||
+        major(node.st_rdev) != 226 || minor(node.st_rdev) != index) return false;
+    if (!node.st_uid) return true;
+#ifdef TAO_QA_DRM_PROOF
+    // The additional network lab user namespace hides host ownership even
+    // before Enter. The signed local comparison pins the root-owned object
+    // observed outside that lab. An overflow UID alone proves nothing.
+    if (node.st_uid != 65534 || !node.st_ino || node.st_ctim.tv_sec < 0 ||
+        node.st_ctim.tv_nsec < 0 || node.st_ctim.tv_nsec >= 1000000000L) return false;
+    const auto key = std::to_string(node.st_dev) + ":" + std::to_string(node.st_ino) + ":" +
+                     std::to_string(node.st_rdev) + ":" + std::to_string(node.st_mode) + ":" +
+                     std::to_string(node.st_ctim.tv_sec * 1000000000ULL + node.st_ctim.tv_nsec);
+    return key == TAO_QA_DRM_PROOF;
+#else
+    return false;
+#endif
   }
 
   static bool Same(unsigned index, const struct stat& saved, const struct stat& node) {
