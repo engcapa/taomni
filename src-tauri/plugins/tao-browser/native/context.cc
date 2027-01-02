@@ -5,6 +5,8 @@
 #include "include/cef_request_context_handler.h"
 #include "include/cef_task.h"
 #include "include/cef_version.h"
+#include <algorithm>
+#include <charconv>
 #include <string_view>
 #include <utility>
 
@@ -52,7 +54,7 @@ bool Route::Valid() const {
     case Kind::NativeDirect: return proxy_server.empty() && !relay_port;
     case Kind::AuthenticatedRelay:
       return proxy_server.empty() && relay_port >= 1024 && (relay_host == "127.0.0.1"
-#if defined(__linux__) && defined(TAO_LINUX_RELEASE_RELAY)
+#if defined(__linux__) && defined(TAO_QA_RELAY_ONLY)
           || (!Chrome() && ordinary_web && worker_active && relay_host == "10.0.2.2")
 #elif defined(__linux__) && defined(TAO_QA_FAILURE_PROBES)
           || (worker_active && relay_host == "10.0.2.2")
@@ -131,6 +133,7 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
       return;
     }
     auto configured = std::shared_ptr<Context>(new Context(route_, context, preference));
+    context_ = configured;
     ready(configured->Verified() ? configured : nullptr);
   }
 
@@ -146,8 +149,10 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
     return nullptr;
   }
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-      CefRefPtr<CefRequest> request, CefRefPtr<CefCallback>) override {
-    return Worker(request) ? RV_CONTINUE : RV_CANCEL;
+      CefRefPtr<CefRequest> request, CefRefPtr<CefCallback> callback) override {
+    auto context = context_.lock();
+    if (!context || !Worker(request)) return RV_CANCEL;
+    return context->Authorize(request, callback, route_.worker_active);
   }
   void OnProtocolExecution(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                            CefRefPtr<CefRequest>, bool& allow) override { allow = false; }
@@ -167,10 +172,105 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
     }
   }
   Route route_;
+  std::weak_ptr<Context> context_;
   std::vector<CefRefPtr<CefRequestContext>> others_;
   Ready ready_;
   IMPLEMENT_REFCOUNTING(Handler);
 };
+
+// The OS snapshots are vetoes, not permission to access a destination.
+// Resolve ordinary direct names using the owning Chromium context before
+// releasing a page or worker request. Never resolve a fixed proxy's target
+// on the host, or replace its URL, Host, origin, SNI, or TLS verification.
+class Context::Lookup final : public CefTask, public CefResolveCallback {
+ public:
+  Lookup(std::weak_ptr<Context> context, std::string origin, unsigned port, Waiter waiter)
+      : context_(std::move(context)), origin_(std::move(origin)), port_(port),
+        waiter_(std::move(waiter)) {}
+
+  void Execute() override {
+    if (started_) {
+      if (!finished_) Complete(false);
+      return;
+    }
+    started_ = true;
+    auto owner = context_.lock();
+    auto context = owner ? owner->Verified() : nullptr;
+    if (!context || !waiter_.second()) return waiter_.first->Cancel();
+    auto& pending = owner->lookups_;
+    if (auto shared = pending.find(origin_); shared != pending.end()) {
+      if (shared->second.size() >= 1024) return waiter_.first->Cancel();
+      shared->second.push_back(std::move(waiter_));
+      return;
+    }
+    if (pending.size() >= 512 || !CefPostDelayedTask(TID_UI, this, 10000))
+      return waiter_.first->Cancel();
+    pending[origin_].push_back(std::move(waiter_));
+    context->ResolveHost(origin_, this);
+  }
+
+  void OnResolveCompleted(cef_errorcode_t result, const std::vector<CefString>& answers) override {
+    if (finished_) return;
+    auto owner = context_.lock();
+    Complete(owner && result == ERR_NONE && !answers.empty() &&
+        std::all_of(answers.begin(), answers.end(), [&](const auto& ip) {
+          return BrowserAddress(ip.ToString(), port_, owner->route_.controls);
+        }));
+  }
+
+ private:
+  void Complete(bool permitted) {
+    finished_ = true;
+    if (auto owner = context_.lock()) {
+      auto item = owner->lookups_.extract(origin_);
+      if (item.empty()) return;
+      permitted = permitted && owner->Verified();
+      for (auto& [callback, current] : item.mapped()) {
+        if (permitted && current()) callback->Continue();
+        else callback->Cancel();
+      }
+    }
+  }
+  std::weak_ptr<Context> context_;
+  const std::string origin_;
+  const unsigned port_;
+  Waiter waiter_;
+  bool started_ = false, finished_ = false;
+  IMPLEMENT_REFCOUNTING(Lookup);
+};
+
+cef_return_value_t Context::Authorize(CefRefPtr<CefRequest> request, CefRefPtr<CefCallback> callback,
+                                      std::function<bool()> current) {
+  if (!current || !current() || !route_.current() || !request) return RV_CANCEL;
+  // Linux checks every TAP frame after resolution, including DNS changes.
+  if (!route_.Chrome() || !route_.ordinary_web || route_.controls.empty()) return RV_CONTINUE;
+  CefURLParts parts;
+  if (!CefParseURL(request->GetURL(), parts)) return RV_CANCEL;
+  const auto scheme = CefString(&parts.scheme).ToString();
+  if (scheme != "http" && scheme != "https" && scheme != "ws" && scheme != "wss")
+    return RV_CONTINUE;  // caller already checked the local blob/data/subframe policy
+  auto host = CefString(&parts.host).ToString();
+  if (host.ends_with('.')) host.pop_back();
+  if (host.empty()) return RV_CANCEL;
+  const auto text = CefString(&parts.port).ToString();
+  const bool secure = scheme == "https" || scheme == "wss";
+  unsigned port = secure ? 443 : 80;
+  if (!text.empty()) {
+    auto end = text.data() + text.size();
+    auto value = std::from_chars(text.data(), end, port);
+    if (value.ec != std::errc{} || value.ptr != end || !port || port > 65535) return RV_CANCEL;
+  }
+  if (host.starts_with('[') || host.find_first_not_of("0123456789.") == host.npos)
+    return BrowserAddress(host, port, route_.controls) ? RV_CONTINUE : RV_CANCEL;
+  if ((host == "localhost" || host.ends_with(".localhost")) &&
+      std::ranges::find(route_.controls, port) != route_.controls.end()) return RV_CANCEL;
+  if (route_.kind != Route::Kind::NativeDirect) return RV_CONTINUE;
+  auto origin = (secure ? "https://" : "http://") + CefString(&parts.host).ToString() +
+                ":" + std::to_string(port);
+  if (!callback || !CefPostTask(TID_UI, new Lookup(weak_from_this(), std::move(origin), port,
+                                             {callback, std::move(current)}))) return RV_CANCEL;
+  return RV_CONTINUE_ASYNC;
+}
 
 CefRefPtr<CefRequestContext> Context::Create(Route route,
     std::vector<CefRefPtr<CefRequestContext>> others, Ready ready) {

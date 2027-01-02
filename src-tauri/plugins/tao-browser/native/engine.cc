@@ -13,9 +13,29 @@
 #include <cstdlib>
 #include <type_traits>
 #include <utility>
+#ifdef TAO_LINUX_RELEASE_RELAY
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <unistd.h>
+#endif
 
 namespace tao_browser {
 namespace {
+
+#ifdef TAO_LINUX_RELEASE_RELAY
+// The stock desktop SDK may use a real DRM render node. The absence of a
+// device selects the existing isolated 2D compositor, never SwiftShader.
+bool DesktopRenderNode() {
+  for (unsigned index = 128; index < 192; ++index) {
+    const auto path = "/dev/dri/renderD" + std::to_string(index);
+    struct stat node{};
+    if (!lstat(path.c_str(), &node) && S_ISCHR(node.st_mode) && !node.st_uid &&
+        major(node.st_rdev) == 226 && minor(node.st_rdev) == index &&
+        !access(path.c_str(), R_OK | W_OK)) return true;
+  }
+  return false;
+}
+#endif
 
 bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic, bool child = false) {
   if (!args || args->HasSwitch("no-sandbox") != diagnostic) return false;
@@ -39,7 +59,8 @@ bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic, bool child = fal
 #endif
                           "auto-select-desktop-capture-source", "auto-select-screen-capture-source",
                           "allow-sandbox-debugging", "remote-debugging-port",
-                          "remote-debugging-pipe", "enable-unsafe-swiftshader",
+                          "remote-debugging-pipe", "enable-unsafe-swiftshader", "ignore-gpu-blocklist",
+                          "ignore-gpu-blacklist", "use-gpu-in-tests",
                           "ignore-certificate-errors", "disable-software-compositing-fallback",
                           "gpu-launcher", "renderer-cmd-prefix", "utility-cmd-prefix"}) {
     if (args->HasSwitch(key)) return false;
@@ -140,16 +161,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #ifdef TAO_QA_MEDIA_SOURCE
     // A separate, pinned QA executable. Provide audio and video samples
     // without access to the user's devices. Do not automate permissions.
-    bool approved_route = lease_.route.Chrome();
-#ifdef __APPLE__
-    // This dedicated device build cannot contain a restricted-control or
-    // diagnostic probe. The normal macOS web path uses an authenticated
-    // loopback relay and must still pass the same site and TCC decisions.
-    approved_route = approved_route ||
-        (lease_.route.ordinary_web && lease_.route.kind == Route::Kind::AuthenticatedRelay &&
-         lease_.route.relay_host == "127.0.0.1" && lease_.route.relay_port >= 1024);
-#endif
-    if (!lease_.devices || !approved_route || lease_.diagnostic ||
+    if (!lease_.devices || !lease_.route.Chrome() || !lease_.route.ordinary_web || lease_.diagnostic ||
         args->HasSwitch("use-fake-device-for-media-stream")) std::_Exit(73);
     args->AppendSwitch("use-fake-device-for-media-stream");
 #endif
@@ -174,8 +186,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       if (args->HasSwitch("use-gl") || args->HasSwitch("use-angle") ||
           args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing")) std::_Exit(74);
       args->AppendSwitch("disable-direct-composition");
-      // The standard policy requires a real GPU before allowing the first
-      // page. Do not defer GPU launch until after a session is admitted.
+      // The host audits the GPU process and its loaded graphics images
+      // before allowing the first page, including the system WARP path.
       if (args->HasSwitch("enable-quic") || args->HasSwitch("force-webrtc-ip-handling-policy") ||
           args->HasSwitch("host-resolver-rules")) std::_Exit(74);
       // CEF 158 otherwise routes WebContents challenges to Chrome's login
@@ -204,18 +216,31 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitch("disable-component-extensions-with-background-pages");
     args->AppendSwitch("disable-default-apps");
 #endif
-    for (const auto* key : {"disable-background-networking", "no-first-run", "disable-component-update",
-                            "disable-software-rasterizer", "disable-webgl", "disable-webgl2"}) {
+    for (const auto* key : {"disable-background-networking", "no-first-run", "disable-component-update"}) {
       args->AppendSwitch(key);
     }
+    const bool ordinary = lease_.route.ordinary_web && !lease_.diagnostic;
+    if (!ordinary) {
+      args->AppendSwitch("disable-webgl");
+      args->AppendSwitch("disable-webgl2");
+    }
+#ifdef _WIN32
+    const bool system_warp = WindowsSystemFallback(CEF_API_VERSION, lease_.angle,
+        network_.Standard(), ordinary && lease_.public_web, lease_.diagnostic);
+    if (!system_warp) args->AppendSwitch("disable-software-rasterizer");
+#else
+    args->AppendSwitch("disable-software-rasterizer");
+#endif
 #if defined(TAO_LINUX_RELEASE_RELAY)
-    // Use the desktop Ozone backend for native tools and device pickers.
-    // A software compositor avoids starting GL driver threads before the
-    // GPU sandbox and keeps its out-of-process, fail-closed Chromium policy.
-    args->AppendSwitchWithValue("use-gl", "disabled");
-    args->AppendSwitch("disable-3d-apis");
-    args->AppendSwitch("disable-gpu-compositing");
-    args->AppendSwitch("disable-gpu-rasterization");
+    if (ordinary && lease_.route.Chrome() && DesktopRenderNode()) {
+      args->AppendSwitchWithValue("use-gl", "angle");
+      args->AppendSwitchWithValue("use-angle", "gl-egl");
+    } else {
+      args->AppendSwitchWithValue("use-gl", "disabled");
+      args->AppendSwitch("disable-3d-apis");
+      args->AppendSwitch("disable-gpu-compositing");
+      args->AppendSwitch("disable-gpu-rasterization");
+    }
 #elif defined(TAO_LINUX_NAMESPACE_SDK) && !defined(TAO_LINUX_IRIS)
     // Explicit software compositor comparison. This keeps an isolated
     // GPU process and its mandatory Chromium filter. No SwiftShader JIT.
@@ -225,7 +250,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #endif
 #ifdef _WIN32
     if (network_.Standard()) {
-      args->AppendSwitch("disable-d3d11-warp");
+      if (!system_warp) args->AppendSwitch("disable-d3d11-warp");
       args->AppendSwitch("disable-skia-graphite");
     }
     args->AppendSwitchWithValue("use-angle", WindowsBackend(lease_.angle));
@@ -244,9 +269,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #else
     const bool wayland = lease_.display == EngineLease::Display::Wayland;
 #ifdef TAO_LINUX_RELEASE_RELAY
-    if (!lease_.diagnostic) {
-      if (lease_.route.Chrome() || !lease_.route.ordinary_web ||
-          lease_.route.kind != Route::Kind::AuthenticatedRelay ||
+    if (!lease_.route.Chrome()) {
+      if (lease_.diagnostic || lease_.route.kind != Route::Kind::AuthenticatedRelay ||
           lease_.route.relay_host != "10.0.2.2" || lease_.route.relay_port < 1024)
         std::_Exit(74);
       args->AppendSwitch("disable-chrome-login-prompt");
@@ -331,8 +355,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       }
     }
 #endif
-#if defined(_WIN32) || (defined(__linux__) && defined(TAO_QA_FAILURE_PROBES))
-    if (role == Role::Renderer && lease_.route.Chrome()) args->AppendSwitch("tao-native-transport");
+#if defined(_WIN32) || defined(__APPLE__) || defined(TAO_LINUX_RELEASE_RELAY) || defined(TAO_QA_FAILURE_PROBES)
+    if (args->HasSwitch("tao-native-transport")) std::_Exit(75);
+    if (role == Role::Renderer && lease_.route.Chrome() && !lease_.diagnostic &&
+        lease_.route.ordinary_web) args->AppendSwitch("tao-native-transport");
 #endif
     if (lease_.child_launch && !lease_.child_launch(role)) std::_Exit(89);
   }
@@ -418,6 +444,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
           !lease_.take(id, page.services, page.destination, page.revision_current) ||
           !page.services.current) return false;
       page.context = context_;
+      page.services.request_context = context_;
       page.services.chrome_transport = lease_.route.Chrome();
       page.services.ordinary_web = lease_.route.ordinary_web;
       page.services.web_downloads = lease_.web_downloads && !lease_.route.ephemeral;

@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+mod dialogs;
 pub mod driver;
 pub(crate) mod media;
 mod packets;
@@ -272,6 +273,14 @@ impl<W: Write> Session<W> {
                 // Packets::event owns the protocol version, kind and payload checks.
                 [b'T', b'B', ..] if binding.opened => {
                     binding.packets.event(body)?;
+                    if body[3] == 12 {
+                        // Only the authenticated supervisor can acknowledge
+                        // a lost renderer. All prior validated commands are
+                        // ordered before this receipt on the same outbox.
+                        let mut drain = [b'T'; 5];
+                        drain[1..].copy_from_slice(&binding.packets.sent().to_le_bytes());
+                        self.write(id, &drain)?;
+                    }
                     // Reuse the incoming allocation for large BGRA frames.
                     data.drain(..4);
                     Ok(Event::Page(owner, data))

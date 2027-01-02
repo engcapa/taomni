@@ -174,6 +174,7 @@ class Installed final {
       relay_port_ = config.relay;
       lease.root_cache = config.root;
       lease.route.directory = config.cache;
+      lease.route.controls = config.controls;
       lease.route.ephemeral = config.ephemeral;
       lease.route.policy = config.restricted ? Route::Policy::RestrictedFixture
                                              : Route::Policy::ChromeDefault;

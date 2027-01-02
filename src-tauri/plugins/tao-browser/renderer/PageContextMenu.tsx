@@ -3,6 +3,7 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
 import type { ModuleMenuItem } from "../../../crates/taomni-plugin-api/frontend/ui/ModuleActionMenu";
 import { toolItems, type Hit, type ToolDispatch, type ToolStatus } from "./pageTools";
+import type { MenuAction, MenuRequest } from "./pageInput";
 import type { Translate } from "./control";
 
 type HostMenu = {
@@ -14,9 +15,10 @@ type HostMenu = {
   onClose: () => void;
 };
 
-export type Location = { left: number; top: number; hit?: Hit; target: ToolStatus };
+export type Location = { left: number; top: number; hit?: Hit; target: ToolStatus; menu?: MenuRequest };
 
-export function PageContextMenu({ location, input, dispatch, t, dismiss }: {
+export function PageContextMenu({ location, input, dispatch, t, dismiss, edit }: {
+  edit: (menu: MenuRequest, action: MenuAction | "copyLink") => void;
   location: Location;
   input: RefObject<HTMLTextAreaElement | null>;
   dispatch: ToolDispatch;
@@ -41,10 +43,24 @@ export function PageContextMenu({ location, input, dispatch, t, dismiss }: {
       document.removeEventListener("visibilitychange", end);
     };
   }, [location]);
-  const items = toolItems(location.target, (...params) => {
+  const items: ModuleMenuItem[] = [];
+  const menu = location.menu;
+  if (menu) {
+    const item = (action: MenuAction | "copyLink", testId: string, label: string) =>
+      items.push({ label, testId, onClick: () => edit(menu, action) });
+    if (menu.link) {
+      item("openLink", "bv2-context-link-open", t("Open link in new tab", "在新标签页打开链接"));
+      item("copyLink", "bv2-context-link-copy", t("Copy link address", "复制链接地址"));
+    }
+    if (menu.flags & 4) item("cut", "bv2-context-cut", t("Cut", "剪切"));
+    if (menu.flags & 8) item("copy", "bv2-context-copy", t("Copy", "复制"));
+    if (menu.flags & 16) item("paste", "bv2-context-paste", t("Paste", "粘贴"));
+    if (menu.flags & 64) item("selectAll", "bv2-context-select-all", t("Select all", "全选"));
+  }
+  items.push(...toolItems(location.target, (...params) => {
     dismiss();
     return dispatch(...params);
-  }, t, location);
+  }, t, location));
   if (!Menu) {
     return <Modal title={label} testId="bv2-context" initialFocus='[data-page-action]:enabled'
       returnFocus={input.current} onCancel={dismiss}

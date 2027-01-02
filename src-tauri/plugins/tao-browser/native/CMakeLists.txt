@@ -13,7 +13,7 @@ if(NOT TAO_CEF_API STREQUAL "15800" AND NOT (WIN32 AND TAO_CEF_API STREQUAL "156
   message(FATAL_ERROR "No matching SDK pin for this target")
 endif()
 add_library(tao_browser_page OBJECT
-  page.cc context.cc channel.cc downloads.cc download_range.cc transport.cc session.cc engine.cc
+  page.cc page_dialogs.cc blank_popup.cc context.cc channel.cc downloads.cc download_range.cc transport.cc session.cc engine.cc
   devtools.cc views_dock.cc source_capture.cc source_text.cc source_view.cc page_source.cc
   media_access.cc system_capture.cc stop_capture.cc web_policy.cc diagnostic_window.cc)
 option(TAO_QA_MEDIA_SOURCE "Use Chromium test devices with real permission callbacks in an isolated QA package" OFF)
@@ -63,9 +63,21 @@ endif()
 
 option(TAO_POSIX_CANDIDATE "Build the signed Linux or macOS engine" OFF)
 option(TAO_POSIX_RELEASE "Use the production POSIX bundle identity" OFF)
+option(TAO_LINUX_STOCK_COMPARISON "Exercise the vendor Linux sandbox and TAP in QA" OFF)
+option(TAO_QA_RELAY_ONLY "Build the separate stock POSIX authenticated relay control" OFF)
 if(TAO_POSIX_RELEASE AND (NOT TAO_POSIX_CANDIDATE OR TAO_QA_MEDIA_SOURCE OR
-    TAO_QA_FAILURE_PROBES OR TAO_VIEWS_DOCK_PROTOTYPE OR TAO_LINUX_NAMESPACE_SDK))
+    TAO_QA_FAILURE_PROBES OR TAO_VIEWS_DOCK_PROTOTYPE OR TAO_LINUX_NAMESPACE_SDK OR
+    TAO_QA_RELAY_ONLY OR TAO_LINUX_STOCK_COMPARISON))
   message(FATAL_ERROR "The public POSIX runtime cannot include comparison fixtures")
+endif()
+if(TAO_QA_RELAY_ONLY AND (NOT TAO_POSIX_CANDIDATE OR TAO_QA_MEDIA_SOURCE OR
+    TAO_QA_FAILURE_PROBES OR TAO_VIEWS_DOCK_PROTOTYPE OR TAO_LINUX_NAMESPACE_SDK OR
+    TAO_LINUX_STOCK_COMPARISON))
+  message(FATAL_ERROR "The relay control requires a separate stock POSIX package")
+endif()
+if(TAO_LINUX_STOCK_COMPARISON AND (NOT TAO_POSIX_CANDIDATE OR
+    NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR TAO_LINUX_NAMESPACE_SDK))
+  message(FATAL_ERROR "The vendor sandbox comparison is Linux-only and cannot use the private SDK")
 endif()
 if(TAO_POSIX_CANDIDATE)
   if(WIN32 OR NOT TAO_CEF_API STREQUAL "15800" OR NOT CMAKE_BUILD_TYPE STREQUAL "Release")
@@ -96,11 +108,14 @@ if(TAO_POSIX_CANDIDATE)
     if(TAO_QA_FAILURE_PROBES)
       target_compile_definitions(${CEF_TARGET} PRIVATE TAO_QA_FAILURE_PROBES)
     endif()
-    if(TAO_POSIX_RELEASE)
-      # The public SDK has no private zygote challenge ABI. Both halves
-      # of the signed release must enforce the fixed, authenticated relay.
+    if(TAO_POSIX_RELEASE OR TAO_LINUX_STOCK_COMPARISON OR TAO_QA_RELAY_ONLY)
+      # Stock zygote, service brokers and retirement proof are independent
+      # of the TAP policy. Keep the namespace client a separate build.
       foreach(target IN ITEMS ${CEF_TARGET} tao_browser_page)
         target_compile_definitions(${target} PRIVATE TAO_LINUX_RELEASE_RELAY)
+        if(TAO_QA_RELAY_ONLY)
+          target_compile_definitions(${target} PRIVATE TAO_QA_RELAY_ONLY)
+        endif()
       endforeach()
     endif()
     if(TAO_LINUX_NAMESPACE_SDK)

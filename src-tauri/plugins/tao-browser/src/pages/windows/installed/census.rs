@@ -17,10 +17,11 @@ use windows_sys::{
     Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation},
     Win32::{
         Foundation::{LocalFree, UNICODE_STRING, WAIT_TIMEOUT},
-        System::{JobObjects::*, ProcessStatus::*, Threading::*},
+        System::{JobObjects::*, Threading::*},
         UI::Shell::CommandLineToArgvW,
     },
 };
+mod graphics;
 
 pub(super) struct Census {
     pub(super) job: OwnedHandle,
@@ -29,6 +30,7 @@ pub(super) struct Census {
     pub(super) gpu: Option<u32>,
     pub(super) observed: BTreeMap<u32, u8>,
     held: BTreeMap<u32, OwnedHandle>,
+    graphics: graphics::Images,
     // A renderer still applying its restricted token cannot receive a
     // page. Pin its PID while checking every other member of the Job.
     lockdown: BTreeMap<u32, OwnedHandle>,
@@ -44,6 +46,7 @@ impl Census {
             gpu: None,
             observed: BTreeMap::new(),
             held: BTreeMap::new(),
+            graphics: graphics::Images::default(),
             lockdown: BTreeMap::new(),
             connected: false,
             samples: 0,
@@ -177,6 +180,7 @@ impl Census {
                     return Ok((process, role, true));
                 }
                 let role = role(&args, &runtime.startup)?;
+                boundary.child(role, &args)?;
                 super::observation::stage(match role {
                     b'n' => "network-token",
                     b'g' => "gpu-token",
@@ -226,7 +230,7 @@ impl Census {
                 b'g' => {
                     singleton(&mut gpu, self.gpu, pid)?;
                     if gpu_required {
-                        graphics(&process)?;
+                        self.graphics.check(&process, boundary)?;
                     }
                 }
                 _ => (),
@@ -403,6 +407,9 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
             | "remote-debugging-port"
             | "remote-debugging-pipe"
             | "enable-unsafe-swiftshader"
+            | "ignore-gpu-blocklist"
+            | "ignore-gpu-blacklist"
+            | "use-gpu-in-tests"
             | "disable-gpu"
             | "disable-gpu-compositing"
             | "allow-sandbox-debugging" => return Err(failed()),
@@ -449,51 +456,6 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
         }
         _ => Err(failed()),
     }
-}
-
-fn graphics(process: &OwnedHandle) -> io::Result<()> {
-    super::observation::stage("gpu-modules");
-    let mut modules = [null_mut(); 512];
-    let mut size = 0;
-    // SAFETY: module values are borrowed identifiers within the held GPU
-    // process. No module is executed or loaded by this check.
-    if unsafe {
-        K32EnumProcessModules(
-            process.as_raw_handle(),
-            modules.as_mut_ptr(),
-            size_of_val(&modules) as u32,
-            &mut size,
-        )
-    } == 0
-        || size as usize > size_of_val(&modules)
-    {
-        return Err(failed());
-    }
-    let mut loaded = BTreeSet::new();
-    for module in modules.iter().take(size as usize / size_of::<usize>()) {
-        let mut text = [0u16; 260];
-        // SAFETY: name length is bounded by the supplied wide buffer.
-        let count = unsafe {
-            K32GetModuleBaseNameW(process.as_raw_handle(), *module, text.as_mut_ptr(), 260)
-        } as usize;
-        if count == 0 || count >= 260 {
-            return Err(failed());
-        }
-        loaded.insert(String::from_utf16_lossy(&text[..count]).to_ascii_lowercase());
-    }
-    if loaded.contains("d3d10warp.dll") || loaded.contains("d3d12warp.dll") {
-        super::observation::stage("gpu-warp");
-        return Err(failed());
-    }
-    if loaded.contains("vk_swiftshader.dll") {
-        super::observation::stage("gpu-swiftshader");
-        return Err(failed());
-    }
-    if !loaded.contains("d3d11.dll") || !loaded.contains("dxgi.dll") {
-        super::observation::stage("gpu-missing-d3d11");
-        return Err(failed());
-    }
-    Ok(())
 }
 
 #[cfg(test)]

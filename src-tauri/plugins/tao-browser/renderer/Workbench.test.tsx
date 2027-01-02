@@ -76,7 +76,7 @@ function channel(identityId: string, surface: number) {
     packet.set([84, 66, 1, kind]);
     const view = new DataView(packet.buffer);
     view.setUint32(4, ++seq, true);
-    if (kind === 10) view.setUint32(8, writes.filter((message) => "kind" in message && message.kind === "visibility").length, true);
+    if ([10, 13, 14].includes(kind)) view.setUint32(8, writes.filter((message) => "kind" in message && message.kind === "visibility").length, true);
     view.setUint32(12, flags, true);
     view.setUint32(16, document, true);
     view.setUint32(20, request, true);
@@ -462,4 +462,74 @@ it("opens a foreground or background link only from the active verified document
   }), expect.any(AbortSignal));
   first.notify(10, 0, "https://example.org/hidden", 1);
   expect(api.openPage).toHaveBeenCalledTimes(3);
+});
+
+it("tracks redirected and same-document URLs without keeping paths in recent origins", async () => {
+  const { go } = setup();
+  const page = await go("https://one.test/before");
+  const field = screen.getByTestId("bv2-address");
+  page.notify(2, 1, "https://two.test/");
+  page.notify(6, 3, "", 0x10201, 1);
+  page.notify(14, 0, "https://two.test/redirect?a=3#x", 1);
+  page.notify(2, 2, "https://two.test/");
+  page.notify(5, 0);
+  expect(field).toHaveValue("https://two.test/redirect?a=3#x");
+  fireEvent.change(field, { target: { value: "unfinished" } });
+  page.notify(14, 0, "https://two.test/push?x=3#position", 1);
+  expect(field).toHaveValue("unfinished");
+  expect(screen.getByTestId("bv2-star")).toBeEnabled();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(field).toHaveValue("https://two.test/push?x=3#position");
+  fireEvent.click(screen.getByTestId("bv2-new-tab"));
+  const history = screen.getByTestId("bv2-recent").textContent;
+  expect(history).toContain("two.test");
+  expect(history).not.toMatch(/redirect|push|position/);
+});
+
+it("keeps an owned page open across beforeunload cancellation and accepts a later close", async () => {
+  const { go } = setup();
+  const page = await go("https://one.test/page");
+  page.notify(6, 3, "", 0x10201, 1);
+  const prompt = JSON.stringify({ origin: "https://one.test", message: "", initial: "" });
+  fireEvent.click(screen.getByTestId("bv2-close-tab"));
+  page.notify(13, 4, prompt, 1, 1);
+  const cancel = screen.getByTestId("bv2-web-dialog-cancel");
+  await waitFor(() => expect(cancel).toHaveFocus());
+  fireEvent.click(cancel);
+  expect(page.writes.at(-1)).toMatchObject({ kind: "dialogDecision", request: 1, accept: false });
+  page.notify(13, 0, "", 1, 1);
+  page.notify(4, 0);
+  await act(async () => {});
+  expect(screen.getByTestId("bv2-surface")).toBeTruthy();
+  fireEvent.click(screen.getByTestId("bv2-close-tab"));
+  page.notify(13, 4, prompt, 1, 2);
+  fireEvent.click(screen.getByTestId("bv2-web-dialog-confirm"));
+  expect(page.writes.at(-1)).toMatchObject({ kind: "dialogDecision", request: 2, accept: true });
+  page.notify(13, 0, "", 1, 2);
+  page.notify(3, 0);
+  await waitFor(() => expect(screen.queryByTestId("bv2-surface")).toBeNull());
+  expect(page.stream.dispose).toHaveBeenCalledOnce();
+});
+
+it("keeps web login separate from page input, and never submits IME or canceled credentials", async () => {
+  const { go } = setup();
+  const page = await go("http://one.test/login");
+  page.notify(6, 3, "", 0x10101, 0);
+  page.notify(13, 6, JSON.stringify({ origin: "http://one.test", message: "Members", initial: "" }), 0, 1);
+  expect(screen.getByTestId("bv2-web-dialog-origin")).toHaveTextContent("http://one.test");
+  expect(screen.getByTestId("bv2-web-dialog-insecure")).toBeTruthy();
+  const username = screen.getByTestId("bv2-web-dialog-username");
+  const password = screen.getByTestId("bv2-web-dialog-password");
+  expect(password).toHaveAttribute("type", "password");
+  fireEvent.change(username, { target: { value: "reader" } });
+  fireEvent.change(password, { target: { value: "discard-me" } });
+  const before = page.writes.length;
+  fireEvent.keyDown(password, { key: "Enter", isComposing: true });
+  expect(page.writes).toHaveLength(before);
+  fireEvent.click(screen.getByTestId("bv2-web-dialog-cancel"));
+  expect(page.writes.at(-1)).toMatchObject({ kind: "dialogDecision", accept: false, username: "", password: "" });
+  expect(JSON.stringify(page.writes)).not.toContain("discard-me");
+  expect(password).toHaveValue("");
+  page.notify(13, 0, "", 0, 1);
+  expect(screen.queryByTestId("bv2-web-dialog")).toBeNull();
 });

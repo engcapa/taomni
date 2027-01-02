@@ -41,6 +41,7 @@ type Props = {
   showBookmarks: () => void;
   edit: (draft: string) => void;
   go: () => void;
+  restore?: () => void;
   cancel: () => void;
   find: () => void;
   pin: () => void;
@@ -50,7 +51,7 @@ type Props = {
 };
 
 export function NavigationBar({ panel, current, dispatch, field, ready, bookmarked, resolving, openSettings,
-  toggleBookmark, showBookmarks, edit, go, cancel, find, pin, close, drafts }: Props) {
+  toggleBookmark, showBookmarks, edit, go, cancel, find, pin, close, drafts, restore }: Props) {
   const { t, identity } = panel;
   const { status, port, preview, ephemeral } = current;
   const stop = resolving || !!status?.loading;
@@ -75,7 +76,7 @@ export function NavigationBar({ panel, current, dispatch, field, ready, bookmark
     ...(port ? [{ label: t("Find in page", "页内查找"), testId: "bv2-find", onClick: find }] : []),
     ...toolItems(port ? current.tools : undefined, dispatch, t),
     ...(!ephemeral ? [
-      ...(preview ? [{ label: bookLabel, onClick: toggleBookmark }] : []),
+      ...(status?.address || preview ? [{ label: bookLabel, onClick: toggleBookmark }] : []),
       { label: t("Bookmarks", "书签"), onClick: showBookmarks },
     ] : []),
     { label: t("Downloads", "下载"), onClick: downloads },
@@ -104,13 +105,17 @@ export function NavigationBar({ panel, current, dispatch, field, ready, bookmark
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "Enter") { event.preventDefault(); go(); }
           if (event.key === "Escape" && resolving) { event.stopPropagation(); cancel(); }
+          else if (event.key === "Escape" && current.editing && status?.address) {
+            event.stopPropagation();
+            restore?.();
+          }
         }} />
       {!current.draft && !source && search && <span className="tb-provider" data-taomni-tooltip={search}>{search}</span>}
       {current.draft.trim() && !resolving && <IconButton
         label={ready ? t("Go", "访问") : t("Preview destination", "预览目标")}
         disabled={!identity.enabled} data-testid="bv2-resolve" onClick={go}><ArrowRight size={14} /></IconButton>}
       {!ephemeral && <IconButton className="tb-star" aria-pressed={bookmarked} label={bookLabel}
-        disabled={!preview} onClick={toggleBookmark} data-testid="bv2-star">
+        disabled={!status?.address && !preview} onClick={toggleBookmark} data-testid="bv2-star">
         <Star size={14} fill={bookmarked ? "currentColor" : "none"} />
       </IconButton>}
     </div>

@@ -44,6 +44,22 @@ it("keeps a failed navigation closable and rejects malformed error categories", 
   expect(stream.dispose).toHaveBeenCalledOnce();
 });
 
+it("marks an unexpected renderer exit as a crash even during close and leaves other pages live", async () => {
+  const first = setup();
+  const second = setup();
+  first.port.visible(true, 1, 1);
+  second.port.visible(true, 1, 1);
+  const closing = first.port.close(false);
+  first.receive(packet(12, 1, 1));
+  expect(await closing).toBe(false);
+  expect(first.stream.dispose).toHaveBeenCalledOnce();
+  expect(first.notify.mock.calls[0][0]).toMatchObject({ kind: "crashed", sequence: 1 });
+  second.receive(packet(1, 1, 1, 18));
+  second.port.acknowledge(18);
+  expect(second.sent.at(-1)).toMatchObject({ kind: "ack", frame: 18, sequence: 2 });
+  expect(second.stream.dispose).not.toHaveBeenCalled();
+});
+
 it("acks obsolete layouts without displaying them and waits for native close or veto", async () => {
   const { port, sent, notify, receive, stream } = setup();
   port.visible(true, 1, 1);
@@ -188,5 +204,34 @@ it("still rejects a second in-flight frame or duplicate ACK while close is pendi
     expect(sent).toHaveLength(2);
     expect(stream.dispose).toHaveBeenCalledOnce();
     expect(notify.mock.calls.at(-1)?.[0].kind).toBe("crashed");
+  }
+});
+
+it("binds native context menus to a document and enforces one menu sequence", () => {
+  for (const link of ["https://example.org/a?query#frag", "", "file:///etc/hosts", "https://a:b@example.org/"]) {
+    const { port, sent, receive, notify, stream } = setup();
+    port.visible(true, 400, 300);
+    const caps = packet(6, 1, 1);
+    const flags = new DataView(caps.buffer);
+    flags.setUint32(12, 3, true);
+    flags.setUint32(16, 0x10201, true);
+    flags.setUint32(20, 1, true);
+    receive(caps);
+    const bytes = new TextEncoder().encode(link);
+    const menu = new Uint8Array(32 + bytes.length);
+    menu.set(packet(16, 2, 1, 1));
+    new DataView(menu.buffer).setUint32(12, 0x5c, true);
+    menu.set([58, 0, 140, 0], 28);
+    menu.set(bytes, 32);
+    receive(menu);
+    if (!link || link.startsWith("https://example.org/")) {
+      expect(notify.mock.calls.at(-1)?.[0]).toMatchObject({ kind: "context",
+        menu: { token: 1, document: 1, flags: 0x5c, x: 58, y: 140, link: link || undefined } });
+      port.send({ kind: "menuAction", token: 1, document: 1, action: "copy" });
+      expect(sent.at(-1)).toEqual({ kind: "menuAction", token: 1, document: 1, action: "copy", viewport: 1, sequence: 2 });
+      new DataView(menu.buffer).setUint32(4, 3, true);
+      receive(menu);
+    }
+    expect(stream.dispose).toHaveBeenCalledOnce();
   }
 });

@@ -215,6 +215,11 @@ pub(super) fn effective_network<'a>(
 // interrupts both pipe endpoints before the I/O workers are joined.
 pub(super) trait EngineLease: Send {
     fn current(&self) -> bool;
+    // A non-zero exit still fails its receipt. Only a separately proven
+    // retirement of this exact process tree may release the data lease.
+    fn retirement_verified(&self) -> bool {
+        false
+    }
     fn sandbox_verified(&self) -> bool {
         false
     }
@@ -282,6 +287,11 @@ pub(super) struct Pages {
 }
 
 impl Pages {
+    pub(super) const SETTLING: &'static str = "browser-engine-settling";
+
+    pub(super) fn identity_blocked(&self, identity: &str) -> Option<&'static str> {
+        self.owners.issue(id(identity).ok()?)
+    }
     pub(super) fn blocked(generation: Uuid) -> Self {
         Self {
             generation,
@@ -344,6 +354,17 @@ impl Pages {
     ) -> Result<Value, RpcError> {
         session.observe_application(request.app_snapshot.clone())?;
         let mut page = request.resolve(session)?;
+        if let Some(reason) = session.pages.owners.issue(page.owner.identity) {
+            let waiting = reason == "browser-profile-retiring"
+                && matches!(
+                    request.launch.as_ref(),
+                    Some(taomni_browser_routing::launch::Exchange::ReviewBrowserLaunch(_))
+                );
+            return Err(RpcError::new(
+                ErrorCode::InvalidState,
+                if waiting { Self::SETTLING } else { reason },
+            ));
+        }
         let platform = session
             .pages
             .qualified()

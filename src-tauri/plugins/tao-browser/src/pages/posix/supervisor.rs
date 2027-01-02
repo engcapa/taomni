@@ -39,6 +39,8 @@ const POLL: Duration = Duration::from_millis(15);
 #[derive(Default)]
 struct State {
     verified: AtomicBool,
+    closed_census: AtomicBool,
+    retired: AtomicBool,
     issued: std::sync::atomic::AtomicU32,
     revoked: AtomicBool,
     failed: AtomicBool,
@@ -75,6 +77,9 @@ struct Lease {
 }
 
 impl EngineLease for Lease {
+    fn retirement_verified(&self) -> bool {
+        self.worker.is_none() && self.state.retired.load(Ordering::Acquire)
+    }
     fn current(&self) -> bool {
         !self.state.failed.load(Ordering::Acquire)
             && !self.state.revoked.load(Ordering::Acquire)
@@ -165,10 +170,15 @@ impl Prepared {
         let (route, mandatory) = if restricted {
             restricted_egress(network, context)?
         } else {
-            #[cfg(target_os = "macos")]
-            let route = diagnostic_relay.as_ref().ok_or_else(failed)?.route();
-            #[cfg(target_os = "linux")]
-            let route = Route::resolve(network, context.relay.as_deref())?;
+            let route = if diagnostic {
+                #[cfg(target_os = "macos")]
+                let route = diagnostic_relay.as_ref().ok_or_else(failed)?.route();
+                #[cfg(target_os = "linux")]
+                let route = Route::resolve(network, None)?;
+                route
+            } else {
+                Route::resolve(network, context.relay.as_deref())?
+            };
             (route, None)
         };
         let launch = Launch {
@@ -341,6 +351,16 @@ impl Prepared {
             retired = true;
         }
         let evidence = boundary.as_ref().ok().cloned().flatten();
+        // 78 records a failed CEF teardown, never a successful session.
+        // Releasing its profile requires independent proof of every page,
+        // child, network boundary, runtime directory and the actual exit.
+        let release = status == Some(78)
+            && !self.diagnostic
+            && retired
+            && !denied
+            && evidence.is_some()
+            && state.verified.load(Ordering::Acquire)
+            && state.closed_census.load(Ordering::Acquire);
         let verdict = (|| {
             result?;
             retirement?;
@@ -361,6 +381,7 @@ impl Prepared {
             retired,
             evidence,
         )?;
+        state.retired.store(release, Ordering::Release);
         verdict
     }
 
@@ -418,6 +439,17 @@ impl Prepared {
                         return Err(failed());
                     }
                     return guard.complete(closed);
+                }
+                Ok(0)
+                    if !self.diagnostic
+                        && verified
+                        && closed == state.issued.load(Ordering::Acquire) =>
+                {
+                    // FinishSession can fail after all C callbacks, before
+                    // the final Q. Never synthesize Q or a passing receipt.
+                    guard.complete(closed)?;
+                    state.closed_census.store(true, Ordering::Release);
+                    return Err(io::Error::other("browser-missing-shutdown"));
                 }
                 Ok(1) => match event[0] {
                     b'A' if !admitted => {

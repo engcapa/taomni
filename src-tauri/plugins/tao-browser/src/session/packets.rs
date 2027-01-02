@@ -10,12 +10,14 @@ pub(super) struct Packets {
     sent: u32,
     tools: super::tools::Tools,
     media: super::media::Requests,
+    dialogs: super::dialogs::Dialogs,
     received: u32,
     viewport: u32,
     source: u32,
     dimensions: Option<(u32, u32)>,
     last_frame: u32,
     pending: Option<u32>,
+    menu_token: u32,
     focused: bool,
     ended: bool,
 }
@@ -33,6 +35,7 @@ struct Command {
 enum Action {
     PageTool(super::tools::Command),
     MediaDecision(super::media::Answer),
+    DialogDecision(super::dialogs::Answer),
     SourceControl(super::tools::SourceControl),
     Visibility {
         #[serde(default)]
@@ -73,12 +76,27 @@ enum Action {
         x: u32,
         y: u32,
         button: u8,
+        #[serde(default)]
+        buttons: u8,
+        #[serde(default)]
+        modifiers: u8,
+        #[serde(default)]
+        clicks: Option<u8>,
+    },
+    MenuAction {
+        token: u32,
+        document: u32,
+        action: String,
     },
     Wheel {
         x: u32,
         y: u32,
         dx: i32,
         dy: i32,
+        #[serde(default)]
+        buttons: u8,
+        #[serde(default)]
+        modifiers: u8,
     },
     Command {
         action: String,
@@ -89,6 +107,10 @@ enum Action {
 const LIMIT: u32 = i32::MAX as u32;
 
 impl Packets {
+    pub(super) fn sent(&self) -> u32 {
+        self.sent
+    }
+
     pub(super) fn command(&mut self, bytes: &[u8], revision: u64) -> io::Result<bool> {
         let message: Command = serde_json::from_slice(bytes).map_err(|_| invalid())?;
         if self.ended || self.sent >= LIMIT || message.sequence != self.sent + 1 {
@@ -120,6 +142,10 @@ impl Packets {
             }
             _ if message.viewport != self.viewport => return Err(invalid()),
             Action::SourceControl(command) => self.tools.source_command(command, self.source)?,
+            Action::DialogDecision(answer) => {
+                self.dialogs
+                    .answer(answer, self.source == 0 && self.dimensions.is_some())?;
+            }
             Action::MediaDecision(answer) => {
                 self.media
                     .command(answer, self.source == 0 && self.dimensions.is_some())?;
@@ -140,18 +166,51 @@ impl Packets {
                 ..
             } if self.focused && key_code != 0 && modifiers <= 15 => {}
             Action::Ime { text, .. } if self.focused && text.encode_utf16().count() <= 8192 => {}
+            Action::MenuAction {
+                token,
+                document,
+                action,
+            } if self.source == 0
+                && token > 0
+                && token <= self.menu_token
+                && document > 0
+                && document <= LIMIT
+                && matches!(
+                    action.as_str(),
+                    "openLink" | "copy" | "cut" | "paste" | "selectAll"
+                ) => {}
             Action::Pointer {
                 action,
                 x,
                 y,
                 button,
+                buttons,
+                modifiers,
+                clicks,
             } if self.inside(x, y)
+                && buttons <= 7
+                && modifiers <= 15
+                && clicks.is_none_or(|n| {
+                    if action == "move" {
+                        n == 0
+                    } else {
+                        (1..=3).contains(&n)
+                    }
+                })
                 && button <= 2
                 && matches!(action.as_str(), "down" | "up" | "move") => {}
-            Action::Wheel { x, y, dx, dy }
-                if self.inside(x, y)
-                    && dx.unsigned_abs() <= 65536
-                    && dy.unsigned_abs() <= 65536 => {}
+            Action::Wheel {
+                x,
+                y,
+                dx,
+                dy,
+                buttons,
+                modifiers,
+            } if self.inside(x, y)
+                && buttons <= 7
+                && modifiers <= 15
+                && dx.unsigned_abs() <= 65536
+                && dy.unsigned_abs() <= 65536 => {}
             Action::Command { action, text } => match (action.as_str(), text) {
                 (
                     "back" | "forward" | "reload" | "stop" | "zoomIn" | "zoomOut" | "zoomReset",
@@ -226,6 +285,36 @@ impl Packets {
                     }
                 }
             }
+            16 if viewport != 0
+                && self.tools.owns_document(height)
+                && frame == self.menu_token + 1
+                && frame <= LIMIT
+                && width & !0x5c == 0
+                && (4..=8196).contains(&payload.len()) =>
+            {
+                let x = u16::from_le_bytes([payload[0], payload[1]]);
+                let y = u16::from_le_bytes([payload[2], payload[3]]);
+                if x >= 4096 || y >= 4096 {
+                    return Err(invalid());
+                }
+                if payload.len() > 4 {
+                    let address = std::str::from_utf8(&payload[4..]).map_err(|_| invalid())?;
+                    web(address).map_err(|_| invalid())?;
+                }
+                self.menu_token = frame;
+            }
+            13 if viewport != 0 && (height == 0 || self.tools.owns_document(height)) => {
+                self.dialogs.event(frame, height, width, payload)?;
+            }
+            14 if viewport != 0
+                && frame == 0
+                && width == 0
+                && self.tools.owns_document(height)
+                && payload.len() <= 8192 =>
+            {
+                let address = std::str::from_utf8(payload).map_err(|_| invalid())?;
+                crate::profile::web(address).map_err(|_| invalid())?;
+            }
             11 if viewport != 0
                 && frame == 0
                 && width <= 32
@@ -247,8 +336,8 @@ impl Packets {
             8 if self.tools.devices(height) => self.media.issue(height, frame, width, payload)?,
             9 if payload.is_empty() => self.media.outcome(frame, height, width)?,
             5 if frame == 0 && height == 0 && width <= 3 && payload.is_empty() => {}
-            3 | 4 if frame == 0 && height == 0 && width == 0 && payload.is_empty() => {
-                self.ended = bytes[3] == 3;
+            3 | 4 | 12 if frame == 0 && height == 0 && width == 0 && payload.is_empty() => {
+                self.ended = bytes[3] != 4;
             }
             _ => return Err(invalid()),
         }

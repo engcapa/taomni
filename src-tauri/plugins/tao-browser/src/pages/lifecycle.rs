@@ -12,6 +12,9 @@ use tungstenite::{Message, client::IntoClientRequest};
 struct Fixture {
     commands: Mutex<Vec<String>>,
     reaped: AtomicBool,
+    lose_first: bool,
+    fail_exit: bool,
+    confirmed_retirement: bool,
 }
 struct Reader(mpsc::Receiver<Vec<u8>>, Cursor<Vec<u8>>);
 impl Read for Reader {
@@ -60,6 +63,10 @@ impl Write for Engine {
                 self.note("shutdown");
                 self.emit(0, b"Q")?;
             }
+            (1, [b'T', 2, 0, 0, 0]) if self.state.lose_first => {
+                self.note("drain-first");
+                self.emit(id, b"end")?;
+            }
             (1 | 2, data) => {
                 let value: Value = serde_json::from_slice(data)?;
                 let action = value["kind"].as_str().unwrap();
@@ -72,6 +79,12 @@ impl Write for Engine {
                     }
                     frame[28..].copy_from_slice(&[8 * id as u8, 16, 32, 255]);
                     self.emit(id, &frame)?;
+                } else if id == 1 && action == "ack" && self.state.lose_first {
+                    let mut loss = [0; 28];
+                    loss[..4].copy_from_slice(b"TB\x01\x0c");
+                    loss[4] = 2;
+                    loss[8] = 1;
+                    self.emit(id, &loss)?;
                 } else if action == "close" {
                     let mut close = [0; 28];
                     close[..4].copy_from_slice(b"TB\x01\x03");
@@ -106,7 +119,13 @@ impl EngineLease for Backend {
     }
     fn terminate_and_wait(&mut self) -> io::Result<()> {
         self.0.reaped.store(true, Ordering::Release);
+        if self.0.fail_exit {
+            return Err(io::Error::other("browser-abnormal-exit"));
+        }
         Ok(())
+    }
+    fn retirement_verified(&self) -> bool {
+        self.0.confirmed_retirement && self.0.reaped.load(Ordering::Acquire)
     }
 }
 impl Platform for Backend {
@@ -237,6 +256,108 @@ pub(super) fn command(socket: &mut Socket, message: Value) {
     socket
         .send(Message::binary(serde_json::to_vec(&message).unwrap()))
         .unwrap();
+}
+
+#[test]
+fn renderer_loss_drains_only_its_page_without_a_false_normal_close() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = crate::Session::open(&temp.path().canonicalize().unwrap()).unwrap();
+    let fixture = Arc::new(Fixture {
+        lose_first: true,
+        ..Default::default()
+    });
+    session.pages.platform = Some(Arc::new(Backend(fixture.clone())));
+    let mut first = attach(&mut session, 1);
+    let mut second = attach(&mut session, 2);
+    for (socket, red) in [(&mut first, 8), (&mut second, 16)] {
+        command(
+            socket,
+            json!({"kind":"visibility","sequence":1,"viewport":1,
+            "visible":true,"width":1,"height":1}),
+        );
+        assert_eq!(
+            &socket.read().unwrap().into_data()[28..],
+            &[red, 16, 32, 255]
+        );
+        command(
+            socket,
+            json!({"kind":"ack","sequence":2,"viewport":1,"frame":1}),
+        );
+        if red == 8 {
+            assert_eq!(&socket.read().unwrap().into_data()[..4], b"TB\x01\x0c");
+        }
+    }
+    assert!(!fixture.reaped.load(Ordering::Acquire));
+    assert_eq!(
+        session.pages.retirements(),
+        json!({"closed":0,"shutdown":0})
+    );
+    command(
+        &mut second,
+        json!({"kind":"close","sequence":3,"viewport":1,"force":false}),
+    );
+    assert_eq!(&second.read().unwrap().into_data()[..4], b"TB\x01\x03");
+    drop((first, second));
+    for worker in session.pages.workers.drain(..) {
+        worker.handle.join().unwrap().unwrap();
+    }
+    assert_eq!(
+        session.pages.retirements(),
+        json!({"closed":1,"shutdown":1})
+    );
+    assert!(session.pages.ready());
+    assert_eq!(
+        fixture
+            .commands
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| *s == "drain-first")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn abnormal_exit_requires_independent_proof_and_never_records_clean_shutdown() {
+    for confirmed_retirement in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let mut session = crate::Session::open(&temp.path().canonicalize().unwrap()).unwrap();
+        let fixture = Arc::new(Fixture {
+            fail_exit: true,
+            confirmed_retirement,
+            ..Default::default()
+        });
+        session.pages.platform = Some(Arc::new(Backend(fixture.clone())));
+        let mut socket = attach(&mut session, 1);
+        command(
+            &mut socket,
+            json!({"kind":"visibility","sequence":1,"viewport":1,
+            "visible":true,"width":1,"height":1}),
+        );
+        assert_eq!(&socket.read().unwrap().into_data()[..4], b"TB\x01\x01");
+        command(
+            &mut socket,
+            json!({"kind":"ack","sequence":2,"viewport":1,"frame":1}),
+        );
+        command(
+            &mut socket,
+            json!({"kind":"close","sequence":3,"viewport":1,"force":false}),
+        );
+        assert_eq!(&socket.read().unwrap().into_data()[..4], b"TB\x01\x03");
+        drop(socket);
+        let worker = session.pages.workers.pop().unwrap();
+        assert!(worker.handle.join().unwrap().is_err());
+        assert_eq!(
+            session.pages.retirements(),
+            json!({"closed":1,"shutdown":0})
+        );
+        assert_eq!(session.pages.ready(), confirmed_retirement);
+        assert_eq!(
+            session.store.data_path().join(".cef-owner").exists(),
+            !confirmed_retirement
+        );
+    }
 }
 
 #[test]

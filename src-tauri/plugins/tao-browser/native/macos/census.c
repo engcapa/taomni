@@ -27,6 +27,13 @@ struct TaoBinding {
 };
 _Static_assert(sizeof(struct TaoBinding) == 4, "binding ABI differs from Rust");
 
+// Valid only during one synchronous sample. The Rust owner retains the
+// immutable route and its independently derived local control port set.
+struct TaoNative {
+  const void* route;
+  int (*peer)(const void*, uint16_t, const uint8_t*, uint16_t, uint16_t);
+};
+
 int tao_mac_diagnostic_supported(void) {
   SandboxCheck check = (SandboxCheck)dlsym(RTLD_DEFAULT, "sandbox_check");
   return check && check(getpid(), NULL, 0) == 0;
@@ -44,14 +51,14 @@ int tao_mac_admit(int group, const char* app) {
       proc_pidpath(group, path, sizeof(path)) > 0 && !strcmp(path, expected);
 }
 
-static int role_for(pid_t pid, int diagnostic) {
+static int role_for(pid_t pid, int diagnostic, int native) {
   int query[] = {CTL_KERN, KERN_PROCARGS2, pid};
   size_t size = 256 * 1024;
   char* data = malloc(size);
   if (!data) return 0;
   int role = 0;
   if (sysctl(query, 3, data, &size, NULL, 0) == 0 && size > sizeof(int)) {
-    int argc = 0, unsandboxed = 0;
+    int argc = 0, unsandboxed = 0, transport = 0;
     memcpy(&argc, data, sizeof(argc));
     char* p = data + sizeof(int);
     char* end = data + size;
@@ -75,11 +82,19 @@ static int role_for(pid_t pid, int diagnostic) {
         if (unsandboxed || strcmp(p, "--no-sandbox")) goto done;
         unsandboxed = 1;
       }
+      if (!strncmp(p, "--tao-native-transport", sizeof("--tao-native-transport") - 1)) {
+        if (!native || transport || strcmp(p, "--tao-native-transport")) goto done;
+        transport = 1;
+      }
+      if (!strncmp(p, "--proxy-", 8) || !strncmp(p, "--no-proxy-server", 17) ||
+          (native && (!strncmp(p, "--disable-quic", 14) || !strncmp(p, "--enable-quic", 13) ||
+                      !strncmp(p, "--host-resolver-rules", 21) ||
+                      !strncmp(p, "--force-webrtc-ip-handling-policy", 33)))) goto done;
       if (!strncmp(p, "--remote-debugging", 18) || !strncmp(p, "--disable-gpu-sandbox", 21))
         goto done;
       p += strlen(p) + 1;
     }
-    if (!type || unsandboxed != diagnostic) goto done;
+    if (!type || unsandboxed != diagnostic || transport != (native && !strcmp(type, "renderer"))) goto done;
     if (!service && !sandbox) {
       if (!strcmp(type, "renderer")) role = 'r';
       if (!strcmp(type, "gpu-process")) role = 'g';
@@ -100,7 +115,28 @@ static int valid_binding(const struct TaoBinding* binding) {
   return binding && binding->diagnostic <= 1 && binding->port >= 1024;
 }
 
-static int endpoints(pid_t pid, int role, const struct TaoBinding* binding, uint16_t source) {
+static int ordinary_peer(const struct socket_info* s, const struct TaoNative* native) {
+  const struct in_sockinfo* peer;
+  if (s->soi_protocol == IPPROTO_TCP && s->soi_kind == SOCKINFO_TCP) {
+    if (s->soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN) return 0;
+    peer = &s->soi_proto.pri_tcp.tcpsi_ini;
+  } else if (s->soi_protocol == IPPROTO_UDP && s->soi_kind == SOCKINFO_IN) {
+    peer = &s->soi_proto.pri_in;
+    // An unconnected UDP descriptor has no observable peer. It is never
+    // proof of a datagram, a remote address, ICE or HTTP/3.
+    if (!peer->insi_fport) return 1;
+  } else {
+    return 0;
+  }
+  int v4 = s->soi_family == AF_INET;
+  const uint8_t* data = v4 ? (const uint8_t*)&peer->insi_faddr.ina_46.i46a_addr4
+                           : (const uint8_t*)&peer->insi_faddr;
+  return native->peer(native->route, v4 ? 4 : 6, data,
+                      ntohs((uint16_t)peer->insi_fport), (uint16_t)s->soi_protocol) == 1;
+}
+
+static int endpoints(pid_t pid, int role, const struct TaoBinding* binding,
+                     const struct TaoNative* native, uint16_t source) {
   int matches = 0;
   struct proc_fdinfo entries[4096];
   int size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, entries, sizeof(entries));
@@ -112,6 +148,10 @@ static int endpoints(pid_t pid, int role, const struct TaoBinding* binding, uint
         != sizeof(info)) return 0;
     const struct socket_info* s = &info.psi;
     if (s->soi_family != AF_INET && s->soi_family != AF_INET6) continue;
+    if (native) {
+      if (role != 'n' || source || !ordinary_peer(s, native)) return 0;
+      continue;
+    }
     if (role != 'n' || s->soi_family != AF_INET || s->soi_protocol != IPPROTO_TCP ||
         s->soi_kind != SOCKINFO_TCP) return 0;
     const struct in_sockinfo* connection = &s->soi_proto.pri_tcp.tcpsi_ini;
@@ -128,8 +168,10 @@ static int endpoints(pid_t pid, int role, const struct TaoBinding* binding, uint
 }
 
 int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
-                   struct TaoProcess* output, int capacity) {
-  if (group <= 1 || !app || !output || capacity <= 0 || capacity > 256 || !valid_binding(binding)) return -1;
+                   const struct TaoNative* native, struct TaoProcess* output, int capacity) {
+  if (group <= 1 || !app || !output || capacity <= 0 || capacity > 256 || !binding) return -1;
+  if (native ? (!native->route || !native->peer || binding->diagnostic || binding->port)
+             : !valid_binding(binding)) return -1;
   pid_t pids[257];
   int bytes = proc_listpids(PROC_PGRP_ONLY, group, pids, sizeof(pids));
   if (bytes <= 0 || bytes > (int)(capacity * sizeof(pid_t)) || bytes % sizeof(pid_t)) return -1;
@@ -144,7 +186,7 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
         before.pbi_pid != (uint32_t)pid || before.pbi_pgid != (uint32_t)group ||
         before.pbi_ppid != (uint32_t)(pid == group ? getpid() : group) ||
         before.pbi_uid != getuid() || proc_pidpath(pid, path, sizeof(path)) <= 0) return -3;
-    int role = pid == group ? 'b' : role_for(pid, binding->diagnostic);
+    int role = pid == group ? 'b' : role_for(pid, binding->diagnostic, native != NULL);
     int n;
     if (role == 'b') {
       n = snprintf(expected, sizeof(expected), "%s/Contents/MacOS/taomni_browser", app);
@@ -159,7 +201,7 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
     }
     if (n <= 0 || n >= (int)sizeof(expected) || strcmp(path, expected)) return -5;
     if (binding->diagnostic && check(pid, NULL, 0) != 0) return -4;
-    if (!endpoints(pid, role, binding, 0)) return -6;
+    if (!endpoints(pid, role, binding, native, 0)) return -6;
     if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &after, sizeof(after)) != sizeof(after) ||
         after.pbi_start_tvsec != before.pbi_start_tvsec ||
         after.pbi_start_tvusec != before.pbi_start_tvusec || after.pbi_ppid != before.pbi_ppid ||
@@ -180,14 +222,14 @@ int tao_mac_authorize(int group, const char* app, int pid, uint64_t birth,
       !tao_mac_admit(group, app)) return 0;
   const struct TaoBinding binding = { .port = listener, .diagnostic = 1 };
   struct TaoProcess values[256];
-  int count = tao_mac_sample(group, app, &binding, values, 256);
+  int count = tao_mac_sample(group, app, &binding, NULL, values, 256);
   int matches = 0;
   for (int i = 0; i < count; ++i) {
     if (values[i].role != 'n') continue;
     if (values[i].pid != pid || values[i].birth != birth) return 0;
     ++matches;
   }
-  if (matches != 1 || !endpoints(pid, 'n', &binding, client)) return 0;
+  if (matches != 1 || !endpoints(pid, 'n', &binding, NULL, client)) return 0;
   struct proc_bsdinfo peer;
   return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &peer, sizeof(peer)) == sizeof(peer) &&
          peer.pbi_pgid == (uint32_t)group && peer.pbi_ppid == (uint32_t)group &&

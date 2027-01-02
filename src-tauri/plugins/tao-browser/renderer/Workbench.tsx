@@ -79,7 +79,9 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   const parent = source && tabs.find((tab) => tab.id === source.parent && tab.port?.owner === source.owner);
   const code = readerStatus(current, parent);
   useEffect(() => { setCopyRequest(undefined); }, [active, selected, source, code]);
-  const preview = current.preview;
+  const preview = current.status?.address
+    ? { address: current.status.address, origin: current.status.origin.replace(/\/$/, "") }
+    : current.preview;
   const policy = state.networkStatus;
   const review = useReview(JSON.stringify([active, selected, identity.id, state.hostInstance, state.revision,
     policy?.policyRevision, policy?.applicationRevision, policy?.identities[identity.id]?.routeRevision,
@@ -246,6 +248,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   }
   const consumedKeys = useRef(new Set<string>());
   function pageKey(event: KeyboardEvent) {
+    if (event.target instanceof Element && event.target.closest('[data-testid="bv2-web-dialog"]')) return;
     const code = event.code || event.key;
     if (event.type === "keyup" || event.repeat) {
       if (consumedKeys.current.has(code)) {
@@ -286,6 +289,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     if (!event.repeat && tools.document && !tools.pending) target(current)(action, tools.document);
   }
   function key(event: KeyboardEvent) {
+    if (event.target instanceof Element && event.target.closest('[data-testid="bv2-web-dialog"]')) return;
     if (!active || mediaPrompt || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
       || event.altKey || event.repeat || copyRequest || privateRevision !== undefined || bookmarks) return;
     if (event.key === "Tab" && event.ctrlKey && !event.metaKey) {
@@ -348,12 +352,17 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     setTabs((all) => all.map((item) => {
       if (item.port !== tab.port) return item;
       const source = status.origin.replace(/\/$/, "");
-      const changed = source && source !== (item.preview?.origin ?? item.status?.origin)?.replace(/\/$/, "");
-      // Keep an unsubmitted draft intact. CEF only discloses the current origin.
+      const changed = source && source !== (item.status?.origin || item.preview?.origin)?.replace(/\/$/, "");
+      // A URL is transient chrome state, separate from origin-only recent
+      // history. A typed draft always wins until submitted or discarded.
+      if (status.address) {
+        return { ...item, status, draft: item.editing ? item.draft : status.address };
+      }
       if (changed && !item.editing && !status.loading) {
         return { ...item, status, draft: status.origin, preview: undefined };
       }
-      return { ...item, status };
+      const address = source === item.status?.origin.replace(/\/$/, "") ? item.status?.address : undefined;
+      return { ...item, status: address ? { ...status, address } : status };
     }));
   }
   const panel = { t, state, identity, choose, busy, save };
@@ -380,6 +389,9 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
           if (!current.ephemeral && document.activeElement instanceof HTMLElement) setBookmarks(document.activeElement);
         }}
         edit={(draft) => { cancel(); patch({ draft, editing: true, preview: undefined, error: false }); }}
+        restore={() => {
+          if (current.editing && current.status?.address) patch({ draft: current.status.address, editing: false });
+        }}
         go={() => void resolve(current.draft)} cancel={cancel} />}
       {drafts.stage === "opening" && <div role="status" className="tb-notice">
         {t("Waiting for the new window…", "正在等待新窗口…")}

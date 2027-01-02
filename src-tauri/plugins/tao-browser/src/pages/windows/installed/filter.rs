@@ -4,6 +4,7 @@
 //! elevation, or change to the rules for any other application.
 use super::{Runtime, failed, job};
 use crate::pages::bootstrap::Route;
+use crate::pages::bootstrap::desktop::DesktopRoute;
 use std::{
     collections::BTreeMap,
     io,
@@ -86,6 +87,9 @@ impl Peers {
 
 pub(super) enum Boundary {
     Restricted(u16),
+    // The installed standard AppContainer uses the private request
+    // context, without a WFP provider or a QA datagram registration.
+    Desktop(DesktopRoute),
     Native(Guard),
     Diagnostic { guard: Guard, stage: Stage },
 }
@@ -107,6 +111,37 @@ impl Stage {
 }
 
 impl Boundary {
+    pub(super) fn child(&self, role: u8, arguments: &[String]) -> io::Result<()> {
+        let native = matches!(self, Self::Desktop(_) | Self::Native(_));
+        let mut marker = false;
+        for arg in arguments {
+            if arg.starts_with("--tao-native-transport") {
+                if marker || arg != "--tao-native-transport" || !native || role != b'r' {
+                    return Err(failed());
+                }
+                marker = true;
+            }
+            if ["--proxy-", "--no-proxy-server", "--enable-quic"]
+                .iter()
+                .any(|prefix| arg.starts_with(prefix))
+                || native
+                    && [
+                        "--disable-quic",
+                        "--host-resolver-rules",
+                        "--force-webrtc-ip-handling-policy",
+                    ]
+                    .iter()
+                    .any(|prefix| arg.starts_with(prefix))
+            {
+                return Err(failed());
+            }
+        }
+        if marker != (native && role == b'r') {
+            return Err(failed());
+        }
+        Ok(())
+    }
+
     pub(super) fn sealed(runtime: &Runtime, route: Route) -> io::Result<Self> {
         let guard = Guard::diagnostic(runtime, route, Stage::Sealed)?;
         Ok(Self::Diagnostic {
@@ -133,12 +168,14 @@ impl Boundary {
     pub(super) fn endpoint(&self) -> Option<SocketAddr> {
         match self {
             Self::Restricted(port) => Some(([127, 0, 0, 1], *port).into()),
+            Self::Desktop(route) => route.endpoint(),
             Self::Native(guard) | Self::Diagnostic { guard, .. } => guard.route.endpoint(),
         }
     }
     pub(super) fn verify(&self) -> io::Result<()> {
         match self {
             Self::Restricted(port) if *port >= 1024 => Ok(()),
+            Self::Desktop(route) => route.verify(),
             Self::Native(guard) | Self::Diagnostic { guard, .. } => guard.verify(),
             _ => Err(failed()),
         }
@@ -430,6 +467,42 @@ impl Guard {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn desktop_requires_an_unambiguous_native_renderer_and_no_route_overrides() {
+        let desktop = Boundary::Desktop(DesktopRoute::new(Route::NativeDirect).unwrap());
+        let restricted = Boundary::Restricted(38681);
+        let marker = String::from("--tao-native-transport");
+        assert!(desktop.child(b'r', std::slice::from_ref(&marker)).is_ok());
+        assert!(desktop.child(b'n', &[]).is_ok());
+        assert!(desktop.child(b'r', &[]).is_err());
+        assert!(desktop.child(b'g', std::slice::from_ref(&marker)).is_err());
+        assert!(
+            restricted
+                .child(b'r', std::slice::from_ref(&marker))
+                .is_err()
+        );
+        for flag in [
+            "--tao-native-transport",
+            "--tao-native-transport=false",
+            "--proxy-bypass-list=*",
+            "--disable-quic",
+            "--enable-quic",
+            "--host-resolver-rules=MAP * ~NOTFOUND",
+            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        ] {
+            assert!(
+                desktop
+                    .child(b'r', &[marker.clone(), flag.to_owned()])
+                    .is_err()
+            );
+        }
+        assert!(
+            restricted
+                .child(b'r', &["--disable-quic".to_owned()])
+                .is_ok()
+        );
+    }
+
     #[test]
     fn only_one_window_activation_can_precede_retirement() {
         use Stage::*;

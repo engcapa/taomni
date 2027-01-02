@@ -231,7 +231,7 @@ bool ConfigureServiceResolver() {
 #endif
 
 #ifdef TAO_LINUX_RELEASE_RELAY
-// The release TAP has exactly one IPv4 peer (the authenticated relay).
+// The restricted TAP has exactly one IPv4 peer (the authenticated relay).
 // Late link-local and router-advertised IPv6 addresses otherwise cause
 // Chromium to abort the first navigation with ERR_NETWORK_CHANGED. This
 // fresh private link has no IPv6 peer. The host relay still resolves and
@@ -337,7 +337,7 @@ bool NoOrphan(int parent) {
 }
 }  // namespace
 
-bool Enter(int control, bool diagnostic) {
+bool Enter(int control, bool diagnostic, [[maybe_unused]] bool restricted) {
   // Even the explicit diagnostic keeps the outer non-root, PID, mount
   // and network boundaries. Its CEF children are direct exec descendants.
   struct stat record{};
@@ -367,7 +367,7 @@ bool Enter(int control, bool diagnostic) {
     return false;
   }
 #else
-  if (!ConfigureNetwork(control, !diagnostic)) return false;
+  if (!ConfigureNetwork(control, restricted)) return false;
 #endif
   int parent = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
   if (parent < 0) return false;

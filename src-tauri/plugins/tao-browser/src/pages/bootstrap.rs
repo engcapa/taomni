@@ -18,6 +18,9 @@ use taomni_browser_routing::{
 use url::Url;
 use zeroize::Zeroizing;
 
+#[cfg(any(windows, target_os = "macos", test))]
+pub(super) mod desktop;
+
 fn refused() -> io::Error {
     io::Error::other("browser-unverified-route")
 }
@@ -159,8 +162,8 @@ fn text(path: &Path) -> io::Result<&str> {
         .ok_or_else(refused)
 }
 
-// The authenticated transport used in desktop production releases
-// is independent from the extra public-only QA negative control.
+// A signed stock relay comparison still exercises ordinary sites. Only
+// the independently selected public-origin control restricts destinations.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum WebScope {
     Browser,
@@ -171,7 +174,13 @@ impl WebScope {
     pub fn for_transport(restricted: bool) -> Self {
         if restricted
             && cfg!(any(
-                all(target_os = "linux", not(feature = "posix-cef-release")),
+                all(
+                    target_os = "linux",
+                    not(any(
+                        feature = "posix-cef-release",
+                        feature = "posix-cef-relay-control"
+                    ))
+                ),
                 all(windows, feature = "windows-cef-comparison")
             ))
         {
@@ -282,6 +291,20 @@ impl Launch<'_> {
             self.destination.map(Url::as_str).unwrap_or(""),
             8192,
         )?;
+        // Only the installed desktop request context needs the controller
+        // set. Linux enforces it on the TAP itself. No environment or page
+        // value is accepted by the native client for this list.
+        #[cfg(any(windows, target_os = "macos"))]
+        if !restricted && !diagnostic {
+            let controls = taomni_browser_routing::browser_web::reserved_loopback_ports();
+            if controls.is_empty() || controls.len() > 256 {
+                return Err(refused());
+            }
+            packet.extend_from_slice(&(controls.len() as u32).to_le_bytes());
+            for port in controls {
+                packet.extend_from_slice(&port.to_le_bytes());
+            }
+        }
         Ok(packet)
     }
 

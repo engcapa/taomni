@@ -159,4 +159,22 @@ bool BrowserRequest(const std::string& url, const std::string& method, bool navi
   }
   return Request(url, method, navigation, true);
 }
+
+bool BrowserAddress(std::string_view address, unsigned port, std::span<const uint16_t> controls) {
+  if (address.empty() || address.find('\0') != address.npos || !port || port > 65535) return false;
+  if (address.starts_with('[') && address.ends_with(']'))
+    address = address.substr(1, address.size() - 2);
+  std::array<uint8_t, 16> bytes{};
+  const std::string text(address);
+  const auto loopback = std::ranges::find(controls, port) != controls.end();
+  if (inet_pton(AF_INET, text.c_str(), bytes.data()) == 1)
+    return BrowserV4(bytes.data(), port) && !(loopback && bytes[0] == 127);
+  if (inet_pton(AF_INET6, text.c_str(), bytes.data()) != 1 ||
+      !BrowserHost("[" + text + "]", port)) return false;
+  if (loopback && std::all_of(bytes.begin(), bytes.begin() + 10, [](auto x) { return !x; })) {
+    if (bytes[10] == 255 && bytes[11] == 255) return bytes[12] != 127;
+    return false;
+  }
+  return true;
+}
 }  // namespace tao_browser

@@ -1,5 +1,6 @@
 //! Native Apple Silicon and Intel engine inventory and AppKit ownership.
-//! The fixed-relay build never claims a native direct or real-time grant.
+//! Plain contexts use the signed network helper. Diagnostic and relay-only
+//! contexts retain separate, exact loopback bindings.
 use super::{bootstrap::Route, posix::inventory::Entry};
 use std::{
     collections::BTreeMap,

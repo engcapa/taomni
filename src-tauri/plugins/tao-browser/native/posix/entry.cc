@@ -87,19 +87,18 @@ class Native final {
     if (send(kControl, config_.ids.data(), sizeof(config_.ids), MSG_DONTWAIT) != sizeof(config_.ids))
       return 83;
     EngineLease lease;
-#ifdef __linux__
-#ifdef TAO_LINUX_RELEASE_RELAY
-    // Diagnostics have a separate launch, no destination and no relay
-    // credentials. An ordinary release can only accept the signed relay.
-    if (config_.diagnostic ? (config_.restricted || config_.relay) :
-        (!config_.restricted || config_.kind != Bootstrap::Kind::AuthenticatedRelay ||
-         config_.relay < 1024)) return 84;
+#ifdef TAO_QA_RELAY_ONLY
+    if (config_.diagnostic || !config_.restricted ||
+        config_.kind != Bootstrap::Kind::AuthenticatedRelay || config_.relay < 1024) return 84;
 #elif defined(TAO_QA_FAILURE_PROBES)
     if (config_.restricted && (!config_.relay || config_.diagnostic)) return 84;
 #else
+    // An ordinary signed host can use a credential relay as a fixed
+    // server, but cannot switch to the restricted comparison policy.
     if (config_.restricted) return 84;
 #endif
-    if (!linux_host::Enter(kControl, config_.diagnostic)) return 84;
+#ifdef __linux__
+    if (!linux_host::Enter(kControl, config_.diagnostic, config_.restricted)) return 84;
     const auto* backend = std::getenv("GDK_BACKEND");
     if (backend && std::string_view(backend) == "wayland" && std::getenv("WAYLAND_DISPLAY"))
       lease.display = EngineLease::Display::Wayland;
@@ -120,11 +119,10 @@ class Native final {
     if (!Read(token.data(), token.size(), deadline) || token != config_.ids[0] ||
         !macos::diagnostic::BrowserOwner()) return 84;
 #else
-    if (!config_.restricted || !config_.relay || config_.diagnostic) return 84;
+    if (config_.diagnostic) return 84;
 #ifdef TAO_QA_FAILURE_PROBES
-    // The ordinary Mac transport remains a mandatory relay. Apply the
-    // same one-use sandbox rejection as the Chrome transport test before
-    // CEF initialization. Neither the diagnostic app nor release has this.
+    // Reject once before CEF initialization. Neither the diagnostic app
+    // nor the release binary contains this comparison hook.
     if (!config_.ephemeral) {
       const auto marker = config_.root + "/.qa-refuse-sandbox";
       struct stat info{};
@@ -145,6 +143,7 @@ class Native final {
     lease.diagnostic = config_.diagnostic;
     lease.root_cache = config_.root;
     lease.route.directory = config_.cache;
+    lease.route.controls = config_.controls;
     lease.route.ephemeral = config_.ephemeral;
     lease.route.policy = config_.restricted ? Route::Policy::RestrictedFixture :
                                                   Route::Policy::ChromeDefault;
@@ -224,13 +223,11 @@ class Native final {
     return n == 0 || (n < 0 && errno == EINTR);
   }
   bool OrdinaryPage() const {
-#ifdef TAO_LINUX_RELEASE_RELAY
+#ifdef TAO_QA_RELAY_ONLY
     return !config_.diagnostic && config_.restricted && config_.relay >= 1024;
 #elif defined(__linux__)
     return !config_.diagnostic && !config_.restricted;
 #else
-    // The mandatory macOS relay restricts transport independently of which
-    // sites a sandboxed browser may open.
     return !config_.diagnostic;
 #endif
   }

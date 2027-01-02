@@ -9,6 +9,13 @@ bool GraphicsPolicy() {
   using namespace tao_browser;
   constexpr auto direct = WindowsAngle::D3D11;
   constexpr auto layered = WindowsAngle::D3D11On12;
+  static_assert(WindowsSystemFallback(15800, direct, true, true, false));
+  static_assert(WindowsSystemFallback(15800, direct, true, false, true));
+  static_assert(!WindowsSystemFallback(15800, direct, true, false, false));
+  static_assert(!WindowsSystemFallback(15800, direct, true, true, true));
+  static_assert(!WindowsSystemFallback(15800, direct, false, true, false));
+  static_assert(!WindowsSystemFallback(15800, layered, true, true, false));
+  static_assert(!WindowsSystemFallback(15600, direct, true, true, false));
   static_assert(WindowsAngleSupported(15600, direct, false));
   static_assert(WindowsAngleSupported(15800, direct, false));
   static_assert(WindowsAngleSupported(15800, direct, true));
