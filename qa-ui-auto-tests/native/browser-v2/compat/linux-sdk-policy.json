@@ -6,7 +6,7 @@
     "cef/libcef/browser/request_context_impl.cc": "b2483b97408e978a914d75623162ebb57525e57f0f55676b92e59ee668b282e8",
     "content/browser/child_process_launcher_helper_linux.cc": "6e35d6e4febe9d345e7eced7358b5fd5f6017b096aebbbb2786ee421d2229fa3",
     "content/browser/zygote_host/zygote_host_impl_linux.cc": "e6fc483cfdd45a0c33576f652979378c6e1482bb7568a53b22c5b58295c705ce",
-    "content/common/gpu_pre_sandbox_hook_linux.cc": "5f53c27194d2444ebbbce6a2c2fd21d29219654fdf205c7040ac73ff3e8b812d",
+    "content/common/gpu_pre_sandbox_hook_linux.cc": "b1f83412ae2a64eb69812184c7ce3f29397c56cc16081396b91837f341647cf7",
     "content/zygote/zygote_linux.cc": "1e236a3008a57381be191306abdc4b4fbc40c24289cb249c1722bdf628e69e81",
     "content/zygote/zygote_main_linux.cc": "238107f5584656172658f495e364676121a7bbf7d718c6c3de14f2541a8a642a",
     "sandbox/linux/services/namespace_sandbox.cc": "d745137246df479c645860303977e833b5bd0372bf29e52e279428df4573bff2",

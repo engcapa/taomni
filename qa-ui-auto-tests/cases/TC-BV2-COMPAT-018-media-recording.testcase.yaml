@@ -2,6 +2,9 @@ id: TC-BV2-COMPAT-018
 title: Record and replay both controlled input tracks and revoke each grant
 description: >-
   Exercise two consecutive permission questions, partial refusal, fresh grants, recording, in-memory replay, per-device revocation and final shutdown with the signed synthetic-device engine.
+  On Linux retain the original page through 130 seconds after first paint with
+  both tracks stopped before the fresh request. Require the same signed engine,
+  lease, document and mount, active tracks on renewal and clean shutdown.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_desktop, browser_compat_devices]

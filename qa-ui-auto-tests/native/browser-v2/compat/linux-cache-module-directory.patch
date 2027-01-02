@@ -1,0 +1,14 @@
+--- a/content/common/gpu_pre_sandbox_hook_linux.cc
++++ b/content/common/gpu_pre_sandbox_hook_linux.cc
+@@ -752,2 +752,11 @@
+ bool GpuPreSandboxHook(sandbox::policy::SandboxLinux::Options options) {
++  // Chromium normally caches this in AddStandardGpuPermissions. The
++  // comparison build uses a separate permission list. Keep the same path
++  // initialization for deferred Dawn metrics without adding file access.
++  base::FilePath module_dir;
++  if (!base::PathService::Get(base::DIR_MODULE, &module_dir) ||
++      !module_dir.IsAbsolute()) {
++    return false;
++  }
++
+   sandbox::policy::SandboxLinux::GetInstance()->StartBrokerProcess(
