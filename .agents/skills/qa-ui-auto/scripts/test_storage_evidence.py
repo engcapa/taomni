@@ -8,6 +8,30 @@ from qa_ui_auto import browser_tracing, runner, storage_evidence
 
 
 class StorageEvidence(unittest.TestCase):
+    def test_verification_alert_only_reports_a_fixed_category_for_exact_public_text(self):
+        selector = '[data-testid="storage-security-dialog"] [role="alert"]'
+        expected = "Incorrect master password"
+        public = "Local verification expired. Return to this window and verify your master password again."
+        root = Path("reports")
+        for name, text, known in (
+            ("TC-STORAGE-010", public, True),
+            ("TC-STORAGE-010", public + " sensitive", False),
+            ("TC-STORAGE-010", "sensitive", False),
+            ("TC-STORAGE-011", public, False),
+        ):
+            with self.subTest(case=name, recognized=known):
+                result = {"failure": {
+                    "verb": "assert_text", "step_index": 46,
+                    "args": {"selector": selector, "contains": expected},
+                    "message": f"assert_text failed: {selector!r} did not contain {expected!r}; last text={text!r}",
+                    "artifacts": {"dom": "sensitive"},
+                }}
+                storage_evidence.native_diagnostics(root / name, root, result)
+                self.assertEqual("AUTH_EXPIRED" in result["failure"]["message"], known)
+                self.assertNotIn(text, json.dumps(result))
+                self.assertNotIn("sensitive", json.dumps(result))
+                self.assertIsNone(result["failure"]["args"])
+
     def test_private_cases_do_not_record_dom_credentials_or_qr_images(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
