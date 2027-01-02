@@ -7,7 +7,7 @@
 #ifdef __linux__
 #include "../linux/isolation.h"
 #ifdef TAO_LINUX_RELEASE_RELAY
-#include "../linux/render_node.h"
+#include "../linux/egl_probe.h"
 #endif
 #endif
 #include <fcntl.h>
@@ -108,7 +108,7 @@ class Native final {
 #endif
     if (!linux_host::Enter(kControl, config_.diagnostic, config_.restricted)) return 84;
 #ifdef TAO_LINUX_RELEASE_RELAY
-    lease.desktop_render_node = render_node.Available();
+    if (!linux_host::CheckDesktopGL(render_node, lease.desktop_render_node)) return 84;
 #endif
     const auto* backend = std::getenv("GDK_BACKEND");
     if (backend && std::string_view(backend) == "wayland" && std::getenv("WAYLAND_DISPLAY"))

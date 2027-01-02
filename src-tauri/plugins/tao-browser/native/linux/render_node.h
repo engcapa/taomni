@@ -37,6 +37,10 @@ class RenderNode {
            !access(path.c_str(), R_OK | W_OK);
   }
 
+  bool Matches(const char* path) const {
+    return path && index_ && Path(index_) == path && Available();
+  }
+
   static bool Trusted(unsigned index, const struct stat& node) {
     if (index < 128 || index >= 192 || !S_ISCHR(node.st_mode) ||
         major(node.st_rdev) != 226 || minor(node.st_rdev) != index) return false;
