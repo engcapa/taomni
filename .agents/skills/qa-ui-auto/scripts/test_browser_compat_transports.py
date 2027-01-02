@@ -127,6 +127,108 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(StepError):
             run.collect("direct")
 
+    def test_a_rejected_loaded_frame_is_not_a_five_session_success(self):
+        run = report("direct")
+        run.replies["iframe"] = "rejected"
+        del run.streams["iframe"]
+        run.handshakes = run.sessions = 5
+        with self.assertRaisesRegex(StepError, "bidirectional"):
+            run.collect("direct")
+
+    def test_alt_svc_cannot_race_the_child_or_a_worker(self):
+        run = report("direct")
+        run.lab.token = "token"
+        main = "https://token.bv3.example.org:38574"
+        host = f"{h3_lab.IP}:{h3_lab.TLS}"
+        run.lab.access = SimpleNamespace(origin=lambda ip=None: main if not ip else "https://" + host)
+        run.gets = []
+        path = "/token/protocol?id=chrome-direct&attempt=0"
+        for realm in h3_lab.REALMS:
+            self.assertEqual(run.origin_for(realm), "https://" + host if realm == "iframe" else main)
+            del run.replies[realm]
+            with self.assertRaises(StepError):
+                run.record_get(path, host, main, "http/1.1")
+            self.assertFalse(run.gets)
+            self.assertIsNone(run.before_get)
+            run.replies[realm] = "exchanged"
+        run.record_get(path, host, main, "http/1.1")
+        run.handshakes += 1
+        self.assertEqual(run.before_get["quic"], 6)
+        self.assertEqual(run.before_get["h3ExtendedConnect"], 6)
+        self.assertEqual(run.before_get["realms"], sorted(h3_lab.REALMS))
+        run.reset(False)
+        self.assertIsNone(run.before_get)
+
+    def test_webtransport_parent_waits_for_the_exact_loaded_child_receipt(self):
+        from pathlib import Path
+        import subprocess
+
+        script = Path(h3_lab.__file__).with_name("webtransport.js").read_text(encoding="utf8")
+        # Exercise the actual page scheduler offline. No fake process or
+        # network evidence is passed to collect() or to a Native run.
+        harness = r"""
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import fs from "node:fs";
+const raw = fs.readFileSync(0, "utf8");
+const script = raw.slice(raw.indexOf('if (typeof document ==='));
+const tick = () => new Promise(resolve => setImmediate(resolve));
+for (const id of ["chrome-h3", "tao-h3", "chrome-blocked", "tao-h3-http"]) {
+  const parentOrigin = "https://a.invalid", origin = "https://b.invalid";
+  const spec = {id, child:origin+"/child", probe:origin+"/probe", invalid:origin+"/invalid", parentOrigin};
+  const expected = ["dedicated", "iframe", "initial", "ipv6", "shared", "top"];
+  const saved = [], started = [], reports = [];
+  let listener, post, stop, frame, attempts = 0;
+  const blocked = id.endsWith("-blocked");
+  class Worker {
+    postMessage() { this.onmessage({data:"exchanged"}); }
+    terminate() {}
+  }
+  class SharedWorker { constructor() { this.port = new Worker(); this.port.close = () => {}; } }
+  const win = {Worker, SharedWorker, addEventListener(k, callback) { listener = callback; },
+    removeEventListener(k, callback) { assert.equal(listener,callback); listener = null; }};
+  const document = {body:{appendChild(element){ return element; }, append(element) { frame = element; }},
+    createElement(){ return {contentWindow:{WebTransport:class {}},remove(){}}; }};
+  const opts = {top:win, window:win, isSecureContext:true, document, Worker, SharedWorker, URL, AbortSignal,
+    p:{transport:spec, base:"/"}, report(name){reports.push(name);}, setTimeout(callback){callback();},
+    performance:{getEntriesByName(){return [{initiatorType:"fetch",nextHopProtocol:"http/1.1"}];}},
+    async measure(spec,realm){started.push(realm); return "exchanged";},
+    async fetch(url, options) {
+      if (url === "/exchange") {
+        const {realm} = JSON.parse(options.body);
+        if (realm === "iframe") await new Promise(resolve => { stop=resolve; });
+        saved.push(realm);
+        return {ok:true};
+      }
+      if (url === spec.invalid) throw new TypeError();
+      assert.deepEqual(saved.filter(x=>expected.includes(x)).sort(), expected);
+      attempts++;
+      return {status:200,url,text:async()=>"fallback"};
+    }};
+  vm.runInNewContext(script, opts);
+  await tick();
+  assert.equal(frame.src, spec.child);
+  const notify = {source:frame.contentWindow, origin, data:"iframe-finished/"+id};
+  for (const other of [{origin:parentOrigin},{source:{}},{data:"stale"}]) listener({...notify,...other});
+  await tick();
+  assert.equal(attempts,0);
+  assert.equal(started.includes("top"),blocked);
+  const parent = {postMessage(data, destination){post={data,destination};}};
+  vm.runInNewContext(script, {...opts, window:{parent}, location:{href:spec.child}, p:{...opts.p, child:true}});
+  await tick();
+  assert.equal(post,undefined);
+  stop();
+  await tick();
+  assert.deepEqual(post,{data:notify.data,destination:parentOrigin});
+  listener(notify);
+  await tick();
+  assert.equal(attempts,4);
+  assert.deepEqual(reports,["transport"]);
+  assert.equal(listener,null);
+}
+"""
+        subprocess.run(["node", "--input-type=module", "-e", harness], input=script, timeout=8, text=True, check=True)
+
     def test_each_ordinary_get_belongs_to_one_live_comparison_and_attempt(self):
         run = report("direct")
         run.lab.token = "token"

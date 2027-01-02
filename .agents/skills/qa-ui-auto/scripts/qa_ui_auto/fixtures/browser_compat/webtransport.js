@@ -99,26 +99,52 @@ if (typeof document === "undefined") {
       await save("tls", error.name === "TypeError" ? "rejected" : "failed");
     }
   };
+  // The loaded child lives at the same IP and port as the Alt-Svc probe.
+  // Wait for its own server receipt before advertising that alternative.
+  // This message is only a scheduling barrier, never evidence of success.
+  const marker = "iframe-finished/" + spec.id;
+  const loaded = () => new Promise(resolve => {
+    const element = document.createElement("iframe");
+    const origin = new URL(spec.child).origin;
+    const done = event => {
+      if (event.source !== element.contentWindow || event.origin !== origin || event.data !== marker) return;
+      window.removeEventListener("message", done);
+      resolve();
+    };
+    window.addEventListener("message", done);
+    element.src = spec.child;
+    document.body.append(element);
+  });
   const run = async () => {
     if (!isSecureContext || window !== top) throw new Error("unsafe");
     // Test the synchronous initial about:blank child realm, before any
     // script can replace its native constructor, and a loaded secure child.
     const child = document.body.appendChild(document.createElement("iframe"));
     const constructor = child.contentWindow.WebTransport;
+    if (typeof constructor !== "function") throw new Error("missing initial child transport");
     const synchronous = measure(spec, "initial", constructor).then(async result => {
       await save("initial", result);
       child.remove();
     });
-    frame(spec.child);
+    // Keep intentionally dropped connections on the same 20 s clock. For
+    // the positive control, do not race the loaded iframe's dedicated QUIC
+    // handshake against the other realms or the ordinary HTTPS fallback.
+    const blocked = spec.id.endsWith("-blocked");
+    if (!blocked) await synchronous;
+    const iframe = loaded();
+    if (!blocked) await iframe;
     await Promise.all([
       measure({ ...spec, url: spec.v6 }, "ipv6").then(result => save("ipv6", result)),
       measure(spec, "top").then(result => save("top", result)),
-      synchronous, worker(false), worker(true), protocol(), tls(),
+      synchronous, iframe, worker(false), worker(true),
     ]);
+    await Promise.all([protocol(), tls()]);
     report("transport");
   };
   if (p.child) {
-    measure(spec, "iframe").then(result => save("iframe", result));
+    if (!isSecureContext || window === top || location.href !== spec.child) throw new Error("unexpected frame");
+    measure(spec, "iframe").then(result => save("iframe", result))
+      .then(() => window.parent.postMessage(marker, spec.parentOrigin));
   } else {
     run().catch(() => report("wt-error"));
   }
