@@ -16,11 +16,6 @@
 #include <cstdlib>
 #include <type_traits>
 #include <utility>
-#ifdef TAO_LINUX_RELEASE_RELAY
-#include <sys/stat.h>
-#include <sys/sysmacros.h>
-#include <unistd.h>
-#endif
 
 namespace tao_browser {
 namespace {
@@ -59,21 +54,6 @@ bool SelectSystemWarp() {
   }
   FreeLibrary(library);
   return selected;
-}
-#endif
-
-#ifdef TAO_LINUX_RELEASE_RELAY
-// The stock desktop SDK may use a real DRM render node. The absence of a
-// device selects the existing isolated 2D compositor, never SwiftShader.
-bool DesktopRenderNode() {
-  for (unsigned index = 128; index < 192; ++index) {
-    const auto path = "/dev/dri/renderD" + std::to_string(index);
-    struct stat node{};
-    if (!lstat(path.c_str(), &node) && S_ISCHR(node.st_mode) && !node.st_uid &&
-        major(node.st_rdev) == 226 && minor(node.st_rdev) == index &&
-        !access(path.c_str(), R_OK | W_OK)) return true;
-  }
-  return false;
 }
 #endif
 
@@ -270,7 +250,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitch("disable-software-rasterizer");
 #endif
 #if defined(TAO_LINUX_RELEASE_RELAY)
-    if (ordinary && lease_.route.Chrome() && DesktopRenderNode()) {
+    if (ordinary && lease_.route.Chrome() && lease_.desktop_render_node) {
       args->AppendSwitchWithValue("use-gl", "angle");
       args->AppendSwitchWithValue("use-angle", "gl-egl");
     } else {
