@@ -314,3 +314,87 @@ fn r2554_only_published_primary_can_confirm_content_with_one_original_absent() {
     assert!(check().is_err());
     reject(root, witness);
 }
+
+#[test]
+#[ignore = "Hosted Windows only with isolated numbered files on NTFS"]
+fn native_unattributed_numbers_only_report_current_sharing_in_an_exclusive_numbered_folder() {
+    use crate::windows_private_files::pending_agent_restore::inspect_unattributed_numbers;
+
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    // Construct an independent numbered-only fixture. Never remove a
+    // control file or a previous family to make a live profile eligible.
+    for conflict in [
+        "extra", "previous", "journal", "intent", "stage", "writable", "link",
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = &temp.path().join("profile");
+        create_sqlite_directory(root).unwrap();
+        for name in ["backups", ".profile-locks"] {
+            create_sqlite_directory(&root.join(name)).unwrap();
+        }
+        for name in [
+            ".profile-use.lock",
+            ".mobile-mode.lock",
+            ".backup-operation.lock",
+            LOCK,
+            ".profile-locks/vault-operations.lock",
+            "orchestration.writer.lock",
+            MAIN,
+            OTHER,
+            "notes.db",
+            "vault.db",
+        ] {
+            write(root, name, b"current");
+        }
+        write(
+            root,
+            STATE,
+            json!({"formatVersion":1,"generation":EPOCH})
+                .to_string()
+                .as_bytes(),
+        );
+        let saved = root.join("backups").join(format!("restore-{ID}"));
+        create_sqlite_directory(&saved).unwrap();
+        let observe = || inspect_unattributed_numbers(root, ID, EPOCH);
+        assert!(observe().is_err());
+        write(&saved, "11", b"unclassified");
+        broad(&saved, "3", "(A;;GR;;;WD)", b"unclassified");
+        assert!(
+            inspect_unattributed_numbers(root, ID, "31b4436f-441e-4627-a98d-302579666d19").is_err()
+        );
+        assert!(inspect_unattributed_numbers(root, EPOCH, ID).is_err());
+        for path in [
+            root.join(LOCK),
+            root.join(".backup-operation.lock"),
+            saved.join("3"),
+        ] {
+            let held = File::open(path).unwrap();
+            assert!(observe().is_err());
+            drop(held);
+        }
+        for _ in 0..2 {
+            assert_eq!(observe().unwrap(), [(3, true), (11, false)]);
+            assert!(read_private(&saved.join("3"), 16).is_err());
+            assert_eq!(fs::read(saved.join("3")).unwrap(), b"unclassified");
+            assert_eq!(
+                read_private(&saved.join("11"), 16).unwrap(),
+                b"unclassified"
+            );
+            assert_eq!(fs::read_dir(&saved).unwrap().count(), 2);
+            assert!(!root.join(CONTROL).exists());
+            assert!(!root.join(INTENT).exists());
+            assert!(!root.join(".pending_restore").exists());
+        }
+        match conflict {
+            "extra" => write(&saved, "01", b"unclassified"),
+            "previous" => create_sqlite_directory(&saved.join("previous-agent")).unwrap(),
+            "journal" => write(root, CONTROL, b"unclassified"),
+            "intent" => write(root, INTENT, b"unclassified"),
+            "stage" => create_sqlite_directory(&root.join(".pending_restore")).unwrap(),
+            "writable" => broad(&saved, "0", "(A;;GW;;;WD)", b"unclassified"),
+            "link" => fs::hard_link(saved.join("11"), temp.path().join("alias")).unwrap(),
+            _ => unreachable!(),
+        }
+        assert!(observe().is_err(), "{conflict}");
+    }
+}

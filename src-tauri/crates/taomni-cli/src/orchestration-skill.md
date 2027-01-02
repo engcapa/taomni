@@ -327,3 +327,19 @@ This Windows PowerShell 5.1 or PowerShell 7 template uses placeholders. Substitu
 Require exit code 0, `ok=true`, `scope=agent-retained-member-copy`, `originalMatched=true`, `memberDigestMatched=true`, `copyLengthMatched=true`, `copyDigestMatched=true`, `sourceVerified=false`, `profileChecked=false`, `applied=false` and `restoreAuthorized=false`. Check `member.id`, `member.ordinal` and `member.name` against the same record. Require `member.empty=false` unless the independent record shows an empty companion, in which case require `member.empty=true`. Empty files cannot distinguish sources.
 
 For `INVALID_INPUT` or `RETAINED_COPY_STREAM_REQUIRED` expect exit code 2. For `WINDOWS_REQUIRED`, `RETAINED_COPY_STREAM_INVALID`, `RETAINED_COPY_EVIDENCE_FAILED` or `RETAINED_COPY_CONTENT_FAILED` expect exit code 5. Stop on any failure, missing or conflicting field, or approval token. A successful comparison establishes only the submitted stream's length and digest. It cannot verify source, access history, current permissions, database integrity or WAL consistency. Never use it to restore, restart, change permissions or clean up.
+
+## Check current read sharing on numbered Windows files without an original journal
+
+Stop recovery and isolate the original local profile. This check is for the original Windows user authorized to inspect current permissions. It requires independent records of the restore ID, original profile generation and access history confirming that no other user could write. Never obtain either identifier from a directory name, a live file or a later profile.
+
+Use this check only if the live journal, restore instruction and staging folder were already absent and the selected restore folder already contained only ordinary files named `0` through `11`. Gaps are allowed. An empty folder, `previous-agent`, links, other entries or uncertain evidence require independent review. Never delete, move, rename or renumber anything to meet these conditions.
+
+Save the template offline. Close all Taomni instances. Use the matching Windows CLI under the original login. Replace the two identifiers with the distinct lowercase version 4 UUIDs saved independently, and supply the original absolute local drive path with backslashes. No journal, file data or approval token is accepted.
+
+```text
+taomni-cli orchestration profile-privacy --unattributed-numbered-files --restore-id "<independent-restore-id>" --original-generation "<independent-generation>" --verified-independent-identifiers --numbered-only-before-inspection --profile-dir "<original-profile>" --json
+```
+
+Require exit code 0, `ok=true`, `scope=unattributed-numbered-files`, `generationMatched=true`, `controlsAbsent=true`, `numberedOnly=true`, `sourceVerified=false`, `contentChecked=false`, `applied=false` and `restoreAuthorized=false`. Match `current.id` to the selected restore ID and every row of `current.files` to the untouched listing. Require at least one row, strictly increasing integer `ordinal` values from 0 through 11 and one boolean `readShared` per row. Reject missing, extra or inconsistent fields and any approval token.
+
+An observed `readShared=true` identifies an access rule classified as read sharing. It cannot show whether a particular person could read the contents or ever accessed them. Request an authorized security review. Preserve the reported numbers and keep all files isolated. If all flags are false, the check observed no read sharing on those files at that time. File roles, provenance, contents, history, completeness and database consistency remain unknown. Exit code 2 with `INVALID_INPUT` or exit code 5 with `WINDOWS_REQUIRED` or `NUMBERED_INVENTORY_UNVERIFIED` provides no usable evidence. Stop on any error. No result permits opening these files, changing permissions, restoring, restarting or cleaning up.

@@ -24,6 +24,7 @@ pub use copies::{
     BeforeRotation, CopiesReview, OriginalPosition, review_closed_copies, review_original_copies,
     review_pending_copies, review_published_copies, review_rotating_copies,
 };
+pub use guards::unattributed::inspect_unattributed_numbers;
 pub use inputs::{review_first_inputs, review_uncommitted_inputs};
 #[path = "windows_rollback_inputs.rs"]
 mod rollback;

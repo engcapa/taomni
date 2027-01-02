@@ -162,42 +162,35 @@ impl Region {
     }
 
     pub(super) fn check(&self, base: &Profile, out: &mut Vec<u8>) -> io::Result<()> {
+        self.record(&base.owner, base.volume, out)
+    }
+
+    fn record(&self, owner: &Owner, volume: u32, out: &mut Vec<u8>) -> io::Result<()> {
         let name = self
             .path
             .file_name()
             .and_then(OsStr::to_str)
             .ok_or_else(unsafe_object)?;
-        note(&self.folder, &base.owner, name, base.volume, out)?;
-        records(&self.folder.pin, &self.entries, base.volume, out)
+        note(&self.folder, owner, name, volume, out)?;
+        records(&self.folder.pin, &self.entries, volume, out)
     }
 }
 
-pub(super) struct Profile {
-    pub owner: Owner,
-    pub volume: u32,
-    path: PathBuf,
+#[path = "windows_unattributed.rs"]
+pub(super) mod unattributed;
+
+// Keep the exact same lock set for journal reviews and the separate
+// metadata inventory. Pins alone cannot construct a journal or a plan.
+struct Pins {
+    owner: Owner,
+    volume: u32,
     locks: Region,
     migration: Option<Region>,
-    pub(super) controls: Entries,
-    stage: Stage,
-    inputs: bool,
-    documents: [Option<[u8; 32]>; 3],
+    controls: Entries,
 }
 
-impl Profile {
-    pub(super) fn retained(&self) -> bool {
-        self.documents[2].is_none()
-    }
-
-    pub(super) fn open(
-        path: &Path,
-        stage: Stage,
-        inputs: bool,
-        retained: Option<&[u8]>,
-    ) -> io::Result<(Self, Plan)> {
-        if inputs && !stage.before_commit() {
-            return Err(unsafe_object());
-        }
+impl Pins {
+    fn open(path: &Path, inputs: bool) -> io::Result<Self> {
         let owner = Owner::open(path)?;
         let root = &owner.profile.pin;
         let volume = identified(&root.dir.handle, true)?.volume_serial_number;
@@ -250,6 +243,50 @@ impl Profile {
         {
             return Err(unsafe_object());
         }
+        Ok(Self {
+            owner,
+            volume,
+            locks,
+            migration,
+            controls,
+        })
+    }
+}
+
+pub(super) struct Profile {
+    pub owner: Owner,
+    pub volume: u32,
+    path: PathBuf,
+    locks: Region,
+    migration: Option<Region>,
+    pub(super) controls: Entries,
+    stage: Stage,
+    inputs: bool,
+    documents: [Option<[u8; 32]>; 3],
+}
+
+impl Profile {
+    pub(super) fn retained(&self) -> bool {
+        self.documents[2].is_none()
+    }
+
+    pub(super) fn open(
+        path: &Path,
+        stage: Stage,
+        inputs: bool,
+        retained: Option<&[u8]>,
+    ) -> io::Result<(Self, Plan)> {
+        if inputs && !stage.before_commit() {
+            return Err(unsafe_object());
+        }
+        let Pins {
+            owner,
+            volume,
+            locks,
+            migration,
+            controls,
+        } = Pins::open(path, inputs)?;
+        let root = &owner.profile.pin;
         // Bind the exact bytes as well as the SID, logon, ownership,
         // volume, file IDs and metadata. Reading the JSON grants no path.
         let mut initial = Vec::new();

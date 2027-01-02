@@ -74,6 +74,12 @@ impl Members {
         }
         Some(())
     }
+    // The current direct restore format has at most three families of
+    // four entries. Keep gaps and leave every ordinal unattributed.
+    pub(crate) fn unattributed(self) -> Option<BTreeSet<u32>> {
+        (!self.archive && self.numbers.last().is_some_and(|&n| n < 12)).then_some(self.numbers)
+    }
+
     pub(crate) fn finish(self) -> Option<BTreeSet<u32>> {
         self.archive.then_some(self.numbers)
     }
@@ -119,6 +125,34 @@ mod tests {
     use super::*;
     use State::*;
     const ID: &str = "a5c9a105-38d0-4c91-be98-870558f94673";
+
+    #[test]
+    fn r2811_unattributed_numbers_never_admit_a_previous_family_or_other_names() {
+        let set = |input: &[&str]| {
+            let mut entries = Members::default();
+            for name in input {
+                entries.add(name)?;
+            }
+            entries.unattributed()
+        };
+        assert_eq!(set(&["11", "0", "4"]), Some(BTreeSet::from([0, 4, 11])));
+        assert_eq!(set(&["3"]), Some(BTreeSet::from([3])));
+        assert_eq!(set(&[]), None);
+        for name in [
+            PREVIOUS,
+            "0",
+            "00",
+            "1.",
+            "1 ",
+            "12",
+            "4294967295",
+            "2:stream",
+            "other",
+            "orchestration.db",
+        ] {
+            assert_eq!(set(&["0", name]), None, "{name}");
+        }
+    }
 
     fn previous() -> PreviousCopy {
         PreviousCopy {

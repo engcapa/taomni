@@ -6,13 +6,21 @@ use super::{ExitCode, closed_member, failure};
 mod member;
 #[path = "profile_retained_record.rs"]
 mod record;
+#[path = "profile_unattributed.rs"]
+mod unattributed;
 
 const MODE: &str = "--agent-retained-members";
 
 pub(super) fn handles(args: &[String]) -> bool {
     matches!(
         args.first().map(String::as_str),
-        Some(MODE | record::MODE | member::MODE | member::PUBLISHED | member::copy::MODE)
+        Some(
+            MODE | record::MODE
+                | member::MODE
+                | member::PUBLISHED
+                | member::copy::MODE
+                | unattributed::MODE
+        )
     )
 }
 
@@ -28,6 +36,12 @@ fn option(args: &[String]) -> Option<([u8; 32], &str)> {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args
+        .first()
+        .is_some_and(|value| value == unattributed::MODE)
+    {
+        return unattributed::run(args);
+    }
     if args
         .first()
         .is_some_and(|value| value == member::copy::MODE)

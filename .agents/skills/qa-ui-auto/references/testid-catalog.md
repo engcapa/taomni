@@ -8348,6 +8348,10 @@
 - `[data-testid="backup-restart-stop"]` — display — F-BACKUP-1.backup-restart-stop
 - `[data-testid="backup-retained-controls"]` — interactive [optional] — F-BACKUP-1.backup-retained-controls
 - `[data-testid="backup-retained-source"]` — interactive [optional] — F-BACKUP-1.backup-retained-source
+- `[data-testid="backup-retained-unattributed-evidence"]` — interactive [optional] — F-BACKUP-1.backup-retained-unattributed-evidence
+- `[data-testid="backup-retained-unattributed-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-unattributed-result
+- `[data-testid="backup-retained-unattributed-command"]` — display [optional] — F-BACKUP-1.backup-retained-unattributed-command
+- `[data-testid="backup-retained-unattributed-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-unattributed-outcome
 - `[data-testid="backup-retained-history"]` — interactive [optional] — F-BACKUP-1.backup-retained-history
 - `[data-testid="backup-retained-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-result
 - `[data-testid="backup-retained-generation"]` — interactive [optional] — F-BACKUP-1.backup-retained-generation

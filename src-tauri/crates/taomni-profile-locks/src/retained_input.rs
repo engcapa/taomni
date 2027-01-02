@@ -57,6 +57,11 @@ pub enum RecordError {
 fn recorded_base(path: &str) -> Option<String> {
     let path = super::normalize(path)?;
     let (base, _) = path.rsplit_once('\\')?;
+    local_base(base)?;
+    Some(base.to_owned())
+}
+
+fn local_base(base: &str) -> Option<()> {
     if !base.as_bytes().first()?.is_ascii_alphabetic() || !base.get(1..)?.starts_with(":\\") {
         return None;
     }
@@ -85,7 +90,30 @@ fn recorded_base(path: &str) -> Option<String> {
             return None;
         }
     }
-    Some(base.to_owned())
+    Some(())
+}
+
+// Only a user-selected canonical local profile and two independently
+// retained identifiers can reach the non-attributing inventory. Neither
+// value constitutes a journal, a layout, or proof of any file's origin.
+pub(crate) fn inventory_drive(profile: &str, id: &str, generation: &str) -> Option<u8> {
+    if id == generation
+        || !super::valid_id(id)
+        || !super::valid_id(generation)
+        || profile.contains('/')
+        || !profile.get(3..)?.contains('\\')
+    {
+        return None;
+    }
+    local_base(profile)?;
+    Some(profile.as_bytes()[0])
+}
+
+pub(crate) fn inventory_state(raw: &[u8], expected: &str) -> bool {
+    (1..=super::STATE_LIMIT).contains(&raw.len())
+        && super::valid_id(expected)
+        && serde_json::from_slice::<super::State>(raw)
+            .is_ok_and(|state| state.format_version == 1 && state.generation == expected)
 }
 
 pub(crate) fn verified_plan(
@@ -166,6 +194,56 @@ pub(crate) fn compare_record(
 mod tests {
     use super::*;
     use std::io;
+
+    #[test]
+    fn r2811_numbered_inventory_requires_original_distinct_ids_and_a_local_profile_spelling() {
+        let path = r"C:\Original user\Private";
+        assert_eq!(inventory_drive(path, ID, GENERATION), Some(b'C'));
+        assert_eq!(inventory_drive(path, ID, ID), None);
+        for bad in ["", "CURRENT", &ID.to_ascii_uppercase(), "restore-id"] {
+            assert_eq!(inventory_drive(path, bad, GENERATION), None);
+            assert_eq!(inventory_drive(path, ID, bad), None);
+        }
+        for bad in [
+            r"\\host\share\profile",
+            r"\\?\C:\User\profile",
+            r"C:\User\..\profile",
+            r"C:\User\CON.txt",
+            r"C:\User\profile.",
+            r"C:\User\x:alt",
+            r"C:\profile",
+            "C:/User/profile",
+            "profile",
+        ] {
+            assert_eq!(inventory_drive(bad, ID, GENERATION), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn r2811_current_profile_state_must_match_the_independent_generation_exactly() {
+        let mut state = serde_json::json!({"formatVersion":1,"generation":GENERATION});
+        let raw = serde_json::to_vec(&state).unwrap();
+        assert!(inventory_state(&raw, GENERATION));
+        assert!(!inventory_state(&raw, ID));
+        assert!(!inventory_state(
+            &[raw.as_slice(), raw.as_slice()].concat(),
+            GENERATION
+        ));
+        let mut large = raw;
+        large.resize(4097, b' ');
+        assert!(!inventory_state(&large, GENERATION));
+        state["formatVersion"] = serde_json::json!(2);
+        assert!(!inventory_state(
+            &serde_json::to_vec(&state).unwrap(),
+            GENERATION
+        ));
+        state["formatVersion"] = serde_json::json!(1);
+        state["extra"] = serde_json::json!(true);
+        assert!(!inventory_state(
+            &serde_json::to_vec(&state).unwrap(),
+            GENERATION
+        ));
+    }
 
     #[test]
     fn r2276_external_bytes_require_all_absences_and_the_original_commit() {

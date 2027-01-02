@@ -92,6 +92,47 @@ class ReceiptTests(unittest.TestCase):
         missing = [name for name in required_paths() if not any(term in name for term in filters)]
         self.assertFalse(missing, f"Required Core tests outside the hosted selection: {missing}")
 
+    def test_windows_profile_scenarios_select_one_ignored_test_and_check_each_result(self):
+        root = Path(__file__).resolve().parents[3]
+        workflow = (root / ".github/workflows/qa-orchestration.yml").read_text(encoding="utf-8")
+        windows = workflow.split("\n  windows-ipc:\n", 1)[1].split("\n  macos-offline-text:", 1)[0]
+        script = re.sub(r"\\\r?\n\s*", " ", windows)
+        scenarios = re.findall(r"for scenario in (native_private_discovery_file[^;]*); do\n(.*?)\n\s*done",
+                               script, flags=re.S)
+        self.assertEqual(len(scenarios), 1)
+        members, loop = scenarios[0]
+        selected = shlex.split(members)
+        self.assertEqual(len(selected), len(set(selected)))
+        self.assertIn('cargo test --locked -p taomni-profile-locks "$scenario" -- --ignored --test-threads=1 '
+                      '2>&1 | tee "$logfile"', loop)
+        self.assertIn('logfile="../evidence/${scenario}.log"', loop)
+        self.assertIn('grep -F "$scenario ... ok" "$logfile"', loop)
+        self.assertIn("grep -E 'test result: ok\\. 1 passed; 0 failed; 0 ignored' \"$logfile\"", loop)
+
+        # Some lock cases have their own exact per-test receipts in the
+        # separate Windows restore fixture, invoked by the same job.
+        self.assertIn("bash tests/fixtures/orchestration-windows-restore.sh", windows)
+        fixture = Path(__file__).with_name("orchestration-windows-restore.sh").read_text(encoding="utf-8")
+        exact = re.findall(r"^timeout 5m cargo test --locked -p taomni-profile-locks --lib ([\w:]+) "
+                           r"-- --exact --ignored --test-threads=1 2>&1 \| tee (\S+)$", fixture, flags=re.M)
+        for path, log in exact:
+            self.assertIn(f"grep -Fx 'test {path} ... ok' {log}", fixture)
+            self.assertIn(f"grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' {log}", fixture)
+        ignored = [name for rust in (root / "src-tauri/crates/taomni-profile-locks/src").glob("windows*.rs")
+                   for name in re.findall(r"#\[ignore\b[^]]*\]\s*(?:#\[test\]\s*)?fn (\w+)\(",
+                                          rust.read_text(encoding="utf-8"))]
+        # A substring filter must never silently select no tests or two
+        # similarly named cases. Every hosted case has a distinct receipt.
+        for term in selected:
+            self.assertEqual([name for name in ignored if term in name], [term])
+        self.assertCountEqual(ignored, selected + [name.split("::")[-1] for name, _ in exact])
+        for name in (
+            "native_retained_record_requires_three_absences_and_cannot_authorize_an_acl_change",
+            "r2554_only_published_primary_can_confirm_content_with_one_original_absent",
+            "native_unattributed_numbers_only_report_current_sharing_in_an_exclusive_numbered_folder",
+        ):
+            self.assertIn(name, selected)
+
     def test_all_registered_paths_have_unambiguous_receipts(self):
         paths = required_paths()
         self.assertEqual(len(paths), sum(len(p.read_text(encoding="utf-8").splitlines()) for p in PARTS))

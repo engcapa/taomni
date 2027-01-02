@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { BackupRetainedRecord } from "./BackupRetainedRecord";
+import { BackupUnattributedNumbers } from "./BackupUnattributedNumbers";
 
 function selection(el: HTMLSelectElement) {
   return el.selectedIndex < 0 ? "unknown" : el.value;
@@ -35,17 +36,18 @@ function OriginalRecord() {
   const t = useT();
   const [source, setSource] = useState("");
   return <>
-    <p>{t("orchestration.retainedBounds")}</p>
+    {source !== "identifiers" && <p>{t("orchestration.retainedBounds")}</p>}
     <label className="block">{t("orchestration.retainedSource")}
       <select className="taomni-input w-full" data-testid="backup-retained-source"
         value={source} onChange={(event) => setSource(selection(event.currentTarget))}>
         <option value="">{t("orchestration.retainedChoose")}</option>
         <option value="independent">{t("orchestration.retainedIndependent")}</option>
+        <option value="identifiers">{t("orchestration.unattributedIdentifiers")}</option>
         <option value="derived">{t("orchestration.retainedDerived")}</option>
         <option value="unknown">{t("orchestration.retainedMissing")}</option>
       </select>
     </label>
-    {source === "independent" ? <AccessHistory /> : source && (
+    {source === "independent" ? <AccessHistory /> : source === "identifiers" ? <BackupUnattributedNumbers /> : source && (
       <p role="alert" className="text-ui-warning">{t("orchestration.retainedSourceStop")}</p>
     )}
   </>;

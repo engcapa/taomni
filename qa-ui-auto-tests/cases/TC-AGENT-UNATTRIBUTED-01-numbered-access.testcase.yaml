@@ -1,0 +1,367 @@
+id: TC-AGENT-UNATTRIBUTED-01
+title: Review current Windows read sharing on numbered files without an original journal
+description: Use synthetic choices and inspect placeholders only. Supply no personal identifier, path, file, receipt or digest.
+  No browser step runs a command.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- vault_setup_from_settings: qa-agent-unattributed-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: retained
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: present
+- assert_not_visible: '[data-testid="backup-retained-source"]'
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: absent
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-retained-unattributed-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: identifiers
+- wait_for: '[data-testid="backup-retained-unattributed-evidence"]'
+- assert_not_visible: '[data-testid="backup-retained-history"]'
+- assert_not_visible: '[data-testid="backup-retained-unattributed-command"]'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Never delete, move, rename or renumber
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: No previous-agent folder, links or other entries
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-evidence"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Do not infer identifiers
+- assert_not_visible: '[data-testid="backup-retained-unattributed-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-evidence"]'
+    value: writable
+- assert_not_visible: '[data-testid="backup-retained-unattributed-result"]'
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-evidence"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-retained-unattributed-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-evidence"]'
+    value: verified
+- assert_text:
+    selector: '[data-testid="backup-retained-unattributed-command"]'
+    contains: --unattributed-numbered-files --restore-id "<independent-restore-id>" --original-generation "<independent-generation>"
+- assert_text:
+    selector: '[data-testid="backup-retained-unattributed-command"]'
+    contains: --verified-independent-identifiers --numbered-only-before-inspection --profile-dir "<original-profile>" --json
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: close all instances
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: generationMatched=true, controlsAbsent=true, numberedOnly=true
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: sourceVerified=false, contentChecked=false, applied=false and restoreAuthorized=false
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: unique ascending ordinals from 0 to 11
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-result"]'
+    value: private
+- assert_text:
+    selector: '[data-testid="backup-retained-unattributed-outcome"]'
+    contains: original roles and history remain unknown
+- assert_text:
+    selector: '[data-testid="backup-retained-unattributed-outcome"]'
+    contains: Do not restore, restart, change permissions or clean up
+- assert_not_visible: '[data-testid="backup-retained-unattributed-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-evidence"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-retained-unattributed-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-evidence"]'
+    value: verified
+- assert_not_visible: '[data-testid="backup-retained-unattributed-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-result"]'
+    value: shared
+- assert_text:
+    selector: '[data-testid="backup-retained-unattributed-outcome"]'
+    contains: preserve the reported numbers
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-retained-unattributed-outcome"]'
+    contains: no evidence of private access
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-result"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-retained-unattributed-outcome"]'
+    contains: incomplete or conflicting reply
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: independent
+- wait_for: '[data-testid="backup-retained-history"]'
+- assert_not_visible: '[data-testid="backup-retained-unattributed-outcome"]'
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: identifiers
+- assert_not_visible: '[data-testid="backup-retained-unattributed-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-unattributed-evidence"]'
+    value: verified
+- wait_for: '[data-testid="backup-retained-unattributed-command"]'
+- press:
+    selector: '[data-testid="backup-retained-unattributed-result"]'
+    key: Escape
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Only a separate restore ID and profile generation can lead to the read sharing checklist.
+    ui_standard:
+    - UI-BTN-01
+    - UI-INP-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 7
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 16
+    - 18
+    checkpoints:
+    - step: 2
+      expectation: The isolated preview starts at home.
+    - step: 6
+      expectation: The original user returns to the home screen.
+    - step: 9
+      expectation: The Windows fixture exposes the offline guide.
+    - step: 11
+      expectation: Keyboard entry starts on the existing phase selector.
+    - step: 14
+      expectation: The presence of any original control blocks further processing.
+    - step: 17
+      expectation: Incomplete records cannot identify the requested restore.
+    - step: 19
+      expectation: The owner must confirm the original access history and current authority.
+    - step: 20
+      expectation: The matching journal branch remains separate.
+    - step: 21
+      expectation: The choice of record type alone cannot make the template available.
+    - step: 22
+      expectation: Preserve the complete original evidence in its existing location.
+    - step: 23
+      expectation: Only preexisting numbered files qualify.
+    results:
+    - 2
+    - 6
+    - 9
+    - 11
+    - 14
+    - 17
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+  - id: R2
+    requirement: Reject changed folders, uncertain evidence or possible write access by another person.
+    ui_standard:
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-INP-06
+    actions:
+    - 24
+    - 27
+    - 29
+    checkpoints:
+    - step: 25
+      expectation: Never manufacture the original identifiers from live data.
+    - step: 26
+      expectation: Changing the folder stops the check.
+    - step: 28
+      expectation: A possible external writer disqualifies the observation.
+    - step: 30
+      expectation: Missing access evidence cannot authorize a check.
+    results:
+    - 25
+    - 26
+    - 28
+    - 30
+  - id: R3
+    requirement: Require both independent identifiers and all fields of a read-only reply.
+    ui_standard:
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-I18N-01
+    - UI-INP-03
+    - UI-PAT-06
+    actions:
+    - 31
+    - 38
+    checkpoints:
+    - step: 32
+      expectation: Only placeholders for the two identifiers appear.
+    - step: 33
+      expectation: Require both explicit declarations and the original local profile.
+    - step: 34
+      expectation: The guide instructs offline verification only.
+    - step: 35
+      expectation: All three conditions must be confirmed.
+    - step: 36
+      expectation: The reply grants no authority and cannot attest file contents or source.
+    - step: 37
+      expectation: Check the untouched listing and preserve gaps.
+    - step: 39
+      expectation: The current absence of read sharing leaves historical ownership unknown.
+    - step: 40
+      expectation: Keep the same preservation constraints even on a complete reply.
+    - step: 41
+      expectation: An answered checklist hides its placeholder.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+  - id: R4
+    requirement: Preserve reported exposure and reject inconsistent results without carrying over previous answers.
+    ui_standard:
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 42
+    - 44
+    - 46
+    - 48
+    - 50
+    - 52
+    - 55
+    checkpoints:
+    - step: 43
+      expectation: Evidence changes invalidate any reported outcome.
+    - step: 45
+      expectation: A new confirmation has no previous result.
+    - step: 47
+      expectation: Keep all files isolated and preserve the reported numbers for an authorized security review.
+    - step: 49
+      expectation: A failed inspection cannot stand in for a private result.
+    - step: 51
+      expectation: A contradictory reply cannot support a partial conclusion.
+    - step: 53
+      expectation: The separate original journal guide remains available.
+    - step: 54
+      expectation: Switching records clears the earlier observation.
+    - step: 56
+      expectation: A fresh confirmation of access is required.
+    results:
+    - 43
+    - 45
+    - 47
+    - 49
+    - 51
+    - 53
+    - 54
+    - 56
+  - id: R5
+    requirement: Dismiss by keyboard after confirming fresh evidence and restore the original focus.
+    ui_standard:
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    actions:
+    - 57
+    - 59
+    checkpoints:
+    - step: 58
+      expectation: The example is available again after a fresh choice.
+    - step: 60
+      expectation: Escape closes all branches of the guide.
+    - step: 61
+      expectation: Focus returns to the original control.
+    - step: 62
+      expectation: The preview raises no uncaught error or rejected promise.
+    results:
+    - 58
+    - 60
+    - 61
+    - 62
+  visual:
+  - check: Inspect wrapping of the complete placeholder and all bilingual selections in narrow light and dark windows.
+    method: manual
+    reason: Long filenames, conditions and labels must stay legible and keyboard focus must remain visible.
+  native:
+  - check: On an authorized isolated Windows NTFS fixture, review native_unattributed_numbers_only_report_current_sharing_in_an_exclusive_numbered_folder
+      and the packaged CLI with independent synthetic identifiers.
+    method: external
+    reason: Require exclusive pins, exact controls, generation, ACL and numbered layout. Reject active locks, extra entries, links,
+      writable ACLs or any change. Confirm no content reads of numbered files, path disclosure, approval, profile writes, permission
+      changes or new folders. A successful inventory cannot establish file provenance.
+  - check: Lock the Vault or change owner while reading the guide. Test IME composition before Escape.
+    method: external
+    reason: Templates must disappear on owner loss and a new session cannot inherit answers.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-03
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01
