@@ -18,7 +18,7 @@ from .package import check
 CODE = re.compile("[a-z0-9-]{1,42}")
 # Only markers from a generated document are kept. No request bodies, TLS
 # credentials, ICE data, clipboard contents or source text enter evidence.
-EVENTS = {"ready", "click", "scrolled", "exact", "typing", "focus", "blur", "iframe", "message",
+EVENTS = {"online", "offline", "ready", "click", "scrolled", "exact", "typing", "focus", "blur", "iframe", "message",
           "compact", "expanded", "composed", "composition-error",
           "worker", "socket", "loaded", "network", "log", "alert", "denied", "stopped", "playing",
           "blocked", "started", "failed", "private", "offer", "track", "zero", "same", "different",

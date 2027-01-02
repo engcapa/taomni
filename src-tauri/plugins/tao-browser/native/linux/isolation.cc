@@ -13,6 +13,9 @@
 #include <linux/if_tun.h>
 #include <net/if.h>
 #include <net/route.h>
+#ifdef TAO_LINUX_NAMESPACE_SDK
+#include <linux/rtnetlink.h>
+#endif
 #include <poll.h>
 #include <sched.h>
 #include <signal.h>
@@ -64,6 +67,10 @@ struct ResolverFile {
     if (mount(path, destination, nullptr, MS_BIND, nullptr) ||
         mount(nullptr, destination, nullptr, MS_BIND | MS_REMOUNT | MS_RDONLY | kSafe, nullptr))
       return false;
+    return Verify();
+  }
+
+  bool Verify() const {
     // Read back the exact target through its system path. In particular
     // resolv.conf can itself be a symlink into /run/systemd/resolve/.
     int fd = open(destination, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
@@ -78,26 +85,28 @@ struct ResolverFile {
   }
 };
 
+constexpr char kResolverRoot[] = "/dev/shm/tao-resolver";
+constexpr ResolverFile kResolverFiles[] = {
+    {"/dev/shm/tao-resolver/resolv.conf", "/etc/resolv.conf",
+     "nameserver 10.0.2.3\noptions ndots:1 attempts:2 timeout:2\n"},
+    {"/dev/shm/tao-resolver/nsswitch.conf", "/etc/nsswitch.conf",
+     "passwd: files\ngroup: files\nhosts: files dns\nservices: files\n"
+     "protocols: files\nnetworks: files\n"},
+    {"/dev/shm/tao-resolver/hosts", "/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n"},
+};
+
 bool PrivateResolver() {
   // No host nscd/systemd-resolved request socket. Prevent search-suffix
   // expansion and keep both Chromium and libc resolution on the TAP.
   if (access("/run/nscd", F_OK) == 0 &&
       mount("tmpfs", "/run/nscd", "tmpfs", kSafe, "size=4096,mode=000") != 0) return false;
-  const ResolverFile files[] = {
-      {"/dev/shm/resolv.conf", "/etc/resolv.conf",
-       "nameserver 10.0.2.3\noptions ndots:1 attempts:2 timeout:2\n"},
-      {"/dev/shm/nsswitch.conf", "/etc/nsswitch.conf",
-       "passwd: files\ngroup: files\nhosts: files dns\nservices: files\n"
-       "protocols: files\nnetworks: files\n"},
-      {"/dev/shm/hosts", "/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n"},
-  };
-  if (mount("tmpfs", kStaging, "tmpfs", kSafe, "size=65536,nr_inodes=8,mode=0700"))
-    return false;
-  for (const auto& file : files) {
+  if (mount("tmpfs", kStaging, "tmpfs", kSafe, "size=65536,nr_inodes=8,mode=0700") ||
+      mkdir(kResolverRoot, 0700)) return false;
+  for (const auto& file : kResolverFiles) {
     if (!file.Stage()) return false;
   }
   if (mount(nullptr, kStaging, nullptr, MS_REMOUNT | MS_RDONLY | kSafe, nullptr)) return false;
-  for (const auto& file : files) {
+  for (const auto& file : kResolverFiles) {
     if (!file.Bind()) return false;
   }
   return umount2(kStaging, 0) == 0;
@@ -123,6 +132,58 @@ bool Address(sockaddr& value, const char* text) {
   address->sin_family = AF_INET;
   return inet_pton(AF_INET, text, &address->sin_addr) == 1;
 }
+#ifdef TAO_LINUX_NAMESPACE_SDK
+// Chromium monitors links in the browser's namespace, while its actual
+// network service has a different one. A dummy /32 mirrors the service's
+// local address for navigator.onLine. It has no peer, TAP or gateway and
+// cannot carry packets to the host or to the service.
+bool BrowserLink() {
+  constexpr char name[] = "taostate";
+  constexpr char type[] = "dummy";
+  struct {
+    nlmsghdr header;
+    ifinfomsg device;
+    rtattr name_attr;
+    char ifname[RTA_ALIGN(sizeof(name))];
+    rtattr info_attr;
+    rtattr kind_attr;
+    char kind[RTA_ALIGN(sizeof(type))];
+  } request{};
+  request.header.nlmsg_len = sizeof(request);
+  request.header.nlmsg_type = RTM_NEWLINK;
+  request.header.nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL;
+  request.name_attr = {RTA_LENGTH(sizeof(name)), IFLA_IFNAME};
+  request.info_attr = {RTA_LENGTH(RTA_SPACE(sizeof(type))), IFLA_LINKINFO};
+  request.kind_attr = {RTA_LENGTH(sizeof(type)), IFLA_INFO_KIND};
+  std::memcpy(request.ifname, name, sizeof(name));
+  std::memcpy(request.kind, type, sizeof(type));
+
+  const int netlink = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
+  if (netlink < 0) return false;
+  struct {
+    nlmsghdr header;
+    nlmsgerr response;
+    char extra[sizeof(request)];
+  } ack{};
+  pollfd ready{netlink, POLLIN, 0};
+  constexpr auto minimum = static_cast<ssize_t>(NLMSG_LENGTH(sizeof(nlmsgerr)));
+  bool created = send(netlink, &request, sizeof(request), 0) == sizeof(request) &&
+                 poll(&ready, 1, 1000) == 1 && (ready.revents & POLLIN) &&
+                 recv(netlink, &ack, sizeof(ack), 0) >= minimum &&
+                 ack.header.nlmsg_type == NLMSG_ERROR && ack.response.error == 0;
+  if (close(netlink) || !created) return false;
+
+  const int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (sock < 0) return false;
+  ifreq dev{};
+  std::memcpy(dev.ifr_name, name, sizeof(name));
+  const bool up = Address(dev.ifr_addr, "10.0.2.15") && !ioctl(sock, SIOCSIFADDR, &dev) &&
+                  Address(dev.ifr_netmask, "255.255.255.255") &&
+                  !ioctl(sock, SIOCSIFNETMASK, &dev) && Flags(sock, dev);
+  return close(sock) == 0 && up;
+}
+#endif
+
 bool Transfer(int control, int tap, char tag) {
   struct iovec io{&tag, 1};
   alignas(cmsghdr) std::array<unsigned char, CMSG_SPACE(sizeof(tap))> buffer{};
@@ -140,6 +201,34 @@ bool Transfer(int control, int tap, char tag) {
 }
 
 }  // namespace
+
+#ifdef TAO_LINUX_NAMESPACE_SDK
+// The SDK's network broker can read private shared memory, but Landlock
+// denies the inherited /etc bind mounts. Missing even /etc/hosts makes
+// Chromium discard its entire DNS config and try the isolated browser's
+// system resolver instead. Give only the network service a sealed /etc
+// with three fixed symlinks. Their targets live on a separate read-only
+// mount in this service's private scratch. No host files, writable aliases
+// or additional broker privileges are involved.
+bool ConfigureServiceResolver() {
+  constexpr char options[] = "size=65536,nr_inodes=8,mode=0700";
+  if (mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) ||
+      mount("tmpfs", kStaging, "tmpfs", kSafe, "mode=0700") ||
+      mkdir("/dev/shm/tao", 0700) || mkdir(kResolverRoot, 0700) ||
+      mount("tmpfs", kResolverRoot, "tmpfs", kSafe, options) ||
+      mount("tmpfs", "/etc", "tmpfs", kSafe, options)) return false;
+  for (const auto& file : kResolverFiles) {
+    if (!file.Stage() || symlink(file.path, file.destination)) return false;
+  }
+  constexpr auto seal = MS_REMOUNT | MS_RDONLY | kSafe;
+  if (mount(nullptr, kResolverRoot, nullptr, seal, nullptr) ||
+      mount(nullptr, "/etc", nullptr, seal, nullptr)) return false;
+  for (const auto& file : kResolverFiles) {
+    if (!file.Verify()) return false;
+  }
+  return true;
+}
+#endif
 
 bool ConfigureNetwork(int control) {
   int tap = open("/dev/net/tun", O_CLOEXEC | O_RDWR | O_NONBLOCK | O_NOFOLLOW);
@@ -255,6 +344,7 @@ bool Enter(int control, bool diagnostic) {
 #ifdef TAO_LINUX_NAMESPACE_SDK
   if (!diagnostic) {
     // Only the actual sandboxed NetworkService owns an Internet interface.
+    if (!BrowserLink()) return false;
     int gate = NamespaceListener();
     if (gate < 0 || !Transfer(control, gate, 'L') || close(gate)) return false;
   } else if (!ConfigureNetwork(control)) {

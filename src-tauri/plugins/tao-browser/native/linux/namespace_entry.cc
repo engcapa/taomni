@@ -113,7 +113,7 @@ bool Isolate(int owner, int barrier, int proc, int channel, uid_t uid, gid_t gid
     // namespace. The connection's peer PID is the service, never its guard.
     const auto address = Address();
     if (connect(channel, reinterpret_cast<const sockaddr*>(&address), kLength) ||
-        !ConfigureNetwork(channel) || close(channel)) return false;
+        !ConfigureServiceResolver() || !ConfigureNetwork(channel) || close(channel)) return false;
   }
   // The SDK mapper gets a one-time, credentials-only channel and exits
   // before the broker accepts requests. Install read-only private procfs

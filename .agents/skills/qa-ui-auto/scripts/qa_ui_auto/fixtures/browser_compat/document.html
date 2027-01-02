@@ -205,5 +205,6 @@ if (p.transport || p.rtc) {
   script.src = p.base + "transport-js";
   document.body.append(script);
 }
+if (task === "markdown" || task === "opening") emit(navigator.onLine ? "online" : "offline");
 emit("ready");
 </script></body></html>

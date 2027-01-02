@@ -1,6 +1,9 @@
 """Installed browser entry, user-initiated new tabs and Markdown dispatch."""
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from ..browser_public import observe
 from . import recovery
 from .desktop import painted
@@ -18,9 +21,17 @@ def plan(number):
             "restored", *release, "reentry", *release, "blank", "restart", *release, "stopped")
 
 
+def dns_queries(lab):
+    path = os.getenv("TAOMNI_QA_BROWSER_DNS")
+    if not path:
+        return 0
+    return sum(row in (lab.token + " 1", lab.token + " 28") for row in Path(path).read_text().splitlines())
+
+
 def prepare(case):
     if case.number == 15:
         lab = Lab(case, secure=False, paths=("markdown",))
+        case.initial_queries = dns_queries(lab)
         folder = lab.access.base / "notes"
         folder.mkdir(mode=0o700)
         target = case.owner.values["compat_markdown"]
@@ -77,6 +88,12 @@ def run(case, ctx, phase):
 
     if phase in ("opening", "markdown", "reentry"):
         page = painted(case, ctx, phase, tabs=2 if phase == "markdown" else 1)
+        if phase in ("opening", "markdown"):
+            case.lab.wait(phase, "online")
+            check(not case.lab.seen(phase, "offline"), "A loaded web page reports that the browser is offline")
+        if phase == "markdown" and case.package.record.get("namespaceSdk"):
+            page["resolverQueries"] = dns_queries(case.lab) - case.initial_queries
+            check(page["resolverQueries"] > 0, "No DNS traffic after the host-only setup checks")
         if phase == "reentry":
             case.lab.wait(phase, "different")
         previous = getattr(case, "active", None)
