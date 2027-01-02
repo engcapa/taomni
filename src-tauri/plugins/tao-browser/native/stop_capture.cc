@@ -106,6 +106,30 @@ class CaptureStop final : public CefDevToolsMessageObserver {
         } catch {}
       }
     })JS");
+#ifdef TAO_QA_MEDIA_SOURCE
+    // The signed synthetic source in CEF 158 labels the desktop "Screen"
+    // but can omit displaySurface. Restrict this exception to that source.
+    // Only the native media callback can complete a display revocation.
+    if (bit_ == kScreen) {
+      params->SetString("functionDeclaration", R"JS(function(kind, origin) {
+        if (kind !== "display" || location.origin !== origin || this.length > 512) return;
+        const proto = MediaStreamTrack.prototype;
+        const get = name => Object.getOwnPropertyDescriptor(proto, name).get;
+        const state = get("readyState"), type = get("kind"), label = get("label");
+        for (let i = 0; i < this.length; ++i) {
+          const track = this[i];
+          try {
+            if (state.call(track) !== "live" || type.call(track) !== "video") continue;
+            const s = proto.getSettings.call(track);
+            const desktop = "displaySurface" in s ? s.displaySurface === "monitor" :
+                /^screen$/i.test(label.call(track)) && s.deviceId && !("groupId" in s) &&
+                s.width > 0 && s.height > 0;
+            if (desktop) proto.stop.call(track);
+          } catch {}
+        }
+      })JS");
+    }
+#endif
     expected_ = host_->ExecuteDevToolsMethod(0, "Runtime.callFunctionOn", params);
   }
 
