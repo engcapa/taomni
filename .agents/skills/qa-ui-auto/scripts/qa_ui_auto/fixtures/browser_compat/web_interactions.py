@@ -124,6 +124,18 @@ def browser(case):
     return candidates[0]
 
 
+def file_portal(proc):
+    path = Path(proc.exe())
+    if path not in (Path("/usr/libexec/xdg-desktop-portal-gtk"), Path("/usr/lib/xdg-desktop-portal-gtk")):
+        return False
+    image = path.stat()
+    key = f"{image.st_dev}:{image.st_ino}:{image.st_ctime_ns}"
+    entry = Path("/proc", str(proc.pid))
+    return (key in os.getenv("TAOMNI_QA_BROWSER_FILE_PORTALS", "").split(",")
+            and (entry / "exe").samefile(path) and proc.uids().real == os.getuid()
+            and (entry / "ns/net").samefile("/proc/self/ns/net"))
+
+
 def linux_picker(case, app, selection, before):
     # Linux CEF may select GTK directly or its desktop portal. Require a
     # new chooser window on the isolated seat and verify its actual PID.
@@ -135,10 +147,7 @@ def linux_picker(case, app, selection, before):
             if handle in before or title not in ("Open", "Open File", "Open Files", "Choose File", "File Upload"):
                 continue
             proc = psutil.Process(pid)
-            path = Path(proc.exe()).resolve()
-            portal = path in (Path("/usr/libexec/xdg-desktop-portal-gtk"), Path("/usr/lib/xdg-desktop-portal-gtk"))
-            if proc == app or (portal and path.stat().st_uid == 0 and proc.uids().real == os.getuid()
-                               and Path(f"/proc/{pid}/ns/net").stat().st_ino == Path("/proc/self/ns/net").stat().st_ino):
+            if proc == app or file_portal(proc):
                 candidates.append((proc, title))
         check(len(candidates) <= 1, "Ambiguous upload picker")
         return candidates[0] if candidates else None

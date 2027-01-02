@@ -1,9 +1,10 @@
 """Offline tests for website interactions and the controlled HTTP receiver."""
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import yaml
 
@@ -14,6 +15,29 @@ from qa_ui_auto.steps import StepError
 
 
 class WebInteractions(unittest.IsolatedAsyncioTestCase):
+    def test_linux_picker_accepts_only_the_pre_namespace_image_on_the_same_seat(self):
+        portal = Mock(pid=42)
+        portal.exe.return_value = "/usr/libexec/xdg-desktop-portal-gtk"
+        portal.uids.return_value = SimpleNamespace(real=1000)
+        image = SimpleNamespace(st_dev=5, st_ino=10, st_ctime_ns=20)
+        with (patch.dict(os.environ, {"TAOMNI_QA_BROWSER_FILE_PORTALS": "5:10:20"}),
+              patch.object(web.os, "getuid", return_value=1000, create=True),
+              patch.object(Path, "stat", return_value=image),
+              patch.object(Path, "samefile", return_value=True) as same):
+            self.assertTrue(web.file_portal(portal))
+            for field in ("st_dev", "st_ino", "st_ctime_ns"):
+                with patch.object(image, field, 999):
+                    self.assertFalse(web.file_portal(portal))
+            same.side_effect = [False, True, False]
+            self.assertFalse(web.file_portal(portal))  # the running image differs
+            self.assertFalse(web.file_portal(portal))  # the network namespace differs
+            same.side_effect = None
+            portal.uids.return_value = SimpleNamespace(real=2000)
+            self.assertFalse(web.file_portal(portal))
+            portal.uids.return_value = SimpleNamespace(real=1000)
+            portal.exe.return_value = "/tmp/xdg-desktop-portal-gtk"
+            self.assertFalse(web.file_portal(portal))
+
     def test_order_and_modes(self):
         for n in (21, 22, 23, 24):
             file, = (ROOT / "qa-ui-auto-tests/cases").glob(f"TC-BV2-COMPAT-{n:03}-*.testcase.yaml")

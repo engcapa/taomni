@@ -148,3 +148,11 @@ verification:
     - {step: 69, expectation: 'The original host and its entire engine tree are gone. The desktop stays alive.'}
     - {step: 70, expectation: 'The desktop reported no runtime errors.'}
     results: [56, 58, 63, 66, 68, 69, 70]
+  native:
+  - check: Renderer isolation and engine continuity
+    method: automated
+    reason: Track the original engine and adjacent documents across OS history clicks, termination of one signed renderer and an explicit reopen.
+  visual:
+  - check: Active tab focus and recovered page
+    method: manual
+    reason: Inspect captured tab chrome and page layout for clipping or a stale surface after recovery.

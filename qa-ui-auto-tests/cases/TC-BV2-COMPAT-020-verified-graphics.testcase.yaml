@@ -106,3 +106,11 @@ verification:
     - {step: 47, expectation: 'The original host and its entire engine tree are gone. The desktop stays alive.'}
     - {step: 48, expectation: 'The desktop reported no runtime errors.'}
     results: [34, 36, 41, 44, 46, 47, 48]
+  native:
+  - check: Shader output and graphics process identity
+    method: automated
+    reason: Match two WebGL readbacks to the visible canvas before and after an OS wheel gesture and verify the same GPU process and clean engine exit.
+  visual:
+  - check: Window edges and both rendered layers
+    method: manual
+    reason: Review the captured desktop for clipping or compositing artifacts outside the sampled pixels.
