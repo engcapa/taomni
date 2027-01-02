@@ -19984,6 +19984,10 @@ controls:
   selector: '[data-testid="fleet-race-commit-result"]'
   kind: display
   optional: true
+- id: fleet-race-commit-receipt
+  selector: '[data-testid="fleet-race-commit-receipt"]'
+  kind: display
+  optional: true
 - id: fleet-race-branch-use
   selector: '[data-testid="fleet-race-branch-use"]'
   kind: display
