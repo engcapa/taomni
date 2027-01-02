@@ -165,9 +165,7 @@ pub(crate) enum Request {
         id: Uuid,
         enabled: bool,
     },
-    Wake {
-        changed: Option<taomni_sync::Kind>,
-    },
+    Wake(background::Hint),
     Dataset {
         action: datasets::Command,
     },
@@ -261,17 +259,27 @@ pub(crate) async fn storage_run(
     window: WebviewWindow,
     request: providers::Routed,
 ) -> Result<Value, String> {
-    admit(&app, &window)?;
     let providers::Routed {
         provider_id,
         request,
     } = request;
+    if let Request::Wake(hint) = request {
+        // Detached Notes and MFA views may report local activity only. All other
+        // commands retain the main-shell admission and credential boundary.
+        if !(hint.detached(window.label())
+            && crate::windowing::origin::local_origin_allowed(&app, &window))
+        {
+            admit(&app, &window)?;
+        }
+        providers::require(provider_id.as_deref(), None)?;
+        app.state::<StorageJobs>()
+            .worker()
+            .hint(&app, &window, hint)?;
+        return Ok(Value::Null);
+    }
+    admit(&app, &window)?;
     if matches!(request, Request::Inventory) {
         return inventory::inventory(&app).await;
-    }
-    if let Request::Wake { changed } = request {
-        app.state::<StorageJobs>().worker().wake(&app, changed)?;
-        return Ok(Value::Null);
     }
     let task = match &request {
         Request::Space {
@@ -283,6 +291,11 @@ pub(crate) async fn storage_run(
     // Admission happens before reading any binding, opening a native dialog or
     // applying an approval. Never retry a command whose effects may have begun.
     let jobs = app.state::<StorageJobs>();
+    if let Request::SyncNow { id } = request
+        && jobs.running(id)
+    {
+        return Err("STORAGE_BUSY".into());
+    }
     let _foreground = jobs.worker().foreground().await?;
     let _editor_turn = if matches!(
         &request,
@@ -305,7 +318,7 @@ pub(crate) async fn storage_run(
         jobs.worker().sync_now(&app, id).await?;
         return Ok(Value::Null);
     }
-    let lease = StorageJobs::acquire_for(&app, task, false)?;
+    let lease = StorageJobs::acquire_for(&app, task, providers::source(&request), false)?;
     let ctx = &lease.ctx;
     let mut settings = Settings::load(&app)?;
     let config = control::load(&app)?;
@@ -319,7 +332,7 @@ pub(crate) async fn storage_run(
             .ok_or("AUTH_REQUIRED")
     };
     match request {
-        Request::Wake { .. } | Request::Inventory | Request::SyncNow { .. } => unreachable!(),
+        Request::Wake(_) | Request::Inventory | Request::SyncNow { .. } => unreachable!(),
         Request::Security { connection, action } => {
             security::Access {
                 app: &app,
@@ -345,17 +358,20 @@ pub(crate) async fn storage_run(
                 settings.automatic_files.remove(&id);
             }
             settings.save(&app)?;
-            if enabled {
-                jobs.worker().wake(&app, None)?;
-            }
+            jobs.worker().start(&app);
             Ok(Value::Null)
         }
         Request::Dataset { action } => {
-            let start = matches!(&action, datasets::Command::Automatic { enabled: true, .. });
+            let start = matches!(
+                &action,
+                datasets::Command::Automatic { .. }
+                    | datasets::Command::Bind { .. }
+                    | datasets::Command::Leave { .. }
+            );
             let result =
                 datasets::execute(&app, &mut settings, &config, writer, action, ctx).await?;
             if start {
-                jobs.worker().wake(&app, None)?;
+                jobs.worker().start(&app);
             }
             Ok(result)
         }
@@ -482,7 +498,7 @@ pub(crate) async fn storage_run(
                     | Action::Discard { .. }
             ) {
                 let local = connection::open(&app, None, binding, writer).await?;
-                return files::execute(&app, &window, &local, action, ctx)
+                return files::execute(&app, &window, id, &local, action, ctx)
                     .await
                     .map_err(|e| e.to_string());
             }
@@ -499,13 +515,13 @@ pub(crate) async fn storage_run(
                         .map_err(|e| e.to_string())?
                 ));
             }
-            let result = files::execute(&app, &window, &space, action, ctx)
+            let result = files::execute(&app, &window, id, &space, action, ctx)
                 .await
                 .map_err(|e| e.to_string())?;
             // Keep durable saves moving even if the originating WebView closes
             // before dispatching its status event.
             if result.get("queued").and_then(Value::as_bool) == Some(true) {
-                jobs.worker().wake(&app, None)?;
+                jobs.worker().approved(&app, id);
             }
             Ok(result)
         }
