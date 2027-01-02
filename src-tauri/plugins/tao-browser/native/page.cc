@@ -40,6 +40,7 @@ class Client final : public Page,
                      public CefResourceRequestHandler,
                      public CefPermissionHandler,
                      public CefDisplayHandler,
+                     public CefFindHandler,
                      public CefDialogHandler,
                      public CefJSDialogHandler,
                      public CefContextMenuHandler,
@@ -94,6 +95,28 @@ class Client final : public Page,
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+
+  // CEF 8127 passes false for Chromium 158's scroll_to_match parameter.
+  // Use only the native final selection rectangle. Pixel deltas avoid
+  // platform-dependent wheel line settings and keep focus in the search box.
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  void OnFindResult(CefRefPtr<CefBrowser> browser, int id, int count,
+                    const CefRect& match, int ordinal, bool final) override {
+    if (!final || id <= last_match_ || count < 1 || ordinal < 1 || match.height <= 0 || find_.empty() ||
+        !Interactive() || navigating_ || displaying_ || !browser_->IsSame(browser)) return;
+    last_match_ = id;
+    if (match.y >= 0 && int64_t{match.y} + match.height <= height_) return;
+    CefMouseEvent event;
+    event.x = width_ / 2;
+    event.y = height_ / 2;
+    auto args = CefDictionaryValue::Create();
+    args->SetString("type", "mouseWheel");
+    args->SetInt("x", event.x);
+    args->SetInt("y", event.y);
+    args->SetInt("deltaX", 0);
+    args->SetDouble("deltaY", double(match.y) + match.height / 2 - event.y);
+    browser->GetHost()->ExecuteDevToolsMethod(0, "Input.dispatchMouseEvent", args);
+  }
 
   bool OnCursorChange(CefRefPtr<CefBrowser> browser, CefCursorHandle,
                       cef_cursor_type_t type, const CefCursorInfo&) override {
@@ -211,7 +234,7 @@ class Client final : public Page,
       case Command::FindNext:
       case Command::FindPrevious:
         if (text.empty() || text.size() > 1024) return false;
-        host->Find(text, command == Command::FindNext, false, text == find_);
+        host->Find(text, command == Command::FindNext, false, true);
         find_ = text;
         break;
       case Command::ZoomIn:
@@ -361,6 +384,7 @@ class Client final : public Page,
       }
       if (source_) source_->Capture().Begin(request->GetURL());
       ++navigation_;
+      find_.clear();
       navigating_ = true;
       if (services_->tool_flags) services_->tool_capabilities(services_->tool_flags, 0);
     }
@@ -635,6 +659,7 @@ class Client final : public Page,
   std::atomic<bool> revoked_{false};
   CefRefPtr<CefBrowser> browser_;
   CefString find_;
+  int last_match_ = -1;
   int width_ = 800, height_ = 500;
   uint64_t navigation_ = 0, frame_ = 0, pending_ = 0;
   bool visible_ = false, focused_ = false, dirty_ = false;
