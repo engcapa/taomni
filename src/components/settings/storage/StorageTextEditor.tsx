@@ -13,7 +13,7 @@ import { NotepadCodeMirrorPane } from "../../notepad/NotepadCodeMirrorPane";
 import "../../notepad/notepad.css";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
-import { backupInput } from "../backup/BackupRangeEditor";
+import { storageInput } from "./storageInput";
 import { decodeText, EDIT_LIMIT, encodeText } from "./editorText";
 
 type Target = { space: Space; version: Revision | null; history?: boolean };
@@ -229,7 +229,7 @@ export function StorageTextEditor({ source, close, health }: {
         {t("centralStorage.refresh")}
       </Button></p>}
       {!source.cloud && !version && !!spaces.length && <label className="flex items-center gap-2">{t("centralStorage.space")}
-        <select data-testid="storage-editor-space" className={backupInput} value={space?.id} disabled={!!task || confirm}
+        <select data-testid="storage-editor-space" className={storageInput} value={space?.id} disabled={!!task || confirm}
           onChange={(e) => setSpace(spaces.find((s) => s.id === e.target.value))}>
           {spaces.map((s) => <option key={s.id} value={s.id}>{t("centralStorage." + s.protection)} · {s.id.slice(0, 8)}</option>)}
         </select>
@@ -238,10 +238,10 @@ export function StorageTextEditor({ source, close, health }: {
       {space && <p>{t("centralStorage." + space.protection)} · {space.id.slice(0, 8)} {version && " / " + version.id.slice(0, 8)}
         {space.protection === "original" && " · " + t("centralStorage.publicHint")}</p>}
       <label className="flex items-center gap-2">{t("centralStorage.name")}
-        <input data-testid="storage-editor-path" className={backupInput} autoComplete="off" spellCheck={false}
+        <input data-testid="storage-editor-path" className={storageInput} autoComplete="off" spellCheck={false}
           value={path} readOnly={!!version || !!task || confirm} onChange={(e) => setPath(e.target.value)} />
       </label>
-      {loaded && space && <div className="flex h-[46vh] min-h-0 flex-col overflow-hidden border border-theme-border">
+      {loaded && space && <div className="flex h-[46vh] min-h-0 flex-col overflow-hidden border border-[var(--taomni-card-border)]">
         <NotepadCodeMirrorPane testId="storage-editor-pane" paneIndex={0} syntaxPath={path}
           content={text} syncExternalContent={false} savedLines={lines} readOnly={historical || confirm || !!task} wrap={prefs.wrap}
           showLineNumbers={prefs.showLineNumbers} fontSizePx={prefs.fontSize} insertMode={insert}
@@ -261,7 +261,7 @@ export function StorageTextEditor({ source, close, health }: {
         <progress aria-label={t("centralStorage.busy")} max={active.total || 1}
           value={active.total == null ? undefined : active.total === 0 ? 1 : active.done} />
       </div>}
-      {remote && <p role="status" data-testid="storage-editor-peer" className={remote === "loaded" ? "text-theme-muted" : "text-ui-warning"}>
+      {remote && <p role="status" data-testid="storage-editor-peer" className={remote === "loaded" ? "text-[var(--taomni-text-muted)]" : "text-ui-warning"}>
         {t("centralStorage.peer_" + remote)}
       </p>}
       {(oversize || error) && <p role="alert" className="select-text text-ui-danger">{oversize ? t("centralStorage.textOnly") : error}</p>}

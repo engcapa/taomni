@@ -78,7 +78,7 @@ export function SecurityDialog({
       <Button type="submit" form={id} variant={danger ? "danger" : "primary"}
         data-testid={prefix + "-submit"} busy={busy} disabled={!valid}>{submitLabel}</Button>
     </>}>
-    <div className="space-y-3 text-sm">
+    <div className="space-y-3 text-ui-body">
       {children}
       {message && <p role="alert" className="text-ui-danger" id={id + "-error"}>{message}</p>}
       <form autoComplete="off" ref={form} id={id} className="space-y-2"
@@ -114,12 +114,12 @@ export function SecurityDialog({
         {name && field("name", "localDevice")}
         {code && field("code", "unifiedCode")}
         {backup && <>
-          <p className="text-theme-muted">{t("centralStorage.backupHint")}</p>
+          <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.backupHint")}</p>
           {field("passphrase", "backupPassphrase")}
           {exporting && field("repeat", "repeatPassphrase")}
         </>}
         {field("password", "master")}
-        <p role="status" className="text-xs text-theme-muted">
+        <p role="status" className="text-ui-small text-[var(--taomni-text-muted)]">
           {t(busy ? "centralStorage.securityBusy" : "centralStorage.reverify")}
         </p>
       </form>

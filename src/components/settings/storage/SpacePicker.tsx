@@ -5,8 +5,10 @@ import { supports, type ProviderDescriptor, type RecoveryMode } from "../../../l
 import { securityError, type Scope } from "../../../lib/storageSecurity";
 import { confirmAppDialog } from "../../../lib/appDialogs";
 import { Button } from "../../ui/Button";
+import { StorageProgress } from "./StorageDetails";
+import { useStorageStatus } from "../../../stores/storageStatusStore";
 import { Modal } from "../../ui/Modal";
-import { backupInput } from "../backup/BackupRangeEditor";
+import { storageInput } from "./storageInput";
 import { LegacyRecoveryField } from "./RecoveryDialog";
 import { SecurityPanel } from "./SecurityPanel";
 import { LocationPicker, useLocation } from "./LocationPicker";
@@ -35,6 +37,8 @@ export function SpacePicker(props: Props) {
   const { scope, target } = setup;
   const files = scope === "files";
   const t = useT();
+  const { status } = useStorageStatus();
+  const [submitting, setSubmitting] = useState(false);
   const [create, setCreate] = useState(setup.create);
   const [mode, setMode] = useState<RecoveryMode>();
   const [step, setStep] = useState(setup.create === false ? 2 : 1);
@@ -67,6 +71,7 @@ export function SpacePicker(props: Props) {
     setSaved(false);
   }
   async function discard(back: boolean) {
+    if (submitting) return;
     if ((password || (!create && code)) && !await confirmAppDialog({ message: t("centralStorage.discardSetup"),
       confirmLabel: t("centralStorage.cancel") })) return;
     if (!alive.current) return;
@@ -102,6 +107,7 @@ export function SpacePicker(props: Props) {
     if (!canSubmit || disabled || create === undefined) return;
     setError("");
     void run(async () => {
+      setSubmitting(true);
       try {
         if (scope === "files") {
           const result = await storage.bind(connection, parent, code.trim(), create ? protection : null, provider.id);
@@ -114,6 +120,7 @@ export function SpacePicker(props: Props) {
         if (alive.current) close();
       } catch (e) {
         if (!alive.current) return;
+        setSubmitting(false);
         setPassword("");
         if (!create) setCode("");
         setError(securityError(t, e));
@@ -133,15 +140,15 @@ export function SpacePicker(props: Props) {
           if (managed && !create && files) { setMode(undefined); browse([]); }
           else void discard(true);
         }}>{t("centralStorage.previousStep")}</Button>}
-      <Button data-testid={files ? "storage-bind-cancel" : "storage-dataset-cancel"}
+      <Button disabled={submitting} data-testid={files ? "storage-bind-cancel" : "storage-dataset-cancel"}
         onClick={() => void discard(false)}>{t("centralStorage.cancel")}</Button>
       {step !== 3 && !managed && create !== undefined &&
         <Button variant="primary" data-testid="storage-next" disabled={disabled || !canAdvance} onClick={next}>{t("centralStorage.nextStep")}</Button>}
       {step === 3 && <Button variant="primary" data-testid={files ? "storage-bind" : "storage-dataset-bind"}
         disabled={disabled || !canSubmit} onClick={submit}>{files ? title : t("centralStorage.previewPair")}</Button>}
     </>}>
-    <div className="space-y-3 break-words text-sm" aria-busy={disabled}>
-      <p className="select-text break-all text-theme-muted">{destination}</p>
+    <div className="space-y-3 break-words text-ui-body" aria-busy={disabled}>
+      <p className="select-text break-all text-[var(--taomni-text-muted)]">{destination}</p>
       {create === undefined ? <>
         <p>{t("centralStorage.selectAction")}</p>
         <div className="flex flex-wrap gap-2">
@@ -149,18 +156,18 @@ export function SpacePicker(props: Props) {
           <Button data-testid="storage-dataset-join" onClick={() => { setCreate(false); setStep(2); browse([]); }}>{t("centralStorage.joinDataset")}</Button>
         </div>
       </> : <>
-        <ol className="flex flex-wrap gap-3 text-xs">
+        <ol className="flex flex-wrap gap-3 text-ui-small">
           {["stepMode", "stepLocation", "stepConfirm"].map((v, i) => <li key={v} aria-current={step === i + 1 ? "step" : undefined}
-            className={step === i + 1 ? "font-semibold text-theme-text" : "text-theme-muted"}>{t("centralStorage." + v)}</li>)}
+            className={step === i + 1 ? "font-semibold text-[var(--taomni-text)]" : "text-[var(--taomni-text-muted)]"}>{t("centralStorage." + v)}</li>)}
         </ol>
         {step === 1 && <fieldset data-testid="storage-recovery-mode" className="grid gap-2" aria-required="true" role="radiogroup" aria-label={t("centralStorage.stepMode")}>
           {(["independent", "managed"] as const).map((choice) => {
             const allowed = choice === "independent" ? independent : shared;
-            return <label key={choice} className="flex items-start gap-2 rounded-md border border-theme-border bg-theme-panel p-3">
-              <input type="radio" name="storage-recovery" required aria-required="true" className="mt-1" checked={mode === choice}
+            return <label key={choice} className="flex items-start gap-2 rounded-md border border-[var(--taomni-card-border)] bg-[var(--taomni-card-bg)] p-3">
+              <input type="radio" name="storage-recovery" required aria-required="true" className="mt-1 shrink-0" checked={mode === choice}
                 data-testid={"storage-" + choice} disabled={!allowed} onChange={() => setMode(choice)} />
               <span><strong>{t("centralStorage." + choice)}</strong>
-                <span className="mt-1 block text-theme-muted">{t(!allowed ? "centralStorage.CAPABILITY_UNSUPPORTED"
+                <span className="mt-1 block text-[var(--taomni-text-muted)]">{t(!allowed ? "centralStorage.CAPABILITY_UNSUPPORTED"
                   : choice === "independent" ? "centralStorage.independentHint" : "centralStorage.managedHintV3")}</span>
               </span>
             </label>;
@@ -176,7 +183,7 @@ export function SpacePicker(props: Props) {
             onClick={() => { browse(null); setMode("managed"); }}>{t("centralStorage.sharedJoin")}</Button>}
           {files && create && <>
             <label className="block">{t("centralStorage.protection")}
-              <select data-testid="storage-space-mode" className={backupInput} value={protection} onChange={(e) => setProtection(e.target.value as Protection)}>
+              <select data-testid="storage-space-mode" className={storageInput} value={protection} onChange={(e) => setProtection(e.target.value as Protection)}>
                 <option value="encrypted">{t("centralStorage.encrypted")}</option>
                 {supports(provider, "files", "independent", "original") && <option value="original">{t("centralStorage.original")}</option>}
               </select>
@@ -196,17 +203,18 @@ export function SpacePicker(props: Props) {
               data-testid={files ? "storage-code-saved" : "storage-dataset-saved"} checked={saved}
               onChange={(e) => setSaved(e.target.checked)} />{t("centralStorage.saved")}</label>
           </> : <label className="block">{t("centralStorage.code")} *
-            <input data-testid={codeId} className={backupInput} type="password" autoComplete="off" required aria-required="true"
+            <input data-testid={codeId} className={storageInput} type="password" autoComplete="off" required aria-required="true"
               spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
           </label>}
           {scope === "totp" && <label className="block">{t("centralStorage.master")} *
-            <input type="password" required aria-required="true" data-testid="storage-dataset-password" className={backupInput}
+            <input type="password" required aria-required="true" data-testid="storage-dataset-password" className={storageInput}
               autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>}
           {!canSubmit && <p>{t(create ? "centralStorage.waitSave" : "centralStorage.joinHint")}</p>}
         </>}
-        <p className="rounded border border-theme-border p-2 text-xs text-theme-muted">{t("centralStorage.unchanged")}</p>
+        <p className="rounded border border-[var(--taomni-card-border)] p-2 text-ui-small text-[var(--taomni-text-muted)]">{t("centralStorage.unchanged")}</p>
       </>}
+      {disabled && !status?.active?.background && <StorageProgress active={status?.active} onError={(e) => setError(securityError(t, e))} />}
       {error && <p role="alert" className="text-ui-danger">{error}</p>}
     </div>
   </Modal>;

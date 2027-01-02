@@ -35,7 +35,7 @@ export function SyncControls({ source, health, disabled, run, compact }: Actions
         {t("centralStorage.syncNow")}
       </Button>
       {first && <p>{t("centralStorage.FIRST_REVIEW")}</p>}
-      <span role="status" data-testid="storage-sync-health" className={error ? "text-ui-warning" : "text-theme-muted"}>
+      <span role="status" data-testid="storage-sync-health" className={error ? "text-ui-warning" : "text-[var(--taomni-text-muted)]"}>
         {label}
         {!!health?.pending && " · " + t("centralStorage.queue") + " " + health.pending}
       </span>
@@ -82,7 +82,7 @@ export function DatasetHistory({ dataset, disabled, run }: Actions & { dataset: 
       if (history) setHistory(undefined);
       else void run(() => load());
     }}>{t(history ? "centralStorage.closeHistory" : "centralStorage.history")}</Button>
-    {history && <section data-testid="storage-dataset-versions" className="space-y-2 border-t border-theme-border pt-2">
+    {history && <section data-testid="storage-dataset-versions" className="space-y-2 border-t border-[var(--taomni-card-border)] pt-2">
       <strong>{t("centralStorage.history")} · {history.total}</strong>
       {restored && <p role="status" data-testid="storage-dataset-restored">{t("centralStorage.restored")}</p>}
       {history.versions.map((item) => <div key={item.version} className="flex flex-wrap items-center gap-2">

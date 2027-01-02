@@ -53,7 +53,7 @@ export function LocationPicker({ location, disabled }: { location: ReturnType<ty
       {folders?.map((f) => <div key={f.token}><Button variant="link" data-testid="storage-folder" disabled={disabled}
         onClick={() => browse([...path, f])}><span className="whitespace-normal break-all">{f.name} · {f.token}</span>
       </Button></div>)}
-      {folders?.length === 0 && <p className="text-theme-muted">{t("centralStorage.emptyFolders")}</p>}
+      {folders?.length === 0 && <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.emptyFolders")}</p>}
     </div>
   </div>;
 }

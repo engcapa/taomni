@@ -5695,7 +5695,9 @@
 - `[data-testid="storage-back"]` — interactive — F-STORAGE-1.storage-back
 - `[data-testid="storage-join-managed"]` — interactive [optional] — F-STORAGE-1.storage-join-managed
 - `[data-testid="storage-status-retry"]` — interactive [optional] — F-STORAGE-1.storage-status-retry
+- `[data-testid^="storage-issue-"]` — interactive [optional] — F-STORAGE-1.storage-issue
 - `[data-testid="storage-provider-type"]` — interactive — F-STORAGE-1.storage-provider-type
+  ↳ `select[data-testid="storage-provider-type"]` — alias
 - `[data-testid="storage-network-toggle"]` — interactive — F-STORAGE-1.storage-network-toggle
 - `[data-testid="storage-independent"]` — interactive — F-STORAGE-1.storage-independent
 - `[data-testid="storage-managed"]` — interactive — F-STORAGE-1.storage-managed

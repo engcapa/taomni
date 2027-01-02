@@ -60,10 +60,10 @@ export function MigrationPanel({ connection, registered, provider, status, setup
       else void run(async () => preview(kind, target, await storage.review(existing.id)));
     };
     const manage = existing && expanded === existing.id;
-    return <section className="space-y-2 rounded-md border border-theme-border p-3" data-testid={"storage-inventory-" + kind}>
+    return <section className="space-y-2 rounded-md border border-[var(--taomni-card-border)] p-3" data-testid={"storage-inventory-" + kind}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="text-sm">{t("centralStorage." + kind)}</strong>
-        <span className="text-theme-muted">{t("centralStorage.localCount")} · {count == null || issue ? "—" : count.toLocaleString()}
+        <strong className="text-ui-body">{t("centralStorage." + kind)}</strong>
+        <span className="text-[var(--taomni-text-muted)]">{t("centralStorage.localCount")} · {count == null || issue ? "—" : count.toLocaleString()}
           {kind === "totp" && !!counts?.excluded && " · " + t("centralStorage.sync_excluded") + " " + counts.excluded}</span>
       </div>
       {elsewhere ? <Jump item={existing} {...{ status, jump }} /> : <>

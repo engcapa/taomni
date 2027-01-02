@@ -13799,7 +13799,12 @@ controls:
   selector: '[data-testid="storage-status-retry"]'
   kind: interactive
   optional: true
+- id: storage-issue
+  selector: '[data-testid^="storage-issue-"]'
+  kind: interactive
+  optional: true
 - id: storage-provider-type
+  aliases: ['select[data-testid="storage-provider-type"]']
   selector: '[data-testid="storage-provider-type"]'
   kind: interactive
 - id: storage-network-toggle

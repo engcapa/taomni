@@ -228,9 +228,9 @@ function SecurityArea({ project, joining, connection, registered, parent, breadc
   ])]
     .filter((id): id is string => !!id && !known.some((store) => store.id === id));
 
-  return <div className="space-y-3 rounded border border-theme-border p-3">
+  return <div className="space-y-3 rounded border border-[var(--taomni-card-border)] p-3">
     <p className="break-all" data-testid="storage-security-path">{breadcrumb}</p>
-    <p className="text-theme-muted">{t("centralStorage.securityHint")}</p>
+    <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.securityHint")}</p>
     {project && <p>{t("centralStorage.sharedScope")} {t("centralStorage.encrypted")}</p>}
     <div className="flex flex-wrap gap-2">
       {registered && <Button data-testid="storage-security-discover" disabled={disabled} onClick={discover}>
@@ -249,7 +249,7 @@ function SecurityArea({ project, joining, connection, registered, parent, breadc
     {!joining && discovery && !known.length && <Button disabled={disabled} data-testid="storage-security-prepare"
       onClick={(e) => prepare(e.currentTarget)}>{t(discovery.draft ? "centralStorage.resumeStore" : "centralStorage.prepareStore")}</Button>}
     {known.length > 1 && <p className="text-ui-warning">{t("centralStorage.multipleStores")}</p>}
-    {known.map((store) => <section key={store.id + store.bound} className="space-y-2 border-t border-theme-border pt-2" data-testid="storage-security-store">
+    {known.map((store) => <section key={store.id + store.bound} className="space-y-2 border-t border-[var(--taomni-card-border)] pt-2" data-testid="storage-security-store">
       <p className="break-all"><strong>{store.id}</strong> · {store.folder} · {t("centralStorage.generation")} {store.generation}</p>
       <DevicePairing {...{ store, connection, parent, disabled, run }} refresh={discover} />
       {store.bound ? <>
@@ -261,7 +261,7 @@ function SecurityArea({ project, joining, connection, registered, parent, breadc
             setMessage(t("centralStorage.detachedHere"));
           }} />
       </> : <>
-        <p className="text-theme-muted">{t("centralStorage.noRecovery")}</p>
+        <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.noRecovery")}</p>
         <div className="flex flex-wrap gap-2">
           <Button data-testid="storage-security-recover" disabled={disabled} onClick={(e) => restore(store.id, false, e.currentTarget)}>{t("centralStorage.restoreCode")}</Button>
           <Button data-testid="storage-security-recover-file" disabled={disabled} onClick={(e) => restore(store.id, true, e.currentTarget)}>{t("centralStorage.restoreBackup")}</Button>

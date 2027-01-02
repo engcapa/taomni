@@ -124,7 +124,7 @@ export function ManagedCatalog({ project, joining, store, connection, disabled, 
         {device.id === catalog.self && " · " + t("centralStorage.thisDevice")}
       </p>)}
       <strong>{t("centralStorage.managedItems")}</strong>
-      <p className="text-theme-muted">{t("centralStorage.managedHint")}</p>
+      <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.managedHint")}</p>
       {catalog.items.filter((item) => !project || project === item.scope).map((item) => <div key={item.id} className="flex flex-wrap items-center gap-2" data-testid="storage-security-item" data-scope={item.scope}>
         <span className="break-all">{label(item)}</span>
         {enabled(item)
@@ -145,7 +145,7 @@ export function ManagedCatalog({ project, joining, store, connection, disabled, 
         })}
       </div>
       {!project && <>
-      {catalog.available.length > 0 && <div className="space-y-2 border-t border-theme-border pt-2">
+      {catalog.available.length > 0 && <div className="space-y-2 border-t border-[var(--taomni-card-border)] pt-2">
         <strong>{t("centralStorage.migrateTitle")}</strong>
         <p>{t("centralStorage.migrationSecurity")}</p>
         {catalog.available.map((item) => <label key={item.id} className="flex min-h-6 items-center gap-2">
@@ -161,7 +161,7 @@ export function ManagedCatalog({ project, joining, store, connection, disabled, 
             onClick={(e) => migrate(e.currentTarget, plan)}>{t("centralStorage.confirmKeys")}</Button>
         </>}
       </div>}
-      <p className="text-theme-muted">{t(active ? "centralStorage.BINDINGS_ACTIVE" : "centralStorage.detachStoreRisk")}</p>
+      <p className="text-[var(--taomni-text-muted)]">{t(active ? "centralStorage.BINDINGS_ACTIVE" : "centralStorage.detachStoreRisk")}</p>
       <Button data-testid="storage-security-detach" variant="danger" disabled={disabled || active}
         onClick={(e) => ask({ title: t("centralStorage.detachStore"), target: e.currentTarget, danger: true,
           children: <p className="break-all">{id} · {t("centralStorage.detachStoreRisk")}</p>,

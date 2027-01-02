@@ -58,7 +58,7 @@ export function useReview(run: Task, disabled: boolean) {
         {t("centralStorage.applySync")}
       </Button>}
     </>}>
-    <div className="space-y-3 text-sm">
+    <div className="space-y-3 text-ui-body">
       <p role="status" data-testid="storage-dataset-summary">{t(success ? "centralStorage.synced" : "centralStorage.reviewHint")}</p>
       <dl className="grid grid-cols-[1fr_auto] gap-2">
         {metrics.map((key) => <div key={key} className="contents"><dt>{t("centralStorage.sync_" + key)}</dt><dd>{review[key]}</dd></div>)}
@@ -66,7 +66,7 @@ export function useReview(run: Task, disabled: boolean) {
       {!!review.mergedBodies && <p>{t("centralStorage.mergedBodies")} · {review.mergedBodies}</p>}
       {review.tagConflict && <p role="alert">{t("centralStorage.TAG_CONFLICT")}</p>}
       {!success && <p>{t("centralStorage.deletionHint")}</p>}
-      {!success && review.conflicts.map((c, i) => <fieldset key={i} className="space-y-2 rounded-md border border-theme-border p-2">
+      {!success && review.conflicts.map((c, i) => <fieldset key={i} className="space-y-2 rounded-md border border-[var(--taomni-card-border)] p-2">
         <legend className="break-all">{c.label} · {t("centralStorage.conflict_" + c.field)}</legend>
         {kind === "notes" && c.field === "body" && c.base != null && <details>
           <summary>{t("centralStorage.commonBase")}</summary>

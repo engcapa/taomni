@@ -9,7 +9,7 @@ import { consumeStorageTarget, readStorageTarget, useStorageStatus } from "../..
 import { Button } from "../../ui/Button";
 import { AppProxyPanel } from "../AppProxyPanel";
 import { BackupAuthorizationBanner } from "../backup/BackupAuthorizationBanner";
-import { backupInput } from "../backup/BackupRangeEditor";
+import { storageInput } from "./storageInput";
 import { SpacePicker, type Setup } from "./SpacePicker";
 import { useReview } from "./Datasets";
 import { SpaceFiles } from "./SpaceFiles";
@@ -20,7 +20,7 @@ import { SecurityPanel } from "./SecurityPanel";
 import { BindingInfo, Jump, Recovery } from "./ProjectBinding";
 
 export type Task = (work: () => Promise<void>) => Promise<void>;
-export const field = "grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2 text-xs text-theme-muted";
+export const field = "grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2 text-ui-small text-[var(--taomni-text-muted)]";
 type View = { provider?: string; connection: string; id?: string };
 let previous: View | undefined;
 
@@ -110,9 +110,9 @@ export function StoragePanel() {
   }
 
   return <section ref={root} data-testid="storage-panel" aria-busy={blocked}
-    className="mb-5 min-w-0 space-y-3 rounded-md border border-theme-border bg-theme-panel p-4 text-xs text-theme-text">
+    className="mb-5 min-w-0 space-y-3 rounded-md border border-[var(--taomni-card-border)] bg-[var(--taomni-card-bg)] p-4 text-ui-body text-[var(--taomni-text)]">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-base font-semibold">{t("centralStorage.title")}</h3>
+      <h3 className="text-ui-title font-semibold">{t("centralStorage.title")}</h3>
       {status && <StorageDetails {...{ status, connection, failed }} onTarget={jump} />}
     </div>
     <BackupAuthorizationBanner storage />
@@ -126,19 +126,19 @@ export function StoragePanel() {
       }}>{t("centralStorage.goBack")}</Button>}
       {available.length > 1 || (provider && !provider.available && available.length) ?
         <label className={field}>{t("centralStorage.providerType")}
-          <select className={backupInput} data-testid="storage-provider-type" value={providerId} disabled={busy}
+          <select className={storageInput} data-testid="storage-provider-type" value={providerId} disabled={busy || custom}
             onChange={(e) => change({ provider: e.target.value, connection: preferred(status, e.target.value)?.id ?? "" })}>
             {providers.map((p) => <option value={p.id} key={p.id}>{t(p.labelKey)}{!p.available && " · " + p.id}</option>)}
           </select>
         </label> : <div className={field}><span>{t("centralStorage.providerType")}</span>
-          <strong className="text-theme-text" data-testid="storage-provider-type">{provider ? t(provider.labelKey) : t("centralStorage.PROVIDER_UNAVAILABLE")}</strong>
+          <strong className="text-[var(--taomni-text)]" data-testid="storage-provider-type">{provider ? t(provider.labelKey) : t("centralStorage.PROVIDER_UNAVAILABLE")}</strong>
         </div>}
       {!provider?.available && <p role="alert">{t("centralStorage." + (provider?.reasonCode ?? "PROVIDER_UNAVAILABLE"))}</p>}
       <label className={field}>{t("centralStorage.connection")}
-        <select data-testid="storage-connection" className={backupInput} disabled={busy || !choices.length} value={connection}
+        <select data-testid="storage-connection" className={storageInput} disabled={busy || !choices.length || custom} value={connection}
           onChange={(e) => change({ provider: providerId, connection: e.target.value })}>
           {!connection && <option value="">{t("centralStorage.choose")}</option>}
-          {choices.map((c) => <option key={c.id} value={c.id}>{c.account || c.label} · {c.id.slice(0, 8)}</option>)}
+          {choices.map((c) => <option key={c.id} value={c.id}>{c.account || c.label} · {c.id.length > 12 ? c.id.slice(0, 8) + "…" + c.id.slice(-4) : c.id}</option>)}
         </select>
       </label>
       {view?.connection && !current && <p role="alert">{t("centralStorage.AUTH_REQUIRED")} · {view.connection}</p>}
@@ -164,13 +164,13 @@ export function StoragePanel() {
       <Projects key={JSON.stringify([providerId, connection, current?.registered, current?.account])}
         {...{ connection, status, run, jump, provider }} account={current?.account || current?.label || ""}
         registered={!!current?.registered} disabled={blocked || custom || !provider?.available} target={view} />
-      <Button data-testid="storage-network-toggle" aria-expanded={network} onClick={() => setNetwork(!network)}>
+      <Button data-testid="storage-network-toggle" aria-expanded={network} disabled={custom} onClick={() => setNetwork(!network)}>
         {t("centralStorage.network")}
       </Button>
       <div hidden={!network} className="space-y-2">
         <p>{t("centralStorage.allConnections")}</p>
         <label className={field}>{t("remoteBackup.proxyLabel")}
-          <select data-testid="storage-proxy" data-mode={custom ? "custom" : status.proxy.mode} className={backupInput} disabled={blocked}
+          <select data-testid="storage-proxy" data-mode={custom ? "custom" : status.proxy.mode} className={storageInput} disabled={blocked}
             value={custom ? "custom" : status.proxy.mode} onChange={(e) => proxy({ ...status.proxy, mode: e.target.value as StorageProxy["mode"] })}>
             <option value="app">{t("remoteBackup.useAppProxy")}</option>
             <option value="custom">{t("remoteBackup.proxyCustom")}</option>
@@ -221,9 +221,9 @@ function Projects({ status, connection, provider, account, registered, run, disa
 
   return <div ref={group} className="space-y-3">
     <MigrationPanel {...shared} registered={registered} {...{ provider, status, expanded, expand, jump }} setup={setSetup} />
-    <section className="space-y-2 rounded-md border border-theme-border p-3" data-testid="storage-file-projects">
-      <strong className="text-sm">{t("centralStorage.files")}</strong>
-      <p className="text-theme-muted">{!spaces.length && t("centralStorage.unset") + " · "}{t("centralStorage.fileHint")}</p>
+    <section className="space-y-2 rounded-md border border-[var(--taomni-card-border)] p-3" data-testid="storage-file-projects">
+      <strong className="text-ui-body">{t("centralStorage.files")}</strong>
+      <p className="text-[var(--taomni-text-muted)]">{!spaces.length && t("centralStorage.unset") + " · "}{t("centralStorage.fileHint")}</p>
       <div className="flex flex-wrap gap-2">
         <Button data-testid="storage-create" variant="primary" disabled={!writable}
           onClick={(e) => setSetup({ scope: "files", create: true, target: e.currentTarget })}>{t("centralStorage.create")}</Button>
@@ -231,13 +231,13 @@ function Projects({ status, connection, provider, account, registered, run, disa
           onClick={(e) => setSetup({ scope: "files", create: false, target: e.currentTarget })}>{t("centralStorage.join")}</Button>
       </div>
       {spaces.length > 0 && <label className={field}>{t("centralStorage.space")}
-        <select data-testid="storage-space" className={backupInput} disabled={disabled} value={space?.id ?? ""}
+        <select data-testid="storage-space" className={storageInput} disabled={disabled} value={space?.id ?? ""}
           onChange={(e) => select(e.target.value)}>
           <option value="">{t("centralStorage.choose")}</option>
           {spaces.map((s) => <option key={s.id} value={s.id}>{t("centralStorage." + s.protection)} · {s.id.slice(0, 8)}</option>)}
         </select>
       </label>}
-      {spaces.map((s) => <div key={s.id} className="space-y-2 border-t border-theme-border pt-2">
+      {spaces.map((s) => <div key={s.id} className="space-y-2 border-t border-[var(--taomni-card-border)] pt-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="select-text break-all">{s.folder || t("centralStorage.home")} · {s.id.slice(0, 8)} · {t("centralStorage." + s.protection)}
             {" · "}{t("centralStorage.linkedCount")} {status.health?.[s.id]?.linked ?? "—"}</span>

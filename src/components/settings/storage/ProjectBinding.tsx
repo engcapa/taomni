@@ -30,7 +30,7 @@ export function Recovery({ item, status, run, disabled }: Props & { run: Task; d
 
 export function BindingInfo({ item, status }: Props) {
   const t = useT();
-  return <div className="w-full select-text break-all text-theme-muted">
+  return <div className="w-full select-text break-all text-[var(--taomni-text-muted)]">
     <p>{t("centralStorage.storedId")} · {item.id}</p>
     <p>{t("centralStorage.boundLocation")} · {item.folder || t("centralStorage.home")}</p>
     {item.folder && <p>{t("centralStorage.locationUnknown")}</p>}

@@ -150,6 +150,11 @@ mod tests {
     fn routes_preserve_top_level_ipc_fields() {
         let id = Uuid::new_v4();
         let r:Routed=serde_json::from_value(json!({"kind":"dataset","providerId":"other","action":{"op":"review","id":id,"approval":null}})).unwrap();
+        let bind = json!({"kind":"bind","connection":"c","folder":"f","code":"test","create":"original","providerId":FEISHU});
+        assert!(serde_json::from_value::<Routed>(bind.clone()).is_ok());
+        let mut forged = bind;
+        forged["managed"] = json!(id);
+        assert!(serde_json::from_value::<Routed>(forged).is_err());
         assert_eq!(source(&r.request), Some(id));
         assert_eq!(r.provider_id.as_deref(), Some("other"));
         assert!(serde_json::from_value::<Routed>(json!({"kind":"dataset","action":{"op":"bind","folder":"f","dataset":"notes","connection":"c","create":true,"code":"test","managed":id}})).is_err());

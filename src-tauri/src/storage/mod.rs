@@ -151,7 +151,7 @@ pub(crate) async fn storage_cancel(
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Request {
     Inventory,
     Security {

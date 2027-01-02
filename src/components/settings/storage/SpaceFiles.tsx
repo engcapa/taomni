@@ -4,7 +4,7 @@ import { useT } from "../../../lib/i18n";
 import { confirmAppDialog, promptAppDialog } from "../../../lib/appDialogs";
 import { storage, type Revision, type FileAction, type FileIndex, type StorageHealth, type Space } from "../../../lib/storage";
 import { Button } from "../../ui/Button";
-import { backupInput } from "../backup/BackupRangeEditor";
+import { storageInput } from "./storageInput";
 import type { Task } from "./StoragePanel";
 
 import type { OpenDocument } from "./StorageTextEditor";
@@ -129,7 +129,7 @@ export function SpaceFiles({ links = true, versions = true, space, health, seria
     <p>{t(space.protection === "encrypted" ? "centralStorage.privateHint" : "centralStorage.publicHint")}</p>
     {files?.offline && <p role="status" data-testid="storage-offline" className="text-ui-warning">{t("centralStorage.cachedFiles")}</p>}
     {space.available && <><label className="grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2">{t("centralStorage.name")}
-      <input data-testid="storage-name" value={name} className={backupInput} disabled={disabled} placeholder={t("centralStorage.originalName")} onChange={(e) => setName(e.target.value)} />
+      <input data-testid="storage-name" value={name} className={storageInput} disabled={disabled} placeholder={t("centralStorage.originalName")} onChange={(e) => setName(e.target.value)} />
     </label>
     <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button>
     <Button data-testid="storage-import-link" disabled={!links || disabled || !files} onClick={() => execute(
@@ -161,19 +161,19 @@ export function SpaceFiles({ links = true, versions = true, space, health, seria
         <Button data-testid="storage-discard" disabled={disabled} onClick={() => execute({ kind: "discard", operation: v.id }, t("centralStorage.discardNote"))}>{t("centralStorage.discard")}</Button>
       </div>)}
     </div>}
-    {files && !groups.size && <p className="text-theme-muted">{t("centralStorage.empty")}</p>}
+    {files && !groups.size && <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.empty")}</p>}
     {Array.from(groups, ([object, heads]) => {
       const parents = heads.map((v) => v.id);
       const current = heads[0];
       const conflict = heads.length > 1;
       const link = files?.links?.find((item) => item.object === object);
       const issue = health?.linkErrors?.[object];
-      return <div key={object} data-testid="storage-file" className="space-y-2 rounded-md border border-theme-border p-3">
+      return <div key={object} data-testid="storage-file" className="space-y-2 rounded-md border border-[var(--taomni-card-border)] p-3">
         {conflict && <p role="alert" data-testid="storage-conflict">{t("centralStorage.conflict")}</p>}
         {heads.map((v) => <div key={v.id} className="space-y-2">
           <strong className="break-all">{v.path}</strong>
           {v.queued && <p data-testid="storage-file-queued">{t("centralStorage.queuedFile")}</p>}
-          <p className="text-theme-muted">{v.deleted ? t("centralStorage.deleted") : (v.size ?? 0).toLocaleString() + " B"} · {stamp(v)}</p>
+          <p className="text-[var(--taomni-text-muted)]">{v.deleted ? t("centralStorage.deleted") : (v.size ?? 0).toLocaleString() + " B"} · {stamp(v)}</p>
           <div className="flex flex-wrap gap-2">
             {!v.deleted && copy(v)}
             {edit(v, conflict)}
@@ -200,7 +200,7 @@ export function SpaceFiles({ links = true, versions = true, space, health, seria
           <Button data-testid="storage-history" disabled={!versions || disabled} onClick={() => history?.object === object ? setHistory(undefined) : loadHistory(object)}>{t(history?.object === object ? "centralStorage.close" : "centralStorage.history")}</Button>
           {(!current.deleted || conflict) && <Button data-testid="storage-delete" disabled={disabled} onClick={() => execute({ kind: "update", object, path: current.path, parents, change: { kind: "remove" } }, current.path + "\n" + t("centralStorage.deleteNote"))}>{t("centralStorage.remove")}</Button>}
         </div>
-        {history?.object === object && <section data-testid="storage-versions" className="space-y-2 border-t border-theme-border pt-2">
+        {history?.object === object && <section data-testid="storage-versions" className="space-y-2 border-t border-[var(--taomni-card-border)] pt-2">
           <strong>{t("centralStorage.history")}</strong>
           {history.versions.map((v) => <div key={v.id} className="flex flex-wrap items-center gap-2">
             <span className="break-all">{v.path} · {stamp(v)} · {v.writer.slice(0, 8)} · {v.deleted ? t("centralStorage.deleted") : (v.size ?? 0).toLocaleString() + " B"}</span>
@@ -215,7 +215,7 @@ export function SpaceFiles({ links = true, versions = true, space, health, seria
       </div>;
     })}
     {space.available && <details>
-      <summary className="cursor-pointer text-theme-muted">{t("centralStorage.diagnostics")}</summary>
+      <summary className="cursor-pointer text-[var(--taomni-text-muted)]">{t("centralStorage.diagnostics")}</summary>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button data-testid="storage-probe" disabled={disabled} onClick={() => probe(false)}>{t("centralStorage.probe")}</Button>
         <Button data-testid="storage-probe-large" disabled={disabled} onClick={() => probe(true)}>{t("centralStorage.multipart")}</Button>

@@ -77,7 +77,7 @@ export function StorageDetails({ status, connection, onTarget, failed }: Props) 
         {items.map((s) => {
           const health = status.health?.[s.id];
           const related = Object.entries(health?.linkErrors ?? {});
-          return <div key={s.id} className="space-y-1 border-t border-theme-border pt-2">
+          return <div key={s.id} className="space-y-1 border-t border-[var(--taomni-card-border)] pt-2">
             <strong>{projectName(t, status, s)}</strong>
             {!failed && <p>{t("centralStorage." + projectHealth(s, health, offline))}</p>}
             <p>{t("centralStorage.lastCheck")} · {stamp(health?.checkedAt)}</p>
