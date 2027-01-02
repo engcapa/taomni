@@ -194,3 +194,22 @@ fn r2457_eighth_branch_is_visible_in_assignment_order_but_an_incomplete_roster_i
     f.mutate("DELETE FROM settings WHERE key GLOB 'delegate.plan.v1.sibling.*'");
     assert!(snapshot(&f, "main").is_null());
 }
+
+#[test]
+fn r2931_coordinator_first_history_needs_the_original_coordinator_claim_and_report() {
+    for damage in [
+        "DELETE FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.claimed'",
+        "DELETE FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.stopping'",
+        "UPDATE events SET run_id='foreign' WHERE entity_id='@coordinator' AND event_type='dispatch.stopping'",
+    ] {
+        let (f, branch, _) = later();
+        assert!(snapshot(&f, "main").is_object());
+        let held = f.reserve();
+        let tasks = f.count();
+        f.mutate(&damage.replace("@coordinator", &branch.dispatch_id));
+        assert!(snapshot(&f, "main").is_null(), "{damage}");
+        assert!(roster(&f, "main").is_null(), "{damage}");
+        assert_eq!(f.reserve(), held);
+        assert_eq!(f.count(), tasks);
+    }
+}

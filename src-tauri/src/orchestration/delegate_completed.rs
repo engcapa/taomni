@@ -57,11 +57,13 @@ fn proof(
         params![task,run,s.generation(),now,agent],
         |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
     ).map_err(|_|denied())?;
+    let lifecycle = status::verify_completed_attempt_receipts(s, run, task, &dispatch, at, now)?;
     let binding = grant_lineage::dispatch_binding(s, run, &dispatch, now)?;
     let (debit, charge) = s.review_initial_charge(&dispatch, run, amount, at, now)?;
     let stamp = digest(json!([
-        "taomni.delegate.completed.v1",
+        "taomni.delegate.completed.v2",
         snapshot,
+        lifecycle,
         binding,
         charge
     ]));

@@ -277,6 +277,42 @@ impl Child {
     }
 }
 
+/// Reuse the exact positive lifecycle for an already independently scoped
+/// owner review, including a closed coordinator. This method grants no read
+/// or task-creation authority; callers must retain all admission checks.
+pub(in crate::orchestration) fn verify_completed_attempt_receipts(
+    s: &OrchestrationStore,
+    run: &str,
+    task: &str,
+    dispatch: &str,
+    settled: i64,
+    now: i64,
+) -> Result<String> {
+    let (branch, attempt, epoch, created): (String, i64, i64, i64) = s
+        .conn
+        .query_row(
+            "SELECT t.branch,t.attempt_count,d.epoch,d.created_at FROM tasks t
+         JOIN dispatches d ON d.task_id=t.id AND d.attempt_seq=t.attempt_count
+         WHERE t.id=?1 AND t.run_id=?2 AND t.state='completed' AND t.active_dispatch_id IS NULL
+           AND d.id=?3 AND d.state='settled' AND d.outcome='succeeded' AND d.slot_held=0
+           AND d.fenced_at IS NULL AND d.settled_at=?4 AND d.created_at BETWEEN t.created_at AND ?4
+           AND d.environment_id='local' AND d.agent_id=t.agent_id",
+            params![task, run, dispatch, settled],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .map_err(|_| denied())?;
+    let binding = success::Binding {
+        task,
+        dispatch,
+        branch: &branch,
+        attempt,
+        epoch,
+        created,
+        settled,
+    };
+    success::attest(&s.conn, s.generation(), run, &binding, now)
+}
+
 // Internal consistency check for an owner reviewing an additional branch.
 // Reuse the terminal-state invariants without granting a new status RPC.
 pub(in crate::orchestration) fn verify_completed_child(
