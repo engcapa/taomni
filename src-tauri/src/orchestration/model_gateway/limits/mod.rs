@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub(super) mod google;
+mod permit_clock;
 pub(super) mod signal;
 pub(super) mod unavailable;
 use signal::{Kind, Signal};
@@ -54,7 +55,7 @@ struct Hold {
     google_reads: std::collections::BTreeMap<String, i64>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields)]
 struct Permit {
     generation: String,
@@ -140,17 +141,13 @@ pub(in crate::orchestration) fn waiting(
     if hold.expired(now) {
         return Ok(false);
     }
-    if hold.waiting(now) || hold.checking(s, now)? {
-        return Ok(true);
-    }
-    Ok(
-        !read::<Permit>(s, &format!("{PERMIT}{key}"))?.is_some_and(|p| {
-            p.revision == hold.revision
-                && p.generation == s.generation()
-                && p.approved <= now
-                && p.expires > now
-        }),
-    )
+    let ready = read::<Permit>(s, &format!("{PERMIT}{key}"))?.is_some_and(|p| {
+        p.revision == hold.revision
+            && p.generation == s.generation()
+            && p.approved.checked_add(TTL) == Some(p.expires)
+            && permit_clock::current(&key, &p, now)
+    });
+    Ok(hold.waiting(now) || hold.checking(s, now)? || !ready)
 }
 
 impl Scope {
@@ -182,6 +179,12 @@ impl Scope {
     fn permit(&self) -> String {
         format!("{PERMIT}{}", self.key)
     }
+    fn retire(&self, s: &OrchestrationStore) -> Result<()> {
+        if let Ok(Some(permit)) = read::<Permit>(s, &self.permit()) {
+            permit_clock::retire(&self.key, &permit);
+        }
+        remove(s, &self.permit())
+    }
     fn hold(&self, s: &OrchestrationStore) -> Result<Option<Hold>> {
         let h: Option<Hold> = read(s, &self.key())?;
         if h.as_ref().is_some_and(|h| {
@@ -208,20 +211,33 @@ impl Scope {
         hold: &Hold,
         now: i64,
     ) -> Result<Option<Permit>> {
-        let permit: Option<Permit> = read(s, &self.permit())?;
-        Ok(permit.filter(|p| {
-            p.generation == s.generation()
-                && p.revision == hold.revision
-                && p.credential == self.credential
-                && p.approved <= now
-                && p.expires > now
-                && p.approved.checked_add(TTL) == Some(p.expires)
-                && owner.is_none_or(|o| {
-                    o.instance_id() == p.instance
-                        && o.vault_epoch() == p.epoch
-                        && !o.is_vault_locked()
-                })
-        }))
+        let Some(permit) = read::<Permit>(s, &self.permit())? else {
+            return Ok(None);
+        };
+        if permit.generation != s.generation()
+            || permit.revision != hold.revision
+            || permit.credential != self.credential
+            || permit.approved.checked_add(TTL) != Some(permit.expires)
+        {
+            return Ok(None);
+        }
+        if let Some(owner) = owner {
+            // A different service must not observe or retire another
+            // owner's clock. A lost authority on the actual instance is
+            // terminal even before its durable cleanup has succeeded.
+            if owner.instance_id() != permit.instance {
+                return Ok(None);
+            }
+            if owner.generation() != permit.generation
+                || owner.vault_epoch() != permit.epoch
+                || owner.is_vault_locked()
+                || owner.is_frozen()
+            {
+                permit_clock::retire(&self.key, &permit);
+                return Ok(None);
+            }
+        }
+        Ok(permit_clock::current(&self.key, &permit, now).then_some(permit))
     }
     fn stamp(
         &self,
@@ -236,10 +252,13 @@ impl Scope {
             });
         };
         let trial = !h.expired(now);
-        if trial
-            && (h.waiting(now) || h.checking(s, now)? || self.grant(s, owner, &h, now)?.is_none())
-        {
-            return Err(blocked());
+        if trial {
+            // Observe a matching permit even during a wall-clock rollback
+            // that makes the underlying hold look as though it is waiting.
+            let ready = self.grant(s, owner, &h, now)?.is_some();
+            if h.waiting(now) || h.checking(s, now)? || !ready {
+                return Err(blocked());
+            }
         }
         Ok(Stamp {
             revision: Some(h.revision),
@@ -289,6 +308,13 @@ impl Scope {
         }
         if expected.trial {
             let mut hold = self.hold(s)?.ok_or_else(denied)?;
+            let permit = read::<Permit>(s, &self.permit())?.ok_or_else(blocked)?;
+            // Consume the exact volatile lifetime under the same registry
+            // lock that observes deadlines. A lost SQLite transaction can
+            // leave an unused row, never a resurrected one-shot approval.
+            if !permit_clock::take(&self.key, &permit, now) {
+                return Err(blocked());
+            }
             hold.bump();
             hold.trial = Some(op.to_owned());
             remove(s, &self.permit())?;
@@ -367,7 +393,7 @@ impl Scope {
                 || prior
                     .is_some_and(|h| h.manual || h.cause != Kind::Rate || h.observed > signal.at),
         };
-        remove(s, &self.permit())?;
+        self.retire(s)?;
         save(s, &self.key(), &hold, observed)?;
         self.event(s, observed)?;
         Ok(hold.revision)
@@ -438,9 +464,10 @@ impl Scope {
     }
 
     pub(in crate::orchestration) fn cancel(&self, s: &OrchestrationStore) -> Result<()> {
-        remove(s, &self.permit())
+        self.retire(s)
     }
 
+    #[cfg(test)]
     pub(in crate::orchestration) fn decide(
         &self,
         s: &OrchestrationStore,
@@ -448,18 +475,33 @@ impl Scope {
         allow: bool,
         now: i64,
     ) -> Result<()> {
+        self.decide_at(s, owner, allow, now, permit_clock::now())
+    }
+
+    pub(in crate::orchestration) fn decide_at(
+        &self,
+        s: &OrchestrationStore,
+        owner: &OrchestrationService,
+        allow: bool,
+        now: i64,
+        issued: std::time::Instant,
+    ) -> Result<()> {
+        if owner.is_vault_locked() || owner.is_frozen() || owner.generation() != s.generation() {
+            return Err(blocked());
+        }
         let mut h = self
             .hold(s)?
-            .filter(|h| !h.expired(now) && !h.waiting(now))
+            .filter(|h| !h.expired(now))
             .ok_or_else(blocked)?;
-        if h.checking(s, now)? || self.grant(s, Some(owner), &h, now)?.is_some() == allow {
+        let ready = self.grant(s, Some(owner), &h, now)?.is_some();
+        if h.waiting(now) || h.checking(s, now)? || ready == allow {
             return Err(blocked());
         }
         h.bump();
         h.trial = None;
         h.google_reads.clear();
-        remove(s, &self.permit())?;
-        if allow {
+        self.retire(s)?;
+        let grant = if allow {
             let grant = Permit {
                 generation: owner.generation().into(),
                 instance: owner.instance_id().into(),
@@ -469,9 +511,22 @@ impl Scope {
                 approved: now,
                 expires: now.checked_add(TTL).ok_or_else(denied)?,
             };
-            save(s, &self.permit(), grant, now)?;
-        }
+            save(s, &self.permit(), &grant, now)?;
+            Some(grant)
+        } else {
+            None
+        };
         save(s, &self.key(), h, now)?;
-        self.event(s, now)
+        self.event(s, now)?;
+        if let Some(grant) = grant {
+            // Registration is only possible here, with a newly bumped
+            // durable decision. A later transaction rollback leaves any
+            // volatile entry unmatched, never a reconstructed permission.
+            permit_clock::register(&self.key, &grant, &owner.vault_epoch, issued)?;
+        }
+        Ok(())
     }
 }
+
+#[cfg(test)]
+mod permit_clock_tests;

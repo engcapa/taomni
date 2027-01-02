@@ -23,6 +23,7 @@ pub(super) fn decide(
     if !decision.confirmed || decision.slot_ref.len() != 64 || decision.review.len() != 64 {
         return Err(invalid());
     }
+    let issued = std::time::Instant::now();
     let now = now_ms();
     let before = inventory(owner, store, epoch, request, now)?;
     if before.response["review"] != decision.review {
@@ -43,7 +44,7 @@ pub(super) fn decide(
     if row["active"] != true || row["limit"]["phase"] != expected {
         return Err(invalid());
     }
-    Scope::new(&entry.login)?.decide(store, owner, decision.allow, now)?;
+    Scope::new(&entry.login)?.decide_at(store, owner, decision.allow, now, issued)?;
     let mut after = inventory(owner, store, epoch, request, now_ms())?.response;
     let updated = &after["items"][index];
     if updated["slotRef"] != decision.slot_ref

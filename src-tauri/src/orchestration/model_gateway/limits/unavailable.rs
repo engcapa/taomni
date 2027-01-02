@@ -81,7 +81,7 @@ impl Scope {
         }
         hold.google_reads.retain(|_, expires| *expires > now);
         hold.bump();
-        remove(store, &self.permit())?;
+        self.retire(store)?;
         save(store, &self.key(), hold, now)?;
         self.event(store, now)
     }
