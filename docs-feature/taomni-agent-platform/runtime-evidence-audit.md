@@ -4,7 +4,9 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
-**R3066–R3070 · 未公布 REF 原 owner 只读核对与 COMMIT 后时限**。[开发检查点](rounds-3066-3070.md)。精确 `2bee4dcc5907dba5ae71033b35f018661333c217` 独立窄复核通过；原 paired REF proof、严格独立 owner/positive compare、只编号结果、exact shared durable slot + distinct ephemeral latch、原 expiry/rollback 和实际 SQLite COMMIT 前后同 owner/authority 下拒 release、consume不可复活。实际 source-linked 93/93、focused13/13、独立13/13（重叠）；真实完整 Core owner/profile/Native 未跑，无 REF 公布 UI/capability 或 Keep/restore/清理/分支权。独立另确认 OFS post-COMMIT 0/2 红例，REF 修订未修复该旧 mode。
+**R3071–R3075 · 原 OFS 独立 post-COMMIT 截止纠正**。[开发检查点](rounds-3071-3075.md)。精确 `cca4026697e6e672f854c896499915e55c8f1502` 独立窄复核通过；此前同两实际 SQLite crossing tests 0/2→2/2，issue/consume/report 真实成功 COMMIT 跨原真实60s期限后，同 authority+owner pins 内不返回 view/原 permission/report，已持久原 row/busy仅dismiss或已clear不可复活。原定向16/16、全 source-linked93/93、独立16/16（重叠），REF/老 modes/wire/renderer及原234步报告不改。完整 Core/Native/hosted 未跑，不声称 transport deadline 或公布能力。
+
+**R3066–R3070 · 未公布 REF 原 owner 只读核对与 COMMIT 后时限**。[开发检查点](rounds-3066-3070.md)。精确 `2bee4dcc5907dba5ae71033b35f018661333c217` 独立窄复核通过；原 paired REF proof、严格独立 owner/positive compare、只编号结果、exact shared durable slot + distinct ephemeral latch、原 expiry/rollback 和实际 SQLite COMMIT 前后同 owner/authority 下拒 release、consume不可复活。实际 source-linked 93/93、focused13/13、独立13/13（重叠）；真实完整 Core owner/profile/Native 未跑，无 REF 公布 UI/capability 或 Keep/restore/清理/分支权。当时独立另确认 OFS post-COMMIT 0/2 红例，REF 修订未修复该旧 mode，后续独立 R3071–R3075 按其范围复验。
 
 **R3061–R3065 · 原角色 terminal 观察不得晚于该次审核**。[开发检查点](rounds-3061-3065.md)。精确 `015d1093923974f5a442ad70f2306b356770a7f1` 独立窄复核通过；只在原完整 roster/session-bound witness，creation ≤ binding ≤ 实际 fenced exit/settled ≤ original approval/fresh review（等值与合法 pre-pin 保持），不能以后来 exit 追认旧授权；可读历史 allocation 不产生 fresh return。真实 FK-enabled source SQLite baseline5/10（5新 red）→10/10、独立10/10（重叠）；原 digest/roles/limits/R2909、账本及所有 QA 断言保留。完整 Core/native provider/真实账单未验。
 
