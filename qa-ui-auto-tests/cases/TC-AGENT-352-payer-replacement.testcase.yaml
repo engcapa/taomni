@@ -771,12 +771,16 @@ verification:
       limit 100, independently withhold each of the three original individual consents, substitute another
       participant's otherwise valid consent, break the ordered grant/rollover chain, omit an intermediate
       approval, alter the original dispatch/account/session binding or issue the charge from a different identity,
-      run or dispatch. Repeat on a pre-witness legacy replacement with the same apparent amounts and without
-      independently proven matching source records.
+      run or dispatch. Independently introduce an orphan settled personal row with no matching run/dispatch
+      reservation or a newly backdated personal row whose inclusion still gives the same historical grand total.
+      Repeat on a pre-witness legacy replacement, an anchored approval whose receipt is missing/null, or a
+      malformed or oversized private consent receipt (outside 3–7 seats or above 32 KiB).
     method: external
     reason: Each incomplete, altered, foreign or legacy receipt must fail historical attribution closed. The
       trusted signed ledger and exact original consent lineage must jointly prove the exception; no inference
-      or backfilled commitment from a matching amount or current UI state is allowed. Keep verified historical
+      or backfilled commitment from a matching amount or current UI state is allowed. A genuinely later paired
+      charge and every carried debit need matching account/run reservation and linked ledger evidence; an orphan,
+      backdated or null receipt cannot be reclassified as valid older funding. Keep verified historical
       amounts separate, preserve B's original settled 26 and personal limit 250 (unused 224 never transferred)
       and C's genuine 15/30 personal settled total; reject an unauthorized future funding grant, returning B
       or a new payer from the historical receipt. Compare ledger, reservation, grant, rollback and audit state
