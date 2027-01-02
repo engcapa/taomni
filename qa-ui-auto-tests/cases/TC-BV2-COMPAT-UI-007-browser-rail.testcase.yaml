@@ -1,0 +1,159 @@
+id: TC-BV2-COMPAT-UI-007
+title: Re-enter Tao Browser through the rail without losing a draft or repeating navigation
+description: >-
+  Simulate module registration and page responses. Use the actual rail, Explorer and browser settings
+  to distinguish a tab switch from an explicit request to show the current browser document.
+modes: [browser]
+fixtures: [reset_db]
+covers: [F-BROWSER-1, F-Modules-1, F-WS-1, F-EXPLORER-1]
+tags: [p0, regression, browser, browser-compat]
+timeout_sec: 240
+ui_standard: [UI-A11Y-01, UI-FOC-02, UI-KEY-06, UI-PNL-03, UI-PNL-08, UI-TAB-01]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-compat-7
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="settings-browser-unavailable"]'
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- wait_for: '[data-testid="side-tab-browser"]'
+- assert_items: {selector: '[data-testid="sidebar-rail"] [data-testid="rail-mode-group"] button', attribute: data-testid, equals: [nav-mode-home, nav-mode-workspaces, side-tab-sessions, side-tab-browser, side-tab-explorer, side-tab-notepad, side-tab-taoffice, side-tab-tools]}
+- assert_attribute: {selector: '[data-testid="side-tab-browser"]', name: aria-label, equals: Tao Browser}
+- press: {selector: '[data-testid="side-tab-browser"]', key: Enter}
+- wait_for: '[data-testid="bv2-home"]'
+- assert_attribute: {selector: '[data-testid="side-tab-browser"]', name: aria-pressed, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="side-tab-sessions"]', name: aria-pressed, equals: 'false'}
+- click: '[data-testid="side-tab-browser"]'
+- dblclick: '[data-testid="side-tab-browser"]'
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="plugin"]', equal: 1}
+- assert_count: {selector: '[data-testid="bv2-tab-strip"]', equal: 1}
+- assert_count: {selector: '[data-testid="bv2-address"]', equal: 1}
+- assert_count: {selector: '[data-testid="bv2-document-tab"]', equal: 1}
+- assert_visible: '[data-testid="bv2-document-tab"][data-active="true"][data-phase="blank"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://preview.test"][data-document-sequence="1"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/unsent'}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- assert_visible: '[data-testid="collapsed-sidebar-rail"]'
+- assert_not_visible: '[data-testid="expanded-sidebar-panel"]'
+- assert_not_visible: '[data-testid="bv2-workbench"]'
+- assert_attribute: {selector: '[data-testid="side-tab-browser"]', name: aria-pressed, equals: 'false'}
+- press: {selector: '[data-testid="side-tab-browser"]', key: Space}
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://preview.test"][data-document-sequence="1"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://preview.test/unsent'}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '1'}
+- press: {selector: '[data-testid="bv2-address"]', key: Escape}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://preview.test/a'}
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-network"]'
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="tab-item"][data-tab-type="settings"][aria-selected="true"]'
+- click: '[data-testid="tab-item"][data-tab-type="plugin"]'
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://preview.test"][data-document-sequence="1"]'
+- assert_not_visible: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '1'}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://preview.test/a'}
+- assert_count: {selector: '[data-testid="bv2-document-tab"]', equal: 1}
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="plugin"]', equal: 1}
+- assert_no_runtime_errors: null
+- click: '[data-testid="bv2-close-tab"]'
+- wait_for: '[data-testid="bv2-document-tab"][data-active="true"][data-phase="blank"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: ''}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"disabled","values":[]}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="settings-browser-unavailable"]'
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_count: {selector: '[data-testid="bv2-workbench"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-RAIL-ENTRY
+    requirement: Only an enabled module inserts one keyboard-accessible browser entry between Sessions and Explorer.
+    ui_standard: [UI-A11Y-01, UI-KEY-06, UI-TAB-01]
+    actions: [1, 2, 3, 4, 7, 8, 9, 13, 17, 18]
+    checkpoints:
+    - {step: 5, expectation: Core reports the unavailable module.}
+    - {step: 6, expectation: Core alone exposes no browser entry.}
+    - {step: 10, expectation: Enabling the simulated module adds the rail entry.}
+    - {step: 11, expectation: The browser appears once in its designated position.}
+    - {step: 12, expectation: The entry has its product name.}
+    - {step: 14, expectation: Enter opens the browser home.}
+    - {step: 15, expectation: The browser is selected.}
+    - {step: 16, expectation: Sessions is deselected.}
+    - {step: 19, expectation: Repeated activation reuses one plugin tab.}
+    - {step: 20, expectation: Only one document strip exists.}
+    - {step: 21, expectation: The browser has one address field.}
+    - {step: 22, expectation: No duplicate document opened.}
+    - {step: 23, expectation: The original blank document is selected.}
+    results: [5, 6, 10, 11, 12, 14, 15, 16, 19, 20, 21, 22, 23]
+  - id: V-RAIL-DRAFT
+    requirement: Switching away to Explorer and back must preserve the address draft without loading it.
+    ui_standard: [UI-FOC-02, UI-KEY-06, UI-PNL-03, UI-PNL-08, UI-TAB-01]
+    actions: [24, 25, 28, 30, 31, 37, 41]
+    checkpoints:
+    - {step: 26, expectation: The first route review defaults to cancellation.}
+    - {step: 27, expectation: No page appears before consent.}
+    - {step: 29, expectation: The approved first document loads.}
+    - {step: 32, expectation: Explorer takes the foreground.}
+    - {step: 33, expectation: Explorer keeps the navigation rail accessible.}
+    - {step: 34, expectation: Explorer owns its navigation without the Sessions panel.}
+    - {step: 35, expectation: The browser is hidden in Explorer.}
+    - {step: 36, expectation: Explorer deselects the browser.}
+    - {step: 38, expectation: Space restores the same document sequence.}
+    - {step: 39, expectation: The unsubmitted address remains editable.}
+    - {step: 40, expectation: The rail did not submit the draft.}
+    - {step: 42, expectation: Escape restores the actual page address.}
+    results: [26, 27, 29, 32, 33, 34, 35, 36, 38, 39, 40, 42]
+  - id: V-RAIL-RETURN
+    requirement: Ordinary tab selection preserves settings. Explicit browser activation returns to the current document.
+    ui_standard: [UI-KEY-06, UI-PNL-08, UI-TAB-01]
+    actions: [43, 44, 46, 48, 50, 52]
+    checkpoints:
+    - {step: 45, expectation: The module settings replace the document view.}
+    - {step: 47, expectation: Home takes the foreground.}
+    - {step: 49, expectation: Core settings activate the shell tab strip.}
+    - {step: 51, expectation: Selecting the regular shell tab restores settings.}
+    - {step: 53, expectation: The rail explicitly returns to the first document.}
+    - {step: 54, expectation: Module settings are hidden.}
+    - {step: 55, expectation: Returning from settings did not repeat navigation.}
+    - {step: 56, expectation: The selected document still has its original address.}
+    - {step: 57, expectation: The document strip contains no extra page.}
+    - {step: 58, expectation: The original shell tab was reused.}
+    - {step: 59, expectation: Re-entry completes without a runtime error.}
+    results: [45, 47, 49, 51, 53, 54, 55, 56, 57, 58, 59]
+  - id: V-RAIL-CLOSE
+    requirement: Closing the last page focuses a blank address. Disabling the module removes the rail entry.
+    ui_standard: [UI-FOC-02, UI-TAB-01]
+    actions: [60, 65, 66, 67, 68]
+    checkpoints:
+    - {step: 61, expectation: Closing the final page selects a blank document.}
+    - {step: 62, expectation: Focus returns to the new address field.}
+    - {step: 63, expectation: The blank field contains no previous address.}
+    - {step: 64, expectation: The closed page is gone.}
+    - {step: 69, expectation: The simulated module is now disabled.}
+    - {step: 70, expectation: A disabled module has no rail entry.}
+    - {step: 71, expectation: No browser view is active after reload.}
+    - {step: 72, expectation: Disabling completes without runtime errors.}
+    results: [61, 62, 63, 64, 69, 70, 71, 72]
+  native:
+  - {check: Signed module activation and page lifetime, method: external, reason: TC-BV2-COMPAT-014 and TC-BV2-COMPAT-016 cover the installed module. This case uses simulated host responses.}
+  visual:
+  - {check: Rail selection and keyboard focus, method: manual, reason: Inspect the selected button and focus ring in light and dark themes at both font endpoints.}

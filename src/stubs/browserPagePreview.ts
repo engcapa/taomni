@@ -141,6 +141,9 @@ export async function open(request: BrowserPageRequest, signal: AbortSignal, lif
     emit(6, flags, 0x10201);
     emit(2, 1, 0, 0, new TextEncoder().encode(address.origin));
     emit(6, flags, 0x10201, ++documentId);
+    // Match CEF OnLoadStart. The transient address belongs to this document,
+    // while status and recent visits carry only the origin.
+    emit(14, 0, documentId, 0, new TextEncoder().encode(address.href));
     emit(5);
     emit(2, Number(historyIndex > 0) * 2 + Number(historyIndex + 1 < history.length) * 4, 0, 0, new TextEncoder().encode(address.origin));
     paint();

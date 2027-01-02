@@ -80,6 +80,30 @@ it("sends a bound page through the real channel parser and invalidates the strea
   expect(events.at(-1)?.kind).toBe("crashed");
 });
 
+it("delivers each committed address without persisting private paths or exposing them in status", async () => {
+  const signal = new AbortController().signal;
+  const page = request("first?query=one#intro", true);
+  const port = pagePort(await open(page, signal, signal, () => true));
+  const addresses: string[] = [];
+  const statuses: { origin: string; address?: string }[] = [];
+  port.subscribe((event) => {
+    if (event.kind === "paint") port.acknowledge(event.frame);
+    if (event.kind === "address") addresses.push(event.address);
+    if (event.kind === "status") statuses.push(event.status);
+  });
+  port.visible(true, 4, 4);
+  await Promise.resolve();
+  const next = "https://preview.test/second?query=two#section";
+  await port.navigate(next, page.routeRevision, signal);
+  port.command("back");
+  port.command("forward");
+  expect(addresses).toEqual([page.address, next, page.address, next]);
+  expect(statuses.map(({ origin }) => origin)).toEqual(Array(8).fill("https://preview.test"));
+  expect(statuses.every((status) => status.address === undefined)).toBe(true);
+  expect(await port.close(false)).toBe(true);
+  expect(JSON.parse(localStorage.getItem(moduleKey)!)).toEqual({ lifecycle: "enabled", values: [] });
+});
+
 it("requests one page menu per secondary click with the active document and surface coordinates", async () => {
   const signal = new AbortController().signal;
   const port = pagePort(await open(request("tools"), signal, signal, () => true));
