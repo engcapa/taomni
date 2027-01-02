@@ -805,7 +805,24 @@
           }
         },
         "click": {
-          "$ref": "#/$defs/click_arg"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/click_arg"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["selector", "activate_windows"],
+              "properties": {
+                "selector": {
+                  "$ref": "#/$defs/selector"
+                },
+                "activate_windows": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
         },
         "dblclick": {
           "$ref": "#/$defs/click_arg"
