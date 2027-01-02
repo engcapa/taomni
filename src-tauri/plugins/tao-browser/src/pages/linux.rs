@@ -329,8 +329,8 @@ impl Guard {
     pub fn pending_audit(&self, poll: Duration) -> bool {
         recheck::pending_audit(self.pending, Instant::now(), poll)
     }
-    pub fn audit(&mut self) -> io::Result<()> {
-        match self.census.audit() {
+    pub fn audit(&mut self, control: &UnixStream) -> io::Result<()> {
+        match self.census.audit(control) {
             Ok(()) => {
                 if self.pending.take().is_some() {
                     self.link.pause(false)?;

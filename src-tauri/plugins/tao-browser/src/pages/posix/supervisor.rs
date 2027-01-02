@@ -484,6 +484,9 @@ impl Prepared {
                 #[cfg(target_os = "linux")]
                 let periodic = periodic || guard.pending_audit(POLL);
                 if periodic {
+                    #[cfg(target_os = "linux")]
+                    guard.audit(socket)?;
+                    #[cfg(target_os = "macos")]
                     guard.audit()?;
                     last = Instant::now();
                 }

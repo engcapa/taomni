@@ -12,7 +12,7 @@ use super::{IMAGE, NAMESPACE_SDK, refused};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs, io,
-    os::unix::fs::MetadataExt,
+    os::unix::{fs::MetadataExt, net::UnixStream},
     path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
@@ -373,7 +373,7 @@ impl Census {
     fn pin_renderers(&self) -> bool {
         self.vendor || (NAMESPACE_SDK && !self.diagnostic)
     }
-    fn sample(&mut self, retiring: bool) -> io::Result<()> {
+    fn sample(&mut self, retiring: bool, control: Option<&UnixStream>) -> io::Result<()> {
         self.owner()?;
         let parent = Path::new("/proc/self");
         let mut todo = VecDeque::from([(self.owner, std::process::id(), Role::Guard)]);
@@ -477,7 +477,7 @@ impl Census {
                         return Err(gap("browser-release-process-topology"));
                     }
                     release::unprivileged_clone(&status, self.floor)?;
-                    return self.defer_renderer((pid, stamp), ppid, &pids);
+                    return self.defer_renderer((pid, stamp), ppid, &pids, control);
                 }
                 tree.credentials(pid, &status, self.floor)?;
             } else {
@@ -589,7 +589,7 @@ impl Census {
         self.network_pid = network_pid;
         let until = Instant::now() + Duration::from_secs(4);
         loop {
-            match self.sample(false) {
+            match self.sample(false, None) {
                 Ok(()) => break,
                 Err(e) if Instant::now() >= until => return Err(e),
                 Err(_) => thread::sleep(Duration::from_millis(20)),
@@ -603,17 +603,17 @@ impl Census {
         self.ready
     }
 
-    pub fn audit(&mut self) -> io::Result<()> {
+    pub fn audit(&mut self, control: &UnixStream) -> io::Result<()> {
         if !self.ready {
             return Err(refused());
         }
-        self.sample(false)
+        self.sample(false, Some(control))
     }
     pub fn audit_retiring(&mut self) -> io::Result<()> {
         if !self.ready {
             return Err(refused());
         }
-        self.sample(true)
+        self.sample(true, None)
     }
 }
 
