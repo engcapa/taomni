@@ -25,7 +25,7 @@ jobs:
           import json, os
           group, selected = os.environ["CHECK"], os.environ["IMAGE"]
           targets = ["windows-2025", "macos-15", "macos-15-intel"]
-          if group in ("linux-contracts", "trusted-h3", "linux-stock", "linux-controlled"):
+          if group in ("linux-contracts", "trusted-h3", "linux-stock", "linux-controlled", "linux-synthetic"):
               if selected != "ubuntu-22.04":
                   raise SystemExit("Select the isolated Ubuntu runner explicitly")
               raise SystemExit(0)
@@ -119,7 +119,7 @@ jobs:
 
   linux-stock:
     needs: select
-    if: inputs.group == 'linux-stock' || inputs.group == 'linux-controlled'
+    if: inputs.group == 'linux-stock' || inputs.group == 'linux-controlled' || inputs.group == 'linux-synthetic'
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     defaults:
@@ -205,7 +205,7 @@ jobs:
 
   native:
     needs: select
-    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' && inputs.group != 'linux-controlled'
+    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' && inputs.group != 'linux-controlled' && inputs.group != 'linux-synthetic'
     name: ${{ inputs.group }} on ${{ matrix.target }}
     strategy:
       fail-fast: false

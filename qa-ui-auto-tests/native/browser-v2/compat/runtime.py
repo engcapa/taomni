@@ -133,10 +133,11 @@ def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: d
                    check=True, env=env)
 
 
-def posix_compilers(target: str, stock: bool) -> list[str]:
+def posix_compilers(target: str, stock: bool, *, media: bool = False) -> list[str]:
     # Match the release toolchain in tao-browser-runtime/portable.py on
     # the dedicated Jammy runner. Local and private SDK recipes stay intact.
-    group = "linux-stock" if stock else "linux-controlled"
+    require(not (media and stock), "Synthetic media cannot use the stock comparison identity")
+    group = "linux-synthetic" if media else "linux-stock" if stock else "linux-controlled"
     hosted_vendor = (target == "linux-x86_64" and os.getenv("QA_GROUP") == group
                     and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted")
     cxx, cc = ("g++-12", "gcc-12") if hosted_vendor else ("clang++", "clang")
@@ -164,7 +165,7 @@ def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: boo
     download(cache, f"cef_binary_{vendor.VERSION}_{slug}_minimal.tar.bz2", *vendor.PINS[slug])
     sdk = vendor.extract(cache, slug, root / "input", headers=False)
     objects = root / "objects"
-    args = ["-DTAO_POSIX_CANDIDATE=ON", *posix_compilers(target, stock)]
+    args = ["-DTAO_POSIX_CANDIDATE=ON", *posix_compilers(target, stock, media=media)]
     if target.startswith("darwin"):
         args.append("-DCMAKE_OSX_ARCHITECTURES=" + platform.machine())
     if relay:

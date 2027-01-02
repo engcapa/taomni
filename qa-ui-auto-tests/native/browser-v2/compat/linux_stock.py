@@ -22,6 +22,7 @@ IDS = qa.native(10, 33, 34, 35)
 MATRICES = {
     "linux-stock": ("stock", IDS),
     "linux-controlled": ("controlled", qa.native(2, 3, 4, 8, 9, 11)),
+    "linux-synthetic": ("media", qa.native(5, 18, 26, 27)),
 }
 PROFILE = "ubuntu-22.04-x11"
 OUTPUT = qa.ROOT / "qa-ui-auto-report/comparison"

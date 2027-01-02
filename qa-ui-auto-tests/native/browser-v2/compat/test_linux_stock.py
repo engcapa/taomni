@@ -67,6 +67,34 @@ class LinuxStockTest(unittest.TestCase):
                              ["-DCMAKE_CXX_COMPILER=g++-12", "-DCMAKE_C_COMPILER=gcc-12"])
             self.assertIn("-DCMAKE_CXX_COMPILER=clang++", posix_compilers("linux-x86_64", True))
 
+    def test_synthetic_uses_its_own_engine_and_exact_media_cases(self):
+        env = dict(ENV, QA_GROUP="linux-synthetic")
+        ids = stock.qa.native(5, 18, 26, 27)
+        self.assertEqual(stock.matrix(env), ("media", ids))
+        self.assertEqual(stock.qa.selection(*stock.matrix(env)), ids)
+        flags = stock.qa.options("media")
+        self.assertEqual({k for k, on in flags.items() if on}, {"media"})
+        with patch.dict(os.environ, env, clear=True):
+            self.assertIn("-DCMAKE_CXX_COMPILER=g++-12", posix_compilers("linux-x86_64", False, media=True))
+            self.assertIn("-DCMAKE_CXX_COMPILER=clang++", posix_compilers("linux-x86_64", False))
+            with self.assertRaises(ValueError):
+                posix_compilers("linux-x86_64", True, media=True)
+        plan = selection()
+        with self.assertRaises(ValueError):
+            stock.validate(plan, env)
+        for item in [*plan["entries"], *plan["builds"]]:
+            item.update(selected_ids=list(ids), case_digests=dict.fromkeys(ids, "d" * 64))
+        self.assertEqual(stock.validate(plan, env)["id"], "job")
+        for group in ("linux-controlled", "linux-stock"):
+            with self.assertRaises(ValueError):
+                stock.validate(plan, dict(ENV, QA_GROUP=group))
+        for substitute in (17, 19, 20):
+            bad = deepcopy(plan)
+            for item in [*bad["entries"], *bad["builds"]]:
+                item["selected_ids"][-1] = stock.qa.native(substitute)[0]
+            with self.assertRaises(ValueError):
+                stock.validate(bad, env)
+
     def test_jammy_release_compiler_is_specific_to_hosted_stock(self):
         default = ["-DCMAKE_CXX_COMPILER=clang++", "-DCMAKE_C_COMPILER=clang"]
         with patch.dict(os.environ, ENV, clear=True):
