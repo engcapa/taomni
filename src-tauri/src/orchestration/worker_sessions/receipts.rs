@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 #[path = "remote_history_phase.rs"]
 mod remote_history_phase;
+#[path = "storage_history_evidence.rs"]
+mod storage_history_evidence;
 
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
@@ -236,6 +238,10 @@ pub(super) fn matching_history<const N: usize>(
         if state == "reading" && matches!(action.as_str(), super::REVISION | super::SFTP_TEXT) {
             state =
                 remote_history_phase::reading_phase(s, &id, &action, started, updated, expires)?;
+        } else if matches!(state.as_str(), "reading" | "cancelling" | "ready")
+            && let Some(scope) = storage_history_evidence::scope(&action)
+        {
+            storage_history_evidence::verify(s, &id, scope, &state, started, updated, expires)?;
         }
         output.push(json!({
             "operationId":id,"dispatchId":dispatch,"state":state,
