@@ -638,6 +638,7 @@ impl OrchestrationStore {
             _ => "failed",
         };
 
+        self.close_terminal_waits(dispatch_id, now)?;
         self.conn
             .execute(
                 "UPDATE dispatches SET state = 'settled', slot_held = 0, settled_at = ?2 WHERE id = ?1",
