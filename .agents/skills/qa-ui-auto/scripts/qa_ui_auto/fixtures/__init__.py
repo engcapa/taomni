@@ -75,6 +75,7 @@ from . import workspace_search_large
 from . import workspace_explorer, workspace_hidden_entries, workspace_slow_lsp
 from . import workspace_drop_import, workspace_file_clipboard, explorer_files, file_open_files
 from .. import mobile_desktop_remote
+from . import local_html_access
 from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy, browser_proxy_auth
 from . import mailto_association, html_system_handoff
 from . import workspace_html_lease, workspace_language_files, workspace_slow_sdk
@@ -260,6 +261,7 @@ REGISTRY: dict[str, Fixture] = {
     "explorer_files": Fixture("explorer_files", explorer_files.setup, explorer_files.teardown),
     "html_system_handoff": Fixture("html_system_handoff", html_system_handoff.setup, html_system_handoff.teardown),
     "explorer_open_files": Fixture("explorer_open_files", explorer_files.setup_open_files, explorer_files.teardown),
+    "offline_local_html": Fixture("offline_local_html", local_html_access.setup_offline),
     "file_open_files": Fixture("file_open_files", file_open_files.setup, file_open_files.teardown),
     "isolated_html_sftp": Fixture("isolated_html_sftp", _setup_html_sftp, _teardown_html_sftp),
     "file_open_mail": Fixture("file_open_mail", file_open_files.setup_mail, mail_server.teardown),

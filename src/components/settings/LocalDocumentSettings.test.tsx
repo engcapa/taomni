@@ -8,6 +8,8 @@ import { deferred } from "../../lib/tests/pluginFrontendHarness";
 import { useVaultStore } from "../../stores/vaultStore";
 import { LocalDocumentSettings } from "./LocalDocumentSettings";
 
+// Live runtime access has its own independent profile store and tests.
+vi.mock("./LocalDocumentAccess", () => ({ LocalDocumentAccess: () => null }));
 const ipc = vi.hoisted(() => ({ read: vi.fn(), listen: vi.fn(), save: vi.fn(), stop: vi.fn() }));
 vi.mock("../../lib/openFile/documentPolicy", async original => ({
   ...await original<typeof import("../../lib/openFile/documentPolicy")>(),

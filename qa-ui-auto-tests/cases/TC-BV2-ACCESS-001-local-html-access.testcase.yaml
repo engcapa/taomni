@@ -1,0 +1,255 @@
+id: TC-BV2-ACCESS-001
+title: Local HTML access defaults, live revocation and explicit reload across native windows
+description: >-
+  Open a real file through Explorer. Compare its opaque frame, related local assets and
+  author-script observations with two independent loopback requests. Revoke network,
+  local assets and scripts in main while the report runs in a detached window.
+  Cancel and confirm additional access, then refresh explicitly. Check the original
+  owner, disk hash and saved switches through a renderer reload.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Confirm-1]
+fixtures: [reset_db, browser_site, file_open_files]
+tags: [p0, regression, local, window, security, settings]
+timeout_sec: 300
+ui_standard: [UI-SRF-01, UI-TAB-03, UI-CHK-03, UI-FRM-04, UI-WIN-02, UI-DLG-04, UI-DLG-06, UI-DLG-10, UI-FBK-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-local-html-access
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-testid="local-html-access-network"][aria-checked="true"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-resources"][aria-checked="true"]:not([aria-busy="true"])'
+- screenshot: local-html-defaults.png
+- click: '[data-testid="side-tab-explorer"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- dblclick: '[data-testid="explorer-file-row"][data-name="access.html"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="local"][data-loaded="true"]'
+- record_browser_tabs: {label: original}
+- assert_browser_tabs: {count: 1, active_kind: local, active_title_contains: access.html, surface_detached: false, unique_ids: true}
+- wait_for: '[data-testid="html-network-access"][data-allowed="true"]'
+- assert_visible: '[data-testid="html-script-access"][data-allowed="true"]'
+- assert_attribute: {selector: '[data-testid="html-read-access"]', name: data-scope, equals: associated}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: referrerpolicy, equals: no-referrer}
+- click: '[data-testid="html-console-toggle"]'
+- assert_text: {selector: '[data-testid="html-console"]', contains: 'QA_ACCESS isolated=true assets=on network=on', timeout_sec: 15}
+- assert_browser_requests: {path: /icons/access-static.png, count: 1, timeout_sec: 8}
+- assert_browser_requests: {path: /icons/access-script.png, count: 1, timeout_sec: 8}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/access.html', sha256: '${fixture.local_html_access_sha}'}
+- assert_no_runtime_errors: null
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 45}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="local"][data-loaded="true"]'
+- assert_browser_tabs: {same_ids_as: original, same_active_as: original, active_title_contains: access.html, count: 1, surface_detached: true, phases: [ready]}
+- assert_text: {selector: '[data-testid="html-console"]', contains: 'QA_ACCESS isolated=true assets=on network=on', timeout_sec: 15}
+- assert_browser_requests: {path: /icons/access-static.png, count: 2, timeout_sec: 8}
+- assert_browser_requests: {path: /icons/access-script.png, count: 2, timeout_sec: 8}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 45}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- press: {selector: '[data-testid="local-html-access-network"]', key: Space}
+- wait_for: '[data-testid="local-html-access-network"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-resources"][aria-checked="true"]:not([aria-busy="true"])'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 45}
+- wait_for: '[data-testid="html-network-access"][data-allowed="false"]'
+- assert_visible: '[data-testid="html-script-access"][data-allowed="true"]'
+- assert_attribute: {selector: '[data-testid="html-read-access"]', name: data-scope, equals: associated}
+- wait_for: '[data-testid="html-preview"][data-local-source="local"][data-loaded="true"]'
+- assert_text: {selector: '[data-testid="html-console"]', contains: 'QA_ACCESS isolated=true assets=on network=off', timeout_sec: 15}
+- assert_text: {selector: '[data-testid="html-console"]', contains: QA_DYNAMIC_BLOCKED}
+- assert_browser_tabs: {same_ids_as: original, same_active_as: original, active_title_contains: access.html, count: 1, surface_detached: true, phases: [ready]}
+- assert_browser_requests: {path: /icons/access-static.png, count: 2, timeout_sec: 8}
+- assert_browser_requests: {path: /icons/access-script.png, count: 2, timeout_sec: 8}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 45}
+- click: '[data-testid="local-html-access-resources"]'
+- wait_for: '[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 45}
+- wait_for: '[data-testid="html-network-access"][data-allowed="false"]'
+- assert_visible: '[data-testid="html-script-access"][data-allowed="true"]'
+- assert_attribute: {selector: '[data-testid="html-read-access"]', name: data-scope, equals: single}
+- wait_for: '[data-testid="html-preview"][data-local-source="local"][data-loaded="true"]'
+- assert_text: {selector: '[data-testid="html-console"]', contains: 'QA_ACCESS isolated=true assets=off network=off', timeout_sec: 15}
+- assert_browser_tabs: {same_ids_as: original, same_active_as: original, active_title_contains: access.html, count: 1, surface_detached: true, phases: [ready]}
+- screenshot: local-html-revoked-assets.png
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 45}
+- click: '[data-testid="local-html-access-offline"]'
+- wait_for: '[data-testid="local-html-access-scripts"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-network"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])'
+- assert_visible: '[data-testid="local-html-access-offline"]:disabled'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 45}
+- wait_for: '[data-testid="html-network-access"][data-allowed="false"]'
+- assert_visible: '[data-testid="html-script-access"][data-allowed="false"]'
+- assert_attribute: {selector: '[data-testid="html-read-access"]', name: data-scope, equals: single}
+- wait_for: '[data-testid="html-preview"][data-local-source="local"][data-loaded="true"]'
+- assert_text: {selector: '[data-testid="html-console"]', contains: Local sandbox ready}
+- eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("QA_ACCESS")', expect_truthy: true}
+- assert_browser_tabs: {same_ids_as: original, same_active_as: original, active_title_contains: access.html, count: 1, surface_detached: true, phases: [ready]}
+- assert_browser_requests: {path: /icons/access-static.png, count: 2, timeout_sec: 8}
+- assert_browser_requests: {path: /icons/access-script.png, count: 2, timeout_sec: 8}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 45}
+- click: '[data-testid="local-html-access-scripts"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press: {selector: '[data-testid="confirm-dialog-cancel"]', key: Escape}
+- assert_focus_on: '[data-testid="local-html-access-scripts"][aria-checked="false"]'
+- wait_for: '[data-testid="local-html-access-network"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])'
+- click: '[data-testid="local-html-access-scripts"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="local-html-access-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+- click: '[data-testid="local-html-access-network"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="local-html-access-network"][aria-checked="true"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 45}
+- wait_for: '[data-testid="html-network-access"][data-allowed="false"]'
+- assert_visible: '[data-testid="html-script-access"][data-allowed="false"]'
+- assert_attribute: {selector: '[data-testid="html-read-access"]', name: data-scope, equals: single}
+- assert_browser_requests: {path: /icons/access-static.png, count: 2, timeout_sec: 8}
+- assert_browser_requests: {path: /icons/access-script.png, count: 2, timeout_sec: 8}
+- click: '[data-testid="html-refresh"]'
+- wait_for: '[data-testid="html-network-access"][data-allowed="true"]'
+- assert_visible: '[data-testid="html-script-access"][data-allowed="true"]'
+- assert_attribute: {selector: '[data-testid="html-read-access"]', name: data-scope, equals: single}
+- wait_for: '[data-testid="html-preview"][data-local-source="local"][data-loaded="true"]'
+- assert_text: {selector: '[data-testid="html-console"]', contains: 'QA_ACCESS isolated=true assets=off network=on', timeout_sec: 15}
+- assert_browser_tabs: {same_ids_as: original, same_active_as: original, active_title_contains: access.html, count: 1, surface_detached: true, phases: [ready]}
+- assert_browser_requests: {path: /icons/access-static.png, count: 3, timeout_sec: 8}
+- assert_browser_requests: {path: /icons/access-script.png, count: 3, timeout_sec: 8}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/access.html', sha256: '${fixture.local_html_access_sha}'}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="html-document-close"]', timeout_sec: 45}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-testid="local-html-access-network"][aria-checked="true"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/access.html', sha256: '${fixture.local_html_access_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: ACCESS-DEFAULT
+    requirement: A fresh profile loads a selected local file with all three switches on. The native origin observes separate static and author-script requests while the iframe stays opaque.
+    ui_standard: [UI-SRF-01, UI-TAB-03, UI-CHK-03, UI-FRM-04]
+    actions: [1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 15, 22]
+    checkpoints:
+    - {step: 5, expectation: "The saved network setting reads true after the operation."}
+    - {step: 6, expectation: "The saved scripts setting reads true after the operation."}
+    - {step: 7, expectation: "The saved resources setting reads true after the operation."}
+    - {step: 14, expectation: "The local file has a committed sandbox frame."}
+    - {step: 16, expectation: "Main owns a single new local tab."}
+    - {step: 17, expectation: "The actual frame reports network access true."}
+    - {step: 18, expectation: "The actual frame reports author script execution true."}
+    - {step: 19, expectation: "The file scope is associated."}
+    - {step: 20, expectation: "The sandbox grants neither same-origin access nor popups."}
+    - {step: 21, expectation: "Web resources receive no preview URL via the referrer."}
+    - {step: 23, expectation: "The author script detects an opaque parent, local CSS, image and script access on, and remote image loading on."}
+    - {step: 24, expectation: "The independent loopback origin received exactly 1 static requests."}
+    - {step: 25, expectation: "The independent loopback origin received exactly 1 script requests."}
+    - {step: 26, expectation: "The original file digest remains unchanged on disk."}
+    - {step: 27, expectation: "No shell runtime errors were recorded."}
+    results: [5, 6, 7, 14, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27]
+  - id: ACCESS-REVOKE
+    requirement: Main Settings narrows permissions on the already running detached page without any reload action in the recipient. Turning off related files affects CSS, local JavaScript and images independently of inline scripts.
+    ui_standard: [UI-WIN-02, UI-CHK-03, UI-SRF-01, UI-TAB-03]
+    actions: [28, 29, 32, 38, 39, 40, 41, 45, 55, 56, 58, 65]
+    checkpoints:
+    - {step: 30, expectation: "A transferred reference needs a fresh user decision."}
+    - {step: 31, expectation: "Moving the tab cannot execute the document."}
+    - {step: 33, expectation: "The local file has a committed sandbox frame."}
+    - {step: 34, expectation: "The detached view still owns the original report without duplicates."}
+    - {step: 35, expectation: "The author script detects an opaque parent, local CSS, image and script access on, and remote image loading on."}
+    - {step: 36, expectation: "The independent loopback origin received exactly 2 static requests."}
+    - {step: 37, expectation: "The independent loopback origin received exactly 2 script requests."}
+    - {step: 42, expectation: "The saved network setting reads false after the operation."}
+    - {step: 43, expectation: "The saved scripts setting reads true after the operation."}
+    - {step: 44, expectation: "The saved resources setting reads true after the operation."}
+    - {step: 46, expectation: "The actual frame reports network access false."}
+    - {step: 47, expectation: "The actual frame reports author script execution true."}
+    - {step: 48, expectation: "The file scope is associated."}
+    - {step: 49, expectation: "The local file has a committed sandbox frame."}
+    - {step: 50, expectation: "The author script detects an opaque parent, local CSS, image and script access on, and remote image loading off."}
+    - {step: 51, expectation: "The offline bridge rejected a new dynamic network request."}
+    - {step: 52, expectation: "The detached view still owns the original report without duplicates."}
+    - {step: 53, expectation: "The independent loopback origin received exactly 2 static requests."}
+    - {step: 54, expectation: "The independent loopback origin received exactly 2 script requests."}
+    - {step: 57, expectation: "The saved resources setting reads false after the operation."}
+    - {step: 59, expectation: "The actual frame reports network access false."}
+    - {step: 60, expectation: "The actual frame reports author script execution true."}
+    - {step: 61, expectation: "The file scope is single."}
+    - {step: 62, expectation: "The local file has a committed sandbox frame."}
+    - {step: 63, expectation: "The author script detects an opaque parent, local CSS, image and script access off, and remote image loading off."}
+    - {step: 64, expectation: "The detached view still owns the original report without duplicates."}
+    - {step: 66, expectation: "No shell runtime errors were recorded."}
+    results: [30, 31, 33, 34, 35, 36, 37, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53, 54, 57, 59, 60, 61, 62, 63, 64, 66]
+  - id: ACCESS-OFFLINE
+    requirement: Offline mode revokes the remaining script permission and keeps the local file choice. A cancelled grant leaves all existing permissions unchanged.
+    ui_standard: [UI-CHK-03, UI-DLG-04, UI-DLG-06, UI-DLG-10, UI-WIN-02]
+    actions: [67, 68, 73, 83, 84, 86]
+    checkpoints:
+    - {step: 69, expectation: "The saved scripts setting reads false after the operation."}
+    - {step: 70, expectation: "The saved network setting reads false after the operation."}
+    - {step: 71, expectation: "The saved resources setting reads false after the operation."}
+    - {step: 72, expectation: "Both remote requests and scripts are disabled."}
+    - {step: 74, expectation: "The actual frame reports network access false."}
+    - {step: 75, expectation: "The actual frame reports author script execution false."}
+    - {step: 76, expectation: "The file scope is single."}
+    - {step: 77, expectation: "The local file has a committed sandbox frame."}
+    - {step: 78, expectation: "The trusted local sandbox bridge is still active."}
+    - {step: 79, expectation: "No author message survived revocation and no new author code ran."}
+    - {step: 80, expectation: "The detached view still owns the original report without duplicates."}
+    - {step: 81, expectation: "The independent loopback origin received exactly 2 static requests."}
+    - {step: 82, expectation: "The independent loopback origin received exactly 2 script requests."}
+    - {step: 85, expectation: "Allowing scripts requires a window-local decision on Cancel."}
+    - {step: 87, expectation: "Escape returns to the original switch with scripts still off."}
+    - {step: 88, expectation: "The saved network setting reads false after the operation."}
+    - {step: 89, expectation: "The saved resources setting reads false after the operation."}
+    results: [69, 70, 71, 72, 74, 75, 76, 77, 78, 79, 80, 81, 82, 85, 87, 88, 89]
+  - id: ACCESS-RELOAD
+    requirement: Confirmed grants apply only after the recipient explicitly refreshes. Reopening Settings reads the committed choices. The same file and tab regain network access while related local files stay denied.
+    ui_standard: [UI-DLG-04, UI-CHK-03, UI-WIN-02, UI-TAB-03, UI-FBK-04]
+    actions: [90, 92, 94, 96, 99, 105, 116, 117, 118, 119]
+    checkpoints:
+    - {step: 91, expectation: "The grant prompt initially focuses Cancel."}
+    - {step: 93, expectation: "The saved scripts setting reads true after the operation."}
+    - {step: 95, expectation: "The grant prompt initially focuses Cancel."}
+    - {step: 97, expectation: "The saved network setting reads true after the operation."}
+    - {step: 98, expectation: "The saved resources setting reads false after the operation."}
+    - {step: 100, expectation: "The actual frame reports network access false."}
+    - {step: 101, expectation: "The actual frame reports author script execution false."}
+    - {step: 102, expectation: "The file scope is single."}
+    - {step: 103, expectation: "The independent loopback origin received exactly 2 static requests."}
+    - {step: 104, expectation: "The independent loopback origin received exactly 2 script requests."}
+    - {step: 106, expectation: "The actual frame reports network access true."}
+    - {step: 107, expectation: "The actual frame reports author script execution true."}
+    - {step: 108, expectation: "The file scope is single."}
+    - {step: 109, expectation: "The local file has a committed sandbox frame."}
+    - {step: 110, expectation: "The author script detects an opaque parent, local CSS, image and script access off, and remote image loading on."}
+    - {step: 111, expectation: "The detached view still owns the original report without duplicates."}
+    - {step: 112, expectation: "The independent loopback origin received exactly 3 static requests."}
+    - {step: 113, expectation: "The independent loopback origin received exactly 3 script requests."}
+    - {step: 114, expectation: "The original file digest remains unchanged on disk."}
+    - {step: 115, expectation: "No shell runtime errors were recorded."}
+    - {step: 120, expectation: "The saved network setting reads true after the operation."}
+    - {step: 121, expectation: "The saved scripts setting reads true after the operation."}
+    - {step: 122, expectation: "The saved resources setting reads false after the operation."}
+    - {step: 123, expectation: "The original file digest remains unchanged on disk."}
+    - {step: 124, expectation: "No shell runtime errors were recorded."}
+    results: [91, 93, 95, 97, 98, 100, 101, 102, 103, 104, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 120, 121, 122, 123, 124]
+  native:
+  - {check: Active detached document and real HTTP activity, method: automated, reason: Native IPC owns the profile and rotates the frame credentials. An independent origin counts every request and the host checks the source digest.}
+  visual:
+  - {check: Local HTML switches and the detached file, method: manual, reason: Inspect local-html-defaults.png and local-html-revoked-assets.png for clipping and readable status text.}

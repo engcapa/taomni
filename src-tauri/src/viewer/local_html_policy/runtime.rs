@@ -1,7 +1,7 @@
 //! Bootstrap an offline owner after normal startup or restore. Read just
 //! the Core profile row. Never fall through to a Browser identity or assume
 //! that an absent row authorizes migration while other writers are active.
-use super::read;
+use super::{local_access, read};
 use crate::viewer::local_html::owner::Owner;
 use rusqlite::Connection;
 
@@ -20,14 +20,17 @@ fn bind_committed(db: &Connection, owner: &Owner) -> Result<(), &'static str> {
     // Release it before entering the viewer lifecycle lock.
     let tx = db.unchecked_transaction().map_err(|_| "policy-read")?;
     let saved = read(&tx).map_err(|_| "policy-read")?;
+    let local = local_access::initial(&tx).map_err(|_| "policy-read")?;
     tx.commit().map_err(|_| "policy-read")?;
     if let Some(policy) = saved {
-        // A stored preference is retained for future explicit use. Until
-        // D-09's isolation gate is proven, the runtime can only revoke.
+        // Legacy migration evidence does not grant any current permission.
         owner
             .apply_offline_revision(policy.revision)
             .map_err(|_| "policy-owner")?;
     }
+    owner
+        .apply_local_access(local.revision, local.access)
+        .map_err(|_| "policy-owner")?;
     Ok(())
 }
 

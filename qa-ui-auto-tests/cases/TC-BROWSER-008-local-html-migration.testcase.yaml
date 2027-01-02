@@ -25,6 +25,7 @@ tags:
 - crash-regression
 fixtures:
 - reset_db
+- offline_local_html
 - file_open_files
 - html_system_handoff
 ui_standard:

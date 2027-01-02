@@ -8,7 +8,7 @@ description: >-
 modes: [native]
 native_platforms: [Linux, Windows]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
-fixtures: [reset_db, browser_site, file_open_files]
+fixtures: [reset_db, offline_local_html, browser_site, file_open_files]
 tags: [p0, regression, local, workspace, window, transfer]
 ui_standard: [UI-TAB-03, UI-WIN-02, UI-SRF-01, UI-BTN-07, UI-BTN-09]
 timeout_sec: 240

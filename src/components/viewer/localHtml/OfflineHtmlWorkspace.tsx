@@ -39,6 +39,7 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
   const t = useT();
   const state = useSyncExternalStore(owner.subscribe, owner.getSnapshot);
   const active = state.documents.find(doc => doc.id === state.activeId);
+  const accessRefresh = active?.source === "local" ? state.accessRefresh : undefined;
   const pending = state.pending?.find(doc => doc.id === state.activeId);
   const [action, setAction] = useState<Action>();
   const [committing, setCommitting] = useState(false);
@@ -161,8 +162,11 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
           <LocalHtmlDocument key={active.id} id={active.id} generation={active.generation}
             path={active.path} source={active.source}
             readOnlyReason={active.source === "mail-attachment" ? t("html.mailReadOnly") : active.readOnlyReason ?? undefined}
-            active preview={active} transferLocked={committing || exiting} allowScripts={active.allowScripts}
-            links={links} reload={() => owner.reload(active)} describeFailure={cause => describe(t, cause)} />
+            active preview={accessRefresh ? undefined : active} transferLocked={committing || exiting}
+            allowScripts={active.allowScripts} allowNetwork={active.allowNetwork} allowResources={active.allowResources}
+            loadError={accessRefresh === "failed" ? t("html.accessFailed") : undefined}
+            links={links} reload={() => accessRefresh ? owner.refreshAccess(true) : owner.reload(active)}
+            describeFailure={cause => describe(t, cause)} />
         ) : pending ? (
           <div className="html-doc-pending" data-testid="html-needs-open">
             <FileCode2 aria-hidden="true" className="size-5" />

@@ -13,7 +13,7 @@ modes: [native]
 native_platforms: [Linux, Windows]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Confirm-1]
 tags: [p0, regression, local, window, transfer, lifecycle, core-only]
-fixtures: [reset_db, file_open_files]
+fixtures: [reset_db, offline_local_html, file_open_files]
 timeout_sec: 450
 ui_standard: [UI-TAB-03, UI-WIN-02, UI-BTN-09, UI-MNU-08, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FBK-04, UI-SRF-01]
 steps:

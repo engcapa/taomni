@@ -94,6 +94,9 @@ def setup(ctx: Any) -> None:
         files["reports.zip"] = archive.getvalue()
         ctx.values["file_open_zip_sha"] = hashlib.sha256(archive.getvalue()).hexdigest()
         ctx.values["file_open_zip_member_sha"] = hashlib.sha256(report).hexdigest()
+    if ctx.case_id == "TC-BV2-ACCESS-001":
+        from .local_html_access import add_report
+        add_report(ctx, files)
     browser_origin = ctx.values.get("browser_site_origin") if isinstance(ctx.values, dict) else None
     if isinstance(browser_origin, str) and browser_origin.startswith("http://127.0.0.1:"):
         files["browser-link.md"] = (

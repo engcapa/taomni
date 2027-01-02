@@ -11,6 +11,7 @@ export interface ViewerSnapshot {
   readonly pending?: readonly LocalHtmlReference[];
   readonly order?: readonly string[];
   readonly covered?: boolean;
+  readonly accessRefresh?: "checking" | "failed";
 }
 
 export function orderedHtmlReferences(state: ViewerSnapshot): readonly LocalHtmlReference[] {
@@ -52,7 +53,8 @@ function sameFile(a: LocalHtmlReference, b: LocalHtmlGrant | LocalHtmlReference)
 function validSuccessor(doc: LocalHtmlPreview, old: LocalHtmlPreview): boolean {
   if (!sameFile(doc, old) || doc.id !== old.id || doc.generation < old.generation) return false;
   if (doc.generation > old.generation) return doc.token !== old.token;
-  return doc.token === old.token && doc.url === old.url && doc.allowScripts === old.allowScripts;
+  return doc.token === old.token && doc.url === old.url && doc.allowScripts === old.allowScripts &&
+    doc.allowNetwork === old.allowNetwork && doc.allowResources === old.allowResources;
 }
 
 function validateReference(doc: LocalHtmlReference): void {
@@ -67,8 +69,12 @@ function validateReference(doc: LocalHtmlReference): void {
 
 function validateDocument(doc: LocalHtmlPreview): void {
   validateReference(doc);
+  const temporary = doc.source === "mail-attachment" || doc.source === "remote-temp";
   if (typeof doc.allowScripts !== "boolean" ||
-    (doc.source === "mail-attachment" && doc.allowScripts)) stale("invalid-document");
+      (doc.allowNetwork !== undefined && typeof doc.allowNetwork !== "boolean") ||
+      (doc.allowResources !== undefined && typeof doc.allowResources !== "boolean") ||
+      (doc.source !== "local" && (doc.allowNetwork || doc.allowScripts)) ||
+      (temporary && doc.allowResources)) stale("invalid-document");
   validatePreviewSession(doc);
   if (!localPreviewHref(doc.url, doc)) stale("invalid-entry");
 }
@@ -85,6 +91,7 @@ function sameVersion(doc: LocalHtmlReference, version: LocalHtmlVersion): boolea
 export class LocalHtmlOwner {
   private lease?: LocalHtmlLease;
   private epoch = 0;
+  private accessCheck = 0;
   private tail = Promise.resolve();
   private state: ViewerSnapshot = { documents: [], activeId: null };
   private suspended?: { order: string[]; activeId: string | null; label?: string };
@@ -116,14 +123,17 @@ export class LocalHtmlOwner {
     for (const id of ids) if (!order.includes(id)) order.push(id);
     const arranged = order.flatMap(id => live.has(id) ? [live.get(id)!] : []);
     this.suspended = undefined;
+    const status = this.state.accessRefresh && arranged.some(doc => doc.source === "local")
+      ? { accessRefresh: this.state.accessRefresh } : {};
     this.state = waiting.length
-      ? { documents: arranged, activeId, pending: waiting, order }
-      : { documents: arranged, activeId };
+      ? { documents: arranged, activeId, pending: waiting, order, ...status }
+      : { documents: arranged, activeId, ...status };
     for (const notify of this.listeners) notify();
   }
 
   private revoke(): void {
     this.epoch++;
+    this.accessCheck++;
     for (const cancel of this.pendingFocus) cancel();
     this.pendingFocus.clear();
     this.lease = undefined;
@@ -227,6 +237,47 @@ export class LocalHtmlOwner {
     if (!lease.label || !lease.instance) stale("preview-window");
     this.lease = lease;
     return lease;
+  }
+
+  /** Retire an executing iframe before waiting for IPC. Only the native
+   * snapshot may supply the replacement capability. Never adopt a different
+   * file, a transferred reference or a new document from a policy event. */
+  async refreshAccess(revoked = false): Promise<void> {
+    if (!this.lease || this.suspended) return;
+    const check = ++this.accessCheck;
+    const mark = (status?: "checking" | "failed") => {
+      if (check !== this.accessCheck || this.state.accessRefresh === status) return;
+      const { accessRefresh: _, ...next } = this.state;
+      this.state = status ? { ...next, accessRefresh: status } : next;
+      for (const notify of this.listeners) notify();
+    };
+    if (revoked && this.state.documents.some(doc => doc.source === "local")) mark("checking");
+    try {
+      await this.serialize(async epoch => {
+        this.assertCurrent(epoch);
+        if (!this.lease || check !== this.accessCheck ||
+            !this.state.documents.some(doc => doc.source === "local")) return;
+        const incoming = await this.transport.snapshot(this.lease);
+        this.assertCurrent(epoch);
+        if (check !== this.accessCheck) return;
+        let changed = false;
+        const next = this.state.documents.map(old => {
+          if (old.source !== "local") return old;
+          const matches = incoming.filter(doc => doc.id === old.id);
+          if (matches.length !== 1) stale("preview-owner");
+          const doc = matches[0];
+          validateDocument(doc);
+          if (!validSuccessor(doc, old)) stale("preview-generation");
+          if (doc.generation === old.generation) return old;
+          changed = true;
+          return doc;
+        });
+        if (changed) this.publish(next, this.state.activeId);
+      });
+      mark();
+    } catch {
+      if (revoked || this.state.accessRefresh) mark("failed");
+    }
   }
 
   /** Explicit resync after native ownership or policy changes. Preserve the

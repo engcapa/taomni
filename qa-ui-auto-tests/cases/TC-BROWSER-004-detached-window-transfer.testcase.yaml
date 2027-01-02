@@ -21,6 +21,7 @@ tags:
 - transfer
 fixtures:
 - reset_db
+- offline_local_html
 - browser_site
 - file_open_files
 ui_standard:

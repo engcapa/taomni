@@ -27,6 +27,7 @@ tags:
 - crash-regression
 fixtures:
 - reset_db
+- offline_local_html
 - browser_site
 - html_network_test
 ui_standard: [UI-DLG-06, UI-DST-04, UI-DLG-04, UI-DLG-07, UI-FRM-04, UI-CHK-03, UI-TAB-03, UI-FBK-04]

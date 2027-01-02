@@ -9,6 +9,8 @@ pub(crate) struct PreviewContext {
     pub token: String,
     pub nonce: String,
     pub allow_scripts: bool,
+    pub allow_network: bool,
+    pub allow_resources: bool,
     pub(crate) associated: Option<(std::sync::Arc<associated::Associated>, String)>,
     url_root: String,
 }
@@ -24,9 +26,17 @@ impl PreviewContext {
             token: token.to_string(),
             nonce: nonce.to_string(),
             allow_scripts,
+            allow_network: false,
+            allow_resources: true,
             associated: None,
             url_root,
         }
+    }
+
+    pub(crate) fn with_access(mut self, network: bool, resources: bool) -> Self {
+        self.allow_network = network;
+        self.allow_resources = resources;
+        self
     }
 
     pub(crate) fn url_root(&self) -> &str {
@@ -36,9 +46,16 @@ impl PreviewContext {
 
 pub(crate) fn csp(ctx: &PreviewContext) -> String {
     let root = ctx.url_root();
-    // Requests stay within the same opaque token root in every script mode.
+    // Only standard web requests may leave the opaque sandbox. Do not add
+    // file:, asset:, ipc:, a wildcard, or the surrounding application origin.
+    let web = if ctx.allow_network {
+        " http: https:"
+    } else {
+        ""
+    };
+    let sockets = if ctx.allow_network { " ws: wss:" } else { "" };
     let scripts = if ctx.allow_scripts {
-        format!("{root} 'unsafe-inline' 'unsafe-eval'")
+        format!("{root} 'unsafe-inline' 'unsafe-eval'{web}")
     } else {
         format!("'nonce-{}'", ctx.nonce)
     };
@@ -46,9 +63,9 @@ pub(crate) fn csp(ctx: &PreviewContext) -> String {
     // its sandbox attribute. It never grants same-origin, popups or top-nav.
     format!(
         "default-src 'none'; sandbox allow-scripts; script-src {scripts}; \
-         style-src {root} 'unsafe-inline'; img-src {root} data: blob:; \
-         media-src {root} data: blob:; font-src {root} data:; \
-         connect-src {root}; frame-src 'none'; child-src 'none'; \
+         style-src {root} 'unsafe-inline'{web}; img-src {root} data: blob:{web}; \
+         media-src {root} data: blob:{web}; font-src {root} data:{web}; \
+         connect-src {root}{web}{sockets}; frame-src 'none'; child-src 'none'; \
          worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     )
 }

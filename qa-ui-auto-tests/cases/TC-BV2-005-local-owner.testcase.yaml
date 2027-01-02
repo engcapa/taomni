@@ -15,7 +15,7 @@ description: >-
   mail/remote attachment authority, symlink race or process-level isolation.
 modes: [browser, native]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
-fixtures: [reset_db, browser_site, file_open_files]
+fixtures: [reset_db, offline_local_html, browser_site, file_open_files]
 tags: [p0, regression, local, workspace, lifecycle]
 ui_standard: [UI-TAB-03, UI-SRF-01, UI-FND-04, UI-FND-13, UI-FND-03a, UI-BTN-09]
 timeout_sec: 240

@@ -129,6 +129,7 @@ fn success_response(body: Vec<u8>, mime: &str, ctx: &PreviewContext) -> Response
         .header("X-Content-Type-Options", "nosniff")
         .header("Cache-Control", "no-store")
         .header("Referrer-Policy", "no-referrer")
+        .header("X-DNS-Prefetch-Control", "off")
         .header(
             "Permissions-Policy",
             "camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=(), display-capture=()",

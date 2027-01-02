@@ -22,7 +22,9 @@ pub(crate) mod exit;
 mod focus;
 pub(crate) mod mail;
 mod open;
+mod permissions;
 pub(crate) use focus::Version;
+pub(crate) use permissions::Permissions;
 mod transfer;
 pub(crate) use transfer::{DetachedGroup, PendingDocument};
 mod vault;
@@ -68,6 +70,7 @@ struct Lifecycle {
     locked: bool,
     scripts: bool,
     revision: Option<u64>,
+    local_access: Option<(u64, Permissions)>,
 }
 
 impl Lifecycle {
@@ -79,12 +82,6 @@ impl Lifecycle {
             return Err(stale("preview-window"));
         }
         Ok(())
-    }
-
-    /// A Mail attachment is always an inert single-file document, even if
-    /// ordinary local files later gain isolated script execution.
-    fn scripts_for(&self, source: LocalSource) -> bool {
-        self.scripts && source != LocalSource::MailAttachment
     }
 
     fn verify(&self, lease: &Lease) -> Result<()> {
@@ -119,6 +116,8 @@ pub(crate) struct Preview {
     pub source: LocalSource,
     pub read_only_reason: Option<String>,
     pub allow_scripts: bool,
+    pub allow_network: bool,
+    pub allow_resources: bool,
     pub url: String,
     pub token: String,
 }
@@ -133,6 +132,8 @@ impl From<&Offline> for Preview {
             source: doc.source,
             read_only_reason: doc.read_only_reason.clone(),
             allow_scripts: doc.allow_scripts,
+            allow_network: doc.allow_network,
+            allow_resources: doc.allow_resources,
             url: doc.url(),
             token: doc.token.clone(),
         }
@@ -307,7 +308,11 @@ impl Owner {
         let mut state = self.lifecycle();
         state.verify(lease)?;
         let source = self.current(lease, id, generation)?.source;
-        let next = reload.commit(state.scripts_for(source), std::convert::identity)?;
+        let access = state.permissions_for(source);
+        let next = reload.commit(access.scripts, |mut doc| {
+            doc.set_permissions(access);
+            doc
+        })?;
         state.activations.forget_document(id);
         self.scope
             .active()?
@@ -352,8 +357,8 @@ impl Owner {
         Ok(next_generation)
     }
 
-    /// Production D-09 currently admits only the revision. A persisted choice
-    /// cannot authorize an author script in an offline preview.
+    /// The legacy migration may advance its own revision. It cannot
+    /// override the independent local-file permissions.
     pub(crate) fn apply_offline_revision(&self, revision: u64) -> Result<usize> {
         self.apply_policy(revision, false)
     }
@@ -377,7 +382,10 @@ impl Owner {
         let old: Vec<_> = profile
             .sessions
             .values()
-            .filter(|doc| doc.allow_scripts)
+            .filter(|doc| {
+                doc.allow_scripts
+                    && (state.local_access.is_none() || doc.source != LocalSource::Local)
+            })
             .cloned()
             .collect();
         for current in &old {
