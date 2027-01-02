@@ -7,6 +7,8 @@ use crate::orchestration::scheduler::{store_err, store_msg_err};
 use rusqlite::params;
 use serde_json::{Value, json};
 
+#[path = "language_history_evidence.rs"]
+mod language_history_evidence;
 #[path = "remote_history_phase.rs"]
 mod remote_history_phase;
 #[path = "storage_history_evidence.rs"]
@@ -256,7 +258,7 @@ pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
         .conn
         .prepare(
             "SELECT r.operation_id,r.dispatch_id,r.state,r.started_at,r.updated_at,r.expires_at,
-            r.action,j.recipe,j.exit_code,
+            r.action,j.recipe,j.exit_code,r.epoch,
             EXISTS(SELECT 1 FROM audit_log a WHERE a.operation_id=r.operation_id
                 AND a.actor='desktop:main' AND a.decision='confirmed' AND a.created_at=r.started_at
                 AND ((r.action='lsp.definition' AND a.policy='worker.language.header.definition.v1')
@@ -268,27 +270,68 @@ pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
             EXISTS(SELECT 1 FROM audit_log p WHERE p.operation_id=r.operation_id
                 AND p.actor='desktop:main' AND p.decision='confirmed' AND p.created_at=r.started_at
                 AND r.action='lsp.rename' AND p.policy='worker.language.headers.rename-preview.v1')
-         FROM worker_session_receipts r JOIN workspace_jobs j USING(operation_id)
+         FROM worker_session_receipts r LEFT JOIN workspace_jobs j USING(operation_id)
          WHERE r.generation=?1 AND r.task_id=?2 AND r.action IN ('workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename')
+           AND (j.operation_id IS NOT NULL OR (r.state IN ('reading','cancelling','ready')
+                  AND r.action IN ('lsp.definition','lsp.references','lsp.rename')))
          ORDER BY r.updated_at DESC,r.rowid DESC LIMIT 20",
         )
         .map_err(|_| denied())?;
-    let rows = stmt
-        .query_map(params![s.generation(), task], |row| {
-            let mut result=json!({"operationId":row.get::<_,String>(0)?,"dispatchId":row.get::<_,String>(1)?,
-            "state":row.get::<_,String>(2)?,"startedAtMs":row.get::<_,i64>(3)?,
-            "updatedAtMs":row.get::<_,i64>(4)?,"expiresAtMs":row.get::<_,i64>(5)?,
-            "action":row.get::<_,String>(6)?,"recipe":row.get::<_,String>(7)?,
-            "exitCode":row.get::<_,Option<u8>>(8)?});
-            match (row.get::<_,bool>(9)?,row.get::<_,bool>(10)?,row.get::<_,bool>(11)?) {
-                (true,false,false)=>result["view"]=json!("publicHeader"),
-                (false,true,false)=>result["view"]=json!("publicHeaders"),
-                (false,false,true)=>result["view"]=json!("publicRename"),
-                (false,false,false)=>(),
-                _=>return Err(rusqlite::Error::InvalidQuery),
-            }
-            Ok(result)
-        })
+    let mut rows = stmt
+        .query(params![s.generation(), task])
         .map_err(|_| denied())?;
-    rows.collect::<rusqlite::Result<_>>().map_err(|_| denied())
+    let mut output = Vec::new();
+    // A missing job must not hide a selected nonterminal language receipt.
+    // Keep this statement open through the bounded evidence reads.
+    while let Some(row) = rows.next().map_err(|_| denied())? {
+        let id: String = row.get(0).map_err(|_| denied())?;
+        let dispatch: String = row.get(1).map_err(|_| denied())?;
+        let state: String = row.get(2).map_err(|_| denied())?;
+        let started: i64 = row.get(3).map_err(|_| denied())?;
+        let updated: i64 = row.get(4).map_err(|_| denied())?;
+        let expires: i64 = row.get(5).map_err(|_| denied())?;
+        let action: String = row.get(6).map_err(|_| denied())?;
+        let recipe: String = row.get(7).map_err(|_| denied())?;
+        let exit: Option<u8> = row.get(8).map_err(|_| denied())?;
+        let view = if matches!(state.as_str(), "reading" | "cancelling" | "ready")
+            && let Some(scope) = language_history_evidence::scope(&action)
+        {
+            language_history_evidence::Witness {
+                operation: &id,
+                task,
+                dispatch: &dispatch,
+                epoch: row.get(9).map_err(|_| denied())?,
+                scope,
+                state: &state,
+                started,
+                updated,
+                expires,
+                recipe: &recipe,
+                exit,
+            }
+            .verify(s)?
+        } else {
+            // Retain terminal and unrelated workspace history exactly as
+            // before; historical recovery has no new receipt requirement.
+            match (
+                row.get::<_, bool>(10),
+                row.get::<_, bool>(11),
+                row.get::<_, bool>(12),
+            ) {
+                (Ok(true), Ok(false), Ok(false)) => Some("publicHeader"),
+                (Ok(false), Ok(true), Ok(false)) => Some("publicHeaders"),
+                (Ok(false), Ok(false), Ok(true)) => Some("publicRename"),
+                (Ok(false), Ok(false), Ok(false)) => None,
+                _ => return Err(denied()),
+            }
+        };
+        let mut result = json!({"operationId":id,"dispatchId":dispatch,"state":state,
+            "startedAtMs":started,"updatedAtMs":updated,"expiresAtMs":expires,
+            "action":action,"recipe":recipe,"exitCode":exit});
+        if let Some(view) = view {
+            result["view"] = json!(view);
+        }
+        output.push(result);
+    }
+    Ok(output)
 }
