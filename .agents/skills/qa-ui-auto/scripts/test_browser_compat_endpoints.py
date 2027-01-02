@@ -10,7 +10,7 @@ from qa_ui_auto.steps import StepError
 
 def row():
     summary = [1, 1, 1, 1, 4, 1, 0, 3, 10, 10, 0, 3, 6, 10, 1, 1, 0, 0, 1]
-    counts = [5, 3, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0, 3, 6, 10, 2048]
+    counts = [5, 3, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0, 3, 6, 10, 2048] + [0] * len(trace.REJECTIONS)
     return ("summary " + " ".join(map(str, summary)) + "\nowner 55 116444737000000000 1 " +
             " ".join(map(str, counts)) + "\n").encode()
 
@@ -30,7 +30,7 @@ class TraceTest(unittest.TestCase):
             mismatch["summary"][key] += 1
             with self.assertRaises(StepError, msg=key):
                 trace.verify(mismatch, 3)
-        for key in ("h3v6", "unknown", "turn", "sends", "origin6"):
+        for key in ("h3v6", "unknown", "turn", "sends", "origin6", *trace.REJECTIONS):
             mismatch = copy.deepcopy(proof)
             mismatch["peers"][0][key] += 1
             with self.assertRaises(StepError, msg=key):

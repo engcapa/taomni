@@ -46,7 +46,9 @@ inline uint64_t Birth(HANDLE process) {
 
 enum Peer : size_t {
   LocalTcp, OriginTcp, OriginTcp6, H3, H3v6, Stun, Stun6, Turn, Turn6, Rtc, Rtc6,
-  Unknown, Connect, TcpSend, Datagram, SentBytes, MetricCount
+  Unknown, Connect, TcpSend, Datagram, SentBytes,
+  UnknownLoopback, UnknownMapped, UnknownPort53, UnknownTcp443, UnknownUdp443,
+  UnknownTcp80, UnknownTcp, UnknownUdp, MetricCount
 };
 struct Traffic {
   std::map<DWORD, std::array<uint64_t, MetricCount>> rows;
@@ -80,6 +82,19 @@ struct Traffic {
     }
   }
 
+  // Describe a rejection without retaining any peer or accepting new
+  // destinations. These counters partition Unknown, never valid traffic.
+  static Peer Rejection(const unsigned char* ip, uint16_t port, bool v6, bool udp) {
+    constexpr unsigned char loopback[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    constexpr unsigned char mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255};
+    if (v6 && !std::memcmp(ip, mapped, 12)) return UnknownMapped;
+    if (v6 ? !std::memcmp(ip, loopback, 16) : ip[0] == 127) return UnknownLoopback;
+    if (port == 53) return UnknownPort53;
+    if (port == 443) return udp ? UnknownUdp443 : UnknownTcp443;
+    if (port == 80 && !udp) return UnknownTcp80;
+    return udp ? UnknownUdp : UnknownTcp;
+  }
+
   bool Observe(PEVENT_RECORD event, DWORD owner, unsigned id) {
     const bool v6 = id == 26 || id == 28 || id == 58;
     const bool udp = id == 42 || id == 58;
@@ -90,7 +105,9 @@ struct Traffic {
         !Property(event, L"dport", &port, sizeof(port)) ||
         !Property(event, L"size", &size, sizeof(size))) return false;
     auto& row = rows[owner];
-    ++row[Classify(ip, ntohs(port), v6, udp)];
+    const auto peer = Classify(ip, ntohs(port), v6, udp);
+    ++row[peer];
+    if (peer == Unknown) ++row[Rejection(ip, ntohs(port), v6, udp)];
     if (id == 12 || id == 28) ++row[Connect];
     else {
       ++row[udp ? Datagram : TcpSend];

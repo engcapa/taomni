@@ -15,8 +15,10 @@ from .package import check, obj, HOST
 
 SUMMARY = ("drained retired kernel tcpip processes services malformed dns udpMessages matched conflicts "
            "connects sends datagrams routeChecks quiet sent pending serviceChecks").split()
+REJECTIONS = ("unknownLoopback unknownMapped unknownPort53 unknownTcp443 unknownUdp443 "
+              "unknownTcp80 unknownTcp unknownUdp").split()
 METRICS = ("loopback origin origin6 h3 h3v6 stun stun6 turn turn6 rtc rtc6 unknown "
-           "connects sends datagrams bytes").split()
+           "connects sends datagrams bytes").split() + REJECTIONS
 
 
 def values(text, size):
@@ -93,7 +95,8 @@ def verify(proof, number):
     totals = Counter()
     for row in proof["peers"]:
         totals.update({k: row[k] for k in METRICS})
-        check(not row["unknown"] and row["connects"] + row["sends"] ==
+        check(not row["unknown"] and not any(row[k] for k in REJECTIONS)
+              and row["connects"] + row["sends"] ==
               row["loopback"] + row["origin"] + row["origin6"]
               and row["datagrams"] == sum(row[k] for k in METRICS[3:11]),
               "Unattributed Windows peer or datagram")
