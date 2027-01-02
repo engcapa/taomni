@@ -234,6 +234,8 @@ verification:
     reason: Revoke and immediately restore the original subscription or capability while the dialog is open. Check that it closes
       and there is no write. Hide the window after submission and require an independent read before accepting the result.
       A reply containing both a rotation and a limit receipt must never confirm the decision.
+      In the matching isolated native build, exercise the exact one-use lifetime, owner observation and rollback tests in
+      docs-feature/taomni-agent-platform/rounds-3016-3020.md#external-permit; retain the original persistent restart and backup checks.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

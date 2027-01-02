@@ -480,6 +480,8 @@ verification:
     reason: Check a concurrent quota, rotation, identity changes, restart, Vault lock, cancellation and stale permission while
       an earlier outcome is unresolved. Restore no automatic retry. Require an independent review for any separate, potentially
       billed call and independent cost reconciliation.
+      Also retain the exact permit invalidation and no-rearm tests across rollback, owner loss and outage in
+      docs-feature/taomni-agent-platform/rounds-3016-3020.md#external-permit; a new approved check is not a refund.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
