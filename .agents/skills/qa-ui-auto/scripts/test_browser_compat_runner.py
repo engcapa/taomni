@@ -182,6 +182,50 @@ class ComparisonTests(unittest.TestCase):
                 self.assertGreater(len(actions), 2)
                 self.assertEqual(actions, tuple(module.plan(num)))
 
+    def test_rollback_waits_for_the_reverified_store_target_before_leaving_settings(self):
+        from qa_ui_auto import native_steps
+
+        path = next((ROOT / "qa-ui-auto-tests/cases").glob("TC-BV2-COMPAT-013-*.testcase.yaml"))
+        steps = yaml.safe_load(path.read_bytes())["steps"]
+        restored = steps.index({"browser_compat_action": "restore-previous"})
+        button = '[data-testid="module-action-rollback-tao-browser"]:enabled:not([aria-busy=true])'
+        clicked = steps.index({"click": button}, restored)
+        finish = steps.index({"fill": {"selector": '[data-testid="settings-search-input"]',
+                                       "value": "browser proxy"}}, clicked)
+
+        def check_store(target="0.2.1", *, failed=False, delay=12.0, visible=True):
+            # A slow signature verification keeps the old 0.2.0 target disabled.
+            # A refused rollback re-enables it too, so readiness alone cannot pass.
+            elapsed = 0.0
+
+            def advance(seconds):
+                nonlocal elapsed
+                elapsed += seconds
+
+            def state(session, selector):
+                if selector == '[data-testid="module-store-error"]':
+                    return failed, failed
+                if selector != button or elapsed < delay:
+                    return False, False
+                return True, visible
+
+            clock = SimpleNamespace(time=lambda: elapsed, monotonic=lambda: elapsed, sleep=advance)
+            ctx = SimpleNamespace(session=Mock())
+            ctx.session.text.side_effect = lambda sel: (
+                f"Rollback to {target}" if state(ctx.session, sel)[0] else "Rollback to 0.2.0")
+            with (patch.object(native_steps, "time", clock),
+                  patch.object(native_steps, "observe_element_state", state)):
+                for step in steps[clicked + 1:finish]:
+                    (verb, args), = step.items()
+                    getattr(native_steps, "_do_" + verb)(ctx, args)
+            self.assertGreaterEqual(elapsed, delay)
+
+        check_store()
+        for options in ({"target": "0.2.0"}, {"target": "0.2.10"}, {"failed": True},
+                        {"delay": float("inf")}, {"visible": False}):
+            with self.subTest(options=options), self.assertRaises(StepError):
+                check_store(**options)
+
     def test_distinct_public_and_diagnostic_opt_ins_are_not_interchangeable(self):
         for n in fixtures.SCENARIOS:
             for auth in ([], ["PUBLIC"], ["DIAGNOSTIC"], ["PUBLIC", "DIAGNOSTIC"]):
