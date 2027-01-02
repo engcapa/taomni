@@ -1,6 +1,6 @@
 import type { ConflictAction, ConflictEntry, ConflictScope } from "../../lib/orchestration/retainedConflicts";
 import type { ConflictSide, RecoveryAction } from "../../lib/orchestration/stageRecovery";
-import { interruptStageRecovery, receiptFixture, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
+import { interruptStageRecovery, packedConflictSample, receiptFixture, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
 import type { IndexAction } from "../../lib/orchestration/retainedIndex";
 import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
 import type { RegistrationAction } from "../../lib/orchestration/registration";
@@ -13,12 +13,12 @@ type Command = Operation | { type: "retained"; action: RetainedAction }
   | { type: "conflictRecovery"; action: RecoveryAction; subscriptionId: string; side: ConflictSide }
   | { type: "stageRecovery"; action: RecoveryAction; subscriptionId: string }
   | { type: "retainedIndex"; action: IndexAction }
-  | { type: "retainedConflicts"; action: ConflictAction; subscriptionId: string }
+  | { type: "retainedConflicts" | "retainedPackedConflicts"; action: ConflictAction; subscriptionId: string }
   | { type: "retainedIndexV3"; action: RetainedAction; subscriptionId: string }
   | { type: "retainedIndexV4"; action: RetainedAction; subscriptionId: string; reviewedEntries?: unknown }
   | { type: "registration"; action: RegistrationAction }
   | { type: "unregistered"; action: RegistrationAction };
-type Ticket = { conflictOwner?: string; extended?: string; version?: 3 | 4; index?: boolean; tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
+type Ticket = { conflictOwner?: string; packedConflict?: boolean; extended?: string; version?: 3 | 4; index?: boolean; tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
   purpose: "cleanup" | "compare" | "keep" | "verify" | "record" };
 
 let bound: Ticket | undefined;
@@ -42,9 +42,9 @@ function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"
   return { review, expiresAtMs };
 }
 
-function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "retainedIndexV3" | "retainedIndexV4" | "retainedConflicts" | "registration" | "unregistered") {
+function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "retainedIndexV3" | "retainedIndexV4" | "retainedConflicts" | "retainedPackedConflicts" | "registration" | "unregistered") {
   const ticket = bound;
-  const scope = ticket?.conflictOwner ? "retainedConflicts"
+  const scope = ticket?.conflictOwner ? (ticket.packedConflict ? "retainedPackedConflicts" : "retainedConflicts")
     : ticket?.extended ? (ticket.version === 4 ? "retainedIndexV4" : "retainedIndexV3")
     : ticket?.index ? "retainedIndex" : ticket?.tree ? "retainedTree" : ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
     : ticket?.purpose === "verify" || ticket?.purpose === "record" ? "registration" : "retained";
@@ -72,6 +72,7 @@ function retainedFixture(target: ArchiveTarget, action: RetainedAction, tree: bo
   const reject = (reason: string) => ({ ...target, status: "protected", worktreeId, reason });
   if (action.type === "inspect") {
     bound = undefined;
+    if (packedConflictSample(worktreeId)) return reject("conflict");
     if (worktreeId === "wt-d-01") return reject("notQuarantined");
     if (worktreeId === "wt-d-03") return reject("noOrigin");
     if (worktreeId === "wt-d-02" || worktreeId === "wt-d-04") return reject("otherReceipt");
@@ -145,6 +146,7 @@ function extendedFixture(target: ArchiveTarget, owner: string, action: RetainedA
   }
   if (action.type === "inspect") {
     bound = undefined;
+    if (packedConflictSample(worktreeId)) return reject("conflict");
     if (worktreeId === "wt-d-01") return reject("notQuarantined");
     if (worktreeId === "wt-d-03") return reject("noOrigin");
     if (!["wt-d-05", "wt-d-06", "wt-d-07", "wt-d-08", "wt-d-09", "wt-d-10", "wt-d-11"].includes(worktreeId)) {
@@ -204,6 +206,7 @@ function stagingFixture(target: ArchiveTarget, action: IndexAction) {
   };
   if (action.type === "inspect") {
     bound = undefined;
+    if (packedConflictSample(worktreeId)) return reject("conflict");
     if (worktreeId === "wt-d-01") return reject("notQuarantined");
     if (worktreeId === "wt-d-03") return reject("noOrigin");
     if (worktreeId === "wt-d-11") return reject("missing");
@@ -352,9 +355,11 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
     interruptStageRecovery();
   }
   const conflicts = staging && new URLSearchParams(location.search).get("retainedConflicts") === "1";
-  if (operation.type === "retainedConflicts") {
-    if (!conflicts || !operation.subscriptionId) throw new Error();
-    return conflictFixture({ ...target, subscriptionId: operation.subscriptionId }, operation.action);
+  const packedConflicts = staging && new URLSearchParams(location.search).get("retainedPackedConflicts") === "1";
+  if (operation.type === "retainedConflicts" || operation.type === "retainedPackedConflicts") {
+    const packed = operation.type === "retainedPackedConflicts";
+    if (!(packed ? packedConflicts : conflicts) || !operation.subscriptionId) throw new Error();
+    return conflictFixture({ ...target, subscriptionId: operation.subscriptionId }, operation.action, packed);
   }
   if (operation.type === "retainedIndexV3" || operation.type === "retainedIndexV4") {
     if (!staging || new URLSearchParams(location.search).get(operation.type) !== "1") throw new Error();
@@ -384,7 +389,7 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const row = (i: number) => ({
     worktreeId: "wt-d-" + String(i).padStart(2, "0"), taskId: "T-" + (140 + i),
     quarantined: i === 2 || ((retained || registration) && i >= 3),
-    state: i === 3 || (conflicts && [6, 9, 10, 11].includes(i)) || (staging && [5, 7, 8].includes(i)) || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
+    state: i === 3 || ((conflicts || packedConflicts) && [6, 9, 10, 11].includes(i)) || (staging && [5, 7, 8].includes(i)) || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
       || (registration && (i === 8 || i === 9 || i === 11))
       ? "protected" : i === 4 ? "observed" : "check",
   });
@@ -422,11 +427,13 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   return { ...selected, review: operation.review, filesChanged: false, status: known ? "receiptClosed" : "absenceRecorded" };
 }
 
-function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, action: ConflictAction) {
+function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, action: ConflictAction, packed: boolean) {
   const { generation, subscriptionId } = target;
-  if (action.type !== "inspect" && bound?.conflictOwner !== subscriptionId) throw new Error();
+  const kind = packed ? "retainedPackedConflicts" : "retainedConflicts";
+  if (!["inspect", "compare", "dismiss"].includes(action.type)) throw new Error();
+  if (action.type !== "inspect" && (bound?.conflictOwner !== subscriptionId || !!bound?.packedConflict !== packed)) throw new Error();
   if (action.type === "dismiss") {
-    claim(generation, action.review, "retainedConflicts");
+    claim(generation, action.review, kind);
     return { ...target, status: "dismissed", review: action.review };
   }
   const { worktreeId } = action;
@@ -445,7 +452,7 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
     { position: 7, role: format === 2 ? "ordinary" : "intent", state: format === 2 ? "unchanged" : "present" },
     { position: 8, role: "disk", state: "diskOnly" },
   ];
-  const recoverable = [5, 9, 11].includes(n) && new URLSearchParams(location.search).get("conflictRecovery") === "1";
+  const recoverable = !packed && [5, 9, 11].includes(n) && new URLSearchParams(location.search).get("conflictRecovery") === "1";
   if (recoverable) {
     entries[0] = { position: 1, role: "unmerged", base: "contentOnly", ours: "contentOnly", theirs: "contentOnly" };
     entries[1] = { position: 2, role: "unmerged", base: "absent", ours: "contentOnly", theirs: "contentOnly" };
@@ -456,6 +463,7 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
     ? mark : n === 11 ? "index" : n === 9 ? "merge" : "autoMerge";
   const indexScope: ConflictScope = { recorded: true, limitBytes: 131072, hold: "unresolved", conflicts: {
     format, records: 12, groups: 4, blobs: 7, mode, ...(collective ? { heads: 3 } : {}),
+    ...(packed ? { storage: "packed" as const } : {}),
   } };
   const shared = { ...target, worktreeId, gitLocked: !recoverable, quarantined: true, checkpointAtMs: 1699999990000,
     gitStatusChecked: false, previousAtMs: null, indexScope };
@@ -464,16 +472,17 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
     if (n === 1) return protect("notQuarantined");
     if (n === 3) return protect("noOrigin");
     if (n === 6) return protect("unverified");
+    if (packed ? !packedConflictSample(worktreeId) : packedConflictSample(worktreeId)) return protect("unverified");
     if (![5, 7, 8, 9, 10, 11].includes(n)) return protect("otherReceipt");
     const review = crypto.randomUUID();
     const expiresAtMs = Date.now() + (n === 10 ? 2200 : 60000);
-    bound = { generation, review, expiresAtMs, worktreeId, conflictOwner: subscriptionId,
+    bound = { generation, review, expiresAtMs, worktreeId, conflictOwner: subscriptionId, packedConflict: packed,
       purpose: "compare", tree: false, unregistered: false };
     return { ...shared, status: "inspection", review, taskId, dispatchId, expiresAtMs, startedAtMs: 1700000000000,
       limitEntries: 128, limitBytes: 16777216, repoRoot: "/disposable/source",
       checkout: "/disposable/trees/" + target.runId + "/" + dispatchId, branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) };
   }
-  const original = claim(generation, action.review, "retainedConflicts");
+  const original = claim(generation, action.review, kind);
   if (original.worktreeId !== worktreeId || original.purpose !== "compare" || !action.confirmed || original.expiresAtMs <= Date.now()) {
     throw new Error();
   }
@@ -482,6 +491,7 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
   const flags = new URLSearchParams(location.search);
   if (collective && flags.has("mergeChanged")) indexScope.conflicts.heads = 2;
   if (flags.has("replayChanged")) indexScope.conflicts.mode = mode === "revert" ? "cherryPick" : "revert";
+  if (packed && flags.has("packedStorageChanged")) delete indexScope.conflicts.storage;
   if (flags.has("conflictsLost")) throw new Error();
   if (flags.has("conflictsUnsafe")) Object.assign(entries[0], { path: "withheld.txt" });
   return { ...shared, status: "conflictsReport", files: 6, bytes: 1024, comparedAtMs: Date.now(), omittedDirectories: 0,

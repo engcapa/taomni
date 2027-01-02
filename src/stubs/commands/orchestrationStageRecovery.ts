@@ -47,6 +47,11 @@ const stageTexts = {
   theirs: "Public alternative paragraph.\nThe incoming side of the index.",
 } as const;
 
+// Synthetic packed originals never grant an ordinary staged-copy receipt.
+export function packedConflictSample(worktreeId: string, params = new URLSearchParams(location.search)) {
+  return params.get("retainedPackedConflicts") === "1" && ["wt-d-05", "wt-d-07", "wt-d-08", "wt-d-10"].includes(worktreeId);
+}
+
 export function stageFixture(owner: RecoveryOwner, action: Ordinary, side?: ConflictSide) {
   const params = new URLSearchParams(location.search);
   if (!owner.subscriptionId || params.get("stageRecovery") !== "1") throw new Error();
@@ -59,8 +64,9 @@ export function stageFixture(owner: RecoveryOwner, action: Ordinary, side?: Conf
     retire();
     const { worktreeId } = action;
     const n = Number(worktreeId.slice(-2));
-    const available = side ? [5, 9, 11].includes(n) && !(n === 9 && side === "ours") && !(n === 11 && side === "base")
-      : [5, 7, 8].includes(n) && !(conflicts && n === 5);
+    const packed = packedConflictSample(worktreeId, params);
+    const available = !packed && (side ? [5, 9, 11].includes(n) && !(n === 9 && side === "ours") && !(n === 11 && side === "base")
+      : [5, 7, 8].includes(n) && !(conflicts && n === 5));
     if (!available) return { ...owner, worktreeId, status: "unavailable" };
     const recorded = completed.get(entry(worktreeId))?.operationId ?? null;
     const stored = recorded && params.has("stageOtherCopy") ? crypto.randomUUID() : recorded;
@@ -117,7 +123,7 @@ export async function receiptFixture(owner: RecoveryOwner, action: Reconcile, si
   const { decision, operationId, worktreeId } = action;
   const key = JSON.stringify([owner.generation, owner.runId, worktreeId, side ?? "ordinary"]);
   const now = Date.now();
-  if (!owner.subscriptionId || query.get("stageRecovery") !== "1" || query.get("copyReconciliation") !== "1"
+  if (packedConflictSample(worktreeId, query) || !owner.subscriptionId || query.get("stageRecovery") !== "1" || query.get("copyReconciliation") !== "1"
     || (query.get("stagePending") !== "1" && !interrupted.has(key)) || pendingIds.get(key) !== operationId || completed.has(key)
     || (side && (query.get("conflictRecovery") !== "1" || query.get("retainedConflicts") !== "1"))) throw new Error();
   const source = { ...owner, operationId, worktreeId };
