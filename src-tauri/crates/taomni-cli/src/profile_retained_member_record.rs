@@ -6,6 +6,8 @@ use crate::profile_privacy::{previous, staged_evidence::AGENT, staged_remainder:
 
 #[path = "profile_retained_member_copy.rs"]
 pub(super) mod copy;
+#[path = "profile_retained_linked_copy.rs"]
+pub(super) mod linked;
 
 const MEMBER_STREAM: &str = "--member-digest-and-journal-stdin";
 pub(super) const MODE: &str = "--agent-retained-member-record";

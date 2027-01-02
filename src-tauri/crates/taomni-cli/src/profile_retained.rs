@@ -21,6 +21,7 @@ pub(super) fn handles(args: &[String]) -> bool {
                 | member::MODE
                 | member::PUBLISHED
                 | member::copy::MODE
+                | member::linked::MODE
                 | set::MODE
                 | unattributed::MODE
         )
@@ -41,6 +42,12 @@ fn option(args: &[String]) -> Option<([u8; 32], &str)> {
 pub(super) fn run(args: &[String]) -> ExitCode {
     if args.first().is_some_and(|value| value == set::MODE) {
         return set::run(args);
+    }
+    if args
+        .first()
+        .is_some_and(|value| value == member::linked::MODE)
+    {
+        return member::linked::run(args);
     }
     if args
         .first()

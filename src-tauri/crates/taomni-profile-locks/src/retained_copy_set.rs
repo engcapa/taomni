@@ -14,6 +14,41 @@ use zeroize::Zeroizing;
 /// Only after all evidence matches may the consecutive copy bytes begin.
 /// Empty sidecars have a header and zero payload. Require EOF after the set.
 pub fn inspect_retained_copy_set(
+    input: impl Read,
+    commit: [u8; 32],
+    generation: &str,
+    id: &str,
+    selected: &[(u32, &str)],
+) -> Result<Vec<RetainedMemberCopy>, RetainedCopyError> {
+    if !(2..=4).contains(&selected.len()) {
+        return Err(RetainedCopyError::Evidence);
+    }
+    inspect_linked(input, commit, generation, id, selected)
+}
+
+/// A separate single-member comparison using the linked-record framing,
+/// not the original digest-only single-copy stream. A caller must already
+/// possess the independently retained exact original journal and commit,
+/// plus that member's original ordinal, linked commit and digest record.
+/// This validates their relationship and the one offline byte copy, never
+/// the origin of those supplied materials or the live profile.
+pub fn inspect_retained_linked_copy(
+    input: impl Read,
+    commit: [u8; 32],
+    generation: &str,
+    id: &str,
+    ordinal: u32,
+    name: &str,
+) -> Result<RetainedMemberCopy, RetainedCopyError> {
+    let selection = [(ordinal, name)];
+    let [copy]: [RetainedMemberCopy; 1] =
+        inspect_linked(input, commit, generation, id, &selection)?
+            .try_into()
+            .map_err(|_| RetainedCopyError::Evidence)?;
+    Ok(copy)
+}
+
+fn inspect_linked(
     mut input: impl Read,
     commit: [u8; 32],
     generation: &str,
@@ -21,7 +56,7 @@ pub fn inspect_retained_copy_set(
     selected: &[(u32, &str)],
 ) -> Result<Vec<RetainedMemberCopy>, RetainedCopyError> {
     use RetainedCopyError::{Content, Evidence, Stream};
-    if !(2..=4).contains(&selected.len())
+    if !(1..=4).contains(&selected.len())
         || selected
             .iter()
             .any(|(n, _)| *n > 7 || *n / 4 != selected[0].0 / 4)

@@ -9,7 +9,7 @@ use zeroize::Zeroizing;
 #[path = "retained_copy_set.rs"]
 mod set;
 #[cfg(windows)]
-pub use set::inspect_retained_copy_set;
+pub use set::{inspect_retained_copy_set, inspect_retained_linked_copy};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct RetainedMemberCopy {

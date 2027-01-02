@@ -15,7 +15,8 @@ mod copies;
 mod inputs;
 pub use crate::committed_journal::inputs::{InputMember, InputPhase, InputReview, InputSource};
 pub use crate::committed_journal::retained::member::copy::{
-    RetainedCopyError, RetainedMemberCopy, inspect_retained_copy_set, inspect_retained_member_copy,
+    RetainedCopyError, RetainedMemberCopy, inspect_retained_copy_set, inspect_retained_linked_copy,
+    inspect_retained_member_copy,
 };
 pub use crate::committed_journal::retained::member::{MemberRecordError, RetainedMemberRecord};
 pub use crate::committed_journal::retained::{RecordError, RetainedRecord};
