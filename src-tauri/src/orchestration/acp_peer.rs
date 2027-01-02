@@ -390,7 +390,7 @@ impl Pin {
 #[path = "acp_managed_images.rs"]
 mod managed_images;
 #[cfg(target_os = "linux")]
-pub(super) use managed_images::{Mount, Sources};
+pub(super) use managed_images::{Mount, Permit, Sources};
 
 #[cfg(test)]
 mod tests {
