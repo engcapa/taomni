@@ -39,6 +39,8 @@
 
 **R2956–R2958 · 原对象存储活动历史的准确 action 审批**。[开发检查点](rounds-2956-2958.md)。Q7/D10 四种 metadata 及另批 ObjectPaths 严格唯一原 audit/phase/start/time，矛盾 selected page 整页不可用，保留真实 elapsed/cancel 和原 terminal，独立双复核及 actual v40 SQL 7/7。七个原浏览器用例保留，添加独立 native/external 检查；无新的路径/endpoint/凭据授权，真实 Core/独立对象服务未验。
 
+**R2951–R2955 · Codex 原 native thread / context 断点保护**。[开发检查点](rounds-2951-2955.md)。原 header 精确绑定模型和匿名增量，copied/malformed/legacy/foreign/ABA 断点不跨到后来 turn，原 cursor 与既有计价保留，下一 unallocated0 才有后续 verified delta；独立复审26/26及独立27/27，TC-AGENT-305/307/309 增外验，完整扫描 Native R2955 与真实 Provider/账户仍未验。
+
 **R2946–R2950 · 原 ready roster 创建收据与 orphan 派发反证**。[开发检查点](rounds-2946-2950.md)。同源唯一 canonical task.ready 及从未派发的原事实，alone orphan claim/active 也拒绝，ready-v2 旧复核退役、事务内最终回查；原 queued cancel/retry 不重建 hold，active/settled scope 不扩。独立源码 33/33 双 serde（加 Linux 原数据不变 expression index），TC-AGENT-050/239 原流程不改；完整 Core/旧 persistent reopen/实际账户仍验。
 
 **R2941–R2944 · 单份未曾见价署名 enclosure 的确切认证**。[开发检查点](rounds-2941-2944.md)。原 `restoreReceipt` 只接受具名对象和原 release/issuer/key/endpoint/older sequence/floor；有效未见旧报价只发布当前，错 enclosure 原子全拒绝、不得导入历史或改账。独立窄源码审查及 actual signed SQLite 17/17，TC-AGENT-336/346 增独立实际外验；仍未执行完整 Core、真实发行者或账户。
