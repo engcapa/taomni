@@ -9,6 +9,8 @@ mod retirement;
 #[cfg(unix)]
 pub(in crate::orchestration) mod staging;
 mod winner;
+#[cfg(unix)]
+pub(in crate::orchestration) use cleanup::OfsReview;
 use entry::Entry;
 pub(in crate::orchestration) use entry::Publication;
 pub(in crate::orchestration) use winner::WinnerReview;

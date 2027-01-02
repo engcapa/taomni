@@ -425,3 +425,88 @@ fn r3015_ofs_owner_and_authority_gates_span_ticket_commit_and_rollback_after_sta
         Some(json!({"test":"admitted"}))
     );
 }
+
+#[test]
+fn r3015_ofs_failed_busy_write_does_not_restore_consumed_original_owner_offer() {
+    let PackedFixture { f, .. } = PackedFixture::new();
+    let owner = subscriber(&f);
+    let view = inspect_ofs(&f, &owner);
+    assert_eq!(view["status"], "inspection");
+    let original = read(&f.owner.store_guard().unwrap(), TICKET).unwrap();
+    let approval = confirm("compare", &view);
+    // Wrong worktree does not consume the exact healthy offer.
+    let mut wrong = approval.clone();
+    wrong["worktreeId"] = json!("different-worktree");
+    assert!(ofs_call(&f, &owner, wrong).is_err());
+    assert_eq!(
+        read(&f.owner.store_guard().unwrap(), TICKET).unwrap(),
+        original
+    );
+    // Fail the actual SQLite ticket write, leaving the original durable
+    // ticket byte-for-byte intact. The original ephemeral latch is spent.
+    f.set(&format!(
+        "CREATE TRIGGER fail_ofs_consume BEFORE UPDATE ON settings
+         WHEN NEW.key='{TICKET}' AND json_type(NEW.value_json,'$.retainedBusy') IS NOT NULL
+         BEGIN SELECT RAISE(ABORT,'fixture write failure'); END;"
+    ));
+    assert!(ofs_call(&f, &owner, approval.clone()).is_err());
+    assert_eq!(
+        read(&f.owner.store_guard().unwrap(), TICKET).unwrap(),
+        original
+    );
+    f.set("DROP TRIGGER fail_ofs_consume");
+    assert!(ofs_call(&f, &owner, approval).is_err());
+    assert_eq!(
+        ofs_call(
+            &f,
+            &owner,
+            json!({"type":"dismiss","review":view["review"]})
+        )
+        .unwrap()["status"],
+        "dismissed"
+    );
+    let fresh = inspect_ofs(&f, &owner);
+    assert_ne!(fresh["review"], view["review"]);
+    assert_eq!(
+        ofs_call(&f, &owner, confirm("compare", &fresh)).unwrap()["status"],
+        "conflictsReport"
+    );
+    active(&f);
+}
+
+#[test]
+fn r3015_ofs_rolled_back_issue_never_installs_live_offer_and_new_owner_needs_new_review() {
+    let PackedFixture { f, .. } = PackedFixture::new();
+    let owner = subscriber(&f);
+    // The initial busy slot can commit; the actual ticket-write cannot.
+    f.set(&format!(
+        "CREATE TRIGGER fail_ofs_issue BEFORE UPDATE ON settings
+         WHEN NEW.key='{TICKET}' AND json_type(NEW.value_json,'$.id') IS NOT NULL
+         BEGIN SELECT RAISE(ABORT,'fixture issue failure'); END;"
+    ));
+    assert!(ofs_call(&f, &owner, json!({"type":"inspect","worktreeId":ID})).is_err());
+    {
+        let _store = f.owner.store_guard().unwrap();
+        let _authority = f
+            .owner
+            .authority_guard(COMMAND, f.owner.vault_epoch())
+            .unwrap();
+        let mut guard = f.owner.owner_subscription_guard(&owner).unwrap();
+        assert!(guard.with_slot(|slot| slot.is_none()).unwrap());
+    }
+    f.set("DROP TRIGGER fail_ofs_issue");
+    let view = inspect_ofs(&f, &owner);
+    assert_eq!(view["status"], "inspection");
+    let other = subscriber(&f);
+    assert!(ofs_call(&f, &other, confirm("compare", &view)).is_err());
+    // Unsubscribing drops the only original ephemeral offer.
+    assert!(f.owner.unsubscribe_window(&owner, "main"));
+    assert!(ofs_call(&f, &owner, confirm("compare", &view)).is_err());
+    let fresh = inspect_ofs(&f, &other);
+    assert_ne!(fresh["review"], view["review"]);
+    assert_eq!(
+        ofs_call(&f, &other, confirm("compare", &fresh)).unwrap()["status"],
+        "conflictsReport"
+    );
+    active(&f);
+}

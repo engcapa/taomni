@@ -4,7 +4,11 @@ use super::*;
 use crate::orchestration::git_branch_read::retained::{
     Anchor, Issue, MAX_BYTES, MAX_ENTRIES, Probe, Sample,
 };
-use std::time::Instant;
+use std::{cell::Cell, time::Instant};
+#[path = "retained_ofs_consent.rs"]
+mod ofs_consent;
+pub(in crate::orchestration) use ofs_consent::OfsReview;
+pub(super) use ofs_consent::commit_basis;
 
 #[path = "retained_index.rs"]
 mod index;
@@ -294,42 +298,6 @@ struct Ticket {
     sample: Option<String>,
 }
 
-/// OFS owner consent is intentionally new: preserve the exact subscription
-/// through the SQLite commit that creates/consumes/clears its shared slot.
-/// Other established modes retain their existing transaction semantics.
-/// This helper stages only local private ticket state; no external I/O
-/// under authority/subscription gates and no recursive owner-lock checks.
-pub(super) fn commit_basis<T>(
-    ctx: &Context<'_>,
-    basis: Basis,
-    fresh: impl FnOnce(&T) -> Result<()>,
-    write: impl FnOnce(&OrchestrationStore) -> Result<T>,
-) -> Result<T> {
-    if basis != Basis::PackedOfsConflicts {
-        return ctx
-            .service
-            .commit_admitted(COMMAND, ctx.epoch, |s| write(s));
-    }
-    let sub = ctx.index_owner.ok_or_else(changed)?;
-    let service = ctx.service;
-    let mut store = service.store_guard()?;
-    let mut authority = None;
-    let mut owner = None;
-    let outcome = store.atomic(|s| {
-        // Existing cheap owner checks in the staged write remain valid;
-        // revoke/expiry before the final guard must roll back the ticket.
-        drop(service.authority_guard(COMMAND, ctx.epoch)?);
-        let value = write(s)?;
-        authority = Some(service.authority_guard(COMMAND, ctx.epoch)?);
-        owner = Some(service.owner_subscription_guard(sub)?);
-        fresh(&value)?;
-        Ok(value)
-    });
-    drop(owner);
-    drop(authority);
-    outcome
-}
-
 struct Claim<'a, 'b> {
     context: &'a Context<'b>,
     id: String,
@@ -337,6 +305,7 @@ struct Claim<'a, 'b> {
     basis: Basis,
     start: i64,
     since: Instant,
+    expired: Cell<bool>,
 }
 
 impl<'a, 'b> Claim<'a, 'b> {
@@ -349,15 +318,24 @@ impl<'a, 'b> Claim<'a, 'b> {
             basis,
             start,
             since: Instant::now(),
+            expired: Cell::new(false),
         })
     }
-    fn timely(&self) -> Result<()> {
-        if !(self.start..self.start.saturating_add(TTL)).contains(&now_ms())
-            || self.since.elapsed().as_millis() >= TTL as u128
-        {
+    fn timely_at(&self, now: i64) -> Result<()> {
+        let elapsed = !(self.start..self.start.saturating_add(TTL)).contains(&now)
+            || self.since.elapsed().as_millis() >= TTL as u128;
+        if self.basis == Basis::PackedOfsConflicts && (elapsed || self.expired.get()) {
+            self.expired.set(true);
+            return Err(changed());
+        }
+        if elapsed {
             return Err(changed());
         }
         Ok(())
+    }
+
+    fn timely(&self) -> Result<()> {
+        self.timely_at(now_ms())
     }
 
     fn commit<T>(&self, write: impl FnOnce(&OrchestrationStore) -> Result<T>) -> Result<T> {
@@ -370,9 +348,8 @@ impl<'a, 'b> Claim<'a, 'b> {
         if let Some(sub) = self.context.index_owner {
             owner.with_owner_subscription(sub, || Ok(()))?;
         }
-        if !(self.start..self.start.saturating_add(TTL)).contains(&now)
-            || self.since.elapsed().as_millis() >= TTL as u128
-            || owner.is_vault_locked()
+        self.timely_at(now)?;
+        if owner.is_vault_locked()
             || owner.vault_epoch() != self.context.epoch
             || owner.is_frozen()
             || !owner.is_primary_writer()
@@ -471,7 +448,7 @@ fn inspect(ctx: &Context<'_>, key: &str, basis: Basis) -> Result<Value> {
         None
     };
     let stamp = candidate.stamp(&probe)?;
-    claim.commit(|s| {
+    let finish = |s: &OrchestrationStore| {
         let now = claim.check(s)?;
         candidate.current(s, ctx.run, now, &probe, &stamp)?;
         if let Some(original) = &ofs {
@@ -487,15 +464,30 @@ fn inspect(ctx: &Context<'_>, key: &str, basis: Basis) -> Result<Value> {
             sample: None,
         };
         write(s, TICKET, &json!(ticket), now)?;
-        Ok(candidate.project(
+        let view = candidate.project(
             candidate.view(&probe, &ticket.id, ticket.created + TTL),
             None,
-        ))
-    })
+        );
+        Ok((ticket, view))
+    };
+    if basis == Basis::PackedOfsConflicts {
+        ofs_consent::issue(ctx, claim.since, finish)
+    } else {
+        claim.commit(|s| finish(s).map(|(_, view)| view))
+    }
 }
 
-fn consume(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<(Ticket, Value)> {
-    commit_basis(
+fn consume(
+    ctx: &Context<'_>,
+    id: &str,
+    key: &str,
+    basis: Basis,
+) -> Result<(Ticket, Value, Option<OfsReview>)> {
+    if basis == Basis::PackedOfsConflicts {
+        let (ticket, marker, original) = ofs_consent::consume(ctx, id, key)?;
+        return Ok((ticket, marker, Some(original)));
+    }
+    let (ticket, marker) = commit_basis(
         ctx,
         basis,
         |(ticket, _): &(Ticket, Value)| {
@@ -514,7 +506,8 @@ fn consume(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<(Ticket, Value)>
             write(s, TICKET, &marker, now_ms())?;
             Ok((ticket, marker))
         },
-    )
+    )?;
+    Ok((ticket, marker, None))
 }
 
 fn sample(
@@ -526,7 +519,7 @@ fn sample(
     basis: Basis,
     reviewed: Option<&[ReviewedEntry]>,
 ) -> Result<Value> {
-    let (ticket, marker) = consume(ctx, id, basis)?;
+    let (ticket, marker, original) = consume(ctx, id, key, basis)?;
     if !confirmed
         || ticket.worktree != key
         || ticket.sample.is_some() != keep
@@ -535,7 +528,12 @@ fn sample(
     {
         return Err(changed());
     }
-    let claim = Claim::new(ctx, id.to_owned(), ticket.created, basis)?;
+    let mut claim = Claim::new(ctx, id.to_owned(), ticket.created, basis)?;
+    if basis == Basis::PackedOfsConflicts {
+        // The original approval's monotonic clock, never this invocation.
+        claim.since = original.ok_or_else(changed)?.since();
+        claim.timely()?;
+    }
     if claim.marker != marker {
         return Err(changed());
     }
@@ -630,6 +628,9 @@ fn sample(
 }
 
 fn dismiss(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<Value> {
+    if basis == Basis::PackedOfsConflicts {
+        return ofs_consent::dismiss(ctx, id);
+    }
     commit_basis(
         ctx,
         basis,

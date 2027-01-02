@@ -5,6 +5,8 @@ mod origin;
 #[cfg(unix)]
 mod retained;
 pub(in crate::orchestration) use origin::Origin;
+#[cfg(unix)]
+pub(in crate::orchestration) use retained::OfsReview;
 #[cfg(test)]
 mod tests;
 
