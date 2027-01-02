@@ -747,6 +747,8 @@ mod web_flows;
 
 #[path = "index_flows.rs"]
 mod index_flows;
+#[path = "postgres/receipt_flows.rs"]
+mod postgres_receipt_flows;
 
 #[path = "clickhouse_flows.rs"]
 mod clickhouse_flows;

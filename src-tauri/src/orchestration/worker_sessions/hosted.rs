@@ -119,18 +119,19 @@ async fn orchestration_native_independent_postgres_tls_projection_cancel_and_rec
     );
     assert!(!f.invoke(take).ok);
     wait(&f, &first, "consumed").await;
-    let review = f.review().unwrap();
-    let approved = f
-        .owner
-        .worker_sessions
-        .take(
-            f.dispatch(),
-            &f.task,
-            review["review"].as_str().unwrap(),
-            f.owner.vault_epoch(),
-        )
-        .unwrap();
-    postgres::check_cancellation(approved).await;
+    {
+        // Give the dedicated protocol probe its own legitimate reading
+        // operation. Never treat a review that was merely shown as consent.
+        let (probe, _) = pg_server();
+        let active = probe.operation();
+        let owner = probe.owner.clone();
+        postgres::cancellation_probe::check(&active, move || {
+            owner.on_vault_locked(now_ms()).unwrap();
+        })
+        .await;
+        assert!(postgres::current(&active.approval).is_err());
+        active.finish("cancelled");
+    }
     let second = start(&f).await;
     assert_ne!(first, second);
     wait(&f, &second, "ready").await;

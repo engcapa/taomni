@@ -546,6 +546,7 @@ impl Operation {
         if scope.bound_selection()
             || scope.remote_comparison()
             || scope.storage_inspection()
+            || scope.simple_postgres_catalog()
             || matches!(
                 scope,
                 Scope::TunnelHealth

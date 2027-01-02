@@ -109,7 +109,8 @@ async fn orchestration_native_postgres_catalog_stats_excludes_business_access_an
         // Bind the test-only cancellation probe to an authorized operation
         // before testing a real protocol cancel over the same TLS route.
         let pending = f.operation();
-        postgres::check_cancellation(pending.approval.clone()).await;
+        let stop = pending.stop.clone();
+        postgres::cancellation_probe::check(&pending, move || stop.cancel()).await;
         pending.finish("cancelled");
         let again = grant(&f).await;
         wait(&f, &again, "ready").await;

@@ -151,13 +151,25 @@ impl Drop for Driver {
     }
 }
 
-// For a grant-bound catalog read, check the original durable decision
-// before connecting, using the credential or issuing any catalog statement.
-// Cancellation itself must still be allowed after a revocation.
-fn current(review: &Review) -> Result<()> {
+// Every PostgreSQL operation requires the original live, reading receipt.
+// Foreign keys and statistics additionally prove their separate grant.
+// Do not use this gate for protocol cancellation or transaction cleanup.
+pub(super) fn current(review: &Review) -> Result<()> {
     review.check().map_err(|_| Revoked)?;
-    if !review.access.scope.bound_selection() {
-        return Ok(());
+    receipt_current(review)
+}
+
+// Called with the review reader held just before loading a credential, so
+// a wait for that reader cannot silently outlive the previous receipt check.
+fn receipt_current(review: &Review) -> Result<()> {
+    let scope = review.access.scope;
+    if !scope.simple_postgres_catalog()
+        && !matches!(
+            scope,
+            super::Scope::PostgresForeignKey | super::Scope::PostgresStats
+        )
+    {
+        return Err(Revoked);
     }
     let owner = review.owner.upgrade().ok_or(Revoked)?;
     let active = owner
@@ -184,9 +196,10 @@ async fn connect(review: &Review) -> Result<(Client, Driver)> {
         .connect(target)
         .await
         .map_err(|_| Failure::Route)?;
-    current(review)?;
+    review.check().map_err(|_| Revoked)?;
     let config = {
         let _reader = review.gate.lock().map_err(|_| Revoked)?;
+        receipt_current(review)?;
         let password = review.remote()?.source.credential().map_err(|_| Revoked)?;
         settings(target, &password)
     };
@@ -283,6 +296,7 @@ async fn inspect(
     review: &Review,
     stop: &CancellationToken,
 ) -> Result<Projection> {
+    current(review)?;
     let tx = timeout(
         Duration::from_secs(4),
         client
@@ -391,8 +405,11 @@ pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result
     ) {
         return Err(Unconfirmed);
     }
-    if stop.is_cancelled() && outcome.is_ok() {
-        return Err(Revoked);
+    if outcome.is_ok() {
+        if stop.is_cancelled() {
+            return Err(Revoked);
+        }
+        current(&review)?;
     }
     outcome
 }
@@ -460,32 +477,4 @@ mod tests {
 }
 
 #[cfg(all(test, target_os = "linux"))]
-pub(super) async fn check_cancellation(review: Arc<Review>) {
-    let (mut client, mut driver) = connect(&review).await.unwrap();
-    let tx = client
-        .build_transaction()
-        .read_only(true)
-        .start()
-        .await
-        .unwrap();
-    let token = CancellationToken::new();
-    let signal = token.clone();
-    let stop = tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(350)).await;
-        signal.cancel();
-    });
-    let before = std::time::Instant::now();
-    let outcome = query(&tx, &review, "SELECT pg_catalog.pg_sleep(7)", &[], &token).await;
-    stop.await.unwrap();
-    assert!(matches!(outcome, Err(Failure::Cancelled)));
-    assert!(
-        before.elapsed() < Duration::from_millis(2800),
-        "the statement timeout is not a cancellation receipt"
-    );
-    tx.rollback().await.unwrap();
-    drop(client);
-    assert!(matches!(
-        timeout(Duration::from_secs(2), &mut driver.0).await,
-        Ok(Ok(true))
-    ));
-}
+pub(super) mod cancellation_probe;

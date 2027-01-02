@@ -61,6 +61,7 @@ impl Operation {
         if access.scope == Scope::PublicDirectory
             || access.scope.remote_comparison()
             || access.scope.storage_inspection()
+            || access.scope.simple_postgres_catalog()
         {
             return self.verify_receipt_pair(store, ready);
         }

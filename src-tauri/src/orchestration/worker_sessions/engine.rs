@@ -134,6 +134,13 @@ impl Scope {
         )
     }
 
+    // These two original single-table actions use the desktop confirmation
+    // itself. Unlike foreign keys or planner statistics, they have no
+    // separate selection grant to create, transfer, or replay.
+    pub(super) fn simple_postgres_catalog(self) -> bool {
+        matches!(self, Self::PostgresColumns | Self::PostgresIndexes)
+    }
+
     pub(super) fn bound_selection(self) -> bool {
         self.reviewed_redis()
             || matches!(
