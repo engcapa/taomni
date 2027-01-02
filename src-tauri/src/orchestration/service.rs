@@ -468,6 +468,7 @@ impl OrchestrationService {
                 .authority_gate
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
+            self.previews.retire(false); // Fence writes now, join outside this gate.
             self.request_authority
                 .fetch_or(VAULT_LOCKED_BIT, Ordering::AcqRel);
             let epoch = self
@@ -486,8 +487,7 @@ impl OrchestrationService {
                 .store(epoch | VAULT_LOCKED_BIT, Ordering::Release);
             epoch
         };
-        // Do not hold the gate when waiting for the writer or revoking an
-        // external lease. A waiting command observes the new epoch.
+        // The new epoch is visible before waiting for the writer or revoking leases.
         #[cfg(target_os = "linux")]
         self.model_reviews.revoke();
         #[cfg(target_os = "linux")]
@@ -631,7 +631,6 @@ impl OrchestrationService {
     pub fn is_frozen(&self) -> bool {
         self.frozen.load(Ordering::Acquire)
     }
-
     /// Stop admitting new dispatches and clear subscriptions during graceful shutdown (§2.2).
     pub fn shutdown(&self) {
         {
@@ -639,6 +638,7 @@ impl OrchestrationService {
                 .authority_gate
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
+            self.previews.retire(true);
             self.frozen.store(true, Ordering::Release);
         }
         #[cfg(target_os = "linux")]
