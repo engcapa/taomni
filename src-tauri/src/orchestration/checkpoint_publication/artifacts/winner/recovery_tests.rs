@@ -225,6 +225,33 @@ fn result_check_requires_the_exact_witness_and_both_acknowledged_audit_rows() {
 }
 
 #[test]
+fn direct_save_cannot_acknowledge_a_missing_origin_or_ambiguous_inserted_audit() {
+    let mut s = store();
+    let slot = slot();
+    s.conn
+        .execute_batch(
+            "CREATE TRIGGER contradict AFTER INSERT ON audit_log
+        WHEN NEW.result='pending' BEGIN
+        INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
+        VALUES(NEW.operation_id,NEW.actor,NEW.policy,NEW.decision,'unexpected',NEW.created_at);
+        END;",
+        )
+        .unwrap();
+    assert!(s.atomic(|s| slot.reserve(s, 10)).is_err());
+    assert!(slot.load(&s).unwrap().is_none());
+    assert!(audits(&s).is_empty());
+    s.conn.execute_batch("DROP TRIGGER contradict").unwrap();
+    let pending = s.atomic(|s| slot.reserve(s, 10)).unwrap();
+    let original = slot.load(&s).unwrap();
+    s.conn
+        .execute_batch("DELETE FROM settings WHERE key LIKE 'race.commit.v1.@origin.%'")
+        .unwrap();
+    assert!(s.atomic(|s| slot.confirm(s, pending, 11)).is_err());
+    assert_eq!(slot.load(&s).unwrap(), original);
+    assert_eq!(audits(&s).len(), 1);
+}
+
+#[test]
 fn result_verification_accepts_no_mutation_or_caller_supplied_tip() {
     let msg = json!({"generation":"g","runId":"r","command":{"type":"checkWinnerBranchResult",
         "againstRunBase":"original","target":{"subscriptionId":"owner","raceId":"r","taskId":"t",

@@ -10,7 +10,7 @@ pub(super) fn fixture() -> (OrchestrationStore, Vec<RaceContestant>) {
     (store, members)
 }
 
-fn seed(store: &OrchestrationStore) -> Vec<RaceContestant> {
+pub(in crate::orchestration) fn seed(store: &OrchestrationStore) -> Vec<RaceContestant> {
     let db = &store.conn;
     db.execute_batch(
         "INSERT INTO runs(id,project_id,base_ref,objective,coordinator_principal,lead_agent,policy_version,state,created_at)

@@ -235,7 +235,7 @@ impl<'a> Plan<'a> {
         let authorize = |send: &mut dyn FnMut() -> Result<()>| {
             let store = service.store_guard()?;
             self.verify(&store)?;
-            if self.slot.load(&store)?.as_ref() != Some(&intent) {
+            if self.slot.proven(&store)? != intent {
                 return Err(changed());
             }
             let _guard = service.authority_guard(COMMAND, epoch)?;

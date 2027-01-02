@@ -59,7 +59,7 @@ impl Slot {
     }
 
     pub(super) fn confirm(&self, s: &OrchestrationStore, mut row: Receipt, now: i64) -> Result<()> {
-        if now < row.started || row.saved.is_some() || self.load(s)?.as_ref() != Some(&row) {
+        if now < row.started || row.saved.is_some() || self.proven(s)? != row {
             return Err(changed());
         }
         row.saved = Some(now);
@@ -196,7 +196,7 @@ impl Slot {
                 params![row.operation, status, now],
             )
             .map_err(|_| changed())?;
-        if inserted != 1 || self.load(s)?.as_ref() != Some(row) {
+        if inserted != 1 || self.proven(s)? != *row {
             return Err(changed());
         }
         Ok(())
