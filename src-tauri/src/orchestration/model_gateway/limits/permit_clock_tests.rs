@@ -168,6 +168,35 @@ fn r3019_matching_volatile_identity_epoch_is_required_without_affecting_another_
 }
 
 #[test]
+fn r3019_same_owner_authority_loss_retires_ownerless_checks_but_foreign_owner_is_inert() {
+    let owner = OrchestrationService::open_in_memory("g").unwrap();
+    let foreign = OrchestrationService::open_in_memory("g").unwrap();
+    let scope = Scope::new(&login("codex", "account", 1)).unwrap();
+    owner
+        .commit(|s| {
+            let old = armed(&owner, &scope, s)?;
+            assert_eq!(scope.project(s, &foreign, 501 + TTL)?["phase"], "review");
+            assert!(scope.review(s, &owner, 503)? == old);
+            assert!(!waiting(s, "held-task", 503)?);
+            Ok(())
+        })
+        .unwrap();
+    // Shutdown's veto precedes cleanup, without rewriting the permit's
+    // original numeric epoch. An observation by the original owner must
+    // retire this exact volatile grant even before the DB row disappears.
+    owner.shutdown();
+    owner
+        .commit(|s| {
+            assert!(read::<Permit>(s, &scope.permit())?.is_some());
+            assert_eq!(scope.project(s, &owner, 504)?["phase"], "review");
+            assert!(waiting(s, "held-task", 505)?);
+            assert!(scope.admit(s, "held-task", 505).is_err());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn r3020_rolled_back_one_shot_consumption_is_not_rearmed_by_its_restored_row() {
     let owner = OrchestrationService::open_in_memory("g").unwrap();
     let scope = Scope::new(&login("codex", "account", 1)).unwrap();

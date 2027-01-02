@@ -211,20 +211,33 @@ impl Scope {
         hold: &Hold,
         now: i64,
     ) -> Result<Option<Permit>> {
-        let permit: Option<Permit> = read(s, &self.permit())?;
-        Ok(permit.filter(|p| {
-            p.generation == s.generation()
-                && p.revision == hold.revision
-                && p.credential == self.credential
-                && p.approved.checked_add(TTL) == Some(p.expires)
-                && owner.is_none_or(|o| {
-                    o.instance_id() == p.instance
-                        && o.vault_epoch() == p.epoch
-                        && !o.is_vault_locked()
-                        && !o.is_frozen()
-                })
-                && permit_clock::current(&self.key, p, now)
-        }))
+        let Some(permit) = read::<Permit>(s, &self.permit())? else {
+            return Ok(None);
+        };
+        if permit.generation != s.generation()
+            || permit.revision != hold.revision
+            || permit.credential != self.credential
+            || permit.approved.checked_add(TTL) != Some(permit.expires)
+        {
+            return Ok(None);
+        }
+        if let Some(owner) = owner {
+            // A different service must not observe or retire another
+            // owner's clock. A lost authority on the actual instance is
+            // terminal even before its durable cleanup has succeeded.
+            if owner.instance_id() != permit.instance {
+                return Ok(None);
+            }
+            if owner.generation() != permit.generation
+                || owner.vault_epoch() != permit.epoch
+                || owner.is_vault_locked()
+                || owner.is_frozen()
+            {
+                permit_clock::retire(&self.key, &permit);
+                return Ok(None);
+            }
+        }
+        Ok(permit_clock::current(&self.key, &permit, now).then_some(permit))
     }
     fn stamp(
         &self,
