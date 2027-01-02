@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-route="direct">
 <meta charset="utf-8">
 <title>Private test call</title>
 <style>
@@ -12,7 +12,7 @@
 <header>Private call with a local peer</header>
 <button disabled>Preparing</button>
 <video muted playsinline></video>
-<output>No media is retained or sent to a server.</output>
+<output>The test call stays in this lab. No media is retained.</output>
 <script>
 "use strict";
 const button = document.querySelector("button");
@@ -21,7 +21,9 @@ const statusLine = document.querySelector("output");
 const mark = name => fetch("mark", {method:"POST", body:"meeting." + name, cache:"no-store"});
 const check = valid => { if (!valid) throw Error("media proof"); };
 const delay = ms => new Promise(done => setTimeout(done, ms));
-let source, display, left, right, sender, failure = false;
+let source, display, left, right, sender, failure = false, step = "startup";
+const relayed = document.documentElement.dataset.route === "turn";
+let probe, sent = 0, echoed = 0;
 const live = stream => stream?.active && stream.getTracks().every(t => t.readyState === "live");
 function cleanup() {
   for (const s of [source, display]) for (const t of s?.getTracks() || []) t.stop();
@@ -35,7 +37,7 @@ function fail() {
   button.disabled = true;
   cleanup();
   statusLine.textContent = "An expected call checkpoint was not reached";
-  void mark("failed");
+  void report("failed", {step}).catch(() => mark("failed"));
 }
 addEventListener("pagehide", cleanup, {once:true});
 function next(label, run) {
@@ -84,6 +86,39 @@ async function stats() {
   }
   return result;
 }
+function directPair(stats) {
+  return selectedPair(stats, false);
+}
+function selectedPair(stats, turn) {
+  const transports = [...stats.values()].filter(r => r.type === "transport" && r.selectedCandidatePairId);
+  if (transports.length !== 1 || transports[0].dtlsState !== "connected") return false;
+  const pair = stats.get(transports[0].selectedCandidatePairId);
+  if (pair?.type !== "candidate-pair" || !pair.nominated || pair.state !== "succeeded") return false;
+  const local = stats.get(pair.localCandidateId), remote = stats.get(pair.remoteCandidateId);
+  if (local?.type !== "local-candidate" || remote?.type !== "remote-candidate" ||
+      local.protocol !== "udp" || remote.protocol !== "udp") return false;
+  if (turn) return local.candidateType === "relay" && remote.candidateType === "relay" &&
+    local.relayProtocol === "udp";
+  return [local,remote].every(c => ["host","prflx","srflx"].includes(c.candidateType) && !c.relayProtocol);
+}
+async function turnPeers() {
+  const response = await fetch("local-ice", {method:"POST", cache:"no-store"});
+  check(response.ok);
+  const servers = await response.json();
+  check(servers.length === 2 && servers[0].username !== servers[1].username);
+  [left, right] = servers.map(s => new RTCPeerConnection({
+    iceServers:[s], iceTransportPolicy:"relay", bundlePolicy:"max-bundle",
+  }));
+  right.ondatachannel = ({channel}) => {
+    if (channel.label !== "meeting") return fail();
+    channel.onmessage = ({data}) => channel.send(data);
+  };
+  probe = left.createDataChannel("meeting");
+  probe.onmessage = ({data}) => {
+    if (data !== "check/" + sent || echoed !== sent - 1) return fail();
+    echoed++;
+  };
+}
 function syntheticPair(camera, mic) {
   return /^fake_device_\d+$/.test(camera.label) && /^Fake (?:Default )?Audio(?: Input(?: \d+)?)?$/i.test(mic.label);
 }
@@ -91,7 +126,7 @@ function desktopSource(screen, camera, mic) {
   if (!syntheticPair(camera, mic) || screen.kind !== "video" || screen.id === camera.id) return false;
   const settings = screen.getSettings();
   if ("displaySurface" in settings) return settings.displaySurface === "monitor";
-  // CEF 158's synthetic desktop omits displaySurface. It identifies the
+  // CEF 158 can omit displaySurface. It identifies the
   // source as Screen. The native prompt and both indicators are checked
   // independently by the runner, and the sender must encode this track.
   return /^screen$/i.test(screen.label) && settings.width > 0 && settings.height > 0 &&
@@ -108,7 +143,9 @@ async function transmitting(track) {
 async function receiving(track = source.getVideoTracks()[0]) {
   // Ignore late packets from the previous source until the replacement
   // is visible in the outbound RTP report. No track identifiers leave here.
+  step = "sender";
   await waitFor(() => transmitting(track));
+  step = "decode";
   const start = await stats();
   const before = remote.currentTime;
   let delta;
@@ -121,21 +158,39 @@ async function receiving(track = source.getVideoTracks()[0]) {
   });
   check(live(source) && remote.srcObject.getTracks().length === 2 && live(remote.srcObject));
   check(await transmitting(track));
-  return delta;
+  step = "pair";
+  if (relayed) {
+    await waitFor(async () => probe.readyState === "open" && selectedPair(await left.getStats(), true) &&
+      selectedPair(await right.getStats(), true));
+    step = "echo";
+    probe.send("check/" + ++sent);
+    await waitFor(() => echoed === sent);
+  } else {
+    await waitFor(async () => directPair(await left.getStats()) && directPair(await right.getStats()));
+  }
+  return {...delta, selectedPair:relayed ? "turn-both" : "direct-both"};
 }
 async function join() {
+  step = "capture";
   source = await navigator.mediaDevices.getUserMedia({audio:true, video:true});
   const [camera] = source.getVideoTracks(), [mic] = source.getAudioTracks();
+  step = "inputs";
   check(live(source) && source.getTracks().length === 2 && syntheticPair(camera, mic));
-  left = new RTCPeerConnection({iceServers:[]});
-  right = new RTCPeerConnection({iceServers:[]});
+  step = "peers";
+  if (relayed) await turnPeers();
+  else {
+    left = new RTCPeerConnection({iceServers:[]});
+    right = new RTCPeerConnection({iceServers:[]});
+  }
   const received = new MediaStream();
   right.ontrack = e => received.addTrack(e.track);
   sender = left.addTrack(camera, source);
   left.addTrack(mic, source);
+  step = "signaling";
   await describe(left, right, await left.createOffer());
   await describe(right, left, await right.createAnswer());
   await waitFor(() => received.getTracks().length === 2);
+  step = "play";
   remote.srcObject = received;
   await remote.play();
   const counts = await receiving();
@@ -143,6 +198,7 @@ async function join() {
   await report("peers-live", counts);
 }
 async function decline() {
+  step = "decline";
   try {
     display = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
     return fail();
@@ -154,6 +210,7 @@ async function decline() {
   await report("share-declined", counts);
 }
 async function share() {
+  step = "display";
   display = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
   const [screen] = display.getVideoTracks();
   const [camera] = source.getVideoTracks(), [mic] = source.getAudioTracks();
@@ -166,6 +223,7 @@ async function share() {
   await report("share-live", counts);
 }
 async function leave() {
+  step = "restore";
   const [camera] = source.getVideoTracks();
   await sender.replaceTrack(camera);
   for (const t of display.getTracks()) t.stop();

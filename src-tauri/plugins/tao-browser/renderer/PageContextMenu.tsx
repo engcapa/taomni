@@ -12,14 +12,15 @@ type HostMenu = {
   id: string;
   ariaLabel: string;
   testId: string;
-  onClose: () => void;
+  onClose: (reason?: string) => void;
 };
 
 export type Location = { left: number; top: number; hit?: Hit; target: ToolStatus; menu?: MenuRequest };
 
-export function PageContextMenu({ location, input, dispatch, t, dismiss, edit }: {
+export function PageContextMenu({ location, menuId, input, dispatch, t, dismiss, edit }: {
   edit: (menu: MenuRequest, action: MenuAction | "copyLink") => void;
   location: Location;
+  menuId: string;
   input: RefObject<HTMLTextAreaElement | null>;
   dispatch: ToolDispatch;
   t: Translate;
@@ -58,8 +59,11 @@ export function PageContextMenu({ location, input, dispatch, t, dismiss, edit }:
     if (menu.flags & 64) item("selectAll", "bv2-context-select-all", t("Select all", "全选"));
   }
   items.push(...toolItems(location.target, (...params) => {
-    dismiss();
-    return dispatch(...params);
+    try {
+      return dispatch(...params);
+    } finally {
+      dismiss();
+    }
   }, t, location));
   if (!Menu) {
     return <Modal title={label} testId="bv2-context" initialFocus='[data-page-action]:enabled'
@@ -74,6 +78,9 @@ export function PageContextMenu({ location, input, dispatch, t, dismiss, edit }:
       position: "fixed", left: location.left, top: location.top, pointerEvents: "none",
     }} />
     {anchor && <Menu anchor={{ current: anchor }} ariaLabel={label} items={items}
-      id={id} testId="bv2-context" onClose={dismiss} />}
+      id={menu && location.hit ? menuId : id} testId="bv2-context" onClose={(reason) => {
+        if (reason === "escape") input.current?.focus({ preventScroll: true });
+        dismiss();
+      }} />}
   </>;
 }

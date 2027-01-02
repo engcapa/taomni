@@ -185,9 +185,9 @@ verification:
     - {step: 39, expectation: The dialog discloses the independent real-time route.}
     - {step: 40, expectation: The dialog rules out direct web fallback.}
     - {step: 42, expectation: Confirmation is consumed before page admission.}
-    - {step: 44, expectation: The sandbox failure is visible. No diagnostic appeared as a fallback.}
+    - {step: 44, expectation: The sandbox failure is visible. No diagnostic appeared as a fallback. Windows verified the foreground owner and resolved any DirectUI action through its own native button and numeric UI Automation identity. Any CtrlNotifySink and DirectUIHWND parents retained their handles and dialog thread.}
     - {step: 45, expectation: 'Only the signed test executable consumed the refusal marker. No engine, profile, request or new confirmation remains.'}
-    - {step: 51, expectation: Fresh ordinary consent starts a verified sandboxed page. Its retained identity is recorded for comparison.}
+    - {step: 51, expectation: 'Fresh ordinary consent starts a verified sandboxed page. Its retained identity is recorded for comparison. On macOS the verified browser and all its helpers use the signed ordinary app.'}
     - {step: 53, expectation: The previous execution tree and lease are gone before the next engine decision.}
     results: [8, 10, 12, 14, 15, 19, 22, 26, 27, 30, 31, 38, 39, 40, 42, 44, 45, 51, 53]
   - id: V-C07-signature
@@ -214,7 +214,7 @@ verification:
     checkpoints:
     - {step: 79, expectation: A risk decision is pending.}
     - {step: 80, expectation: A second start cannot enter the pending request.}
-    - {step: 82, expectation: Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state.}
+    - {step: 82, expectation: 'Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state. On macOS match the diagnostic helper images, group and parent to this temporary app before interrupting its renderer.'}
     - {step: 83, expectation: The verified diagnostic status is independent of the ordinary identity.}
     - {step: 85, expectation: The crashed diagnostic stopped. Its root and owner retired without changing the normal profile.}
     - {step: 86, expectation: Diagnostic failure can be dismissed and has no ordinary fallback.}

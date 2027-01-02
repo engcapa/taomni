@@ -128,6 +128,9 @@ struct Lease {
 }
 
 impl EngineLease for Lease {
+    fn verified_tool_process(&self) -> Option<u32> {
+        self.current().then_some(self.pid)
+    }
     fn sandbox_verified(&self) -> bool {
         self.current()
     }
@@ -211,17 +214,15 @@ impl Platform for Windows {
     }
     fn capabilities(&self) -> serde_json::Value {
         let mut caps = super::capabilities("awaiting-engine-receipts");
-        let blocked = if self.0.native_network() {
-            serde_json::json!({"state":"unknown","reason":"requires-registered-peer-and-wfp"})
-        } else {
-            serde_json::json!({"state":"unsupported","reason":"requires-packet-filter"})
-        };
-        for name in ["nativeDirect", "webRtc", "webTransport"] {
-            caps[name] = blocked.clone();
-        }
-        if self.0.native_network() && !self.0.datagrams() {
-            caps["nativeDirect"] =
-                serde_json::json!({"state":"unknown","reason":"awaiting-engine-receipts"});
+        // The signed desktop uses the standard AppContainer. It never
+        // requires a list of lab endpoints or a comparison WFP provider.
+        // Availability still needs independent traffic evidence.
+        if !self.0.native_network() {
+            for name in ["nativeDirect", "webRtc", "webTransport"] {
+                caps[name] =
+                    serde_json::json!({"state":"unsupported","reason":"requires-packet-filter"});
+            }
+        } else if !self.0.datagrams() {
             for name in ["webRtc", "webTransport"] {
                 caps[name] = serde_json::json!({"state":"unsupported","reason":"requires-registered-peer-and-wfp"});
             }

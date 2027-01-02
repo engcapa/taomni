@@ -79,7 +79,14 @@ it("shows the verified state separately from the next-launch preference", async 
   const next = structuredClone(state);
   next.networkStatus!.policyRevision++;
   next.networkStatus!.sandboxPreference = "askEachLaunch";
-  const invoke = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce(next);
+  // Settings also polls browser/state. A slow render must not consume
+  // the edit response or turn a later refresh into a non-Promise.
+  let current = state;
+  const invoke = vi.fn().mockImplementation(async (method: string) => {
+    if (method === "browser/edit") current = next;
+    else if (method !== "browser/state") throw Error("unexpected request");
+    return current;
+  });
   const openPage = vi.fn();
   render(<BrowserView active settingsSection="browser-about" api={{ invoke, openPage }} />);
   const button = await screen.findByTestId("bv2-sandbox-prompt");
@@ -88,10 +95,11 @@ it("shows the verified state separately from the next-launch preference", async 
   fireEvent.click(button);
   fireEvent.click(await screen.findByRole("option", { name: /Ask about/ }));
   await waitFor(() => expect(button.dataset.value).toBe("askEachLaunch"));
-  expect(invoke.mock.calls[1][1]).toEqual({
+  expect(invoke.mock.calls.filter(([method]) => method !== "browser/state")).toEqual([["browser/edit", {
     identityId: "one", hostInstance: "original", revision: 7,
     edit: { action: "setSandboxPrompt", policyRevision: 2, value: "askEachLaunch" },
-  });
+  }, expect.objectContaining({ signal: expect.any(AbortSignal) })]]);
+  expect(screen.getByTestId("bv2-sandbox-actual").textContent).toContain("Not running");
   expect(openPage).not.toHaveBeenCalled();
   expect((screen.getByTestId("bv2-diagnostic-start") as HTMLButtonElement).disabled).toBe(true);
 });

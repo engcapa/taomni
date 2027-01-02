@@ -42,8 +42,28 @@ fn token(process: HANDLE, access: u32) -> io::Result<OwnedHandle> {
     }
 }
 
+fn fixed_size(kind: TOKEN_INFORMATION_CLASS) -> Option<usize> {
+    if [TokenSessionId, TokenUIAccess, TokenIsAppContainer].contains(&kind) {
+        Some(size_of::<u32>())
+    } else if kind == TokenElevation {
+        Some(size_of::<TOKEN_ELEVATION>())
+    } else if kind == TokenStatistics {
+        Some(size_of::<TOKEN_STATISTICS>())
+    } else {
+        None
+    }
+}
+
 fn info(handle: &OwnedHandle, kind: TOKEN_INFORMATION_CLASS) -> io::Result<Box<[usize; 256]>> {
     let mut buffer = Box::new([0usize; 256]);
+    // Only variable-size classes need room for trailing data such as SIDs.
+    // Query scalar fields and statistics with the actual Win32 ABI size.
+    let fixed = fixed_size(kind);
+    let capacity = size_of_val(&*buffer);
+    let size = fixed.unwrap_or(capacity);
+    if size > capacity {
+        return Err(failed());
+    }
     let mut returned = 0;
     // SAFETY: aligned storage remains on the heap for embedded SID pointers.
     if unsafe {
@@ -51,14 +71,14 @@ fn info(handle: &OwnedHandle, kind: TOKEN_INFORMATION_CLASS) -> io::Result<Box<[
             handle.as_raw_handle(),
             kind,
             buffer.as_mut_ptr().cast(),
-            size_of_val(&*buffer) as u32,
+            size as u32,
             &mut returned,
         )
     } == 0
     {
         return Err(io::Error::last_os_error());
     }
-    if returned < 4 {
+    if returned < 4 || returned as usize > size || fixed.is_some_and(|n| n != returned as usize) {
         return Err(failed());
     }
     Ok(buffer)
@@ -415,4 +435,35 @@ pub(super) fn diagnostic(process: &OwnedHandle) -> io::Result<()> {
         return Err(failed());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_fixed_interactive_fields_at_their_native_sizes() {
+        // SAFETY: GetCurrentProcess returns the current process pseudo-handle.
+        let handle = token(unsafe { GetCurrentProcess() }, TOKEN_QUERY).unwrap();
+        for kind in [
+            TokenSessionId,
+            TokenUIAccess,
+            TokenElevation,
+            TokenIsAppContainer,
+        ] {
+            assert_eq!(fixed_size(kind), Some(4));
+            let field = info(&handle, kind).unwrap();
+            assert!(u32::try_from(field[0]).is_ok());
+        }
+        assert_eq!(
+            fixed_size(TokenStatistics),
+            Some(size_of::<TOKEN_STATISTICS>())
+        );
+        let _ = info(&handle, TokenStatistics).unwrap();
+        for kind in [TokenUser, TokenIntegrityLevel] {
+            assert_eq!(fixed_size(kind), None);
+            let data = info(&handle, kind).unwrap();
+            assert!(sid_text(data[0] as PSID).is_ok());
+        }
+    }
 }

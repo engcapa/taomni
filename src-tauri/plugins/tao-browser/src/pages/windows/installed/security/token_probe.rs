@@ -4,15 +4,15 @@ use super::*;
 use crate::pages::contexts::directory;
 use std::{fs, sync::Once};
 
-fn reasons() -> io::Result<Vec<&'static str>> {
+fn reasons() -> Result<Vec<&'static str>, &'static str> {
     // SAFETY: the current process pseudo-handle remains valid in this caller.
-    let handle = token(unsafe { GetCurrentProcess() }, TOKEN_QUERY)?;
-    let user = info(&handle, TokenUser)?;
-    let account = sid_text(user[0] as PSID)?;
-    let label = info(&handle, TokenIntegrityLevel)?;
-    let integrity = sid_text(label[0] as PSID)?;
-    let elevated = info(&handle, TokenElevation)?[0] != 0;
-    let stats = info(&handle, TokenStatistics)?;
+    let handle = token(unsafe { GetCurrentProcess() }, TOKEN_QUERY).map_err(|_| "query-handle")?;
+    let user = info(&handle, TokenUser).map_err(|_| "query-user")?;
+    let account = sid_text(user[0] as PSID).map_err(|_| "query-account")?;
+    let label = info(&handle, TokenIntegrityLevel).map_err(|_| "query-label")?;
+    let integrity = sid_text(label[0] as PSID).map_err(|_| "query-integrity")?;
+    let elevated = info(&handle, TokenElevation).map_err(|_| "query-elevation")?[0] != 0;
+    let stats = info(&handle, TokenStatistics).map_err(|_| "query-statistics")?;
     // SAFETY: the returned structure is aligned, initialized, and retained
     // until the final use. Only a zero/nonzero check leaves this function.
     let login = unsafe { &*stats.as_ptr().cast::<TOKEN_STATISTICS>() }.AuthenticationId;
@@ -23,7 +23,7 @@ fn reasons() -> io::Result<Vec<&'static str>> {
         ("S-1-16-12288", false) => reasons.push("unelevated-high"),
         _ => reasons.push("other-integrity"),
     }
-    if info(&handle, TokenSessionId)?[0] as u32 == 0 {
+    if info(&handle, TokenSessionId).map_err(|_| "query-session")?[0] as u32 == 0 {
         reasons.push("noninteractive");
     }
     if login.HighPart == 0 && login.LowPart == 0 {
@@ -32,10 +32,10 @@ fn reasons() -> io::Result<Vec<&'static str>> {
     if matches!(account.as_str(), "S-1-5-18" | "S-1-5-19" | "S-1-5-20") {
         reasons.push("service");
     }
-    if info(&handle, TokenIsAppContainer)?[0] != 0 {
+    if info(&handle, TokenIsAppContainer).map_err(|_| "query-container")?[0] != 0 {
         reasons.push("container");
     }
-    if info(&handle, TokenUIAccess)?[0] != 0 {
+    if info(&handle, TokenUIAccess).map_err(|_| "query-ui-access")?[0] != 0 {
         reasons.push("ui-access");
     }
     // SAFETY: handle remains open for this read-only token query.
@@ -59,7 +59,7 @@ fn publish(install: &Path) -> io::Result<()> {
     if fs::read_dir(&dir)?.take(256).count() == 256 {
         return Ok(());
     }
-    let codes = reasons().unwrap_or_else(|_| vec!["query-error"]);
+    let codes = reasons().unwrap_or_else(|kind| vec![kind]);
     let mut file = tempfile::NamedTempFile::new_in(&dir)?;
     serde_json::to_writer(
         file.as_file_mut(),
@@ -83,6 +83,7 @@ mod tests {
     use super::*;
     #[test]
     fn denial_evidence_has_no_identifier_or_free_text_and_is_qa_scoped() {
+        assert!(reasons().is_ok());
         let temp = tempfile::tempdir().unwrap();
         for (name, expected) in [("com.taomni.app", false), ("com.taomni.app.qa", true)] {
             let module = temp.path().join(name).join("plugins/tao-browser");

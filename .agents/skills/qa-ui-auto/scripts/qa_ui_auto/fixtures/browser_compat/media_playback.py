@@ -5,13 +5,14 @@ import asyncio
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 
 from . import profile_trust, recovery
 from .desktop import painted
 from .desktop_input import Input
 from .media_clip import VIDEO, clip_route, webm
-from .monitor import sample, until
+from .monitor import LINUX, sample, until
 from .package import check
 
 
@@ -263,6 +264,26 @@ def indicators(ctx, expected):
     until(matches, "Native capture indicators disagreed with the live media tracks", 6)
 
 
+def verify_delayed_metrics(case, ctx):
+    # Chromium collects Dawn information two minutes after startup. Keep the
+    # original document open with both tracks stopped, then reacquire in the
+    # next step. A replacement browser or recovered tab is not a pass.
+    media = case.media
+    deadline = media.ready_at + 130
+    while (remaining := deadline - time.monotonic()) > 0:
+        media.healthy()
+        time.sleep(min(remaining, 1))
+    current = sample(case.package)
+    check(current.host == case.active.host and current.roots == case.active.roots
+          and current.executions == case.active.executions,
+          "A long-lived media document lost its original installed engine")
+    page = painted(case, ctx, "media")
+    check((page["mount"], page["document"]) == media.origin_page,
+          "A long-lived media document was remounted or reloaded")
+    indicators(ctx, {})
+    return {"ageSeconds": int(time.monotonic() - media.ready_at), "process": current.proof()}
+
+
 def observe(case, ctx, phase):
     media = case.media
     fields = media.confirm_frames(ctx, phase) if phase in VIDEO else None
@@ -285,7 +306,10 @@ def observe(case, ctx, phase):
     if phase in ("replayed", "both-revoked", "camera-revoked"):
         indicators(ctx, {"microphone": "active"} if phase == "camera-revoked" else {})
     if phase == "replayed":
-        return dict(data, recordingRetained=False, tracksEnded=2, blobReleased=True)
+        result = dict(data, recordingRetained=False, tracksEnded=2, blobReleased=True)
+        if LINUX:
+            result["delayedMetrics"] = verify_delayed_metrics(case, ctx)
+        return result
     return {"event": phase, "liveTracks": int(phase == "camera-revoked")}
 
 
@@ -293,6 +317,8 @@ def run(case, ctx, phase):
     if phase == "media-ready":
         page = painted(case, ctx, "media")
         case.media.last_frame = page["frame"]
+        case.media.ready_at = time.monotonic()
+        case.media.origin_page = (page["mount"], page["document"])
         case.media.healthy()
         check(not case.media.received and not case.media.prompts and not any(
             case.lab.count("clip-" + key) for key in VIDEO), "Media was acquired before a trusted gesture")

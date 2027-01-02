@@ -14,6 +14,22 @@ describe("browser invoke domain dispatch", () => {
     writeBytes.mockClear();
   });
 
+  it("limits the one-time snapshot timeout to the mounted backup settings", async () => {
+    sessionStorage.setItem("qa.backup.vaultTimeout", "1");
+    const panel = document.createElement("section");
+    panel.dataset.testid = "backup-settings-panel";
+    try {
+      await expect(invoke("vault_status")).resolves.toMatchObject({ state: "empty" });
+      document.body.append(panel);
+      await expect(invoke("vault_status")).rejects.toThrow("REQUEST_TIMEOUT");
+      await expect(invoke("vault_status")).resolves.toMatchObject({ state: "empty" });
+      expect(localStorage.getItem("taomni.stub.vault.v1")).toBeNull();
+    } finally {
+      panel.remove();
+      sessionStorage.removeItem("qa.backup.vaultTimeout");
+    }
+  });
+
   it("preserves raw binary payloads and headers across file stream calls", async () => {
     const path = "/preview/dispatch.bin";
     const handleId = await invoke<string>("write_stream_open", { path });

@@ -9,6 +9,7 @@ import type { Binding, PagePort } from "./PageSurface";
 export type PageStream = {
   owner: Binding;
   preedit?: PagePort["preedit"];
+  focusDevTools?: (doc: number, request: number) => void;
   listen: (receive: (packet: Uint8Array) => void, disconnected: () => void) => () => void;
   write: (bytes: Uint8Array) => void;
   dispose: () => void;
@@ -226,7 +227,12 @@ export function pagePort(stream: PageStream): PagePort {
         stopping?.denials.delete(frame);
         return;
       }
-      if (bytes[3] === 7 && bytes.length === 28) return tools.receipt(w, h, frame);
+      if (bytes[3] === 7 && bytes.length === 28) {
+        tools.receipt(w, h, frame);
+        if (w === 2 && h === documentId && revision === viewport && visible && !source &&
+            sandboxVerified && listener && !stopping && !ended) stream.focusDevTools?.(h, frame);
+        return;
+      }
       if (frame || h) throw Error("payload");
       if (bytes[3] === 5 && w <= 3 && bytes.length === 28) {
         const outcome = ([null, "certificate", "proxy", "network"] as const)[w];

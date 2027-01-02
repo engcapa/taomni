@@ -16,6 +16,41 @@ from qa_ui_auto.steps import StepError
 
 
 class PublicWorkbench(unittest.TestCase):
+    def test_close_timeout_keeps_the_lease_failure_and_only_records_bounded_categories(self):
+        from qa_ui_auto.fixtures.browser_compat import windows_admission
+        with TemporaryDirectory() as directory, patch.object(public.platform, "system", return_value="Windows"), \
+                patch.dict(os.environ, TAOMNI_QA_BROWSER_COMPAT_STAGE="qa"):
+            folder = Path(directory).resolve()
+            owner = SimpleNamespace(case_id=public.CASE, case_dir=folder, public_open=True,
+                                    workbench_marker=folder / "data/profile.lock", public_rows=[{"key": "ithome"}])
+            ctx = SimpleNamespace(fixture_context=owner, case_dir=folder, session=Mock())
+            ctx.session.execute.return_value = public.ORIGIN["Windows"]
+            watch = folder / "data/.qa-browser-watch"
+            watch.mkdir(parents=True)
+            file = watch / "11111111-2222-4333-8444-555555555555.json"
+            denied = dict(schema=1, stage="exit-census", line=817, kind="refused")
+            file.write_text(json.dumps(denied))
+            row = dict(tabs=1, surfaces=0, empty=True, lease=True, error="private detail",
+                       mount="private token", sandbox="", transport="", origin="private site")
+            with patch.object(public, "observe", return_value=row), \
+                    patch.object(public.time, "monotonic", side_effect=[0, 25]), \
+                    self.assertRaisesRegex(StepError, "did not release.*ithome"):
+                public.run(ctx, "closed")
+            self.assertTrue(owner.public_open)
+            self.assertNotIn("released", owner.public_rows[-1])
+            result = json.loads((folder / "public-ithome-close.json").read_bytes())
+            self.assertEqual(result, dict(lease=True, mount=True, error=True, singleTab=True,
+                                          empty=True, surfaces=False, transport=False, sandbox=False,
+                                          windowsWatchFailures=[denied]))
+            for stage in ("exit-code", "exit-ack", "exit-census", "exit-intents", "exit-ownership",
+                          "exit-dictionaries", "exit-container", "exit-files"):
+                valid = dict(denied, stage=stage)
+                self.assertEqual(windows_admission.project_watch(json.dumps(valid)), valid)
+            with self.assertRaises(StepError):
+                windows_admission.project_watch(json.dumps(dict(denied, stage="exit-path/private")))
+            with self.assertRaises(StepError):
+                public.save_close_failure(ctx, "../private", row)
+
     def test_explicit_network_consent_required_before_install(self):
         owner = SimpleNamespace(case_id=public.CASE, fixtures=("reset_db", "browser_public"),
                                 cfg={"app": {"mode": "native"}})
@@ -185,6 +220,62 @@ class PublicWorkbench(unittest.TestCase):
                        dict(lease=False), dict(transport="restrictedFixture"), dict(mount=""),
                        dict(sandbox="unknown"), dict(surfaces=2), dict(width=0), dict(tabs=0)]:
             self.assertFalse(public.accepted("bing", {**good, **change}), change)
+
+    @staticmethod
+    def frame(**kwargs):
+        row = dict(origin="https://www.amap.com/", tabs=1, surfaces=1, document=1, loading=False,
+                   error="", lease=True, frame=3, colors=11, detail=390, width=320, height=180,
+                   mount="A", transport="chromeDefault", sandbox="enabled")
+        row.update(kwargs)
+        return row
+
+    def test_hosted_redirects_are_exact_https_origins_and_site_specific(self):
+        for key, host, other in [("jd", "corporate.jd.com", "aliyun"),
+                                 ("aliyun", "www.alibabacloud.com", "jd")]:
+            row = self.frame(origin="https://" + host + "/")
+            self.assertTrue(public.accepted(key, row))
+            self.assertFalse(public.accepted(other, row))
+            for origin in ("http://" + host, "https://another." + host, "https://" + host + ".other",
+                           "https://" + host + ":4443/", "https://user@" + host):
+                self.assertFalse(public.accepted(key, dict(row, origin=origin)))
+            for changed in (dict(loading=True), dict(document=0), dict(colors=1), dict(lease=False)):
+                self.assertFalse(public.accepted(key, dict(row, **changed)))
+
+    def visit(self, *, frame=20, complete=41, platform="Windows", replaced=None, error=None):
+        clock = Mock(now=0)
+        clock.monotonic.side_effect = lambda: clock.now
+        clock.sleep.side_effect = lambda seconds: setattr(clock, "now", clock.now + seconds)
+
+        def observe(_, capture=False):
+            row = self.frame(document=int(clock.now >= complete), loading=clock.now < complete,
+                             frame=int(clock.now >= frame), mount="A" if clock.now >= frame else "")
+            if replaced is not None and clock.now >= replaced:
+                row["mount"] = "B"
+            if error is not None and clock.now >= error:
+                row["error"] = "other"
+            if capture and row["frame"]:
+                row["preview"] = "cGl4ZWxz"
+            return row
+
+        with TemporaryDirectory() as root, patch.object(public, "time", clock), \
+                patch.object(public.platform, "system", return_value=platform), \
+                patch.dict(os.environ, TAOMNI_QA_BROWSER_COMPAT_STAGE=""), \
+                patch.object(public, "observe", side_effect=observe):
+            return public.visit(SimpleNamespace(case_dir=root), "amap")
+
+    def test_windows_cold_start_and_page_completion_are_independently_bounded(self):
+        success = self.visit()
+        self.assertEqual((success["firstFrameSeconds"], success["seconds"]), (20, 42))
+        self.assertTrue(success["passed"])
+        # Never renew the network budget on subsequent paints or a mount change.
+        for changes, end in ((dict(frame=36), 35), (dict(complete=56), 55),
+                             (dict(complete=54.5), 55), (dict(replaced=23), 42),
+                             (dict(error=11), 11), (dict(platform="Linux"), 35),
+                             (dict(platform="Darwin"), 35)):
+            with self.subTest(changes=changes):
+                row = self.visit(**changes)
+                self.assertFalse(row["passed"])
+                self.assertEqual(row["seconds"], end)
 
     def test_aggregate_retains_a_failed_site_and_missing_release(self):
         with TemporaryDirectory() as root:

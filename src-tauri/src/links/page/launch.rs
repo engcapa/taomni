@@ -26,6 +26,12 @@ pub(super) enum Intent {
     SyncPreedit {
         window_instance: Uuid,
     },
+    #[cfg(windows)]
+    FocusDevTools {
+        surface_id: Uuid,
+        document: u32,
+        request: u32,
+    },
     Download(super::download::Request),
     IndependentProxy(super::proxy_editor::Request),
     DraftChannel {

@@ -179,11 +179,12 @@ def verify_report(output, ids, desktop, code):
         case, = (path for path in root.glob(row["id"] + "*.testcase.yaml")
                  if yaml.safe_load(path.read_bytes()).get("id") == row["id"])
         require(row["case_sha256"] == input_digest(case), "Test case changed during execution")
-    print("Verified local desktop, runner receipt, inputs and totals", report["totals"], flush=True)
+    print("Verified isolated desktop, runner receipt, inputs and totals", report["totals"], flush=True)
     require(code == 0 and report["totals"]["passed"] == len(ids), "Some native cases did not pass")
+    return report
 
 
-def desktop(output, ids):
+def owned_xvfb():
     import psutil
     screen = os.environ["DISPLAY"]
     require(re.fullmatch(":[1-9][0-9]{1,4}", screen), "Unexpected virtual display")
@@ -195,6 +196,11 @@ def desktop(output, ids):
             and Path(f"/proc/{pid}/ns/net").stat().st_ino == Path("/proc/self/ns/net").stat().st_ino,
             "Unowned virtual display")
     os.environ["TAOMNI_QA_BROWSER_XSERVER"] = str(pid)
+    return server
+
+
+def desktop(output, ids):
+    server = owned_xvfb()
     binary = qa_binary(release=True)
     build = verify_identity(binary)
     require(build["identifier"] == QA_APP_ID and build["profile"] == "release", "Need QA Release")
@@ -247,7 +253,7 @@ def execute(group, ids, output, env, *, display="x11", ime="fcitx5"):
         # candidates. Leave all other private desktops loopback-only.
         if (group == "controlled" and "TC-BV2-COMPAT-004" in ids or
                 group == "stock" and "TC-BV2-COMPAT-035" in ids or
-                group == "media" and "TC-BV2-COMPAT-026" in ids or
+                group == "media" and any(cid in ids for cid in ("TC-BV2-COMPAT-026", "TC-BV2-COMPAT-027")) or
                 group == "migration" and "TC-BV2-COMPAT-001" in ids):
             session["TAOMNI_QA_BROWSER_LAB_ICE"] = "1"
         if group == "core":

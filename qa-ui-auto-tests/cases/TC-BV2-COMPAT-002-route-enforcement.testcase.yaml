@@ -152,13 +152,15 @@ steps:
 - browser_compat_action: refuse
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_refused}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - wait_for: '[data-navigation-error]'
 - assert_browser_compat: refused
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed
-- browser_compat_action: offline
+- browser_compat_action: arm-offline
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_offline}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - wait_for: '[data-navigation-error]'
 - assert_browser_compat: offline
 - click: '[data-testid="bv2-close-tab"]'
@@ -256,6 +258,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - wait_for: '[data-navigation-error]'
 - assert_browser_compat: wrong
 - click: '[data-testid="bv2-close-tab"]'
@@ -432,7 +435,7 @@ verification:
     - {step: 65, expectation: The saved endpoint is the selected local comparison proxy.}
     - {step: 67, expectation: The host-owned transfer reached paused.}
     - {step: 68, expectation: The old worker cannot initiate a range replay.}
-    - {step: 69, expectation: The reviewed change paused a durable prefix and retired all old connections. No automatic retry happened.}
+    - {step: 69, expectation: The reviewed change paused a durable prefix and retired all old connections. The original profile remains ready without an unavailable notice or automatic retry.}
     - {step: 71, expectation: The revoked page requires a deliberate new action.}
     - {step: 74, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 75, expectation: 'Page, worker and web socket belong exclusively to the reviewed HTTP proxy.'}
@@ -457,7 +460,7 @@ verification:
     - {step: 104, expectation: The saved endpoint is the selected local comparison proxy.}
     - {step: 106, expectation: The host-owned transfer reached paused.}
     - {step: 107, expectation: The old worker cannot initiate a range replay.}
-    - {step: 108, expectation: The reviewed change paused a durable prefix and retired all old connections. No automatic retry happened.}
+    - {step: 108, expectation: The reviewed change paused a durable prefix and retired all old connections. The original profile remains ready without an unavailable notice or automatic retry.}
     - {step: 110, expectation: The revoked page requires a deliberate new action.}
     - {step: 113, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 114, expectation: The new SOCKS5 connection carries both the Worker and WebSocket.}
@@ -477,132 +480,132 @@ verification:
   - id: V-C02-negative
     requirement: Neither an explicit refusal nor a transport outage may lead to a web request outside the chosen proxy.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [137, 138, 139, 142, 144, 145, 146, 149, 151, 152, 153, 156]
+    actions: [137, 138, 139, 143, 145, 146, 147, 151, 153, 154, 155, 158]
     checkpoints:
-    - {step: 140, expectation: The owner receives a route error.}
-    - {step: 141, expectation: The failure occurred at the controlled proxy. No destination request or direct fallback occurred.}
-    - {step: 143, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    - {step: 147, expectation: The owner receives a route error.}
-    - {step: 148, expectation: The failure occurred at the controlled proxy. No destination request or direct fallback occurred.}
-    - {step: 150, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    - {step: 154, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 155, expectation: After an explicit retry the repaired SOCKS route carries all three traffic types.}
-    - {step: 157, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    results: [140, 141, 143, 147, 148, 150, 154, 155, 157]
+    - {step: 141, expectation: The owner receives a route error.}
+    - {step: 142, expectation: The failure occurred at the controlled proxy. No destination request or direct fallback occurred.}
+    - {step: 144, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    - {step: 149, expectation: The owner receives a route error.}
+    - {step: 150, expectation: The controlled proxy disconnected a new attempt and the live sandboxed page reported the outage. No destination request or direct fallback occurred.}
+    - {step: 152, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    - {step: 156, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 157, expectation: After an explicit retry the repaired SOCKS route carries all three traffic types.}
+    - {step: 159, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    results: [141, 142, 144, 149, 150, 152, 156, 157, 159]
   - id: V-C02-follow
     requirement: Follow application changes through the full Settings editor. Reopen the same proxy across a cold restart.
     ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
-    actions: [158, 159, 160, 161, 163, 165, 168, 169, 170, 171, 173, 174, 175, 178, 179, 181, 183, 184, 186, 187, 190, 192, 193, 197, 201, 204, 206, 207, 209, 211, 212, 215]
+    actions: [160, 161, 162, 163, 165, 167, 170, 171, 172, 173, 175, 176, 177, 180, 181, 183, 185, 186, 188, 189, 192, 194, 195, 199, 203, 206, 208, 209, 211, 213, 214, 217]
     checkpoints:
-    - {step: 162, expectation: Credentials cannot be staged while the Vault is uninitialized.}
-    - {step: 164, expectation: Retry reports the same unavailable Vault without changing the active route.}
-    - {step: 166, expectation: The protected editor closes with no changes.}
-    - {step: 167, expectation: The repaired SOCKS5 route remains selected.}
-    - {step: 172, expectation: The saved route changes only after review.}
-    - {step: 176, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 177, expectation: Following disabled application settings gives an explicitly observed direct route.}
-    - {step: 180, expectation: Edit the shared application route only from the real Settings panel.}
-    - {step: 182, expectation: The application proxy is enabled.}
-    - {step: 185, expectation: The application has committed the new host before the browser observes it.}
-    - {step: 188, expectation: The application has committed the new port before the browser observes it.}
-    - {step: 189, expectation: The application update stopped the old direct transport before another request.}
-    - {step: 191, expectation: The original browser owner is active.}
-    - {step: 194, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 195, expectation: The dialog discloses the independent real-time route.}
-    - {step: 196, expectation: The dialog rules out direct web fallback.}
-    - {step: 198, expectation: Confirmation is consumed before page admission.}
-    - {step: 199, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 200, expectation: 'With application proxy enabled the next reviewed request, worker and socket go through HTTP.'}
-    - {step: 202, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    - {step: 203, expectation: The shell has no unhandled errors or crash boundary.}
-    - {step: 208, expectation: The signed renderer and host pass verification before opening the browser engine.}
-    - {step: 213, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 214, expectation: The cold desktop retains the reviewed endpoint without reusing a process or lease.}
-    - {step: 216, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    results: [162, 164, 166, 167, 172, 176, 177, 180, 182, 185, 188, 189, 191, 194, 195, 196, 198, 199, 200, 202, 203, 208, 213, 214, 216]
+    - {step: 164, expectation: Credentials cannot be staged while the Vault is uninitialized.}
+    - {step: 166, expectation: Retry reports the same unavailable Vault without changing the active route.}
+    - {step: 168, expectation: The protected editor closes with no changes.}
+    - {step: 169, expectation: The repaired SOCKS5 route remains selected.}
+    - {step: 174, expectation: The saved route changes only after review.}
+    - {step: 178, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 179, expectation: Following disabled application settings gives an explicitly observed direct route.}
+    - {step: 182, expectation: Edit the shared application route only from the real Settings panel.}
+    - {step: 184, expectation: The application proxy is enabled.}
+    - {step: 187, expectation: The application has committed the new host before the browser observes it.}
+    - {step: 190, expectation: The application has committed the new port before the browser observes it.}
+    - {step: 191, expectation: The application update stopped the old direct transport before another request.}
+    - {step: 193, expectation: The original browser owner is active.}
+    - {step: 196, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 197, expectation: The dialog discloses the independent real-time route.}
+    - {step: 198, expectation: The dialog rules out direct web fallback.}
+    - {step: 200, expectation: Confirmation is consumed before page admission.}
+    - {step: 201, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 202, expectation: 'With application proxy enabled the next reviewed request, worker and socket go through HTTP.'}
+    - {step: 204, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    - {step: 205, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 210, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 215, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 216, expectation: The cold desktop retains the reviewed endpoint without reusing a process or lease.}
+    - {step: 218, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    results: [164, 166, 168, 169, 174, 178, 179, 182, 184, 187, 190, 191, 193, 196, 197, 198, 200, 201, 202, 204, 205, 210, 215, 216, 218]
   - id: V-C02-vault
     requirement: Exercise the real Vault-backed proxy with an incorrect password, a credential rotation and successful retry.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
-    actions: [217, 218, 219, 220, 221, 222, 224, 225, 227, 228, 230, 231, 233, 235, 237, 238, 242, 246, 248, 249, 251, 253, 255, 256, 260]
+    actions: [219, 220, 221, 222, 223, 224, 226, 227, 229, 230, 232, 233, 235, 237, 239, 240, 244, 249, 251, 252, 254, 256, 258, 259, 263]
     checkpoints:
-    - {step: 223, expectation: The disposable profile has an initialized and unlocked Vault.}
-    - {step: 226, expectation: Edit the shared application route only from the real Settings panel.}
-    - {step: 229, expectation: The application has committed the new port before the browser observes it.}
-    - {step: 232, expectation: The application has committed the new username before the browser observes it.}
-    - {step: 234, expectation: The application drops the password draft after committing its reference.}
-    - {step: 236, expectation: The original browser owner is active.}
-    - {step: 239, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 240, expectation: The dialog discloses the independent real-time route.}
-    - {step: 241, expectation: The dialog rules out direct web fallback.}
-    - {step: 243, expectation: Confirmation is consumed before page admission.}
-    - {step: 244, expectation: The authentication failure is visible to the user.}
-    - {step: 245, expectation: The failed upstream sees a wrong password and the origin sees no fallback.}
-    - {step: 247, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    - {step: 250, expectation: Edit the shared application route only from the real Settings panel.}
-    - {step: 252, expectation: The corrected password is absent from the editor after storage.}
-    - {step: 254, expectation: The original browser owner is active.}
-    - {step: 257, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 258, expectation: The dialog discloses the independent real-time route.}
-    - {step: 259, expectation: The dialog rules out direct web fallback.}
-    - {step: 261, expectation: Confirmation is consumed before page admission.}
-    - {step: 262, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 263, expectation: The upstream verifies a new credential on this route and all real destination traffic is still proxied.}
-    results: [223, 226, 229, 232, 234, 236, 239, 240, 241, 243, 244, 245, 247, 250, 252, 254, 257, 258, 259, 261, 262, 263]
+    - {step: 225, expectation: The disposable profile has an initialized and unlocked Vault.}
+    - {step: 228, expectation: Edit the shared application route only from the real Settings panel.}
+    - {step: 231, expectation: The application has committed the new port before the browser observes it.}
+    - {step: 234, expectation: The application has committed the new username before the browser observes it.}
+    - {step: 236, expectation: The application drops the password draft after committing its reference.}
+    - {step: 238, expectation: The original browser owner is active.}
+    - {step: 241, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 242, expectation: The dialog discloses the independent real-time route.}
+    - {step: 243, expectation: The dialog rules out direct web fallback.}
+    - {step: 245, expectation: Confirmation is consumed before page admission.}
+    - {step: 247, expectation: The authentication failure is visible to the user.}
+    - {step: 248, expectation: The failed upstream sees a wrong password and the origin sees no fallback.}
+    - {step: 250, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    - {step: 253, expectation: Edit the shared application route only from the real Settings panel.}
+    - {step: 255, expectation: The corrected password is absent from the editor after storage.}
+    - {step: 257, expectation: The original browser owner is active.}
+    - {step: 260, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 261, expectation: The dialog discloses the independent real-time route.}
+    - {step: 262, expectation: The dialog rules out direct web fallback.}
+    - {step: 264, expectation: Confirmation is consumed before page admission.}
+    - {step: 265, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 266, expectation: The upstream verifies a new credential on this route and all real destination traffic is still proxied.}
+    results: [225, 228, 231, 234, 236, 238, 241, 242, 243, 245, 247, 248, 250, 253, 255, 257, 260, 261, 262, 264, 265, 266]
   - id: V-C02-revoke
     requirement: Vault lock revokes the authenticated transport. A manual reopen may restore the reviewed route, and explicit Direct overrides it.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
-    actions: [264, 265, 266, 269, 270, 271, 273, 274, 276, 277, 280, 281, 282, 283, 284, 285, 287, 289, 290, 293]
+    actions: [267, 268, 269, 272, 273, 274, 276, 277, 279, 280, 283, 284, 285, 286, 287, 288, 290, 292, 293, 296]
     checkpoints:
-    - {step: 267, expectation: The desktop reports a completed lock after retiring browser owners.}
-    - {step: 268, expectation: 'Locking releases every authenticated browser stream, including its controlled WebSocket.'}
-    - {step: 272, expectation: The same disposable Vault was reopened using the native gate.}
-    - {step: 275, expectation: The reopened desktop does not silently restore a document.}
-    - {step: 278, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 279, expectation: The original verified proxy reference is usable again only after explicit unlock and navigation.}
-    - {step: 286, expectation: The saved route changes only after review.}
-    - {step: 288, expectation: Returning to direct closes the authenticated relay and user agent first.}
-    - {step: 291, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 292, expectation: Direct mode bypasses the enabled application proxy and both proxy lures.}
-    - {step: 294, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    results: [267, 268, 272, 275, 278, 279, 286, 288, 291, 292, 294]
+    - {step: 270, expectation: The desktop reports a completed lock after retiring browser owners.}
+    - {step: 271, expectation: 'Locking releases every authenticated browser stream, including its controlled WebSocket.'}
+    - {step: 275, expectation: The same disposable Vault was reopened using the native gate.}
+    - {step: 278, expectation: The reopened desktop does not silently restore a document.}
+    - {step: 281, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 282, expectation: The original verified proxy reference is usable again only after explicit unlock and navigation.}
+    - {step: 289, expectation: The saved route changes only after review.}
+    - {step: 291, expectation: Returning to direct closes the authenticated relay and user agent first.}
+    - {step: 294, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 295, expectation: Direct mode bypasses the enabled application proxy and both proxy lures.}
+    - {step: 297, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    results: [270, 271, 275, 278, 281, 282, 289, 291, 294, 295, 297]
   - id: V-C02-independent
     requirement: Keep credential edits local until a reviewed save. Test a manual credential, then select a real shared session and verify clean reset.
     ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
-    actions: [295, 296, 298, 300, 302, 303, 304, 305, 306, 307, 309, 311, 312, 314, 316, 317, 318, 319, 321, 323, 325, 327, 331, 333, 336, 337, 340, 341, 342, 345, 347, 348, 349, 350, 351, 353, 354, 356, 358, 359, 360, 363, 365, 366, 367, 368, 369, 370]
+    actions: [298, 299, 301, 303, 305, 306, 307, 308, 309, 310, 312, 314, 315, 317, 319, 320, 321, 322, 324, 326, 328, 330, 334, 336, 339, 340, 343, 344, 345, 348, 350, 351, 352, 353, 354, 356, 357, 359, 361, 362, 363, 366, 368, 369, 370, 371, 372, 373]
     checkpoints:
-    - {step: 297, expectation: Edit the shared application route only from the real Settings panel.}
-    - {step: 299, expectation: A new shared proxy session is available to the Settings editor.}
-    - {step: 301, expectation: The original browser owner is active.}
-    - {step: 308, expectation: The saved route changes only after review.}
-    - {step: 310, expectation: The credentials dialog starts on Cancel.}
-    - {step: 313, expectation: The manual draft can target a SOCKS5 proxy.}
-    - {step: 315, expectation: Switch back to HTTP for the authenticated route.}
-    - {step: 320, expectation: An unsubmitted password blocks saving.}
-    - {step: 322, expectation: Only the staged replacement can be cleared.}
-    - {step: 324, expectation: Clearing the staged replacement discards it before another password is entered.}
-    - {step: 326, expectation: Only a short-lived replacement remains after staging.}
-    - {step: 328, expectation: The successful test supersedes staging feedback.}
-    - {step: 329, expectation: The draft reached the authenticated comparison proxy.}
-    - {step: 330, expectation: A single authenticated CONNECT was answered locally without a new CEF instance or stored route.}
-    - {step: 332, expectation: The reviewed target is the actual selected endpoint.}
-    - {step: 334, expectation: Cancellation keeps the draft for correction.}
-    - {step: 335, expectation: The committed settings and credential files are unchanged.}
-    - {step: 338, expectation: The first encrypted binding is committed.}
-    - {step: 339, expectation: The summary identifies configured credentials without showing the username or password.}
-    - {step: 343, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 344, expectation: 'The independent endpoint proves successful authentication for the main page, socket and Worker.'}
-    - {step: 346, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    - {step: 352, expectation: The dialog can choose a saved proxy session using an opaque selection.}
-    - {step: 355, expectation: A saved session requires the same review as a manual credential.}
-    - {step: 357, expectation: The confirmed identity now uses the shared Proxy session.}
-    - {step: 361, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 362, expectation: The session authenticates with its own credentials and the previous sealed record is retired.}
-    - {step: 364, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
-    - {step: 371, expectation: Only the selected identity returns to direct.}
-    - {step: 372, expectation: No encrypted local binding remains after reset.}
-    - {step: 373, expectation: 'All destinations, failures, peers and resumptions match the ledger. No password entered browser preferences.'}
-    - {step: 374, expectation: The shell has no unhandled errors or crash boundary.}
-    results: [297, 299, 301, 308, 310, 313, 315, 320, 322, 324, 326, 328, 329, 330, 332, 334, 335, 338, 339, 343, 344, 346, 352, 355, 357, 361, 362, 364, 371, 372, 373, 374]
+    - {step: 300, expectation: Edit the shared application route only from the real Settings panel.}
+    - {step: 302, expectation: A new shared proxy session is available to the Settings editor.}
+    - {step: 304, expectation: The original browser owner is active.}
+    - {step: 311, expectation: The saved route changes only after review.}
+    - {step: 313, expectation: The credentials dialog starts on Cancel.}
+    - {step: 316, expectation: The manual draft can target a SOCKS5 proxy.}
+    - {step: 318, expectation: Switch back to HTTP for the authenticated route.}
+    - {step: 323, expectation: An unsubmitted password blocks saving.}
+    - {step: 325, expectation: Only the staged replacement can be cleared.}
+    - {step: 327, expectation: Clearing the staged replacement discards it before another password is entered.}
+    - {step: 329, expectation: Only a short-lived replacement remains after staging.}
+    - {step: 331, expectation: The successful test supersedes staging feedback.}
+    - {step: 332, expectation: The draft reached the authenticated comparison proxy.}
+    - {step: 333, expectation: A single authenticated CONNECT was answered locally without a new CEF instance or stored route.}
+    - {step: 335, expectation: The reviewed target is the actual selected endpoint.}
+    - {step: 337, expectation: Cancellation keeps the draft for correction.}
+    - {step: 338, expectation: The committed settings and credential files are unchanged.}
+    - {step: 341, expectation: The first encrypted binding is committed.}
+    - {step: 342, expectation: The summary identifies configured credentials without showing the username or password.}
+    - {step: 346, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 347, expectation: 'The independent endpoint proves successful authentication for the main page, socket and Worker.'}
+    - {step: 349, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    - {step: 355, expectation: The dialog can choose a saved proxy session using an opaque selection.}
+    - {step: 358, expectation: A saved session requires the same review as a manual credential.}
+    - {step: 360, expectation: The confirmed identity now uses the shared Proxy session.}
+    - {step: 364, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 365, expectation: The session authenticates with its own credentials and the previous sealed record is retired.}
+    - {step: 367, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
+    - {step: 374, expectation: Only the selected identity returns to direct.}
+    - {step: 375, expectation: No encrypted local binding remains after reset.}
+    - {step: 376, expectation: 'All destinations, failures, peers and resumptions match the ledger. No password entered browser preferences.'}
+    - {step: 377, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [300, 302, 304, 311, 313, 316, 318, 323, 325, 327, 329, 331, 332, 333, 335, 337, 338, 341, 342, 346, 347, 349, 355, 358, 360, 364, 365, 367, 374, 375, 376, 377]
   native:
   - {check: Desktop ownership and process evidence, method: automated, reason: 'Require traceable origin transports, controlled DNS records, positive proxy controls, retained data integrity, foreground pointer input and process census evidence. Use real Settings for every route transition. No system proxy in a developer profile changes.'}
   visual:

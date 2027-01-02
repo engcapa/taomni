@@ -351,7 +351,7 @@ verification:
     - {step: 153, expectation: The saved route changes only after review.}
     - {step: 155, expectation: No reader for the revoked owner remains active.}
     - {step: 156, expectation: The revoked owner has no inactive source tab either.}
-    - {step: 157, expectation: The Atlas execution tree and debugger disappeared. Both unrelated debugger handles survived.}
+    - {step: 157, expectation: 'The Atlas processes, lease, execution tree and debugger disappeared within the same deadline. Both unrelated debugger handles survived under the original owner.'}
     - {step: 159, expectation: Use the independently owned module window.}
     - {step: 160, expectation: The unmodified route still owns its debugger.}
     - {step: 161, expectation: The original detached target is still supervised and has no debug socket.}

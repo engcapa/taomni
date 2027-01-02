@@ -4,9 +4,15 @@
 #endif
 #include "diagnostic_window.h"
 #include "child_policy.h"
+#ifdef __APPLE__
+#include "macos/bundle_path.h"
+#include <libproc.h>
+#include <unistd.h>
+#endif
 #ifdef _WIN32
 #include "windows_launch.h"
 #include "windows_gpu_image.h"
+#include "windows_proxy.h"
 #include "windows_readiness.h"
 #include <bit>
 #include <dxgi1_4.h>
@@ -194,6 +200,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       args->AppendSwitch("disable-chrome-login-prompt");
     }
 #ifdef _WIN32
+    if (WindowsUsesStartupProxy(lease_.route) && !BindWindowsProxy(lease_.route, args)) std::_Exit(74);
     auto enabled = args->GetSwitchValue("enable-features").ToString();
     auto disabled = args->GetSwitchValue("disable-features").ToString();
     if (!network_.Configure(CEF_API_VERSION, enabled, disabled) ||
@@ -567,6 +574,14 @@ int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
   settings.windowless_rendering_enabled = !lease.diagnostic;
   settings.log_severity = LOGSEVERITY_DISABLE;
   CefString(&settings.root_cache_path) = lease.root_cache;
+#ifdef __APPLE__
+  char image[PROC_PIDPATHINFO_MAXSIZE]{};
+  if (proc_pidpath(getpid(), image, sizeof(image)) <= 0 || image[sizeof(image) - 1]) return 71;
+  const auto bundle = macos::EngineBundlePath(image, lease.root_cache.ToString(), lease.diagnostic);
+  if (bundle.empty()) return 71;
+  CefString(&settings.main_bundle_path) = std::string(bundle);
+  if (CefString(&settings.main_bundle_path).ToString() != bundle) return 71;
+#endif
 #ifdef _WIN32
   if (standard) CefString(&settings.cache_path) = lease.root_cache.ToWString() + L"\\Default";
 #endif

@@ -1,0 +1,123 @@
+"""Hosted Linux stock contracts without creating a network, browser or CI run."""
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import linux_stock as stock
+
+HEAD = "a" * 40
+ENV = dict(GITHUB_SHA=HEAD, GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="workflow_dispatch",
+           RUNNER_OS="Linux", RUNNER_ARCH="X64", RUNNER_ENVIRONMENT="github-hosted",
+           ImageOS="ubuntu22", ImageVersion="20261213.390.1", GITHUB_RUN_ID="135",
+           GITHUB_RUN_ATTEMPT="2", QA_GROUP="linux-stock")
+
+
+def selection():
+    shared = dict(platform="Linux", mode="native", workers=1, runner="ubuntu-22.04",
+                  arch="X64", linux_profile="ubuntu-22.04-x11", capabilities=["display", "release"],
+                  selected_ids=list(stock.IDS), case_digests=dict.fromkeys(stock.IDS, "d" * 64))
+    entry = dict(shared, id="job", linux_wrapper="xvfb", build_id="core",
+                 desktop=stock.LINUX_PROFILES[stock.PROFILE].identity(stock.PROFILE))
+    build = dict(deepcopy(shared), id="core", profile="release")
+    return dict(entries=[entry], builds=[build], head=HEAD, run_id="135", attempt="2",
+                native_release=True, gaps=[], unreviewed=[])
+
+
+class LinuxStockTest(unittest.TestCase):
+    def test_run_must_be_explicit_and_bound_to_this_runner(self):
+        self.assertEqual(stock.runner(ENV, HEAD), ENV)
+        for key, bad in (("RUNNER_ENVIRONMENT", "self-hosted"), ("GITHUB_ACTIONS", ""),
+                         ("GITHUB_EVENT_NAME", "push"), ("GITHUB_RUN_ID", ""),
+                         ("GITHUB_RUN_ATTEMPT", "0"), ("GITHUB_SHA", "b" * 40),
+                         ("RUNNER_ARCH", "ARM64"), ("ImageOS", "ubuntu24"),
+                         ("ImageVersion", ""), ("QA_GROUP", "stock")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                stock.runner({**ENV, key: bad}, HEAD)
+
+    def test_reject_inherited_authority_or_build_input(self):
+        for key in (*stock.qa.PINS.values(), "TAOMNI_LOCAL_QA_MODULE_PINS", "QA_NATIVE_ARTIFACT",
+                    "TAOMNI_QA_BROWSER_DIAGNOSTIC", "TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_LAB",
+                    "TAOMNI_QA_BROWSER_COMPAT_STAGE", "TAOMNI_CEF_WEB_COMPARISON", "TAOMNI_LOCAL_DRM"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                stock.build_environment({**ENV, key: "1"}, HEAD)
+
+    def test_build_and_desktop_scrub_credentials_and_separate_trust(self):
+        inherited = dict.fromkeys(("GITHUB_TOKEN", "GH_TOKEN", "GITHUB_OUTPUT", "SSH_AUTH_SOCK",
+                                   "ACTIONS_RUNTIME_TOKEN", "CARGO_REGISTRY_TOKEN", "HTTPS_PROXY",
+                                   "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "LD_PRELOAD"), "private")
+        build = stock.build_environment(dict(ENV, HOME="old", PATH="tools", **inherited), HEAD)
+        self.assertFalse(inherited.keys() & build.keys())
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            env = dict(build, TAOMNI_CEF_COMPAT_PIN="build-only", TAOMNI_QA_BROWSER_COMPAT_STAGE="paired",
+                       TAOMNI_QA_BROWSER_COMPAT="1", TAOMNI_QA_BROWSER_OS_INPUT="1", **inherited)
+            session = stock.isolated(env, home, home / "core.tar.gz")
+            self.assertFalse(inherited.keys() & session.keys())
+            self.assertEqual(stock.runner(session, HEAD), ENV)
+            self.assertEqual(session["HOME"], folder)
+            self.assertEqual(session["TAOMNI_QA_BROWSER_COMPAT_STAGE"], "paired")
+            self.assertEqual(session["TAOMNI_QA_BROWSER_LAB_ICE"], "1")
+            self.assertEqual(session["QA_NATIVE_ARTIFACT"], str(home / "core.tar.gz"))
+            self.assertNotIn("TAOMNI_CEF_COMPAT_PIN", session)
+            self.assertNotIn("TAOMNI_QA_BROWSER_LAB", session)
+            for key in ("TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_DIAGNOSTIC",
+                        "TAOMNI_QA_BROWSER_LAB", "QA_NATIVE_ARTIFACT"):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    stock.isolated({**env, key: "1"}, home, home / "stale.tar.gz")
+
+    def test_exact_release_plan_without_gpu_or_namespace_sdk(self):
+        self.assertEqual(stock.IDS, stock.qa.native(10, 33, 34, 35))
+        self.assertEqual(stock.validate(selection(), ENV)["id"], "job")
+        for part, key, value in (("", "run_id", "134"), ("", "attempt", "1"), ("", "gaps", ["case"]),
+                                 ("", "native_release", False), ("builds", "profile", "debug"),
+                                 ("builds", "selected_ids", list(stock.IDS)[1:]), ("entries", "workers", 2),
+                                 ("entries", "linux_wrapper", "dbus"), ("entries", "desktop", {}),
+                                 ("entries", "selected_ids", [*stock.IDS, *stock.qa.native(20)]),
+                                 ("entries", "case_digests", dict.fromkeys(stock.IDS, "c" * 64))):
+            plan = selection()
+            (plan[part][0] if part else plan)[key] = value
+            with self.subTest(part=part, key=key), self.assertRaises(ValueError):
+                stock.validate(plan, ENV)
+
+    def test_raw_receipt_and_build_are_mandatory_even_if_supervisor_succeeds(self):
+        entry = selection()["entries"][0]
+        build = {"binary_sha256": "b" * 64}
+        image = dict(label=entry["runner"], image="ubuntu22", version=ENV["ImageVersion"], architecture="X64")
+        for fault in ("", "build", "skipped", "image", "receipt"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder, \
+                    patch.object(stock, "OUTPUT", Path(folder)), patch.object(stock.seat, "verify_report") as verify:
+                def run(cmd, *, env, check):
+                    self.assertFalse(check)
+                    if "xvfb-run" in cmd:
+                        self.assertEqual(Path(cmd[2]).name, "linux_lab.py")
+                        self.assertLess(cmd.index("xvfb-run"), cmd.index("dbus-run-session"))
+                        self.assertEqual(cmd[-1], "--desktop")
+                        self.assertEqual(env["QA_NATIVE_ARTIFACT"], "core.tar.gz")
+                        return 0
+                    self.assertIn("report", cmd)
+                    reports = stock.OUTPUT / "reports"
+                    (reports / "job").mkdir()
+                    (reports / "job/ci-outcome.json").write_text('{"runner_exit_code":0}')
+                    digest = "wrong" if fault == "build" else build["binary_sha256"]
+                    summary = dict(report_ok=True, passed=fault != "skipped", gaps=[], unreviewed=[],
+                                   build_hashes={"core": digest})
+                    (reports / "ci-summary.json").write_text(json.dumps(summary))
+                    return 0
+                verify.return_value = {"runner_image": {} if fault == "image" else image}
+                if fault == "receipt":
+                    verify.side_effect = RuntimeError("invalid receipt")
+                args = (stock.OUTPUT / "selection.json", entry, ENV, Path("core.tar.gz"), build)
+                with patch.object(stock.qa, "run", side_effect=run):
+                    if fault:
+                        with self.assertRaises((RuntimeError, ValueError)):
+                            stock.execute(*args)
+                    else:
+                        stock.execute(*args)
+                        verify.assert_called_once_with(stock.OUTPUT / "reports/job", stock.IDS, build, 0)

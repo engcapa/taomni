@@ -10,7 +10,7 @@ import re
 import threading
 import time
 
-from .lab_access import Access, AUTH, HTTP, INVALID, IP, PROXY, SOCKS, SYSTEM, TLS, V6
+from .lab_access import Access, AUTH, HTTP, INVALID, IP, PROXY, SOCKS, SYSTEM, SYSTEM_NAME, TLS, V6
 from .lab_proxy import Proxies
 from .monitor import until
 from .package import check
@@ -55,6 +55,9 @@ class Lab:
         case.stack.callback(self.close)
         self.perform(self.start())
         case.lab = self
+        if secure and SYSTEM_NAME == "Darwin":
+            from .macos_trust import follow
+            follow(case)
         for key in paths:
             self.bind(key)
         values = case.owner.values
@@ -168,6 +171,9 @@ class Lab:
             if key == "mark" and request.method == "POST":
                 value = (await request.read()).decode("ascii")
                 parts = value.split(".")
+                if len(parts) == 3 and parts[:2] == ["graphics", "failed"]:
+                    from .graphics import failure_marker
+                    failure_marker(self, route, parts.pop())
                 check(len(parts) == 2 and parts[0] in self.paths and parts[1] in EVENTS,
                       "The page emitted an unrecognized receipt")
                 self.notifications.append(tuple(parts))

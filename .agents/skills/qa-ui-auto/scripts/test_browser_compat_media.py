@@ -19,6 +19,33 @@ from qa_ui_auto.steps import StepError
 
 
 class MediaEvidenceTests(unittest.TestCase):
+    def test_linux_deferred_metrics_require_the_same_live_document_and_engine(self):
+        tree = SimpleNamespace(host=1, roots=[2], executions=("a",), proof=Mock(return_value={}))
+        page = dict(mount="initial", document=3)
+        case = SimpleNamespace(package=object(), active=tree,
+                               media=SimpleNamespace(healthy=Mock(), ready_at=100,
+                                                     origin_page=("initial", 3)))
+        with (patch.object(media, "time") as clock,
+              patch.object(media, "sample", return_value=tree) as sample,
+              patch.object(media, "painted", return_value=page),
+              patch.object(media, "indicators") as indicators):
+            clock.monotonic.side_effect = [228.75, 229.75, 230, 230.1]
+            ctx = object()
+            self.assertEqual(media.verify_delayed_metrics(case, ctx),
+                             {"ageSeconds": 130, "process": {}})
+            self.assertEqual([args[0][0] for args in clock.sleep.call_args_list], [1, .25])
+            indicators.assert_called_once_with(ctx, {})
+            clock.monotonic.side_effect = None
+            clock.monotonic.return_value = 300
+            for key, value in (("host", 0), ("roots", [4]), ("executions", ("b",))):
+                sample.return_value = SimpleNamespace(**{**vars(tree), key: value})
+                with self.subTest(key=key), self.assertRaises(StepError):
+                    media.verify_delayed_metrics(case, ctx)
+            sample.return_value = tree
+            for key in ("document", "mount"):
+                with patch.dict(page, {key: "replaced"}), self.assertRaises(StepError):
+                    media.verify_delayed_metrics(case, ctx)
+
     def test_ordered_scenarios_and_permission_barriers(self):
         for number in (17, 18):
             path, = (ROOT / "qa-ui-auto-tests/cases").glob(f"TC-BV2-COMPAT-{number:03}-*.testcase.yaml")

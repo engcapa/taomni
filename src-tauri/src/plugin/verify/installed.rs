@@ -1,4 +1,4 @@
-//! Reusable signed file identities for serving immutable frontend assets.
+//! Reusable signed file identities for immutable assets and host supervision.
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use crate::plugin::ModuleManifest;
 
-use super::archive::{TreeDigests, validate_path};
+use super::archive::validate_path;
 use super::catalog::reject_symlink;
-use super::package::inspect_installed;
+use super::package::{InstalledPackage, MAX_MANIFEST_BYTES, inspect_installed};
 use super::{TrustError, sha256_hex};
 
 const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
@@ -20,48 +20,67 @@ const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
 #[derive(Debug, Clone)]
 pub struct InstalledTrust {
     directory: PathBuf,
-    pub(crate) archive_sha256: String,
-    manifest: ModuleManifest,
-    checksums: TreeDigests,
+    package: InstalledPackage,
 }
 
 impl InstalledTrust {
     pub fn verify(directory: &Path, platform: &str) -> Result<Self, TrustError> {
-        let package = inspect_installed(directory, platform)?;
         Ok(Self {
             directory: directory.to_owned(),
-            archive_sha256: package.archive_sha256,
-            manifest: package.manifest,
-            checksums: package.checksums,
+            package: inspect_installed(directory, platform)?,
         })
     }
 
     pub fn manifest(&self) -> &ModuleManifest {
-        &self.manifest
+        &self.package.manifest
+    }
+
+    pub(in crate::plugin) fn archive_sha256(&self) -> &str {
+        &self.package.archive_sha256
+    }
+
+    pub(in crate::plugin) fn reverify_for_restart(
+        &self,
+        directory: &Path,
+        manifest: &ModuleManifest,
+    ) -> Result<(), TrustError> {
+        if directory != self.directory || manifest != self.manifest() {
+            return Err(TrustError::Package("different host activation".into()));
+        }
+        self.package.reverify_for_restart(directory, || {
+            self.read_bounded("module.json", MAX_MANIFEST_BYTES)
+        })
     }
 
     /// Use the signed archive's digest. The executable may be signed and the
     /// index regenerated on the macOS signing machine after the host build.
     pub(crate) fn browser_index_digest(&self) -> Option<String> {
-        if self.manifest.slug != "tao-browser" || self.manifest.id != "taomni-plugin-tao-browser" {
+        if self.manifest().slug != "tao-browser"
+            || self.manifest().id != "taomni-plugin-tao-browser"
+        {
             return None;
         }
-        self.checksums
+        self.package
+            .checksums
             .get(taomni_browser_routing::windows_release::INDEX)
             .cloned()
     }
 
     #[cfg(target_os = "macos")]
     pub(crate) fn contains_file(&self, relative: &str) -> bool {
-        self.checksums.contains_key(relative)
+        self.package.checksums.contains_key(relative)
     }
 
     /// `relative` is relative to the version directory, e.g.
     /// `frontend/index.js`. The returned bytes are exactly those hashed here;
     /// callers must not reopen the file after this method succeeds.
     pub fn read_file(&self, relative: &str) -> Result<Vec<u8>, TrustError> {
+        self.read_bounded(relative, MAX_ASSET_BYTES)
+    }
+
+    fn read_bounded(&self, relative: &str, limit: u64) -> Result<Vec<u8>, TrustError> {
         validate_path(relative)?;
-        let expected = self.checksums.get(relative).ok_or_else(|| {
+        let expected = self.package.checksums.get(relative).ok_or_else(|| {
             TrustError::Package("asset is absent from the signed file tree".into())
         })?;
         for ancestor in self.directory.ancestors().take(4) {
@@ -74,9 +93,9 @@ impl InstalledTrust {
         }
         let mut file = File::open(&path)?;
         let metadata = file.metadata()?;
-        if !metadata.is_file() || metadata.len() > MAX_ASSET_BYTES {
+        if !metadata.is_file() || metadata.len() > limit {
             return Err(TrustError::Package(
-                "asset is not a regular file or exceeds 256 MiB".into(),
+                "asset is not a regular file or exceeds its size limit".into(),
             ));
         }
         let canonical = fs::canonicalize(&path)?;
@@ -86,10 +105,8 @@ impl InstalledTrust {
             ));
         }
         let mut bytes = Vec::new();
-        (&mut file)
-            .take(MAX_ASSET_BYTES + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > MAX_ASSET_BYTES || sha256_hex(&bytes) != *expected {
+        (&mut file).take(limit + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > limit || sha256_hex(&bytes) != *expected {
             return Err(TrustError::Package(
                 "asset bytes differ from the signed package".into(),
             ));

@@ -3,7 +3,8 @@ title: Check the native debugger owner, panel contents and real inspect point
 description: >-
   V-C10. Use an ordinary signed browser on three controlled pages. Drive Developer tools and Inspect
   element using the OS keyboard and pointer plus the visible browser menus. Check the debugger window,
-  selected DOM node, Console, Network and page continuity.
+  selected DOM node, Console, Network and page continuity. On Windows observe real foreground
+  ownership after the shortcut, inspect and repeat-open requests without activating the target in QA.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_desktop, browser_compat_tools]
@@ -128,7 +129,7 @@ verification:
     checkpoints:
     - {step: 36, expectation: 'A measured, zoomed and scrolled point exposes Inspect element.'}
     - {step: 38, expectation: Inspect did not close the real debugger.}
-    - {step: 39, expectation: The same window shows the unique button ID and its ORCHID attribute.}
+    - {step: 39, expectation: The same window shows the unique button ID and its ORCHID attribute. The page menu has closed without an inspect error.}
     - {step: 41, expectation: The OS reports the same window in the foreground after repeated open.}
     - {step: 43, expectation: F12 closes the owner’s debugger.}
     - {step: 44, expectation: The window really disappeared while the original painted page stayed mounted.}

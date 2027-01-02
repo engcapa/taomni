@@ -25,6 +25,10 @@ jobs:
           import json, os
           group, selected = os.environ["CHECK"], os.environ["IMAGE"]
           targets = ["windows-2025", "macos-15", "macos-15-intel"]
+          if group in ("linux-contracts", "trusted-h3", "linux-stock"):
+              if selected != "ubuntu-22.04":
+                  raise SystemExit("Select the isolated Ubuntu runner explicitly")
+              raise SystemExit(0)
           if group not in ("controlled", "migration", "media", "diagnostic", "public", "rollback", "dock", "relay", "stock", "restricted"):
               raise SystemExit("Explicit comparison group missing")
           if group == "restricted":
@@ -39,11 +43,165 @@ jobs:
               print("targets=" + json.dumps(targets), file=stream)
           PY
 
+  linux-checks:
+    needs: select
+    if: inputs.group == 'trusted-h3' || inputs.group == 'linux-contracts'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      QA_GROUP: ${{ inputs.group }}
+      PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+      PYTHONDONTWRITEBYTECODE: '1'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: native
+          install_node_deps: ${{ inputs.group == 'linux-contracts' && 'true' || 'false' }}
+      - name: Verify the isolated public Chrome reference
+        if: inputs.group == 'trusted-h3'
+        timeout-minutes: 12
+        run: |
+          python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat -p test_trusted_h3.py
+          python qa-ui-auto-tests/native/browser-v2/compat/trusted_h3.py --authorize-public \
+            --cache "$RUNNER_TEMP/tao-verified-sdk" --output "$RUNNER_TEMP/trusted-h3.json"
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.group == 'trusted-h3'
+        with:
+          name: chrome-http3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/trusted-h3.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: dtolnay/rust-toolchain@stable
+        if: inputs.group == 'linux-contracts'
+      - name: Prepare Linux contract dependencies
+        if: inputs.group == 'linux-contracts'
+        env:
+          QA_OPERATION: contracts
+          QA_LINUX_PROFILE: ubuntu-22.04-x11
+        run: |
+          python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
+          bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
+          sudo apt-get install -y --no-install-recommends libegl-dev libgl-dev
+      - name: Check first-route selection and GPU sandbox prerequisites
+        if: inputs.group == 'linux-contracts'
+        env:
+          TAOMNI_QA_TAP_USERNS: '1'
+        run: |
+          python -m unittest discover -v -s qa-ui-auto-tests/native/browser-v2/compat -p 'test_linux*.py'
+      - uses: Swatinem/rust-cache@v2
+        if: inputs.group == 'linux-contracts'
+        with:
+          shared-key: browser-linux-contracts
+          cache-workspace-crates: false
+          workspaces: src-tauri
+      - name: Recheck Core restart trust and browser contracts
+        if: inputs.group == 'linux-contracts'
+        run: |
+          pnpm build:mobile
+          pnpm exec vite build --mode qa
+          cd src-tauri
+          cargo test --locked -p taomni-plugin-tao-browser -p taomni-browser-routing
+          cargo test --locked --lib plugin::runtime::restart_tests:: | tee "$RUNNER_TEMP/restart-tests.log"
+          grep -Eq 'test result: ok. ([6-9]|[1-9][0-9]+) passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/restart-tests.log"
+        shell: bash
+
+  linux-stock:
+    needs: select
+    if: inputs.group == 'linux-stock'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    env:
+      QA_GROUP: linux-stock
+      PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+      PYTHONDONTWRITEBYTECODE: '1'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_NET_RETRY: '5'
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the Ubuntu image and network isolation prerequisites
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH/$ImageOS" = github-hosted/X64/ubuntu22
+          test -c /dev/net/tun && test -r /dev/net/tun && test -w /dev/net/tun || exit 1
+          unshare --map-current-user --mount --net --keep-caps --fork -- ip link add rtc0 type dummy
+          df -h
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: native
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Prepare the Linux desktop and WebDriver
+        env:
+          QA_OPERATION: run
+          QA_LINUX_PROFILE: ubuntu-22.04-x11
+        run: |
+          python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
+          bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
+          sudo apt-get install -y --no-install-recommends meson pkg-config libglib2.0-dev ninja-build g++-12 clang lld \
+            libegl-dev libgl-dev libx11-dev libnss3-dev libnss3-tools gnome-keyring libglib2.0-bin iproute2 util-linux bubblewrap
+      - name: Build the pinned static gateway alongside the selected PipeWire overlay
+        run: |
+          bash .github/actions/tao-browser-runtime/install-slirp.sh
+          python -m pip install cmake==3.31.6 -r qa-ui-auto-tests/native/browser-v2/compat/requirements.txt
+          python -m pip check
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: browser-linux-stock
+          cache-workspace-crates: false
+          workspaces: |
+            src-tauri -> target/qa-ui-auto
+            src-tauri -> target
+      - name: Check prerequisites before the signed installation
+        env:
+          TAOMNI_QA_TAP_USERNS: '1'
+        run: |
+          python -B -m unittest discover -v -s qa-ui-auto-tests/native/browser-v2/compat
+          cargo install tauri-driver --version 2.0.4 --locked
+          tauri-driver --help
+          pnpm build:mobile
+          pnpm exec vite build --mode qa
+          df -h
+      - name: Verify the paired QA Core and test the vendor SDK in a private desktop
+        run: |
+          python -B qa-ui-auto-tests/native/browser-v2/compat/linux_stock.py \
+            --cache "$RUNNER_TEMP/tao-verified-sdk" --target src-tauri/target/browser-host \
+            --output qa-ui-auto-report/comparison
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tao-browser-linux-stock-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            qa-ui-auto-report/comparison/
+            !qa-ui-auto-report/comparison/**/native-appdata/**
+            !qa-ui-auto-report/comparison/**/native-appconfig/**
+            !qa-ui-auto-report/comparison/**/native-appcache/**
+            !qa-ui-auto-report/comparison/**/_workdirs/**
+
   native:
     needs: select
+    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock'
     name: ${{ inputs.group }} on ${{ matrix.target }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         target: ${{ fromJSON(needs.select.outputs.targets) }}
     runs-on: ${{ matrix.target }}
@@ -126,7 +284,7 @@ jobs:
           fi
           python -B -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat
           node --test qa-ui-auto-tests/native/browser-v2/compat/capture_stop.test.mjs qa-ui-auto-tests/native/browser-v2/compat/rtc_pair.test.mjs
-          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab test_browser_compat_operations test_browser_compat_media test_browser_compat_meeting test_browser_compat_stock test_browser_compat_graphics_session test_browser_compat_web_interactions test_browser_compat_relay test_browser_compat_windows test_browser_compat_chrome_startup test_browser_compat_macos
+          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab test_browser_compat_operations test_browser_compat_media test_browser_compat_meeting test_browser_compat_stock test_browser_compat_graphics_session test_browser_compat_web_interactions test_browser_compat_relay test_browser_compat_windows test_browser_compat_windows_consent test_browser_compat_windows_identity test_browser_public test_browser_compat_chrome_startup test_browser_compat_macos test_browser_compat_macos_trust
           cmake --version
           ninja --version
           cargo --version
@@ -163,6 +321,21 @@ jobs:
         with:
           path: ${{ runner.temp }}/tao-verified-sdk
           key: tao-browser-sdk-158-8127-108-${{ matrix.target }}-${{ (inputs.group == 'controlled' || inputs.group == 'stock') && 'with-reference' || 'cef' }}
+      - name: Verify the Windows HTTPS aliases in a clean Chrome profile
+        if: runner.os == 'Windows' && inputs.group == 'stock'
+        id: windows-origin
+        timeout-minutes: 10
+        env:
+          TAOMNI_QA_BROWSER_LAB: disposable-runner
+        run: python -B qa-ui-auto-tests/native/browser-v2/compat/windows_origin.py
+      - name: Retain the Windows reference preflight separately
+        if: always() && runner.os == 'Windows' && inputs.group == 'stock'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-reference-origin-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tao-reference-origin.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Install, qualify and run the selected Windows comparison
         if: runner.os == 'Windows'
         shell: pwsh

@@ -14,7 +14,7 @@ use super::{TrustError, TrustedComment, VerifiedCatalog, trusted_fields, verify_
 use crate::plugin::ModuleManifest;
 
 const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-const MAX_MANIFEST_BYTES: u64 = 2 * 1024 * 1024;
+pub(super) const MAX_MANIFEST_BYTES: u64 = 2 * 1024 * 1024;
 const TRUST_DIR: &str = ".taomni-trust";
 
 pub(crate) fn installed_proof_paths(directory: &Path) -> (PathBuf, PathBuf) {
@@ -55,8 +55,10 @@ pub struct VerifiedPackage {
     pub(super) checksums: TreeDigests,
 }
 
+#[derive(Debug, Clone)]
 pub(super) struct InstalledPackage {
     pub(super) archive_sha256: String,
+    signature_sha256: String,
     pub(super) manifest: ModuleManifest,
     pub(super) checksums: TreeDigests,
 }
@@ -482,14 +484,14 @@ pub(super) fn inspect_installed(
     path: &Path,
     platform: &str,
 ) -> Result<InstalledPackage, TrustError> {
-    inspect_proof(
-        path,
-        platform,
-        |signature| match super::local_qa::candidate(signature)? {
-            Some(verifier) => Ok(verifier),
-            None => super::workbench::installed_key(path),
-        },
-    )
+    inspect_proof(path, platform, |signature| installed_key(path, signature))
+}
+
+fn installed_key(path: &Path, signature: &str) -> Result<SignatureVerifier, TrustError> {
+    match super::local_qa::candidate(signature)? {
+        Some(verifier) => Ok(verifier),
+        None => super::workbench::installed_key(path),
+    }
 }
 
 #[cfg(test)]
@@ -510,11 +512,11 @@ pub(super) fn inspect_installed_with(
     inspect_proof(path, platform, |_| Ok(verifier.clone()))
 }
 
-fn inspect_proof(
+fn authenticate_proof(
     path: &Path,
     platform: &str,
     select: impl FnOnce(&str) -> Result<SignatureVerifier, TrustError>,
-) -> Result<InstalledPackage, TrustError> {
+) -> Result<(VerifiedArchiveSnapshot, String), TrustError> {
     // The immutable version itself, its `versions`, slug and plugin-root
     // directories are part of the trust boundary, not just the leaf files.
     for ancestor in path.ancestors().take(4) {
@@ -529,8 +531,17 @@ fn inspect_proof(
     if let Some(pin) = &verifier.local_qa {
         pin.check_path(path)?;
     }
-    let mut verified =
-        verify_archive_snapshot(&archive_path, &signature, platform, &verifier, None)?;
+    let verified = verify_archive_snapshot(&archive_path, &signature, platform, &verifier, None)?;
+    let signature_sha256 = super::sha256_hex(signature_envelope(&signature)?.as_bytes());
+    Ok((verified, signature_sha256))
+}
+
+fn inspect_proof(
+    path: &Path,
+    platform: &str,
+    select: impl FnOnce(&str) -> Result<SignatureVerifier, TrustError>,
+) -> Result<InstalledPackage, TrustError> {
+    let (mut verified, signature_sha256) = authenticate_proof(path, platform, select)?;
     let inspection = archive::inspect(verified.snapshot.as_file_mut(), MAX_MANIFEST_BYTES)?;
     let manifest = validate_manifest(
         &inspection.manifest_bytes,
@@ -541,9 +552,35 @@ fn inspect_proof(
     archive::check_installed_tree(path, &inspection.checksums)?;
     Ok(InstalledPackage {
         archive_sha256: verified.archive_sha256,
+        signature_sha256,
         manifest,
         checksums: inspection.checksums,
     })
+}
+
+impl InstalledPackage {
+    /// A supervised restart keeps the original process's grants. Re-select the
+    /// signing key and authenticate every ZIP byte before reusing the original
+    /// ZIP-to-file mapping. Even a valid replacement requires fresh activation.
+    pub(super) fn reverify_for_restart(
+        &self,
+        path: &Path,
+        read_manifest: impl FnOnce() -> Result<Vec<u8>, TrustError>,
+    ) -> Result<(), TrustError> {
+        let platform = host_platform();
+        let (verified, signature_sha256) =
+            authenticate_proof(path, platform, |signature| installed_key(path, signature))?;
+        if verified.archive_sha256 != self.archive_sha256
+            || signature_sha256 != self.signature_sha256
+        {
+            return Err(invalid("installed proof changed since host activation"));
+        }
+        let manifest = validate_manifest(&read_manifest()?, &verified, platform, &self.checksums)?;
+        if manifest != self.manifest {
+            return Err(invalid("installed manifest changed since host activation"));
+        }
+        archive::check_installed_tree(path, &self.checksums)
+    }
 }
 
 fn read_signature_proof(path: &Path) -> Result<String, TrustError> {

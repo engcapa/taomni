@@ -20,11 +20,16 @@ WATCH_STAGES = SOCKET_VETO | frozenset("""
 watch-control verify-boundary job child-image child-command network-token gpu-token
 child-token required-children sockets gpu-modules gpu-warp gpu-swiftshader
 gpu-missing-d3d11 renderer-settle
+exit-code exit-ack exit-census exit-intents exit-ownership exit-dictionaries exit-container exit-files
 """.split())
 WATCH_KINDS = frozenset({"timeout", "closed", "system", "refused"})
-TOKEN_KINDS = frozenset("""
+TOKEN_QUERIES = frozenset("""
+query-error query-handle query-user query-account query-label query-integrity
+query-elevation query-statistics query-session query-container query-ui-access
+""".split())
+TOKEN_KINDS = TOKEN_QUERIES | frozenset("""
 elevated-medium unelevated-high other-integrity noninteractive no-logon
-service container ui-access restricted not-reproduced query-error
+service container ui-access restricted not-reproduced
 """.split())
 UUID_RECEIPT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json")
 
@@ -73,7 +78,7 @@ def project_token(raw):
     codes = set(row["reasons"])
     check(len(codes) == len(row["reasons"])
           and len(codes & {"elevated-medium", "unelevated-high", "other-integrity"}) <= 1
-          and (len(codes) == 1 or not codes & {"query-error", "not-reproduced"}),
+          and (len(codes) == 1 or not codes & (TOKEN_QUERIES | {"not-reproduced"})),
           "Ambiguous Windows token evidence")
     return row
 

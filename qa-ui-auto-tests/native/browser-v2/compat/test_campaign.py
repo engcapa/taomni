@@ -19,9 +19,20 @@ import restricted
 
 
 class CampaignTest(unittest.TestCase):
+    def test_source_reader_requires_ordinary_cache_and_one_matching_package(self):
+        for system, group in (("Linux", "stock"), ("Darwin", "controlled"), ("Windows", "controlled")):
+            with self.subTest(system=system):
+                self.assertEqual(qa.source_group(system), group)
+        group = qa.source_group(qa.platform.system())
+        other = "controlled" if group == "stock" else "stock"
+        self.assertEqual(qa.selection(group, qa.native(10)), qa.native(10))
+        with self.assertRaises(ValueError):
+            qa.selection(other, qa.native(10))
+        self.assertEqual(qa.options(group)["stock"], group == "stock")
+
     def test_groups_cover_all_native_cases_and_never_share_diagnostic_or_public(self):
         names = {name for group, ids in qa.GROUPS.items() if group != "dock" for name in ids}
-        expected = {*qa.native(*range(1, 27), 30, 33, 34, 35), *qa.PUBLIC, qa.DRAFT}
+        expected = {*qa.native(*range(1, 28), 30, 33, 34, 35), *qa.PUBLIC, qa.DRAFT}
         expected.update(f"TC-BV2-WIN-{n:03}" for n in range(4, 8))
         self.assertEqual(names, expected)
         self.assertEqual(sum(len(ids) for k, ids in qa.GROUPS.items() if k != "dock"), len(names))
@@ -97,6 +108,31 @@ class CampaignTest(unittest.TestCase):
                     qa.pinned_env({}, "stock", "stage")
         with patch.object(qa.os, "name", "nt"):
             self.assertFalse(qa.enroll_windows("stock"))
+
+    def test_media_uses_desktop_ice_only_on_windows_without_becoming_a_stock_or_restricted_pack(self):
+        record = {"mediaSource": True, "failureProbes": False, "dock": False, "current": {"pin": "media"}}
+        with patch.object(qa, "read_receipt", return_value=record):
+            with patch.object(qa.os, "name", "nt"):
+                self.assertIsNone(qa.enroll_windows("media"))
+                self.assertEqual(qa.enroll_windows("controlled"), qa.PEERS)
+                with self.assertRaises(ValueError):
+                    qa.pinned_env({}, "media", "stage")
+                record["mediaDesktopNetwork"] = True
+                self.assertEqual(qa.pinned_env({}, "media", "stage"), record)
+                for group in qa.GROUPS.keys() - {"media"}:
+                    with self.assertRaises(ValueError):
+                        qa.pinned_env({}, group, "stage")
+                for key in ("stockDesktop", "ports", "legacy", "namespaceSdk", "upgrade",
+                            "relayDesktop", "failureProbes", "dock"):
+                    with patch.dict(record, {key: True}), self.assertRaises(ValueError):
+                        qa.pinned_env({}, "media", "stage")
+                with patch.dict(record, {"mediaSource": False}), self.assertRaises(ValueError):
+                    qa.pinned_env({}, "media", "stage")
+            with patch.object(qa.os, "name", "posix"):
+                with self.assertRaises(ValueError):
+                    qa.pinned_env({}, "media", "stage")
+                del record["mediaDesktopNetwork"]
+                self.assertEqual(qa.pinned_env({}, "media", "stage"), record)
 
     def test_type_checked_stage_prevents_synthetic_media_or_faults_in_a_release(self):
         with patch.object(qa, "read_receipt") as read:
@@ -216,12 +252,40 @@ class CampaignTest(unittest.TestCase):
         options = workflow.get(True, workflow.get("on"))["workflow_dispatch"]["inputs"]
         choose = options["browser_compat_group"]
         self.assertEqual(choose["default"], "none")
-        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | {"none"})
+        linux = {"trusted-h3", "linux-contracts", "linux-stock"}
+        self.assertTrue(linux.isdisjoint(qa.GROUPS))
+        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | linux | {"none"})
+        self.assertEqual(set(options["browser_compat_target"]["options"]),
+                         {"all", "ubuntu-22.04", "windows-2025", "macos-15", "macos-15-intel"})
         self.assertIn("workflow_dispatch", workflow["jobs"]["browser-compatibility"]["if"])
         self.assertIn("browser_compat_group == 'none'", workflow["jobs"]["native"]["if"])
         sub = yaml.safe_load((root / "qa-tao-browser-compat.yml").read_bytes())
         self.assertEqual(list(sub.get(True, sub.get("on"))), ["workflow_call"])
         self.assertEqual(sub["permissions"], {"contents": "read"})
+        stock = sub["jobs"]["linux-stock"]
+        self.assertEqual(stock["if"], "inputs.group == 'linux-stock'")
+        self.assertEqual(stock["needs"], "select")
+        self.assertEqual(stock["runs-on"], "ubuntu-22.04")
+        self.assertEqual(stock["env"]["QA_GROUP"], "linux-stock")
+        commands = "\n".join(step.get("run", "") for step in stock["steps"])
+        self.assertEqual(commands.count("/linux_stock.py"), 1)
+        for forbidden in ("--authorize-", "campaign.py", "runner_trust", "--namespace-kit"):
+            self.assertNotIn(forbidden, commands)
+        checks = sub["jobs"]["linux-checks"]
+        self.assertEqual(checks["needs"], "select")
+        self.assertEqual(checks["runs-on"], "ubuntu-22.04")
+        self.assertEqual(checks["if"], "inputs.group == 'trusted-h3' || inputs.group == 'linux-contracts'")
+        self.assertEqual(sub["jobs"]["native"]["if"],
+                         "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock'")
+        self.assertEqual(sub["jobs"]["native"]["strategy"]["max-parallel"], 1)
+        for step in checks["steps"]:
+            run = step.get("run", "")
+            self.assertNotIn("campaign.py", run)
+            self.assertNotIn("--authorize-diagnostic", run)
+            if "--authorize-public" in run:
+                self.assertEqual(step["if"], "inputs.group == 'trusted-h3'")
+                self.assertIn("trusted_h3.py --authorize-public", run)
+        self.assertEqual(sum("--authorize-public" in s.get("run", "") for s in checks["steps"]), 1)
         steps = sub["jobs"]["native"]["steps"]
         launches = {step["if"]: step for step in steps if "campaign.py" in step.get("run", "")}
         self.assertEqual(set(launches), {"runner.os == 'macOS'", "runner.os == 'Windows'"})

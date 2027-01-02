@@ -235,3 +235,29 @@ it("binds native context menus to a document and enforces one menu sequence", ()
     expect(stream.dispose).toHaveBeenCalledOnce();
   }
 });
+
+it("requests foreground only for a matching live DevTools open receipt", () => {
+  for (const variant of ["current", "hidden", "stale", "unverified", "malformed"]) {
+    const { stream, port, receive } = setup();
+    stream.focusDevTools = vi.fn();
+    port.visible(true, 1, 1);
+    const capabilities = packet(6, 1, 1);
+    const fields = new DataView(capabilities.buffer);
+    fields.setUint32(12, 1, true);
+    fields.setUint32(16, variant === "unverified" ? 0x201 : 0x10201, true);
+    fields.setUint32(20, 1, true);
+    receive(capabilities);
+    expect(port.tool?.("showDevTools", 1)).toBe(true);
+    if (variant === "hidden") port.visible(false, 1, 1);
+    if (variant === "stale") port.visible(true, 2, 2);
+    const opened = packet(7, 2, 1);
+    const result = new DataView(opened.buffer);
+    result.setUint32(12, 2, true);
+    result.setUint32(16, 1, true);
+    result.setUint32(20, variant === "malformed" ? 2 : 1, true);
+    receive(opened);
+    expect(stream.focusDevTools).toHaveBeenCalledTimes(variant === "current" ? 1 : 0);
+    if (variant === "current") expect(stream.focusDevTools).toHaveBeenCalledWith(1, 1);
+    if (variant === "malformed") expect(stream.dispose).toHaveBeenCalledOnce();
+  }
+});

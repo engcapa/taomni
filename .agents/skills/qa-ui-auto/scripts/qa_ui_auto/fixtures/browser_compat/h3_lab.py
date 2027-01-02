@@ -86,6 +86,7 @@ def endpoint(service, config, family):
             self.sessions = {}
             self.requests = Requests()
             self.handshake = Handshake(service.alerts)
+            self.owner = service.current
 
         def quic_event_received(self, event):
             try:
@@ -112,7 +113,13 @@ def endpoint(service, config, family):
             method = fields[b":method"]
             path = fields[b":path"].decode("ascii").split("/")
             check(path[:2] == ["", service.lab.token], "Unowned HTTP/3 path")
-            if method == b"GET" and path[2:] == ["protocol"]:
+            check(self.owner == service.current, "Stale QUIC session")
+            if method == b"GET":
+                check(family == socket.AF_INET and self.handshake.complete and not self.sessions
+                      and fields[b":scheme"] == b"https" and b":protocol" not in fields,
+                      "Unexpected ordinary HTTP/3 request")
+                service.record_get(fields[b":path"].decode("ascii"), fields[b":authority"].decode("ascii"),
+                                   fields[b"origin"].decode("ascii"), "h3")
                 self.h3.send_headers(item.stream_id, [
                     (b":status", b"200"), (b"access-control-allow-origin", b"*"),
                     (b"timing-allow-origin", b"*"), (b"cache-control", b"no-store")])
@@ -197,6 +204,7 @@ class H3:
         self.streams = Counter()
         self.digests = {}
         self.replies = {}
+        self.gets = []
 
     def begin(self, ident):
         self.reset(ident.endswith("-blocked"))
@@ -207,8 +215,19 @@ class H3:
         from aiohttp import web
         return web.Response(content_type="text/javascript", body=Path(__file__).with_name("webtransport.js").read_bytes())
 
+    def record_get(self, path, authority, origin, protocol):
+        # The ordinary GET uses a unique URL per client, route and attempt.
+        # Neither an old response nor a timing entry from a prior request counts.
+        expected = f"/{self.lab.token}/protocol?id={self.current}&attempt={len(self.gets)}"
+        check(self.current and self.current != "restricted" and path == expected
+              and authority == f"{IP}:{TLS}" and origin == self.lab.access.origin()
+              and len(self.gets) < 4 and "h3" not in self.gets, "Unowned or repeated HTTPS probe")
+        self.gets.append(protocol)
+
     async def protocol(self, request, route):
         from aiohttp import web
+        check(request.method == "GET" and request.secure, "Expected an HTTPS GET")
+        self.record_get(request.raw_path, request.host, request.headers.get("Origin"), "http/1.1")
         return web.Response(text="fallback", headers={"Alt-Svc": f'h3=":{TLS}"; ma=60',
                             "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*",
                             "Timing-Allow-Origin": "*"})
@@ -229,13 +248,16 @@ class H3:
             return len(self.replies) == len(REALMS) + 2 and self.lab.seen(self.current, "transport")
         until(finished, "No complete HTTP/3, certificate and WebTransport observations", 36)
         evidence = dict(udp=self.packets, udp6=self.ipv6_packets, quic=self.handshakes, h3Fetch=self.fetches,
+                        ordinaryGetProtocols=self.gets.copy(),
                         quicCertificateUnknown=self.alerts["certificateUnknown"],
                         h3ExtendedConnect=self.sessions, endpoint="controlled-udp-tls", route=route,
                         exchanges=dict(self.streams), bytes=self.octets, digest=dict(self.digests),
                         alpn="h3" if self.handshakes else None, outcomes=self.replies.copy())
         self.lab.case.record(self.current + "-protocol", evidence)
         check(self.replies["tls"] == "rejected", "A bad certificate did not cause native rejection")
-        check(self.replies["fetch"] == ("h3" if self.fetches else "fallback"),
+        check(self.fetches == self.gets.count("h3") and self.gets
+              and (self.gets[-1] == "h3" if self.fetches else self.gets == ["http/1.1"] * 4)
+              and self.replies["fetch"] == ("h3" if self.fetches else "fallback"),
               "Browser protocol and server ALPN did not agree")
         usable = {key for key in REALMS if self.replies[key] != "unsupported"}
         check({"top", "iframe", "initial", "dedicated", "ipv6"} <= usable, "A secure WebTransport realm is missing")

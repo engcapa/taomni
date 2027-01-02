@@ -48,7 +48,10 @@ def setup(ctx: Any) -> None:
             state["jobs"] = [{**jobs[0], "phase": "snapshotting", "operation": "upload", "error": None, "nextRetryAt": None}, {**jobs[1], "phase": "packing", "operation": "local", "error": None, "nextRetryAt": None}]
         script = "if (!sessionStorage.getItem('qa.backup.seeded')) { localStorage.setItem('taomni.qa.backup.v1', " + json.dumps(json.dumps(state)) + "); sessionStorage.setItem('qa.backup.seeded','1'); }"
         if ctx.case_id == "TC-BACKUP-SETTINGS-003":
-            script = "if (!sessionStorage.getItem('qa.backup.failure.seeded')) { localStorage.setItem('taomni.qa.backup.failSaves','1'); sessionStorage.setItem('qa.backup.failure.seeded','1'); }" + script
+            script = ("if (!sessionStorage.getItem('qa.backup.failure.seeded')) {"
+                      "localStorage.setItem('taomni.qa.backup.failSaves','1');"
+                      "sessionStorage.setItem('qa.backup.vaultTimeout','1');"
+                      "sessionStorage.setItem('qa.backup.failure.seeded','1'); }") + script
         if ctx.case_id == "TC-BACKUP-SETTINGS-001":
             policy = {"autoBackupEnabled": False, "frequency": "weekly", "maxRetainedCopies": 7, "defaultScope": "full", "includeMail": False}
             script = "if (!sessionStorage.getItem('qa.backup.policy.seeded')) { localStorage.setItem('taomni.backup.policy', " + json.dumps(json.dumps(policy)) + "); sessionStorage.setItem('qa.backup.policy.seeded','1'); }" + script

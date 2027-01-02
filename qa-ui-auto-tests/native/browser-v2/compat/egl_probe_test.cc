@@ -15,6 +15,53 @@ void Reaped() {
   assert(waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD);
 }
 
+bool Synchronous() {
+  return Environment("MESA_SHADER_CACHE_DISABLE") == "true" &&
+         Environment("mesa_glthread") == "false" && Environment("GALLIUM_THREAD") == "0";
+}
+
+void CheckMesaSelection() {
+  assert(!setenv("MESA_SHADER_CACHE_DISABLE", "untrusted", 1));
+  assert(!setenv("mesa_glthread", "untrusted", 1));
+  assert(!setenv("GALLIUM_THREAD", "untrusted", 1));
+  const auto clean = [] {
+    return !getenv("MESA_SHADER_CACHE_DISABLE") && !getenv("mesa_glthread") &&
+           !getenv("GALLIUM_THREAD");
+  };
+  assert(SelectDesktopGL(clean, 1000ms) == Result::Hardware);
+  assert(SelectDesktopGL(Synchronous, 1000ms) == Result::Unsupported);
+  assert(SelectDesktopGL([] {
+    if (!Synchronous()) raise(SIGKILL);
+    return true;
+  }, 1000ms) == Result::Failed);
+  assert(SelectDesktopGL([] {
+    std::thread required([] {});
+    required.join();
+    return true;
+  }, 1000ms) == Result::NeedsWorkers);
+  assert(SelectDesktopGL([] {
+    if (Synchronous()) pause();
+    std::thread optional([] {});
+    optional.join();
+    return true;
+  }, 120ms) == Result::Timeout);
+  assert(Environment("MESA_SHADER_CACHE_DISABLE") == "untrusted");
+  assert(Environment("mesa_glthread") == "untrusted");
+  assert(Environment("GALLIUM_THREAD") == "untrusted");
+  assert(SelectDesktopGL([] {
+    if (!Synchronous()) {
+      std::thread optional([] {});
+      optional.join();
+      return false;
+    }
+    return SingleThread() && !getenv("LIBGL_DRIVERS_PATH") &&
+           prctl(PR_GET_SECCOMP) == SECCOMP_MODE_FILTER &&
+           socket(AF_INET, SOCK_STREAM, 0) < 0 && errno == EPERM;
+  }, 1000ms) == Result::Hardware);
+  assert(Synchronous());
+  Reaped();
+}
+
 void CheckChildBoundary() {
   assert(!prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0));
   assert(!setenv("GDK_BACKEND", "x11", 1));
@@ -82,7 +129,7 @@ void CheckDisplay(std::string_view expected) {
     assert(!close(streams[0]) && dup2(lock, 203) == 203 && !close(lock));
     assert(Enter(streams[1], false, false));
     assert(getpid() == 2 && getppid() == 1 && node.Available());
-    const auto result = Run([&] { return Hardware(node); }, 1500ms);
+    const auto result = SelectDesktopGL([&] { return Hardware(node); }, 1500ms);
     dprintf(STDERR_FILENO, "EGL under Enter: %d\n", static_cast<int>(result));
     if (expected == "--workers") assert(result == Result::NeedsWorkers);
     if (expected == "--software") assert(result == Result::Unsupported || result == Result::NeedsWorkers);
@@ -103,7 +150,10 @@ void CheckDisplay(std::string_view expected) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc == 1) CheckChildBoundary();
+  if (argc == 1) {
+    CheckChildBoundary();
+    CheckMesaSelection();
+  }
   else if (argc == 2 && (std::string_view(argv[1]) == "--workers" ||
                          std::string_view(argv[1]) == "--software" ||
                          std::string_view(argv[1]) == "--hardware")) CheckDisplay(argv[1]);

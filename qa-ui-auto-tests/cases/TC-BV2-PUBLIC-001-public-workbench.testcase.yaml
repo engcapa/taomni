@@ -4,7 +4,8 @@ description: >-
   Use a disposable QA profile and explicit public network opt-in. Open the signed platform module from
   Settings. Each address starts with an empty tab and no retained page owner. Record all site outcomes
   before checking the complete set. Never enter personal data, click an advertisement, sign in or
-  submit a form.
+  submit a form. On release timeout, record which ownership checks remain outstanding and any
+  verified Windows exit stage. Stop before the next site if the previous profile is still leased.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -152,7 +153,7 @@ verification:
     - {step: 18, expectation: The packaged workspace is visible.}
     results: [3, 13, 18]
   - id: V-PUBLIC-DOCUMENTS
-    requirement: Verify successful public HTTPS navigation and actual CEF content inside the host-owned surface for every address.
+    requirement: Verify successful public HTTPS navigation and actual CEF content inside the host-owned surface for every address. Record cold-start and total times separately. On Windows, allow up to 35 seconds for the first leased frame and 35 seconds for the completed document.
     ui_standard: [UI-SRF-01]
     actions: [19, 20, 29, 31, 32, 34, 36, 37, 39, 41, 42, 44, 46, 47, 49, 51, 52, 54, 56, 57, 59, 61, 62, 64, 66, 67, 69, 71, 72, 74, 76, 77, 79, 81, 82, 84, 86, 87, 89, 91, 92, 94, 96, 97, 99, 101, 102, 104, 106, 107, 109, 111, 112, 114, 116, 117, 119, 121, 122, 124]
     checkpoints:
@@ -176,7 +177,7 @@ verification:
     - {step: 70, expectation: The technology news page closes and the browser profile is released.}
     - {step: 73, expectation: 'Record the community video origin and native document and painted surface evidence. Require the same admitted surface, verified sandbox and chromeDefault throughout the visit. A renderer termination or silent replacement fails the site.'}
     - {step: 75, expectation: The community video page closes and the browser profile is released.}
-    - {step: 78, expectation: 'Record the online retail origin and native document and painted surface evidence. Require the same admitted surface, verified sandbox and chromeDefault throughout the visit. A renderer termination or silent replacement fails the site.'}
+    - {step: 78, expectation: 'Require HTTPS on www.jd.com or its verified corporate.jd.com landing page. Record the native document and painted surface evidence. Require the same admitted surface, verified sandbox and chromeDefault throughout the visit. A renderer termination or silent replacement fails the site.'}
     - {step: 80, expectation: The online retail page closes and the browser profile is released.}
     - {step: 83, expectation: 'Record the travel origin and native document and painted surface evidence. Require the same admitted surface, verified sandbox and chromeDefault throughout the visit. A renderer termination or silent replacement fails the site.'}
     - {step: 85, expectation: The travel page closes and the browser profile is released.}

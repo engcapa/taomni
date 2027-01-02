@@ -28,14 +28,14 @@ PROXY, SOCKS, AUTH, SYSTEM = range(38680, 38684)
 SYSTEM_NAME = platform.system()
 
 
-def command(*args, stdin=None):
-    return subprocess.run(list(map(str, args)), input=stdin, text=True, check=True, timeout=25,
+def command(*args, stdin=None, timeout=25):
+    return subprocess.run(list(map(str, args)), input=stdin, text=True, check=True, timeout=timeout,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 
 
-def powershell(code):
+def powershell(code, *, timeout=25):
     return command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                   "$ErrorActionPreference='Stop';" + code).strip()
+                   "$ErrorActionPreference='Stop';" + code, timeout=timeout).strip()
 
 
 def hosted():
@@ -80,11 +80,8 @@ def scoped_aliases(stack: ExitStack, name):
             host_path = Path("/etc/hosts").resolve()
         else:
             check(SYSTEM_NAME == "Windows", "Unavailable platform")
-            for address, prefix in [(IP, 32), (V6, 128)]:
-                powershell(f"New-NetIPAddress -InterfaceIndex 1 -IPAddress '{address}' "
-                           f"-PrefixLength {prefix} -PolicyStore ActiveStore | Out-Null")
-                stack.callback(powershell, f"Remove-NetIPAddress -InterfaceIndex 1 -IPAddress '{address}' "
-                               "-PolicyStore ActiveStore -Confirm:$false")
+            from .windows_aliases import install as windows_aliases
+            windows_aliases(stack)
             host_path = Path(os.environ["SystemRoot"]) / "System32/drivers/etc/hosts"
         alias = f"\n{IP} {name}\n{V6} {name}\n127.0.0.1 private-{name}\n::1 private-{name}\n"
         if SYSTEM_NAME == "Darwin":
@@ -179,7 +176,7 @@ def install(stack, profile, cert, fingerprint, label, name):
 
 class Access:
     def __init__(self, case, *, secure=True):
-        check(not os.getenv("TAOMNI_QA_BROWSER_PUBLIC") and case.number in (*range(1, 12), *range(14, 27), 30, 33, 34, 35), "Public and local labs cannot mix")
+        check(not os.getenv("TAOMNI_QA_BROWSER_PUBLIC") and case.number in (*range(1, 12), *range(14, 28), 30, 33, 34, 35), "Public and local labs cannot mix")
         if secure:
             check(case.number not in (6, 7), "Diagnostics cannot import fixture roots")
         if secure and SYSTEM_NAME != "Linux":

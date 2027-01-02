@@ -72,11 +72,16 @@ if (typeof document === "undefined") {
     // with the extended CONNECT used by the dedicated WebTransport session.
     let negotiated = false;
     for (let i = 0; i < 4; i++) {
-      const reply = await fetch(spec.probe, { cache: "no-store", signal: AbortSignal.timeout(9000) });
+      const probe = spec.probe + "?id=" + spec.id + "&attempt=" + i;
+      const reply = await fetch(probe, {
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(9000),
+      });
+      if (reply.status !== 200 || reply.url !== probe) return save("fetch", "wrong");
       const text = await reply.text();
       if (text !== "fallback" && text !== "h3") return save("fetch", "failed");
-      const entries = performance.getEntriesByName(spec.probe);
-      const observed = entries.at(-1)?.nextHopProtocol;
+      const entries = performance.getEntriesByName(probe, "resource");
+      if (entries.length !== 1 || entries[0].initiatorType !== "fetch") return save("fetch", "wrong");
+      const observed = entries[0].nextHopProtocol;
       if (text === "h3" && observed === "h3") {
         negotiated = true;
         break;

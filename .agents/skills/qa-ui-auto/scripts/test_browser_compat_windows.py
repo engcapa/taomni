@@ -1,9 +1,10 @@
 """Windows comparison receipts and foreground diagnostic-owner regressions."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -18,7 +19,145 @@ from qa_ui_auto.fixtures.browser_compat import native_consent as native
 from qa_ui_auto.fixtures.browser_compat import windows_admission as admission
 from qa_ui_auto.fixtures.browser_compat import windows_consent as consent
 from qa_ui_auto.fixtures.browser_compat import windows_trace as trace
+from qa_ui_auto.fixtures.browser_compat import windows_aliases as aliases
+from qa_ui_auto.fixtures.browser_compat import route_environment
 from qa_ui_auto.steps import StepError
+
+
+INSTANCE = r"ROOT\NET\0021"
+
+
+class AliasTests(unittest.TestCase):
+    def test_pac_fetches_are_separate_from_the_single_positive_control(self):
+        case = Mock(pac_requests=3)
+        case.lab.proxies.connects = ["system", "http", "socks"]
+        route_environment.windows_pac_evidence(case)
+        case.record.assert_called_once_with("windows-pac", {"fetches": 3, "proxyConnections": 1})
+
+    def test_adapter_is_exclusive_to_hosted_windows_controlled_runs(self):
+        for system, hosted, public in (("nt", False, ""), ("nt", True, "1"), ("posix", True, "")):
+            with self.subTest(system=system, hosted=hosted, public=public), \
+                    patch.object(aliases, "os", SimpleNamespace(name=system, getenv=lambda _: public)), \
+                    patch.object(aliases, "hosted", return_value=hosted), \
+                    patch.object(aliases, "_new_adapter") as create, self.assertRaises(StepError):
+                try:
+                    aliases.install(Mock())
+                finally:
+                    create.assert_not_called()
+
+    def test_invalid_device_identifiers_do_not_reach_the_shell(self):
+        with patch.object(aliases, "powershell") as run:
+            for invalid in (r"PCI\NET\0001", INSTANCE + "'", INSTANCE + "\n", "1", "ROOT", ""):
+                for op in (aliases._attach, aliases._removed):
+                    with self.subTest(invalid=invalid), self.assertRaises(StepError):
+                        op(invalid)
+            run.assert_not_called()
+
+    def test_assignment_is_unique_route_free_and_checked_before_each_write(self):
+        with patch.object(aliases, "powershell", return_value="ready") as run:
+            aliases._attach(INSTANCE)
+            script = run.call_args.args[0]
+            self.assertEqual(run.call_args.kwargs, {"timeout": 90})
+            self.assertIn(INSTANCE, script)
+            self.assertIn("PnPDeviceID -eq $instance", script)
+            self.assertIn("InterfaceGuid -ne $owner.InterfaceGuid", script)
+            self.assertIn("New-NetIPAddress -InterfaceIndex (OwnedIndex)", script)
+            self.assertIn("IsSigned", script)
+            self.assertIn("InfName -ne 'netloop.inf'", script)
+            self.assertIn("0.0.0.0/0", script)
+            self.assertIn("::/0", script)
+            self.assertIn("AddressState -eq 'Preferred'", script)
+            self.assertIn("'" + aliases.IP + "'=32", script)
+            self.assertIn("'" + aliases.V6 + "'=128", script)
+            for forbidden in ("-InterfaceIndex 1", "New-NetRoute", "Set-NetAdapter", "Set-NetFirewall",
+                              "CheckNetIsolation", "Set-NetIPInterface", "-DefaultGateway"):
+                self.assertNotIn(forbidden, script)
+            for reply in ("", "failure-12", "ready\nready", "raw driver detail"):
+                run.return_value = reply
+                with self.assertRaises(StepError) as failure:
+                    aliases._attach(INSTANCE)
+                self.assertNotIn("raw driver detail", str(failure.exception))
+                with self.assertRaises(StepError):
+                    aliases._removed(INSTANCE)
+
+    def _scenario(self, failure=None):
+        handles = {}
+        events = []
+        with TemporaryDirectory() as folder, ExitStack() as scope:
+            root = Path(folder).resolve()
+            (root / "INF").mkdir()
+            (root / "INF/netloop.inf").touch()
+
+            def locate(buffer, _):
+                buffer.value = str(root)
+                return len(str(root))
+
+            def function(_, name, *args):
+                return {"IsUserAnAdmin": lambda: failure != "admin", "GetSystemWindowsDirectoryW": locate,
+                        "SetupDiCreateDeviceInfoList": lambda *_: 71, "SetupSetNonInteractiveMode": lambda _: 0}[name]
+
+            def require(_, api, types, *args):
+                events.append(api)
+                if api == "SetupDiGetINFClassW":
+                    args[2].value = "Net"
+                    if failure != "class":
+                        ctypes.memmove(args[1], aliases.NET_CLASS.bytes_le, 16)
+                elif api == "SetupDiSetDeviceRegistryPropertyW":
+                    self.assertEqual(args[3][:], "*MSLOOP\0\0")
+                elif api == "SetupDiCallClassInstaller":
+                    self.assertEqual(args[0], 0x19)
+                    handles["id"] = args[1], args[2]
+                elif api == "SetupDiGetDeviceInstanceIdW":
+                    args[2].value = INSTANCE
+                elif api == "SetupDiSetDeviceInstallParamsW":
+                    params = args[2]._obj
+                    self.assertEqual(params.path, str(root / "INF/netloop.inf"))
+                    self.assertEqual(params.flags, 0x810000)
+                elif api == "SetupDiEnumDriverInfoW":
+                    driver = args[4]._obj
+                    driver.kind = aliases.SPDIT_COMPATDRIVER
+                    driver.provider = "Other" if failure == "driver" else "Microsoft"
+                elif api in {"DiInstallDevice", "DiUninstallDevice"}:
+                    self.assertEqual(args[1:3], handles["id"])
+                    self.assertEqual(args[-2], 0)
+                    if api == "DiInstallDevice" and failure == "restart":
+                        args[-1]._obj.value = 1
+
+            scope.enter_context(patch.object(aliases, "os", SimpleNamespace(
+                name="nt", environ={"SystemRoot": str(root)}, getenv=lambda _: "")))
+            scope.enter_context(patch.object(aliases, "hosted", return_value=True))
+            scope.enter_context(patch.object(aliases.ct, "WinDLL", create=True))
+            scope.enter_context(patch.object(aliases, "_function", function))
+            scope.enter_context(patch.object(aliases, "_require", require))
+
+            def shell(script, *, timeout=25):
+                self.assertEqual(timeout, 25 if "'removed'" in script else 90)
+                if "'removed'" in script:
+                    events.append("verified-removal")
+                    return "removed" if failure != "removal" else ""
+                events.append("attach")
+                return "failure-15" if failure == "address" else "ready"
+
+            scope.enter_context(patch.object(aliases, "powershell", side_effect=shell))
+            with self.assertRaises(StepError) if failure else nullcontext():
+                with ExitStack() as owned:
+                    aliases.install(owned)
+                    self.assertNotIn("DiUninstallDevice", events)
+        return events
+
+    def test_only_the_created_device_is_removed_even_after_partial_failure(self):
+        for reason in (None, "admin", "class", "driver", "restart", "address", "removal"):
+            with self.subTest(reason=reason):
+                events = self._scenario(reason)
+                if reason in ("admin", "class"):
+                    self.assertNotIn("SetupDiCallClassInstaller", events)
+                    self.assertNotIn("DiUninstallDevice", events)
+                    continue
+                self.assertEqual(events[-3:], ["DiUninstallDevice", "verified-removal",
+                                               "SetupDiDestroyDeviceInfoList"])
+                self.assertEqual(events.count("DiUninstallDevice"), 1)
+                self.assertEqual("DiInstallDevice" in events, reason != "driver")
+                self.assertEqual("attach" in events, reason not in ("driver", "restart"))
 
 
 def ok():
@@ -80,7 +219,13 @@ class AdmissionTests(unittest.TestCase):
     def test_token_denials_only_describe_fixed_categories_without_user_or_session_ids(self):
         valid = dict(schema=1, reasons=["service", "noninteractive"])
         self.assertEqual(admission.project_token(json.dumps(valid)), valid)
+        for reason in admission.TOKEN_QUERIES:
+            denial = dict(schema=1, reasons=[reason])
+            self.assertEqual(admission.project_token(json.dumps(denial)), denial)
+            with self.assertRaises(StepError):
+                admission.project_token(json.dumps(dict(denial, reasons=[reason, "restricted"])))
         for invalid in ({"schema": True}, {"user": "private"}, {"reasons": []},
+                        {"reasons": ["query-S-1-16-8192"]},
                         {"reasons": ["S-1-16-8192"]}, {"reasons": [["service"]]},
                         {"reasons": ["service", "service"]}, {"reasons": ["service", "query-error"]},
                         {"reasons": ["other-integrity", "elevated-medium"]}):
@@ -158,7 +303,7 @@ class ReferencePolicyTests(unittest.TestCase):
     wow32 = (1, chrome.CHROME_MACHINE, 0, 0x201)
     wow64 = (1, chrome.CHROME_MACHINE, 0, 0x101)
 
-    def read(self, keys, *, subkeys=0, env=None, changed=False):
+    def read(self, keys, *, subkeys=0, env=None, changed=False, preflight=None):
         seen = []
         registry = SimpleNamespace(HKEY_LOCAL_MACHINE=1, HKEY_CURRENT_USER=2, REG_DWORD=4,
                                    KEY_WOW64_32KEY=0x200, KEY_WOW64_64KEY=0x100, KEY_READ=1)
@@ -176,7 +321,7 @@ class ReferencePolicyTests(unittest.TestCase):
             registry.QueryInfoKey = Mock(side_effect=[(0, 1, 123), (0, 1, 124)])
         registry.EnumValue = lambda rows, index: rows[index]
         with patch.dict(os.environ, self.hosted if env is None else env, clear=True):
-            result = chrome.windows_policies(registry)
+            result = chrome.windows_policies(registry, preflight=preflight)
         self.assertEqual(len(set(seen)), 8)
         return result
 
@@ -192,6 +337,27 @@ class ReferencePolicyTests(unittest.TestCase):
         for key in self.hosted:
             with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
                 self.read({self.wow64: [self.image]}, env=dict(self.hosted, **{key: ""}))
+
+    def test_preflight_only_recognizes_the_owning_verified_stock_directory(self):
+        with TemporaryDirectory() as raw:
+            exe = Path(raw) / "tao-origin-h0_24abc" / "reference" / "chrome-win64" / "chrome.exe"
+            exe.parent.mkdir(parents=True)
+            exe.touch()
+            env = {k: v for k, v in self.hosted.items() if not k.startswith("TAOMNI_QA_BROWSER_COMPAT")}
+            env.update(QA_GROUP="stock", RUNNER_TEMP=raw, TAOMNI_QA_BROWSER_CHROME=str(exe))
+            machine = {self.wow64: [self.image]}
+            self.assertEqual(self.read(machine, env=env, preflight=exe)["wow64"],
+                             "machineDefaultBrowserCheckOff")
+            for key, value in (("QA_GROUP", "media"), ("RUNNER_OS", "Linux"),
+                               ("RUNNER_ENVIRONMENT", "self-hosted"), ("RUNNER_TEMP", str(exe.parent)),
+                               ("TAOMNI_QA_BROWSER_PUBLIC", "1"), ("TAOMNI_QA_BROWSER_DIAGNOSTIC", "1"),
+                               ("TAOMNI_QA_BROWSER_COMPAT_STAGE", raw), ("TAOMNI_QA_BROWSER_CHROME", raw)):
+                with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                    self.read(machine, env=dict(env, **{key: value}), preflight=exe)
+            with self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read(machine, env=env)
+            with self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow64: [("ProxyMode", "direct", 1)]}, env=env, preflight=exe)
 
     def test_rejects_user_testing_subkeys_wrong_types_other_values_and_changed_keys(self):
         user = (2, *self.wow64[1:])
@@ -247,53 +413,3 @@ class OwnershipTests(unittest.TestCase):
             gui.GetClassName.side_effect = ["Tauri", "#32770"]
             with self.assertRaises(StepError):
                 native.bind(case, ctx)
-
-
-class DialogTests(unittest.TestCase):
-    bounds = (100, 50, 600, 450)
-
-    def controls(self, *, final=False, route="Direct"):
-        def item(text, x, key=""):
-            return dict(kind="ControlType.Button" if key else "ControlType.Text", text=text, pid=42,
-                        enabled=True, id=key, x=x, y=450 if key else 105)
-        text = consent.WARNING if final else "Identity  Default\n" + consent.NORMAL
-        result = [item("Confirm unsandboxed diagnostics" if final else "Start Tao Browser", 250),
-                  item(text + "\n\nWeb route  " + route + "\n" + consent.ROUTE, 250),
-                  item("Cancel", 155, "2")]
-        if not final:
-            result.append(item("Start with sandbox", 270, "101"))
-        result.append(item("Disable sandbox for this session" if final else "Start unsandboxed diagnostics", 475, "102"))
-        return result
-
-    def test_each_decision_uses_exact_visible_question_and_correct_client_coordinates(self):
-        for action in native.ACTIONS:
-            final = action in consent.FINAL
-            expected = {"ordinary": 170, "choose-off": 375, "confirm-off": 375}.get(action, 55)
-            rows = self.controls(final=final)
-            self.assertEqual(consent.point(rows, 42, self.bounds, action, False), (expected, 400))
-        rows = self.controls(route="Fixed proxy")
-        self.assertEqual(consent.point(rows, 42, self.bounds, "ordinary", True), (170, 400))
-        with self.assertRaises(StepError):
-            consent.point(rows, 42, self.bounds, "ordinary", False)
-
-    def test_untrusted_or_unseen_controls_and_missing_warnings_cannot_authorize(self):
-        rows = self.controls(final=True)
-        for bad in (rows[:-1], rows + rows[-1:], rows[:1] + rows[2:], rows[1:],
-                    [rows[0], dict(rows[1], text=rows[1]["text"].replace("exploit", "")), *rows[2:]],
-                    *[rows[:-1] + [dict(rows[-1], **change)] for change in (
-                        dict(id="101"), dict(pid=43), dict(x=0), dict(enabled=False), dict(text="OK"))]):
-            with self.assertRaises(StepError):
-                consent.point(bad, 42, self.bounds, "confirm-off", False)
-
-    def test_visible_grouped_text_still_requires_a_full_heading_warning_and_route(self):
-        rows = self.controls()
-        body = "\r\n".join(r["text"] for r in rows[:2])
-        grouped = [dict(rows[0], text=body), *rows[2:]]
-        self.assertEqual(consent.point(grouped, 42, self.bounds, "ordinary", False), (170, 400))
-        for original, changed, missing in (("Start Tao Browser", "Start Tao Browser extra", "heading"),
-                                            ("Direct", "Blocked", "route"),
-                                            ("Diagnostics always", "Diagnostics sometimes", "explanation")):
-            bad = [dict(grouped[0], text=body.replace(original, changed)), *grouped[1:]]
-            with self.assertRaisesRegex(StepError, missing) as caught:
-                consent.point(bad, 42, self.bounds, "ordinary", False)
-            self.assertNotIn("Default", str(caught.exception))

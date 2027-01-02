@@ -1,6 +1,7 @@
 """Cross-window debugger owners, injected creation failure and revocation."""
 from __future__ import annotations
 
+from dataclasses import replace
 import os
 import time
 
@@ -8,7 +9,7 @@ from . import recovery
 from .desktop import painted
 from .desktop_input import Input
 from .lab import Lab
-from .monitor import alive, discover, engine_tree, redact, runtime_roots, sample, until
+from .monitor import alive, census, discover, engine_tree, redact, runtime_roots, sample, until
 from .package import check, obj
 from .tools import no_listener, windows
 
@@ -173,6 +174,32 @@ def session(case, ctx, phase):
     return {"engineProcesses": 0, "visibleTools": 0, "desktopAlive": True}
 
 
+def additional_owner(case, tree, *, private):
+    check(tree.desktop == case.base.desktop and tree.host == case.base.host
+          and case.base.roots.items() <= tree.roots.items()
+          and all(path.parent.name != "volatile" for path, _ in case.base.roots.values()),
+          "The original debugger owner was replaced")
+    roots = {k: v for k, v in tree.roots.items() if k not in case.base.roots}
+    roles = {k: v for k, v in tree.roles.items() if k not in case.base.roles}
+    processes = [p for p in tree.children if alive(p) and engine_tree(case.package, p, tree.roots)[0] in roles]
+    check(len(roots) == len(roles) == 1 and processes and
+          all((path.parent.name == "volatile") == private for path, _ in roots.values()),
+          "Missing a separate execution tree for the additional owner")
+    return replace(tree, roots=roots, roles=roles, children=processes)
+
+
+def retained_owner(case):
+    # A POSIX owner outlives its execution marker during teardown. Do not
+    # sample a half-removed lease as if it were a new, live execution. The
+    # release and the full retained census share the original 18 s deadline.
+    def retained():
+        if not case.retiring.released():
+            return None
+        return census(case.package)
+
+    return until(retained, "The routed debugger failed to release its complete execution tree", 18, .25)
+
+
 def run(case, ctx, phase):
     if phase == "detached":
         check(detached(ctx), "Not in the original detached owner")
@@ -200,13 +227,7 @@ def run(case, ctx, phase):
     if phase == "private":
         row = painted(case, ctx, "secret", tabs=2, surfaces=2)
         tree = sample(case.package, instances=2)
-        from dataclasses import replace
-        private = {key: entry for key, entry in tree.roots.items() if entry[0].parent.name == "volatile"}
-        check(len(private) == 1, "Expected one private owner")
-        roles = {k: v for k, v in tree.roles.items() if k not in case.base.roles}
-        processes = [p for p in tree.children if alive(p) and engine_tree(case.package, p, tree.roots)[0] in roles]
-        check(len(roles) == 1 and processes, "Missing a separate private execution tree")
-        case.private = replace(tree, roots=private, roles=roles, children=processes)
+        case.private = additional_owner(case, tree, private=True)
         return {"private": row, "lease": case.private.proof()}
     if phase == "private-window":
         return new_tool(case, sample(case.package, instances=2), 3, private=True)
@@ -229,10 +250,15 @@ def run(case, ctx, phase):
     if phase == "retried":
         check(painted(case, ctx, "adjacent", tabs=2, surfaces=2)["mount"] == case.sibling["mount"],
               "Retry replaced the original page")
-        return new_tool(case, sample(case.package, instances=2), 3)
+        tree = sample(case.package, instances=2)
+        check(tree.roots == case.atlas.roots and tree.roles.keys() == case.atlas.roles.keys(),
+              "Retry replaced the routed debugger owner")
+        case.retiring = additional_owner(case, tree, private=False)
+        return new_tool(case, tree, 3)
     if phase in ("route-retired", "untouched"):
-        current = sample(case.package)
-        check(current.roots == case.base.roots and listing(case, current, 2) == case.pair
+        current = retained_owner(case)
+        check(current.desktop == case.base.desktop and current.host == case.base.host
+              and current.roots == case.base.roots and listing(case, current, 2) == case.pair
               and all(not path.exists() for path in case.atlas.roles.keys() - current.roles.keys()),
               "The route switch retired the wrong owner or left a runtime tree")
         case.handles = case.pair

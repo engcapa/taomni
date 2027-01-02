@@ -117,8 +117,16 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
                     origins.data(), origins.size())) self->Shutdown();
   };
   services.tool_reply = [weak](ToolState state, int request, int document) {
-    if (auto self = weak.lock(); self && !self->closed_ &&
-        !self->Emit(7, request, static_cast<int>(state), document, nullptr, 0)) self->Shutdown();
+    auto self = weak.lock();
+    if (!self || self->closed_) return;
+    // Only the authenticated native supervisor sees this HWND. The browser
+    // process cannot activate its popup while Core owns the foreground.
+    uint64_t target = 0;
+#if defined(_WIN32)
+    if (state == ToolState::Open && self->page_) target = self->page_->ToolWindow();
+#endif
+    if (!self->Emit(7, request, static_cast<int>(state), document,
+                    target ? &target : nullptr, target ? sizeof(target) : 0)) self->Shutdown();
   };
   services.paint = [weak](uint64_t frame, int w, int h, const void* data) {
     if (auto self = weak.lock()) {

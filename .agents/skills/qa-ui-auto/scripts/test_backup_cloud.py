@@ -179,6 +179,7 @@ class BackupCloudFixtureTest(TestCase):
             backup_cloud.setup(ctx)
             script = context.add_init_script.call_args.args[0]
             self.assertEqual("taomni.qa.backup.failSaves" in script, expected)
+            self.assertEqual("qa.backup.vaultTimeout" in script, expected)
 
     def test_preview_restore_seed_is_limited_to_metadata_and_the_mixed_restore_case(self):
         for case in ("TC-BV2-RESTORE-001", "TC-BACKUP-SETTINGS-001"):

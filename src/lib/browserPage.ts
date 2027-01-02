@@ -23,6 +23,7 @@ type Ticket = { port: number; serverProof: string; token: string; owner: Owner }
 type Subscription = { receive: (data: Uint8Array) => void; disconnected: () => void };
 export type BrowserPageStream = {
   owner: Owner;
+  focusDevTools?: (doc: number, request: number) => void;
   preedit?: (target: HTMLTextAreaElement | null) => void;
   listen: (receive: Subscription["receive"], disconnected: () => void) => () => void;
   write: (data: Uint8Array) => void;
@@ -141,6 +142,12 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean, loca
       const stream: BrowserPageStream = {
         owner: Object.freeze({ ...ticket.owner }),
         preedit,
+        focusDevTools: /^Win/.test(navigator.platform) ? (doc, request) => {
+          if (!live() || phase !== "ready" || !document.hasFocus() || document.hidden) return;
+          void invoke("core_browser_page", { request: {
+            intent: "focusDevTools", surfaceId: ticket.owner.surfaceId, document: doc, request,
+          } }).catch(() => {}); // The window remains accessible through the OS if activation is denied.
+        } : undefined,
         listen(receive, disconnected) {
           if (listener) throw invalid();
           if (!live() || phase !== "ready") {

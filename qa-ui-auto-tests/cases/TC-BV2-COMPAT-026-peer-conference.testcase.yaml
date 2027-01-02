@@ -1,7 +1,8 @@
 id: TC-BV2-COMPAT-026
 title: Share a screen while a local peer receives camera and microphone media
 description: >-
-  Confirm separate consent, real WebRTC peer decoding, screen rejection and one-time approval, return to camera and release of all tracks.
+  Confirm separate consent, direct WebRTC peer decoding without ICE servers, screen rejection and one-time approval,
+  return to camera and release of all tracks. The Windows synthetic device build must use the ordinary desktop network.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_desktop, browser_compat_devices]
@@ -105,7 +106,7 @@ verification:
     - {step: 24, expectation: The dialog rules out direct web fallback.}
     - {step: 26, expectation: Confirmation is consumed before page admission.}
     - {step: 27, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 28, expectation: One controlled document paints with an authenticated owner and the child sandbox enabled.}
+    - {step: 28, expectation: 'One controlled document paints with an authenticated owner and the child sandbox enabled. The signed synthetic media package on Windows uses the desktop AppContainer network, without controlled WFP peers.'}
     - {step: 29, expectation: Browsing is available on this platform.}
     results: [8, 10, 12, 14, 15, 16, 17, 22, 23, 24, 26, 27, 28, 29]
   - id: V-BV3-26-behavior
@@ -117,7 +118,7 @@ verification:
     - {step: 33, expectation: 'Deny is focused first.'}
     - {step: 35, expectation: 'The camera is requested separately.'}
     - {step: 36, expectation: 'Deny remains the default.'}
-    - {step: 38, expectation: 'Decoded video frames and audio samples increase at the receiving peer and both sender byte counts advance.'}
+    - {step: 38, expectation: 'Both input labels match Chromium test devices. Decoded video frames and audio samples increase at the receiving peer and both sender byte counts advance. Both Chromium peers report a nominated direct UDP pair with connected DTLS, without TURN.'}
     - {step: 39, expectation: 'Only camera and microphone are active.'}
     - {step: 41, expectation: 'Display access has a separate prompt.'}
     - {step: 42, expectation: 'The default action is denial.'}
@@ -126,7 +127,7 @@ verification:
     - {step: 47, expectation: 'The next request identifies its own origin.'}
     - {step: 48, expectation: 'No previous decision moves focus to allow.'}
     - {step: 49, expectation: 'Screen access still cannot be remembered.'}
-    - {step: 51, expectation: 'The sender switches to the display. The remote peer decodes video while camera and microphone remain live.'}
+    - {step: 51, expectation: 'The sender switches to the separately approved full desktop. The remote peer decodes video while camera and microphone remain live.'}
     - {step: 52, expectation: 'Both video grants are identified as aggregate video and the audio grant remains active.'}
     - {step: 53, expectation: 'Screen sharing has a stop control.'}
     - {step: 54, expectation: 'Camera capture has a stop control.'}

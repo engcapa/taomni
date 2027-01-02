@@ -86,6 +86,7 @@ steps:
 - browser_compat_action: refuse
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_refused_http}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - wait_for: '[data-navigation-error]'
 - assert_browser_compat: refused
 - click: '[data-testid="bv2-close-tab"]'
@@ -140,6 +141,7 @@ steps:
 - browser_compat_action: refuse
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_refused_socks}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - wait_for: '[data-navigation-error]'
 - assert_browser_compat: refused
 - click: '[data-testid="bv2-close-tab"]'
@@ -193,7 +195,7 @@ verification:
     actions: [18, 21, 22, 23, 27, 31]
     checkpoints:
     - {step: 20, expectation: 'A fresh Chrome profile completed the HTTP/3 and WebTransport exchange with its normal renderer sandbox.'}
-    - {step: 30, expectation: 'The secure page and embedded contexts exchanged actual stream bytes on the controlled dual-stack QUIC endpoint and rejected the invalid certificate.'}
+    - {step: 30, expectation: 'The secure page and embedded contexts exchanged actual stream bytes on the controlled dual-stack QUIC endpoint and rejected the invalid certificate. Each ordinary GET matched its unique attempt and server receipt independently of extended CONNECT.'}
     - {step: 33, expectation: 'The old engine exited normally, its profile was released and no late messages arrived.'}
     results: [20, 30, 33]
   - id: V-C35-ice
@@ -217,7 +219,7 @@ verification:
   - id: V-C35-refuse-http
     requirement: Select HTTP CONNECT and refuse the controlled TLS destination before testing the repaired route.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [52, 53, 54, 55, 56, 57, 59, 60, 61, 62, 63, 64, 68, 71, 72, 73, 74, 77]
+    actions: [52, 53, 54, 55, 56, 57, 59, 60, 61, 62, 63, 64, 68, 71, 72, 73, 74, 78]
     checkpoints:
     - {step: 58, expectation: "The independent route is selected."}
     - {step: 65, expectation: "Review initially focuses cancellation."}
@@ -225,92 +227,92 @@ verification:
     - {step: 67, expectation: "The selected endpoint or route review includes never retry directly."}
     - {step: 69, expectation: "The proxy editor is dismissed."}
     - {step: 70, expectation: "The selected endpoint or route review includes HTTP · 127.0.0.1."}
-    - {step: 75, expectation: "The route failure is visible."}
-    - {step: 76, expectation: "The selected proxy receives the intended destination and the browser reports a proxy error without reaching any origin."}
-    - {step: 78, expectation: "The rejected engine retires without forwarding the page or leaving a tunnel."}
-    results: [58, 65, 66, 67, 69, 70, 75, 76, 78]
+    - {step: 76, expectation: "The route failure is visible."}
+    - {step: 77, expectation: "The selected proxy receives the intended destination and the browser reports a proxy error without reaching any origin."}
+    - {step: 79, expectation: "The rejected engine retires without forwarding the page or leaving a tunnel."}
+    results: [58, 65, 66, 67, 69, 70, 76, 77, 79]
   - id: V-C35-h3-http
     requirement: Compare HTTP/3 and WebTransport with Chrome while the website uses HTTP CONNECT.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [79, 81, 82, 83, 87]
+    actions: [80, 82, 83, 84, 88]
     checkpoints:
-    - {step: 80, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
-    - {step: 84, expectation: "The sandbox and Chrome transport are active."}
-    - {step: 85, expectation: "The fixed proxy carries the entire HTTPS exchange. All available WebTransport contexts reject the session exactly as Chrome does. No QUIC reaches either endpoint."}
-    - {step: 88, expectation: "The closed tab has no remaining surface."}
-    - {step: 89, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
-    results: [80, 84, 85, 88, 89]
+    - {step: 81, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
+    - {step: 85, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 86, expectation: "The fixed proxy carries the entire HTTPS exchange. All available WebTransport contexts reject the session exactly as Chrome does. No QUIC reaches either endpoint."}
+    - {step: 89, expectation: "The closed tab has no remaining surface."}
+    - {step: 90, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [81, 85, 86, 89, 90]
   - id: V-C35-ice-http
     requirement: Compare WebRTC with Chrome while the website uses HTTP CONNECT.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [91, 92, 93, 97]
+    actions: [92, 93, 94, 98]
     checkpoints:
-    - {step: 90, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
-    - {step: 94, expectation: "The sandbox and Chrome transport are active."}
-    - {step: 95, expectation: "HTTPS signaling crosses the selected proxy and the nominated direct peer exchanges real application data over DTLS after STUN."}
-    - {step: 98, expectation: "The closed tab has no remaining surface."}
-    - {step: 99, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
-    results: [90, 94, 95, 98, 99]
+    - {step: 91, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
+    - {step: 95, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 96, expectation: "HTTPS signaling crosses the selected proxy and the nominated direct peer exchanges real application data over DTLS after STUN."}
+    - {step: 99, expectation: "The closed tab has no remaining surface."}
+    - {step: 100, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [91, 95, 96, 99, 100]
   - id: V-C35-ice-http-relay
     requirement: Compare relay-only WebRTC with Chrome while the website uses HTTP CONNECT.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [101, 102, 103, 107]
+    actions: [102, 103, 104, 108]
     checkpoints:
-    - {step: 100, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
-    - {step: 104, expectation: "The sandbox and Chrome transport are active."}
-    - {step: 105, expectation: "HTTPS signaling crosses the selected proxy. The selected TURN allocation carries application data in both directions."}
-    - {step: 108, expectation: "The closed tab has no remaining surface."}
-    - {step: 109, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
-    results: [100, 104, 105, 108, 109]
+    - {step: 101, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
+    - {step: 105, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 106, expectation: "HTTPS signaling crosses the selected proxy. The selected TURN allocation carries application data in both directions."}
+    - {step: 109, expectation: "The closed tab has no remaining surface."}
+    - {step: 110, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [101, 105, 106, 109, 110]
   - id: V-C35-refuse-socks
     requirement: Select SOCKS5 and refuse the controlled TLS destination before testing the repaired route.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [110, 111, 112, 113, 114, 115, 116, 117, 118, 122, 125, 126, 127, 128, 131]
+    actions: [111, 112, 113, 114, 115, 116, 117, 118, 119, 123, 126, 127, 128, 129, 133]
     checkpoints:
-    - {step: 119, expectation: "Review initially focuses cancellation."}
-    - {step: 120, expectation: "The selected endpoint or route review includes outside the web proxy."}
-    - {step: 121, expectation: "The selected endpoint or route review includes never retry directly."}
-    - {step: 123, expectation: "The proxy editor is dismissed."}
-    - {step: 124, expectation: "The selected endpoint or route review includes SOCKS5 · 127.0.0.1."}
-    - {step: 129, expectation: "The route failure is visible."}
-    - {step: 130, expectation: "The selected proxy receives the intended destination and the browser reports a proxy error without reaching any origin."}
-    - {step: 132, expectation: "The rejected engine retires without forwarding the page or leaving a tunnel."}
-    results: [119, 120, 121, 123, 124, 129, 130, 132]
+    - {step: 120, expectation: "Review initially focuses cancellation."}
+    - {step: 121, expectation: "The selected endpoint or route review includes outside the web proxy."}
+    - {step: 122, expectation: "The selected endpoint or route review includes never retry directly."}
+    - {step: 124, expectation: "The proxy editor is dismissed."}
+    - {step: 125, expectation: "The selected endpoint or route review includes SOCKS5 · 127.0.0.1."}
+    - {step: 131, expectation: "The route failure is visible."}
+    - {step: 132, expectation: "The selected proxy receives the intended destination and the browser reports a proxy error without reaching any origin."}
+    - {step: 134, expectation: "The rejected engine retires without forwarding the page or leaving a tunnel."}
+    results: [120, 121, 122, 124, 125, 131, 132, 134]
   - id: V-C35-h3-socks
     requirement: Compare HTTP/3 and WebTransport with Chrome while the website uses SOCKS5.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [133, 135, 136, 137, 141]
+    actions: [135, 137, 138, 139, 143]
     checkpoints:
-    - {step: 134, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
-    - {step: 138, expectation: "The sandbox and Chrome transport are active."}
-    - {step: 139, expectation: "The fixed proxy carries the entire HTTPS exchange. All available WebTransport contexts reject the session exactly as Chrome does. No QUIC reaches either endpoint."}
-    - {step: 142, expectation: "The closed tab has no remaining surface."}
-    - {step: 143, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
-    results: [134, 138, 139, 142, 143]
+    - {step: 136, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
+    - {step: 140, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 141, expectation: "The fixed proxy carries the entire HTTPS exchange. All available WebTransport contexts reject the session exactly as Chrome does. No QUIC reaches either endpoint."}
+    - {step: 144, expectation: "The closed tab has no remaining surface."}
+    - {step: 145, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [136, 140, 141, 144, 145]
   - id: V-C35-ice-socks
     requirement: Compare WebRTC with Chrome while the website uses SOCKS5.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [145, 146, 147, 151]
+    actions: [147, 148, 149, 153]
     checkpoints:
-    - {step: 144, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
-    - {step: 148, expectation: "The sandbox and Chrome transport are active."}
-    - {step: 149, expectation: "HTTPS signaling crosses the selected proxy and the nominated direct peer exchanges real application data over DTLS after STUN."}
-    - {step: 152, expectation: "The closed tab has no remaining surface."}
-    - {step: 153, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
-    results: [144, 148, 149, 152, 153]
+    - {step: 146, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
+    - {step: 150, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 151, expectation: "HTTPS signaling crosses the selected proxy and the nominated direct peer exchanges real application data over DTLS after STUN."}
+    - {step: 154, expectation: "The closed tab has no remaining surface."}
+    - {step: 155, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [146, 150, 151, 154, 155]
   - id: V-C35-ice-socks-relay
     requirement: Compare relay-only WebRTC with Chrome while the website uses SOCKS5.
     ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
-    actions: [155, 156, 157, 161]
+    actions: [157, 158, 159, 163]
     checkpoints:
-    - {step: 154, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
-    - {step: 158, expectation: "The sandbox and Chrome transport are active."}
-    - {step: 159, expectation: "HTTPS signaling crosses the selected proxy. The selected TURN allocation carries application data in both directions."}
-    - {step: 162, expectation: "The closed tab has no remaining surface."}
-    - {step: 163, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
-    - {step: 164, expectation: "Nine independent Chrome comparisons and two failed proxy engines have matching retirement evidence."}
-    - {step: 165, expectation: "The workbench and native desktop finished without runtime errors."}
-    results: [154, 158, 159, 162, 163, 164, 165]
+    - {step: 156, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
+    - {step: 160, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 161, expectation: "HTTPS signaling crosses the selected proxy. The selected TURN allocation carries application data in both directions."}
+    - {step: 164, expectation: "The closed tab has no remaining surface."}
+    - {step: 165, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    - {step: 166, expectation: "Nine independent Chrome comparisons and two failed proxy engines have matching retirement evidence."}
+    - {step: 167, expectation: "The workbench and native desktop finished without runtime errors."}
+    results: [156, 160, 161, 164, 165, 166, 167]
   native:
   - {check: Signed process and transport evidence, method: automated, reason: 'Use an installed SDK, a real sandbox and independent listeners. Verify each process and its matching successful exit. Require Linux TAP counters and Windows kernel attribution on their respective platforms.'}
   visual:

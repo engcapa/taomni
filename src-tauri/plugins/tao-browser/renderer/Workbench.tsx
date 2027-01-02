@@ -164,6 +164,8 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   });
   async function close(target = selected) {
     if (closing.current.has(target)) return;
+    const documentAtClose = root.current?.ownerDocument;
+    const focusAtClose = documentAtClose?.activeElement;
     if (target === selected) cancel();
     cancelLinked(target);
     const closingTab = tabs.find((tab) => tab.id === target);
@@ -196,7 +198,13 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     setTabs(next);
     select(id);
     if (snapshot.active && snapshot.selected === target) {
-      if (!reader) input.current?.focus();
+      if (!reader) {
+        // Closing can wait for beforeunload and renderer shutdown. The user
+        // may already be working in another control in the same window.
+        const doc = root.current?.ownerDocument;
+        if (doc && doc === documentAtClose &&
+          (doc.activeElement === doc.body || doc.activeElement === focusAtClose)) input.current?.focus();
+      }
       else requestAnimationFrame(() => {
         const owner = pages.current.get(reader.parent);
         if (!latest.current.active || latest.current.selected !== reader.parent || owner?.owner !== reader.owner) return;

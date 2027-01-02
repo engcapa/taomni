@@ -1,5 +1,7 @@
 const en = {
   title: "Verify legacy backup",
+  vaultTimeout: "Vault status check timed out. Use Refresh in History to try again.",
+  vaultUnavailable: "Could not check Vault status. Use Refresh in History to try again.",
   notice: "Legacy Browser data is the only content in this backup. Taomni can verify the archive. Your data will stay in place and the app will stay open.",
   name: "Type the archive name {name} to verify the backup.",
   passwordHint: "Enter your current Vault master password to authorize verification.",
@@ -19,6 +21,8 @@ const en = {
 
 const zhCN: Record<keyof typeof en, string> = {
   title: "验证旧版备份",
+  vaultTimeout: "检查保险箱状态超时。请点击历史备份快照旁的刷新按钮重试。",
+  vaultUnavailable: "无法检查保险箱状态。请点击历史备份快照旁的刷新按钮重试。",
   notice: "此备份仅含旧版浏览器数据。Taomni 可以验证备份，不会导入数据、改动现有文件或重启应用。",
   name: "输入归档名 {name} 以验证备份。",
   passwordHint: "请输入当前保险箱主密码以授权验证。",

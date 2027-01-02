@@ -2,6 +2,9 @@ id: TC-BV2-COMPAT-018
 title: Record and replay both controlled input tracks and revoke each grant
 description: >-
   Exercise two consecutive permission questions, partial refusal, fresh grants, recording, in-memory replay, per-device revocation and final shutdown with the signed synthetic-device engine.
+  On Linux retain the original page through 130 seconds after first paint with
+  both tracks stopped before the fresh request. Require the same signed engine,
+  lease, document and mount, active tracks on renewal and clean shutdown.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_desktop, browser_compat_devices]
@@ -160,7 +163,7 @@ verification:
     - {step: 53, expectation: 'The native microphone track is active.'}
     - {step: 54, expectation: 'The native camera track is active.'}
     - {step: 55, expectation: 'The toolbar reports exactly the two approved sources.'}
-    - {step: 56, expectation: 'Both synthetic tracks are live. MediaRecorder emits multiple chunks in the same signed engine.'}
+    - {step: 56, expectation: 'Both Chromium test device labels match and both synthetic tracks are live. MediaRecorder emits multiple chunks in the same signed engine.'}
     - {step: 58, expectation: 'Both tracks and the recorder end. A nonempty in-memory recording plays with distinct video frames and decoded audio. The preview and blob URL are released.'}
     - {step: 59, expectation: 'The browser reports no live or pending input source.'}
     - {step: 60, expectation: 'No stale authorization question remains.'}
@@ -179,7 +182,7 @@ verification:
     - {step: 70, expectation: 'The native microphone track is active.'}
     - {step: 71, expectation: 'The native camera track is active.'}
     - {step: 72, expectation: 'The toolbar reports exactly the two approved sources.'}
-    - {step: 73, expectation: 'Both synthetic tracks are live. MediaRecorder emits multiple chunks in the same signed engine.'}
+    - {step: 73, expectation: 'Both Chromium test device labels match and both synthetic tracks are live. MediaRecorder emits multiple chunks in the same signed engine.'}
     - {step: 75, expectation: 'Only the camera ends. The original microphone and recorder remain active.'}
     - {step: 76, expectation: 'Exactly one active indicator remains.'}
     - {step: 77, expectation: 'The native microphone track is active.'}

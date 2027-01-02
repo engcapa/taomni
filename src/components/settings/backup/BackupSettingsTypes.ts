@@ -20,6 +20,7 @@ export interface BackupSettingsViewProps {
   handleBackupNow: () => Promise<void>;
   handleSelectRestoreFile: () => Promise<void>;
   history: import("../../../lib/backup").BackupEntryInfo[];
+  vaultIssue: "timeout" | "unavailable" | null;
   refreshHistory: () => Promise<void>;
   handleDeleteItem: (fileName: string) => Promise<void>;
   restore: RestoreDialogState | null;

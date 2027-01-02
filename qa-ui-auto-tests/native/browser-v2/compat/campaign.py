@@ -28,11 +28,21 @@ def native(*numbers):
     return tuple(f"TC-BV2-COMPAT-{n:03}" for n in numbers)
 
 
+# Source inspection requires a real Chromium HTTP cache. The Linux
+# comparison kit has a separate, disposable cache policy. Exercise the
+# ordinary vendor SDK and keep the full set of source-reader assertions.
+def source_group(system):
+    return "stock" if system == "Linux" else "controlled"
+
+
+SOURCE_GROUP = source_group(platform.system())
 GROUPS = {
-    "controlled": (DRAFT, *native(2, 3, 4, 8, 9, 10, 11, 14, 15, 16, 17, 21, 22, 23, 24, 25, 30)),
+    "controlled": (DRAFT, *native(2, 3, 4, 8, 9),
+                   *(native(10) if SOURCE_GROUP == "controlled" else ()),
+                   *native(11, 14, 15, 16, 17, 21, 22, 23, 24, 25, 30)),
     "migration": native(1),
-    "media": native(5, 18, 26),
-    "stock": native(20, 33, 34, 35),
+    "media": native(5, 18, 26, 27),
+    "stock": (*native(20, 33, 34, 35), *(native(10) if SOURCE_GROUP == "stock" else ())),
     "diagnostic": native(6, 7),
     "public": (*PUBLIC, *native(12)),
     "rollback": native(13),
@@ -93,7 +103,7 @@ def base_env(group):
 
 
 def enroll_windows(group):
-    if os.name == "nt" and group not in ("restricted", "public", "rollback", "stock"):
+    if os.name == "nt" and group not in ("restricted", "public", "rollback", "stock", "media"):
         return PEERS
     return None
 
@@ -133,6 +143,7 @@ def pinned_env(env, group, stage, kit=None):
                 (("mediaSource", "media"), ("dock", "dock"), ("failureProbes", "probe")))
             and ("legacy" in record) == flags["legacy"] and ("upgrade" in record) == flags["upgrade"]
             and record.get("stockDesktop", False) is flags["stock"]
+            and record.get("mediaDesktopNetwork", False) is (os.name == "nt" and flags["media"])
             and record.get("relayDesktop", False) is flags["relay"]
             and record.get("namespaceSdk") == (kit.identity if kit else None)
             and "ports" not in record, "Group does not match the comparison binaries")
@@ -192,6 +203,7 @@ def record_stage(group, stage, output, record):
              "failureProbes": record["failureProbes"], "trust": "disposable comparison key",
              "relayDesktop": record.get("relayDesktop", False),
              "stockDesktop": record.get("stockDesktop", False),
+             "mediaDesktopNetwork": record.get("mediaDesktopNetwork", False),
              "namespaceSdk": record.get("namespaceSdk"),
              "versions": {k: {name: v for name, v in record[k].items() if name != "pin"}
                           for k in PINS if k in record}}

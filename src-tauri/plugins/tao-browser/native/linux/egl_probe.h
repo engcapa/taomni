@@ -222,13 +222,37 @@ Result Run(Probe probe, std::chrono::milliseconds timeout) {
     return Result::Failed;
   return wait == Wait::Expired || Clock::now() >= deadline ? Result::Timeout : result;
 }
+// Some Mesa drivers only need workers for optional asynchronous queues.
+// A driver that always starts a compiler thread must still use the 2D path.
+// Do not set a driver, override a blocklist or change the GPU sandbox.
+inline bool SynchronousMesa() {
+  return !setenv("MESA_SHADER_CACHE_DISABLE", "true", 1) &&
+         !setenv("mesa_glthread", "false", 1) &&
+         !setenv("GALLIUM_THREAD", "0", 1);
+}
+
+template <typename Probe>
+Result SelectDesktopGL(Probe probe, std::chrono::milliseconds budget) {
+  const auto deadline = Clock::now() + budget;
+  const auto normal = Run(probe, budget);
+  if (normal != Result::NeedsWorkers) return normal;
+  // A fresh child must independently pass every hardware and process check
+  // within the original deadline. Never carry an EGL context into CEF.
+  const auto left = std::chrono::floor<std::chrono::milliseconds>(deadline - Clock::now());
+  if (left.count() <= 0) return Result::Timeout;
+  const auto retry = Run([&] { return SynchronousMesa() && probe(); }, left);
+  if (retry != Result::Hardware) return retry;
+  // Run cleared the child's environment. Apply exactly the same constants
+  // to the single-threaded engine before it launches the GPU process.
+  return SynchronousMesa() ? Result::Hardware : Result::Failed;
+}
 }  // namespace egl_probe
 
 inline bool CheckDesktopGL(const RenderNode& node, bool& enabled) {
   enabled = false;
   if (!node.Available()) return true;
   using namespace egl_probe;
-  const auto result = Run([&] { return Hardware(node); }, std::chrono::milliseconds(1500));
+  const auto result = SelectDesktopGL([&] { return Hardware(node); }, std::chrono::milliseconds(1500));
   enabled = result == Result::Hardware && node.Available();
   return result != Result::Failed;
 }

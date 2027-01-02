@@ -40,6 +40,7 @@ SCENARIOS = {
     24: ("web_interactions", "desktop"),
     25: ("input_editing", "desktop"),
     26: ("conference", "desktop devices"),
+    27: ("conference", "desktop devices rtc"),
     30: ("resilience", "desktop"),
     33: ("stock_network", "routes"),
     34: ("stock_network", "routes"),

@@ -4,7 +4,9 @@ description: >-
   V-C03. Compare a new profile per run with Google Chrome 158 on the same installed platform and fixed
   addresses. Count QUIC traffic, ALPN, HTTP/3 extended CONNECT and independent HTTPS fetches. Require
   the top page, a synchronous child realm, a secure child and the supported Workers to exchange bytes.
-  Require rejection of the invalid certificate on every route.
+  On direct connections require both IPv4 and IPv6 QUIC packets and the IPv6 session's own
+  bidirectional exchange, including the isolated Linux NetworkService. Keep HTTP/3 GET distinct
+  from WebTransport CONNECT. Require rejection of the invalid certificate on every route.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_routes, browser_compat_h3]
@@ -168,7 +170,7 @@ verification:
     - {step: 48, expectation: The dialog rules out direct web fallback.}
     - {step: 50, expectation: Confirmation is consumed before page admission.}
     - {step: 51, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 52, expectation: The same secure realms exchange exact bidirectional application bytes over HTTP/3. HTTPS protocol and certificate outcomes agree with Chrome.}
+    - {step: 52, expectation: The same secure realms exchange exact bidirectional application bytes over HTTP/3. Each ordinary GET has its own matching timing and server receipt. HTTPS protocol and certificate outcomes agree with Chrome.}
     - {step: 54, expectation: Closing the last page removes the surface.}
     - {step: 55, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
     results: [34, 39, 40, 46, 47, 48, 50, 51, 52, 54, 55]

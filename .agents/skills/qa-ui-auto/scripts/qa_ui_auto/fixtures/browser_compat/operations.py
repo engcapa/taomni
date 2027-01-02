@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..browser_public import observe
-from . import engine_lifetime, recovery
+from . import engine_lifetime, history_socket, recovery
 from .desktop import painted
 from .desktop_input import CTRL, Input
 from .lab import Lab
@@ -33,23 +33,26 @@ def plan(number):
 
 def document(key, edition):
     title, color, content = DOCUMENTS[key]
-    return (TEMPLATE.read_text(encoding="utf-8").replace("$TITLE", title)
+    html = (TEMPLATE.read_text(encoding="utf-8").replace("$TITLE", title)
             .replace("$COLOR", color).replace("$CONTENT", content)
             .replace("$TASK", key).replace("$EDITION", str(edition)))
+    return history_socket.instrument(key, edition, html)
 
 
 def prepare(case):
     lab = Lab(case, secure=False, paths=tuple(DOCUMENTS))
     # These two tasks are scroll observations, never navigable targets.
     lab.paths.update(("north", "south"))
+    case.sockets = history_socket.HistorySockets(lab)
 
     async def serve(request, route):
         from aiohttp import web
         key = request.match_info["task"]
         check(key in DOCUMENTS and route == "direct" and request.method == "GET" and not request.query,
               "Unexpected navigation method, query or proxy")
+        cache = "no-cache" if key == "journal" else "no-store"
         return web.Response(text=document(key, lab.count(key)), content_type="text/html",
-                            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+                            headers={"Cache-Control": cache, "Referrer-Policy": "no-referrer"})
 
     lab.extensions.update({key: serve for key in DOCUMENTS})
     Input(case)
@@ -92,7 +95,8 @@ def traffic(lab, expected):
     for key in DOCUMENTS:
         check(lab.count(key) == lab.count(key, "direct") == expected[key],
               "An operation fetched the wrong document, route or request count")
-    check(all((row["task"] in DOCUMENTS and row["method"] == "GET") or
+    history_socket.audit(lab, expected)
+    check(all((row["task"] in (*DOCUMENTS, *history_socket.STREAMS) and row["method"] == "GET") or
               (row["task"] == "mark" and row["method"] == "POST") for row in lab.rows),
           "An unexpected method or endpoint was used")
 
@@ -108,6 +112,8 @@ def arrival(case, key, visits, *, history=False, reload=False):
           and lab.seen(key, "network") == int(reload),
           "Missing trusted page arrival, history traversal or explicit reload")
     case.expected[key] += 0 if history and cached else 1
+    if key == "map" or (key == "journal" and visits == 1):
+        lab.wait(key, "socket", visits, seconds=8)
     traffic(lab, case.expected)
 
 
@@ -164,7 +170,8 @@ def same_tab(case, ctx, phase):
     check(page["mount"] == case.original_page["mount"] and page["frame"] > case.last_page["frame"],
           "Navigation created a different tab or left the previous frame on screen")
     case.last_page = page
-    return {"page": page, "requests": dict(case.expected), "visits": visits, "sameSurface": True}
+    return {"page": page, "requests": dict(case.expected), "visits": visits, "sameSurface": True,
+            "webSocket": case.sockets.history(phase, page)}
 
 
 def zoom(case, ctx):
@@ -225,7 +232,8 @@ def tabs(case, ctx, phase):
         page = frame(case, ctx, "article", back=True, tabs=2 if phase == "switched" else 1)
         check(page["mount"] == case.original_page["mount"] and page["document"] == case.last_page["document"],
               "Switching or closing a tab replaced the original document or its history")
-    return {"page": page, "requests": dict(case.expected), "distinctTabs": len(case.map_mounts) + 1}
+    return {"page": page, "requests": dict(case.expected), "distinctTabs": len(case.map_mounts) + 1,
+            "webSocket": case.sockets.tab(phase, page)}
 
 
 def run(case, ctx, phase):
@@ -237,7 +245,8 @@ def run(case, ctx, phase):
         evidence = recovery.capture(case, ctx)
         evidence.update(engine_lifetime.hold(case, case.active, fresh=True))
         check(case.panel["closed"] == case.panel["retired"] == 0, "Unexpected previous close receipts")
-        return {"page": case.original_page, **evidence}
+        return {"page": case.original_page, "webSocket": case.sockets.opened("journal", 1, case.original_page),
+                **evidence}
     if phase == "click-link":
         case.input.link_hover(ctx)
         case.input.page(ctx, 84, 131)
@@ -260,10 +269,12 @@ def run(case, ctx, phase):
     if phase in ("blank", "third", "switched", "selected", "original-intact", "reopened", "retained"):
         return tabs(case, ctx, phase)
     if phase == "before-close":
+        case.sockets.drained()
         return recovery.closing(case)
     if phase == "closed":
         return {**recovery.released(case, ctx), **engine_lifetime.drained(case)}
     if phase == "receipts":
+        case.sockets.drained()
         check(not case.input.port.clipboard(), "A previous address remained on the clipboard")
         traffic(case.lab, case.expected)
         return recovery.receipts(case, ctx, pages=3)

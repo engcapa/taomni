@@ -88,9 +88,9 @@ class ComparisonTests(unittest.TestCase):
         # Counts include the ordinary same-engine waits, numbered from one.
         # Changed routes, identities and confirmed retirements need a new launch.
         cases = (
-            (1, 4, 1250, ()), (2, 15, 880, (2, 3, 4)), (3, 5, 880, ()), (4, 7, 880, ()),
+            (1, 4, 1250, ()), (2, 18, 880, (2, 3, 4)), (3, 5, 880, ()), (4, 7, 880, ()),
             (6, 2, 900, (1,)), (9, 3, 450, (2, 3)), (10, 1, 650, ()), (11, 7, 780, (2, 5)),
-            (33, 5, 780, (2, 3, 4, 5)), (34, 3, 780, ()), (35, 9, 1800, ()),
+            (33, 5, 780, (2, 3, 4, 5)), (34, 5, 780, ()), (35, 11, 1800, ()),
         )
         prefix = '[data-testid="bv2-surface"][data-sandbox="enabled"]'
         for number, count, deadline, warm in cases:
@@ -107,6 +107,22 @@ class ComparisonTests(unittest.TestCase):
                     policy = "restrictedFixture" if index == 1 and number in (3, 4) else "chromeDefault"
                     selector = prefix + f'[data-transport="{policy}"]'
                     self.assertEqual(item, selector if index in warm else {"selector": selector, "timeout_sec": 80})
+
+    def test_negative_routes_still_require_prompt_errors_and_no_direct_fallback(self):
+        selector = '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+        admission = {"wait_for": {"selector": selector, "timeout_sec": 80}}
+        for number, expected in ((2, ["refused", "offline", "wrong"]),
+                                 (34, ["refused", "offline"]), (35, ["refused", "refused"])):
+            with self.subTest(number=number):
+                path, = (ROOT / "qa-ui-auto-tests/cases").glob(f"TC-BV2-COMPAT-{number:03}-*.testcase.yaml")
+                steps = yaml.safe_load(path.read_bytes())["steps"]
+                # An error still has to appear within the default UI deadline.
+                # It must be followed by the independent listener verification.
+                alerts = [i for i, step in enumerate(steps)
+                          if step == {"wait_for": "[data-navigation-error]"}]
+                self.assertEqual([steps[i - 1] for i in alerts], [admission] * len(expected))
+                self.assertEqual([steps[i + 1] for i in alerts],
+                                 [{"assert_browser_compat": phase} for phase in expected])
 
     def test_desktop_retirement_baseline_does_not_replace_the_comparison_clock(self):
         from qa_ui_auto.fixtures.browser_compat import desktop
@@ -264,6 +280,10 @@ class ComparisonTests(unittest.TestCase):
                                 if k in ("assert_browser_compat", "browser_compat_action"))
                 self.assertGreater(len(actions), 2)
                 self.assertEqual(actions, tuple(module.plan(num)))
+                # The handler receives the bare name after Comparison.perform
+                # checks the prefix. A shared name would hide one branch.
+                commands = {name[1:] for name in actions if name.startswith("!")}
+                self.assertEqual(commands.intersection(actions), set())
 
     def test_rollback_waits_for_the_reverified_store_target_before_leaving_settings(self):
         from qa_ui_auto import native_steps

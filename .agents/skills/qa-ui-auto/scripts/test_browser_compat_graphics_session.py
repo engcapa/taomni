@@ -5,13 +5,14 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import yaml
 
 from native_build import ROOT
 from qa_ui_auto.behavior_contract import validate_contract
 from qa_ui_auto.fixtures.browser_compat import engine_lifetime as life, graphics as gl, resilience as tabs
+from qa_ui_auto.fixtures.browser_compat.lab import Lab
 from qa_ui_auto.steps import StepError
 
 
@@ -109,6 +110,94 @@ class GraphicsProofTests(unittest.TestCase):
         self.assertFalse(gl.pixels(ctx, 1))
         ctx.session.execute.return_value = [[0, 0, 0, 255], [233, 137, 42, 255]]
         self.assertFalse(gl.pixels(ctx, 0))
+
+
+class GraphicsFailureTests(unittest.IsolatedAsyncioTestCase):
+    def fixture(self, number=20, *, route="direct", bridge=True):
+        lab = object.__new__(Lab)
+        lab.rows = [{"task": "graphics", "route": route}]
+        lab.paths = {"graphics"}
+        lab.errors = []
+        lab.notifications = [("graphics", "bridge-absent")] if bridge else []
+        lab.channels = set()
+        lab.token = "owned"
+        lab.proxies = SimpleNamespace(routes={("client", 14): route}, connects=[])
+        case = lab.case = SimpleNamespace(number=number, lab=lab, package=object(), record=Mock(),
+                                          graphics_fault=None, proofs=[proof(), proof(turn=1)])
+        return case
+
+    async def marker(self, case, name):
+        transport = Mock()
+        transport.get_extra_info.side_effect = lambda key: ("client", 14) if key == "peername" else ("server", 15)
+        request = SimpleNamespace(method="POST", secure=False, headers={}, transport=transport,
+                                  match_info={"task": "mark", "token": "owned"},
+                                  read=AsyncMock(return_value=("graphics.failed." + name).encode("ascii")))
+        return (await case.lab.handle(request)).status
+
+    async def test_every_stage_preserves_the_original_failing_marker_and_failure_result(self):
+        for stage in gl.PAGE_FAILURES:
+            with self.subTest(stage=stage), patch.object(gl.monitor, "census", return_value=None):
+                case = self.fixture(bridge=stage != "bridge")
+                self.assertEqual(await self.marker(case, stage), 204)
+                self.assertEqual(case.lab.summary()["events"]["failed"], 1)
+                with self.assertRaisesRegex(StepError, "real WebGL shader or device check"):
+                    gl.run(case, None, "graphics-ready")
+                case.record.assert_called_once_with("graphics-failure", {
+                    "draw": "initial", "stage": stage, "gpuSelection": "unverified"})
+                with self.assertRaises(StepError):
+                    gl.run(case, None, "stopped")
+
+    async def test_marker_cannot_leak_values_cross_cases_or_overwrite_an_earlier_failure(self):
+        secret = "private-GPU-description"
+        for case, name in ((self.fixture(), secret), (self.fixture(), "context-3"),
+                           (self.fixture(), "draw-2." + secret), (self.fixture(34), "link-1"),
+                           (self.fixture(route="http"), "link-2"), (self.fixture(bridge=False), "readback-1"),
+                           (self.fixture(), "bridge")):
+            with self.subTest(stage=name):
+                self.assertEqual(await self.marker(case, name), 500)
+                self.assertIsNone(case.graphics_fault)
+                self.assertNotIn(secret, repr((case.lab.summary(), case.lab.errors)))
+                with self.assertRaises(StepError):
+                    case.lab.healthy()
+        case = self.fixture()
+        self.assertEqual(await self.marker(case, "adapter-2"), 204)
+        self.assertEqual(await self.marker(case, "context-1"), 500)
+        self.assertEqual(case.graphics_fault, "adapter-2")
+        self.assertEqual(case.lab.seen("graphics", "failed"), 1)
+        case = self.fixture()
+        case.graphics_fault = "pixel-proof"
+        self.assertEqual(await self.marker(case, "receipt"), 204)
+        self.assertEqual(case.graphics_fault, "pixel-proof")
+
+    async def test_repaint_failure_keeps_only_a_closed_set_of_observed_gpu_selectors(self):
+        for flags, expected in ((["--use-gl=disabled"], "disabled"),
+                                (["--use-gl=angle", "--use-angle=metal"], "metal"),
+                                (["--use-gl=angle", "--use-angle=gl-egl"], "egl"),
+                                (["--use-gl=angle", "--use-angle=d3d11"], "d3d11"),
+                                (["--use-gl=angle", "--use-angle=d3d11-warp-webgl"], "warp"),
+                                (["--use-gl=angle", "--use-angle=private-GPU-description"], "other"),
+                                (["--use-gl=disabled", "--use-angle=metal"], "other"),
+                                (["--use-gl=disabled", "--use-gl=disabled"], "other")):
+            owned = SimpleNamespace(children=[Mock()])
+            case = self.fixture()
+            self.assertEqual(await self.marker(case, "draw-2"), 204)
+            sample = [("private-process-key", ["--type=gpu-process", *flags])]
+            with (self.subTest(expected=expected), patch.object(gl.monitor, "census", return_value=owned),
+                  patch.object(gl, "gpu_processes", return_value=sample), self.assertRaises(StepError)):
+                gl.run(case, None, "graphics-repainted")
+            case.record.assert_called_once_with("graphics-failure", {
+                "draw": "repaint", "stage": "draw-2", "gpuSelection": expected})
+
+    async def test_unavailable_observer_does_not_mask_the_original_canvas_failure(self):
+        case = self.fixture()
+        case.lab.notifications.append(("graphics", "ready"))
+        with (patch.object(gl, "painted", return_value={}),
+              patch.object(gl.monitor, "census", side_effect=StepError("private process information")),
+              patch.object(gl, "pixels", side_effect=StepError("invalid canvas")),
+              self.assertRaisesRegex(StepError, "invalid canvas")):
+            gl.run(case, None, "graphics-ready")
+        case.record.assert_called_once_with("graphics-failure", {
+            "draw": "initial", "stage": "visible-pixels", "gpuSelection": "unverified"})
 
 
 class RendererOwnershipTests(unittest.TestCase):

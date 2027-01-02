@@ -15,6 +15,7 @@ fixtures:
 - reset_db
 - backup_cloud
 timeout_sec: 240
+ui_standard: [UI-A11Y-02, UI-BTN-04, UI-FRM-04, UI-FBK-07]
 steps:
 - open: ${cfg.app.base_url}
 - wait_for:
@@ -95,6 +96,21 @@ steps:
     name: aria-checked
     equals: 'true'
 - screenshot: backup-native-category-range.png
+- click: '[data-testid="settings-group-toggle-backup"]'
+- assert_not_visible: '[data-testid="backup-global-categories"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: backup}
+- wait_for: '[data-testid="backup-global-categories"]'
+- assert_attribute:
+    selector: '[data-testid="backup-history-refresh"]'
+    name: aria-label
+    equals: Refresh
+- click: '[data-testid="backup-history-refresh"]'
+- wait_for: '[data-testid="backup-history-refresh"]:not([aria-busy="true"])'
+- assert_attribute:
+    selector: '[data-testid="backup-global-includeMfa"]'
+    name: aria-checked
+    equals: 'true'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   native:
@@ -103,6 +119,7 @@ verification:
     reason: Hosted native runs use disposable profiles and independent filesystem observations.
   requirements:
   - id: R1
+    ui_standard: [UI-FRM-04]
     requirement: Category choices are durable and manual work uses the global plan despite a legacy target override
     actions:
     - 7
@@ -129,6 +146,7 @@ verification:
     - 17
     - 18
   - id: R2
+    ui_standard: [UI-FRM-04]
     requirement: Mail exclusion and explicit inheritance survive native disk writes and remount
     actions:
     - 19
@@ -151,6 +169,18 @@ verification:
     - 23
     - 26
     - 27
+  - id: R-Search-refresh
+    requirement: Remount Backup through Settings search and refresh history without losing the saved categories.
+    ui_standard: [UI-A11Y-02, UI-BTN-04, UI-FBK-07, UI-FRM-04]
+    actions: [29, 31, 34]
+    checkpoints:
+    - {step: 30, expectation: The original Backup controls unmount.}
+    - {step: 32, expectation: Search opens the Backup controls again.}
+    - {step: 33, expectation: History refresh exposes its localized accessible name.}
+    - {step: 35, expectation: The history button is available again after the read finishes.}
+    - {step: 36, expectation: The persisted MFA category stays enabled after refresh.}
+    - {step: 37, expectation: No unhandled rejection or runtime error was recorded.}
+    results: [30, 32, 33, 35, 36, 37]
   visual:
   - check: Category and task controls remain readable in retained screenshots
     method: manual

@@ -84,6 +84,40 @@ class Token:
     ui_access: bool
 
 
+class Statistics(ct.Structure):
+    # TOKEN_STATISTICS. A LUID contains two DWORDs, regardless of bitness.
+    _fields_ = [
+        ("id", ct.c_uint32 * 2), ("authentication", ct.c_uint32 * 2),
+        ("expiration", ct.c_int64), ("type", ct.c_uint32), ("impersonation", ct.c_uint32),
+        ("charged", ct.c_uint32), ("available", ct.c_uint32),
+        ("groups", ct.c_uint32), ("privileges", ct.c_uint32), ("modified", ct.c_uint32 * 2),
+    ]
+
+
+FIELDS = {1: "user", 10: "statistics", 12: "session", 20: "elevation",
+          25: "integrity", 26: "ui-access", 29: "app-container"}
+
+
+def token_information(security, token, kind):
+    # GetTokenInformation checks the actual ABI size for fixed-size classes.
+    # Variable-length classes contain pointers into the live result buffer.
+    check(kind in FIELDS, "Unknown Windows token field")
+    name = FIELDS[kind]
+    count = wt.DWORD()
+    if kind in (1, 25):
+        check(not security.GetTokenInformation(token, kind, None, 0, ct.byref(count))
+              and ct.get_last_error() == 122 and ct.sizeof(wt.LPVOID) + 4 <= count.value <= 2048,
+              f"Invalid Windows token size for {name}")
+        size = count.value
+    else:
+        size = ct.sizeof(Statistics) if kind == 10 else ct.sizeof(ct.c_uint32)
+    storage = ct.create_string_buffer(size)
+    count.value = 0
+    check(security.GetTokenInformation(token, kind, storage, size, ct.byref(count))
+          and count.value == size, f"Incomplete Windows token observation for {name}")
+    return storage
+
+
 def read_token(proc):
     api = kernel()
     security = ct.WinDLL("advapi32", use_last_error=True)
@@ -105,21 +139,15 @@ def read_token(proc):
     check(handle, "Could not pin browser process identity")
     token = wt.HANDLE()
 
-    def info(kind, minimum):
-        storage, count = ct.create_string_buffer(2048), wt.DWORD()
-        check(security.GetTokenInformation(token, kind, storage, len(storage), ct.byref(count))
-              and minimum <= count.value <= len(storage), "Incomplete Windows token observation")
-        return storage, count.value
-
     def number(kind):
-        data, _ = info(kind, 4)
-        return int.from_bytes(data.raw[:4], "little")
+        return int.from_bytes(token_information(security, token, kind).raw, "little")
 
     def sid(kind):
-        data, size = info(kind, ct.sizeof(wt.LPVOID))
+        data = token_information(security, token, kind)
+        size = len(data)
         address = wt.LPVOID.from_buffer(data).value
         begin = ct.addressof(data)
-        check(address and begin <= address <= begin + size - 8,
+        check(address and begin + ct.sizeof(wt.LPVOID) + 4 <= address <= begin + size - 8,
               "Token SID outside the Windows API result")
         length = 8 + 4 * ct.c_ubyte.from_address(address + 1).value
         check(12 <= length <= 68 and address + length <= begin + size
@@ -131,8 +159,8 @@ def read_token(proc):
         check(security.OpenProcessToken(handle, 8, ct.byref(token)), "No token query access")
         level = sid(25)  # TokenIntegrityLevel
         check(level[:8] == b"\x01\x01\0\0\0\0\0\x10", "Unexpected integrity authority")
-        stats, _ = info(10, 16)
-        result = Token(sid(1), stats.raw[8:16], number(12), int.from_bytes(level[8:], "little"),
+        stats = Statistics.from_buffer(token_information(security, token, 10))
+        result = Token(sid(1), bytes(stats.authentication), number(12), int.from_bytes(level[8:], "little"),
                        bool(number(20)), bool(number(29)), bool(security.IsTokenRestricted(token)),
                        bool(number(26)))
         check(api.WaitForSingleObject(handle, 0) == 258 and proc.is_running(),

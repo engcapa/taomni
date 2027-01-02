@@ -32,7 +32,7 @@ def plan(number):
                 "local-http", "local-name", "closed", "complete")
     if number == 34:
         return ("installed-a", "lures", "http", "changed", "socks", "closed",
-                "!refuse", "refused", "closed", "!offline", "offline", "closed",
+                "!refuse", "refused", "closed", "!arm-offline", "offline", "closed",
                 "!repair", "repaired", "closed", "complete")
     check(number == 35, "Unsupported stock transport case")
     steps = ["installed-a"]
