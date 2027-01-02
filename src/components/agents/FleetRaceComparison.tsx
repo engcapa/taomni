@@ -118,7 +118,10 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
         {branch === "pending" ? t("orchestration.raceBranchChecking")
           : branch === "failed" ? t("orchestration.raceBranchFailed")
             : <>{t(branch.atBase ? "orchestration.raceBranchUnchanged" : "orchestration.raceBranchMoved")}{" "}
-              {t("orchestration.raceBranchCounts", { ...branch })}</>}
+              {t("orchestration.raceBranchCounts", {
+                branchPaths: branch.branchPaths,
+                overlappingWinnerPaths: branch.overlappingWinnerPaths,
+              })}</>}
       </p>}
     </>}
   </div>;
