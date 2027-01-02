@@ -29,6 +29,10 @@ jobs:
               if selected != "ubuntu-22.04":
                   raise SystemExit("Select the isolated Ubuntu runner explicitly")
               raise SystemExit(0)
+          if group == "windows-contracts":
+              if selected != "windows-2025":
+                  raise SystemExit("Select the isolated Windows runner explicitly")
+              raise SystemExit(0)
           if group not in ("controlled", "migration", "media", "diagnostic", "public", "public-h3", "rollback", "dock", "relay", "stock", "restricted"):
               raise SystemExit("Explicit comparison group missing")
           if group == "public-h3" and selected == "all":
@@ -44,6 +48,36 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
               print("targets=" + json.dumps(targets), file=stream)
           PY
+
+  windows-checks:
+    needs: select
+    if: inputs.group == 'windows-contracts'
+    runs-on: windows-2025
+    timeout-minutes: 8
+    env:
+      QA_GROUP: ${{ inputs.group }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Exercise duplex session pipes and calibrate the scoped loopback observer
+        shell: pwsh
+        run: python -B qa-ui-auto-tests/native/browser-v2/compat/windows_contracts.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tao-windows-contracts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/browser-windows-contracts/checks.json
+            ${{ runner.temp }}/browser-windows-contracts/observer-calibration.json
+          if-no-files-found: error
+          retention-days: 14
 
   linux-checks:
     needs: select
@@ -210,7 +244,7 @@ jobs:
 
   native:
     needs: select
-    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' && inputs.group != 'linux-controlled' && inputs.group != 'linux-synthetic' && inputs.group != 'linux-public-h3'
+    if: inputs.group != 'windows-contracts' && inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' && inputs.group != 'linux-controlled' && inputs.group != 'linux-synthetic' && inputs.group != 'linux-public-h3'
     name: ${{ inputs.group }} on ${{ matrix.target }}
     strategy:
       fail-fast: false

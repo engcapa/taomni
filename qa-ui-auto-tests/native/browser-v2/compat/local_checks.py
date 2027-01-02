@@ -21,6 +21,7 @@ def schedule(system):
         yield "devtools-launch", "06", HERE, ["test_devtools_navigation"]
         yield "appkit-consent", "04 05", SCRIPTS, ["test_browser_compat_macos", "test_browser_compat_macos_trust"]
     else:
+        yield "session-pipes", "05 06", HERE, ["test_windows_contracts.LocalPipeTests"]
         yield "chrome-acl-origin", "02 05", HERE, ["test_windows_chrome_install", "test_windows_origin"]
         yield "windows-identity", "04 05 06", SCRIPTS, [
             "test_browser_compat_windows", "test_browser_compat_windows_consent",

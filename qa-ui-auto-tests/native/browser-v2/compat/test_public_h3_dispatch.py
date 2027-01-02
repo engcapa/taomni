@@ -42,6 +42,21 @@ class PublicGetDispatchTests(unittest.TestCase):
         for group in ("linux-public-h3", "public-h3"):
             self.assertIsNone(self.select(group, "all"))
 
+    def test_short_windows_contract_job_cannot_select_a_desktop_group(self):
+        self.assertEqual(self.select("windows-contracts", "windows-2025"), [])
+        for runner in ("ubuntu-22.04", "macos-15", "macos-15-intel", "all"):
+            self.assertIsNone(self.select("windows-contracts", runner))
+        job = self.jobs["windows-checks"]
+        self.assertEqual(job["if"], "inputs.group == 'windows-contracts'")
+        self.assertEqual(job["runs-on"], "windows-2025")
+        self.assertEqual(job["needs"], "select")
+        self.assertEqual(job["env"], {"QA_GROUP": "${{ inputs.group }}"})
+        self.assertEqual([step["run"] for step in job["steps"] if "run" in step],
+                         ["python -B qa-ui-auto-tests/native/browser-v2/compat/windows_contracts.py"])
+        self.assertEqual(job["steps"][-1]["with"]["path"].splitlines(), [
+            "${{ runner.temp }}/browser-windows-contracts/checks.json",
+            "${{ runner.temp }}/browser-windows-contracts/observer-calibration.json"])
+
     def test_no_temporary_trust_or_lab_on_public_get(self):
         steps = self.jobs["native"]["steps"]
         lab = [s for s in steps if "TAOMNI_QA_BROWSER_LAB" in s.get("env", {})]

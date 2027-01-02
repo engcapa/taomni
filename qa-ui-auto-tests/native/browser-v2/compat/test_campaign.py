@@ -307,7 +307,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(choose["default"], "none")
         linux = {"trusted-h3", "linux-contracts", "linux-stock", "linux-controlled", "linux-synthetic", "linux-public-h3"}
         self.assertTrue(linux.isdisjoint(qa.GROUPS))
-        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | linux | {"none"})
+        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | linux | {"none", "windows-contracts"})
         self.assertEqual(set(options["browser_compat_target"]["options"]),
                          {"all", "ubuntu-22.04", "windows-2025", "macos-15", "macos-15-intel"})
         self.assertIn("workflow_dispatch", workflow["jobs"]["browser-compatibility"]["if"])
@@ -333,7 +333,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(checks["runs-on"], "ubuntu-22.04")
         self.assertEqual(checks["if"], "inputs.group == 'trusted-h3' || inputs.group == 'linux-contracts'")
         self.assertEqual(sub["jobs"]["native"]["if"],
-                         "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' "
+                         "inputs.group != 'windows-contracts' && inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' "
                          "&& inputs.group != 'linux-controlled' && inputs.group != 'linux-synthetic' && inputs.group != 'linux-public-h3'")
         self.assertEqual(sub["jobs"]["native"]["strategy"]["max-parallel"], 1)
         contracts = "\n".join(s.get("run", "") for s in checks["steps"] if s.get("if") == "inputs.group == 'linux-contracts'")
