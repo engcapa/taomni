@@ -83,3 +83,7 @@ test "$(grep -Fc 'Verified Git v4 two incoming heads, three private sides and re
 timeout 5m cargo test --locked --lib orchestration_native_private_winner_candidate_publication -- --ignored --test-threads=1 2>&1 | tee ../evidence/checkout-winner-candidate.log
 grep -F 'orchestration_native_private_winner_candidate_publication ... ok' ../evidence/checkout-winner-candidate.log
 grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/checkout-winner-candidate.log
+
+timeout 5m cargo test --locked --lib orchestration_native_private_winner_recovery_after_restart -- --ignored --test-threads=1 2>&1 | tee ../evidence/checkout-winner-recovery-restart.log
+grep -E '^test ([[:alnum:]_]+::)*orchestration_native_private_winner_recovery_after_restart \.\.\. ok$' ../evidence/checkout-winner-recovery-restart.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/checkout-winner-recovery-restart.log
