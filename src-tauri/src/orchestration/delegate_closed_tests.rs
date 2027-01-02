@@ -162,3 +162,72 @@ fn r1041_same_value_reclassification_on_the_coordinator_invalidates_review_and_r
     assert!(!call(&f.owner, "main", "task.create", valid).ok);
     assert!(call(&f.owner, "main", "task.create", current).ok);
 }
+
+#[test]
+fn r2929_original_closed_coordinator_claim_and_report_are_required_for_owner_review() {
+    for damage in [
+        "DELETE FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.claimed'",
+        "DELETE FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.stopping'",
+        "UPDATE events SET run_id='foreign' WHERE entity_id='@coordinator' AND event_type='dispatch.claimed'",
+        "UPDATE events SET projection_json=json_set(projection_json,'$.taskId','foreign') WHERE entity_id='@coordinator' AND event_type='dispatch.stopping'",
+        "UPDATE events SET seq=(SELECT max(seq)+5 FROM events) WHERE entity_id='@coordinator' AND event_type='dispatch.stopping'",
+        "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,entity_id,revision,event_type,projection_json,created_at FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.claimed'",
+        "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,entity_id,revision,event_type,projection_json,created_at FROM events WHERE entity_id='@coordinator' AND event_type='dispatch.stopping'",
+    ] {
+        let (f, branch, _) = closed("640", 14);
+        assert!(roster(&f, "main").is_object());
+        let original = approve(&f);
+        let held = f.reserve();
+        let tasks = f.count();
+        f.mutate(&damage.replace("@coordinator", &branch.dispatch_id));
+        assert!(roster(&f, "main").is_null(), "{damage}");
+        assert!(
+            !call(&f.owner, "main", "task.create", original).ok,
+            "{damage}"
+        );
+        assert_eq!(f.reserve(), held);
+        assert_eq!(f.count(), tasks);
+    }
+}
+
+#[test]
+fn r2930_a_changed_original_lifecycle_requires_fresh_owner_review_without_reopening_a_lease() {
+    let (f, branch, _) = successful("640", 25);
+    // Ensure the genuine active-to-report interval admits a distinguishable
+    // observation timestamp. No external worker or real account is involved.
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    charge(&f, &branch, 14);
+    finish(&f, &branch, true);
+    let original = approve(&f);
+    assert!(roster(&f, "main").is_object());
+    let changed = format!(
+        "UPDATE events SET created_at=created_at+1 WHERE entity_id='{}' AND event_type='dispatch.active'",
+        branch.dispatch_id
+    );
+    f.mutate(&changed);
+    // The event is still structurally ordered, but the original receipt
+    // fingerprint is no longer the one the owner reviewed.
+    assert!(roster(&f, "main").is_object());
+    let fresh = approve(&f);
+    assert_ne!(fresh, original);
+    assert!(!call(&f.owner, "main", "task.create", original.clone()).ok);
+    assert_eq!(f.count(), 3);
+    assert_eq!(f.reserve(), "80");
+    // This read-only fixture changed a trusted ledger row adversarially.
+    // The changed fingerprint is not used to authorize work. Restore the
+    // original evidence and verify the previously valid offer remains.
+    f.mutate(&changed.replace("created_at+1", "created_at-1"));
+    assert_eq!(approve(&f), original);
+    // A coherent receipt change during the transaction is also rejected by
+    // the final siblings::confirm revalidation, rolling back the new hold,
+    // task, approval and the fixture's injected event change atomically.
+    f.mutate(&format!(
+        "CREATE TEMP TRIGGER drift_lifecycle AFTER INSERT ON audit_log
+        WHEN NEW.policy='delegate.subCoordinator.v1' BEGIN {changed}; END;"
+    ));
+    assert!(!call(&f.owner, "main", "task.create", original.clone()).ok);
+    assert_eq!(approve(&f), original);
+    assert_eq!(f.count(), 3);
+    assert_eq!(f.reserve(), "80");
+    f.mutate("DROP TRIGGER drift_lifecycle");
+}

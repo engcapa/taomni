@@ -1,13 +1,32 @@
-//! Reconstruct the positive terminal evidence for the selected direct child.
+//! Reconstruct positive terminal evidence for a selected delegated attempt.
 //! Rows alone and an isolated settlement event are not a worker receipt.
 //! Return no event payload, path, grant, failure reason or artifact.
 use super::{Attempt, Child, Result, denied};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 const MAX_EVENT_BYTES: usize = 64 * 1024;
 const MAX_RESUMES: i64 = 1024;
+
+/// Exact successful-attempt identity from the already-scoped task/dispatch
+/// row. This is evidence, not an authorization to read another task.
+pub(super) struct Binding<'a> {
+    pub(super) task: &'a str,
+    pub(super) dispatch: &'a str,
+    pub(super) branch: &'a str,
+    pub(super) attempt: i64,
+    pub(super) epoch: i64,
+    pub(super) created: i64,
+    pub(super) settled: i64,
+}
+
+fn include(hash: &mut Sha256, receipt: Value) {
+    // A series of individually hashed, typed JSON tuples has an unambiguous
+    // boundary. No clock-of-read or mutable lookup state enters the stamp.
+    hash.update(Sha256::digest(receipt.to_string()));
+}
 
 struct Event {
     seq: i64,
@@ -22,7 +41,7 @@ fn ordered(
     db: &Connection,
     generation: &str,
     run: &str,
-    attempt: &Attempt,
+    binding: &Binding<'_>,
     now: i64,
 ) -> Result<Vec<Event>> {
     // The original claim is deliberately not inferred from the last
@@ -39,10 +58,14 @@ fn ordered(
          ORDER BY seq LIMIT 5",
     ).map_err(|_|denied())?;
     let mut rows = statement
-        .query(params![generation, attempt.id, MAX_EVENT_BYTES as i64])
+        .query(params![
+            generation,
+            binding.dispatch,
+            MAX_EVENT_BYTES as i64
+        ])
         .map_err(|_| denied())?;
     let mut found = Vec::with_capacity(4);
-    let mut previous = (0, attempt.created);
+    let mut previous = (0, binding.created);
     while let Some(row) = rows.next().map_err(|_| denied())? {
         let seq: i64 = row.get(0).map_err(|_| denied())?;
         let owner: Option<String> = row.get(1).map_err(|_| denied())?;
@@ -55,7 +78,7 @@ fn ordered(
             || owner.as_deref() != Some(run)
             || seq <= previous.0
             || at < previous.1
-            || !(attempt.created..=now).contains(&at)
+            || !(binding.created..=now).contains(&at)
             || revision <= 0
             || body.to_string() != raw
         {
@@ -82,12 +105,12 @@ fn resumes(
     db: &Connection,
     generation: &str,
     run: &str,
-    child: &Child,
-    attempt: &Attempt,
+    binding: &Binding<'_>,
     active: Option<&Event>,
     stop: &Event,
+    hash: &mut Sha256,
 ) -> Result<()> {
-    if !(1..=MAX_RESUMES + 1).contains(&attempt.epoch) || (attempt.epoch > 1 && active.is_none()) {
+    if !(1..=MAX_RESUMES + 1).contains(&binding.epoch) || (binding.epoch > 1 && active.is_none()) {
         return Err(denied());
     }
     let mut query = db
@@ -99,7 +122,7 @@ fn resumes(
         )
         .map_err(|_| denied())?;
     let mut rows = query
-        .query(params![generation, attempt.id, MAX_RESUMES + 1])
+        .query(params![generation, binding.dispatch, MAX_RESUMES + 1])
         .map_err(|_| denied())?;
     let mut expected = 2i64;
     let mut previous = active.map(|e| (e.seq, e.at));
@@ -112,7 +135,7 @@ fn resumes(
             row.get(4).map_err(|_| denied())?,
         );
         let (earlier_seq, earlier_at) = previous.ok_or_else(denied)?;
-        if expected > attempt.epoch
+        if expected > binding.epoch
             || owner.as_deref() != Some(run)
             || revision != expected
             || seq <= earlier_seq
@@ -120,14 +143,16 @@ fn resumes(
             || at < earlier_at
             || at > stop.at
             || raw
-                != json!({"dispatchId":attempt.id,"taskId":child.id,"epoch":expected}).to_string()
+                != json!({"dispatchId":binding.dispatch,"taskId":binding.task,"epoch":expected})
+                    .to_string()
         {
             return Err(denied());
         }
+        include(hash, json!(["dispatch.resumed", seq, revision, at, raw]));
         previous = Some((seq, at));
         expected += 1;
     }
-    (expected == attempt.epoch + 1)
+    (expected == binding.epoch + 1)
         .then_some(())
         .ok_or_else(denied)
 }
@@ -139,13 +164,15 @@ fn check_promotions(
     db: &Connection,
     generation: &str,
     run: &str,
-    child: &Child,
+    binding: &Binding<'_>,
     stop: &Event,
     end: &Event,
     promoted: &[Value],
+    hash: &mut Sha256,
 ) -> Result<()> {
     let mut query = db.prepare(
-        "SELECT entity_id,run_id,revision,created_at,projection_json FROM events
+        "SELECT seq,entity_id,run_id,revision,created_at,
+             CASE WHEN length(CAST(projection_json AS BLOB)) BETWEEN 1 AND ?6 THEN projection_json END FROM events
          WHERE generation=?1 AND event_type='task.ready' AND seq>?2 AND seq<?3
            AND json_extract(CASE WHEN json_valid(projection_json) THEN projection_json ELSE '{}' END,'$.unlockedBy')=?4
          ORDER BY seq LIMIT ?5").map_err(|_|denied())?;
@@ -154,27 +181,37 @@ fn check_promotions(
             generation,
             stop.seq,
             end.seq,
-            child.id,
-            promoted.len() as i64 + 1
+            binding.task,
+            promoted.len() as i64 + 1,
+            MAX_EVENT_BYTES as i64
         ])
         .map_err(|_| denied())?;
     for id in promoted {
         let row = rows.next().map_err(|_| denied())?.ok_or_else(denied)?;
-        let (entity, owner, revision, at, raw): (String, Option<String>, i64, i64, String) = (
+        let (seq, entity, owner, revision, at, raw): (
+            i64,
+            String,
+            Option<String>,
+            i64,
+            i64,
+            String,
+        ) = (
             row.get(0).map_err(|_| denied())?,
             row.get(1).map_err(|_| denied())?,
             row.get(2).map_err(|_| denied())?,
             row.get(3).map_err(|_| denied())?,
             row.get(4).map_err(|_| denied())?,
+            row.get(5).map_err(|_| denied())?,
         );
         if entity != id.as_str().ok_or_else(denied)?
             || owner.as_deref() != Some(run)
             || revision != 1
             || at != end.at
-            || raw != json!({"taskId":entity,"unlockedBy":child.id}).to_string()
+            || raw != json!({"taskId":entity,"unlockedBy":binding.task}).to_string()
         {
             return Err(denied());
         }
+        include(hash, json!(["task.ready", seq, entity, revision, at, raw]));
     }
     if rows.next().map_err(|_| denied())?.is_some() {
         return Err(denied());
@@ -191,32 +228,55 @@ pub(super) fn progress(
     settled: i64,
     now: i64,
 ) -> Result<(&'static str, &'static str)> {
-    let events = ordered(db, generation, run, attempt, now)?;
+    let binding = Binding {
+        task: &child.id,
+        dispatch: &attempt.id,
+        branch: &child.branch,
+        attempt: child.attempt,
+        epoch: attempt.epoch,
+        created: attempt.created,
+        settled,
+    };
+    attest(db, generation, run, &binding, now)?;
+    Ok(("finished", "succeeded"))
+}
+
+/// Return an internal digest of the exact validated lifecycle. The caller
+/// is responsible for current owner/grant admission; no receipt is exposed.
+pub(super) fn attest(
+    db: &Connection,
+    generation: &str,
+    run: &str,
+    binding: &Binding<'_>,
+    now: i64,
+) -> Result<String> {
+    let events = ordered(db, generation, run, binding, now)?;
     let (claim, active, stop, end) = match events.as_slice() {
         [claim, stop, end] => (claim, None, stop, end),
         [claim, active, stop, end] => (claim, Some(active), stop, end),
         _ => return Err(denied()),
     };
     if claim.kind != "dispatch.claimed"
-        || claim.at != attempt.created
+        || claim.at != binding.created
         || claim.raw
-            != json!({"dispatchId":attempt.id,"taskId":child.id,
-             "attemptSeq":child.attempt,"branch":child.branch,"slotHeld":true})
+            != json!({"dispatchId":binding.dispatch,"taskId":binding.task,
+             "attemptSeq":binding.attempt,"branch":binding.branch,"slotHeld":true})
             .to_string()
         || active.is_some_and(|event| {
             event.kind != "dispatch.active"
                 || event.revision != 1
-                || event.raw != json!({"dispatchId":attempt.id,"taskId":child.id}).to_string()
+                || event.raw
+                    != json!({"dispatchId":binding.dispatch,"taskId":binding.task}).to_string()
         })
         || stop.kind != "dispatch.stopping"
         || stop.revision <= claim.revision
         || stop.raw
-            != json!({"status":"reportAccepted","taskId":child.id,
-             "dispatchId":attempt.id,"outcome":"succeeded"})
+            != json!({"status":"reportAccepted","taskId":binding.task,
+             "dispatchId":binding.dispatch,"outcome":"succeeded"})
             .to_string()
         || end.kind != "dispatch.settled"
         || end.revision != 2
-        || end.at != settled
+        || end.at != binding.settled
     {
         return Err(denied());
     }
@@ -224,16 +284,38 @@ pub(super) fn progress(
     let mut distinct = BTreeSet::new();
     if promoted.iter().any(|v| {
         v.as_str()
-            .is_none_or(|s| s.is_empty() || s == child.id || !distinct.insert(s))
+            .is_none_or(|s| s.is_empty() || s == binding.task || !distinct.insert(s))
     }) || end.raw
-        != json!({"dispatchId":attempt.id,"taskId":child.id,
+        != json!({"dispatchId":binding.dispatch,"taskId":binding.task,
             "taskState":"completed","promotedTasks":promoted})
         .to_string()
     {
         return Err(denied());
     }
-    check_promotions(db, generation, run, child, stop, end, promoted)?;
-    resumes(db, generation, run, child, attempt, active, stop)?;
+    let mut hash = Sha256::new();
+    include(
+        &mut hash,
+        json!([
+            "taomni.delegate.success-lineage.v1",
+            generation,
+            run,
+            binding.task,
+            binding.dispatch,
+            binding.branch,
+            binding.attempt,
+            binding.epoch,
+            binding.created,
+            binding.settled
+        ]),
+    );
+    for event in &events {
+        include(
+            &mut hash,
+            json!([event.kind, event.seq, event.revision, event.at, event.raw]),
+        );
+    }
+    check_promotions(db, generation, run, binding, stop, end, promoted, &mut hash)?;
+    resumes(db, generation, run, binding, active, stop, &mut hash)?;
     // A failed/retried latest task cannot claim this completion. Previous
     // attempts may have terminal events even in the same millisecond, but
     // their sequence is strictly before this claim. A late stop request
@@ -244,12 +326,12 @@ pub(super) fn progress(
             "SELECT EXISTS(SELECT 1 FROM events WHERE generation=?1 AND entity_id=?2 AND seq>=?3
           AND (event_type IN ('task.start_failed','task.circuit_broken','task.retried')
                OR (event_type='task.cancel_requested' AND seq<?4)))",
-            params![generation, child.id, claim.seq, stop.seq],
+            params![generation, binding.task, claim.seq, stop.seq],
             |row| row.get(0),
         )
         .map_err(|_| denied())?;
     if contradicted {
         return Err(denied());
     }
-    Ok(("finished", "succeeded"))
+    Ok(hex::encode(hash.finalize()))
 }

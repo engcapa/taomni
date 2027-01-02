@@ -29,7 +29,7 @@ fn completed(active: bool, tied: bool) -> History {
         );
     }
     f.event("current","dispatch.stopping",6,if tied{105}else{109},
-        json!({"status":"reportAccepted","dispatchId":"current","taskId":"child","outcome":"succeeded"}));
+        json!({"status":"reportAccepted","taskId":"child","dispatchId":"current","outcome":"succeeded"}));
     f.event(
         "current",
         "dispatch.settled",
@@ -217,4 +217,32 @@ fn r2927_promoted_dependents_require_exact_original_settlement_receipts() {
     f.db.execute("DELETE FROM events WHERE entity_id='dependent'", [])
         .unwrap();
     assert_eq!(f.result(), None);
+}
+
+#[test]
+fn r2928_valid_lifecycle_fingerprint_is_stable_and_binds_original_sequence() {
+    let f = completed(true, false);
+    let binding = super::super::success::Binding {
+        task: "child",
+        dispatch: "current",
+        branch: "topic",
+        attempt: 2,
+        epoch: 1,
+        created: 105,
+        settled: 110,
+    };
+    let proof = |now| super::super::success::attest(&f.db, "gen", "r", &binding, now).unwrap();
+    let original = proof(120);
+    assert_eq!(original.len(), 64);
+    assert_eq!(
+        proof(130),
+        original,
+        "read time does not change receipt identity"
+    );
+    // An altered but internally ordered sequence cannot be substituted into
+    // an already-approved fingerprint. Earlier attempts remain untouched.
+    f.db.execute("UPDATE events SET seq=seq+20 WHERE entity_id='current'", [])
+        .unwrap();
+    assert_eq!(f.result(), Some(("finished", "succeeded")));
+    assert_ne!(proof(130), original);
 }
