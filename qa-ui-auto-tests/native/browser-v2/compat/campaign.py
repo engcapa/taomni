@@ -28,11 +28,21 @@ def native(*numbers):
     return tuple(f"TC-BV2-COMPAT-{n:03}" for n in numbers)
 
 
+# Source inspection requires a real Chromium HTTP cache. The Linux
+# comparison kit has a separate, disposable cache policy. Exercise the
+# ordinary vendor SDK and keep the full set of source-reader assertions.
+def source_group(system):
+    return "stock" if system == "Linux" else "controlled"
+
+
+SOURCE_GROUP = source_group(platform.system())
 GROUPS = {
-    "controlled": (DRAFT, *native(2, 3, 4, 8, 9, 10, 11, 14, 15, 16, 17, 21, 22, 23, 24, 25, 30)),
+    "controlled": (DRAFT, *native(2, 3, 4, 8, 9),
+                   *(native(10) if SOURCE_GROUP == "controlled" else ()),
+                   *native(11, 14, 15, 16, 17, 21, 22, 23, 24, 25, 30)),
     "migration": native(1),
     "media": native(5, 18, 26, 27),
-    "stock": native(20, 33, 34, 35),
+    "stock": (*native(20, 33, 34, 35), *(native(10) if SOURCE_GROUP == "stock" else ())),
     "diagnostic": native(6, 7),
     "public": (*PUBLIC, *native(12)),
     "rollback": native(13),

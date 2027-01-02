@@ -4,6 +4,8 @@ description: >-
   V-C11. Open the ordinary source reader on direct and HTTP-proxied pages. Distinguish the first
   response from script changes and child frames. Test encodings, transfer framing, cache, POST,
   non-retention, size limits, clipboard approval and document replacement.
+  Require the vendor Chromium cache in the signed Linux stock package. Check that the fresh
+  response yields two ready events and exactly one server GET before opening the source reader.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_tools, browser_compat_routes]

@@ -19,6 +19,17 @@ import restricted
 
 
 class CampaignTest(unittest.TestCase):
+    def test_source_reader_requires_ordinary_cache_and_one_matching_package(self):
+        for system, group in (("Linux", "stock"), ("Darwin", "controlled"), ("Windows", "controlled")):
+            with self.subTest(system=system):
+                self.assertEqual(qa.source_group(system), group)
+        group = qa.source_group(qa.platform.system())
+        other = "controlled" if group == "stock" else "stock"
+        self.assertEqual(qa.selection(group, qa.native(10)), qa.native(10))
+        with self.assertRaises(ValueError):
+            qa.selection(other, qa.native(10))
+        self.assertEqual(qa.options(group)["stock"], group == "stock")
+
     def test_groups_cover_all_native_cases_and_never_share_diagnostic_or_public(self):
         names = {name for group, ids in qa.GROUPS.items() if group != "dock" for name in ids}
         expected = {*qa.native(*range(1, 28), 30, 33, 34, 35), *qa.PUBLIC, qa.DRAFT}

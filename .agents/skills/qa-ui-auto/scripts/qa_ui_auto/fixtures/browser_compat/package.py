@@ -120,8 +120,9 @@ class Package:
                   not record["dock"] and not record.get("failureProbes") and not workbench
                   and not {"stockDesktop", "upgrade", "legacy", "namespaceSdk", "relayDesktop"}.intersection(record)))
               and record.get("relayDesktop", False) is (owner.case_id == "TC-BV2-COMPAT-019")
-              and record.get("stockDesktop", False) is (owner.case_id in (
-                  "TC-BV2-COMPAT-020", "TC-BV2-COMPAT-033", "TC-BV2-COMPAT-034", "TC-BV2-COMPAT-035"))
+              and record.get("stockDesktop", False) is (
+                  owner.case_id in ("TC-BV2-COMPAT-020", "TC-BV2-COMPAT-033", "TC-BV2-COMPAT-034", "TC-BV2-COMPAT-035")
+                  or owner.case_id == "TC-BV2-COMPAT-010" and target() == "linux-x86_64")
               and (not record.get("stockDesktop") or (
                   not record["dock"] and not record.get("failureProbes") and not workbench
                   and not {"upgrade", "legacy", "namespaceSdk", "relayDesktop"}.intersection(record)))
