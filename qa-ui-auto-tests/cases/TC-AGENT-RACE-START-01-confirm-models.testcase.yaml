@@ -1,0 +1,290 @@
+id: TC-AGENT-RACE-START-01
+title: Review model limits and verify a multi-model race registration
+description: Use synthetic main-window snapshots and in-memory receipts only. No provider, Git operation, charge or real task.
+modes: [browser]
+covers: [F-WS-6]
+fixtures: [reset_db]
+tags: [p0, agents, regression]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=race-start
+- vault_setup_from_settings: qa-agent-race-start-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-limit"]'
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: "9"
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5"
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- fill:
+    selector: '[data-testid="fleet-race-limit"]'
+    value: "0"
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- fill:
+    selector: '[data-testid="fleet-race-limit"]'
+    value: "0.000000001"
+- assert_enabled: '[data-testid="fleet-race-create"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-total"]'
+    contains: '2 models × $0.000000001 each · $0.000000002 combined limit'
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "codex\nCodex\nClaude Code"
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro\nclaude-code:claude-opus-4-1"
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro"
+- fill:
+    selector: '[data-testid="fleet-race-limit"]'
+    value: "0.100000001"
+- assert_text:
+    selector: '[data-testid="fleet-race-total"]'
+    contains: '3 models × $0.100000001 each · $0.300000003 combined limit'
+- press:
+    selector: '[data-testid="fleet-race-create"]'
+    key: 'Enter'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Run run-billing-1 · Source task T-141 · Revision 1'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'codex:gpt-5-codex'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'claude-code:claude-sonnet-4-5'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'acp:gemini-2.5-pro'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '3 models × $0.100000001 each · $0.300000003 combined limit'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'write access'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'No automatic merge'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: 'Escape'
+- assert_focus_on: '[data-testid="fleet-race-create"]'
+- assert_not_visible: '[data-testid="fleet-race-registered"]'
+- assert_enabled: '[data-testid="fleet-tools-close"]'
+- press:
+    selector: '[data-testid="fleet-race-create"]'
+    key: 'Space'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-race-registered"]'
+- assert_focus_on: '[data-testid="fleet-race-registered"]'
+- assert_pattern:
+    selector: '[data-testid="fleet-race-registered"]'
+    regex: '^Race race-[0-9a-f]{32} · 3 tasks registered\. Check each task for execution status\.$'
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- assert_not_visible: '[data-testid="fleet-race-error"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=race-start&raceStartReceipt=conflict
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-models"]'
+- fill:
+    selector: '[data-testid="fleet-race-limit"]'
+    value: "0.5"
+- fill:
+    selector: '[data-testid="fleet-race-models"]'
+    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5"
+- press:
+    selector: '[data-testid="fleet-race-create"]'
+    key: 'Enter'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2 models × $0.5 each · $1 combined limit'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-race-error"]'
+- assert_focus_on: '[data-testid="fleet-race-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-error"]'
+    contains: 'Receipt unconfirmed'
+- assert_not_visible: '[data-testid="fleet-race-registered"]'
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- assert_enabled: '[data-testid="fleet-race-recheck"]'
+- press:
+    selector: '[data-testid="fleet-race-recheck"]'
+    key: 'Enter'
+- assert_text:
+    selector: '[data-testid="fleet-race-error"]'
+    contains: 'original receipt remains unconfirmed'
+- assert_not_visible: '[data-testid="fleet-race-registered"]'
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=race-select
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-selection"]'
+- assert_not_visible: '[data-testid="fleet-race-limit"]'
+- assert_not_visible: '[data-testid="fleet-race-models"]'
+- assert_not_visible: '[data-testid="fleet-race-create"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require an independent USD limit and two or three distinct models on the selected writable task.
+    ui_standard: [UI-BTN-01, UI-INP-01, UI-INP-02, UI-I18N-01, UI-PAT-06]
+    actions: [1, 2, 4, 5, 6, 7, 8, 11, 12, 14, 16, 19, 21, 23, 24]
+    checkpoints:
+    - step: 3
+      expectation: The isolated renderer opens the home screen.
+    - step: 9
+      expectation: The owner sees a separate per-model limit.
+    - step: 10
+      expectation: Empty race input prevents review.
+    - step: 13
+      expectation: The run budget cannot authorize a race.
+    - step: 15
+      expectation: A zero limit cannot fund a contestant.
+    - step: 17
+      expectation: Two models and a positive independent limit enable review.
+    - step: 18
+      expectation: The total preserves nano-USD precision.
+    - step: 20
+      expectation: Case variants alone cannot identify separate contestants.
+    - step: 22
+      expectation: A fourth entry exceeds the supported count.
+    - step: 25
+      expectation: The three limits are independent of the earlier run budget.
+    results: [3, 9, 10, 13, 15, 17, 18, 20, 22, 25]
+  - id: R2
+    requirement: Review the original task, models, write access and full cost. Allow cancellation without registering tasks.
+    ui_standard: [UI-KEY-01, UI-FOC-02, UI-DLG-01, UI-DLG-04, UI-DLG-07, UI-INP-06, UI-A11Y-01]
+    actions: [26, 35]
+    checkpoints:
+    - step: 27
+      expectation: The safe action receives initial keyboard focus.
+    - step: 28
+      expectation: The operator sees the exact source identity.
+    - step: 29
+      expectation: The review includes the requested Codex model.
+    - step: 30
+      expectation: The review includes the requested Claude model.
+    - step: 31
+      expectation: The review includes the requested ACP model.
+    - step: 32
+      expectation: The decision covers all individual limits and their sum.
+    - step: 33
+      expectation: The user sees the write effect before confirming.
+    - step: 34
+      expectation: Registration grants no merge decision.
+    - step: 36
+      expectation: Cancellation returns keyboard focus to the opener.
+    - step: 37
+      expectation: Cancellation produces no receipt.
+    - step: 38
+      expectation: The operator can leave without creating tasks.
+    results: [27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38]
+  - id: R3
+    requirement: Display registration only after the receipt and a new task projection agree.
+    ui_standard: [UI-KEY-01, UI-FOC-02, UI-DLG-04, UI-A11Y-02, UI-BTN-03]
+    actions: [39, 41, 47]
+    checkpoints:
+    - step: 40
+      expectation: Each review requires a new decision.
+    - step: 42
+      expectation: The renewed task projection confirms the receipt.
+    - step: 43
+      expectation: The confirmed registration receives focus.
+    - step: 44
+      expectation: Only the race reference and registration count are shown. The result makes no execution claim.
+    - step: 45
+      expectation: A submitted form is cleared before a new review.
+    - step: 46
+      expectation: No ambiguous state accompanies a verified registration.
+    - step: 48
+      expectation: The launcher regains focus.
+    - step: 49
+      expectation: The renderer reports no exception.
+    results: [40, 42, 43, 44, 45, 46, 48, 49]
+  - id: R4
+    requirement: An inconsistent source revision requires a separate read. Never replay a write from the recheck control.
+    ui_standard: [UI-A11Y-02, UI-FOC-02, UI-BTN-01, UI-PAT-06, UI-KEY-01]
+    actions: [50, 51, 52, 53, 55, 56, 57, 59, 66, 70]
+    checkpoints:
+    - step: 54
+      expectation: The same task is selected in the conflicting receipt fixture.
+    - step: 58
+      expectation: The new approval is limited to two contestants.
+    - step: 60
+      expectation: A mismatched source revision gives an uncertain result.
+    - step: 61
+      expectation: The uncertainty warning receives focus.
+    - step: 62
+      expectation: No raw reply or checkout path is offered as proof.
+    - step: 63
+      expectation: Unverified creation cannot display a success notice.
+    - step: 64
+      expectation: The pending issue blocks immediate repetition.
+    - step: 65
+      expectation: The operator can refresh the task list separately.
+    - step: 67
+      expectation: A read cannot substitute a missing receipt.
+    - step: 68
+      expectation: A refreshed list alone cannot verify the original creation.
+    - step: 69
+      expectation: Reading the list never presents another creation confirmation.
+    - step: 71
+      expectation: The user can leave the uncertain result.
+    - step: 72
+      expectation: The renderer reports no exception.
+    results: [54, 58, 60, 61, 62, 63, 64, 65, 67, 68, 69, 71, 72]
+  - id: R5
+    requirement: A main window with only winner selection does not gain creation controls.
+    ui_standard: [UI-PAT-06, UI-BTN-03, UI-FOC-02]
+    actions: [73, 74, 75, 76, 81]
+    checkpoints:
+    - step: 77
+      expectation: An independent winner selection capability is available.
+    - step: 78
+      expectation: No model spending input is shown.
+    - step: 79
+      expectation: The creator model field is absent.
+    - step: 80
+      expectation: The selection capability does not authorize creation.
+    - step: 82
+      expectation: The modal releases its keyboard focus.
+    - step: 83
+      expectation: The renderer reports no exception.
+    results: [77, 78, 79, 80, 82, 83]
+  visual:
+  - check: Read the full list of models, exact USD totals, write warning and registration state at different text sizes in both languages.
+    method: manual
+    reason: Check wrapping of long custom IDs, themes, keyboard focus, cancellation and IME handling in narrow windows.
+  native:
+  - check: Review the source identity, permissions and worktree effect in an authorized isolated environment.
+    method: external
+    reason: Use disposable projects and approved models only. Verify the registered model order and budgets through an independent read.
+      Check detached windows, changed projects, stale revisions, reordered receipts, Vault withdrawal and interrupted responses.
+      Do not infer a provider result, select a winner or retain any checkout path in the evidence.
+ui_standard: [UI-A11Y-01, UI-A11Y-02, UI-BTN-01, UI-BTN-03, UI-DLG-01, UI-DLG-04, UI-DLG-07, UI-FOC-02, UI-I18N-01, UI-INP-01, UI-INP-02, UI-INP-06, UI-KEY-01, UI-PAT-06]

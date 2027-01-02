@@ -1,4 +1,5 @@
 import { gateEN, gateZHCN } from "./orchestrationGate";
+import { raceStartEN, raceStartZHCN } from "./orchestrationRaceStart";
 import { raceEN, raceZHCN } from "./orchestrationRace";
 import { reanchorEN, reanchorZHCN } from "./orchestrationReanchor";
 import { localInspectionEN, localInspectionZHCN } from "./orchestrationLocalInspection";
@@ -83,6 +84,7 @@ const en = {
   raceStart: "Start parallel runs with write access",
   models: "Two or three model IDs, one per line. Each uses the limit above.",
   ...gateEN,
+  ...raceStartEN,
   ...raceEN,
   prPreview: "Preview PR steps",
   inspectBranch: "Read owned branch HEAD",
@@ -473,6 +475,7 @@ const zhCN: typeof en = {
   raceStart: "授权写入并行竞速",
   models: "每行一个模型 ID，共两个或三个。每个模型使用上方限额。",
   ...gateZHCN,
+  ...raceStartZHCN,
   ...raceZHCN,
   prPreview: "预览 PR 步骤",
   inspectBranch: "读取所属分支 HEAD",

@@ -4688,6 +4688,11 @@
 - `[data-testid="fleet-race-history"]` — display [optional] — F-WS-6.fleet-race-history
 - `[data-testid="fleet-race-receipt"]` — display [optional] — F-WS-6.fleet-race-receipt
 - `[data-testid="fleet-race-models"]` — interactive — F-WS-6.fleet-race-models
+- `[data-testid="fleet-race-limit"]` — interactive [optional] — F-WS-6.fleet-race-limit
+- `[data-testid="fleet-race-recheck"]` — interactive [optional] — F-WS-6.fleet-race-recheck
+- `[data-testid="fleet-race-total"]` — display [optional] — F-WS-6.fleet-race-total
+- `[data-testid="fleet-race-registered"]` — display [optional] — F-WS-6.fleet-race-registered
+- `[data-testid="fleet-race-error"]` — display [optional] — F-WS-6.fleet-race-error
 - `[data-testid="fleet-race-create"]` — interactive — F-WS-6.fleet-race-create
 - `[data-testid="fleet-runtime-health"]` — display — F-WS-6.fleet-runtime-health
 - `[data-testid="fleet-tab-feed"]` — interactive — F-WS-6.fleet-tab-feed

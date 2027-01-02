@@ -11,6 +11,7 @@ import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
+import { FleetRaceStart } from "./FleetRaceStart";
 import { FleetRaceSelection } from "./FleetRaceSelection";
 import { FleetMobileOffer } from "./FleetMobileOffer";
 import { orchestrationRequest, type OrchestrationRun, type OrchestrationTask } from "../../lib/orchestration/ipc";
@@ -60,7 +61,6 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const [deliveryTitle, setDeliveryTitle] = useState("");
   const title = deliveryTitle.trim();
   const invalidTitle = !title || new TextEncoder().encode(title).length > 240;
-  const [models, setModels] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
@@ -167,9 +167,6 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     setRenewConfirmed(false);
     if (independent) accountHeading.current?.focus();
   }, [budgetKey, independent]);
-  const modelIds = models.split("\n").map((s) => s.trim()).filter(Boolean);
-  const validModels = (modelIds.length === 2 || modelIds.length === 3)
-    && new Set(modelIds.map((id) => id.toLowerCase())).size === modelIds.length;
   const grantTarget = { targetSessionId: session.trim(), grantDispatchId: task.activeDispatchId,
     grantRunId: runId, humanConfirmed: true };
   const grantKey = JSON.stringify([generation, runId, task.activeDispatchId, session.trim()]);
@@ -242,7 +239,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         return;
       }
       setMessage(format(response.result));
-      if (command === "race.create" || command === "handover.decide") await refresh();
+      if (command === "handover.decide") await refresh();
     } catch {
       if (mounted.current && stillCurrent()) {
         if (params.historyBeforeMs !== undefined) {
@@ -510,15 +507,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           clearProblem={() => setError((value) => value === t("orchestration.phoneChanged") ? "" : value)} />}
         {checkpointScope && <FleetCheckpoint key={checkpointScope} current={checkpoint.current}
           repoRoot={repoRoot} taskId={task.id} busy={busy} submit={submit} />}
-        {ready && task.requestedScope?.includes("worktree:write") && run.state === "active" && <>
-          <label className="block">{t("orchestration.models")}
-            <textarea className={field} data-testid="fleet-race-models" rows={3} value={models} onChange={(e) => setModels(e.target.value)} />
-          </label>
-          <Button data-testid="fleet-race-create" disabled={!limitNano || !validModels}
-            onClick={() => void submit<{ raceId: string }>("race.create",
-              { runId, repoRoot, baseRef: task.baseCommit ?? baseRef, objective, models: modelIds, perModelBudgetNano: limitNano },
-              (r) => receipt(r.raceId))}>{t("orchestration.raceStart")}</Button>
-        </>}
+        <FleetRaceStart run={run} task={task} busy={busy} pending={pending} setBusy={setBusy}
+          clear={() => { setMessage(""); setMessageScope(undefined); setError(""); }} />
         <FleetRaceSelection runId={runId} taskId={task.id} busy={busy} pending={pending} setBusy={setBusy}
           clear={() => { setMessage(""); setMessageScope(undefined); setError(""); }} />
         <div>

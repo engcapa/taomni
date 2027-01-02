@@ -16,28 +16,23 @@ steps:
 - click: '[data-testid="fleet-task-item-T-141"]'
 - click: '[data-testid="fleet-run-tools"]'
 - wait_for: '[data-testid="fleet-race-models"]'
-- fill:
-    selector: '[data-testid="fleet-limit"]'
-    value: '0.5'
-- fill:
-    selector: '[data-testid="fleet-race-models"]'
-    value: "Codex\ncodex\nClaude Code"
+- fill: {selector: '[data-testid="fleet-limit"]', value: '0.5'}
+- fill: {selector: '[data-testid="fleet-race-models"]', value: "Codex\ncodex\nClaude Code"}
 - assert_disabled: '[data-testid="fleet-race-create"]'
-- fill:
-    selector: '[data-testid="fleet-race-models"]'
-    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5"
+- fill: {selector: '[data-testid="fleet-race-models"]', value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5"}
+- assert_disabled: '[data-testid="fleet-race-create"]'
+- fill: {selector: '[data-testid="fleet-race-limit"]', value: '0.5'}
 - assert_enabled: '[data-testid="fleet-race-create"]'
-- fill:
-    selector: '[data-testid="fleet-race-models"]'
-    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro"
+- fill: {selector: '[data-testid="fleet-race-models"]', value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro"}
 - assert_enabled: '[data-testid="fleet-race-create"]'
 - click: '[data-testid="fleet-race-create"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: '$1.5'}
+- click: '[data-testid="confirm-dialog-confirm"]'
 - assert_text:
     selector: '[data-testid="fleet-tools-modal"] [role="alert"]'
     contains: orch.error.previewOnly
-- fill:
-    selector: '[data-testid="fleet-race-models"]'
-    value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro\nclaude-code:claude-opus-4-1"
+- fill: {selector: '[data-testid="fleet-race-models"]', value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro\nclaude-code:claude-opus-4-1"}
 - assert_disabled: '[data-testid="fleet-race-create"]'
 - assert_disabled: '[data-testid="fleet-transfer-offer"]'
 - select_option:
@@ -511,263 +506,266 @@ verification:
   requirements:
   - id: R1
     requirement: Validate model count and duplicate identifiers without dispatching a race.
-    ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
-    actions: [6, 7, 9, 10, 12, 14, 16, 18, 21, 23, 25, 45]
+    ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06, UI-FOC-02]
+    actions: [6, 7, 9, 10, 12, 14, 16, 18, 21, 23, 26, 28, 30, 50]
     checkpoints:
     - {step: 8, expectation: The model-entry field is visible in the Run Tools dialog.}
     - {step: 11, expectation: Case-variant duplicate model IDs cannot start a race.}
-    - {step: 13, expectation: Two distinct models with a valid limit are allowed.}
-    - {step: 15, expectation: Three distinct models with the same limit are allowed.}
-    - {step: 17, expectation: Preview explicitly refuses native race execution and shows an error.}
-    - {step: 19, expectation: Four models exceed the supported count.}
-    - {step: 20, expectation: Phone transfer cannot start without a selected paired device.}
-    - {step: 22, expectation: The preview-authorized phone enables the transfer entry point.}
-    - {step: 24, expectation: A refused transfer produces an error instead of a success receipt.}
-    - {step: 26, expectation: Clearing the device prevents another transfer request.}
-    - {step: 46, expectation: Closing tools dismisses the dialog.}
-    - {step: 47, expectation: The original task remains visible.}
-    - {step: 49, expectation: No uncaught renderer errors.}
-    results: [8, 11, 13, 15, 17, 19, 20, 22, 24, 26, 46, 47, 49]
+    - {step: 13, expectation: The run budget alone cannot start a race.}
+    - {step: 15, expectation: Two distinct models with a valid limit are allowed.}
+    - {step: 17, expectation: Three distinct models with the same limit are allowed.}
+    - {step: 19, expectation: Cancellation has focus before the operator approves creation.}
+    - {step: 20, expectation: The three independent half-dollar limits are shown as a combined $1.5.}
+    - {step: 22, expectation: Preview explicitly refuses native race execution and shows an error.}
+    - {step: 24, expectation: Four models exceed the supported count.}
+    - {step: 25, expectation: Phone transfer cannot start without a selected paired device.}
+    - {step: 27, expectation: The preview-authorized phone enables the transfer entry point.}
+    - {step: 29, expectation: A refused transfer produces an error instead of a success receipt.}
+    - {step: 31, expectation: Clearing the device prevents another transfer request.}
+    - {step: 51, expectation: Closing tools dismisses the dialog.}
+    - {step: 52, expectation: The original task remains visible.}
+    - {step: 54, expectation: No uncaught renderer errors.}
+    results: [8, 11, 13, 15, 17, 19, 20, 22, 24, 25, 27, 29, 31, 51, 52, 54]
   - id: R2
     requirement: Unknown Redis session-grant status is not treated as permission to issue or revoke a grant.
     ui_standard: [UI-BTN-01, UI-PAT-06]
-    actions: [28, 31, 34]
+    actions: [33, 36, 39]
     checkpoints:
-    - {step: 27, expectation: An empty session cannot be granted.}
-    - {step: 29, expectation: A refused status request shows an unknown-status message.}
-    - {step: 30, expectation: "Retry of status is allowed, not grant issuance."}
-    - {step: 32, expectation: The retry preserves unknown status.}
-    - {step: 33, expectation: A preview-only status retry produces no success receipt.}
-    - {step: 35, expectation: Clearing the target prevents another operation.}
-    results: [27, 29, 30, 32, 33, 35]
+    - {step: 32, expectation: An empty session cannot be granted.}
+    - {step: 34, expectation: A refused status request shows an unknown-status message.}
+    - {step: 35, expectation: "Retry of status is allowed, not grant issuance."}
+    - {step: 37, expectation: The retry preserves unknown status.}
+    - {step: 38, expectation: A preview-only status retry produces no success receipt.}
+    - {step: 40, expectation: Clearing the target prevents another operation.}
+    results: [32, 34, 35, 37, 38, 40]
   - id: R3
     requirement: Recurring runs require a valid per-turn amount within the displayed limit and preview does not start real automation.
     ui_standard: [UI-BTN-01, UI-PAT-06]
-    actions: [36, 38, 40, 41, 43]
+    actions: [41, 43, 45, 46, 48]
     checkpoints:
-    - {step: 37, expectation: A schedule without a per-turn estimate cannot be enabled.}
-    - {step: 39, expectation: A per-turn estimate exceeding the displayed aggregate ceiling cannot enable automation.}
-    - {step: 42, expectation: A valid estimate and explicit reserve mode enable registration.}
-    - {step: 44, expectation: Preview reports refused automation rather than a success receipt.}
-    results: [37, 39, 42, 44]
+    - {step: 42, expectation: A schedule without a per-turn estimate cannot be enabled.}
+    - {step: 44, expectation: A per-turn estimate exceeding the displayed aggregate ceiling cannot enable automation.}
+    - {step: 47, expectation: A valid estimate and explicit reserve mode enable registration.}
+    - {step: 49, expectation: Preview reports refused automation rather than a success receipt.}
+    results: [42, 44, 47, 49]
   - id: R4
     requirement: The owned-branch read uses the selected active dispatch and unavailable browser preview does not fabricate Git provenance.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
-    actions: [50, 52, 55]
+    actions: [55, 57, 60]
     checkpoints:
-    - {step: 51, expectation: The selected active task offers a branch read.}
-    - {step: 53, expectation: Preview rejects real Git access with a visible error.}
-    - {step: 54, expectation: There is no fabricated branch receipt.}
-    - {step: 56, expectation: Closing tools leaves no runtime errors.}
-    results: [51, 53, 54, 56]
+    - {step: 56, expectation: The selected active task offers a branch read.}
+    - {step: 58, expectation: Preview rejects real Git access with a visible error.}
+    - {step: 59, expectation: There is no fabricated branch receipt.}
+    - {step: 61, expectation: Closing tools leaves no runtime errors.}
+    results: [56, 58, 59, 61]
   - id: R5
     requirement: The scoped DOCX body projection rejects unsafe relative paths and browser preview never fabricates document contents.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
-    actions: [57, 59, 61, 63, 66]
+    actions: [62, 64, 66, 68, 71]
     checkpoints:
-    - {step: 58, expectation: Empty path cannot read a document.}
-    - {step: 60, expectation: Parent traversal cannot start a document read.}
-    - {step: 62, expectation: A relative DOCX path enables the explicit read.}
-    - {step: 64, expectation: Browser preview visibly rejects real document access.}
-    - {step: 65, expectation: No fabricated document projection is displayed.}
-    - {step: 67, expectation: Closing tools leaves no runtime errors.}
-    results: [58, 60, 62, 64, 65, 67]
+    - {step: 63, expectation: Empty path cannot read a document.}
+    - {step: 65, expectation: Parent traversal cannot start a document read.}
+    - {step: 67, expectation: A relative DOCX path enables the explicit read.}
+    - {step: 69, expectation: Browser preview visibly rejects real document access.}
+    - {step: 70, expectation: No fabricated document projection is displayed.}
+    - {step: 72, expectation: Closing tools leaves no runtime errors.}
+    results: [63, 65, 67, 69, 70, 72]
   - id: R6
     requirement: DOCX body reading is opt-in, and a plan request does not silently approve the scope.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-PAT-06]
-    actions: [68, 69, 70, 72, 74, 76, 78, 80]
+    actions: [73, 74, 75, 77, 79, 81, 83, 85]
     checkpoints:
-    - {step: 71, expectation: The optional document scope is unchecked in a new plan.}
-    - {step: 73, expectation: Choosing the scope visibly changes the request ceiling.}
-    - {step: 75, expectation: The saved plan still requires express scope approval.}
-    - {step: 77, expectation: The person can explicitly select this scope.}
-    - {step: 79, expectation: The person can remove that consent before approving.}
-    - {step: 81, expectation: The plan approval returns without an outstanding scope checkbox.}
-    - {step: 82, expectation: No runtime errors.}
-    results: [71, 73, 75, 77, 79, 81, 82]
+    - {step: 76, expectation: The optional document scope is unchecked in a new plan.}
+    - {step: 78, expectation: Choosing the scope visibly changes the request ceiling.}
+    - {step: 80, expectation: The saved plan still requires express scope approval.}
+    - {step: 82, expectation: The person can explicitly select this scope.}
+    - {step: 84, expectation: The person can remove that consent before approving.}
+    - {step: 86, expectation: The plan approval returns without an outstanding scope checkbox.}
+    - {step: 87, expectation: No runtime errors.}
+    results: [76, 78, 80, 82, 84, 86, 87]
   - id: R7
     requirement: Exact-file metadata rejects traversal and preview visibly refuses filesystem access without fabricating metadata.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-INP-01, UI-INP-02, UI-PAT-06]
-    actions: [83, 84, 86, 88, 90, 93]
+    actions: [88, 89, 91, 93, 95, 98]
     checkpoints:
-    - {step: 85, expectation: Empty path cannot inspect a file.}
-    - {step: 87, expectation: Parent traversal cannot inspect metadata.}
-    - {step: 89, expectation: A relative ordinary filename enables the explicit read.}
-    - {step: 91, expectation: Browser preview visibly rejects real stat access.}
-    - {step: 92, expectation: No fabricated metadata is displayed.}
-    - {step: 94, expectation: Closing tools dismisses the dialog.}
-    - {step: 95, expectation: No uncaught renderer errors.}
-    results: [85, 87, 89, 91, 92, 94, 95]
+    - {step: 90, expectation: Empty path cannot inspect a file.}
+    - {step: 92, expectation: Parent traversal cannot inspect metadata.}
+    - {step: 94, expectation: A relative ordinary filename enables the explicit read.}
+    - {step: 96, expectation: Browser preview visibly rejects real stat access.}
+    - {step: 97, expectation: No fabricated metadata is displayed.}
+    - {step: 99, expectation: Closing tools dismisses the dialog.}
+    - {step: 100, expectation: No uncaught renderer errors.}
+    results: [90, 92, 94, 96, 97, 99, 100]
   - id: R8
     requirement: File metadata is opt-in and a plan request does not silently approve fs.stat.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-INP-01, UI-PAT-06]
-    actions: [96, 97, 98, 100, 102, 104, 106, 108]
+    actions: [101, 102, 103, 105, 107, 109, 111, 113]
     checkpoints:
-    - {step: 99, expectation: The optional file scope is unchecked in a new plan.}
-    - {step: 101, expectation: Selecting metadata visibly changes the requested scope.}
-    - {step: 103, expectation: The saved plan requires express scope approval.}
-    - {step: 105, expectation: The person can explicitly select the scope.}
-    - {step: 107, expectation: The person can withdraw consent before approving.}
-    - {step: 109, expectation: No outstanding scope checkbox remains after approval.}
-    - {step: 110, expectation: No uncaught renderer errors.}
-    results: [99, 101, 103, 105, 107, 109, 110]
+    - {step: 104, expectation: The optional file scope is unchecked in a new plan.}
+    - {step: 106, expectation: Selecting metadata visibly changes the requested scope.}
+    - {step: 108, expectation: The saved plan requires express scope approval.}
+    - {step: 110, expectation: The person can explicitly select the scope.}
+    - {step: 112, expectation: The person can withdraw consent before approving.}
+    - {step: 114, expectation: No outstanding scope checkbox remains after approval.}
+    - {step: 115, expectation: No uncaught renderer errors.}
+    results: [104, 106, 108, 110, 112, 114, 115]
   - id: R9
     requirement: The period date field is available, but unavailable authoritative status never fabricates an expired budget, consent, historical charges or renewal receipt.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-INP-01, UI-PAT-06]
-    actions: [111, 112, 117, 124]
+    actions: [116, 117, 122, 129]
     checkpoints:
-    - {step: 113, expectation: The optional period date field is visible.}
-    - {step: 114, expectation: There is no renewal before reading authoritative status.}
-    - {step: 115, expectation: There is no consent before reading authoritative status.}
-    - {step: 116, expectation: No historical charges are fabricated before reading.}
-    - {step: 118, expectation: The preview explicitly refuses real budget status.}
-    - {step: 119, expectation: A failed status request produces no success receipt.}
-    - {step: 120, expectation: Renewal is still unavailable after the failed status request.}
-    - {step: 121, expectation: No consent can be fabricated after the failed status request.}
-    - {step: 122, expectation: Historical charges are absent after failure.}
-    - {step: 123, expectation: No late historical charges are fabricated.}
-    - {step: 125, expectation: Closing leaves no dialog.}
-    - {step: 126, expectation: No uncaught renderer errors.}
-    results: [113, 114, 115, 116, 118, 119, 120, 121, 122, 123, 125, 126]
+    - {step: 118, expectation: The optional period date field is visible.}
+    - {step: 119, expectation: There is no renewal before reading authoritative status.}
+    - {step: 120, expectation: There is no consent before reading authoritative status.}
+    - {step: 121, expectation: No historical charges are fabricated before reading.}
+    - {step: 123, expectation: The preview explicitly refuses real budget status.}
+    - {step: 124, expectation: A failed status request produces no success receipt.}
+    - {step: 125, expectation: Renewal is still unavailable after the failed status request.}
+    - {step: 126, expectation: No consent can be fabricated after the failed status request.}
+    - {step: 127, expectation: Historical charges are absent after failure.}
+    - {step: 128, expectation: No late historical charges are fabricated.}
+    - {step: 130, expectation: Closing leaves no dialog.}
+    - {step: 131, expectation: No uncaught renderer errors.}
+    results: [118, 119, 120, 121, 123, 124, 125, 126, 127, 128, 130, 131]
   - id: R10
     requirement: In a separate synthetic ledger fixture, explicitly read an expired period, confirm a future boundary, invalidate consent after edits, renew, and verify retained historical charges after reopening the dialog. This is renderer-only evidence.
     ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-PAT-06]
-    actions: [127, 129, 131, 132, 134, 141, 142, 145, 148, 151, 152, 159, 161, 162, 167]
+    actions: [132, 134, 136, 137, 139, 146, 147, 150, 153, 156, 157, 164, 166, 167, 172]
     checkpoints:
-    - {step: 136, expectation: The checkbox is disabled before the next period is valid.}
-    - {step: 137, expectation: The disabled reason asks for a new future boundary.}
-    - {step: 138, expectation: The previous history has a separately displayed $1.5 settled amount.}
-    - {step: 139, expectation: A distinct $0.5 late historical carry is visible.}
-    - {step: 140, expectation: Ordinary budget updates cannot bypass an expired period.}
-    - {step: 143, expectation: The valid date and limit enable explicit consent.}
-    - {step: 144, expectation: Valid inputs alone cannot renew without consent.}
-    - {step: 146, expectation: The person can select consent.}
-    - {step: 147, expectation: The confirmed proposed period can be renewed.}
-    - {step: 149, expectation: Editing the limit invalidates consent.}
-    - {step: 150, expectation: Old consent cannot submit a changed limit.}
-    - {step: 153, expectation: A matching synthetic archive receipt produces a renewal success message.}
-    - {step: 154, expectation: Renewal is absent for the new period.}
-    - {step: 155, expectation: Consent is consumed.}
-    - {step: 156, expectation: Historical settled charges including the closed period remain $2.5.}
-    - {step: 157, expectation: The previously acknowledged late carry is no longer charged in the new period.}
-    - {step: 158, expectation: The active period boundary is fixed.}
-    - {step: 160, expectation: Closing removes the dialog.}
-    - {step: 164, expectation: Reopening and reading retains the synthetic historical ledger.}
-    - {step: 165, expectation: Reopening and reading retains the acknowledged zero carry.}
-    - {step: 166, expectation: Reopening does not expose a second renewal of the same period.}
-    - {step: 168, expectation: No uncaught renderer errors.}
-    results: [136, 137, 138, 139, 140, 143, 144, 146, 147, 149, 150, 153, 154, 155, 156, 157, 158, 160, 164, 165, 166, 168]
+    - {step: 141, expectation: The checkbox is disabled before the next period is valid.}
+    - {step: 142, expectation: The disabled reason asks for a new future boundary.}
+    - {step: 143, expectation: The previous history has a separately displayed $1.5 settled amount.}
+    - {step: 144, expectation: A distinct $0.5 late historical carry is visible.}
+    - {step: 145, expectation: Ordinary budget updates cannot bypass an expired period.}
+    - {step: 148, expectation: The valid date and limit enable explicit consent.}
+    - {step: 149, expectation: Valid inputs alone cannot renew without consent.}
+    - {step: 151, expectation: The person can select consent.}
+    - {step: 152, expectation: The confirmed proposed period can be renewed.}
+    - {step: 154, expectation: Editing the limit invalidates consent.}
+    - {step: 155, expectation: Old consent cannot submit a changed limit.}
+    - {step: 158, expectation: A matching synthetic archive receipt produces a renewal success message.}
+    - {step: 159, expectation: Renewal is absent for the new period.}
+    - {step: 160, expectation: Consent is consumed.}
+    - {step: 161, expectation: Historical settled charges including the closed period remain $2.5.}
+    - {step: 162, expectation: The previously acknowledged late carry is no longer charged in the new period.}
+    - {step: 163, expectation: The active period boundary is fixed.}
+    - {step: 165, expectation: Closing removes the dialog.}
+    - {step: 169, expectation: Reopening and reading retains the synthetic historical ledger.}
+    - {step: 170, expectation: Reopening and reading retains the acknowledged zero carry.}
+    - {step: 171, expectation: Reopening does not expose a second renewal of the same period.}
+    - {step: 173, expectation: No uncaught renderer errors.}
+    results: [141, 142, 143, 144, 145, 148, 149, 151, 152, 154, 155, 158, 159, 160, 161, 162, 163, 165, 169, 170, 171, 173]
   - id: R11
     requirement: Independently select and renew the recurring schedule budget without applying the existing Run history to it, then verify the Run's own ledger is unchanged.
     ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]
-    actions: [169, 170, 172, 176, 177, 178, 180, 183, 185, 188]
+    actions: [174, 175, 177, 181, 182, 183, 185, 188, 190, 193]
     checkpoints:
-    - {step: 171, expectation: Switching identities requires fresh status; no Run ledger is reused.}
-    - {step: 174, expectation: The separate schedule ledger still has its own original $1.5 history.}
-    - {step: 175, expectation: The schedule's separate original carry remains $0.5.}
-    - {step: 179, expectation: Only explicit schedule-period confirmation enables renewal.}
-    - {step: 181, expectation: The matching synthetic schedule receipt is accepted.}
-    - {step: 182, expectation: The independently renewed schedule preserves its own closed costs.}
-    - {step: 184, expectation: Changing back to Run invalidates the schedule snapshot.}
-    - {step: 187, expectation: The earlier Run renewal is unaffected.}
-    - {step: 189, expectation: No uncaught renderer errors.}
-    results: [171, 174, 175, 179, 181, 182, 184, 187, 189]
+    - {step: 176, expectation: Switching identities requires fresh status; no Run ledger is reused.}
+    - {step: 179, expectation: The separate schedule ledger still has its own original $1.5 history.}
+    - {step: 180, expectation: The schedule's separate original carry remains $0.5.}
+    - {step: 184, expectation: Only explicit schedule-period confirmation enables renewal.}
+    - {step: 186, expectation: The matching synthetic schedule receipt is accepted.}
+    - {step: 187, expectation: The independently renewed schedule preserves its own closed costs.}
+    - {step: 189, expectation: Changing back to Run invalidates the schedule snapshot.}
+    - {step: 192, expectation: The earlier Run renewal is unaffected.}
+    - {step: 194, expectation: No uncaught renderer errors.}
+    results: [176, 179, 180, 184, 186, 187, 189, 192, 194]
   - id: R12
     requirement: The independent schedule manager can discover an archived-origin trigger, pause and resume it, and update its own aggregate budget in the isolated browser fixture without a Run or Task selection.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]
-    actions: [190, 192, 194, 197, 200, 201, 203, 205, 208]
+    actions: [195, 197, 199, 202, 205, 206, 208, 210, 213]
     checkpoints:
-    - {step: 193, expectation: The archived-origin project is visible without selecting a Run.}
-    - {step: 196, expectation: The exact scheduled trigger has been paused.}
-    - {step: 198, expectation: The budget identifies the archived-origin trigger scope.}
-    - {step: 199, expectation: The first read after pausing shows the billed amount and all balances before editing.}
-    - {step: 202, expectation: A matching aggregate-budget receipt is visible.}
-    - {step: 204, expectation: Re-reading the exact independent policy preserves the new limit.}
-    - {step: 207, expectation: The exact scheduled trigger has been resumed.}
-    - {step: 209, expectation: Closing dismisses the standalone manager.}
-    - {step: 210, expectation: No uncaught renderer errors.}
-    results: [193, 196, 198, 199, 202, 204, 207, 209, 210]
+    - {step: 198, expectation: The archived-origin project is visible without selecting a Run.}
+    - {step: 201, expectation: The exact scheduled trigger has been paused.}
+    - {step: 203, expectation: The budget identifies the archived-origin trigger scope.}
+    - {step: 204, expectation: The first read after pausing shows the billed amount and all balances before editing.}
+    - {step: 207, expectation: A matching aggregate-budget receipt is visible.}
+    - {step: 209, expectation: Re-reading the exact independent policy preserves the new limit.}
+    - {step: 212, expectation: The exact scheduled trigger has been resumed.}
+    - {step: 214, expectation: Closing dismisses the standalone manager.}
+    - {step: 215, expectation: No uncaught renderer errors.}
+    results: [198, 201, 203, 204, 207, 209, 212, 214, 215]
   - id: R13
     requirement: An unknown historical credential intention requires explicit confirmation and pauses the schedule; resuming is a separate human action.
     ui_standard: [UI-BTN-01, UI-DLG-04, UI-SEL-01, UI-PAT-06]
-    actions: [211, 213, 215, 219, 222]
+    actions: [216, 218, 220, 224, 227]
     checkpoints:
-    - {step: 214, expectation: The historical uncertainty is stated to the user.}
-    - {step: 217, expectation: Confirming absence of a required credential leaves the exact schedule paused.}
-    - {step: 218, expectation: The confirmed legacy review is no longer offered.}
-    - {step: 221, expectation: Explicitly resuming enables the reviewed schedule.}
-    - {step: 223, expectation: Closing dismisses the standalone manager.}
-    - {step: 224, expectation: No uncaught renderer errors.}
-    results: [214, 217, 218, 221, 223, 224]
+    - {step: 219, expectation: The historical uncertainty is stated to the user.}
+    - {step: 222, expectation: Confirming absence of a required credential leaves the exact schedule paused.}
+    - {step: 223, expectation: The confirmed legacy review is no longer offered.}
+    - {step: 226, expectation: Explicitly resuming enables the reviewed schedule.}
+    - {step: 228, expectation: Closing dismisses the standalone manager.}
+    - {step: 229, expectation: No uncaught renderer errors.}
+    results: [219, 222, 223, 226, 228, 229]
   - id: R14
     requirement: Inherit a selected composite budget with explicit human confirmation and retain its independent history.
     ui_standard: [UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-CHK-01, UI-CHK-02, UI-CHK-03, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]
-    actions: [225, 226, 229, 231, 234, 235, 238, 240, 242, 245]
+    actions: [230, 231, 234, 236, 239, 240, 243, 245, 247, 250]
     checkpoints:
-    - {step: 228, expectation: No implicit selection or Run fallback.}
-    - {step: 230, expectation: All five selectors identify the intended policy.}
-    - {step: 232, expectation: The original policy retains its own $1.5 history.}
-    - {step: 233, expectation: The pending carry is $0.5.}
-    - {step: 236, expectation: Ordinary policy edits cannot renew this scope.}
-    - {step: 237, expectation: Unconfirmed renewal remains disabled.}
-    - {step: 239, expectation: Consent enables the matching proposal.}
-    - {step: 241, expectation: The matching renewal receipt is visible.}
-    - {step: 243, expectation: Reading again preserves the additional $1 charge.}
-    - {step: 244, expectation: Consent cannot be replayed.}
-    - {step: 246, expectation: No renderer errors.}
-    results: [228, 230, 232, 233, 236, 237, 239, 241, 243, 244, 246]
+    - {step: 233, expectation: No implicit selection or Run fallback.}
+    - {step: 235, expectation: All five selectors identify the intended policy.}
+    - {step: 237, expectation: The original policy retains its own $1.5 history.}
+    - {step: 238, expectation: The pending carry is $0.5.}
+    - {step: 241, expectation: Ordinary policy edits cannot renew this scope.}
+    - {step: 242, expectation: Unconfirmed renewal remains disabled.}
+    - {step: 244, expectation: Consent enables the matching proposal.}
+    - {step: 246, expectation: The matching renewal receipt is visible.}
+    - {step: 248, expectation: Reading again preserves the additional $1 charge.}
+    - {step: 249, expectation: Consent cannot be replayed.}
+    - {step: 251, expectation: No renderer errors.}
+    results: [233, 235, 237, 238, 241, 242, 244, 246, 248, 249, 251]
   - id: R15
     requirement: File proposals require both an explicit request and independent opt-in at plan approval.
     ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-02, UI-DLG-04, UI-INP-01]
-    actions: [247, 249, 251, 252, 253, 255, 257, 259, 261, 263]
+    actions: [252, 254, 256, 257, 258, 260, 262, 264, 266, 268]
     checkpoints:
-    - {step: 254, expectation: A new plan begins without document proposals.}
-    - {step: 256, expectation: The preview lists document.edit after selection.}
-    - {step: 258, expectation: The plan itself has not granted proposal permission.}
-    - {step: 260, expectation: Explicit opt-in checks the separate approval box.}
-    - {step: 262, expectation: Withdrawing proposal permission clears the box.}
-    - {step: 264, expectation: No pending scope choice remains after approval.}
-    - {step: 265, expectation: The renderer reports no exceptions.}
-    results: [254, 256, 258, 260, 262, 264, 265]
+    - {step: 259, expectation: A new plan begins without document proposals.}
+    - {step: 261, expectation: The preview lists document.edit after selection.}
+    - {step: 263, expectation: The plan itself has not granted proposal permission.}
+    - {step: 265, expectation: Explicit opt-in checks the separate approval box.}
+    - {step: 267, expectation: Withdrawing proposal permission clears the box.}
+    - {step: 269, expectation: No pending scope choice remains after approval.}
+    - {step: 270, expectation: The renderer reports no exceptions.}
+    results: [259, 261, 263, 265, 267, 269, 270]
   - id: R16
     requirement: Show a recorded threshold crossing only for the selected budget period.
     ui_standard: [UI-BTN-01, UI-CHK-01, UI-INP-01, UI-PAT-06]
-    actions: [266, 268, 270, 271, 274, 277, 278, 279, 280, 283]
+    actions: [271, 273, 275, 276, 279, 282, 283, 284, 285, 288]
     checkpoints:
-    - {step: 273, expectation: No warning before a budget status is received.}
-    - {step: 276, expectation: The prior period reports a crossing even after a downward correction.}
-    - {step: 281, expectation: The new period was confirmed.}
-    - {step: 282, expectation: No historical threshold is attributed to the new period.}
-    - {step: 285, expectation: Reading the renewed period again preserves the reset.}
-    - {step: 286, expectation: No renderer exceptions.}
-    results: [273, 276, 281, 282, 285, 286]
+    - {step: 278, expectation: No warning before a budget status is received.}
+    - {step: 281, expectation: The prior period reports a crossing even after a downward correction.}
+    - {step: 286, expectation: The new period was confirmed.}
+    - {step: 287, expectation: No historical threshold is attributed to the new period.}
+    - {step: 290, expectation: Reading the renewed period again preserves the reset.}
+    - {step: 291, expectation: No renderer exceptions.}
+    results: [278, 281, 286, 287, 290, 291]
   - id: R17
     requirement: Review immutable closing amounts and prior warnings separately from the new period.
     ui_standard: [UI-BTN-01, UI-BTN-03, UI-DLG-04, UI-PAT-06]
-    actions: [283, 289, 294, 296]
+    actions: [288, 294, 299, 301]
     checkpoints:
-    - {step: 288, expectation: A fresh status starts collapsed.}
-    - {step: 290, expectation: The button reports its expanded state.}
-    - {step: 291, expectation: Prior limit and closing settled and carry amounts remain visible.}
-    - {step: 292, expectation: The warning belongs to the closed period.}
-    - {step: 293, expectation: The current period remains unwarned.}
-    - {step: 295, expectation: Collapsing hides the closing amounts.}
-    - {step: 297, expectation: Closing removes the Run Tools modal.}
-    - {step: 298, expectation: No renderer exceptions.}
-    results: [288, 290, 291, 292, 293, 295, 297, 298]
+    - {step: 293, expectation: A fresh status starts collapsed.}
+    - {step: 295, expectation: The button reports its expanded state.}
+    - {step: 296, expectation: Prior limit and closing settled and carry amounts remain visible.}
+    - {step: 297, expectation: The warning belongs to the closed period.}
+    - {step: 298, expectation: The current period remains unwarned.}
+    - {step: 300, expectation: Collapsing hides the closing amounts.}
+    - {step: 302, expectation: Closing removes the Run Tools modal.}
+    - {step: 303, expectation: No renderer exceptions.}
+    results: [293, 295, 296, 297, 298, 300, 302, 303]
   - id: R18
     requirement: A late correction invalidates the original review and requires a new explicit decision.
     ui_standard: [UI-BTN-01, UI-CHK-01, UI-CHK-02, UI-INP-01, UI-PAT-06]
-    actions: [299, 301, 303, 304, 306, 308, 309, 310, 311, 314, 317, 318]
+    actions: [304, 306, 308, 309, 311, 313, 314, 315, 316, 319, 322, 323]
     checkpoints:
-    - {step: 307, expectation: The original carried amount is $0.5.}
-    - {step: 312, expectation: A changed balance prevents renewal.}
-    - {step: 313, expectation: The old consent cannot be reused.}
-    - {step: 315, expectation: Reading again shows $0.75.}
-    - {step: 316, expectation: A fresh decision is mandatory.}
-    - {step: 319, expectation: Approval with the new review renews the selected period.}
-    - {step: 320, expectation: No renderer errors.}
-    results: [307, 312, 313, 315, 316, 319, 320]
+    - {step: 312, expectation: The original carried amount is $0.5.}
+    - {step: 317, expectation: A changed balance prevents renewal.}
+    - {step: 318, expectation: The old consent cannot be reused.}
+    - {step: 320, expectation: Reading again shows $0.75.}
+    - {step: 321, expectation: A fresh decision is mandatory.}
+    - {step: 324, expectation: Approval with the new review renews the selected period.}
+    - {step: 325, expectation: No renderer errors.}
+    results: [312, 317, 318, 320, 321, 324, 325]
   visual:
   - check: Run Tools validation layout
     method: manual
@@ -797,4 +795,4 @@ verification:
   - check: Native hosted run tools and device admission
     method: not-applicable
     reason: Native actions and side effects, including explicit period renewal and archived ledger reconciliation, require TC-AGENT-033 and the dedicated orchestration workflow; the isolated budget-renewal preview fixture is only an in-memory renderer projection. Stale receipt handling is additionally exercised by mounted FleetBudgetCycles tests.
-ui_standard: [UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-CHK-01, UI-CHK-02, UI-CHK-03, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-INP-02, UI-SEL-01, UI-PAT-06]
+ui_standard: [UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-FOC-02, UI-CHK-01, UI-CHK-02, UI-CHK-03, UI-CHK-05, UI-DLG-04, UI-INP-01, UI-INP-02, UI-SEL-01, UI-PAT-06]

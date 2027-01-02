@@ -19742,6 +19742,26 @@ controls:
 - id: fleet-race-models
   selector: '[data-testid="fleet-race-models"]'
   kind: interactive
+- id: fleet-race-limit
+  selector: '[data-testid="fleet-race-limit"]'
+  kind: interactive
+  optional: true
+- id: fleet-race-recheck
+  selector: '[data-testid="fleet-race-recheck"]'
+  kind: interactive
+  optional: true
+- id: fleet-race-total
+  selector: '[data-testid="fleet-race-total"]'
+  kind: display
+  optional: true
+- id: fleet-race-registered
+  selector: '[data-testid="fleet-race-registered"]'
+  kind: display
+  optional: true
+- id: fleet-race-error
+  selector: '[data-testid="fleet-race-error"]'
+  kind: display
+  optional: true
 - id: fleet-race-create
   selector: '[data-testid="fleet-race-create"]'
   kind: interactive
@@ -27933,6 +27953,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2681–R2685 的 TC-AGENT-RACE-START-01 逐项核对模型、限额和登记，TC-AGENT-035 保留原工具拒绝路径。
 
 R2676–R2680 的 TC-AGENT-035 补创建前核对原运行、任务、授权、模型数组与个人限额。
 

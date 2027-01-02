@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
 import type { OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
@@ -630,7 +631,8 @@ it("selects the reservation mode explicitly and cancels a reviewed commit withou
 it("offers a phone continuation to the selected authorized device and accepts three distinct models", async () => {
   const snap = await snapshot();
   snap.windowLabel = "main";
-  snap.capabilities = ["run.tools"];
+  snap.capabilities = ["run.tools", "race.create"];
+  snap.runs[0].projectId = "/qa/projects/race-start";
   snap.runs[0].state = "active";
   snap.runs[0].leadAgent = "Codex";
   snap.tasks[0].planOnly = false;
@@ -643,10 +645,10 @@ it("offers a phone continuation to the selected authorized device and accepts th
     ] };
     const request = args?.request as Request | undefined;
     if (request?.command === "handover.decide") return { ok: true, result: { id: "offer-1" } };
-    if (request?.command === "race.create") return { ok: true, result: { raceId: "race-1" } };
+    if (request?.command === "race.create") return { ok: true, requestId: request.requestId, seq: "77", result: { raceId: "race-1" } };
     return invokeOrchestration(cmd, args);
   });
-  render(<AgentsPlatformView />);
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
   fireEvent.click(await screen.findByTestId("fleet-run-tools"));
   await screen.findByRole("option", { name: "Authorized phone" });
   expect(screen.queryByRole("option", { name: "Observe only" })).toBeNull();
@@ -660,11 +662,15 @@ it("offers a phone continuation to the selected authorized device and accepts th
   const race = screen.getByTestId("fleet-race-create");
   const textarea = screen.getByLabelText(/Two or three model IDs|每行一个模型 ID/);
   fireEvent.change(screen.getByTestId("fleet-limit"), { target: { value: "0.5" } });
+  fireEvent.change(screen.getByTestId("fleet-race-limit"), { target: { value: "0.5" } });
   fireEvent.change(textarea, { target: { value: "Codex\ncodex\nClaude Code" } });
   expect(race).toBeDisabled();
   fireEvent.change(textarea, { target: { value: "codex:gpt-5-codex\nclaude-code:claude-sonnet-4-5\nacp:gemini-2.5-pro" } });
   expect(race).toBeEnabled();
   fireEvent.click(race);
+  expect(requests("race.create")).toEqual([]);
+  fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+  expect(await screen.findByTestId("fleet-race-error")).not.toHaveTextContent("race-1");
   await waitFor(() => expect(requests("race.create")).toEqual([expect.objectContaining({
     models: ["codex:gpt-5-codex", "claude-code:claude-sonnet-4-5", "acp:gemini-2.5-pro"], perModelBudgetNano: "500000000",
   })]));
