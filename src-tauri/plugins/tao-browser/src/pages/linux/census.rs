@@ -375,6 +375,9 @@ impl Census {
         }
         Ok(())
     }
+    fn pin_renderers(&self) -> bool {
+        self.vendor || (NAMESPACE_SDK && !self.diagnostic)
+    }
     fn sample(&mut self, retiring: bool) -> io::Result<()> {
         self.owner()?;
         let parent = Path::new("/proc/self");
@@ -399,7 +402,7 @@ impl Census {
             }
             if field(&status, "State")?.starts_with(['Z', 'X']) {
                 if retiring
-                    && self.vendor
+                    && self.pin_renderers()
                     && field(&status, "State")?.starts_with('Z')
                     && self.observed.get(&(pid, stamp)) == Some(&Role::Child(b'r'))
                 {
@@ -492,7 +495,7 @@ impl Census {
                 {
                     return Err(gap("browser-unverified-cef-image"));
                 }
-                if self.vendor && role == Role::Child(b'r') {
+                if self.pin_renderers() && role == Role::Child(b'r') {
                     pinned.insert(
                         (pid, stamp),
                         renderer_exit::Renderer::pin(pid, ppid, &pids)?,

@@ -1,4 +1,4 @@
-//! A stock zygote may wait until the browser releases the final barrier
+//! A zygote can wait until the browser releases the final barrier
 //! before reaping a renderer. Pin it while it is alive. Only an exited,
 //! unreaped leaf with the very same kernel identity may be left out of
 //! the final live topology. It never satisfies an outstanding launch.
@@ -17,6 +17,17 @@ pub(super) struct Renderer {
 
 fn denied() -> io::Error {
     gap("browser-renderer-retirement")
+}
+
+fn clean_exit(stat: &str) -> bool {
+    // The comm field may contain spaces and parentheses. State is field
+    // 3 and exit_code is field 52 in waitpid format. A nonzero status
+    // (including a signal) is never an orderly renderer retirement.
+    let Some((_, tail)) = stat.rsplit_once(") ") else {
+        return false;
+    };
+    let fields: Vec<_> = tail.split_ascii_whitespace().collect();
+    fields.first() == Some(&"Z") && fields.get(49) == Some(&"0")
 }
 
 impl Renderer {
@@ -80,6 +91,7 @@ impl Renderer {
             || number(field(&status, "PPid")?)? != self.parent
             || list(field(&status, "NSpid")?)? != self.namespace_pids
             || !fs::read_to_string(task.join("children"))?.trim().is_empty()
+            || !clean_exit(&fs::read_to_string(entry.join("stat"))?)
             || start(entry)? != born
         {
             return Err(denied());
@@ -100,6 +112,47 @@ impl Renderer {
 mod tests {
     use super::*;
     use std::process::{Command, Stdio};
+
+    #[test]
+    fn a_truncated_or_abnormal_exit_is_never_an_orderly_renderer() {
+        let fields = "0 ".repeat(48);
+        assert!(clean_exit(&format!("19 (name ) here) Z {fields}0\n")));
+        for record in [
+            format!("19 (name) Z {fields}"),
+            format!("19 (name) Z {fields}256"),
+            format!("19 (name) Z {fields}9"),
+            format!("19 (name) X {fields}0"),
+            format!("19 (name) R {fields}0"),
+        ] {
+            assert!(!clean_exit(&record));
+        }
+    }
+
+    #[test]
+    fn even_a_pinned_leaf_cannot_retire_after_a_failure_or_signal() {
+        for signal in [false, true] {
+            let mut child = Command::new("sh")
+                .args(["-c", "read -r gate; exit 37"])
+                .stdin(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let pid = child.id();
+            let entry = std::path::PathBuf::from(format!("/proc/{pid}"));
+            let status = fs::read_to_string(entry.join("status")).unwrap();
+            let pids = list(field(&status, "NSpid").unwrap()).unwrap();
+            let born = start(&entry).unwrap();
+            let parent = std::process::id();
+            let owner = Renderer::pin(pid, parent, &pids).unwrap();
+            if signal {
+                child.kill().unwrap();
+            }
+            drop(child.stdin.take());
+            assert_eq!(owner.poll(3000).unwrap(), libc::POLLIN);
+            let failure = owner.confirm(&entry, pid, born, parent).unwrap_err();
+            assert_eq!(child.wait().unwrap().code(), (!signal).then_some(37));
+            assert_eq!(failure.to_string(), "browser-renderer-retirement");
+        }
+    }
 
     #[test]
     fn only_the_pinned_dead_leaf_can_retire_before_its_parent_reaps_it() {
