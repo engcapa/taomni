@@ -172,6 +172,7 @@ async fn r2827_incomplete_duplicate_reordered_or_replaced_evidence_yields_no_res
     let at = value["settledAtMs"].as_i64().unwrap();
     assert!(project(&store, &f.task, at - 1).is_null());
     assert_eq!(project(&store, &f.task, at), value);
+    const REPLACE_REASON: &str = "UPDATE worker_session_failures SET reason='route'";
     for sql in [
         "UPDATE events SET generation='other' WHERE event_type='handoff.injected'",
         "UPDATE events SET projection_json='{}' WHERE event_type='dispatch.settled'",
@@ -185,7 +186,7 @@ async fn r2827_incomplete_duplicate_reordered_or_replaced_evidence_yields_no_res
         "UPDATE handoffs SET recipient_dispatch_id='other'",
         "UPDATE handoffs SET acked_consumer_generation=acked_consumer_generation+1",
         "UPDATE handoffs SET acked_by_principal='worker:other'",
-        "UPDATE worker_session_failures SET reason='route'",
+        REPLACE_REASON,
         "UPDATE audit_log SET policy='worker.session.mysql.v1' WHERE policy='worker.session.postgres.v1'",
         "UPDATE messages SET payload_ref='{}' WHERE message_type='handoff.summary'",
         "UPDATE dispatches SET epoch=epoch+1 WHERE state='settled'",
@@ -197,6 +198,24 @@ async fn r2827_incomplete_duplicate_reordered_or_replaced_evidence_yields_no_res
           SELECT generation,run_id,entity_id,revision,event_type,projection_json,created_at FROM events WHERE event_type='dispatch.settled'",
     ] {
         store.conn.execute_batch("SAVEPOINT damaged").unwrap();
+        if sql == REPLACE_REASON {
+            let err = store.conn.execute(REPLACE_REASON, []).unwrap_err();
+            assert_eq!(
+                err.sqlite_error().map(|e| e.extended_code),
+                Some(rusqlite::ffi::SQLITE_CONSTRAINT_TRIGGER)
+            );
+            assert_eq!(err.to_string(), "immutable failure reason");
+            assert_eq!(project(&store, &f.task, at), value);
+
+            // Exercise the separate read-side invariant with an already inconsistent
+            // receipt, without removing a trigger or changing the durable table.
+            // The transaction-local fixture starts with the unmodified evidence.
+            store.conn.execute_batch(
+                "CREATE TEMP TABLE worker_session_failures AS
+                 SELECT operation_id,reason FROM main.worker_session_failures",
+            ).unwrap();
+            assert_eq!(project(&store, &f.task, at), value);
+        }
         assert!(store.conn.execute(sql, []).unwrap() > 0, "{sql}");
         assert!(project(&store, &f.task, at).is_null(), "{sql}");
         store.conn.execute_batch("ROLLBACK TO damaged; RELEASE damaged").unwrap();
