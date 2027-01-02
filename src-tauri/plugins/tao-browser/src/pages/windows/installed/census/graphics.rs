@@ -118,10 +118,19 @@ impl Image {
 pub(super) struct Images {
     pinned: BTreeMap<String, Image>,
     software: Option<bool>,
+    verified_warp: Option<u32>,
     invalid: bool,
 }
 
 impl Images {
+    pub(super) fn renderer_compositor(&self, boundary: &Boundary, gpu: u32) -> bool {
+        permits_warp(boundary)
+            && !self.invalid
+            && self.software == Some(true)
+            && self.verified_warp == Some(gpu)
+            && gpu != 0
+    }
+
     pub(super) fn select(&mut self, software: bool, boundary: &Boundary) -> io::Result<()> {
         if self.invalid
             || software && !permits_warp(boundary)
@@ -134,7 +143,16 @@ impl Images {
         Ok(())
     }
 
-    pub(super) fn check(&mut self, process: &OwnedHandle, boundary: &Boundary) -> io::Result<()> {
+    pub(super) fn check(
+        &mut self,
+        process: &OwnedHandle,
+        boundary: &Boundary,
+        pid: u32,
+    ) -> io::Result<()> {
+        // A partially observed image set is never an authorization. Only
+        // the exact Job member whose mappings passed the full audit can
+        // account for Chromium's software compositor on a later renderer.
+        self.verified_warp = None;
         if self.invalid {
             return Err(failed());
         }
@@ -203,6 +221,7 @@ impl Images {
             observation::stage("gpu-missing-d3d11");
             return Err(failed());
         }
+        self.verified_warp = software.then_some(pid);
         Ok(())
     }
 }
@@ -210,6 +229,28 @@ impl Images {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compositor_is_bound_to_the_previously_verified_warp_pid_and_profile() {
+        use crate::pages::bootstrap::{Route, desktop::DesktopRoute};
+        let desktop = Boundary::Desktop(DesktopRoute::new(Route::NativeDirect).unwrap());
+        let mut images = Images::default();
+        assert!(!images.renderer_compositor(&desktop, 71));
+        images.software = Some(true);
+        assert!(!images.renderer_compositor(&desktop, 71));
+        images.verified_warp = Some(71);
+        assert_eq!(
+            images.renderer_compositor(&desktop, 71),
+            !cfg!(feature = "windows-cef-local-qualification")
+        );
+        assert!(!images.renderer_compositor(&Boundary::Restricted(3500), 71));
+        assert!(!images.renderer_compositor(&desktop, 72));
+        images.software = Some(false);
+        assert!(!images.renderer_compositor(&desktop, 71));
+        images.software = Some(true);
+        images.invalid = true;
+        assert!(!images.renderer_compositor(&desktop, 71));
+    }
 
     #[test]
     fn warp_requires_one_allowed_backend_and_its_own_signed_d3d11_driver() {
