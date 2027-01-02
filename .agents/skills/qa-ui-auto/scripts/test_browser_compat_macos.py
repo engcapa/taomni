@@ -1,13 +1,105 @@
-"""Accessibility and Quartz must agree before activating a diagnostic owner."""
+"""Darwin engine identity and ownership of native diagnostic windows."""
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 import unittest
 from unittest.mock import Mock, patch
 import uuid
 
-from qa_ui_auto.fixtures.browser_compat import native_consent as consent
+from qa_ui_auto.fixtures.browser_compat import macos_bundle, native_consent as consent
 from qa_ui_auto.fixtures.browser_compat.input_macos import Backend
 from qa_ui_auto.steps import StepError
+
+
+class MacBundleTests(unittest.TestCase):
+    def setUp(self):
+        self.root = PurePosixPath("/test/Library/Application Support/com.taomni.app/data/.cef-runtime-proof")
+        self.host, self.browser, self.helper = Mock(pid=800), Mock(pid=801), Mock(pid=802)
+        self.browser.parent.return_value = self.host
+        self.helper.parent.return_value = self.browser
+        self.pending = [self.browser, self.helper]
+        for proc in self.pending:
+            proc.uids.return_value = Mock(real=501, effective=501)
+        self.group = self.enterContext(patch.object(macos_bundle.os, "getpgid", create=True, return_value=801))
+        self.enterContext(patch.object(macos_bundle.os, "getuid", create=True, return_value=501))
+        self.select(False)
+
+    def select(self, diagnostic):
+        self.diagnostic = diagnostic
+        app = self.root / ("diagnostic" if diagnostic else "") / "taomni_browser.app"
+        self.pin = "--main-bundle-path=" + str(app)
+        self.browser.exe.return_value = str(app / "Contents/MacOS/taomni_browser")
+        self.app = app
+
+    def image(self, suffix):
+        name = "taomni_browser Helper" + suffix
+        self.helper.exe.return_value = str(self.app / "Contents/Frameworks" / (name + ".app") / "Contents/MacOS" / name)
+
+    def observe(self, role, *args):
+        proc = self.browser if role == "browser" else self.helper
+        return macos_bundle.observe(self.root, proc, self.host, self.pending, role, self.diagnostic, args)
+
+    def test_each_role_has_one_bundle_and_an_independent_owner(self):
+        for diagnostic in (False, True):
+            self.select(diagnostic)
+            mode = "diagnostic" if diagnostic else "ordinary"
+            self.assertEqual(self.observe("browser"), (dict(bundle=mode, image="main", binding="owner"), self.host))
+            self.image("")
+            roles = ["network", "storage", "gpu"] + ([] if diagnostic else ["audio", "video"])
+            for role in roles:
+                self.assertEqual(self.observe(role, self.pin), (
+                    dict(bundle=mode, image="normal", binding="main-bundle-path"), self.browser))
+            self.image(" (Renderer)")
+            self.assertEqual(self.observe("renderer", self.pin), (
+                dict(bundle=mode, image="renderer", binding="main-bundle-path"), self.browser))
+
+    def test_an_outer_app_alternate_helper_or_ambiguous_override_never_qualifies(self):
+        self.image("")
+        for args in [(), ("--main-bundle-path=/test/Library/Application Support/com.taomni.app",),
+                     (self.pin + ".other",), (self.pin, self.pin), (self.pin, "--main-bundle-path"),
+                     (self.pin, "--framework-dir-path=/alternate"), (self.pin, "--browser-subprocess-path=test")]:
+            with self.assertRaises(StepError):
+                self.observe("network", *args)
+        for role in ("browser", "renderer", "zygote"):
+            with self.assertRaises(StepError):
+                self.observe(role, self.pin)
+        self.image(" (GPU)")
+        with self.assertRaises(StepError):
+            self.observe("gpu", self.pin)
+        self.image("")
+        self.select(True)
+        with self.assertRaises(StepError):
+            self.observe("network", self.pin)
+        self.image("")
+        with self.assertRaises(StepError):
+            self.observe("audio", self.pin)
+
+    def test_changed_parent_group_or_user_fails_and_a_vanished_process_needs_a_new_snapshot(self):
+        import psutil
+        self.image("")
+        self.pending.remove(self.browser)
+        with self.assertRaises(StepError):
+            self.observe("network", self.pin)
+        self.pending.append(self.browser)
+        self.browser.parent.return_value = Mock()
+        with self.assertRaises(StepError):
+            self.observe("network", self.pin)
+        self.browser.parent.return_value = self.host
+        self.group.return_value = 400
+        with self.assertRaises(StepError):
+            self.observe("network", self.pin)
+        self.group.return_value = 801
+        self.helper.uids.return_value.effective = 502
+        with self.assertRaises(StepError):
+            self.observe("network", self.pin)
+        self.helper.uids.return_value.effective = 501
+        self.helper.parent.side_effect = [self.browser, self.host]
+        with self.assertRaises(StepError):
+            self.observe("network", self.pin)
+        self.helper.parent.side_effect = None
+        self.group.side_effect = ProcessLookupError()
+        with self.assertRaises(psutil.NoSuchProcess):
+            self.observe("network", self.pin)
 
 
 class MacOwnerTests(unittest.TestCase):

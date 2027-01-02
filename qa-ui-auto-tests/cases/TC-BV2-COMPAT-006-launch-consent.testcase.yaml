@@ -281,7 +281,7 @@ verification:
     - {step: 84, expectation: Confirmation is consumed before page admission.}
     - {step: 86, expectation: The desktop owns the reviewed route. A real sandboxed process painted the expected controlled page.}
     - {step: 90, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 91, expectation: 'Both real tabs retain the same live verified engine, identity storage and lease without an extra launch.'}
+    - {step: 91, expectation: 'Both real tabs retain the same live verified engine, identity storage and lease without an extra launch. On macOS each signed helper remains in the ordinary application and its original process group.'}
     - {step: 94, expectation: The previous execution tree and lease are gone before the next engine decision.}
     results: [70, 71, 72, 74, 76, 80, 81, 82, 84, 86, 90, 91, 94]
   - id: V-C06-distinct
@@ -314,7 +314,7 @@ verification:
     - {step: 138, expectation: The active context is back in the main application.}
     - {step: 139, expectation: External-link and page requests carrying unauthorized launch or confirmation fields are rejected without a process.}
     - {step: 145, expectation: 'Cancellation created no process, profile, request, site review or grant.'}
-    - {step: 151, expectation: Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state.}
+    - {step: 151, expectation: 'Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state. On macOS only helpers owned by this temporary diagnostic app carry its exact bundle path.'}
     - {step: 153, expectation: 'An address entered in the native window reached only the controlled origin. The prior cookie and storage were absent, and the warning is still visible.'}
     - {step: 155, expectation: The diagnostic window and all children have exited. Only that temporary directory is removed.}
     results: [138, 139, 145, 151, 153, 155]

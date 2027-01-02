@@ -436,6 +436,10 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
             if WINDOWS and getattr(bundle, "trace", None):
                 bundle.trace.observe(proc, role)
             proof = {"role": role, "diagnostic": off}
+            if not WINDOWS and not LINUX:
+                from .macos_bundle import observe
+                binding, parent = observe(root, proc, host, pending, role, off, args)
+                proof["apple"] = dict(binding, parent=redact(process_key(parent)))
             if WINDOWS:
                 proof["token"] = windows_identity.evidence(windows_identity.read_token(proc), host_token, role, off)
                 if role == "browser":

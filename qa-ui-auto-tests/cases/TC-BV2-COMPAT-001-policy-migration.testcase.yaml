@@ -335,7 +335,7 @@ verification:
     - {step: 68, expectation: The dialog rules out direct web fallback.}
     - {step: 70, expectation: Confirmation is consumed before page admission.}
     - {step: 71, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 72, expectation: Only the foreground acceptance creates a direct sandboxed engine and retains the exact eligible HTTPS destination.}
+    - {step: 72, expectation: 'Only the foreground acceptance creates a direct sandboxed engine and retains the exact eligible HTTPS destination. On macOS the upgraded browser owns each helper in its selected inner app with the expected role, process group and bundle argument.'}
     results: [43, 44, 45, 48, 54, 60, 62, 63, 66, 67, 68, 70, 71, 72]
   - id: V-C01-recovery
     requirement: A damaged policy requires explicit repair. Reopen a pending ordinary GET only after a fresh review.

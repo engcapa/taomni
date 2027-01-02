@@ -112,7 +112,7 @@ verification:
     - {step: 25, expectation: The review explicitly rules out silent web fallback.}
     - {step: 27, expectation: Approval dismisses the dialog.}
     - {step: 28, expectation: The attached surface independently reports a verified sandbox and restricted transport.}
-    - {step: 29, expectation: One HTTP document arrives and paints under a persistent identity in a verified process tree.}
+    - {step: 29, expectation: 'One HTTP document arrives and paints under a persistent identity in a verified process tree. On macOS verify the relay browser owns the signed helper for each role and supplies only its own inner bundle path.'}
     - {step: 30, expectation: The workbench is available for browsing.}
     results: [8, 10, 12, 14, 15, 16, 17, 18, 23, 24, 25, 27, 28, 29, 30]
   - id: V-RELAY-interaction
