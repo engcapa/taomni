@@ -9,6 +9,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
+import { interruptWorkspaceOwner, type WorkspaceLoss } from "./workspaceOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -172,4 +173,22 @@ it("R416 verifies order, totals, target metadata, manifest digest and the return
   await expect(startProject(binding, data.review, digest)).rejects.toThrow();
   invoke.mockResolvedValueOnce(started);
   await expect(startProject(binding, data.review, digest)).resolves.toBe(started.operationId);
+});
+
+
+const projectInterruptions: ReadonlyArray<readonly [string, WorkspaceLoss]> = [
+  ["T-141", "slot"], ["T-141", "selection"], ["T-141", "error"], ["T-142", "subscription"], ["T-142", "vault"], ["T-142", "settingsOpen"],
+];
+it.each(projectInterruptions)("never reuses reviewed project input and digest for %s after transient %s", async (task, reason) => {
+  await prepare(task);
+  change("project-members", files.join("\n"));
+  fireEvent.click(node("job-review"));
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => { interruptWorkspaceOwner(reason, task, task === "T-141" ? projectBuild : projectTest); confirm.click(); });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0][1].request).toMatchObject({ taskId: task, dispatchId: `disp-${task.slice(2)}` });
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(screen.queryByTestId("fleet-project-members")).toBeNull();
+  await waitFor(() => expect(node("job-tools")).toBeEnabled());
 });

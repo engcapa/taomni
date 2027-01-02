@@ -6,7 +6,7 @@ import {
   activeJob, cancelJob, canApproveJob, decideJob, inspectJob, jobAction, jobStates, readJobHistory, readRecipes,
   recipeNames, validJobPath, type JobRecord, type Recipe, type WorkspaceAction,
 } from "../../lib/orchestration/workspaceJob";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { useOrchestrationStore, type OrchestrationUiState } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { isLanguage, languageQuery, emptyToken, rename } from "../../lib/orchestration/languageJob";
 import { isProject, startProject, validMembers } from "../../lib/orchestration/workspaceProject";
@@ -21,6 +21,8 @@ import { eligibleRename, FleetHeaderRenamePreview } from "./FleetHeaderRenamePre
 import { FleetHeaderLocations } from "./FleetHeaderLocations";
 import { FleetLanguageFields } from "./FleetLanguageFields";
 import { Button } from "../ui/Button";
+import { active as activeSlot } from "./useDisclosureOwner";
+import { useObservedOwner } from "./useObservedOwner";
 
 interface Props {
   generation: string;
@@ -30,7 +32,44 @@ interface Props {
   readOnly: boolean;
 }
 
-export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }: Props) {
+// Ordinary build/test (including explicit multi-file projects) has a
+// different owner boundary from the specialized header/rename flows below.
+// Retire its original source and consent on every observed interruption.
+function ordinaryOwner(state: OrchestrationUiState, id: string) {
+  const tasks = state.tasks.filter((row) => row.id === id);
+  const task = tasks[0];
+  const auth = useVaultStore.getState();
+  if (!task || tasks.length !== 1 || task.planOnly || state.selectedTaskId !== id || state.windowLabel !== "main"
+    || !state.connected || state.loading || state.error || !state.generation || !state.subscriptionId
+    || state.page !== "feed" || state.settingsOpen || state.newRunOpen || document.hidden
+    || auth.state === "locked" || auth.requiresUnlock || auth.transitionPending) return null;
+  const runs = state.runs.filter((row) => row.id === task.runId);
+  const action = jobAction(task.requestedScope);
+  if (runs.length !== 1 || !action || isLanguage(action) || task.parentTaskId || task.requestedScope?.length !== 2
+    || !task.requestedScope.includes("worktree:read")
+    || (task.activeDispatchId && state.tasks.some((row) => row.id !== id && row.activeDispatchId === task.activeDispatchId))) return null;
+  const run = runs[0];
+  return JSON.stringify([state.generation, state.subscriptionId, auth.securityEpoch, auth.state, action,
+    canApproveJob(task, state.capabilities, action), task.runId, run.state, run.createdAtMs, run.projectId, run.baseRef,
+    task.agentId, task.createdAtMs, task.revision, task.activeDispatchId, task.state, task.dispatchState, task.slotHeld, task.operationId]);
+}
+
+export function FleetWorkspaceJob(props: Props) {
+  // Keep existing specialized language/header/rename lifecycles unchanged.
+  return isLanguage(props.action) ? <WorkspaceJobPanel {...props} /> : <OrdinaryWorkspaceJob {...props} />;
+}
+
+function OrdinaryWorkspaceJob(props: Props) {
+  const owner = useObservedOwner(props.task.id, ordinaryOwner);
+  const runnable = useOrchestrationStore((s) => {
+    const task = s.tasks.find((row) => row.id === props.task.id);
+    return !!task && activeSlot(s, { ...props, task }) && canApproveJob(task, s.capabilities, props.action);
+  });
+  if (!owner.binding) return null;
+  return <WorkspaceJobPanel key={owner.binding} {...props} readOnly={!runnable} ownerCurrent={owner.current} />;
+}
+
+function WorkspaceJobPanel({ generation, epoch, action, task, readOnly, ownerCurrent }: Props & { ownerCurrent?: () => boolean }) {
   const t = useT();
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const ready = !readOnly && !!binding.dispatchId && task.state === "running" && task.dispatchState === "active";
@@ -95,7 +134,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
     const now = fleet.tasks.find((r) => r.id === task.id);
-    return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
+    return mounted.current && (ownerCurrent?.() ?? true) && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
       && fleet.selectedTaskId === task.id && fleet.page === "feed"
       && !vault.requiresUnlock && !vault.transitionPending && vault.state !== "locked" && vault.securityEpoch === epoch
       && !!now && now.agentId === task.agentId && now.runId === task.runId && !now.planOnly && now.revision === task.revision

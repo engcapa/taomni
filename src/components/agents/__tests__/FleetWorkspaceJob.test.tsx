@@ -10,6 +10,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
+import { interruptWorkspaceOwner, workspaceLosses } from "./workspaceOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -196,4 +197,155 @@ it("requires a verified provider, exclusive action and a main-window capability"
     { requestModel: true }, { redisProjection: "boolean" as const }, { workspaceAction: test as typeof test }, { leadAgent: "Taomni Built-in" }]) {
     expect(planScope({ ...input, ...patch }, ctx)).toBeNull();
   }
+});
+
+
+it.each(workspaceLosses)("revokes a reviewed ordinary build after transient %s even before render", async (reason) => {
+  await open();
+  await select();
+  fireEvent.click(id("job-review"));
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => { interruptWorkspaceOwner(reason, "T-141", build); confirm.click(); });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0][1].request).toMatchObject(binding);
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(screen.queryByTestId("fleet-job-path")).toBeNull();
+  await waitFor(() => expect(id("job-tools")).toBeEnabled());
+  await select();
+  fireEvent.click(id("job-review"));
+  expect(await screen.findByTestId("confirm-dialog-confirm")).toBeEnabled();
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  await waitFor(() => expect(calls("dismiss")).toHaveLength(2));
+  expect(calls("start")).toHaveLength(0);
+});
+
+it("retires an original ordinary inspect result arriving after transient owner loss", async () => {
+  await open();
+  await select();
+  let finish!: (reply: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await act(async () => { fireEvent.click(id("job-review")); });
+  const [name, args] = calls("inspect")[0];
+  const reply = await invokeOrchestration<{ review: string }>(name, args);
+  await act(async () => { interruptWorkspaceOwner("subscription", "T-141", build); finish(reply); });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0][1].request).toEqual({ ...binding, command: { type: "dismiss", review: reply.review } });
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(screen.queryByTestId("fleet-job-path")).toBeNull();
+});
+
+it("does not start a single-file test from old consent; the synthetic test worker has its own ordinary recipe", async () => {
+  const task = { generation: binding.generation, taskId: "T-142", dispatchId: "disp-142" };
+  const recipe = { action: test, recipe: "python-tests", program: "/usr/bin/python3", input: "/review/test_case.py",
+    args: ["-I", "-B", "-S", "-m", "unittest", "discover", "-s", "/review", "-p", "test_case.py"] };
+  const review = "260cfb3d-9100-4344-b5a7-286a37c00365";
+  invoke.mockImplementation(async (cmd, args) => {
+    const request = args?.request;
+    if (cmd !== "orchestration_workspace_job" || request?.taskId !== task.taskId) return invokeOrchestration(cmd, args);
+    const decision = request.command;
+    if (decision.type === "history") return { ...task, status: "history", items: [] };
+    if (decision.type === "list") return { ...task, status: "recipes", recipes: [recipe] };
+    if (decision.type === "inspect") return { ...task, status: "review", review, expiresAtMs: Date.now() + 60000,
+      target: { ...recipe, relativePath: "src/example.py", head: "a".repeat(40), base: "b".repeat(40), bytes: 250, sha256: "c".repeat(64), timeoutMs: 30000 } };
+    if (decision.type === "dismiss") return { ...task, status: "dismissed", review };
+    throw new Error("No synthetic command execution");
+  });
+  await open();
+  fireEvent.click(id("task-item-T-142"));
+  await waitFor(() => expect(id("job-tools")).toBeEnabled());
+  fireEvent.click(id("job-tools"));
+  await screen.findByTestId("fleet-job-recipe");
+  change("job-recipe", "python-tests");
+  change("job-path", "src/example.py");
+  fireEvent.click(id("job-review"));
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => { interruptWorkspaceOwner("subscription", "T-142", test); confirm.click(); });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0][1].request).toEqual({ ...task, command: { type: "dismiss", review } });
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(screen.queryByTestId("fleet-job-path")).toBeNull();
+});
+
+it("preserves empty-Vault ordinary workspace use but never reuses consent after an observed Vault state transition", async () => {
+  await open();
+  expect(vault.getState().state).toBe("empty");
+  await select();
+  fireEvent.click(id("job-review"));
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => {
+    vault.setState({ state: "unlocked" });
+    vault.setState({ state: "empty" });
+    confirm.click();
+  });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  await waitFor(() => expect(id("job-tools")).toBeEnabled());
+});
+
+it("reads and stops an original running workspace test even when it no longer holds a new execution slot", async () => {
+  await open();
+  fireEvent.click(id("task-item-T-142"));
+  await screen.findByTestId("fleet-job-stop");
+  const count = calls("history").length;
+  act(() => fleet.setState((s) => ({ tasks: s.tasks.map((row) => row.id === "T-142" ? { ...row, slotHeld: false } : row) })));
+  const stop = await screen.findByTestId("fleet-job-stop");
+  expect(calls("history").length).toBeGreaterThan(count);
+  expect(screen.queryByTestId("fleet-job-tools")).toBeNull();
+  expect(stop).toBeEnabled();
+  fireEvent.click(stop);
+  await waitFor(() => expect(id("job-history")).toHaveTextContent("Process exit unconfirmed"));
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("cancel")[0][1].request).toMatchObject({ taskId: "T-142", dispatchId: "disp-142" });
+  expect(calls("start")).toHaveLength(0);
+  expect(screen.queryByTestId("fleet-job-tools")).toBeNull();
+});
+
+it("uses only fresh independent history when an already submitted ordinary workspace acknowledgement returns late", async () => {
+  await open();
+  await select();
+  fireEvent.click(id("job-review"));
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  const operationId = "a1c7dc2f-4bd3-4c4d-9ed0-96932b367c13";
+  let started = 0;
+  let cancelled = false;
+  let finish!: () => void;
+  invoke.mockImplementation(async (cmd, args) => {
+    const request = args?.request;
+    if (cmd !== "orchestration_workspace_job" || request?.taskId !== binding.taskId) return invokeOrchestration(cmd, args);
+    const decision = request.command;
+    if (decision.type === "start") {
+      started = Date.now();
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return { ...binding, status: "started", review: decision.review, operationId, expiresAtMs: started + 90000 };
+    }
+    if (decision.type === "history" && started) return { ...binding, status: "history", items: [{
+      operationId, dispatchId: binding.dispatchId, action: build, recipe: "python-bytecode", state: cancelled ? "revoked" : "ready",
+      startedAtMs: started, updatedAtMs: Date.now(), expiresAtMs: started + 90000, exitCode: 0,
+    }] };
+    if (decision.type === "cancel" && decision.operationId === operationId) {
+      cancelled = true;
+      return { ...binding, status: "revoked", operationId };
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  await act(async () => { confirm.click(); });
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  const previousHistory = calls("history").length;
+  await act(async () => { interruptWorkspaceOwner("subscription", "T-141", build); });
+  await screen.findByText(/Exit code available to this worker once/);
+  expect(calls("history").length).toBeGreaterThan(previousHistory);
+  const independent = calls("history").length;
+  await act(async () => { finish(); });
+  expect(calls("history")).toHaveLength(independent);
+  expect(calls("start")).toHaveLength(1);
+  expect(calls("cancel")).toHaveLength(0);
+  expect(screen.queryByTestId("fleet-job-path")).toBeNull();
+  fireEvent.click(id("job-stop"));
+  await screen.findByText(/Permission withdrawn/);
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("cancel")[0][1].request).toEqual({ ...binding, command: { type: "cancel", operationId } });
 });
