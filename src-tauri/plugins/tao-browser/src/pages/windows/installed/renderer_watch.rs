@@ -3,6 +3,11 @@
 //! This clock runs under the engine lock, never authorizing any frame or IPC.
 use std::time::{Duration, Instant};
 
+// Keep the Job list and departure checks executable on non-Windows builders.
+#[cfg(all(test, not(windows)))]
+#[path = "census/members.rs"]
+mod members;
+
 const MISSING: Duration = Duration::from_millis(900);
 const LOCKDOWN: Duration = Duration::from_secs(4);
 
@@ -104,7 +109,7 @@ pub(super) fn departed(
     if prior != Some(b'r') || !signalled(BUDGET_MS) {
         return Ok(false);
     }
-    loop {
+    while now() < until {
         let present = member()?;
         let remaining = until.saturating_duration_since(now());
         if remaining.is_zero() {
@@ -115,6 +120,7 @@ pub(super) fn departed(
         }
         sleep(remaining.min(Duration::from_millis(2)));
     }
+    Ok(false)
 }
 
 #[cfg(test)]
@@ -164,6 +170,19 @@ mod tests {
                 advance
             )
             .is_err()
+        );
+        assert!(
+            !departed(
+                Some(b'r'),
+                |limit| {
+                    advance(Duration::from_millis(limit.into()));
+                    true
+                },
+                || unreachable!("do not begin a new Job query at the deadline"),
+                || now.get(),
+                advance
+            )
+            .unwrap()
         );
         for (holds, expected) in [(0, true), (2, true), (3, false), (1000, false)] {
             let start = now.get();

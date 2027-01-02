@@ -2,7 +2,7 @@
 //! process handles live through token and module checks. Never log argv.
 use super::{Runtime, failed, filter::Boundary, security, sockets};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     io,
     os::windows::io::{AsRawHandle, OwnedHandle},
     path::Path,
@@ -18,6 +18,7 @@ use windows_sys::{
 };
 mod graphics;
 mod image;
+mod members;
 
 pub(super) struct Census {
     pub(super) job: OwnedHandle,
@@ -48,9 +49,9 @@ impl Census {
             samples: 0,
         }
     }
-    fn members(&self) -> io::Result<BTreeSet<u32>> {
-        // x64 layout: two DWORD counts followed by aligned ULONG_PTR PIDs.
-        let mut buf = [0usize; 129];
+    fn member_list(&self) -> io::Result<members::List> {
+        // Windows x64 and ARM64: two DWORDs followed by aligned ULONG_PTRs.
+        let mut buf = [0u64; 129];
         let mut size = 0;
         // SAFETY: writable aligned storage with capacity for 128 Job members.
         if unsafe {
@@ -65,15 +66,7 @@ impl Census {
         {
             return Err(failed());
         }
-        let count = buf[0] >> 32;
-        if count == 0 || count > 128 || count != buf[0] as u32 as usize {
-            return Err(failed());
-        }
-        let result: BTreeSet<_> = buf[1..=count].iter().map(|id| *id as u32).collect();
-        if !result.contains(&self.browser) || result.len() != count {
-            return Err(failed());
-        }
-        Ok(result)
+        members::List::decode(self.browser, &buf, size as usize).ok_or_else(failed)
     }
     pub(super) fn pending(&self) -> usize {
         self.lockdown.len()
@@ -136,7 +129,7 @@ impl Census {
         boundary: &Boundary,
         gpu_required: bool,
     ) -> io::Result<bool> {
-        let pids = self.members()?;
+        let pids = self.member_list()?.complete().ok_or_else(failed)?;
         if self.lockdown.keys().any(|pid| !pids.contains(pid)) {
             return Err(failed());
         }
@@ -192,7 +185,9 @@ impl Census {
                 }
                 Ok((process, role, true, backend)) => (process, role, backend),
                 Err(error) => {
-                    if error.kind() != io::ErrorKind::InvalidData && self.renderer_departed(pid)? {
+                    if error.kind() != io::ErrorKind::InvalidData
+                        && self.renderer_departed(pid, &pids)?
+                    {
                         return Ok(false);
                     }
                     return Err(error);
@@ -235,7 +230,7 @@ impl Census {
         Ok(true)
     }
 
-    pub(super) fn complete(&self) -> io::Result<()> {
+    fn accounting(&self) -> io::Result<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION> {
         let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
         // SAFETY: this information class has a fixed size.
         if unsafe {
@@ -247,7 +242,15 @@ impl Census {
                 null_mut(),
             )
         } == 0
-            || info.ActiveProcesses != 0
+        {
+            return Err(failed());
+        }
+        Ok(info)
+    }
+
+    pub(super) fn complete(&self) -> io::Result<()> {
+        let info = self.accounting()?;
+        if info.ActiveProcesses != 0
             || !self.lockdown.is_empty()
             || info.TotalProcesses as usize != self.observed.len() + 1
             || self.samples < 2

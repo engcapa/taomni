@@ -1,7 +1,8 @@
 //! Bind image inspection and renderer departure to the same Windows Job.
 use super::super::{observation, renderer_watch};
-use super::{Census, Runtime, failed};
+use super::{Census, Runtime, failed, members::Departure};
 use std::{
+    collections::BTreeSet,
     ffi::OsString,
     fs::File,
     io,
@@ -72,15 +73,31 @@ impl Census {
         Ok(process)
     }
 
-    pub(super) fn renderer_departed(&self, pid: u32) -> io::Result<bool> {
+    pub(super) fn renderer_departed(&self, pid: u32, before: &BTreeSet<u32>) -> io::Result<bool> {
         let Some(handle) = self.held.get(&pid) else {
             return Ok(false);
         };
+        let mut removal = Departure::new(self.browser, pid, before);
         renderer_watch::departed(
             self.observed.get(&pid).copied(),
             // SAFETY: the retained original process object prevents PID reuse.
             |limit| unsafe { WaitForSingleObject(handle.as_raw_handle(), limit) == WAIT_OBJECT_0 },
-            || Ok(self.members()?.contains(&pid)),
+            || {
+                observation::stage("renderer-churn");
+                let sample = self.member_list()?;
+                removal
+                    .present(
+                        sample,
+                        || {
+                            let info = self.accounting()?;
+                            Ok((info.ActiveProcesses, info.TotalProcesses))
+                        },
+                        &self.observed,
+                        &self.held,
+                        &self.lockdown,
+                    )
+                    .map_err(|_| failed())
+            },
             std::time::Instant::now,
             std::thread::sleep,
         )
