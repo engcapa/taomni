@@ -4,6 +4,8 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
+**R3121–R3125 · local-chat 普通详情可见性与 fresh draft**。[开发检查点](rounds-3121-3125.md)。精确 `3857d37f40d7842d96ffdaddd6d1c40870e1b3bf` 独立窄复核通过；真实 Automation/compact Back 退旧显示，same-visible resize保留，原 blank model/text回来。actual mounted27/29两新红→144/144六套，独立3/3（重叠）。TC-AGENT-LOCAL-CHAT-VISIBLE-01(B) 仅普通 presentation-only authored102步/3需求，未实际浏览器，无 Review/Consent/Confirm/Start/stop或新 actual/synthetic submission；旧 TC104全不改，Native/最新完整TS未验。
+
 **R3111–R3115 · 已确认原 Actor 终止关闭未决原等待**。[开发检查点](rounds-3111-3115.md)。P0精确 `ebbe51db9ac2ad564318074285f55d4e4a029ba0` 独立窄复核通过；原 confirmed normal/abnormal writer 仅该dispatch open Q cancel、unused open/allowed A expire+version，保留 answered/consumed/denied、原 decision/wake，report alone 不闭。旧 unresolved wait residue 在 settle/archive 同 durable writer gate fail closed 不造 answer/consumed/delivery、历史不隐。实际 expanded12/23→23/23 +原12/12=35/35，独立同范围；pending wake/enqueue另查，真实完整Core/OS/provider/Native未验。
 
 **R3106–R3110 · AC-10 原 signed turn 缺失/未知 meter 不得以晚到日志提前释放**。[开发检查点](rounds-3106-3110.md)。精确 `613a3fbf87ad27f778b81d938c369b516870cefa` 独立窄复核通过；原100-reserve/已知28、未知second时原错误放72，现 hold100；原 send seq/epoch 保留未计量/unknown。CP2另有独立 incomplete Claude log红，最终取消 transcript exemption：即 exact late Claude/Codex positive/zero canonical 不证明终局；原 ledger可读、127 overage floor保持、只有原完整 verified signed statement结算该 gap，普通完整已计量不改。actual baseline1/2、CP1独立0/2、CP2新0/2→最终worker15/15/独立19/19（重叠）。真实 provider/账单/Native 未验，AC-10 仍开放。
