@@ -14,7 +14,16 @@ class BrokerCalibration(unittest.TestCase):
     def test_exactly_one_local_exchange_and_no_ambiguity(self):
         self.assertEqual(observer.BROKER_STAGES, trace.BROKER_STAGES)
         expected = {key: 1 for key in observer.BROKER_STAGES}
-        expected.update(kernelPaths=2, duplicates=0, stale=0, overflow=0)
+        expected.update(kernelPaths=2, duplicates=0, stale=0, overflow=0, postUnsupported=0, postV0=0, postV1=0,
+                        noConnectionId=0, outOfOrder=0, postAfterSend=0, lateSend=0)
+        for version in (None, "postV0", "postV1", "postV2", "postUnsupported"):
+            counts = dict(expected, postV2=0)
+            if version:
+                counts[version] = 1
+            line = b"broker-stages " + b" ".join(str(n).encode() for n in counts.values()) + b"\r\n"
+            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, line)):
+                result = observer.broker_control(Path("probe.exe"), Path("."))
+                self.assertEqual(result["calibrated"], version in ("postV0", "postV1", "postV2"))
         for field in (None, *expected):
             counts = expected.copy()
             if field:

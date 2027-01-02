@@ -46,11 +46,18 @@ void ServiceEvent(PEVENT_RECORD event, unsigned id) {
   auto& stage = witness.result.stages;
   ++stage[id == 1002 ? broker::Requests : broker::Posted];
   auto call = Caller(event);
-  if (event->EventHeader.EventDescriptor.Version != 0 ||
+  const unsigned version = event->EventHeader.EventDescriptor.Version;
+  if (id == 1159) {
+    const auto field = version == 0 ? broker::PostV0 : version == 1 ? broker::PostV1 :
+                       version == 2 ? broker::PostV2 : broker::PostUnsupported;
+    ++stage[field];
+  }
+  if (!broker::Schema(id, version) ||
       !Property(event, L"Tcb", &call.connection,
                 event->EventHeader.Flags & EVENT_HEADER_FLAG_32_BIT_HEADER ? 4 : 8) ||
       !call.connection) return;
   if (id == 1159) {
+    ++stage[broker::PostTcb];
     if (!Property(event, L"NumBytes", &call.bytes, sizeof(call.bytes)) || !call.bytes) return;
     ++stage[broker::DecodedPosts];
     witness.Post(call);

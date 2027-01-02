@@ -66,6 +66,9 @@ void Deny(Change change) {
 
 int main() {
   Handoff();
+  static_assert(Schema(1002, 0) && !Schema(1002, 1));
+  static_assert(Schema(1159, 0) && Schema(1159, 1) && Schema(1159, 2));
+  static_assert(!Schema(1159, 3) && !Schema(1159, 255) && !Schema(1160, 0));
   const auto proof = Sample{}.Run();
   assert(proof.links.size() == 1 && proof.stages[Linked] == 1);
   const auto& row = proof.links.at({81, 82});

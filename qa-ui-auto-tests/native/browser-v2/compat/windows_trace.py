@@ -13,7 +13,8 @@ from runtime import digest, require
 WINDOWS = Path(__file__).resolve().parent.parent / "windows"
 BROKER_STAGES = ("requests decodedRequests knownPeers paths posted decodedPosts "
                  "kernelConnects kernelSends kernelPaths otherCaller sameTcb samePath "
-                 "sameOwner sameConnection sameBytes sameTime sameThread linked duplicates stale overflow").split()
+                 "sameOwner sameConnection sameBytes sameTime sameThread linked duplicates stale overflow "
+                 "postV0 postV1 postV2 postUnsupported postTcb noConnectionId outOfOrder postAfterSend lateSend").split()
 
 
 def broker_control(binary, scratch):
@@ -29,8 +30,10 @@ def broker_control(binary, scratch):
             raise ValueError("Unexpected socket handoff counters")
         stages = dict(zip(BROKER_STAGES, map(int, fields)))
         expected = {key: 1 for key in BROKER_STAGES}
-        expected.update(kernelPaths=2, duplicates=0, stale=0, overflow=0)
-        result.update(stages=stages, calibrated=probe.returncode == 0 and stages == expected)
+        expected.update(kernelPaths=2, duplicates=0, stale=0, overflow=0, postUnsupported=0,
+                        postV0=0, postV1=0, postV2=0, noConnectionId=0, outOfOrder=0, postAfterSend=0, lateSend=0)
+        matched = any(stages == {**expected, version: 1} for version in ("postV0", "postV1", "postV2"))
+        result.update(stages=stages, calibrated=probe.returncode == 0 and matched)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         result["gap"] = type(exc).__name__
     return result

@@ -100,7 +100,8 @@ class TraceTest(unittest.TestCase):
 
 def handoff():
     counts = {key: 1 for key in trace.BROKER_STAGES}
-    counts.update(kernelPaths=2, duplicates=0, stale=0, overflow=0)
+    counts.update(kernelPaths=2, duplicates=0, stale=0, overflow=0, postUnsupported=0, postV0=0, postV1=0,
+                  noConnectionId=0, outOfOrder=0, postAfterSend=0, lateSend=0)
     stages = "broker-stages " + " ".join(str(counts[k]) for k in trace.BROKER_STAGES)
     link = "broker 55 116444737000000000 77 116444737010000000 1 0 0 123"
     raw = row().replace(b"000000 1 ", b"000000 0 ") + f"{stages}\n{link}\n".encode()

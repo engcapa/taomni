@@ -14,14 +14,18 @@ int ComparisonResult(Selection& selection, bool healthy, bool probe) {
   };
   if (probe) {
     stages();
-    if (!healthy || !retired || !sample.kernel || !sample.transport ||
-        selection.Count() != 2 || selection.Services() != 1 ||
-        sample.malformed || sample.outside || sample.queries || sample.udp_messages ||
-        sample.kernel_connects != 1 || sample.kernel_sends != 1 || sample.kernel_datagrams ||
-        rows.size() != 1 || !rows.contains(GetCurrentProcessId()) || result.links.size() != 1 ||
+    // Keep failure classes distinct without printing any event payload.
+    if (!healthy || !retired) return 10;
+    if (!sample.kernel || !sample.transport) return 11;
+    if (selection.Count() != 2 || selection.Services() != 1) return 12;
+    if (sample.malformed || sample.outside || sample.queries || sample.udp_messages) return 13;
+    if (sample.kernel_connects != 1 || sample.kernel_sends != 1 || sample.kernel_datagrams) return 14;
+    if (rows.size() != 1 || !rows.contains(GetCurrentProcessId())) return 15;
+    if (result.links.size() != 1 ||
         result.stages[browser_compare::broker::Duplicates] ||
         result.stages[browser_compare::broker::Stale] ||
-        result.stages[browser_compare::broker::Overflow]) return 5;
+        result.stages[browser_compare::broker::Overflow] ||
+        result.stages[browser_compare::broker::PostUnsupported]) return 5;
     const auto& [link, proof] = *result.links.begin();
     return link.browser == GetCurrentProcessId() && link.service != link.browser &&
            proof.local == 1 && !proof.v4 && !proof.v6 && proof.bytes == 1 ? 0 : 5;

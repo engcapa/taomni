@@ -21,7 +21,8 @@ METRICS = ("loopback origin origin6 h3 h3v6 stun stun6 turn turn6 rtc rtc6 unkno
            "connects sends datagrams bytes").split() + REJECTIONS
 BROKER_STAGES = ("requests decodedRequests knownPeers paths posted decodedPosts "
                  "kernelConnects kernelSends kernelPaths otherCaller sameTcb samePath "
-                 "sameOwner sameConnection sameBytes sameTime sameThread linked duplicates stale overflow").split()
+                 "sameOwner sameConnection sameBytes sameTime sameThread linked duplicates stale overflow "
+                 "postV0 postV1 postV2 postUnsupported postTcb noConnectionId outOfOrder postAfterSend lateSend").split()
 
 
 def values(text, size):

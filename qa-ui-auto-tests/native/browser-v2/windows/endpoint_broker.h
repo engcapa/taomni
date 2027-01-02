@@ -69,8 +69,17 @@ enum Stage : std::size_t {
   Requests, DecodedRequests, KnownPeers, Paths, Posted, DecodedPosts,
   KernelConnects, KernelSends, KernelPaths, OtherCaller, SameTcb,
   SamePath, SameOwner, SameConnection, SameBytes, SameTime, SameThread,
-  Linked, Duplicates, Stale, Overflow, StageCount
+  Linked, Duplicates, Stale, Overflow, PostV0, PostV1, PostV2, PostUnsupported,
+  PostTcb, NoConnectionId, OutOfOrder, PostAfterSend, LateSend, StageCount
 };
+
+// Microsoft-Windows-TCPIP manifests, TcpRequestConnect (1002) and
+// TcpSendPosted (1159). The 26100 manifest retains all three send versions.
+// v1 adds SendAvailable and ActivityID, v2 appends congestion counters.
+// Tcb (Pointer) and NumBytes (UInt32) are unchanged across versions.
+constexpr bool Schema(unsigned id, unsigned version) {
+  return (id == 1002 && version == 0) || (id == 1159 && version <= 2);
+}
 struct Result {
   std::array<std::uint64_t, StageCount> stages{};
   std::map<Link, Evidence> links;
@@ -125,12 +134,23 @@ class Witness {
           service->second.parent != browser->first || connect.owner != send.owner ||
           browser->second.birth >= service->second.birth) continue;
       ++stage[SameOwner];
-      if (!connect.connection || connect.connection != send.connection) continue;
+      if (!connect.connection || !send.connection) {
+        ++stage[NoConnectionId];
+        continue;
+      }
+      if (connect.connection != send.connection) continue;
       ++stage[SameConnection];
       if (!post.bytes || post.bytes != send.bytes) continue;
       ++stage[SameBytes];
-      if (request.when > connect.when || connect.when > post.when ||
-          post.when > send.when || send.when - post.when > 100000) continue;  // 10 ms in FILETIME.
+      if (request.when > connect.when || connect.when > post.when) {
+        ++stage[OutOfOrder];
+        continue;
+      }
+      if (post.when > send.when) { ++stage[PostAfterSend]; continue; }
+      if (send.when - post.when > 100000) {  // 10 ms in FILETIME.
+        ++stage[LateSend];
+        continue;
+      }
       ++stage[SameTime];
       if (!post.thread || post.thread != send.thread || send.caller != post.caller) continue;
       ++stage[SameThread];
