@@ -229,6 +229,114 @@ struct SelectionRecord {
     preserved_losing_worktree_count: usize,
 }
 
+// Group before checking the run, time or shape. A second malformed
+// event in this generation invalidates the decision, including on retry.
+const DECISIONS: &str = "SELECT r.race_id, r.winner_task_id, r.settled_at, e.seq, e.projection_json
+         FROM events e JOIN races r ON r.race_id=e.entity_id
+         WHERE e.generation=?1 AND (?2 IS NULL OR e.entity_id=?2) AND e.event_type='race.winner_selected'
+           AND r.winner_task_id IS NOT NULL AND r.settled_at>=r.created_at
+         GROUP BY e.entity_id HAVING count(*)=1 AND e.run_id=r.run_id
+           AND e.created_at=r.settled_at AND e.revision=2 AND e.seq>0
+           AND length(CAST(e.projection_json AS BLOB))<=2048";
+
+struct Decision {
+    race: String,
+    winner: String,
+    time: i64,
+    seq: i64,
+    raw: String,
+}
+
+impl Decision {
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            race: row.get(0)?,
+            winner: row.get(1)?,
+            time: row.get(2)?,
+            seq: row.get(3)?,
+            raw: row.get(4)?,
+        })
+    }
+
+    fn verified(&self, store: &OrchestrationStore) -> Result<(Candidate, usize)> {
+        let record: SelectionRecord = serde_json::from_str(&self.raw).map_err(|_| corrupt())?;
+        if record.race_id != self.race
+            || record.winner_task_id != self.winner
+            || !(1..=9_007_199_254_740_991).contains(&self.time)
+        {
+            return Err(corrupt());
+        }
+        let candidate = verify(store, &self.race, &self.winner, Some(self.time))?;
+        if record.winner_dispatch_id != candidate.dispatch
+            || record.preserved_losing_worktree_count >= candidate.contestants.len()
+        {
+            return Err(corrupt());
+        }
+        Ok((candidate, record.preserved_losing_worktree_count))
+    }
+}
+
+fn validate_request(store: &OrchestrationStore, req: &Value, candidate: &Candidate) -> Result<()> {
+    let pinned = ["expectedDispatchId", "generation", "runId"]
+        .iter()
+        .any(|key| req.get(*key).is_some());
+    if pinned
+        && (req["generation"].as_str() != Some(store.generation())
+            || req["runId"] != candidate.run
+            || req["expectedDispatchId"] != candidate.dispatch)
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::PreviewStale,
+            false,
+            "orch.error.previewStale",
+        ));
+    }
+    Ok(())
+}
+
+// A request id only proves that a selection once committed. Never release
+// cached private paths for a different roster, dispatch or generation.
+pub(in crate::orchestration) fn replay(
+    store: &OrchestrationStore,
+    req: &Value,
+    cached: &Value,
+) -> Result<()> {
+    let race = req["raceId"].as_str().ok_or_else(corrupt)?;
+    let decision = store
+        .conn
+        .query_row(DECISIONS, params![store.generation(), race], Decision::read)
+        .optional()
+        .map_err(|e| store_err("verify prior race selection", e))?
+        .ok_or_else(corrupt)?;
+    let (candidate, count) = decision.verified(store)?;
+    validate_request(store, req, &candidate)?;
+    let paths = cached["preservedLosingWorktrees"]
+        .as_array()
+        .ok_or_else(corrupt)?;
+    if req["winnerTaskId"] != decision.winner
+        || cached["raceId"] != race
+        || cached["winnerTaskId"] != decision.winner
+        || cached["winnerDispatchId"] != candidate.dispatch
+        || cached.as_object().is_none_or(|object| object.len() != 4)
+        || paths.len() != count
+    {
+        return Err(corrupt());
+    }
+    // Selection records an ordered subset of the losing roster. Replaying
+    // that historical subset must not stat, recreate or delete any checkout.
+    let mut losing = candidate
+        .contestants
+        .iter()
+        .filter(|m| m.task_id != decision.winner);
+    for path in paths {
+        let value = path.as_str().ok_or_else(corrupt)?;
+        if !losing.any(|m| m.worktree_path.to_str() == Some(value)) {
+            return Err(corrupt());
+        }
+    }
+    Ok(())
+}
+
 // Read the original receipt, never current directory contents. A historical
 // count does not prove that the worktree still exists or that a merge ran.
 fn selected_history(store: &OrchestrationStore, rows: &mut [Value]) {
@@ -250,56 +358,29 @@ fn selected_history(store: &OrchestrationStore, rows: &mut [Value]) {
     if positions.is_empty() {
         return;
     }
-    // Group before checking the run, time or shape. A second, malformed
-    // event in the same generation also invalidates that race's evidence.
-    let Ok(mut statement) = store.conn.prepare(
-        "SELECT r.race_id, r.winner_task_id, r.settled_at, e.seq, e.projection_json
-         FROM events e JOIN races r ON r.race_id=e.entity_id
-         WHERE e.generation=?1 AND e.event_type='race.winner_selected'
-           AND r.winner_task_id IS NOT NULL AND r.settled_at>=r.created_at
-         GROUP BY e.entity_id HAVING count(*)=1 AND e.run_id=r.run_id
-           AND e.created_at=r.settled_at AND e.revision=2 AND e.seq>0
-           AND length(CAST(e.projection_json AS BLOB))<=2048",
+    let Ok(mut statement) = store.conn.prepare(DECISIONS) else {
+        return;
+    };
+    let Ok(records) = statement.query_map(
+        params![store.generation(), Option::<&str>::None],
+        Decision::read,
     ) else {
         return;
     };
-    let Ok(records) = statement.query_map([store.generation()], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, i64>(2)?,
-            r.get::<_, i64>(3)?,
-            r.get::<_, String>(4)?,
-        ))
-    }) else {
-        return;
-    };
-    for (race, winner, time, seq, raw) in records.flatten() {
-        let Some(&Some(index)) = positions.get(&winner) else {
+    for decision in records.flatten() {
+        let Some(&Some(index)) = positions.get(&decision.winner) else {
             continue;
         };
-        let Ok(record) = serde_json::from_str::<SelectionRecord>(&raw) else {
+        let Ok((candidate, count)) = decision.verified(store) else {
             continue;
         };
-        if record.race_id != race
-            || record.winner_task_id != winner
-            || !(1..=9_007_199_254_740_991).contains(&time)
-        {
-            continue;
-        }
-        let Ok(candidate) = verify(store, &race, &winner, Some(time)) else {
-            continue;
-        };
-        if rows[index]["runId"] != candidate.run
-            || record.winner_dispatch_id != candidate.dispatch
-            || record.preserved_losing_worktree_count >= candidate.contestants.len()
-        {
+        if rows[index]["runId"] != candidate.run {
             continue;
         }
         rows[index]["raceSelection"] = json!({
-            "raceId":race, "dispatchId":candidate.dispatch, "selectedAtMs":time, "eventSeq":seq.to_string(),
+            "raceId":decision.race, "dispatchId":candidate.dispatch, "selectedAtMs":decision.time, "eventSeq":decision.seq.to_string(),
             "contestantCount":candidate.contestants.len(),
-            "preservedLosingWorktreeCount":record.preserved_losing_worktree_count
+            "preservedLosingWorktreeCount":count
         });
     }
 }
@@ -346,20 +427,7 @@ pub(in crate::orchestration) fn select(
         return Err(corrupt());
     }
     if let Some(req) = request {
-        let pinned = ["expectedDispatchId", "generation", "runId"]
-            .iter()
-            .any(|key| req.get(*key).is_some());
-        if pinned
-            && (req["generation"].as_str() != Some(store.generation())
-                || req["runId"] != candidate.run
-                || req["expectedDispatchId"] != candidate.dispatch)
-        {
-            return Err(OrchestrationError::new(
-                ErrorCode::PreviewStale,
-                false,
-                "orch.error.previewStale",
-            ));
-        }
+        validate_request(store, req, &candidate)?;
     }
     let mut preserved = Vec::new();
     for member in &candidate.contestants {

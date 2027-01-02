@@ -259,7 +259,7 @@ fn r2620_owner_can_close_the_original_roster_after_a_normal_task_names_the_same_
         json!({"raceId":RACE,"winnerTaskId":"winner","winnerDispatchId":"d",
         "preservedLosingWorktrees":[]})
     );
-    assert_eq!(execute("pick", "race.select", request), result);
+    assert_eq!(execute("pick", "race.select", request.clone()), result);
     let after = service.subscribe("main").unwrap();
     assert_ne!(before.subscription_id, after.subscription_id);
     for id in [ordinary, "winner", "other-task"] {
@@ -267,4 +267,39 @@ fn r2620_owner_can_close_the_original_roster_after_a_normal_task_names_the_same_
         assert_eq!(row.get("openRaceId"), Some(&Value::Null));
         assert!(row.get("raceDispatchId").is_none());
     }
+
+    // A committed key must not vouch for a decision whose authority changed.
+    service
+        .commit(|store| {
+            store
+                .conn
+                .execute("UPDATE grants SET revoked_at=9 WHERE id='grant'", [])
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let stale = service.execute(
+        &main,
+        OrchestrationRequest {
+            protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+            request_id: "pick".into(),
+            command: "race.select".into(),
+            params: request,
+        },
+    );
+    assert!(stale.result.is_none() && stale.error.is_some());
+    service
+        .commit(|store| {
+            let count: i64 = store
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM events WHERE event_type='race.winner_selected'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(count, 1);
+            Ok(())
+        })
+        .unwrap();
 }

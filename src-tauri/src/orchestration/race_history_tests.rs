@@ -135,3 +135,104 @@ fn r2665_selection_evidence_keeps_the_original_count_and_large_decimal_cursor() 
     );
     assert_eq!(view(&store), selected);
 }
+
+fn replay_pair() -> (Value, Value) {
+    (
+        json!({"raceId": RACE, "winnerTaskId": "winner", "expectedDispatchId": "d", "runId": "r", "generation": "g"}),
+        json!({"raceId": RACE, "winnerTaskId": "winner", "winnerDispatchId": "d", "preservedLosingWorktrees": []}),
+    )
+}
+
+#[test]
+fn r2706_replay_needs_a_unique_committed_decision_even_for_the_owner() {
+    let (req, receipt) = replay_pair();
+    let (open, _) = fixture();
+    assert!(selection::replay(&open, &req, &receipt).is_err());
+    for sql in [
+        "DELETE FROM events",
+        "UPDATE events SET run_id='other'",
+        "UPDATE events SET generation='old'",
+        "UPDATE events SET projection_json='{}'",
+        "UPDATE events SET created_at=11",
+        "UPDATE events SET revision=1",
+        "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at)
+           SELECT generation,run_id,entity_id,revision,event_type,'{}',created_at FROM events",
+    ] {
+        let store = chosen();
+        selection::replay(&store, &req, &receipt).unwrap();
+        store.conn.execute_batch(sql).unwrap();
+        assert!(selection::replay(&store, &req, &receipt).is_err(), "{sql}");
+    }
+}
+
+#[test]
+fn r2707_replay_revalidates_the_roster_settlement_and_authority() {
+    let (req, receipt) = replay_pair();
+    for sql in [
+        "UPDATE tasks SET attempt_count=2 WHERE id='winner'",
+        "UPDATE dispatches SET outcome='failed'",
+        "UPDATE worktrees SET quarantined=1 WHERE task_id='winner'",
+        "UPDATE worktrees SET base_commit='changed' WHERE task_id='other-task'",
+        "UPDATE grants SET revoked_at=9",
+        "UPDATE runs SET state='frozen' WHERE id='r'",
+    ] {
+        let store = chosen();
+        store.conn.execute_batch(sql).unwrap();
+        assert!(selection::replay(&store, &req, &receipt).is_err(), "{sql}");
+    }
+}
+
+#[test]
+fn r2708_full_and_legacy_requests_must_name_the_same_committed_winner() {
+    let store = chosen();
+    let (req, receipt) = replay_pair();
+    let legacy = json!({"raceId":RACE,"winnerTaskId":"winner"});
+    for params in [&legacy, &req] {
+        selection::replay(&store, params, &receipt).unwrap();
+    }
+    for key in [
+        "raceId",
+        "winnerTaskId",
+        "runId",
+        "generation",
+        "expectedDispatchId",
+    ] {
+        let mut bad = req.clone();
+        bad[key] = json!("other");
+        assert!(selection::replay(&store, &bad, &receipt).is_err(), "{key}");
+        bad.as_object_mut().unwrap().remove(key);
+        assert!(selection::replay(&store, &bad, &receipt).is_err(), "{key}");
+    }
+    for key in ["raceId", "winnerTaskId", "winnerDispatchId", "extra"] {
+        let mut bad = receipt.clone();
+        bad[key] = json!("other");
+        assert!(selection::replay(&store, &req, &bad).is_err(), "{key}");
+    }
+}
+
+#[test]
+fn r2709_only_the_registered_losing_paths_can_be_replayed_without_new_disk_access() {
+    let store = chosen();
+    let (req, mut receipt) = replay_pair();
+    let members = load_race_contestants(&store, RACE).unwrap();
+    let original = json!([members[1].worktree_path]);
+    receipt["preservedLosingWorktrees"] = original.clone();
+    assert!(selection::replay(&store, &req, &receipt).is_err());
+    store.conn.execute(
+        "UPDATE events SET projection_json=json_set(projection_json,'$.preservedLosingWorktreeCount',1)",
+        [],
+    ).unwrap();
+    selection::replay(&store, &req, &receipt).unwrap();
+    for invalid in [
+        json!([]),
+        json!([members[0].worktree_path]),
+        json!(["other/path"]),
+        json!([null]),
+        json!(null),
+        json!([original[0], original[0]]),
+    ] {
+        receipt["preservedLosingWorktrees"] = invalid;
+        assert!(selection::replay(&store, &req, &receipt).is_err());
+    }
+    assert_eq!(view(&store)["raceSelection"]["eventSeq"], "1");
+}

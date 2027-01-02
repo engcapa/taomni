@@ -266,9 +266,17 @@ fn r2585_private_owner_and_vault_access_apply_before_cached_results() {
         command: "race.select".into(),
         params: json!({"raceId":RACE,"winnerTaskId":"winner"}),
     };
-    let receipt = json!({"raceId":RACE,"winnerTaskId":"winner","winnerDispatchId":"d","preservedLosingWorktrees":["private"]});
+    let private = PathBuf::from("unmaterialized").join("wt-race-123456-2");
+    let receipt = json!({"raceId":RACE,"winnerTaskId":"winner","winnerDispatchId":"d","preservedLosingWorktrees":[private]});
     service
         .commit(|store| {
+            let members = seed(store);
+            select_race_winner(store, RACE, "winner", &members, 10)?;
+            store.conn.execute(
+                "UPDATE events SET projection_json=json_set(projection_json,'$.preservedLosingWorktreeCount',1)
+                 WHERE event_type='race.winner_selected'",
+                [],
+            ).unwrap();
             for actor in [&main, &detached] {
                 let key = format!("{}:{}", actor.channel, actor.subject);
                 store.idempotency_check(

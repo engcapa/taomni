@@ -269,6 +269,9 @@ verification:
   - check: Reopen the owner subscription after choosing a winner, change one historical record at a time and compare with a public task list.
     method: external
     reason: Only the unchanged private snapshot may restore the original task, dispatch, decimal event sequence and historical count. A duplicate or absent selection, older event with paths, replaced attempt, revoked grant at settlement or changed checkout registration must withhold that record. Verify no Git, deletion or new selection occurs on reopen.
+  - check: In the isolated owner fixture, retry the original race.select request with its original key. In separate copies revoke the grant before settlement, replace the winning attempt, duplicate the decision event or alter a cached losing path. Retry again after locking and from a detached window.
+    method: external
+    reason: An unchanged owner gets the original receipt once per retry without a second winner event. A stale or unauthorized retry releases no path. Check that no directory, branch, dispatch or winner changes in either outcome.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
