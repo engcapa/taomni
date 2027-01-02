@@ -61,6 +61,7 @@ pub(super) fn dispatch_command(
                     | "handoff.confirm"
                     | "checkpoint.capture"
                     | "checkpoint.restore"
+                    | "race.create"
                     | "race.select"
             ))
     {
@@ -92,6 +93,9 @@ pub(super) fn dispatch_command(
     // Domain authority is mutable even within one authenticated dispatch. Do
     // not let a committed request ID bypass revocation or a narrowed scope.
     task_gate::authorize(store, principal, req, &host.instance_id, host.vault_epoch)?;
+    let race_start = (req.command == "race.create")
+        .then(|| super::races::start::Start::review(store, &req.params))
+        .transpose()?;
     let origin = super::plan_continuation::validate(store, principal, req)?;
     let domain_binding = if req.command == "domain.execute" {
         Some(super::domain_replay::current_binding(
@@ -630,6 +634,15 @@ pub(super) fn dispatch_command(
         "handoff.omitted" => {
             return super::handoff_rt::review::omitted::read(store, principal, req, host, now);
         }
+        "race.create" => race_start
+            .ok_or_else(|| {
+                OrchestrationError::new(
+                    ErrorCode::InvalidInput,
+                    false,
+                    "orch.error.invalidRunInput",
+                )
+            })?
+            .execute(store, host.data_dir.as_deref(), now)?,
         "gate.create" => task_gate::execute(
             store,
             principal,

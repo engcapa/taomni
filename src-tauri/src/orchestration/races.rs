@@ -226,6 +226,14 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
     let canon_repo = std::fs::canonicalize(repo_root).map_err(|_| {
         OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidRepoRoot")
     })?;
+    let top = WorktreeManager::run_safe_git(&canon_repo, &["rev-parse", "--show-toplevel"])?;
+    if std::fs::canonicalize(top).as_ref().ok() != Some(&canon_repo) {
+        return Err(OrchestrationError::new(
+            ErrorCode::InvalidInput,
+            false,
+            "orch.error.invalidRepoRoot",
+        ));
+    }
     std::fs::create_dir_all(worktree_base).map_err(|_| {
         OrchestrationError::new(
             ErrorCode::RuntimeUnavailable,
@@ -235,7 +243,12 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
     })?;
     let base_commit = WorktreeManager::run_safe_git(
         &canon_repo,
-        &["rev-parse", "--verify", &format!("{base_ref}^{{commit}}")],
+        &[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{base_ref}^{{commit}}"),
+        ],
     )?;
     let race_id = format!("race-{}", uuid::Uuid::new_v4().simple());
     let mut contestants = Vec::new();
@@ -327,14 +340,16 @@ pub(crate) fn create_multi_model_race_in_store_with_hook(
                 params![race_id, run_id, objective, contestants_json, now],
             )
             .map_err(|e| store_err("persist race", e))?;
-        let _ = store.append_event(
-            Some(run_id),
-            &race_id,
-            1,
-            "race.created",
-            &json!({ "raceId": race_id, "contestantCount": contestants.len() }),
-            now,
-        );
+        store
+            .append_event(
+                Some(run_id),
+                &race_id,
+                1,
+                "race.created",
+                &json!({ "raceId": race_id, "contestantCount": contestants.len() }),
+                now,
+            )
+            .map_err(|e| super::scheduler::store_msg_err(&e))?;
         Ok(())
     })();
 
@@ -393,6 +408,8 @@ pub fn select_race_winner(
 
 #[path = "race_selection.rs"]
 pub(super) mod selection;
+#[path = "race_start.rs"]
+pub(super) mod start;
 
 #[cfg(test)]
 #[path = "race_selection_tests.rs"]

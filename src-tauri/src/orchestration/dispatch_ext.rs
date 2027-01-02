@@ -1,7 +1,7 @@
 //! Extended command dispatch for P1 & P2 wire commands (§3.2 / TASK-16–23).
 
 use super::automation_rt::TriggerRegistration;
-use super::checkpoints::{RestoreMode, create_multi_model_race_in_store};
+use super::checkpoints::RestoreMode;
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest, PrincipalRole,
 };
@@ -462,74 +462,6 @@ pub(super) fn dispatch_extended_command(
                 json!({ "prKey": pr_key, "watching": true }),
                 None,
                 pr_key,
-            ))
-        }
-        "race.create" => {
-            if !matches!(
-                principal.role,
-                PrincipalRole::Human | PrincipalRole::Coordinator
-            ) {
-                return Err(OrchestrationError::new(
-                    ErrorCode::Unauthorized,
-                    false,
-                    "orch.error.roleDenied",
-                ));
-            }
-            let run_id = req_str(&req.params, "runId")?;
-            let repo_root = req_str(&req.params, "repoRoot")?;
-            let base_ref = req
-                .params
-                .get("baseRef")
-                .and_then(Value::as_str)
-                .unwrap_or("main");
-            let objective = req_str(&req.params, "objective")?;
-            let models: Vec<String> = req
-                .params
-                .get("models")
-                .and_then(Value::as_array)
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(Value::as_str)
-                        .map(ToOwned::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
-            let budget_nano: u128 = req
-                .params
-                .get("perModelBudgetNano")
-                .and_then(Value::as_str)
-                .unwrap_or("1000000000")
-                .parse()
-                .map_err(|_| {
-                    OrchestrationError::new(
-                        ErrorCode::InvalidInput,
-                        false,
-                        "orch.error.invalidBudget",
-                    )
-                })?;
-            let wt_base = host
-                .data_dir
-                .as_ref()
-                .map(|d| d.join("race-worktrees"))
-                .unwrap_or_else(|| std::env::temp_dir().join("taomni-race-worktrees"));
-            let race = create_multi_model_race_in_store(
-                store,
-                &wt_base,
-                Path::new(&repo_root),
-                &run_id,
-                base_ref,
-                &objective,
-                &models,
-                budget_nano,
-                now,
-            )?;
-            let seq = store.watermark_seq().unwrap_or(0);
-            let rid = race.race_id.clone();
-            Ok((
-                seq,
-                serde_json::to_value(race).unwrap_or(Value::Null),
-                None,
-                rid,
             ))
         }
         "race.select" => {

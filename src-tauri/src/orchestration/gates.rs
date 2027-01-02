@@ -525,6 +525,7 @@ impl OrchestrationStore {
                             #[cfg(target_os = "linux")]
                             "model.geminiQuestionOnly".to_owned(),
                             "diff.reanchor".to_owned(),
+                            "race.create".to_owned(),
                             "race.select".to_owned(),
                             "handoff.omitted".to_owned(),
                             "feed.links".to_owned(),
