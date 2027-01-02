@@ -39,7 +39,7 @@
 
 **R3001–R3005 · 原 OFS 对象位置见证**。[开发检查点](rounds-3001-3005.md)。原 pack 和 idx、完整依赖及两个采集点分别核实，旧 loose/direct 模式不变；真实可丢弃 Git 源码定向 53/53。仅内部证据基础，未开放 OFS 的本人入口、复制、恢复或清理，未执行完整 Native。
 
-**R2996–R3000 · 原目录名单和 include 图审核失效**。[开发检查点](rounds-2996-3000.md)。Settings、新建运行和实际 Automation 弹层打断后旧票据不可复用，原合法非运行历史保留；两条自然浏览器流程保留原断言，组件/IPC 96/96，精确浏览器及真实 Native/CLI 待核。
+**R2996–R3000 · 原目录名单和 include 图审核失效**。[开发检查点](rounds-2996-3000.md)。Settings、新建运行和实际 Automation 弹层打断后旧票据不可复用，原合法非运行历史保留；两条自然浏览器流程保留原断言，组件/IPC 96/96，精确 Chromium 两原用例 180/180、205/205（2/2）；真实 Native/CLI 待核。
 
 **R2991–R2995 · 原 PostgreSQL 审批与当前读取资格**。[开发检查点](rounds-2991-2995.md)。列和索引精确原 reading/ready 及四个原 catalog 的实时权限同一 guard，保留原 FK/stats 独立选择、原 cancel/rollback；隔离源码 1/8 → 8/8，再 8/9 → 9/9，完整 Core 与真实 TLS 未验。
 

@@ -8,7 +8,7 @@
 
 **R3001–R3005 开发增量**　[原 OFS pack/idx 及完整依赖位置](rounds-3001-3005.md)。真实可丢弃 Git 源码定向 53/53；仅内部见证，旧 loose/direct 不能代用，没有 OFS 产品用例、独立本人入口或 Native 验收。
 
-**R2996–R3000 开发增量**　[两个原名单/图审核的窗口打断](rounds-2996-3000.md)。实际 Automation 开合退役旧票，保留可读的原非运行历史；组件/IPC 96/96。TC-AGENT-DIRECTORY-02(B)、TC-AGENT-GRAPH-01(B) 各加自然流程，精确浏览器及真实 Native 待核。
+**R2996–R3000 开发增量**　[两个原名单/图审核的窗口打断](rounds-2996-3000.md)。实际 Automation 开合退役旧票，保留可读的原非运行历史；组件/IPC 96/96。TC-AGENT-DIRECTORY-02(B)、TC-AGENT-GRAPH-01(B) 各加自然流程，匹配 Chromium 180/180、205/205（2/2）；真实 Native 待核。
 
 **R2991–R2995 开发增量**　[原 PostgreSQL receipt 与当前资格](rounds-2991-2995.md)。列/索引原 reading/ready，四个原 catalog 共用 current fence，同一 store guard 核实原实时权限；源码 1/8→8/8、补等待撤权 8/9→9/9；TC-AGENT-051(B)、TC-AGENT-124(B) 仅补原生外验，完整 Core/TLS 仍未验。
 
