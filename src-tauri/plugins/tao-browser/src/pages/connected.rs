@@ -20,6 +20,7 @@ fn refused() -> io::Error {
 struct Slot {
     owner: Owner,
     queued: VecDeque<Event>,
+    terminal: bool,
     ended: bool,
 }
 
@@ -57,6 +58,7 @@ impl Engine {
         if slot.ended || slot.queued.len() >= 32 {
             return Err(refused());
         }
+        slot.terminal |= matches!(&event, Event::Page(_, data) if matches!(data[3], 3 | 12));
         slot.ended = matches!(event, Event::Disconnected(_));
         slot.queued.push_back(event);
         Ok(())
@@ -93,22 +95,32 @@ impl Engine {
         Ok(())
     }
 
-    fn reap(mut self, expect_shutdown: bool) -> io::Result<()> {
+    fn reap(mut self, context: &contexts::Context, expect_shutdown: bool) -> io::Result<()> {
         // On orderly shutdown both endpoints still have to authenticate
         // the final teardown. Revoking the relay before that verdict
         // makes the monitor report an upstream disconnect on a clean exit.
         if !expect_shutdown && let Some(relay) = self.relay.take() {
             relay.revoke();
         }
-        let mut driver = self.driver.take().ok_or_else(refused)?;
+        let mut driver = self.driver.take().ok_or_else(|| {
+            context.quarantine();
+            refused()
+        })?;
         driver.revoke();
         let exit = self.lease.terminate_and_wait();
         if let Some(relay) = self.relay.take() {
             relay.revoke();
         }
-        exit?;
+        if exit.is_err() && !self.lease.retirement_verified() {
+            context.quarantine();
+            return exit;
+        }
         // Even a revoked protocol must join both workers after confirmed exit.
         let joined = driver.join_after_exit();
+        if expect_shutdown && joined.is_err() {
+            context.quarantine();
+        }
+        exit?;
         if expect_shutdown { joined } else { Ok(()) }
     }
 }
@@ -117,10 +129,23 @@ impl Engine {
 pub(super) struct Pool(Mutex<Option<Engine>>);
 
 impl Pool {
-    pub(super) fn existing(&self, owner: &Owner) -> Option<Uuid> {
-        let guard = self.0.try_lock().ok()?;
-        let engine = guard.as_ref()?;
-        (engine.paired && engine.accepts(owner)).then_some(engine.first.surface)
+    pub(super) fn existing(&self, owner: &Owner) -> io::Result<Option<Uuid>> {
+        use std::sync::TryLockError;
+        let guard = match self.0.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::Poisoned(_)) => return Err(refused()),
+        };
+        let Some(engine) = guard.as_ref() else {
+            return Ok(None);
+        };
+        if engine.stopping || engine.slots.values().all(|slot| slot.terminal) {
+            return Ok(None);
+        }
+        if !engine.accepts(owner) {
+            return Err(refused());
+        }
+        Ok(engine.paired.then_some(engine.first.surface))
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Engine>> {
@@ -196,10 +221,9 @@ impl Connection {
                 .and_then(|()| engine.driver()?.open(owner.clone(), Instant::now()))
                 .is_err()
             {
-                if guard
-                    .take()
-                    .is_none_or(|engine| engine.reap(false).is_err())
-                {
+                if let Some(engine) = guard.take() {
+                    let _ = engine.reap(&context, false);
+                } else {
                     context.quarantine();
                 }
                 return Err(refused());
@@ -225,6 +249,7 @@ impl Connection {
             Slot {
                 owner: owner.clone(),
                 queued: VecDeque::new(),
+                terminal: false,
                 ended: false,
             },
         );
@@ -282,6 +307,9 @@ impl Connection {
 
     pub(super) fn transfer(&self, bytes: &[u8]) -> io::Result<()> {
         self.with(|engine| {
+            if engine.slots[&self.owner.surface].terminal {
+                return Ok(());
+            }
             engine
                 .driver()?
                 .transfer(&self.owner, bytes, Instant::now())
@@ -289,11 +317,23 @@ impl Connection {
     }
 
     pub(super) fn disconnect(&self) -> io::Result<()> {
-        self.with(|engine| engine.driver()?.disconnect(&self.owner, Instant::now()))
+        self.with(|engine| {
+            if engine.slots[&self.owner.surface].terminal {
+                return Ok(());
+            }
+            engine.driver()?.disconnect(&self.owner, Instant::now())
+        })
     }
 
     pub(super) fn send(&self, bytes: &[u8]) -> io::Result<bool> {
-        self.with(|engine| engine.driver()?.send(&self.owner, bytes, Instant::now()))
+        self.with(|engine| {
+            // Another page may already have pumped our terminal receipt.
+            // Never forward, rebind or acknowledge a command after that.
+            if engine.slots[&self.owner.surface].terminal {
+                return Ok(false);
+            }
+            engine.driver()?.send(&self.owner, bytes, Instant::now())
+        })
     }
 
     /// The original process can exit immediately after writing Q. Drain
@@ -320,10 +360,7 @@ impl Connection {
         // racing open must never reuse the root between Q and the verdict.
         let engine = guard.take().ok_or_else(refused)?;
         self.detached = true;
-        if let Err(error) = engine.reap(true) {
-            self.context.quarantine();
-            return Err(error);
-        }
+        engine.reap(&self.context, true)?;
         Ok(true)
     }
 
@@ -359,9 +396,41 @@ impl Drop for Connection {
                 .get(&self.owner.surface)
                 .is_some_and(|slot| slot.owner == self.owner)
         }) && let Some(engine) = guard.take()
-            && engine.reap(false).is_err()
         {
-            self.context.quarantine();
+            let _ = engine.reap(&self.context, false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairing_contention_can_settle_but_a_poisoned_engine_cannot_be_reused() {
+        let pool = Pool::default();
+        let owner = Owner {
+            identity: Uuid::new_v4(),
+            host: Uuid::new_v4(),
+            generation: Uuid::new_v4(),
+            surface: Uuid::new_v4(),
+            window: Uuid::new_v4(),
+            route_revision: 1,
+        };
+        assert_eq!(pool.existing(&owner).unwrap(), None);
+        let guard = pool.lock();
+        assert_eq!(pool.existing(&owner).unwrap(), None);
+        drop(guard);
+        std::thread::scope(|s| {
+            assert!(
+                s.spawn(|| {
+                    let _guard = pool.lock();
+                    panic!("simulated owner failure");
+                })
+                .join()
+                .is_err()
+            );
+        });
+        assert!(pool.existing(&owner).is_err());
     }
 }

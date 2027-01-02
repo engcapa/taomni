@@ -97,6 +97,20 @@ class StorageChecks(unittest.TestCase):
                     with patch.object(storage_checks, "read_status", return_value=current):
                         storage_checks.native_scopes(ctx, "reopened")
 
+    @patch.object(storage_checks.time, "sleep")
+    def test_wkwebview_settles_only_the_initial_focus_before_sampling(self, _):
+        with tempfile.TemporaryDirectory() as temp:
+            ctx = SimpleNamespace(case_dir=Path(temp), session=Mock())
+            path = ctx.case_dir / "storage-focus-settle.json"
+            for bad in (False, ["private", 1, 2, 3]):
+                ctx.session.execute.side_effect = [True, bad]
+                with self.assertRaises(StepError):
+                    storage_checks.settle_wkwebview_focus(ctx)
+                self.assertFalse(path.exists())
+            ctx.session.execute.side_effect = [True, None, [18, 310, 0, 95]]
+            storage_checks.settle_wkwebview_focus(ctx)
+            self.assertEqual(json.loads(path.read_text()), dict(frames=18, elapsedMs=310, dx=0, dy=95))
+
     def test_frame_evidence_fails_on_any_shift_or_incomplete_sampling(self):
         with tempfile.TemporaryDirectory() as temp:
             ctx = SimpleNamespace(case_dir=Path(temp))

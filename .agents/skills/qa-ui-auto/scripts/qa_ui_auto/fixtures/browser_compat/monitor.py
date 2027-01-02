@@ -170,7 +170,31 @@ def check_relay_args(args, linux):
           "Ambiguous relay policy")
 
 
-def relay_zygote(proc, fields, floor):
+DIRECT_DNS = ("--host-resolver-rules=MAP localhost 10.0.2.2,MAP localhost. 10.0.2.2,"
+              "MAP *.localhost 10.0.2.2,MAP *.localhost. 10.0.2.2,MAP 127.0.0.1 10.0.2.2,"
+              "MAP ::1 [fd00::2],MAP ::ffff:7f00:1 10.0.2.2")
+
+
+def check_native_args(args, role, linux):
+    remaining = list(args)
+    if role == "renderer":
+        check(remaining.count("--tao-native-transport") == 1,
+              "A signed native renderer did not receive its transport policy")
+        remaining.remove("--tao-native-transport")
+    if linux and role == "network":
+        if DIRECT_DNS in remaining:
+            remaining.remove(DIRECT_DNS)
+        elif DIRECT_DNS.split()[0] in remaining:
+            fields = DIRECT_DNS.split()
+            start = remaining.index(fields[0])
+            check(remaining[start:start + len(fields)] == fields, "Unexpected stock resolver policy")
+            del remaining[start:start + len(fields)]
+    check(not any(arg.startswith((*RESTRICTED, "--host-resolver-rules", "--enable-quic",
+                   "--proxy-", "--no-proxy-server", "--tao-native-transport")) for arg in remaining),
+          "Unexpected native routing override")
+
+
+def stock_zygote(proc, fields, floor):
     parent = proc.parent()
     check(parent is not None and parent.exe() == proc.exe(), "Missing signed zygote parent")
     role = classify(posix_metrics.arguments(parent))
@@ -188,11 +212,11 @@ def relay_zygote(proc, fields, floor):
     return floor + 1
 
 
-def linux_security(proc, role, diagnostic, floor, *, relay=False):
+def linux_security(proc, role, diagnostic, floor, *, stock=False):
     status = Path("/proc", str(proc.pid), "status").read_text(encoding="ascii", errors="replace")
     fields = dict(row.split(":", 1) for row in status.splitlines() if ":" in row)
-    if relay and role == "zygote":
-        return relay_zygote(proc, fields, floor)
+    if stock and role == "zygote":
+        return stock_zygote(proc, fields, floor)
     check(int(fields["NoNewPrivs"]) == 1 and all(int(fields[key], 16) == 0
           for key in ("CapEff", "CapAmb", "CapInh", "CapPrm")), "A child retained privilege")
     ns = Path("/proc", str(proc.pid), "ns/net").stat()
@@ -347,6 +371,7 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
         check(not WINDOWS and not diagnostic and not chrome and "namespaceSdk" not in bundle.record,
               "Stock relay verification requires an isolated POSIX case")
     protected = LINUX and bool(bundle.record.get("namespaceSdk"))
+    stock = LINUX and "namespaceSdk" not in bundle.record
     executions = []
     windows_exits = {}
     for _, root in roots.values():
@@ -372,11 +397,13 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
             off = diagnostic and root in private
             if relay:
                 check_relay_args(args, LINUX)
-                if LINUX and role in ("broker", "gpu-process-broker", "utility-broker"):
-                    parent = proc.parent()
-                    check(parent in pending and parent.exe() == proc.exe(), "Unowned service broker")
-                    role = posix_metrics.private_role(proc, args, role)
-                    valid |= {"gpu-broker", "network-broker"}
+            if stock and not off and role in ("broker", "gpu-process-broker", "utility-broker"):
+                parent = proc.parent()
+                check(parent in pending and parent.exe() == proc.exe(), "Unowned service broker")
+                role = posix_metrics.private_role(proc, args, role)
+                valid |= {"gpu-broker", "network-broker"}
+            if not off and chrome and (stock or not LINUX):
+                check_native_args(args, role, LINUX)
             if protected and not off:
                 role = posix_metrics.private_role(proc, args, role)
                 valid |= {"gpu-guard", "network-guard", "gpu-broker", "network-broker"}
@@ -403,7 +430,7 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
                 if role != "browser":
                     check(root in floors, "Missing independent browser sandbox floor")
                 floor = floors.get(root, 0)
-                filters = linux_security(proc, role, off, floor, relay=relay)
+                filters = linux_security(proc, role, off, floor, stock=stock and not off)
                 if role == "browser":
                     floors[root] = max(filters, floor)
             if WINDOWS and getattr(bundle, "trace", None):
@@ -425,7 +452,7 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
     for tree, row in groups.items():
         check(row["browser"] >= 1 and row["network"] == 1 and row["gpu"] == 1, "Ambiguous supervised process roles")
         if LINUX and not (diagnostic and tree in private):
-            if relay:
+            if stock:
                 check(row["browser"] == 3 and row["zygote"] == 2 and
                       row["gpu-broker"] == row["network-broker"] == 1, "Incomplete stock engine tree")
             check(row["zygote"] >= 1, "No sandboxed zygote in the supervised process tree")

@@ -1,8 +1,7 @@
 //! The public CEF 158 SDK uses Chromium's stock zygote. It has neither the
-//! private service listener nor the namespace SDK's challenge ABI. Its only
-//! production transport is the authenticated V2.1 relay, behind a TAP that
-//! admits TCP to that one endpoint. No failure of a challenge selects this
-//! policy. The other launch paths continue to require their own evidence.
+//! private service listener nor the namespace SDK's challenge ABI. Validate
+//! the stock process tree independently of the authenticated TAP policy.
+//! No failure of a challenge can select this launch path.
 use super::{Role, classify, credentials, field, gap, list, ns, number, refused};
 use std::{collections::BTreeMap, fs, io, path::Path};
 
@@ -16,9 +15,65 @@ struct Node {
 
 #[derive(Default)]
 pub(super) struct Tree {
+    native: bool,
+    graphics: bool,
     nodes: BTreeMap<u32, Node>,
     reaper: Option<u32>,
     worker: Option<u32>,
+}
+
+// The lab user namespace can hide a host root owner. Only the local
+// stock comparison may use the independently compiled device snapshot.
+fn render_owner(uid: u32, key: impl FnOnce() -> String) -> bool {
+    #[cfg(all(
+        feature = "linux-stock-comparison",
+        not(any(
+            feature = "posix-cef-release",
+            feature = "linux-namespace-comparison",
+            feature = "posix-cef-relay-control"
+        ))
+    ))]
+    let proof = option_env!("TAOMNI_LOCAL_DRM");
+    #[cfg(not(all(
+        feature = "linux-stock-comparison",
+        not(any(
+            feature = "posix-cef-release",
+            feature = "linux-namespace-comparison",
+            feature = "posix-cef-relay-control"
+        ))
+    )))]
+    let proof: Option<&str> = None;
+    uid == 0
+        || (uid == 65534 && proof.is_some_and(|expected| !expected.is_empty() && key() == expected))
+}
+
+fn render_node() -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    (128..192).any(|index| {
+        let path = format!("/dev/dri/renderD{index}");
+        let Ok(node) = fs::symlink_metadata(&path) else {
+            return false;
+        };
+        let Ok(path) = std::ffi::CString::new(path) else {
+            return false;
+        };
+        let owned = render_owner(node.uid(), || {
+            let ns = i128::from(node.ctime()) * 1_000_000_000 + i128::from(node.ctime_nsec());
+            format!(
+                "{}:{}:{}:{}:{ns}",
+                node.dev(),
+                node.ino(),
+                node.rdev(),
+                node.mode()
+            )
+        });
+        node.file_type().is_char_device()
+            && owned
+            && libc::major(node.rdev()) == 226
+            && libc::minor(node.rdev()) == index
+            // SAFETY: path owns this NUL-terminated string through access.
+            && unsafe { libc::access(path.as_ptr(), libc::R_OK | libc::W_OK) == 0 }
+    })
 }
 
 const RELAY_DNS: &str = "--host-resolver-rules=EXCLUDE 10.0.2.2, MAP * ~NOTFOUND";
@@ -63,6 +118,9 @@ fn fixed_switches<'a>(mut fields: &'a [&'a str]) -> io::Result<Vec<&'a str>> {
                 "--enable-quic",
                 "--use-angle",
                 "--disable-gpu-sandbox",
+                "--ignore-gpu-blocklist",
+                "--ignore-gpu-blacklist",
+                "--use-gpu-in-tests",
                 "--gpu-sandbox-failures-fatal",
                 "--use-gl",
             ]
@@ -84,6 +142,14 @@ fn fixed_switches<'a>(mut fields: &'a [&'a str]) -> io::Result<Vec<&'a str>> {
 }
 
 impl Tree {
+    pub fn new(restricted: bool) -> Self {
+        Self {
+            native: !restricted,
+            graphics: !restricted && render_node(),
+            ..Self::default()
+        }
+    }
+
     pub fn classify(&self, parent: u32, fields: &[&str]) -> io::Result<Role> {
         let owner = self.nodes.get(&parent).ok_or_else(refused)?.role;
         if let Role::Child(tag @ (b'g' | b'n' | b'a' | b'v')) = owner {
@@ -95,9 +161,47 @@ impl Tree {
             }
             return Err(gap("browser-release-broker-role"));
         }
-        let args = fixed_switches(fields)?;
+        let mut native = fields.to_vec();
+        if self.native {
+            if native.iter().any(|arg| {
+                arg.starts_with("--host-resolver-rules")
+                    || arg.starts_with("--force-webrtc-ip-handling-policy")
+                    || arg.starts_with("--disable-quic")
+            }) {
+                return Err(gap("browser-native-transport-override"));
+            }
+            // Only the signed browser marks renderers. The resolver override
+            // was already validated as an exact network-service-only mapping.
+            if let Some(at) = native.iter().position(|s| *s == "--tao-native-transport") {
+                native.remove(at);
+                if classify(&native, false)? != Role::Child(b'r') {
+                    return Err(gap("browser-native-transport-owner"));
+                }
+            } else if native.contains(&"--type=renderer") {
+                return Err(gap("browser-unmarked-native-renderer"));
+            }
+        }
+        // Match the exact EGL pair on a desktop GPU. Remove it before
+        // checking the ordinary deny-list so duplicates still fail.
+        let accelerated = self.graphics && self.native && native.contains(&"--use-gl=angle");
+        if accelerated {
+            for switch in ["--use-gl=angle", "--use-angle=gl-egl"] {
+                let at = native
+                    .iter()
+                    .position(|arg| *arg == switch)
+                    .ok_or_else(|| gap("browser-release-gpu-mode"))?;
+                native.remove(at);
+            }
+        }
+        let args = fixed_switches(&native)?;
         let role = classify(&args, false)?;
-        if role == Role::Child(b'g') && !args.contains(&"--use-gl=disabled") {
+        let software = args.contains(&"--use-gl=disabled");
+        // The stock launcher also copies the exact GL pair to NetworkService
+        // and StorageService. Their own sandbox and topology must still match.
+        // Neither can satisfy the separate mandatory GPU process proof.
+        if accelerated && (software || !matches!(role, Role::Child(b'g' | b'n' | b's')))
+            || role == Role::Child(b'g') && !software && !accelerated
+        {
             return Err(gap("browser-release-gpu-mode"));
         }
         Ok(role)
@@ -154,7 +258,7 @@ impl Tree {
                 // Stock GPU / NetworkService are direct exec children with
                 // their own syscall policies. Chromium can rebuild the user
                 // namespace in its pre-sandbox hook, never the network or PID
-                // scope containing the one-endpoint packet gate.
+                // scope containing the authenticated packet gate.
                 (Role::Browser, Role::Child(b'n' | b'g' | b'a')) => same_net && same_pid && !init,
                 (Role::Child(tag), Role::Broker(owned)) if tag == owned => {
                     same_net
@@ -232,6 +336,9 @@ fn zygote(status: &str, floor: u32, worker: bool) -> io::Result<()> {
 }
 
 #[cfg(test)]
+mod render_node_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -296,6 +403,40 @@ mod tests {
         assert_eq!(tree.classify(3, &gpu).unwrap(), Role::Child(b'g'));
         assert!(tree.classify(3, &gpu[..2]).is_err());
         assert!(tree.classify(3, &[gpu[0], gpu[2]]).is_err());
+    }
+
+    #[test]
+    fn native_policy_requires_an_exact_renderer_marker_and_no_relay_overrides() {
+        let mut tree = Tree::new(false);
+        tree.nodes.insert(
+            1,
+            Node {
+                role: Role::Browser,
+                user: 1,
+                net: 2,
+                pid: 3,
+            },
+        );
+        let renderer = "--type=renderer";
+        let native = "--tao-native-transport";
+        assert_eq!(
+            tree.classify(1, &[renderer, native]).unwrap(),
+            Role::Child(b'r')
+        );
+        for extra in [
+            native,
+            "--disable-quic",
+            RELAY_UDP,
+            RELAY_DNS,
+            "--proxy-server=example",
+        ] {
+            assert!(tree.classify(1, &[renderer, native, extra]).is_err());
+        }
+        assert!(tree.classify(1, &[renderer]).is_err());
+        assert!(tree.classify(1, &[native]).is_err());
+        assert!(tree.classify(1, &["--type=zygote", native]).is_err());
+        tree.native = false;
+        assert!(tree.classify(1, &[renderer, native]).is_err());
     }
 
     #[test]

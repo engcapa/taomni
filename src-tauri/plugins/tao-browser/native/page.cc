@@ -1,4 +1,7 @@
 #include "page.h"
+#include "blank_popup.h"
+#include "page_input.h"
+#include "page_popup.h"
 #include "devtools.h"
 #include "page_source.h"
 #include "include/cef_parser.h"
@@ -65,9 +68,12 @@ class Client final : public Page,
       source_ = std::make_shared<PageSource>(!(services_->tool_flags & kPrivate), services_->tool_reply,
           [this](int w, int h, const void* pixels) { Deliver(w, h, pixels); });
     }
+    if (services_->ordinary_web && services_->tool_flags && services_->dialog && services_->stay)
+      dialogs_ = std::make_shared<PageDialogs>(services_->dialog, services_->stay);
     if ((services_->tool_flags & kDevices) && services_->media_event)
       media_ = std::make_shared<MediaAccess>(services_->media_event);
-    tools_ = std::make_shared<DevTools>(services_->tool_reply, services_->tool_flags & kPrivate);
+    tools_ = std::make_shared<DevTools>(services_->tool_reply, services_->tool_flags & kPrivate,
+                                        services_->request_context, services_->current);
 #ifdef TAO_VIEWS_DOCK_PROTOTYPE
     if ((services_->tool_flags & kDevTools) && !(services_->tool_flags & kPrivate) &&
         !services_->first_renderer && ViewsDock::Armed(context)) {
@@ -122,45 +128,7 @@ class Client final : public Page,
                       cef_cursor_type_t type, const CefCursorInfo&) override {
     if (!Interactive() || !browser || !browser_->IsSame(browser) || !document_ ||
         warming_ || navigating_ || displaying_ || !services_->cursor) return false;
-    // Use stable protocol values, independent of the CEF enum numbering.
-    int shape = 0;
-    switch (type) {
-      case CT_POINTER: shape = 0; break;
-      case CT_HAND: shape = 1; break;
-      case CT_IBEAM: shape = 2; break;
-      case CT_CROSS: shape = 3; break;
-      case CT_HELP: shape = 4; break;
-      case CT_WAIT: shape = 5; break;
-      case CT_PROGRESS: shape = 6; break;
-      case CT_GRAB: shape = 7; break;
-      case CT_GRABBING: shape = 8; break;
-      case CT_MOVE: shape = 9; break;
-      case CT_NOTALLOWED: shape = 10; break;
-      case CT_NODROP: shape = 11; break;
-      case CT_COPY: shape = 12; break;
-      case CT_ALIAS: shape = 13; break;
-      case CT_CELL: shape = 14; break;
-      case CT_VERTICALTEXT: shape = 15; break;
-      case CT_ZOOMIN: shape = 16; break;
-      case CT_ZOOMOUT: shape = 17; break;
-      case CT_CONTEXTMENU: shape = 18; break;
-      case CT_EASTRESIZE: shape = 19; break;
-      case CT_WESTRESIZE: shape = 20; break;
-      case CT_NORTHRESIZE: shape = 21; break;
-      case CT_SOUTHRESIZE: shape = 22; break;
-      case CT_NORTHEASTRESIZE: shape = 23; break;
-      case CT_NORTHWESTRESIZE: shape = 24; break;
-      case CT_SOUTHEASTRESIZE: shape = 25; break;
-      case CT_SOUTHWESTRESIZE: shape = 26; break;
-      case CT_NORTHSOUTHRESIZE: shape = 27; break;
-      case CT_EASTWESTRESIZE: shape = 28; break;
-      case CT_NORTHEASTSOUTHWESTRESIZE: shape = 29; break;
-      case CT_NORTHWESTSOUTHEASTRESIZE: shape = 30; break;
-      case CT_COLUMNRESIZE: shape = 31; break;
-      case CT_ROWRESIZE: shape = 32; break;
-      default: break;
-    }
-    services_->cursor(document_, shape);
+    services_->cursor(document_, PageCursor(type));
     return true;
   }
 
@@ -222,13 +190,17 @@ class Client final : public Page,
     if (!host) return displaying_ != 0;
     switch (command) {
       case Command::Back:
-        if (!BackAvailable(browser_, browser_->CanGoBack())) return false;
-        browser_->GoBack();
+      case Command::Forward: {
+        // The toolbar reflects the last asynchronous loading-state event.
+        // A second click can reach us after the history entry disappeared.
+        // Refresh that state without turning a legal input into a bad packet.
+        const bool back = BackAvailable(browser_, browser_->CanGoBack());
+        const bool forward = browser_->CanGoForward();
+        if (command == Command::Back && back) browser_->GoBack();
+        else if (command == Command::Forward && forward) browser_->GoForward();
+        else services_->navigation(navigation_, "", browser_->IsLoading(), back, forward);
         break;
-      case Command::Forward:
-        if (!browser_->CanGoForward()) return false;
-        browser_->GoForward();
-        break;
+      }
       case Command::Stop: browser_->StopLoad(); break;
       case Command::Reload: browser_->Reload(); break;
       case Command::FindNext:
@@ -256,6 +228,7 @@ class Client final : public Page,
   bool Show(int width, int height, bool focused, int source) override {
     if (!browser_ || !Current() || width < 1 || width > 4096 || height < 1 || height > 4096)
       return false;
+    if (width != width_ || height != height_ || displaying_ != source) popup_.Show(false);
     width_ = width;
     height_ = height;
     visible_ = true;
@@ -265,6 +238,8 @@ class Client final : public Page,
       dirty_ = false;
     }
     if (source && media_) media_->Cancel();
+    if (source && dialogs_) dialogs_->Cancel();
+    if (source && blank_) blank_->Retire();
     displaying_ = source;
     auto host = browser_->GetHost();
     if (source_) source_->Viewport(source, width, height, focused);
@@ -285,7 +260,11 @@ class Client final : public Page,
     return true;
   }
   void Hide() override {
+    if (blank_) blank_->Retire();
+    menu_.Reset();
+    popup_.Show(false);
     if (media_) media_->Cancel();
+    if (dialogs_) dialogs_->Cancel();
     visible_ = focused_ = false;
     tools_->Background();
     if (source_) source_->Viewport(0, width_, height_, false);
@@ -303,7 +282,17 @@ class Client final : public Page,
       // actions require explicit, separate workbench gestures.
       if (event.modifiers || event.windows_key_code < 33 || event.windows_key_code > 40) return;
     }
-    if (auto host = Target()) host->SendKeyEvent(event);
+    if (auto host = Target()) {
+      if (!displaying_ && PageEditShortcut(browser_, event)) return;
+      host->SendKeyEvent(event);
+      if (!displaying_ && event.type == KEYEVENT_RAWKEYDOWN && event.windows_key_code == 13 &&
+          !(event.modifiers & (EVENTFLAG_CONTROL_DOWN | EVENTFLAG_COMMAND_DOWN | EVENTFLAG_ALT_DOWN))) {
+        CefKeyEvent enter = event;
+        enter.type = KEYEVENT_CHAR;
+        enter.character = enter.unmodified_character = 13;
+        host->SendKeyEvent(enter);
+      }
+    }
   }
   void Pointer(const CefMouseEvent& event, cef_mouse_button_type_t button,
                bool up, int clicks) override {
@@ -348,9 +337,20 @@ class Client final : public Page,
   void GetViewRect(CefRefPtr<CefBrowser>, CefRect& rect) override {
     rect = CefRect(0, 0, width_, height_);
   }
-  void OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList&,
+  void OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) override {
+    if (!browser_ || !browser_->IsSame(browser)) return;
+    popup_.Show(show && Interactive() && !displaying_);
+    if (!show && Interactive() && !displaying_) browser_->GetHost()->Invalidate(PET_VIEW);
+  }
+  void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect& rect) override {
+    if (browser_ && browser_->IsSame(browser) && !displaying_) popup_.Resize(rect);
+  }
+  void OnPaint(CefRefPtr<CefBrowser> browser, PaintElementType type, const RectList&,
                const void* pixels, int width, int height) override {
-    if (!displaying_ && type == PET_VIEW) Deliver(width, height, pixels);
+    if (!Interactive() || displaying_ || !browser_->IsSame(browser)) return;
+    if (type == PET_POPUP && popup_.Paint(pixels, width, height))
+      browser_->GetHost()->Invalidate(PET_VIEW);
+    if (type == PET_VIEW) Deliver(width, height, pixels);
   }
   void Deliver(int width, int height, const void* pixels) {
     if (!Interactive() || !pixels || width != width_ || height != height_) return;
@@ -361,7 +361,7 @@ class Client final : public Page,
     if (++frame_ == 0) ++frame_;
     pending_ = frame_;
     dirty_ = false;
-    services_->paint(frame_, width, height, pixels);
+    services_->paint(frame_, width, height, displaying_ ? pixels : popup_.Compose(pixels, width, height));
   }
   void Acknowledge(uint64_t frame) override {
     if (!frame || frame != pending_) return;
@@ -386,6 +386,8 @@ class Client final : public Page,
       ++navigation_;
       find_.clear();
       navigating_ = true;
+      if (blank_) blank_->Retire();
+      if (dialogs_) dialogs_->Bind(request->GetURL(), 0);
       if (services_->tool_flags) services_->tool_capabilities(services_->tool_flags, 0);
     }
     return false;
@@ -408,12 +410,15 @@ class Client final : public Page,
     return this;
   }
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
-      CefRefPtr<CefRequest> request, CefRefPtr<CefCallback>) override {
+      CefRefPtr<CefRequest> request, CefRefPtr<CefCallback> callback) override {
     if (!frame || !request || !Allowed(request->GetURL(), request->GetMethod(),
         request->GetResourceType() == RT_MAIN_FRAME || request->GetResourceType() == RT_SUB_FRAME,
         frame->IsMain())) return RV_CANCEL;
     if (source_ && frame->IsMain() && request->GetResourceType() == RT_MAIN_FRAME)
       source_->Capture().Bind(request);
+    if (services_->request_context)
+      return services_->request_context->Authorize(request, callback,
+          [self = CefRefPtr<Client>(this)] { return self->Current(); });
     return RV_CONTINUE;
   }
   bool OnResourceResponse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
@@ -443,12 +448,26 @@ class Client final : public Page,
     }
     return OpenLink(browser, frame, url, disposition, user_gesture);
   }
-  bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int,
+  bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
                      const CefString& url, const CefString&,
                      CefLifeSpanHandler::WindowOpenDisposition disposition, bool user_gesture,
-                     const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
+                     const CefPopupFeatures&, CefWindowInfo& window, CefRefPtr<CefClient>& client,
                      CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
-    return OpenLink(browser, frame, url, disposition, user_gesture);
+    if (!url.empty() && url != "about:blank")
+      return OpenLink(browser, frame, url, disposition, user_gesture);
+    if (!user_gesture || !services_->ordinary_web || dock_ || !Interactive() || navigating_ ||
+        displaying_ || !document_ || !browser || !browser->IsSame(browser_) || !frame ||
+        !frame->IsValid() || !frame->IsMain() || (blank_ && !blank_->Closed())) return true;
+    blank_ = BlankPopup::Reserve(popup_id, browser_, window,
+        [self = CefRefPtr<Client>(this), frame, disposition, doc = document_](const CefString& target) {
+          if (self->document_ == doc) self->OpenLink(self->browser_, frame, target, disposition, true);
+        });
+    if (!blank_) return true;
+    client = blank_;
+    return false;
+  }
+  void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int popup_id) override {
+    if (blank_) blank_->Aborted(popup_id);
   }
 
   bool BackAvailable(CefRefPtr<CefBrowser> browser, bool back) const {
@@ -462,11 +481,20 @@ class Client final : public Page,
     return back;
   }
 
+  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                       const CefString& url) override {
+    if (!browser_ || !browser || !browser_->IsSame(browser) || !frame || !frame->IsMain() ||
+        !services_->ordinary_web || !services_->address || warming_ || navigating_ || !document_ ||
+        !Allowed(url, "GET", true, true)) return;
+    services_->address(document_, url.ToString());
+  }
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override {
     if (Current()) services_->navigation(navigation_, "", loading, BackAvailable(browser, back), forward);
   }
   void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
+    menu_.Reset();
+    popup_.Show(false);
     if (media_) media_->Navigated(frame);
     if (frame->IsMain() && Current() && !warming_) {
       if (services_->checkpoint) services_->checkpoint(0);
@@ -480,6 +508,8 @@ class Client final : public Page,
         if (source_) source_->Committed(document_, url);
         tools_->Committed(document_, url);
         services_->tool_capabilities(services_->tool_flags, document_);
+        if (dialogs_) dialogs_->Bind(url, document_);
+        OnAddressChange(browser, frame, url);
       }
     }
   }
@@ -508,18 +538,28 @@ class Client final : public Page,
     if (frame->IsMain() && Current() && code == ERR_ABORTED && navigating_ && services_->tool_flags) {
       navigating_ = false;
       if (source_) source_->Capture().Abort();
+      if (dialogs_) dialogs_->Bind(frame->GetURL(), document_);
       services_->tool_capabilities(services_->tool_flags, document_);
     }
     if (frame->IsMain() && code != ERR_ABORTED && Current()) {
       if (source_) source_->LoadFailed();
+      if (dialogs_) dialogs_->Bind({}, 0);
       if (services_->load_error) services_->load_error(static_cast<int>(code));
       services_->failure("navigation");
     }
   }
-  bool GetAuthCredentials(CefRefPtr<CefBrowser>, const CefString&, bool proxy, const CefString& host,
+  bool GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& url, bool proxy, const CefString& host,
       int port, const CefString& realm, const CefString& scheme, CefRefPtr<CefAuthCallback> cb) override {
-    return proxy && Current() && services_->proxy_auth && services_->proxy_auth(
+    if (!Current()) return false;
+    if (proxy) return services_->proxy_auth && services_->proxy_auth(
         host.ToString(), port, realm.ToString(), scheme.ToString(), cb);
+    // Never share login data with the independent proxy callback. CEF
+    // delivers this request on IO, so re-check the surface on UI.
+    return dialogs_ && browser && dialogs_->Authenticate(url, host, port, realm, scheme, cb,
+        [self = CefRefPtr<Client>(this), browser] {
+          return self->Interactive() && !self->displaying_ && !self->warming_ &&
+                 self->browser_->IsSame(browser);
+        });
   }
   bool OnCertificateError(CefRefPtr<CefBrowser>, cef_errorcode_t, const CefString&,
                           CefRefPtr<CefSSLInfo>, CefRefPtr<CefCallback>) override { return false; }
@@ -549,21 +589,49 @@ class Client final : public Page,
     cb->Continue(CEF_PERMISSION_RESULT_DENY);
     return true;
   }
-  bool OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefString&, const CefString&,
+  bool OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString&, const CefString&,
       const std::vector<CefString>&, const std::vector<CefString>&, const std::vector<CefString>&,
       CefRefPtr<CefFileDialogCallback> cb) override {
+    // Delegate to Chromium's FileSelectHelper and native OS picker. Only
+    // Chromium receives the selected paths and grants access to the
+    // requesting frame. Save/download dialogs have a separate owner.
+    if (services_->ordinary_web && Interactive() && !navigating_ && !displaying_ && document_ &&
+        browser && browser_->IsSame(browser) &&
+        (mode == FILE_DIALOG_OPEN || mode == FILE_DIALOG_OPEN_MULTIPLE ||
+         mode == FILE_DIALOG_OPEN_FOLDER)) return false;
     cb->Cancel();
     return true;
   }
-  void OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-      CefRefPtr<CefContextMenuParams>, CefRefPtr<CefMenuModel> model) override { model->Clear(); }
-  bool OnJSDialog(CefRefPtr<CefBrowser>, const CefString&, JSDialogType, const CefString&,
-                  const CefString&, CefRefPtr<CefJSDialogCallback>, bool& suppress) override {
-    suppress = true;
-    return false;
+  void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+      CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model) override {
+    model->Clear();
+    if (!Interactive() || !document_ || displaying_ || navigating_ || !frame || !frame->IsValid() ||
+        !services_->menu || !browser || !browser_->IsSame(browser) || !params) return;
+    auto link = params->GetLinkUrl();
+    if (link.empty() || !Allowed(link, "GET", true, true)) link.clear();
+    menu_.Present(frame, params, document_, link.ToString(), services_->menu);
   }
-  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool reload,
+  void MenuAction(int token, int document, const std::string& action) override {
+    if (!Interactive() || displaying_ || navigating_ || document != document_) return;
+    menu_.Run(browser_, token, document, action, services_->new_tab);
+  }
+  bool OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& url, JSDialogType type,
+                  const CefString& message, const CefString& initial,
+                  CefRefPtr<CefJSDialogCallback> cb, bool& suppress) override {
+    suppress = !(dialogs_ && Interactive() && !navigating_ && !displaying_ && browser &&
+        browser_->IsSame(browser) && dialogs_->Script(url, type, message, initial, cb));
+    return !suppress;
+  }
+  void OnResetDialogState(CefRefPtr<CefBrowser>) override {
+    if (dialogs_) dialogs_->Cancel(true);
+  }
+  void DialogDecision(const DialogAnswer& answer) override {
+    if (dialogs_) dialogs_->Reply(answer, Interactive() && !displaying_);
+  }
+  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&, bool reload,
                             CefRefPtr<CefJSDialogCallback> cb) override {
+    if (dialogs_ && Interactive() && !displaying_ && browser && browser_->IsSame(browser) &&
+        dialogs_->Leave(browser->GetMainFrame()->GetURL(), document_, reload, cb)) return true;
     cb->Continue(!Current() || (services_->allow_unload && services_->allow_unload(reload)), {});
     return true;
   }
@@ -583,13 +651,25 @@ class Client final : public Page,
     if (!Current()) { if (cb) cb->Cancel(); return; }
     downloads_.Update(navigation_, item, cb);
   }
-  void OnRenderProcessTerminated(CefRefPtr<CefBrowser>, TerminationStatus, int,
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status, int,
                                  const CefString&) override {
-    if (Current()) services_->failure("renderer-terminated");
+    if (!Current()) return Close(true);
+    // A lost renderer is local to each affected browser. The supervisor
+    // still verifies every process and must reject failed launches, code
+    // integrity failures, invalid identities and unclassified terminations.
+    const bool local = status == TS_PROCESS_CRASHED || status == TS_PROCESS_OOM ||
+#if CEF_API_ADDED(15800)
+                       status == TS_EVICTED_FOR_MEMORY ||
+#endif
+                       status == TS_PROCESS_WAS_KILLED;
+    if (local && browser && browser_ && browser_->IsSame(browser) &&
+        !warming_ && services_->renderer_lost) services_->renderer_lost();
+    else services_->failure("renderer-terminated");
     Close(true);
   }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     if (media_) media_->Retire();
+    if (dialogs_) dialogs_->Cancel();
     revoked_.store(true);
     browser_ = nullptr;
     downloads_.Revoke();
@@ -600,8 +680,12 @@ class Client final : public Page,
         closed();
       });
     };
-    if (source_) source_->Retire(std::move(finish));
-    else finish();
+    auto retire = [source = source_, finish = std::move(finish)]() mutable {
+      if (source) source->Retire(std::move(finish));
+      else finish();
+    };
+    if (blank_) blank_->Retire(std::move(retire));
+    else retire();
   }
 
  private:
@@ -646,6 +730,8 @@ class Client final : public Page,
   Downloads downloads_;
   std::shared_ptr<DevTools> tools_;
   std::shared_ptr<MediaAccess> media_;
+  std::shared_ptr<PageDialogs> dialogs_;
+  CefRefPtr<BlankPopup> blank_;
   std::shared_ptr<PageSource> source_;
   int displaying_ = 0;
   CefRefPtr<ViewsDock> dock_;
@@ -656,6 +742,8 @@ class Client final : public Page,
   uint32_t resume_sequence_ = 0;
   std::string resume_target_;
   bool resume_pending_ = false;
+  PageMenu menu_;
+  PagePopup popup_;
   std::atomic<bool> revoked_{false};
   CefRefPtr<CefBrowser> browser_;
   CefString find_;

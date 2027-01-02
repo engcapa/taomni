@@ -67,6 +67,10 @@ def prepare(case):
     lab.bind("ipv6", host=V6)
     lab.options["http"] = {"artifact": "artifact-bad"}
     lab.options["socks"] = {"artifact": "artifact-cancel"}
+    if case.number in (2, 33):
+        from .route_socket import NavigationSocket
+        lab.options["direct"] = {"observeHistory": True}
+        lab.navigation_socket = NavigationSocket()
     route_environment.install(case)
     Payload(case)
     Input(case)
@@ -102,8 +106,13 @@ def connected(case, ctx, phase):
         check(len(lab.channels) == 1, "The document does not own exactly one open WebSocket")
     if phase == "direct":
         lab.wait(phase, "rejected-addresses", seconds=22)
+        if case.number in (2, 33):
+            lab.perform(lab.navigation_socket.opened(lab, row))
     if phase == "ipv4":
-        until(lambda: not lab.channels, "The old document's WebSocket did not close", 8)
+        if case.number in (2, 33):
+            lab.navigation_socket.departed(case, row)
+        else:
+            until(lambda: not lab.channels, "The old document's WebSocket did not close", 8)
     info = verify_boundary(case)
     if phase == "direct":
         check(lab.count("bounce", "direct") == 1 and lab.count("bounce") == 1,

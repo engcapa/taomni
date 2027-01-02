@@ -1,5 +1,6 @@
 import { pageCursors } from "./pageCursors";
 import { DeviceAccess } from "./media";
+import { WebDialogs } from "./webDialogs";
 import { PageTools } from "./pageTools";
 import type { Binding, PagePort } from "./PageSurface";
 
@@ -7,6 +8,7 @@ import type { Binding, PagePort } from "./PageSurface";
 // The renderer has no authority to provide an endpoint, a path or credentials.
 export type PageStream = {
   owner: Binding;
+  preedit?: PagePort["preedit"];
   listen: (receive: (packet: Uint8Array) => void, disconnected: () => void) => () => void;
   write: (bytes: Uint8Array) => void;
   dispose: () => void;
@@ -41,10 +43,22 @@ export function pagePort(stream: PageStream): PagePort {
   let width = 0;
   let height = 0;
   let pending = 0;
+  let menuToken = 0;
   let documentId = 0;
+  let committedDocument = 0;
+  let sandboxVerified = false;
   let visible = false;
   let source = 0;
   let lastPaint = 0;
+  const dialogs = new WebDialogs(write, (dialog) => {
+    if (stopping && (!dialog || dialog.code === 4 || dialog.code === 5)) {
+      // The native close deadline is for retiring a page. An active
+      // beforeunload decision must wait for its user, even past 10 seconds.
+      clearTimeout(stopping.timer);
+      if (!dialog) stopping.timer = window.setTimeout(() => end(true), 10000);
+    }
+    emit({ kind: "dialog", dialog } as Body);
+  });
   const devices = new DeviceAccess(sendMedia, (media) => emit({ kind: "media", media } as Body));
   const tools = new PageTools((status) => emit({ kind: "tools", tools: status } as Body));
 
@@ -106,6 +120,7 @@ export function pagePort(stream: PageStream): PagePort {
 
   function setVisible(show: boolean, w: number, h: number, doc = 0) {
     if (ended) return;
+    if (!show || doc) dialogs.cancel();
     if (stopping) {
       stopping.view = [show, w, h, doc];
       if (!show) {
@@ -149,7 +164,42 @@ export function pagePort(stream: PageStream): PagePort {
       if (bytes[3] === 6 && bytes.length === 28) {
         tools.capabilities(w, h, frame);
         documentId = frame;
+        sandboxVerified = !!(h & 0x10000);
+        if (frame) committedDocument = frame;
         return devices.capabilities(w, frame);
+      }
+      if (bytes[3] === 13) {
+        if (!revision || !frame || (h && h !== committedDocument) || bytes.length > 65564) {
+          throw Error("web-dialog");
+        }
+        return dialogs.event(frame, h, w, decoder.decode(bytes.subarray(28)), !!listener && sandboxVerified &&
+          visible && !source && (!stopping || w === 4 || w === 5) && !stopping?.hidden);
+      }
+      if (bytes[3] === 14) {
+        if (frame || !revision || !h || h !== documentId || w || bytes.length > 8220) throw Error("address");
+        const address = decoder.decode(bytes.subarray(28));
+        const url = new URL(address);
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password ||
+            /[\\\u0000-\u001f\u007f]/.test(address)) throw Error("address-url");
+        if (sandboxVerified) emit({ kind: "address", address, origin: url.origin } as Body);
+        return;
+      }
+      if (bytes[3] === 16) {
+        if (frame !== ++menuToken || !revision || !h || h !== documentId || (w & ~0x5c) ||
+            bytes.length < 32 || bytes.length > 8224) throw Error("context");
+        const x = view.getUint16(28, true);
+        const y = view.getUint16(30, true);
+        const link = decoder.decode(bytes.subarray(32)) || undefined;
+        if (x >= 4096 || y >= 4096) throw Error("context-position");
+        if (link) {
+          const url = new URL(link);
+          if (!["https:", "http:"].includes(url.protocol) || url.username || url.password ||
+              /[\u0000-\u001f\u007f]/.test(link)) throw Error("context-url");
+        }
+        if (visible && !source && !stopping && revision === viewport) {
+          emit({ kind: "context", menu: { token: frame, document: h, flags: w, x, y, link } } as Body);
+        }
+        return;
       }
       if (bytes[3] === 11) {
         if (frame || !revision || !h || h !== documentId || w >= pageCursors.length || bytes.length !== 28) {
@@ -199,6 +249,7 @@ export function pagePort(stream: PageStream): PagePort {
       }
       if (bytes.length !== 28 || w) throw Error("receipt");
       if (bytes[3] === 3) { end(!stopping); return; }
+      if (bytes[3] === 12) { end(true); return; }
       if (bytes[3] === 4) { finish(false); return; }
       throw Error("event");
     } catch {
@@ -208,6 +259,7 @@ export function pagePort(stream: PageStream): PagePort {
 
   return {
     owner,
+    preedit: stream.preedit,
     subscribe(callback) {
       if (listener) throw Error("already-attached");
       listener = callback;
@@ -225,6 +277,9 @@ export function pagePort(stream: PageStream): PagePort {
           Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height) {
         return { x, y, frame, viewport };
       }
+    },
+    dialog(dialog, result) {
+      if (!ended) dialogs.reply(dialog, result, visible && !source && !stopping?.hidden);
     },
     media(track, action) {
       if (!ended && !stopping) devices.choose(track, action, visible && !source);

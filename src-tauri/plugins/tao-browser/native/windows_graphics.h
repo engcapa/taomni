@@ -25,14 +25,32 @@ constexpr bool WindowsAngleSupported(int api, WindowsAngle angle, bool standard)
   return angle == WindowsAngle::D3D11On12 && standard;
 }
 
+// Only installed, independently supervised sessions may select system
+// software rendering. LPAC and hardware qualification never opt in.
+constexpr bool WindowsSystemFallback(int api, WindowsAngle angle, bool standard,
+                                     bool ordinary, bool diagnostic) {
+  return api == 15800 && standard && angle == WindowsAngle::D3D11 &&
+         (ordinary != diagnostic);
+}
+
+// Chromium 158 SetSoftwareWebGLCommandLineSwitches uses this exact value.
+// An explicit hardware ANGLE request prevents its automatic substitution.
+inline constexpr char kWindowsWarpWebGL[] = "d3d11-warp-webgl";
+
 // Check launch intent before the broker runs. The owner still has to check
 // the real child, its module set, device activity and sandbox independently.
 class WindowsGpuLaunch {
  public:
-  explicit WindowsGpuLaunch(WindowsAngle expected) : expected_(expected) {}
+  explicit WindowsGpuLaunch(WindowsAngle expected, bool software = false)
+      : expected_(expected), software_(software) {}
+
+  const char* Backend() const {
+    if (!software_) return WindowsBackend(expected_);
+    return expected_ == WindowsAngle::D3D11 ? kWindowsWarpWebGL : nullptr;
+  }
 
   bool Begin(std::string_view gl, std::string_view backend, bool disabled) {
-    const auto* name = WindowsBackend(expected_);
+    const auto* name = Backend();
     if (disabled || !name || gl != "angle" || backend != name) return false;
     return !started_.exchange(true);
   }
@@ -53,6 +71,7 @@ class WindowsGpuLaunch {
 
  private:
   const WindowsAngle expected_;
+  const bool software_;
   std::atomic<bool> started_{false};
 };
 

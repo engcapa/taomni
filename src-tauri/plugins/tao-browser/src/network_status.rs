@@ -129,13 +129,16 @@ impl Session {
                     &self.routes.binding_for(&self.settings, id, selected),
                 )
             });
-            let route = if !item.enabled || risk.is_none() {
+            let issue = self.pages.identity_blocked(id);
+            let route = if !item.enabled || risk.is_none() || issue.is_some() {
                 "blocked"
             } else {
                 self.pages.route(network).unwrap_or("blocked")
             };
             let reason = if !item.enabled {
                 Some("identity-disabled")
+            } else if issue.is_some() {
+                issue
             } else if risk.is_none() {
                 Some(if *selected == Network::Application {
                     "application-proxy-unavailable"

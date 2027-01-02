@@ -13,18 +13,31 @@
     if (!response.ok) throw new Error("Unobserved signaling");
     return response;
   };
-  const transmit = async () => {
-    const stats = await peer.getStats();
-    let local, remote;
-    for (const record of stats.values()) {
-      if (record.type !== "transport" || !record.selectedCandidatePairId) continue;
-      const pair = stats.get(record.selectedCandidatePairId);
-      if (!pair?.nominated || pair.state !== "succeeded") continue;
-      local = stats.get(pair.localCandidateId);
-      remote = stats.get(pair.remoteCandidateId);
+  const selectedPair = async () => {
+    // Chrome can deliver the answer before getStats publishes "succeeded".
+    // Only resample the same nominated pair. Never replay signaling or data.
+    let selected;
+    for (let attempt = 0; attempt <= 20; attempt++) {
+      const stats = await peer.getStats();
+      const records = Array.from(stats.values()).filter(row =>
+        row.type === "transport" && row.selectedCandidatePairId);
+      if (records.length !== 1) throw new Error("Missing or ambiguous ICE transport");
+      const id = records[0].selectedCandidatePairId;
+      const pair = stats.get(id);
+      if (!pair?.nominated || selected && selected !== id) throw new Error("Unstable ICE nomination");
+      selected = id;
+      const local = stats.get(pair.localCandidateId);
+      const remote = stats.get(pair.remoteCandidateId);
+      if (!local || !remote || remote.protocol !== "udp" || remote.address !== spec.host ||
+          remote.port !== spec.port || channel.readyState !== "open") throw new Error("No selected UDP pair");
+      if (pair.state === "succeeded") return { local, remote };
+      if (!["in-progress", "waiting", "frozen"].includes(pair.state) || attempt === 20) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (!local || !remote || remote.protocol !== "udp" || remote.address !== spec.host ||
-        remote.port !== spec.port || channel.readyState !== "open") throw new Error("No selected UDP pair");
+    throw new Error("ICE pair never succeeded");
+  };
+  const transmit = async () => {
+    const { local, remote } = await selectedPair();
     await transaction("pair", {
       local: local.candidateType, remote: remote.candidateType, relayProtocol: local.relayProtocol || null
     });

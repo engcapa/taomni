@@ -21,6 +21,8 @@ class Channel final : public std::enable_shared_from_this<Channel> {
   static std::shared_ptr<Channel> Attach(std::shared_ptr<Context> context,
       Services services, Endpoint endpoint, std::string destination);
   bool Receive(std::span<const uint8_t> bytes);
+  bool AwaitingDrain() const { return renderer_lost_ && !drained_; }
+  bool Drain(uint32_t last);
   void Shutdown();
   bool Download(std::span<const uint8_t> body);
 
@@ -40,5 +42,6 @@ class Channel final : public std::enable_shared_from_this<Channel> {
   int source_ = 0;
   int width_ = 0, height_ = 0, tool_flags_ = 0, last_request_ = 0;
   bool visible_ = false, focused_ = false, closed_ = false;
+  bool renderer_lost_ = false, drained_ = false;
 };
 }  // namespace tao_browser

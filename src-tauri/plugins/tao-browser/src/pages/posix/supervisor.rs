@@ -39,6 +39,8 @@ const POLL: Duration = Duration::from_millis(15);
 #[derive(Default)]
 struct State {
     verified: AtomicBool,
+    closed_census: AtomicBool,
+    retired: AtomicBool,
     issued: std::sync::atomic::AtomicU32,
     revoked: AtomicBool,
     failed: AtomicBool,
@@ -75,6 +77,9 @@ struct Lease {
 }
 
 impl EngineLease for Lease {
+    fn retirement_verified(&self) -> bool {
+        self.worker.is_none() && self.state.retired.load(Ordering::Acquire)
+    }
     fn current(&self) -> bool {
         !self.state.failed.load(Ordering::Acquire)
             && !self.state.revoked.load(Ordering::Acquire)
@@ -165,10 +170,15 @@ impl Prepared {
         let (route, mandatory) = if restricted {
             restricted_egress(network, context)?
         } else {
-            #[cfg(target_os = "macos")]
-            let route = diagnostic_relay.as_ref().ok_or_else(failed)?.route();
-            #[cfg(target_os = "linux")]
-            let route = Route::resolve(network, context.relay.as_deref())?;
+            let route = if diagnostic {
+                #[cfg(target_os = "macos")]
+                let route = diagnostic_relay.as_ref().ok_or_else(failed)?.route();
+                #[cfg(target_os = "linux")]
+                let route = Route::resolve(network, None)?;
+                route
+            } else {
+                Route::resolve(network, context.relay.as_deref())?
+            };
             (route, None)
         };
         let launch = Launch {
@@ -339,8 +349,25 @@ impl Prepared {
             self.context.quarantine();
         } else {
             retired = true;
+            // Record only an observed child exit, independently checked
+            // process census and successful authenticated runtime removal.
+            // This is never a successful shutdown or a lease release.
+            #[cfg(target_os = "linux")]
+            if exit.as_ref().is_ok_and(Option::is_some) {
+                self.context.private_engine_reaped();
+            }
         }
         let evidence = boundary.as_ref().ok().cloned().flatten();
+        // 78 records a failed CEF teardown, never a successful session.
+        // Releasing its profile requires independent proof of every page,
+        // child, network boundary, runtime directory and the actual exit.
+        let release = status == Some(78)
+            && !self.diagnostic
+            && retired
+            && !denied
+            && evidence.is_some()
+            && state.verified.load(Ordering::Acquire)
+            && state.closed_census.load(Ordering::Acquire);
         let verdict = (|| {
             result?;
             retirement?;
@@ -361,6 +388,7 @@ impl Prepared {
             retired,
             evidence,
         )?;
+        state.retired.store(release, Ordering::Release);
         verdict
     }
 
@@ -376,6 +404,8 @@ impl Prepared {
         let mut admitted = false;
         let mut ending = None;
         let mut retiring = false;
+        #[cfg(all(target_os = "linux", feature = "linux-namespace-comparison"))]
+        let mut gpu_keeper = None;
         let mut last = Instant::now();
         let until = Instant::now() + START;
         let mut closed = 0u32;
@@ -417,7 +447,30 @@ impl Prepared {
                     if event[0] != b'Q' {
                         return Err(failed());
                     }
-                    return guard.complete(closed);
+                    guard.complete(closed)?;
+                    #[cfg(all(target_os = "linux", feature = "linux-namespace-comparison"))]
+                    if !self.diagnostic {
+                        guard.await_gpu_keeper(
+                            gpu_keeper.as_ref().ok_or_else(failed)?,
+                            ending.ok_or_else(failed)?,
+                        )?;
+                        if !self.context.current() {
+                            return Err(failed());
+                        }
+                        socket.write_all(b"Q")?;
+                    }
+                    return Ok(());
+                }
+                Ok(0)
+                    if !self.diagnostic
+                        && verified
+                        && closed == state.issued.load(Ordering::Acquire) =>
+                {
+                    // FinishSession can fail after all C callbacks, before
+                    // the final Q. Never synthesize Q or a passing receipt.
+                    guard.complete(closed)?;
+                    state.closed_census.store(true, Ordering::Release);
+                    return Err(io::Error::other("browser-missing-shutdown"));
                 }
                 Ok(1) => match event[0] {
                     b'A' if !admitted => {
@@ -469,6 +522,10 @@ impl Prepared {
                         // All pages have closed. Keep the packet boundary
                         // intact but expect child processes to begin exiting.
                         guard.complete(closed)?;
+                        #[cfg(all(target_os = "linux", feature = "linux-namespace-comparison"))]
+                        if !self.diagnostic {
+                            gpu_keeper = Some(guard.pin_gpu_keeper()?);
+                        }
                         ending.get_or_insert_with(|| Instant::now() + END);
                         retiring = true;
                         socket.write_all(b"F")?;

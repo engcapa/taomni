@@ -2,7 +2,7 @@ id: TC-BV2-COMPAT-008
 title: Real browser input, identity boundaries and bounded recovery share one installed workbench
 description: >-
   V-C09. Obtain an independent signed installation. Exercise two same-identity pages, Chinese
-  composition, zoom and independent private and persistent contexts. Require a cold restart, a
+  composition, IME focus handoff, zoom and independent private and persistent contexts. Require a cold restart, a
   controlled host interruption, explicit replacement and two separate orderly closes.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
@@ -55,8 +55,12 @@ steps:
 - wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: shared
 - browser_compat_action: composition
+- assert_focus_on: '[data-testid="bv2-page-input"]'
 - browser_compat_action: scroll-zoom
 - screenshot: installed-input.png
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_not_visible: '[data-testid="bv2-page-input"][data-bv2-preedit="active"]'
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: restored
 - press: {selector: '[data-testid="bv2-identity"]', key: End}

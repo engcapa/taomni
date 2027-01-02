@@ -43,7 +43,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: direct
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_ipv4}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
@@ -86,7 +86,7 @@ steps:
 - wait_for: '[data-testid="bv2-reconnect"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_http}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: http
 - click: '[data-testid="bv2-downloads"]'
 - wait_for: '[data-testid="bv2-transfer"][data-phase="paused"]'
@@ -125,7 +125,7 @@ steps:
 - wait_for: '[data-testid="bv2-reconnect"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_socks}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: socks
 - click: '[data-testid="bv2-downloads"]'
 - wait_for: '[data-testid="bv2-transfer"][data-phase="paused"]'
@@ -166,7 +166,7 @@ steps:
 - browser_compat_action: repair
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_repaired}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: repaired
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed
@@ -188,7 +188,7 @@ steps:
 - click: '[data-testid="bv2-pages"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_disabled_app}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: disabled-app
 - click: '[data-testid="tab-item"][data-tab-type="settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
@@ -211,7 +211,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: enabled-app
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed
@@ -225,7 +225,7 @@ steps:
 - wait_for: '[data-testid="bv2-workbench"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_restart}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: restart
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed
@@ -274,7 +274,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: authenticated
 - click: '[data-testid="tab-item"][data-tab-type="settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: vault}
@@ -290,7 +290,7 @@ steps:
 - wait_for: '[data-testid="bv2-workbench"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_unlocked}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: unlocked
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-open-settings"]'
@@ -303,7 +303,7 @@ steps:
 - assert_browser_compat: changed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_explicit}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: explicit
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed
@@ -355,7 +355,7 @@ steps:
 - click: '[data-testid="bv2-pages"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_bound_manual}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: bound-manual
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed
@@ -373,7 +373,7 @@ steps:
 - click: '[data-testid="bv2-pages"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_bound_session}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: bound-session
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed

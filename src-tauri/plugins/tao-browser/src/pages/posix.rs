@@ -34,7 +34,14 @@ impl Installed {
         let root = root.canonicalize()?;
         let qa = root.ends_with("com.taomni.app.qa");
         let installed = cfg!(feature = "posix-cef-release") && root.ends_with("com.taomni.app");
-        if generation.is_nil() || !(qa || installed) {
+        let control = cfg!(feature = "posix-cef-relay-control");
+        if generation.is_nil()
+            || !(qa || installed)
+            || control
+                && (!qa
+                    || cfg!(feature = "posix-cef-release")
+                    || option_env!("TAOMNI_CEF_COMPARISON_CONTROLS").is_some())
+        {
             return Err(failed());
         }
         let base = root.join("plugins/tao-browser");
@@ -52,10 +59,8 @@ impl Installed {
         let comparison = super::bootstrap::restricted_control(&data)?;
         Ok(Self {
             quarantined,
-            comparison,
-            restricted: comparison
-                || cfg!(target_os = "macos")
-                || cfg!(all(target_os = "linux", feature = "posix-cef-release")),
+            comparison: comparison || control,
+            restricted: comparison || control,
             generation,
             data,
             inventory,

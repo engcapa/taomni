@@ -81,12 +81,20 @@ pub(crate) fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
 // should keep the owner marker alive. A dead weak reference by itself is
 // never proof that the previous engine was reaped.
 pub(super) struct Ticket {
+    shared: bool,
+    compromised: Arc<AtomicBool>,
     root: Weak<Root>,
     uncertain: Arc<AtomicBool>,
     released: Arc<AtomicBool>,
 }
 
 impl Ticket {
+    pub(super) fn shared(&self) -> bool {
+        // Never treat a substituted marker as evidence of independence.
+        self.shared
+            || self.compromised.load(Ordering::Acquire)
+            || self.root.upgrade().is_some_and(|root| !root.intact())
+    }
     pub(super) fn available(&self) -> bool {
         self.root.upgrade().is_some_and(|root| root.available())
             || self.released.load(Ordering::Acquire)
@@ -112,12 +120,14 @@ pub(super) struct Root {
     marker: PathBuf,
     file: Option<File>,
     temporary: Option<super::temporary::Temporary>,
+    isolated: bool,
     borrowed: Option<super::owners::Borrowed>,
     nonce: String,
     host: Uuid,
     generation: Uuid,
     uncertain: Arc<AtomicBool>,
     released: Arc<AtomicBool>,
+    compromised: Arc<AtomicBool>,
     pub(super) pool: Arc<super::connected::Pool>,
     pub(super) devices: Arc<std::sync::Mutex<taomni_browser_routing::media::Session>>,
 }
@@ -156,12 +166,14 @@ impl Root {
             marker,
             file: Some(file),
             temporary: None,
+            isolated: false,
             borrowed: None,
             nonce,
             host: owner.host,
             generation: owner.generation,
             uncertain: Arc::default(),
             released: Arc::default(),
+            compromised: Arc::default(),
             pool: Arc::default(),
             devices: Default::default(),
         }))
@@ -177,11 +189,16 @@ impl Root {
     pub(super) fn adopt(mut self: Arc<Self>, data: &Path, owner: &Owner) -> io::Result<Arc<Self>> {
         let root = Arc::get_mut(&mut self).ok_or_else(denied)?;
         root.borrowed = super::owners::Borrowed::acquire(data, &root.path, owner.identity)?;
+        root.isolated = root.borrowed.is_none();
         Ok(self)
     }
 
     pub(super) fn ticket(self: &Arc<Self>) -> Ticket {
         Ticket {
+            // The original root and any cache borrowed from it still
+            // share V2 ownership and must block each other's admission.
+            shared: self.temporary.is_none() && !self.isolated,
+            compromised: self.compromised.clone(),
             root: Arc::downgrade(self),
             released: self.released.clone(),
             uncertain: self.uncertain.clone(),
@@ -190,7 +207,14 @@ impl Root {
 
     fn marker_intact(&self) -> bool {
         let Some(file) = &self.file else { return false };
+        let mut nonce = [0; 36];
+        #[cfg(unix)]
+        let read = std::os::unix::fs::FileExt::read_at(file, &mut nonce, 0);
+        #[cfg(windows)]
+        let read = std::os::windows::fs::FileExt::seek_read(file, &mut nonce, 0);
         if !ordinary(&self.parent)
+            || !matches!(read, Ok(36))
+            || nonce != self.nonce.as_bytes()
             || !unique(file)
             || !fs::symlink_metadata(&self.marker)
                 .is_ok_and(|m| m.is_file() && !redirected(&m) && m.len() == self.nonce.len() as u64)
@@ -203,8 +227,15 @@ impl Root {
             .unwrap_or(false)
     }
 
+    fn intact(&self) -> bool {
+        if !ordinary(&self.path) || !self.marker_intact() {
+            self.compromised.store(true, Ordering::Release);
+        }
+        !self.compromised.load(Ordering::Acquire)
+    }
+
     pub(super) fn available(&self) -> bool {
-        !self.uncertain.load(Ordering::Acquire) && ordinary(&self.path) && self.marker_intact()
+        !self.uncertain.load(Ordering::Acquire) && self.intact()
     }
 
     pub(super) fn context(self: &Arc<Self>, owner: &Owner, private: bool) -> io::Result<Context> {
@@ -232,8 +263,8 @@ impl Root {
 
 impl Drop for Root {
     fn drop(&mut self) {
-        if !self.uncertain.load(Ordering::Acquire)
-            && self.marker_intact()
+        if self.intact()
+            && !self.uncertain.load(Ordering::Acquire)
             && self
                 .borrowed
                 .as_ref()
@@ -247,6 +278,15 @@ impl Drop for Root {
             }
             self.released.store(true, Ordering::Release);
         } else {
+            // Do not release a failed lease. Under the original writer lock,
+            // preserve independent OS retirement evidence for a later boot.
+            #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+            if self.uncertain.load(Ordering::Acquire)
+                && self.intact()
+                && let (Some(temporary), Some(file)) = (&self.temporary, &self.file)
+            {
+                let _ = temporary.seal_exit(file);
+            }
             self.uncertain.store(true, Ordering::Release);
         }
     }
@@ -274,6 +314,21 @@ impl Context {
         Uuid::parse_str(&self.root.nonce).map_err(|_| denied())
     }
 
+    #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+    pub(super) fn prepare_private_exit(&self, nonce: Uuid) -> io::Result<()> {
+        if let Some(temp) = &self.root.temporary {
+            temp.prepare_exit(self.launch, nonce)?;
+        }
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+    pub(super) fn private_engine_reaped(&self) {
+        if let Some(temp) = &self.root.temporary {
+            temp.reaped(self.launch);
+        }
+    }
+
     pub(super) fn root(&self) -> &Path {
         &self.root.path
     }
@@ -299,6 +354,7 @@ impl Context {
     }
     pub(super) fn current(&self) -> bool {
         !self.root.uncertain.load(Ordering::Acquire)
+            && !self.root.compromised.load(Ordering::Acquire)
     }
     pub(super) fn quarantine(&self) {
         self.root.uncertain.store(true, Ordering::Release);

@@ -70,6 +70,11 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
   channel->initial_ = std::move(destination);
   std::weak_ptr<Channel> weak = channel;
   channel->tool_flags_ = services.tool_flags;
+  if (services.ordinary_web) {
+    services.renderer_lost = [weak] {
+      if (auto self = weak.lock()) self->renderer_lost_ = true;
+    };
+  }
   // Read back the bound CEF context. Byte two is reserved for the
   // supervisor's independent sandbox attestation on the outbound socket.
   const int protocol = kToolVersion | (services.chrome_transport ? 0x200 : 0x100);
@@ -77,9 +82,28 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
     if (auto self = weak.lock(); self && !self->closed_ &&
         !self->Emit(6, document, flags, protocol, nullptr, 0)) self->Shutdown();
   };
+  services.menu = [weak](int token, int document, int flags, int x, int y, const std::string& link) {
+    if (auto self = weak.lock(); self && self->visible_ && !self->closed_) {
+      std::vector<uint8_t> bytes(4 + link.size());
+      Store(bytes.data(), static_cast<uint32_t>(x) | (static_cast<uint32_t>(y) << 16));
+      if (!link.empty()) std::memcpy(bytes.data() + 4, link.data(), link.size());
+      if (!self->Emit(16, token, flags, document, bytes.data(), bytes.size())) self->Shutdown();
+    }
+  };
   services.cursor = [weak](int document, int shape) {
     if (auto self = weak.lock(); self && self->visible_ && !self->closed_ &&
         !self->Emit(11, 0, shape, document, nullptr, 0)) self->Shutdown();
+  };
+  services.address = [weak](int document, const std::string& address) {
+    if (auto self = weak.lock(); self && !self->closed_ &&
+        !self->Emit(14, 0, 0, document, address.data(), address.size())) self->Shutdown();
+  };
+  services.dialog = [weak](int request, int document, int code, const std::string& body) {
+    if (auto self = weak.lock(); self && !self->closed_ &&
+        !self->Emit(13, request, code, document, body.data(), body.size())) self->Shutdown();
+  };
+  services.stay = [weak] {
+    if (auto self = weak.lock(); self && !self->closed_) self->Reject();
   };
   services.new_tab = [weak](int document, bool background, const std::string& address) {
     if (auto self = weak.lock(); self && self->visible_ && !self->closed_ &&
@@ -138,7 +162,7 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
     if (auto self = weak.lock()) {
       self->page_ = nullptr;
       if (!self->closed_) {
-        self->Emit(3, 0, 0, 0, nullptr, 0);
+        self->Emit(self->renderer_lost_ ? 12 : 3, 0, 0, 0, nullptr, 0);
         self->closed_ = true;
         self->endpoint_.disconnect();
       }
@@ -185,8 +209,14 @@ void Channel::Shutdown() {
   endpoint_.disconnect();
 }
 
+bool Channel::Drain(uint32_t last) {
+  if (!closed_ || !AwaitingDrain() || last != received_) return false;
+  drained_ = true;
+  return true;
+}
+
 bool Channel::Receive(std::span<const uint8_t> bytes) {
-  if (!CefCurrentlyOn(TID_UI) || closed_ || !page_) return false;
+  if (!CefCurrentlyOn(TID_UI) || ((closed_ || !page_) && !AwaitingDrain())) return false;
   if (!bytes.empty() && bytes.size() <= 65536) {
     auto parsed = CefParseJSON(bytes.data(), bytes.size(), JSON_PARSER_RFC);
     if (parsed && parsed->GetType() == VTYPE_DICTIONARY && Dispatch(parsed->GetDictionary()))
@@ -201,6 +231,23 @@ bool Channel::Dispatch(Dict d) {
   if (seq < 1 || view < 0 || static_cast<uint32_t>(seq) != received_ + 1) return false;
   ++received_;
   const auto kind = d->GetString("kind").ToString();
+  if (renderer_lost_) {
+    // The paired host already validated this command for this specific
+    // surface. Drain only the in-flight sequence up to its private receipt.
+    // No command is ever dispatched to a closed or replacement page.
+    if (drained_) return false;
+    if (kind == "visibility") {
+      if (!Bool(d, "visible") || static_cast<uint32_t>(view) != viewport_ + 1) return false;
+      ++viewport_;
+      return true;
+    }
+    if (kind == "pageTool") return view > 0 && static_cast<uint32_t>(view) <= viewport_;
+    if (kind != "sourceControl" && kind != "dialogDecision" && kind != "mediaDecision" &&
+        kind != "ack" && kind != "close" && kind != "menuAction" && kind != "navigate" &&
+        kind != "command" && kind != "focus" && kind != "ime" && kind != "key" &&
+        kind != "wheel" && kind != "pointer") return false;
+    return static_cast<uint32_t>(view) == viewport_;
+  }
   if (kind == "visibility") {
     if (static_cast<uint32_t>(view) != viewport_ + 1 || !Bool(d, "visible")) return false;
     ++viewport_;
@@ -221,6 +268,16 @@ bool Channel::Dispatch(Dict d) {
   if (kind == "pageTool") return DispatchTool(d, view);
   if (static_cast<uint32_t>(view) != viewport_) return false;
   if (kind == "sourceControl") return DispatchSource(d);
+  if (kind == "dialogDecision") {
+    const int request = Number(d, "request"), document = Number(d, "document");
+    if (request < 1 || document < 0 || d->GetSize() != 9 || !Bool(d, "accept")) return false;
+    for (const auto* key : {"text", "username", "password"}) {
+      if (d->GetType(key) != VTYPE_STRING || d->GetString(key).size() > 2048) return false;
+    }
+    page_->DialogDecision({request, document, d->GetBool("accept"), d->GetString("text"),
+                           d->GetString("username"), d->GetString("password")});
+    return true;
+  }
   if (kind == "mediaDecision") {
     const int request = Number(d, "request"), document = Number(d, "document");
     if (!(tool_flags_ & kDevices) || d->GetSize() != 6 || request < 1 || document < 1) return false;
@@ -248,6 +305,15 @@ bool Channel::Dispatch(Dict d) {
     return true;
   }
   if (!visible_) return false;
+  if (kind == "menuAction") {
+    const auto action = d->GetString("action").ToString();
+    const int token = Number(d, "token"), document = Number(d, "document");
+    if (d->GetSize() != 6 || token < 1 || document < 1 ||
+        (action != "cut" && action != "copy" && action != "paste" &&
+         action != "selectAll" && action != "openLink")) return false;
+    if (!source_) page_->MenuAction(token, document, action);
+    return true;
+  }
   if (kind == "navigate") {
     int revision = Number(d, "revision");
     if (revision < 0 || !endpoint_.revision_current(revision)) return false;
@@ -290,6 +356,11 @@ bool Channel::Dispatch(Dict d) {
     return true;
   }
   CefMouseEvent mouse;
+  const int keys = Number(d, "modifiers", 0), buttons = Number(d, "buttons", 0);
+  if (keys < 0 || keys > 15 || buttons < 0 || buttons > 7) return false;
+  mouse.modifiers = Flags(keys) | ((buttons & 1) ? EVENTFLAG_LEFT_MOUSE_BUTTON : 0) |
+                   ((buttons & 2) ? EVENTFLAG_RIGHT_MOUSE_BUTTON : 0) |
+                   ((buttons & 4) ? EVENTFLAG_MIDDLE_MOUSE_BUTTON : 0);
   mouse.x = Number(d, "x");
   mouse.y = Number(d, "y");
   if (mouse.x < 0 || mouse.y < 0 || mouse.x >= width_ || mouse.y >= height_) return false;
@@ -304,8 +375,10 @@ bool Channel::Dispatch(Dict d) {
   int button = Number(d, "button");
   if (button < 0 || button > 2 || (action != "move" && action != "down" && action != "up"))
     return false;
+  const int count = Number(d, "clicks", action == "move" ? 0 : 1);
+  if (action == "move" ? count != 0 : count < 1 || count > 3) return false;
   page_->Pointer(mouse, button == 0 ? MBT_LEFT : button == 1 ? MBT_MIDDLE : MBT_RIGHT,
-                 action == "up", action == "move" ? 0 : 1);
+                 action == "up", count);
   return true;
 }
 

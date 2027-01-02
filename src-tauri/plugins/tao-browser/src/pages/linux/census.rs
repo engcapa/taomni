@@ -3,6 +3,7 @@
 //! seccomp checks, and our entry filter never counts as Chromium's policy.
 mod proof;
 mod release;
+mod renderer_exit;
 mod retirement;
 mod topology;
 
@@ -305,9 +306,11 @@ pub(super) struct Census {
     diagnostic: bool,
     direct: bool,
     vendor: bool,
+    restricted: bool,
     floor: u32,
     intent: BTreeMap<u8, u32>,
     observed: BTreeMap<(u32, u64), Role>,
+    renderers: BTreeMap<(u32, u64), renderer_exit::Renderer>,
     critical: BTreeSet<(u32, u64)>,
     ready: bool,
     network_pid: Option<u32>,
@@ -320,8 +323,11 @@ impl Census {
         diagnostic: bool,
         direct: bool,
         vendor: bool,
+        restricted: bool,
     ) -> io::Result<Self> {
-        if vendor && (!super::RELEASE || NAMESPACE_SDK || diagnostic || direct) {
+        if vendor && (!super::STOCK || NAMESPACE_SDK || diagnostic)
+            || restricted && (diagnostic || direct)
+        {
             return Err(refused());
         }
         let entry = PathBuf::from(format!("/proc/{pid}"));
@@ -336,9 +342,11 @@ impl Census {
             diagnostic,
             direct: direct && !diagnostic,
             vendor,
+            restricted,
             floor: number(field(&status, "Seccomp_filters")?)?,
             intent: BTreeMap::new(),
             observed: BTreeMap::new(),
+            renderers: BTreeMap::new(),
             critical: BTreeSet::new(),
             ready: false,
             network_pid: None,
@@ -367,16 +375,20 @@ impl Census {
         }
         Ok(())
     }
-    fn sample(&mut self) -> io::Result<()> {
+    fn pin_renderers(&self) -> bool {
+        self.vendor || (NAMESPACE_SDK && !self.diagnostic)
+    }
+    fn sample(&mut self, retiring: bool) -> io::Result<()> {
         self.owner()?;
         let parent = Path::new("/proc/self");
         let mut todo = VecDeque::from([(self.owner, std::process::id(), Role::Guard)]);
         let mut seen = BTreeSet::new();
         let mut topology = topology::Tree::default();
-        let mut vendor = self.vendor.then(release::Tree::default);
+        let mut vendor = self.vendor.then(|| release::Tree::new(self.restricted));
         let mut critical = BTreeSet::new();
         let mut roles = BTreeSet::new();
         let mut checked = BTreeMap::new();
+        let mut pinned = BTreeMap::new();
         let mut renderer = false;
         while let Some((pid, ppid, expected)) = todo.pop_front() {
             if seen.len() >= 256 || !seen.insert(pid) {
@@ -389,6 +401,18 @@ impl Census {
                 return Err(gap("browser-process-ownership"));
             }
             if field(&status, "State")?.starts_with(['Z', 'X']) {
+                // A document swap may leave a reaped-later renderer under
+                // its zygote even while other pages are running. Only the
+                // original pidfd and a clean, threadless exit can prove it.
+                if (retiring || self.ready)
+                    && self.pin_renderers()
+                    && field(&status, "State")?.starts_with('Z')
+                    && self.observed.get(&(pid, stamp)) == Some(&Role::Child(b'r'))
+                {
+                    let renderer = self.renderers.get(&(pid, stamp)).ok_or_else(refused)?;
+                    renderer.confirm(&entry, pid, stamp, ppid)?;
+                    continue;
+                }
                 // A reaped thread may disappear between two /proc reads.
                 // Only a previously authenticated disposable child may retire.
                 if matches!(
@@ -408,10 +432,10 @@ impl Census {
                     let args = fs::read(entry.join("cmdline"))?;
                     let argv0 = program(&args, &entry, &self.image, &self.binary)?;
                     let mut fields = arguments(&args, argv0)?;
+                    take_loopback_mapping(&mut fields, self.direct)?;
                     if let Some(tree) = &vendor {
                         tree.classify(ppid, &fields)?
                     } else {
-                        take_loopback_mapping(&mut fields, self.direct)?;
                         topology.classify(&entry, ppid, &fields, self.diagnostic)?
                     }
                 }
@@ -474,6 +498,12 @@ impl Census {
                 {
                     return Err(gap("browser-unverified-cef-image"));
                 }
+                if self.pin_renderers() && role == Role::Child(b'r') {
+                    pinned.insert(
+                        (pid, stamp),
+                        renderer_exit::Renderer::pin(pid, ppid, &pids)?,
+                    );
+                }
                 checked.insert((pid, stamp), role);
             }
             for task in fs::read_dir(entry.join("task"))? {
@@ -528,6 +558,8 @@ impl Census {
         // Never count a half-read process or a tree whose thread credentials,
         // namespace topology or independent challenge failed authentication.
         self.critical = critical;
+        self.renderers.retain(|(pid, _), _| seen.contains(pid));
+        self.renderers.extend(pinned);
         self.observed.extend(checked);
         self.reconcile()
     }
@@ -539,7 +571,7 @@ impl Census {
         self.network_pid = network_pid;
         let until = Instant::now() + Duration::from_secs(4);
         loop {
-            match self.sample() {
+            match self.sample(false) {
                 Ok(()) => break,
                 Err(e) if Instant::now() >= until => return Err(e),
                 Err(_) => thread::sleep(Duration::from_millis(20)),
@@ -557,7 +589,13 @@ impl Census {
         if !self.ready {
             return Err(refused());
         }
-        self.sample()
+        self.sample(false)
+    }
+    pub fn audit_retiring(&mut self) -> io::Result<()> {
+        if !self.ready {
+            return Err(refused());
+        }
+        self.sample(true)
     }
     pub fn counts(&self) -> Vec<[u32; 2]> {
         b"zgnsrav"

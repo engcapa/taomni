@@ -65,7 +65,7 @@ on:
         type: boolean
         default: true
       exact_cases:
-        description: Run only the listed case IDs and their dependencies for a manual selected run
+        description: Select only explicit IDs or the crash-regression tag alone, plus dependencies
         type: boolean
         default: false
       case_ids:
@@ -449,7 +449,7 @@ jobs:
           QA_NIGHT_LABEL: ${{ inputs.night_label }}
           QA_NIGHTLY_SAMPLE_PERCENT: ${{ inputs.nightly_sample_percent }}
           TAOMNI_QA_BROWSER_PUBLIC: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.module_profile == 'full' && inputs.native_release && inputs.head == github.sha && inputs.features == '' && inputs.tags == 'crash-regression' && inputs.case_ids == 'TC-RDPS-PERF-01-performance-budget,TC-BV2-PUBLIC-002,TC-BV2-PUBLIC-003' && '1' || '' }}
-          QA_TAGS: ${{ (inputs.scope == 'selected' || inputs.scope == 'impacted') && !(github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.exact_cases && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '') && format('{0},crash-regression,ui-contract', inputs.tags) || inputs.tags }}
+          QA_TAGS: ${{ (inputs.scope == 'selected' || inputs.scope == 'impacted') && !(github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.exact_cases && inputs.features == '' && ((inputs.case_ids != '' && inputs.tags == '') || (inputs.case_ids == '' && inputs.tags == 'crash-regression' && inputs.module_profile == 'default'))) && format('{0},crash-regression,ui-contract', inputs.tags) || inputs.tags }}
         run: python -m qa_ui_auto.ci plan
       - name: Check whether Linux browser compatibility is the only signed Mail consumer
         id: browser_mail

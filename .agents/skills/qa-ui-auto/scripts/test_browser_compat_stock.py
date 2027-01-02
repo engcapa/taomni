@@ -1,0 +1,203 @@
+"""Proof contracts for the stock, sandboxed, unprivileged network comparison."""
+from __future__ import annotations
+
+from pathlib import Path
+import os
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import yaml
+
+from native_build import ROOT
+from qa_ui_auto.fixtures.browser_compat import monitor, required, stock_network as stock, windows_trace as trace
+from qa_ui_auto.steps import StepError
+from test_browser_compat_endpoints import row
+
+
+def packet(*classes):
+    return [int(key in classes) for key in stock.TRAFFIC]
+
+
+class StockNetworkTests(unittest.TestCase):
+    def test_interchange_of_special_packages_or_profiles_is_fatal(self):
+        record = {"stockDesktop": True, "platform": "linux-x86_64"}
+        with (tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {}, clear=True),
+              patch.object(stock, "target", return_value=record["platform"])):
+            bundle = SimpleNamespace(home=Path(home), active="current", release=False, record=record)
+            case = SimpleNamespace(package=bundle, number=33)
+            stock.identity(case)
+            for name in ("relayDesktop", "namespaceSdk", "failureProbes", "dock", "ports", "upgrade",
+                         "legacy", "mediaSource", "stockDesktop"):
+                with (self.subTest(field=name), patch.dict(record, {name: name != "stockDesktop"}),
+                      self.assertRaises(StepError)):
+                    stock.identity(case)
+            for flag in ("TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_DIAGNOSTIC"):
+                with self.subTest(flag=flag), patch.dict(os.environ, {flag: "1"}), self.assertRaises(StepError):
+                    stock.identity(case)
+            (bundle.home / "data").mkdir()
+            (bundle.home / "data/.qa-restrict-fixture").touch()
+            with self.assertRaises(StepError):
+                stock.identity(case)
+
+    def test_each_direction_and_each_profile_needs_its_own_packets(self):
+        for number, key, required in (
+                (33, None, ("webTcp",)), (34, None, ("proxy",)), (35, "h3", ("webTcp", "quic")),
+                (35, "ice", ("webTcp", "ice", "rtc")), (35, "ice-relay", ("webTcp", "turn"))):
+            proof = {"namespaceSdk": False, "trafficOrder": stock.TRAFFIC,
+                     "outbound": packet(*required), "inbound": packet(*required)}
+            receipt = {"evidence": proof}
+            stock.packet_gate(number, receipt, key)
+            with patch.dict(proof, {"namespaceSdk": True}), self.assertRaises(StepError):
+                stock.packet_gate(number, receipt, key)
+            for direction in ("outbound", "inbound"):
+                for missing in required:
+                    partial = packet(*(item for item in required if item != missing))
+                    with (self.subTest(number=number, direction=direction, missing=missing),
+                          patch.dict(proof, {direction: partial}), self.assertRaises(StepError)):
+                        stock.packet_gate(number, receipt, key)
+                leak = packet(*required, "webTcp" if number == 34 else "proxy")
+                with patch.dict(proof, {direction: leak}), self.assertRaises(StepError):
+                    stock.packet_gate(number, receipt, key)
+
+    def test_native_case_compares_all_three_routes_and_recovers_from_each_proxy_failure(self):
+        path, = (ROOT / "qa-ui-auto-tests/cases").glob("TC-BV2-COMPAT-035-*.testcase.yaml")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        self.assertEqual(data["modes"], ["native"])
+        self.assertEqual(set(data["native_platforms"]), {"Windows", "Linux", "macOS"})
+        self.assertEqual(tuple(data["fixtures"]), required(35))
+        steps = tuple(("!" if kind == "browser_compat_action" else "") + name
+                      for step in data["steps"] for kind, name in step.items()
+                      if kind in {"browser_compat_action", "assert_browser_compat"})
+        self.assertEqual(steps, stock.plan(35))
+        self.assertEqual(steps.count("!refuse"), 2)
+        self.assertEqual(steps.count("!repair"), 2)
+        self.assertEqual(steps.count("quiet"), 9)
+        for req in data["verification"]["requirements"]:
+            self.assertGreater(max(req["results"]), max(req["actions"]))
+        for route in ("", "-http", "-socks"):
+            for key in ("h3" + route, "ice" + route, "ice" + route + "-relay"):
+                self.assertEqual(stock.web_route(key), route[1:] or "direct")
+                start = steps.index("chrome-" + key)
+                self.assertEqual(steps[start:start + 4], ("chrome-" + key, "!arm-" + key, "tao-" + key, "quiet"))
+
+    def test_fixed_tcp_must_use_proxy_but_ice_and_turn_remain_independently_observable(self):
+        for key in stock.TRANSPORTS + stock.DENIALS:
+            if stock.web_route(key) == "direct":
+                continue
+            extra = ("turn",) if key.endswith("-relay") else ("ice", "rtc") if key.startswith("ice-") else ()
+            required_packets = ("proxy", *extra)
+            forbidden = ("webTcp", "quic") + (() if extra else ("ice", "turn", "rtc"))
+            proof = dict(namespaceSdk=False, trafficOrder=stock.TRAFFIC,
+                         outbound=packet(*required_packets), inbound=packet(*required_packets))
+            stock.packet_gate(35, {"evidence": proof}, key)
+            for direction in ("outbound", "inbound"):
+                for channel in required_packets + forbidden:
+                    invalid = set(required_packets) ^ {channel}
+                    with (self.subTest(key=key, direction=direction, wrong=channel),
+                          patch.dict(proof, {direction: packet(*invalid)}), self.assertRaises(StepError)):
+                        stock.packet_gate(35, {"evidence": proof}, key)
+
+    def test_windows_per_engine_proof_cannot_hide_a_fixed_route_leak_in_direct_totals(self):
+        life = {key: {key: "network"} for key in stock.TRANSPORTS + stock.DENIALS}
+        peers = {}
+        for key in life:
+            direct = stock.web_route(key) == "direct"
+            peer = peers[key] = dict(owner=key, sends=2, origin=int(direct), loopback=int(not direct))
+            if key == "h3":
+                peer.update(h3=1, h3v6=1)
+            elif key.endswith("-relay"):
+                peer.update(turn=1)
+            elif key.startswith("ice"):
+                peer.update(stun=1, rtc=1)
+        proof = {"peers": list(peers.values())}
+        stock.windows_paths(proof, life)
+        for key, change in (("h3-http", {"origin6": 1}), ("refused-http", {"origin": 1}),
+                            ("refused-socks", {"datagrams": 1}), ("h3-socks", {"loopback": 0}),
+                            ("ice-http", {"h3": 1}), ("ice-http-relay", {"turn": 0}),
+                            ("ice-socks", {"rtc": 0}), ("ice-socks", {"owner": "unknown"})):
+            with self.subTest(key=key, change=change), patch.dict(peers[key], change), self.assertRaises(StepError):
+                stock.windows_paths(proof, life)
+        with patch.dict(life["h3"], {"h3-http": "network"}), self.assertRaises(StepError):
+            stock.windows_paths(proof, life)
+        del life["h3-http"]
+        with self.assertRaises(StepError):
+            stock.windows_paths(proof, life)
+
+    def test_every_frame_and_signal_needs_the_selected_proxy_and_its_own_tunnel(self):
+        ident = "tao-ice-http"
+        lab = stock.Lab.__new__(stock.Lab)
+        lab.errors = []
+        page = dict(task=ident, route="http", tls=True, milestone=158)
+        signal = dict(page, task="offer")
+        lab.rows = [dict(page, task="old", route="direct"), page, signal]
+        lab.proxies = SimpleNamespace(connects=["socks", "unrelated", "http"])
+        case = SimpleNamespace(lab=lab, cursor=1, previous=1)
+        self.assertEqual(stock.verify_requests(case, ident, "http"), dict(route="http", tlsRequests=2, tunnels=1))
+        for row, change in ((signal, {"route": "direct"}), (signal, {"tls": False}),
+                            (page, {"milestone": 157}), (signal, {"task": ident})):
+            with patch.dict(row, change), self.assertRaises(StepError):
+                stock.verify_requests(case, ident, "http")
+        for wrong in (["http"], ["http", "http", "socks"], ["http", "unrelated"]):
+            with patch.object(lab.proxies, "connects", wrong), self.assertRaises(StepError):
+                stock.verify_requests(case, ident, "http")
+
+    def test_refusal_is_specific_to_the_controlled_page_and_prohibits_late_requests(self):
+        lab = stock.Lab.__new__(stock.Lab)
+        lab.errors, lab.rows = [], []
+        lab.proxies = SimpleNamespace(refuse=True, controlled_refusals=["http"], tunnels={})
+        case = SimpleNamespace(lab=lab, previous=0, cursor=0, live=None, refusals=[], lifetimes={"refused-http": {}})
+        for rejected in ([], ["socks"], ["socks", "http"]):
+            with patch.object(lab.proxies, "controlled_refusals", rejected), self.assertRaises(StepError):
+                stock.refusal(case, None, "repair")
+        with patch.object(lab, "rows", [dict(task="unexpected")]), self.assertRaises(StepError):
+            stock.refusal(case, None, "repair")
+        with patch.object(case, "lifetimes", {}), self.assertRaises(StepError):
+            stock.refusal(case, None, "repair")
+        self.assertEqual(stock.refusal(case, None, "repair"), {"route": "http", "restored": True})
+        self.assertFalse(lab.proxies.refuse)
+        self.assertEqual(case.refusals, ["refused-http"])
+
+    def test_native_renderer_marker_and_tap_mapping_are_role_specific(self):
+        dns = monitor.DIRECT_DNS
+        marker = "--tao-native-transport"
+        monitor.check_native_args([marker], "renderer", False)
+        for form in ([dns], dns.split()):
+            monitor.check_native_args(form, "network", True)
+            for role, linux in (("network", False), ("gpu", True)):
+                with self.assertRaises(StepError):
+                    monitor.check_native_args(form, role, linux)
+        for role, argv in (("renderer", []), ("renderer", [marker, marker]), ("gpu", [marker]),
+                           ("network", [dns, dns]), ("network", dns.split()[:-1]),
+                           ("network", ["--host-resolver-rules=MAP * 127.0.0.1"]),
+                           ("network", ["--no-proxy-server"]), ("renderer", [marker, "--disable-quic"])):
+            with self.subTest(role=role, argv=argv), self.assertRaises(StepError):
+                monitor.check_native_args(argv, role, True)
+
+    def test_windows_kernel_roles_do_not_conflate_the_three_cases(self):
+        proof = trace.parse(row(), {55: (100, "network")})
+        peer = proof["peers"][0]
+        with self.assertRaises(StepError):
+            trace.verify(proof, 35)
+        peer.update(h3=3, h3v6=1, stun=2, turn=2, rtc=2)
+        trace.verify(proof, 35)
+        for key in ("h3", "h3v6", "stun", "turn", "rtc"):
+            replacement = "h3" if key != "h3" else "h3v6"
+            with (self.subTest(missing=key),
+                  patch.dict(peer, {key: 0, replacement: peer[replacement] + peer[key]}),
+                  self.assertRaises(StepError)):
+                trace.verify(proof, 35)
+        peer.update(h3=0, h3v6=0, stun=0, turn=0, rtc=0, datagrams=0)
+        proof["summary"].update(datagrams=0, udpMessages=0, matched=0)
+        trace.verify(proof, 33)
+        with self.assertRaises(StepError):
+            trace.verify(proof, 34)
+        peer.update(loopback=9, origin=0, origin6=0)
+        trace.verify(proof, 34)
+        with self.assertRaises(StepError):
+            trace.verify(proof, 33)
+
+
+if __name__ == "__main__":
+    unittest.main()

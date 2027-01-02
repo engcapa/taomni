@@ -1,0 +1,317 @@
+id: TC-BV2-COMPAT-035
+title: Compare direct and fixed proxy transports on the installed vendor SDK
+description: >-
+  Compare Chrome and the signed stock browser on direct, HTTP CONNECT and SOCKS5 routes.
+  Check HTTP/3, WebTransport, regular ICE and relay-only TURN data channels independently.
+  Refuse each proxy before recovery and account for every request and each retired engine.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_routes, browser_compat_h3, browser_compat_rtc]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 1800
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-35-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- assert_browser_compat: installed-a
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- assert_browser_compat: chrome-h3
+- browser_compat_action: arm-h3
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_h3}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-h3
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- assert_browser_compat: chrome-ice
+- browser_compat_action: arm-ice
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-ice
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- assert_browser_compat: chrome-ice-relay
+- browser_compat_action: arm-ice-relay
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_relay}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-ice-relay
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-network"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
+- click: '[data-testid="bv2-proxy-edit"]'
+- fill: {selector: '[data-testid="bv2-proxy-host"]', value: 127.0.0.1}
+- fill: {selector: '[data-testid="bv2-proxy-port"]', value: '${fixture.compat_http_port}'}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: Home}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: Enter}
+- click: '[data-testid="bv2-proxy-save"]'
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-proxy-editor"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: HTTP · 127.0.0.1}
+- click: '[data-testid="bv2-pages"]'
+- browser_compat_action: refuse
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_refused_http}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-navigation-error]'
+- assert_browser_compat: refused
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- browser_compat_action: repair
+- assert_browser_compat: chrome-h3-http
+- browser_compat_action: arm-h3-http
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_h3_http}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-h3-http
+- screenshot: h3-http.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- assert_browser_compat: chrome-ice-http
+- browser_compat_action: arm-ice-http
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_http}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-ice-http
+- screenshot: ice-http.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- assert_browser_compat: chrome-ice-http-relay
+- browser_compat_action: arm-ice-http-relay
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_http_relay}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-ice-http-relay
+- screenshot: ice-http-relay.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-network"]'
+- click: '[data-testid="bv2-proxy-edit"]'
+- fill: {selector: '[data-testid="bv2-proxy-host"]', value: 127.0.0.1}
+- fill: {selector: '[data-testid="bv2-proxy-port"]', value: '${fixture.compat_socks_port}'}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: Enter}
+- click: '[data-testid="bv2-proxy-save"]'
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-proxy-editor"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: SOCKS5 · 127.0.0.1}
+- click: '[data-testid="bv2-pages"]'
+- browser_compat_action: refuse
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_refused_socks}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-navigation-error]'
+- assert_browser_compat: refused
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- browser_compat_action: repair
+- assert_browser_compat: chrome-h3-socks
+- browser_compat_action: arm-h3-socks
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_h3_socks}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-h3-socks
+- screenshot: h3-socks.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- assert_browser_compat: chrome-ice-socks
+- browser_compat_action: arm-ice-socks
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_socks}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-ice-socks
+- screenshot: ice-socks.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- assert_browser_compat: chrome-ice-socks-relay
+- browser_compat_action: arm-ice-socks-relay
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_socks_relay}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: tao-ice-socks-relay
+- screenshot: ice-socks-relay.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_browser_compat: quiet
+- assert_browser_compat: matched
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C35-installation
+    requirement: Enable the verified desktop package in the isolated application before opening the workbench.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11]
+    checkpoints:
+    - {step: 17, expectation: 'The module and installed inventory match the signed stock package. No page or engine was started.'}
+    results: [17]
+  - id: V-C35-h3
+    requirement: Compare HTTP/3 and WebTransport on a fresh signed desktop engine with Chrome for Testing.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [18, 21, 22, 23, 27, 31]
+    checkpoints:
+    - {step: 20, expectation: 'A fresh Chrome profile completed the HTTP/3 and WebTransport exchange with its normal renderer sandbox.'}
+    - {step: 30, expectation: 'The secure page and embedded contexts exchanged actual stream bytes on the controlled dual-stack QUIC endpoint and rejected the invalid certificate.'}
+    - {step: 33, expectation: 'The old engine exited normally, its profile was released and no late messages arrived.'}
+    results: [20, 30, 33]
+  - id: V-C35-ice
+    requirement: Compare direct WebRTC on a fresh signed desktop engine with Chrome for Testing.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [35, 36, 37, 40]
+    checkpoints:
+    - {step: 34, expectation: 'A fresh Chrome profile completed the direct WebRTC exchange with its normal renderer sandbox.'}
+    - {step: 39, expectation: 'The selected ICE pair, STUN response, DTLS traffic and application data prove a direct data channel.'}
+    - {step: 42, expectation: 'The old engine exited normally, its profile was released and no late messages arrived.'}
+    results: [34, 39, 42]
+  - id: V-C35-ice-relay
+    requirement: Compare relay-only WebRTC on a fresh signed desktop engine with Chrome for Testing.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [44, 45, 46, 49]
+    checkpoints:
+    - {step: 43, expectation: 'A fresh Chrome profile completed the relay-only WebRTC exchange with its normal renderer sandbox.'}
+    - {step: 48, expectation: 'The selected pair matches the controlled TURN allocation and application data flowed through its relay.'}
+    - {step: 51, expectation: 'The old engine exited normally, its profile was released and no late messages arrived.'}
+    results: [43, 48, 51]
+  - id: V-C35-refuse-http
+    requirement: Select HTTP CONNECT and refuse the controlled TLS destination before testing the repaired route.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [52, 53, 54, 55, 56, 57, 59, 60, 61, 62, 63, 64, 68, 71, 72, 73, 74, 77]
+    checkpoints:
+    - {step: 58, expectation: "The independent route is selected."}
+    - {step: 65, expectation: "Review initially focuses cancellation."}
+    - {step: 66, expectation: "The selected endpoint or route review includes outside the web proxy."}
+    - {step: 67, expectation: "The selected endpoint or route review includes never retry directly."}
+    - {step: 69, expectation: "The proxy editor is dismissed."}
+    - {step: 70, expectation: "The selected endpoint or route review includes HTTP · 127.0.0.1."}
+    - {step: 75, expectation: "The route failure is visible."}
+    - {step: 76, expectation: "The selected proxy receives the intended destination and the browser reports a proxy error without reaching any origin."}
+    - {step: 78, expectation: "The rejected engine retires without forwarding the page or leaving a tunnel."}
+    results: [58, 65, 66, 67, 69, 70, 75, 76, 78]
+  - id: V-C35-h3-http
+    requirement: Compare HTTP/3 and WebTransport with Chrome while the website uses HTTP CONNECT.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [79, 81, 82, 83, 87]
+    checkpoints:
+    - {step: 80, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
+    - {step: 84, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 85, expectation: "The fixed proxy carries the entire HTTPS exchange. All available WebTransport contexts reject the session exactly as Chrome does. No QUIC reaches either endpoint."}
+    - {step: 88, expectation: "The closed tab has no remaining surface."}
+    - {step: 89, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [80, 84, 85, 88, 89]
+  - id: V-C35-ice-http
+    requirement: Compare WebRTC with Chrome while the website uses HTTP CONNECT.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [91, 92, 93, 97]
+    checkpoints:
+    - {step: 90, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
+    - {step: 94, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 95, expectation: "HTTPS signaling crosses the selected proxy and the nominated direct peer exchanges real application data over DTLS after STUN."}
+    - {step: 98, expectation: "The closed tab has no remaining surface."}
+    - {step: 99, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [90, 94, 95, 98, 99]
+  - id: V-C35-ice-http-relay
+    requirement: Compare relay-only WebRTC with Chrome while the website uses HTTP CONNECT.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [101, 102, 103, 107]
+    checkpoints:
+    - {step: 100, expectation: "A fresh Chrome profile completes the HTTP CONNECT comparison with the same certificate and transport endpoints."}
+    - {step: 104, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 105, expectation: "HTTPS signaling crosses the selected proxy. The selected TURN allocation carries application data in both directions."}
+    - {step: 108, expectation: "The closed tab has no remaining surface."}
+    - {step: 109, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [100, 104, 105, 108, 109]
+  - id: V-C35-refuse-socks
+    requirement: Select SOCKS5 and refuse the controlled TLS destination before testing the repaired route.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [110, 111, 112, 113, 114, 115, 116, 117, 118, 122, 125, 126, 127, 128, 131]
+    checkpoints:
+    - {step: 119, expectation: "Review initially focuses cancellation."}
+    - {step: 120, expectation: "The selected endpoint or route review includes outside the web proxy."}
+    - {step: 121, expectation: "The selected endpoint or route review includes never retry directly."}
+    - {step: 123, expectation: "The proxy editor is dismissed."}
+    - {step: 124, expectation: "The selected endpoint or route review includes SOCKS5 · 127.0.0.1."}
+    - {step: 129, expectation: "The route failure is visible."}
+    - {step: 130, expectation: "The selected proxy receives the intended destination and the browser reports a proxy error without reaching any origin."}
+    - {step: 132, expectation: "The rejected engine retires without forwarding the page or leaving a tunnel."}
+    results: [119, 120, 121, 123, 124, 129, 130, 132]
+  - id: V-C35-h3-socks
+    requirement: Compare HTTP/3 and WebTransport with Chrome while the website uses SOCKS5.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [133, 135, 136, 137, 141]
+    checkpoints:
+    - {step: 134, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
+    - {step: 138, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 139, expectation: "The fixed proxy carries the entire HTTPS exchange. All available WebTransport contexts reject the session exactly as Chrome does. No QUIC reaches either endpoint."}
+    - {step: 142, expectation: "The closed tab has no remaining surface."}
+    - {step: 143, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [134, 138, 139, 142, 143]
+  - id: V-C35-ice-socks
+    requirement: Compare WebRTC with Chrome while the website uses SOCKS5.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [145, 146, 147, 151]
+    checkpoints:
+    - {step: 144, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
+    - {step: 148, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 149, expectation: "HTTPS signaling crosses the selected proxy and the nominated direct peer exchanges real application data over DTLS after STUN."}
+    - {step: 152, expectation: "The closed tab has no remaining surface."}
+    - {step: 153, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    results: [144, 148, 149, 152, 153]
+  - id: V-C35-ice-socks-relay
+    requirement: Compare relay-only WebRTC with Chrome while the website uses SOCKS5.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [155, 156, 157, 161]
+    checkpoints:
+    - {step: 154, expectation: "A fresh Chrome profile completes the SOCKS5 comparison with the same certificate and transport endpoints."}
+    - {step: 158, expectation: "The sandbox and Chrome transport are active."}
+    - {step: 159, expectation: "HTTPS signaling crosses the selected proxy. The selected TURN allocation carries application data in both directions."}
+    - {step: 162, expectation: "The closed tab has no remaining surface."}
+    - {step: 163, expectation: "All requests still match the fixed route at retirement. The original engine, lease, tunnels and transport sessions are gone."}
+    - {step: 164, expectation: "Nine independent Chrome comparisons and two failed proxy engines have matching retirement evidence."}
+    - {step: 165, expectation: "The workbench and native desktop finished without runtime errors."}
+    results: [154, 158, 159, 162, 163, 164, 165]
+  native:
+  - {check: Signed process and transport evidence, method: automated, reason: 'Use an installed SDK, a real sandbox and independent listeners. Verify each process and its matching successful exit. Require Linux TAP counters and Windows kernel attribution on their respective platforms.'}
+  visual:
+  - {check: Native workbench and web content, method: manual, reason: 'Review the retained images for legible controls, visible route confirmation and unclipped live content.'}

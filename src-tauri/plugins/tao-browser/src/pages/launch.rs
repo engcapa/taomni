@@ -14,7 +14,7 @@ use taomni_browser_routing::{
     launch::{Exchange, Grant, Mode, Proposal, RelayOffer, RouteKind, TTL_SECS},
     portable::Network,
 };
-use taomni_plugin_api::RpcError;
+use taomni_plugin_api::{ErrorCode, RpcError};
 use uuid::Uuid;
 
 struct Pending {
@@ -130,7 +130,15 @@ pub(super) fn exchange(
             }
             let id = &request.owner.identity_id;
             let reuse = if !page.ephemeral && !review.immediate && pages.count(id) > 0 {
-                Some(pages.owners.existing(&page.owner).ok_or_else(stale)?)
+                Some(
+                    pages
+                        .owners
+                        .existing(&page.owner)
+                        .map_err(|_| stale())?
+                        .ok_or_else(|| {
+                            RpcError::new(ErrorCode::InvalidState, super::Pages::SETTLING)
+                        })?,
+                )
             } else {
                 None
             };

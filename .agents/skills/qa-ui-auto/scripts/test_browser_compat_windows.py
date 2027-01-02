@@ -2,17 +2,22 @@
 from __future__ import annotations
 
 import json
+import os
+from contextlib import nullcontext
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 import uuid
 
+from qa_ui_auto.fixtures import browser_compat
+from qa_ui_auto.fixtures.browser_compat import chrome_reference as chrome
 from qa_ui_auto.fixtures.browser_compat import native_consent as native
 from qa_ui_auto.fixtures.browser_compat import windows_admission as admission
 from qa_ui_auto.fixtures.browser_compat import windows_consent as consent
+from qa_ui_auto.fixtures.browser_compat import windows_trace as trace
 from qa_ui_auto.steps import StepError
 
 
@@ -22,6 +27,75 @@ def ok():
 
 
 class AdmissionTests(unittest.TestCase):
+    def test_socket_rejections_bind_role_and_family_but_cannot_report_success(self):
+        for stage in ("socket-browser-v4", "socket-browser-v6", "socket-service-v4", "socket-service-v6"):
+            watch = dict(schema=1, stage=stage, kind="refused", line=170)
+            self.assertEqual(admission.project_watch(json.dumps(watch)), watch)
+            blocked = dict(ok(), stage=stage, admitted=False)
+            self.assertEqual(admission.project(json.dumps(blocked)), blocked)
+            with self.assertRaises(StepError):
+                admission.project(json.dumps(dict(blocked, admitted=True)))
+        with self.assertRaises(StepError):
+            admission.project_watch(json.dumps(dict(watch, stage="socket-service-127.0.0.1")))
+
+    def test_failed_kernel_proofs_retain_only_bounded_aggregates_and_still_fail(self):
+        summary = b"summary " + b" ".join([b"0"] * len(trace.SUMMARY)) + b"\n"
+        counts = b" ".join([b"1"] * len(trace.METRICS))
+        line = b"owner 778899 116444737000000000 1 " + counts + b"\n"
+        for known, reason in (({}, "unseen"), ({778899: (99, "network")}, "lifetime"),
+                              ({778899: (100, "renderer")}, "role")):
+            obj = trace.Observation.__new__(trace.Observation)
+            obj.process = Mock()
+            obj.process.communicate.return_value = (summary + line, None)
+            obj.owners, obj.case = known, Mock()
+            with self.assertRaises(StepError):
+                obj.finish()
+            obj.case.record.assert_called_once()
+            name, report = obj.case.record.call_args.args
+            self.assertEqual(name, "windows-observer-rejected")
+            self.assertFalse(report["accepted"])
+            self.assertEqual(report["ownerChecks"], {reason: 1})
+            self.assertEqual(report["packetCounts"]["unknown"], 1)
+            self.assertNotIn("778899", json.dumps(report))
+            self.assertNotIn("116444737000000000", json.dumps(report))
+            obj.process.stdout.close.assert_called_once()
+        self.assertEqual(trace.rejected(summary, {})["reason"], "no-owner")
+        self.assertEqual(trace.rejected(summary + line * 2, {})["ownerChecks"]["duplicate"], 1)
+        for invalid in (b"", b" " * 65537, b"\xff", summary + b"private", summary + line + b"owner name"):
+            self.assertEqual(trace.rejected(invalid, {}), {"accepted": False, "reason": "invalid"})
+
+    def test_process_trace_failure_is_preserved_alongside_windows_child_evidence(self):
+        instance = Mock()
+        instance.stack.close.side_effect = StepError("unmatched process")
+        row = dict(schema=1, stage="child-command", line=419, kind="refused")
+        with patch.object(browser_compat, "os", SimpleNamespace(name="nt")), \
+                patch.object(admission, "collect", return_value=[ok()]), \
+                patch.object(admission, "watch_failures", return_value=[row]), \
+                patch.object(admission, "token_denials", return_value=[]), \
+                self.assertRaisesRegex(StepError, "unmatched process"):
+            browser_compat.teardown(SimpleNamespace(browser_comparison=instance))
+        self.assertEqual(instance.record.call_args_list,
+                         [call("windows-admission", [ok()]), call("windows-watch-failure", [row])])
+
+    def test_token_denials_only_describe_fixed_categories_without_user_or_session_ids(self):
+        valid = dict(schema=1, reasons=["service", "noninteractive"])
+        self.assertEqual(admission.project_token(json.dumps(valid)), valid)
+        for invalid in ({"schema": True}, {"user": "private"}, {"reasons": []},
+                        {"reasons": ["S-1-16-8192"]}, {"reasons": [["service"]]},
+                        {"reasons": ["service", "service"]}, {"reasons": ["service", "query-error"]},
+                        {"reasons": ["other-integrity", "elevated-medium"]}):
+            with self.subTest(invalid=invalid), self.assertRaises(StepError):
+                admission.project_token(json.dumps(dict(valid, **invalid)))
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            self.assertEqual(admission.token_denials(home), [])
+            folder = home / "data/.qa-browser-token"
+            folder.mkdir(parents=True)
+            (folder / f"{uuid.uuid4()}.json").write_text(json.dumps(valid), encoding="utf-8")
+            self.assertEqual(admission.token_denials(home), [valid])
+            self.assertEqual(admission.collect(home), [])
+            self.assertEqual(admission.watch_failures(home), [])
+
     def test_rejects_unknown_fields_free_text_invalid_stages_and_bounds(self):
         self.assertEqual(admission.project(json.dumps(ok())), ok())
         failure = dict(ok(), admitted=False, stage="wfp-rules", wfp=0x80320011)
@@ -45,6 +119,94 @@ class AdmissionTests(unittest.TestCase):
             (folder / f"{uuid.uuid4()}.json").hardlink_to(path)
             with self.assertRaises(StepError):
                 admission.collect(home)
+
+    def test_watch_accepts_only_bounded_failure_codes_and_never_replaces_admission(self):
+        row = dict(schema=1, stage="child-command", line=419, kind="refused")
+        self.assertEqual(admission.project_watch(json.dumps(row)), row)
+        for key, value in (("schema", True), ("schema", 2), ("url", "secret"), ("kind", "path"),
+                           ("line", False), ("line", -1), ("line", 2**32), ("kind", []),
+                           ("stage", "private"), ("stage", "entry"), ("stage", {})):
+            with self.subTest(key=key), self.assertRaises(StepError):
+                admission.project_watch(json.dumps(dict(row, **{key: value})))
+        with self.assertRaises(StepError):
+            admission.project_watch(json.dumps(ok()))
+        with self.assertRaises(StepError):
+            admission.project(json.dumps(row))
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            metrics = home / "data/.qa-browser-metrics"
+            metrics.mkdir(parents=True)
+            (metrics / f"{uuid.uuid4()}.json").write_text(json.dumps(ok()), encoding="utf-8")
+            self.assertEqual(admission.watch_failures(home), [])
+            folder = home / "data/.qa-browser-watch"
+            folder.mkdir()
+            path = folder / f"{uuid.uuid4()}.json"
+            path.write_text(json.dumps(row), encoding="utf-8")
+            (folder / ".tmpRBr0j4").write_text("{", encoding="utf-8")
+            self.assertEqual(admission.collect(home), [ok()])
+            self.assertEqual(admission.watch_failures(home), [row])
+            (folder / f"{uuid.uuid4()}.json").hardlink_to(path)
+            with self.assertRaises(StepError):
+                admission.watch_failures(home)
+
+
+class ReferencePolicyTests(unittest.TestCase):
+    hosted = dict(GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted", RUNNER_OS="Windows",
+                  TAOMNI_QA_BROWSER_LAB="disposable-runner", TAOMNI_QA_BROWSER_COMPAT="1",
+                  TAOMNI_QA_BROWSER_COMPAT_STAGE="comparison")
+    image = ("DefaultBrowserSettingEnabled", 0, 4)
+    wow32 = (1, chrome.CHROME_MACHINE, 0, 0x201)
+    wow64 = (1, chrome.CHROME_MACHINE, 0, 0x101)
+
+    def read(self, keys, *, subkeys=0, env=None, changed=False):
+        seen = []
+        registry = SimpleNamespace(HKEY_LOCAL_MACHINE=1, HKEY_CURRENT_USER=2, REG_DWORD=4,
+                                   KEY_WOW64_32KEY=0x200, KEY_WOW64_64KEY=0x100, KEY_READ=1)
+
+        def opened(*key):
+            self.assertIn(key[3], (0x201, 0x101))
+            seen.append(key)
+            if key not in keys:
+                raise FileNotFoundError
+            return nullcontext(keys[key])
+
+        registry.OpenKey = opened
+        registry.QueryInfoKey = lambda rows: (subkeys, len(rows), 123)
+        if changed:
+            registry.QueryInfoKey = Mock(side_effect=[(0, 1, 123), (0, 1, 124)])
+        registry.EnumValue = lambda rows, index: rows[index]
+        with patch.dict(os.environ, self.hosted if env is None else env, clear=True):
+            result = chrome.windows_policies(registry)
+        self.assertEqual(len(set(seen)), 8)
+        return result
+
+    def test_records_both_views_independently_including_absent_or_empty_keys(self):
+        marker = "machineDefaultBrowserCheckOff"
+        self.assertEqual(self.read({self.wow32: []}, env={}), dict(wow32="empty", wow64="empty"))
+        self.assertEqual(self.read({self.wow32: [self.image]}), dict(wow32=marker, wow64="empty"))
+        self.assertEqual(self.read({self.wow64: [self.image]}), dict(wow32="empty", wow64=marker))
+        self.assertEqual(self.read({self.wow32: [self.image], self.wow64: [self.image]}),
+                         dict(wow32=marker, wow64=marker))
+
+    def test_default_prompt_exception_is_exclusive_to_hosted_disposable_comparisons(self):
+        for key in self.hosted:
+            with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow64: [self.image]}, env=dict(self.hosted, **{key: ""}))
+
+    def test_rejects_user_testing_subkeys_wrong_types_other_values_and_changed_keys(self):
+        user = (2, *self.wow64[1:])
+        testing = (1, chrome.CHROME_MACHINE + " for Testing", 0, 0x101)
+        for key in (user, testing):
+            with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow32: [self.image], key: [self.image]})
+        for rows in ([("QuicAllowed", 0, 4)], [("UnknownPolicy", 0, 4)],
+                     [self.image, ("ProxyMode", "direct", 1)], [(self.image[0], 1, 4)],
+                     [(self.image[0], "0", 1)], [(self.image[0], False, 4)], [(self.image[0], 0, 11)]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow32: [self.image], self.wow64: rows})
+        for options in (dict(subkeys=1), dict(changed=True)):
+            with self.subTest(options=options), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow32: [self.image]}, **options)
 
 
 class OwnershipTests(unittest.TestCase):
@@ -122,3 +284,16 @@ class DialogTests(unittest.TestCase):
                         dict(id="101"), dict(pid=43), dict(x=0), dict(enabled=False), dict(text="OK"))]):
             with self.assertRaises(StepError):
                 consent.point(bad, 42, self.bounds, "confirm-off", False)
+
+    def test_visible_grouped_text_still_requires_a_full_heading_warning_and_route(self):
+        rows = self.controls()
+        body = "\r\n".join(r["text"] for r in rows[:2])
+        grouped = [dict(rows[0], text=body), *rows[2:]]
+        self.assertEqual(consent.point(grouped, 42, self.bounds, "ordinary", False), (170, 400))
+        for original, changed, missing in (("Start Tao Browser", "Start Tao Browser extra", "heading"),
+                                            ("Direct", "Blocked", "route"),
+                                            ("Diagnostics always", "Diagnostics sometimes", "explanation")):
+            bad = [dict(grouped[0], text=body.replace(original, changed)), *grouped[1:]]
+            with self.assertRaisesRegex(StepError, missing) as caught:
+                consent.point(bad, 42, self.bounds, "ordinary", False)
+            self.assertNotIn("Default", str(caught.exception))

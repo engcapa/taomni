@@ -33,6 +33,17 @@ SCENARIOS = {
     17: ("media_playback", "desktop"),
     18: ("media_playback", "desktop devices"),
     19: ("relay_desktop", "desktop"),
+    20: ("graphics", "desktop"),
+    21: ("web_interactions", "desktop"),
+    22: ("web_interactions", "desktop"),
+    23: ("web_interactions", "desktop"),
+    24: ("web_interactions", "desktop"),
+    25: ("input_editing", "desktop"),
+    26: ("conference", "desktop devices"),
+    30: ("resilience", "desktop"),
+    33: ("stock_network", "routes"),
+    34: ("stock_network", "routes"),
+    35: ("stock_network", "routes h3 rtc"),
 }
 PREFIX = "browser_compat_"
 CASES = {f"TC-BV2-COMPAT-{n:03}": n for n in SCENARIOS}
@@ -69,7 +80,7 @@ class Comparison:
         self.package = Package(owner, release=number in (12, 13), require_pair=number in (1, 7))
         self.record("inputs", self.package.descriptor)
         try:
-            if os.name == "nt" and number in (2, 3, 4):
+            if os.name == "nt" and number in (2, 3, 4, 33, 34, 35):
                 from .windows_trace import Observation
                 Observation(self)
             self.module.prepare(self)
@@ -119,13 +130,23 @@ def setup(owner, name):
 
 def teardown(owner):
     instance = owner.browser_comparison
-    instance.stack.close()
+    try:
+        instance.stack.close()
+    finally:
+        # A failed network trace may itself be the result of an early exit.
+        # Preserve the independent host evidence and propagate the trace error.
+        if os.name == "nt":
+            from . import windows_admission
+            instance.record("windows-admission", windows_admission.collect(instance.package.home))
+            failures = windows_admission.watch_failures(instance.package.home)
+            if failures:
+                instance.record("windows-watch-failure", failures)
+            refusals = windows_admission.token_denials(instance.package.home)
+            if refusals:
+                instance.record("windows-token-denial", refusals)
     if os.name == "posix":
         from . import posix_metrics
         instance.record("retirements", posix_metrics.collect(instance.package.home))
-    elif os.name == "nt":
-        from . import windows_admission
-        instance.record("windows-admission", windows_admission.collect(instance.package.home))
     instance.record("cleanup", {"completed": len(instance.events), "required": len(instance.plan)})
     check(len(instance.events) == len(instance.plan), "Native comparison did not complete every phase")
 

@@ -56,7 +56,7 @@ test("artifact-only selection controls builders and cannot enter the publishing 
   assert(workflow.includes("        platform: ${{ fromJSON(needs.plan.outputs.desktop_platforms) }}"));
   assert(workflow.includes("    if: needs.plan.outputs.macos_architectures != '[]'"));
   const finalizer = workflow.split("  finalize-updater-manifest:\n")[1];
-  assert(finalizer.includes("    needs: [plan, build, build-macos, package-modules]"));
+  assert(finalizer.includes("    needs: [plan, build, build-macos, package-modules, release-qa]"));
   assert.match(finalizer, /needs\.plan\.outputs\.tag != ''/);
   assert.equal((workflow.match(/RELEASE_TEST_VERSION: \$\{\{ needs.plan.outputs.test_version \}\}/g) ?? []).length, 2);
   const mac = workflow.split("  build-macos:\n")[1].split("  package-modules:\n")[0];

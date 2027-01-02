@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..browser_public import observe
-from . import recovery
+from . import engine_lifetime, recovery
 from .desktop import painted
 from .desktop_input import CTRL, Input
 from .lab import Lab
@@ -149,6 +149,7 @@ def frame(case, ctx, key, *, back=False, forward=False, tabs=1):
         check(discover(case.package) == (case.active.desktop, case.active.host)
               and runtime_roots(case.package) == case.active.roots,
               "Browsing switched signed hosts or identity leases")
+        page.update(engine_lifetime.hold(case, sample(case.package)))
     return page
 
 
@@ -234,6 +235,7 @@ def run(case, ctx, phase):
         arrival(case, "journal", 1)
         case.original_page = case.last_page = frame(case, ctx, "journal")
         evidence = recovery.capture(case, ctx)
+        evidence.update(engine_lifetime.hold(case, case.active, fresh=True))
         check(case.panel["closed"] == case.panel["retired"] == 0, "Unexpected previous close receipts")
         return {"page": case.original_page, **evidence}
     if phase == "click-link":
@@ -260,7 +262,7 @@ def run(case, ctx, phase):
     if phase == "before-close":
         return recovery.closing(case)
     if phase == "closed":
-        return recovery.released(case, ctx)
+        return {**recovery.released(case, ctx), **engine_lifetime.drained(case)}
     if phase == "receipts":
         check(not case.input.port.clipboard(), "A previous address remained on the clipboard")
         traffic(case.lab, case.expected)

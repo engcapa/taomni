@@ -99,7 +99,7 @@ class Lab:
         runner = web.AppRunner(app, access_log=None, shutdown_timeout=1, handle_signals=False)
         await runner.setup()
         self.runners.append(runner)
-        if self.case.number == 14:
+        if self.case.number in (14, 30, 33):
             await web.TCPSite(runner, "127.0.0.1", HTTP).start()
         for address in (IP, V6):
             await web.TCPSite(runner, address, HTTP).start()
@@ -143,6 +143,12 @@ class Lab:
 
     async def handle(self, request):
         from aiohttp import web
+        # Only the proxy, never a controlled web origin, may receive the
+        # relay or upstream credentials. Do not include header contents in
+        # failed receipts, even when the requested task is unrecognized.
+        if "Proxy-Authorization" in request.headers:
+            self.errors.append("proxy credentials reached an origin")
+            return web.Response(status=403)
         key = request.match_info["task"]
         if request.match_info["token"] != self.token or not CODE.fullmatch(key):
             self.errors.append("unowned request")
@@ -181,6 +187,10 @@ class Lab:
                 await ws.prepare(request)
                 self.channels.add(ws)
                 try:
+                    observer = getattr(self, "navigation_socket", None)
+                    if observer and self.case.number in (2, 33) and self.count("socket") == 1:
+                        await observer.exchange(ws, request.transport, route, self.token)
+                        return ws
                     async for msg in ws:
                         check(msg.data == "open-" + self.token, "Unexpected websocket payload")
                         await ws.send_str("answer-" + self.token)
@@ -222,7 +232,12 @@ class Lab:
         html = (Path(__file__).with_name("document.html").read_text(encoding="utf-8")
                 .replace("$PARAMETERS", json.dumps(args, ensure_ascii=True, separators=(",", ":")))
                 .replace("$TOKEN", self.token).replace("$TASK", key).replace("$STAMP", str(self.unique)))
-        headers = {"Cache-Control": "no-store" if key == "no-store" else
+        # The direct-to-IP check tests a *discarded* document. A cacheable
+        # page can remain frozen in Chromium's history with its socket alive.
+        # Keep ordinary history and the other sockets cacheable. Do not close
+        # the socket from here or script, or change browser cache settings.
+        discard = key == "direct" and args.get("observeHistory") and self.case.number in (2, 33)
+        headers = {"Cache-Control": "no-store" if key == "no-store" or discard else
                    "public, max-age=300" if key == "cached" else "no-cache"}
         encoding = "gb18030" if key == "legacy" else "utf-8"
         html = html.replace("$ENCODING", encoding)

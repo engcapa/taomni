@@ -101,6 +101,9 @@ fn inspect(
 }
 
 fn admitted(boundary: &Boundary, peer: SocketAddr) -> bool {
+    if let Boundary::Desktop(route) = boundary {
+        return route.tcp(peer);
+    }
     if let Boundary::Diagnostic { stage, .. } = boundary {
         if *stage != Stage::Visible {
             return false;
@@ -130,6 +133,52 @@ fn ipv6(row: &[u32]) -> io::Result<Ipv6Addr> {
     Ok(addr.into())
 }
 
+// Every branch remains a veto. An isolated comparison can distinguish an
+// incomplete TCP row from a different proxy, a listener or a route escape.
+// No endpoint, process ID or command line enters the receipt.
+fn tcp_veto(boundary: &Boundary, browser: bool, state: u32, remote: SocketAddr) -> io::Error {
+    #[cfg(all(
+        feature = "windows-cef-comparison",
+        not(feature = "windows-cef-release")
+    ))]
+    {
+        super::super::observation::stage(match (browser, remote.is_ipv6()) {
+            (true, false) => "socket-browser-v4",
+            (true, true) => "socket-browser-v6",
+            (false, false) => "socket-service-v4",
+            (false, true) => "socket-service-v6",
+        });
+        match state {
+            1 => return failed(), // CLOSED
+            2 => return failed(), // LISTEN
+            3..=12 => (),
+            _ => return failed(),
+        }
+        let ip = remote.ip().to_canonical();
+        if ip.is_unspecified() || remote.port() == 0 {
+            return failed();
+        }
+        if let Some(expected) = boundary.endpoint() {
+            if ip == expected.ip() {
+                return failed(); // fixed server, unexpected port
+            }
+            if ip.is_loopback() {
+                return failed(); // different local peer
+            }
+            return failed(); // different non-local peer
+        }
+        if ip.is_loopback() {
+            return failed();
+        }
+    }
+    #[cfg(not(all(
+        feature = "windows-cef-comparison",
+        not(feature = "windows-cef-release")
+    )))]
+    let _ = (boundary, browser, state, remote);
+    failed()
+}
+
 fn native(
     data: &[u32],
     v6: bool,
@@ -157,9 +206,9 @@ fn native(
             if matches!(boundary, Boundary::Diagnostic { .. }) {
                 return Err(failed());
             }
-            // IP Helper only exposes the local binding. The still-live WFP
-            // policy restricts UDP peers. ETW + server receipts are required
-            // for protocol evidence. Never count a binding as a connection.
+            // IP Helper only exposes the local binding. The comparison
+            // has a WFP policy. The shipped AppContainer does not. In
+            // both cases ETW + server receipts must prove actual traffic.
             if u16::from_be(row[stride - 2] as u16) == 0 {
                 return Err(failed());
             }
@@ -180,7 +229,7 @@ fn native(
             )
         };
         if !(3..=12).contains(&state) || !admitted(boundary, remote) {
-            return Err(failed());
+            return Err(tcp_veto(boundary, owner == owners[1], state, remote));
         }
         connected |= state == 5;
     }
@@ -200,7 +249,7 @@ pub(super) fn check(
                 Boundary::Restricted(port) => {
                     inspect(&data, family == AF_INET6, tcp, pids, owners, *port)?
                 }
-                Boundary::Native(_) | Boundary::Diagnostic { .. } => {
+                Boundary::Desktop(_) | Boundary::Native(_) | Boundary::Diagnostic { .. } => {
                     native(&data, family == AF_INET6, tcp, pids, owners, boundary)?
                 }
             };
@@ -212,6 +261,44 @@ pub(super) fn check(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_native_route_rejects_each_unverified_tcp_state_peer_and_owner() {
+        use crate::pages::bootstrap::{Route, desktop::DesktopRoute};
+        use taomni_browser_routing::portable::ProxyKind;
+        let route = Route::NativeProxy(ProxyKind::Http, "127.0.0.1:9911".parse().unwrap());
+        let policy = Boundary::Desktop(DesktopRoute::new(route).unwrap());
+        let pids = BTreeSet::from([10, 11, 12]);
+        for owner in [10, 11] {
+            let row = [
+                1,
+                5,
+                0x0100007f,
+                0,
+                0x0100007f,
+                9911u16.to_be() as u32,
+                owner,
+            ];
+            let verify = |data: &[u32]| native(data, false, true, &pids, [10, 11], &policy);
+            assert!(verify(&row).unwrap());
+            for (field, value) in [
+                (1, 1),
+                (1, 2),
+                (1, 13),
+                (4, 0),
+                (4, 0x0200007f),
+                (4, 0x08080808),
+                (5, 0),
+                (5, 9912u16.to_be() as u32),
+                (6, 12),
+            ] {
+                let mut changed = row;
+                changed[field] = value;
+                assert!(verify(&changed).is_err(), "field={field} value={value}");
+            }
+        }
+    }
+
     #[test]
     fn windows_endpoint_policy_excludes_other_jobs_and_fails_closed() {
         let mut allowed = [1, 5, 0x0100007f, 0, 0x0100007f, 9000u16.to_be() as u32, 10];

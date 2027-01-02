@@ -237,6 +237,21 @@
 - `[data-testid="bv2-cleanup-retry"]` — interactive — F-BROWSER-1.bv2-cleanup-retry
 - `[data-testid="bv2-close-devtools"]` — interactive — F-BROWSER-1.bv2-close-devtools
 - `[data-testid="bv2-context"]` — display — F-BROWSER-1.bv2-context
+- `[data-testid="bv2-context-link-open"]` — interactive — F-BROWSER-1.bv2-context-link-open
+- `[data-testid="bv2-context-link-copy"]` — interactive — F-BROWSER-1.bv2-context-link-copy
+- `[data-testid="bv2-context-copy"]` — interactive — F-BROWSER-1.bv2-context-copy
+- `[data-testid="bv2-context-cut"]` — interactive — F-BROWSER-1.bv2-context-cut
+- `[data-testid="bv2-context-paste"]` — interactive — F-BROWSER-1.bv2-context-paste
+- `[data-testid="bv2-context-select-all"]` — interactive — F-BROWSER-1.bv2-context-select-all
+- `[data-testid="bv2-web-dialog"]` — display — F-BROWSER-1.bv2-web-dialog
+- `[data-testid="bv2-web-dialog-cancel"]` — interactive — F-BROWSER-1.bv2-web-dialog-cancel
+- `[data-testid="bv2-web-dialog-confirm"]` — interactive — F-BROWSER-1.bv2-web-dialog-confirm
+- `[data-testid="bv2-web-dialog-origin"]` — display — F-BROWSER-1.bv2-web-dialog-origin
+- `[data-testid="bv2-web-dialog-insecure"]` — display — F-BROWSER-1.bv2-web-dialog-insecure
+- `[data-testid="bv2-web-dialog-message"]` — display — F-BROWSER-1.bv2-web-dialog-message
+- `[data-testid="bv2-web-dialog-text"]` — interactive — F-BROWSER-1.bv2-web-dialog-text
+- `[data-testid="bv2-web-dialog-username"]` — interactive — F-BROWSER-1.bv2-web-dialog-username
+- `[data-testid="bv2-web-dialog-password"]` — interactive — F-BROWSER-1.bv2-web-dialog-password
 - `[data-testid="bv2-devtools"]` — interactive — F-BROWSER-1.bv2-devtools
 - `[data-testid="bv2-diagnostic-capability"]` — display — F-BROWSER-1.bv2-diagnostic-capability
 - `[data-testid="bv2-diagnostic-pending"]` — display — F-BROWSER-1.bv2-diagnostic-pending
@@ -379,6 +394,7 @@
 - `[data-testid="bv2-proxy-editor"]` — display — F-BROWSER-1.bv2-proxy-editor
 - `[data-testid="bv2-proxy-editor"][role="dialog"][aria-modal="true"]` — display — F-BROWSER-1.bv2-proxy-editor-modal
 - `[data-testid="bv2-control"]` — display — F-BROWSER-1.bv2-control
+  ↳ `[data-testid="bv2-control"]${fixture.compat_base_ready}` — alias
 - `[data-testid="bv2-destination"]` — display — F-BROWSER-1.bv2-destination
 - `[data-testid="bv2-gate"]` — display — F-BROWSER-1.bv2-gate
 - `[data-testid="bv2-workbench"]` — display — F-BROWSER-1.bv2-workbench
@@ -7382,6 +7398,7 @@
   ↳ `[data-testid="module-action-enable-tao-browser"]` — alias
   ↳ `[data-testid="module-action-enable-tao-browser"]:enabled` — alias
   ↳ `[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])` — alias
+  ↳ `[data-testid="module-store-list"][aria-busy="false"] [data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-status-mfa"]` — display — F-Modules-1.module-status-mfa
 - `[data-testid="module-action-disable-hello-plugin"]` — interactive — F-Modules-1.module-action-disable-hello-plugin
   ↳ `[data-testid="module-action-disable-mfa"]` — alias

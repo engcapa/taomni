@@ -209,6 +209,8 @@ impl Runtime {
         if read(&parent.join(MARKER), 36)? != nonce.to_string().as_bytes() {
             return Err(failed());
         }
+        #[cfg(target_os = "linux")]
+        context.prepare_private_exit(nonce)?;
         let base = parent.join(format!("{RUNTIME}{nonce}"));
         directory(&base)?;
         let meta = base.metadata()?;

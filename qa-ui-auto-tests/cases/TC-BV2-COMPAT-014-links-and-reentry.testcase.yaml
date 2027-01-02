@@ -143,7 +143,7 @@ verification:
     - {step: 32, expectation: Exactly one new request paints in a second tab in the same profile without an unsolicited popup.}
     - {step: 35, expectation: Closing the child restores the original mount without requesting the opener again.}
     - {step: 37, expectation: Exactly one new request paints in a second tab in the same profile without an unsolicited popup.}
-    - {step: 40, expectation: Closing the child restores the original mount without requesting the opener again.}
+    - {step: 40, expectation: Closing the child restores the original mount without requesting the opener again. The original browser process and its GPU and network services still own this profile.}
     - {step: 41, expectation: The last page is live at the start of the bounded close interval.}
     - {step: 43, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
     - {step: 48, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
@@ -155,7 +155,7 @@ verification:
     checkpoints:
     - {step: 52, expectation: The previous teardown has not disabled the device.}
     - {step: 55, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 56, expectation: The public-format origin paints under the retained host and a fresh isolated browser process.}
+    - {step: 56, expectation: The public-format origin paints under the retained host. Every previously observed child has exited and the new browser uses fresh GPU and network processes.}
     - {step: 57, expectation: The last page is live at the start of the bounded close interval.}
     - {step: 59, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
     - {step: 64, expectation: Native close and shutdown counters advance and the same verified host remains ready.}

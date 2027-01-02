@@ -616,6 +616,7 @@ controls:
     - '[data-testid="module-action-enable-tao-browser"]'
     - '[data-testid="module-action-enable-tao-browser"]:enabled'
     - '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+    - '[data-testid="module-store-list"][aria-busy="false"] [data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-status-mfa
     selector: '[data-testid="module-status-mfa"]'
     kind: display
@@ -35161,6 +35162,51 @@ controls:
   - id: bv2-context
     selector: '[data-testid="bv2-context"]'
     kind: display
+  - id: bv2-context-link-open
+    selector: '[data-testid="bv2-context-link-open"]'
+    kind: interactive
+  - id: bv2-context-link-copy
+    selector: '[data-testid="bv2-context-link-copy"]'
+    kind: interactive
+  - id: bv2-context-copy
+    selector: '[data-testid="bv2-context-copy"]'
+    kind: interactive
+  - id: bv2-context-cut
+    selector: '[data-testid="bv2-context-cut"]'
+    kind: interactive
+  - id: bv2-context-paste
+    selector: '[data-testid="bv2-context-paste"]'
+    kind: interactive
+  - id: bv2-context-select-all
+    selector: '[data-testid="bv2-context-select-all"]'
+    kind: interactive
+  - id: bv2-web-dialog
+    selector: '[data-testid="bv2-web-dialog"]'
+    kind: display
+  - id: bv2-web-dialog-cancel
+    selector: '[data-testid="bv2-web-dialog-cancel"]'
+    kind: interactive
+  - id: bv2-web-dialog-confirm
+    selector: '[data-testid="bv2-web-dialog-confirm"]'
+    kind: interactive
+  - id: bv2-web-dialog-origin
+    selector: '[data-testid="bv2-web-dialog-origin"]'
+    kind: display
+  - id: bv2-web-dialog-insecure
+    selector: '[data-testid="bv2-web-dialog-insecure"]'
+    kind: display
+  - id: bv2-web-dialog-message
+    selector: '[data-testid="bv2-web-dialog-message"]'
+    kind: display
+  - id: bv2-web-dialog-text
+    selector: '[data-testid="bv2-web-dialog-text"]'
+    kind: interactive
+  - id: bv2-web-dialog-username
+    selector: '[data-testid="bv2-web-dialog-username"]'
+    kind: interactive
+  - id: bv2-web-dialog-password
+    selector: '[data-testid="bv2-web-dialog-password"]'
+    kind: interactive
   - id: bv2-devtools
     selector: '[data-testid="bv2-devtools"]'
     kind: interactive
@@ -35587,6 +35633,8 @@ controls:
   - id: bv2-control
     selector: '[data-testid="bv2-control"]'
     kind: display
+    aliases:
+    - '[data-testid="bv2-control"]${fixture.compat_base_ready}'
   - id: bv2-destination
     selector: '[data-testid="bv2-destination"]'
     kind: display
@@ -37510,6 +37558,17 @@ TC-BV2-COMPAT-017 (F-BROWSER-1, F-Modules-1) plays generated VP8 and VP9 clips, 
 
 TC-BV2-COMPAT-018 (F-BROWSER-1, F-Modules-1) uses isolated synthetic cameras and microphones for recording, playback, fresh permission and track revocation.
 TC-BV2-COMPAT-019 (F-BROWSER-1, F-Modules-1) checks HTTPS, tab navigation, tools and teardown with the authenticated POSIX relay.
+TC-BV2-COMPAT-020 (F-BROWSER-1, F-Modules-1) renders and reads back WebGL surfaces and checks graphics compatibility and shutdown.
+TC-BV2-COMPAT-021 (F-BROWSER-1, F-Modules-1) exercises JavaScript dialogs and cancellation of navigation or close.
+TC-BV2-COMPAT-022 (F-BROWSER-1, F-Modules-1) challenges HTTP credentials, cancellation and origin isolation.
+TC-BV2-COMPAT-023 (F-BROWSER-1, F-Modules-1) uses the OS file picker for single and multiple uploads and cancels selection.
+TC-BV2-COMPAT-024 (F-BROWSER-1, F-Modules-1) checks address changes, bookmarks and link targets including new windows.
+TC-BV2-COMPAT-025 (F-BROWSER-1, F-Modules-1) uses native selection, clipboard editing, keyboard traversal and link menus on a real page.
+TC-BV2-COMPAT-026 (F-BROWSER-1, F-Modules-1) verifies audio and video peer transport, screen consent and concurrent capture teardown.
+TC-BV2-COMPAT-030 (F-BROWSER-1, F-Modules-1) checks independent tabs, history navigation and recovery after renderer loss.
+TC-BV2-COMPAT-033 (F-BROWSER-1, F-Modules-1) checks direct browsing on public and local addresses in the ordinary engine.
+TC-BV2-COMPAT-034 (F-BROWSER-1, F-Modules-1) checks fixed proxies, connection failure containment and recovery in the ordinary engine.
+TC-BV2-COMPAT-035 (F-BROWSER-1, F-Modules-1) compares HTTP/3, QUIC, WebTransport and WebRTC with a matched Chrome reference.
 
 TC-BV2-COMPAT-011 (F-BROWSER-1, F-Modules-1, F-Detach-1) matches distinct native logs and reader decisions in two windows. It retires the private owner, refuses one new QA debugger, retries in place and checks route revocation, Vault lock, manual recovery and Agent denial.
 

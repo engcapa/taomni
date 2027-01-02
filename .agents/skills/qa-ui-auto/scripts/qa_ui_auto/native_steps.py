@@ -54,6 +54,7 @@ from .native_element_state import observe as observe_element_state
 from .runtime_errors import native_assert as assert_no_runtime_errors
 from .native_drag import native_drag
 from .native_hover import native_hover
+from .native_press import press as _press
 from .host_file_observation import assert_file_sha256 as _assert_file_sha256
 from .save_lock_probe import run as save_reader_lock
 from .terminal_burst_probe import run as terminal_burst
@@ -180,25 +181,6 @@ class NativeStepContext:
 def _screenshot(ctx: NativeStepContext, args: Any) -> str:
     target = args["path"] if isinstance(args, dict) else str(args)
     return ctx.session.screenshot(ctx.case_dir / target)
-
-
-def _press(ctx: NativeStepContext, args: Any) -> str:
-    if isinstance(args, str):
-        key, selector = args, None
-    elif isinstance(args, dict) and "key" in args:
-        key = str(args["key"])
-        # IDEA's macOS keymap binds some actions to a different stroke.
-        if platform.system() == "Darwin" and isinstance(args.get("macos_key"), str):
-            key = str(args["macos_key"])
-        selector = args.get("selector")
-    else:
-        raise StepError(f"press: expected string or {{key, macos_key?, selector?}}, got {args!r}")
-    if selector:
-        ctx.session.focus(selector)
-    # X input focus alone is insufficient: WebKit's automation browsing
-    # context also needs activation after reloads and auxiliary windows.
-    ctx.session.activate_linux_window()
-    return ctx.session.press_combo(key)
 
 
 def _wait_for(ctx: NativeStepContext, args: Any) -> str:

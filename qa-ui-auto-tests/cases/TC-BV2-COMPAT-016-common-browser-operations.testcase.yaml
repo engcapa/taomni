@@ -157,7 +157,7 @@ verification:
     - {step: 61, expectation: The tab list restores the original article and its Back state without a fetch.}
     - {step: 64, expectation: The tab list returns to the original map mount without a fetch.}
     - {step: 66, expectation: Closing the map exposes the same original article and its history.}
-    - {step: 70, expectation: Explicitly reopening the map causes a second GET in a new surface within the same browser.}
+    - {step: 70, expectation: Explicitly reopening the map causes a second GET in a new surface within the same browser. The browser and its GPU and network services retain their original process identities.}
     - {step: 73, expectation: The original document is still present and has not navigated.}
     results: [54, 55, 58, 61, 64, 66, 70, 73]
   - id: V-OPS-close
@@ -166,7 +166,7 @@ verification:
     actions: [75, 77, 78, 79, 80, 82, 83, 85]
     checkpoints:
     - {step: 74, expectation: The browser owner is still live before close.}
-    - {step: 76, expectation: The engine and its lease retire within fifteen seconds under the same signed host.}
+    - {step: 76, expectation: Every observed child and the engine lease retire within fifteen seconds under the same signed host.}
     - {step: 81, expectation: Three distinct page closures and one normal engine shutdown are acknowledged. The clipboard remains empty.}
     - {step: 84, expectation: The signed browser is enabled and can be disabled.}
     - {step: 87, expectation: Disabling releases the host without closing the desktop.}

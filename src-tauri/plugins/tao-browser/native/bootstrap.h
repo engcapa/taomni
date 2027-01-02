@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace tao_browser {
 // Fixed-width little endian protocol, independent of Chromium's data pipes.
@@ -20,6 +21,7 @@ struct Bootstrap {
   bool diagnostic = false;
   uint16_t relay = 0;
   std::string server, root, cache, first;
+  std::vector<uint16_t> controls;
 
   template <class Read>
   bool Decode(Read read) {
@@ -75,6 +77,17 @@ struct Bootstrap {
       }
       default: return false;
     }
+#if defined(_WIN32) || defined(__APPLE__)
+    if (!diagnostic && !restricted) {
+      uint32_t count = 0;
+      if (!read(&count, sizeof(count)) || !count || count > 256) return false;
+      controls.resize(count);
+      if (!read(controls.data(), count * sizeof(uint16_t)) || !controls.front() ||
+          std::adjacent_find(controls.begin(), controls.end(),
+              [](auto a, auto b) { return a >= b; }) != controls.end() ||
+          !std::binary_search(controls.begin(), controls.end(), 1980)) return false;
+    }
+#endif
     // A second layer checks the numeric fixed-server authority with CEF's
     // own parser, before creating a request context.
     kind = static_cast<Kind>(words[3]);

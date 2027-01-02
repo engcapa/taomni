@@ -34,6 +34,7 @@ struct EngineLease {
 #ifdef __linux__
   enum class Display { Headless, X11, Wayland };
   Display display = Display::Headless;
+  bool desktop_render_node = false;
 #endif
   // The policy owner supplies one approved initial destination and services
   // for each handle. It cannot substitute the identity's request context.

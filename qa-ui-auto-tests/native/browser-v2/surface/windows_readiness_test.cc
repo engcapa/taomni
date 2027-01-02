@@ -9,6 +9,13 @@ bool GraphicsPolicy() {
   using namespace tao_browser;
   constexpr auto direct = WindowsAngle::D3D11;
   constexpr auto layered = WindowsAngle::D3D11On12;
+  static_assert(WindowsSystemFallback(15800, direct, true, true, false));
+  static_assert(WindowsSystemFallback(15800, direct, true, false, true));
+  static_assert(!WindowsSystemFallback(15800, direct, true, false, false));
+  static_assert(!WindowsSystemFallback(15800, direct, true, true, true));
+  static_assert(!WindowsSystemFallback(15800, direct, false, true, false));
+  static_assert(!WindowsSystemFallback(15800, layered, true, true, false));
+  static_assert(!WindowsSystemFallback(15600, direct, true, true, false));
   static_assert(WindowsAngleSupported(15600, direct, false));
   static_assert(WindowsAngleSupported(15800, direct, false));
   static_assert(WindowsAngleSupported(15800, direct, true));
@@ -17,6 +24,18 @@ bool GraphicsPolicy() {
   static_assert(!WindowsAngleSupported(15600, direct, true));
   static_assert(!WindowsAngleSupported(15800, layered, false));
   static_assert(!WindowsAngleSupported(15800, static_cast<WindowsAngle>(99), true));
+
+  WindowsGpuLaunch software(direct, true);
+  constexpr std::string_view warp = "d3d11-warp-webgl";
+  if (warp != software.Backend() ||
+      !software.BeginIntent("angle", warp, false, false, "", true, warp) ||
+      software.Begin("angle", warp, false) ||
+      WindowsGpuLaunch(direct).Begin("angle", warp, false) ||
+      WindowsGpuLaunch(layered, true).Begin("angle", warp, false) ||
+      WindowsGpuLaunch(direct, true).Begin("angle", "d3d11-warp", false) ||
+      WindowsGpuLaunch(direct, true).BeginIntent("angle", warp, false, true, "angle", true, "d3d11") ||
+      WindowsGpuLaunch(direct, true).BeginIntent("angle", "d3d11", false, true, "angle", true, warp))
+    return false;
 
   for (auto mode : {direct, layered}) {
     WindowsGpuLaunch gpu(mode);

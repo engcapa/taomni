@@ -167,6 +167,8 @@ Starting with v0.6.15, every Core release must include Windows, Linux and macOS 
 
 Run **Release Bundle** without a tag on the chosen source commit. For a joint release, select all changed stable modules, including shared dependency changes. A complete legacy module set also produces the signed first-upgrade roster for native QA. Verify the candidate with **QA Signed Release Candidate**, then promote the exact same source, run and module list through **Release Bundle** with a tag matching `v<version>`. Confirm that the public Latest release contains the six signed updater targets, module packages, signatures and catalog. Users of earlier Core versions should update Core before refreshing the expanded module catalog.
 
+[Release QA](qa-ui-auto-tests/ci/README.md#optional-release-qa) defaults to `qa_mode=none` and `qa_blocking=false`. Choose `smoke`, `crash` or `full` to dispatch independent QA. Check **qa_blocking** to require passing results before publication. All six Core targets, signature checks and catalog validation remain required.
+
 ## Testing
 
 Run frontend and unit tests:

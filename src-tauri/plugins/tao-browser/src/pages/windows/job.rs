@@ -31,6 +31,10 @@ mod trust;
 pub(super) use pipes::duplex;
 pub(super) use spawn::local_name;
 
+pub(super) fn verify_graphics_image(path: &std::path::Path, locked: &File) -> io::Result<()> {
+    trust::verify(path, locked)
+}
+
 /// Created by this job, never constructed by a page or the installer.
 pub struct Channels {
     pub control: File,

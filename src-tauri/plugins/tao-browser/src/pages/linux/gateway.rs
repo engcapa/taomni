@@ -5,7 +5,6 @@ use std::{
     ffi::c_void,
     fs::File,
     io, mem,
-    net::Ipv4Addr,
     os::{
         fd::{AsRawFd, FromRawFd},
         unix::net::UnixStream,
@@ -117,7 +116,7 @@ impl Gateway {
         };
         let ordinary = !diagnostic && !restricted;
         let loopback = ordinary && path == Path::Direct
-            || guest.is_some_and(|p| p.ip() == Ipv4Addr::new(10, 0, 2, 2));
+            || route.endpoint().is_some_and(|p| p.ip().is_loopback());
         let state = Arc::new(AtomicU8::new(SEALED));
         let watch = state.clone();
         let worker = thread::Builder::new()

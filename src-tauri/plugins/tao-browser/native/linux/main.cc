@@ -16,12 +16,12 @@ int main(int argc, char** argv) {
     if (fcntl(posix_host::kControl, F_GETFD) >= 0 || fcntl(203, F_GETFD) >= 0 ||
         !linux_host::CheckChild(argc, argv)) return 95;
     CefRefPtr<CefApp> app;
-#ifdef TAO_LINUX_RELEASE_RELAY
-    // No child switch may opt the signed vendor SDK into native UDP.
+#ifdef TAO_QA_RELAY_ONLY
+    // No child switch may opt the separate signed negative control into UDP.
     app = new WindowsRenderer(WindowsRenderer::Routing::MandatoryRelay);
-#elif defined(TAO_QA_FAILURE_PROBES)
-    // The paired fixture uses the same immutable V8 policy as Windows.
-    // Authentication and the TAP boundary are owned by the browser parent.
+#elif defined(TAO_QA_FAILURE_PROBES) || defined(TAO_LINUX_RELEASE_RELAY)
+    // The signed browser tags only ordinary renderers. The TAP gate and
+    // its supervisor enforce the route independently of renderer APIs.
     app = new WindowsRenderer(WindowsRenderer::Routing::Installed);
 #endif
     const int result = CefExecuteProcess(args, app, nullptr);

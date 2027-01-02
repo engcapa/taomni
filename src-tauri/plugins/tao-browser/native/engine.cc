@@ -8,6 +8,9 @@
 #include "windows_launch.h"
 #include "windows_gpu_image.h"
 #include "windows_readiness.h"
+#include <bit>
+#include <dxgi1_4.h>
+#include <wrl/client.h>
 #endif
 #include "include/cef_task.h"
 #include <cstdlib>
@@ -16,6 +19,43 @@
 
 namespace tao_browser {
 namespace {
+
+#ifdef _WIN32
+// An explicit --use-angle=d3d11 suppresses Chromium's automatic software
+// choice. Inspect only DXGI adapter metadata before the one GPU launch.
+// No device, renderer or web content runs in the browser for this probe.
+bool SoftwareAdaptersOnly(IDXGIFactory4* factory) {
+  using Microsoft::WRL::ComPtr;
+  for (UINT index = 0; index < 128; ++index) {
+    ComPtr<IDXGIAdapter1> adapter;
+    HRESULT status = factory->EnumAdapters1(index, &adapter);
+    const bool end = status == DXGI_ERROR_NOT_FOUND;
+    if (end) {
+      // Even a complete empty enumeration needs positive WARP evidence.
+      status = factory->EnumWarpAdapter(IID_PPV_ARGS(&adapter));
+    }
+    DXGI_ADAPTER_DESC1 info{};
+    if (status != S_OK || !adapter || adapter->GetDesc1(&info) != S_OK ||
+        !(info.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) return false;
+    if (end) return info.VendorId == 0x1414 && factory->IsCurrent();
+  }
+  return false;
+}
+
+bool SelectSystemWarp() {
+  auto library = LoadLibraryExW(L"dxgi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!library) return false;
+  const auto create = std::bit_cast<decltype(&CreateDXGIFactory1)>(
+      GetProcAddress(library, "CreateDXGIFactory1"));
+  bool selected = false;
+  if (create) {
+    Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
+    selected = create(IID_PPV_ARGS(&factory)) == S_OK && factory && SoftwareAdaptersOnly(factory.Get());
+  }
+  FreeLibrary(library);
+  return selected;
+}
+#endif
 
 bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic, bool child = false) {
   if (!args || args->HasSwitch("no-sandbox") != diagnostic) return false;
@@ -39,7 +79,8 @@ bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic, bool child = fal
 #endif
                           "auto-select-desktop-capture-source", "auto-select-screen-capture-source",
                           "allow-sandbox-debugging", "remote-debugging-port",
-                          "remote-debugging-pipe", "enable-unsafe-swiftshader",
+                          "remote-debugging-pipe", "enable-unsafe-swiftshader", "ignore-gpu-blocklist",
+                          "ignore-gpu-blacklist", "use-gpu-in-tests",
                           "ignore-certificate-errors", "disable-software-compositing-fallback",
                           "gpu-launcher", "renderer-cmd-prefix", "utility-cmd-prefix"}) {
     if (args->HasSwitch(key)) return false;
@@ -140,16 +181,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #ifdef TAO_QA_MEDIA_SOURCE
     // A separate, pinned QA executable. Provide audio and video samples
     // without access to the user's devices. Do not automate permissions.
-    bool approved_route = lease_.route.Chrome();
-#ifdef __APPLE__
-    // This dedicated device build cannot contain a restricted-control or
-    // diagnostic probe. The normal macOS web path uses an authenticated
-    // loopback relay and must still pass the same site and TCC decisions.
-    approved_route = approved_route ||
-        (lease_.route.ordinary_web && lease_.route.kind == Route::Kind::AuthenticatedRelay &&
-         lease_.route.relay_host == "127.0.0.1" && lease_.route.relay_port >= 1024);
-#endif
-    if (!lease_.devices || !approved_route || lease_.diagnostic ||
+    if (!lease_.devices || !lease_.route.Chrome() || !lease_.route.ordinary_web || lease_.diagnostic ||
         args->HasSwitch("use-fake-device-for-media-stream")) std::_Exit(73);
     args->AppendSwitch("use-fake-device-for-media-stream");
 #endif
@@ -174,8 +206,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       if (args->HasSwitch("use-gl") || args->HasSwitch("use-angle") ||
           args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing")) std::_Exit(74);
       args->AppendSwitch("disable-direct-composition");
-      // The standard policy requires a real GPU before allowing the first
-      // page. Do not defer GPU launch until after a session is admitted.
+      // The host audits the GPU process and its loaded graphics images
+      // before allowing the first page, including the system WARP path.
       if (args->HasSwitch("enable-quic") || args->HasSwitch("force-webrtc-ip-handling-policy") ||
           args->HasSwitch("host-resolver-rules")) std::_Exit(74);
       // CEF 158 otherwise routes WebContents challenges to Chrome's login
@@ -204,18 +236,29 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitch("disable-component-extensions-with-background-pages");
     args->AppendSwitch("disable-default-apps");
 #endif
-    for (const auto* key : {"disable-background-networking", "no-first-run", "disable-component-update",
-                            "disable-software-rasterizer", "disable-webgl", "disable-webgl2"}) {
+    for (const auto* key : {"disable-background-networking", "no-first-run", "disable-component-update"}) {
       args->AppendSwitch(key);
     }
+    const bool ordinary = lease_.route.ordinary_web && !lease_.diagnostic;
+    if (!ordinary) {
+      args->AppendSwitch("disable-webgl");
+      args->AppendSwitch("disable-webgl2");
+    }
+#ifdef _WIN32
+    if (!system_warp_) args->AppendSwitch("disable-software-rasterizer");
+#else
+    args->AppendSwitch("disable-software-rasterizer");
+#endif
 #if defined(TAO_LINUX_RELEASE_RELAY)
-    // Use the desktop Ozone backend for native tools and device pickers.
-    // A software compositor avoids starting GL driver threads before the
-    // GPU sandbox and keeps its out-of-process, fail-closed Chromium policy.
-    args->AppendSwitchWithValue("use-gl", "disabled");
-    args->AppendSwitch("disable-3d-apis");
-    args->AppendSwitch("disable-gpu-compositing");
-    args->AppendSwitch("disable-gpu-rasterization");
+    if (ordinary && lease_.route.Chrome() && lease_.desktop_render_node) {
+      args->AppendSwitchWithValue("use-gl", "angle");
+      args->AppendSwitchWithValue("use-angle", "gl-egl");
+    } else {
+      args->AppendSwitchWithValue("use-gl", "disabled");
+      args->AppendSwitch("disable-3d-apis");
+      args->AppendSwitch("disable-gpu-compositing");
+      args->AppendSwitch("disable-gpu-rasterization");
+    }
 #elif defined(TAO_LINUX_NAMESPACE_SDK) && !defined(TAO_LINUX_IRIS)
     // Explicit software compositor comparison. This keeps an isolated
     // GPU process and its mandatory Chromium filter. No SwiftShader JIT.
@@ -225,10 +268,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #endif
 #ifdef _WIN32
     if (network_.Standard()) {
-      args->AppendSwitch("disable-d3d11-warp");
+      if (!system_warp_) args->AppendSwitch("disable-d3d11-warp");
       args->AppendSwitch("disable-skia-graphite");
     }
-    args->AppendSwitchWithValue("use-angle", WindowsBackend(lease_.angle));
+    args->AppendSwitchWithValue("use-angle", gpu_.Backend());
 #elif defined(__APPLE__)
     args->AppendSwitch("disable-notifications");
     if (lease_.diagnostic || (!lease_.route.Chrome() && lease_.route.kind == Route::Kind::AuthenticatedRelay)) {
@@ -243,10 +286,17 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
     const bool wayland = lease_.display == EngineLease::Display::Wayland;
+#if defined(TAO_LINUX_NAMESPACE_SDK) && defined(TAO_QA_FAILURE_PROBES)
+    // CEF sends a WebContents 407 to GetAuthCredentials only when Chrome's
+    // login prompt is disabled. The paired restricted run must use the
+    // existing gateway-bound relay challenge, including on its first CONNECT.
+    if (!lease_.route.Chrome() && !lease_.diagnostic &&
+        lease_.route.kind == Route::Kind::AuthenticatedRelay)
+      args->AppendSwitch("disable-chrome-login-prompt");
+#endif
 #ifdef TAO_LINUX_RELEASE_RELAY
-    if (!lease_.diagnostic) {
-      if (lease_.route.Chrome() || !lease_.route.ordinary_web ||
-          lease_.route.kind != Route::Kind::AuthenticatedRelay ||
+    if (!lease_.route.Chrome()) {
+      if (lease_.diagnostic || lease_.route.kind != Route::Kind::AuthenticatedRelay ||
           lease_.route.relay_host != "10.0.2.2" || lease_.route.relay_port < 1024)
         std::_Exit(74);
       args->AppendSwitch("disable-chrome-login-prompt");
@@ -331,8 +381,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       }
     }
 #endif
-#if defined(_WIN32) || (defined(__linux__) && defined(TAO_QA_FAILURE_PROBES))
-    if (role == Role::Renderer && lease_.route.Chrome()) args->AppendSwitch("tao-native-transport");
+#if defined(_WIN32) || defined(__APPLE__) || defined(TAO_LINUX_RELEASE_RELAY) || defined(TAO_QA_FAILURE_PROBES)
+    if (args->HasSwitch("tao-native-transport")) std::_Exit(75);
+    if (role == Role::Renderer && lease_.route.Chrome() && !lease_.diagnostic &&
+        lease_.route.ordinary_web) args->AppendSwitch("tao-native-transport");
 #endif
     if (lease_.child_launch && !lease_.child_launch(role)) std::_Exit(89);
   }
@@ -418,6 +470,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
           !lease_.take(id, page.services, page.destination, page.revision_current) ||
           !page.services.current) return false;
       page.context = context_;
+      page.services.request_context = context_;
       page.services.chrome_transport = lease_.route.Chrome();
       page.services.ordinary_web = lease_.route.ordinary_web;
       page.services.web_downloads = lease_.web_downloads && !lease_.route.ephemeral;
@@ -439,7 +492,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   EngineLease lease_;
 #ifdef _WIN32
   WindowsNetworkPolicy network_{lease_.network};
-  WindowsGpuLaunch gpu_{lease_.angle};
+  const bool system_warp_ = WindowsSystemFallback(CEF_API_VERSION, lease_.angle,
+      network_.Standard(), lease_.route.ordinary_web && lease_.public_web, lease_.diagnostic);
+  WindowsGpuLaunch gpu_{lease_.angle, system_warp_ && SelectSystemWarp()};
   CefRefPtr<NetworkProbe> probe_;
 #endif
   CefRefPtr<CefRequestContext> context_owner_;

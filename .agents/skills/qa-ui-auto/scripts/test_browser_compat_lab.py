@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from qa_ui_auto.fixtures.browser_compat import lab_access as access
+from qa_ui_auto.fixtures.browser_compat import route_socket
 from qa_ui_auto.fixtures.browser_compat.lab_proxy import Proxies
 from qa_ui_auto.steps import StepError
 
@@ -70,6 +71,19 @@ class LabTunnelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.lab = SimpleNamespace(access=SimpleNamespace(name="owned.example.org", secure=True), errors=[])
         self.control = Proxies(self.lab)
+
+    async def test_proxy_authorization_is_rejected_and_redacted_before_origin_dispatch(self):
+        from multidict import CIMultiDict
+        from qa_ui_auto.fixtures.browser_compat.lab import Lab
+
+        for name in ("Proxy-Authorization", "proxy-authorization", "pRoXy-auTHoriZation"):
+            with self.subTest(name=name):
+                self.lab.errors.clear()
+                request = SimpleNamespace(headers=CIMultiDict({name: "Basic must-not-be-logged"}))
+                response = await Lab.handle(self.lab, request)
+                self.assertEqual(response.status, 403)
+                self.assertEqual(self.lab.errors, ["proxy credentials reached an origin"])
+                self.assertNotIn("must-not-be-logged", response.text or "")
 
     async def send(self, first, kind="http", auth=b""):
         data = first + b"\r\n" + auth + b"\r\n"
@@ -179,6 +193,84 @@ class RunnerTrustTests(unittest.TestCase):
                 runner.cleanup()
                 runner.cleanup()
                 self.assertFalse(directory.exists() or roots)
+
+
+class NavigationSocketTests(unittest.TestCase):
+    def setUp(self):
+        self.peer = route_socket.NavigationSocket()
+        self.ws = AsyncMock(closed=False, close_code=None)
+        self.transport = Mock()
+        self.transport.is_closing.return_value = False
+        self.first = dict(mount="same", document=1)
+        self.next = dict(mount="same", document=2)
+        self.lab = SimpleNamespace(perform=asyncio.run, channels={self.ws}, count=lambda _: 1)
+        self.case = SimpleNamespace(lab=self.lab, record=Mock())
+
+    def exchange(self, *messages):
+        self.ws.__aiter__.return_value = [SimpleNamespace(data=value) for value in messages]
+        asyncio.run(self.peer.exchange(self.ws, self.transport, "direct", "once"))
+
+    def test_only_the_single_use_direct_socket_document_requires_discard(self):
+        from qa_ui_auto.fixtures.browser_compat.lab import Lab
+
+        async def cache(case, task, observe=True):
+            obj = SimpleNamespace(case=SimpleNamespace(number=case), unique=0, token="once", service=None,
+                                  access=SimpleNamespace(secure=True, origin=lambda *a, **k: "https://example.test"),
+                                  options={task: {"observeHistory": observe}})
+            response = await Lab.document(obj, task, None)
+            return response.headers["Cache-Control"]
+
+        for case in (2, 33):
+            self.assertEqual(asyncio.run(cache(case, "direct")), "no-store")
+            self.assertEqual(asyncio.run(cache(case, "direct", False)), "no-cache")
+            for key in ("ipv4", "http", "socks", "repaired"):
+                self.assertEqual(asyncio.run(cache(case, key)), "no-cache")
+        self.assertEqual(asyncio.run(cache(34, "direct")), "no-cache")
+        self.assertEqual(asyncio.run(cache(10, "cached")), "public, max-age=300")
+        self.assertEqual(asyncio.run(cache(10, "no-store")), "no-store")
+
+    def test_only_the_live_original_connection_can_report_pagehide_once(self):
+        self.peer.page = self.first
+        self.exchange("open-once", "cached-once")
+        self.ws.send_str.assert_awaited_once_with("answer-once")
+        self.ws.close.assert_not_called()
+        self.assertEqual(self.peer.hidden, "persisted")
+        for messages in (("cached-once",), ("open-once", "cached-other"),
+                         ("open-once", "leaving-once", "cached-once"),
+                         ("open-once", "open-once")):
+            self.peer = route_socket.NavigationSocket()
+            self.peer.page = self.first
+            with self.subTest(messages=messages), self.assertRaises(StepError):
+                self.exchange(*messages)
+        self.peer = route_socket.NavigationSocket()
+        with self.assertRaises(StepError):
+            self.exchange("open-once", "cached-once")
+
+    def test_persisted_pagehide_still_requires_a_real_peer_close_before_cleanup(self):
+        self.peer.ws, self.peer.transport = self.ws, self.transport
+        self.peer.answered = True
+        asyncio.run(self.peer.opened(self.lab, self.first))
+        self.peer.hidden = "persisted"
+        with patch.object(route_socket, "until", side_effect=StepError("retained")) as wait, \
+                self.assertRaisesRegex(StepError, "retained"):
+            self.peer.departed(self.case, self.next)
+        self.assertEqual(wait.call_args.args[-1], 8)
+        name, proof = self.case.record.call_args.args
+        self.assertEqual((name, proof["pagehide"], proof["original"], proof["closed"]),
+                         ("direct-navigation-socket", "persisted", True, False))
+        self.ws.close.assert_not_called()
+        self.lab.channels.clear()
+        with self.assertRaises(StepError):
+            self.peer.departed(self.case, self.next)
+        self.peer.finished = self.ws.closed = True
+        self.ws.close_code = 1001
+        self.peer.departed(self.case, self.next)
+        for bad in [self.first, dict(mount="other", document=2)]:
+            with self.assertRaises(StepError):
+                self.peer.departed(self.case, bad)
+        self.lab.count = lambda _: 2
+        with self.assertRaises(StepError):
+            self.peer.departed(self.case, self.next)
 
 
 if __name__ == "__main__":

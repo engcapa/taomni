@@ -17,10 +17,11 @@ use windows_sys::{
     Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation},
     Win32::{
         Foundation::{LocalFree, UNICODE_STRING, WAIT_TIMEOUT},
-        System::{JobObjects::*, ProcessStatus::*, Threading::*},
+        System::{JobObjects::*, Threading::*},
         UI::Shell::CommandLineToArgvW,
     },
 };
+mod graphics;
 
 pub(super) struct Census {
     pub(super) job: OwnedHandle,
@@ -29,6 +30,7 @@ pub(super) struct Census {
     pub(super) gpu: Option<u32>,
     pub(super) observed: BTreeMap<u32, u8>,
     held: BTreeMap<u32, OwnedHandle>,
+    graphics: graphics::Images,
     // A renderer still applying its restricted token cannot receive a
     // page. Pin its PID while checking every other member of the Job.
     lockdown: BTreeMap<u32, OwnedHandle>,
@@ -44,6 +46,7 @@ impl Census {
             gpu: None,
             observed: BTreeMap::new(),
             held: BTreeMap::new(),
+            graphics: graphics::Images::default(),
             lockdown: BTreeMap::new(),
             connected: false,
             samples: 0,
@@ -161,6 +164,16 @@ impl Census {
         if self.lockdown.keys().any(|pid| !pids.contains(pid)) {
             return Err(failed());
         }
+        // Pin this decision to the prior, complete GPU census, independent
+        // of PID ordering. This same audit must verify that PID and all its
+        // signed mappings again before it can release a command or a frame.
+        let warp_renderer = gpu_required
+            && self.gpu.is_some_and(|pid| {
+                pids.contains(&pid)
+                    && self.held.contains_key(&pid)
+                    && self.observed.get(&pid) == Some(&b'g')
+                    && self.graphics.renderer_compositor(boundary, pid)
+            });
         let (mut network, mut gpu) = (None, None);
         for &pid in &pids {
             if pid == self.browser {
@@ -171,35 +184,37 @@ impl Census {
                 let process = self.process(pid, runtime)?;
                 super::observation::stage("child-command");
                 let args = arguments(&process)?;
+                let backend = graphics::Backend::intent(&args);
                 if matches!(boundary, Boundary::Diagnostic { .. }) {
-                    let role = diagnostic_role(args, &runtime.startup)?;
+                    let role = diagnostic_role(args, &runtime.startup, warp_renderer)?;
                     security::diagnostic(&process)?;
-                    return Ok((process, role, true));
+                    return Ok((process, role, true, backend));
                 }
-                let role = role(&args, &runtime.startup)?;
+                let role = role(&args, &runtime.startup, warp_renderer)?;
+                boundary.child(role, &args)?;
                 super::observation::stage(match role {
                     b'n' => "network-token",
                     b'g' => "gpu-token",
                     _ => "child-token",
                 });
                 match security::child(&process, role, runtime, profile) {
-                    Ok(()) => Ok((process, role, true)),
+                    Ok(()) => Ok((process, role, true, backend)),
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                         // A previously admitted process cannot return to startup.
                         if role != b'r' || self.observed.contains_key(&pid) {
                             return Err(failed());
                         }
-                        Ok((process, role, false))
+                        Ok((process, role, false, backend))
                     }
                     Err(e) => Err(e),
                 }
             };
-            let (process, role) = match identify() {
-                Ok((process, _, false)) => {
+            let (process, role, backend) = match identify() {
+                Ok((process, _, false, _)) => {
                     self.lockdown.entry(pid).or_insert(process);
                     continue;
                 }
-                Ok((process, role, true)) => (process, role),
+                Ok((process, role, true, backend)) => (process, role, backend),
                 Err(error) => {
                     // A tab may close between the Job snapshot and querying
                     // its token. Only tolerate a previously verified renderer
@@ -225,8 +240,9 @@ impl Census {
                 b'n' => singleton(&mut network, self.network, pid)?,
                 b'g' => {
                     singleton(&mut gpu, self.gpu, pid)?;
+                    self.graphics.select(backend, boundary)?;
                     if gpu_required {
-                        graphics(&process)?;
+                        self.graphics.check(&process, boundary, pid)?;
                     }
                 }
                 _ => (),
@@ -358,7 +374,7 @@ fn arguments(process: &OwnedHandle) -> io::Result<Vec<String>> {
 // Only an independently authenticated diagnostic can expect this exact
 // child command line. A missing, repeated or valued flag is never evidence.
 // Reuse the complete ordinary parser for every remaining restriction.
-fn diagnostic_role(mut args: Vec<String>, startup: &Path) -> io::Result<u8> {
+fn diagnostic_role(mut args: Vec<String>, startup: &Path, warp_renderer: bool) -> io::Result<u8> {
     let at = args
         .iter()
         .position(|s| s == "--no-sandbox")
@@ -380,15 +396,37 @@ fn diagnostic_role(mut args: Vec<String>, startup: &Path) -> io::Result<u8> {
             return Err(failed());
         }
     }
-    match role(&args, startup)? {
+    match role(&args, startup, warp_renderer)? {
         verified @ (b'g' | b'n' | b's' | b'r') => Ok(verified),
         _ => Err(failed()),
     }
 }
 
-fn role(args: &[String], startup: &Path) -> io::Result<u8> {
+fn role(args: &[String], startup: &Path, warp_renderer: bool) -> io::Result<u8> {
     let mut flags = BTreeMap::new();
+    let mut software_disabled = false;
+    let mut compositor = false;
     for arg in args {
+        // RenderProcessHostImpl passes this hint when 2D compositing is
+        // disabled. Reject repeated, valued, non-canonical or aliased forms.
+        const HINT: &str = "disable-gpu-compositing";
+        if arg
+            .trim_start_matches(['-', '/'])
+            .get(..HINT.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(HINT))
+        {
+            if compositor {
+                return Err(failed());
+            }
+            if arg != "--disable-gpu-compositing" {
+                return Err(failed());
+            }
+            if !warp_renderer {
+                return Err(failed());
+            }
+            compositor = true;
+            continue;
+        }
         let Some(raw) = arg.strip_prefix("--") else {
             continue;
         };
@@ -403,9 +441,12 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
             | "remote-debugging-port"
             | "remote-debugging-pipe"
             | "enable-unsafe-swiftshader"
+            | "ignore-gpu-blocklist"
+            | "ignore-gpu-blacklist"
+            | "use-gpu-in-tests"
             | "disable-gpu"
-            | "disable-gpu-compositing"
             | "allow-sandbox-debugging" => return Err(failed()),
+            "disable-d3d11-warp" | "disable-software-rasterizer" => software_disabled = true,
             "type"
             | "utility-sub-type"
             | "service-sandbox-type"
@@ -422,13 +463,22 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
         }
     }
     let get = |key| flags.get(key).copied();
+    if compositor && get("type") != Some("renderer") {
+        return Err(failed());
+    }
+    // ANGLE is selected and attested on the GPU, never by a renderer.
+    if compositor && (software_disabled || get("use-gl").is_some() || get("use-angle").is_some()) {
+        return Err(failed());
+    }
     match (
         get("type"),
         get("utility-sub-type"),
         get("service-sandbox-type"),
     ) {
         (Some("gpu-process"), None, None)
-            if get("use-angle") == Some("d3d11") && get("use-gl") == Some("angle") =>
+            if (get("use-angle") == Some("d3d11")
+                || get("use-angle") == Some(graphics::WARP_BACKEND) && !software_disabled)
+                && get("use-gl") == Some("angle") =>
         {
             Ok(b'g')
         }
@@ -451,114 +501,5 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
     }
 }
 
-fn graphics(process: &OwnedHandle) -> io::Result<()> {
-    super::observation::stage("gpu-modules");
-    let mut modules = [null_mut(); 512];
-    let mut size = 0;
-    // SAFETY: module values are borrowed identifiers within the held GPU
-    // process. No module is executed or loaded by this check.
-    if unsafe {
-        K32EnumProcessModules(
-            process.as_raw_handle(),
-            modules.as_mut_ptr(),
-            size_of_val(&modules) as u32,
-            &mut size,
-        )
-    } == 0
-        || size as usize > size_of_val(&modules)
-    {
-        return Err(failed());
-    }
-    let mut loaded = BTreeSet::new();
-    for module in modules.iter().take(size as usize / size_of::<usize>()) {
-        let mut text = [0u16; 260];
-        // SAFETY: name length is bounded by the supplied wide buffer.
-        let count = unsafe {
-            K32GetModuleBaseNameW(process.as_raw_handle(), *module, text.as_mut_ptr(), 260)
-        } as usize;
-        if count == 0 || count >= 260 {
-            return Err(failed());
-        }
-        loaded.insert(String::from_utf16_lossy(&text[..count]).to_ascii_lowercase());
-    }
-    if loaded.contains("d3d10warp.dll") || loaded.contains("d3d12warp.dll") {
-        super::observation::stage("gpu-warp");
-        return Err(failed());
-    }
-    if loaded.contains("vk_swiftshader.dll") {
-        super::observation::stage("gpu-swiftshader");
-        return Err(failed());
-    }
-    if !loaded.contains("d3d11.dll") || !loaded.contains("dxgi.dll") {
-        super::observation::stage("gpu-missing-d3d11");
-        return Err(failed());
-    }
-    Ok(())
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn ordinary_and_diagnostic_role_receipts_are_mutually_exclusive() {
-        let root = Path::new("unused");
-        let ordinary = vec!["--type=renderer".to_owned()];
-        assert_eq!(role(&ordinary, root).unwrap(), b'r');
-        assert!(diagnostic_role(ordinary.clone(), root).is_err());
-        let mut diagnostic = ordinary;
-        diagnostic.push("--no-sandbox".to_owned());
-        assert!(role(&diagnostic, root).is_err());
-        assert_eq!(diagnostic_role(diagnostic.clone(), root).unwrap(), b'r');
-        for invalid in [
-            "--no-sandbox",
-            "--no-sandbox=false",
-            "--disable-web-security",
-            "--ignore-certificate-errors",
-            "--remote-debugging-pipe",
-            "--remote-debugging-port=9222",
-            "--use-fake-device-for-media-stream",
-            "--disable-gpu-sandbox",
-            "--type=utility",
-        ] {
-            let mut failed = diagnostic.clone();
-            failed.push(invalid.to_owned());
-            assert!(diagnostic_role(failed, root).is_err(), "{invalid}");
-        }
-        for (service, sandbox) in [
-            ("audio.mojom.AudioService", "audio"),
-            ("video_capture.mojom.VideoCaptureService", "video_capture"),
-        ] {
-            let args = vec![
-                "--type=utility".into(),
-                format!("--utility-sub-type={service}"),
-                format!("--service-sandbox-type={sandbox}"),
-                "--no-sandbox".into(),
-            ];
-            assert!(diagnostic_role(args, root).is_err());
-        }
-    }
-
-    #[test]
-    fn require_unique_hardware_and_network_roles() {
-        let startup = Path::new("unused");
-        let mut flags = vec![
-            "--type=gpu-process".into(),
-            "--use-angle=d3d11".into(),
-            "--use-gl=angle".into(),
-        ];
-        assert_eq!(role(&flags, startup).unwrap(), b'g');
-        for bad in [
-            "--type=renderer",
-            "--no-sandbox",
-            "--use-angle=warp",
-            "--ignore-certificate-errors",
-        ] {
-            flags.push(bad.to_owned());
-            assert!(role(&flags, startup).is_err());
-            flags.pop();
-        }
-        let mut slot = None;
-        assert!(singleton(&mut slot, Some(130), 131).is_err());
-        assert!(singleton(&mut None, Some(130), 130).is_ok());
-    }
-}
+mod tests;

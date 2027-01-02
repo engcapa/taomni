@@ -8,7 +8,6 @@ on:
     inputs:
       tag:
         description: "Optional release tag, for example v0.1.0. Empty builds workflow artifacts only."
-        required: false
         type: string
       platforms:
         description: "Artifact-only platform selection. Tagged releases require all."
@@ -33,29 +32,35 @@ on:
         default: false
       test_version:
         description: "Optional SemVer override for artifact-only upgrade tests; package.json is unchanged."
-        required: false
         type: string
       modules:
         description: Comma-separated module slugs to build with the core
-        required: false
         type: string
       release_mode:
         description: "core = core only (default when no modules), joint = core + modules in one release, plugins = build/sign module artifacts only (publish via Release Modules Batch), auto = joint when modules are given else core."
-        required: false
         default: auto
         type: choice
         options: [auto, core, plugins, joint]
+      qa_mode:
+        description: Optional QA before publication. Public website tests require separate authorization.
+        type: choice
+        options: [none, smoke, crash, full]
+        default: none
+      qa_blocking:
+        description: Require all selected QA cases to pass before publication.
+        type: boolean
+        default: false
+      first_release_run:
+        description: Optional signed roster run for full QA. Defaults to the candidate or this build's roster.
+        type: string
       candidate_run:
         description: Verified Release Bundle run. An empty tag rehearses promotion without publishing.
-        required: false
         type: string
       candidate_source:
         description: Frozen product SHA when running promotion from a newer release workflow
-        required: false
         type: string
       module_rehearsal_baseline_run:
         description: "Artifact-only Release Bundle run ID for read-only single-module catalog rehearsal (never builds core or publishes)."
-        required: false
         type: string
 
 permissions:
@@ -94,7 +99,7 @@ jobs:
         run: node scripts/prepare-orchestration-authorities.mjs --plan
       - name: Build selection contracts
         run: |
-          node --test scripts/prepare-orchestration-authorities.test.mjs scripts/resolve-release-build.test.mjs scripts/release-workflow.test.mjs scripts/verify-release-candidate.test.mjs scripts/install-linux-release-deps.test.mjs scripts/compact-linux-release.test.mjs scripts/sherpa-onnx-cache.test.mjs
+          node --test scripts/prepare-orchestration-authorities.test.mjs scripts/release-qa.test.mjs scripts/resolve-release-build.test.mjs scripts/release-workflow.test.mjs scripts/verify-release-candidate.test.mjs scripts/install-linux-release-deps.test.mjs scripts/compact-linux-release.test.mjs scripts/sherpa-onnx-cache.test.mjs
           python -m unittest discover -s scripts -p test_linux_module_abi.py
       - name: Resolve build selection and version
         id: plan
@@ -109,6 +114,9 @@ jobs:
           RELEASE_TEST_VERSION: ${{ inputs.test_version }}
           INPUT_RELEASE_MODULES: ${{ inputs.modules }}
           INPUT_RELEASE_MODE: ${{ inputs.release_mode }}
+          INPUT_QA_MODE: ${{ inputs.qa_mode }}
+          INPUT_QA_BLOCKING: ${{ inputs.qa_blocking }}
+          INPUT_FIRST_RELEASE_RUN: ${{ inputs.first_release_run }}
           INPUT_CANDIDATE_SOURCE: ${{ inputs.candidate_source }}
           INPUT_CANDIDATE_RUN: ${{ inputs.candidate_run }}
           INPUT_MODULE_REHEARSAL_BASELINE_RUN: ${{ inputs.module_rehearsal_baseline_run }}
@@ -122,9 +130,6 @@ jobs:
         if: steps.plan.outputs.modules != '[]'
         run: node --test scripts/release-modules-workflow.test.mjs
 
-  # ---------------------------------------------------------------------------
-  # Linux / Windows matrix build
-  # ---------------------------------------------------------------------------
   build:
     needs: plan
     if: needs.plan.outputs.build_desktop == 'true' && needs.plan.outputs.candidate_run == ''
@@ -338,12 +343,7 @@ jobs:
           path: src-tauri/target/release/bundle/appimage/*.AppImage*
           if-no-files-found: warn
 
-  # ---------------------------------------------------------------------------
-  # macOS – both targets build in one ARM64-runner job (x86_64 cross-compiles),
-  # halving macOS runner allocations. Each architecture keeps a separate artifact.
-  # tauri.conf.json sets minimumSystemVersion to 10.15 for Whisper's C++17
-  # std::filesystem. Tauri forwards it as MACOSX_DEPLOYMENT_TARGET to both builds.
-  # ---------------------------------------------------------------------------
+  # One ARM64 runner produces separate macOS archives for both architectures.
   build-macos:
     needs: plan
     if: needs.plan.outputs.macos_architectures != '[]' && needs.plan.outputs.candidate_run == ''
@@ -354,11 +354,9 @@ jobs:
       id-token: write
       attestations: write
     env:
-      # Direct cargo tests run before Tauri exports minimumSystemVersion.
-      # Keep native C/C++ dependencies on the same floor as the app bundle.
+      # Match Tauri minimumSystemVersion in direct Cargo builds.
       MACOSX_DEPLOYMENT_TARGET: "10.15"
-      # The full TypeScript build exceeds the ~2 GB default V8 heap on the
-      # 7 GB arm64 macOS runners; match the 4 GB heap available elsewhere.
+      # The default ARM64 runner heap is too small for the TypeScript build.
       NODE_OPTIONS: --max-old-space-size=4096
 
     steps:
@@ -395,17 +393,7 @@ jobs:
           key: macos-dual-${{ inputs.macos_static_krb5 && 'static' || 'shared' }}
           save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
 
-      # -----------------------------------------------------------------------
-      # Install MIT Kerberos for both architectures.
-      #
-      # macOS ships Apple's GSS.framework (a Heimdal fork) whose public headers
-      # do NOT declare the IOV functions (gss_wrap_iov, gss_unwrap_iov,
-      # gss_wrap_iov_length) that libgssapi 0.11 unconditionally imports.
-      # Using MIT Kerberos (which fully supports IOV) fixes the build.
-      #
-      # arm64 : native Homebrew at /opt/homebrew
-      # x86_64: Homebrew bottle unpacked under /usr/local
-      # -----------------------------------------------------------------------
+      # Apple Heimdal lacks the GSS IOV headers required by libgssapi.
       - name: Install MIT Kerberos (arm64 – native)
         run: brew install krb5
 
@@ -602,14 +590,8 @@ jobs:
     if: needs.plan.outputs.modules != '[]' && needs.plan.outputs.candidate_run == '' && needs.plan.outputs.module_rehearsal_baseline_run == ''
     strategy:
       fail-fast: false
-      # GitHub Free gives this account 5 concurrent macOS jobs shared with every
-      # other workflow. A module contributes at most two macOS jobs at a time
-      # (its two darwin builds, then its two darwin sign jobs, because signing
-      # needs every build), so two modules plus the core Bundle (macOS) register
-      # five. Four modules registered nine and the surplus jobs waited out the
-      # hosted-runner acquisition window, which cancels them and fails the run.
+      # Two modules plus Core fit the five shared macOS slots.
       max-parallel: 2
-      # Queue all selected modules so their target jobs can use available runners.
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.modules) }}
     uses: ./.github/workflows/release-modules.yml
@@ -710,21 +692,40 @@ jobs:
           path: candidate-updater
           if-no-files-found: error
 
-  # ---------------------------------------------------------------------------
-  # Compose a single, complete latest.json for tauri-plugin-updater.
-  #
-  # Builders only upload workflow artifacts. After both jobs pass, validate all
-  # updater signatures and stage installers before creating/updating a release.
-  # Qualify same-named macOS archives by architecture without changing signed
-  # bytes. Upload latest.json last so every referenced asset is already present.
-  # ---------------------------------------------------------------------------
+  release-qa:
+    needs: [plan, verify-candidate-roster]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && github.event_name == 'workflow_dispatch'
+          && inputs.qa_mode != 'none' && inputs.qa_mode != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    continue-on-error: ${{ !inputs.qa_blocking }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dispatch optional release QA and enforce the requested policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_MODE: ${{ inputs.qa_mode }}
+          QA_BLOCKING: ${{ inputs.qa_blocking }}
+          QA_SOURCE: ${{ inputs.candidate_source || github.sha }}
+          QA_ROSTER: ${{ inputs.first_release_run || inputs.candidate_run || (needs.verify-candidate-roster.result == 'success' && github.run_id) || '' }}
+        run: node scripts/release-qa.mjs
+
   finalize-updater-manifest:
     name: Stage verified bundles and publish tagged releases
-    needs: [plan, build, build-macos, package-modules]
+    needs: [plan, build, build-macos, package-modules, release-qa]
     runs-on: ubuntu-22.04
     environment: release
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.release_mode != 'plugins' &&
+          (!inputs.qa_blocking || needs.release-qa.result == 'success') &&
           (needs.plan.outputs.candidate_run != '' ||
            (needs.plan.outputs.tag != '' && needs.build.result == 'success' && needs.build-macos.result == 'success' &&
             (needs.package-modules.result == 'success' ||
@@ -950,8 +951,7 @@ jobs:
           writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
           NODE
 
-          # Validate and stage all platforms before uploading anything. macOS
-          # bundles have arch-qualified names and retain their signed bytes.
+          # Upload the verified, architecture-qualified bytes before the manifest.
           while IFS= read -r asset; do
             gh release upload "$TAG" "$asset" --clobber
           done < <(find updater-assets -maxdepth 1 -type f ! -name latest.json | sort)
@@ -976,7 +976,6 @@ jobs:
             gh release upload "$TAG" carried-module-catalog/modules.json --clobber
           fi
 
-          # Publish the complete manifest only after every referenced asset exists.
           gh release upload "$TAG" updater-assets/latest.json --clobber
           if [[ -f module-release-notes.md ]]; then
             gh release edit "$TAG" --notes-file module-release-notes.md

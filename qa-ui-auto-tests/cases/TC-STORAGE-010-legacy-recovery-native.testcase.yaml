@@ -42,7 +42,7 @@ steps:
 - wait_for: '[data-testid="vault-setup-dialog"]'
 - vault_first_run: qa-storage-disposable
 - wait_for: '[data-testid="storage-security-discover"]:enabled'
-- press: {selector: '[data-testid="storage-reveal-notes"]:enabled', key: Enter}
+- press: {selector: '[data-testid="storage-reveal-notes"]:enabled', key: Enter, activate_windows: true}
 - wait_for: '[data-testid="storage-security-password"]'
 - press: Escape
 - assert_count: {selector: '[data-testid="storage-security-dialog"]', equal: 0}
@@ -50,7 +50,7 @@ steps:
 - click: '[data-testid="storage-security-open"]:enabled'
 - click: '[data-testid="storage-security-open"]:enabled'
 - wait_for: '[data-testid="storage-reveal-notes"]:enabled'
-- press: {selector: '[data-testid="storage-reveal-notes"]:enabled', key: Enter}
+- press: {selector: '[data-testid="storage-reveal-notes"]:enabled', key: Enter, activate_windows: true}
 - wait_for: '[data-testid="storage-security-password"]'
 - assert_attribute: {selector: '[data-testid="storage-security-password"]', name: type, equals: 'password'}
 - assert_disabled: '[data-testid="storage-security-submit"]'

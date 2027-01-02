@@ -1,0 +1,140 @@
+id: TC-BV2-COMPAT-034
+title: Use native HTTP and SOCKS5 proxies and retain the failed route
+description: >-
+  Require the signed desktop engine to use only each selected web proxy. Refuse, disconnect and restore the same SOCKS5 server while monitoring actual origin traffic.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_routes]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 780
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-34-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- assert_browser_compat: installed-a
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- assert_browser_compat: lures
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-network"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
+- click: '[data-testid="bv2-proxy-edit"]'
+- fill: {selector: '[data-testid="bv2-proxy-host"]', value: 127.0.0.1}
+- fill: {selector: '[data-testid="bv2-proxy-port"]', value: '${fixture.compat_http_port}'}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: Home}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: Enter}
+- click: '[data-testid="bv2-proxy-save"]'
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-proxy-editor"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: HTTP · 127.0.0.1}
+- click: '[data-testid="bv2-pages"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_http}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: http
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-network"]'
+- click: '[data-testid="bv2-proxy-edit"]'
+- fill: {selector: '[data-testid="bv2-proxy-host"]', value: 127.0.0.1}
+- fill: {selector: '[data-testid="bv2-proxy-port"]', value: '${fixture.compat_socks_port}'}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: End}
+- press: {selector: '[data-testid="bv2-proxy-kind"]', key: Enter}
+- click: '[data-testid="bv2-proxy-save"]'
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-proxy-editor"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: SOCKS5 · 127.0.0.1}
+- click: '[data-testid="bv2-pages"]'
+- wait_for: '[data-testid="bv2-reconnect"]'
+- assert_browser_compat: changed
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_socks}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: socks
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- browser_compat_action: refuse
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_refused}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-navigation-error]'
+- assert_browser_compat: refused
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- browser_compat_action: offline
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_offline}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-navigation-error]'
+- assert_browser_compat: offline
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- browser_compat_action: repair
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_repaired}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: repaired
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- assert_browser_compat: complete
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C34-installation
+    requirement: Enable the verified desktop package in the isolated application before opening the workbench.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11]
+    checkpoints:
+    - {step: 17, expectation: 'The module and installed inventory match the signed stock package. No page or engine was started.'}
+    results: [17]
+  - id: V-C34-proxy
+    requirement: Select a fixed HTTP proxy and then replace it with a fixed SOCKS5 proxy.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [18, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31, 32, 33, 37, 40, 41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 58, 61, 62, 65]
+    checkpoints:
+    - {step: 20, expectation: 'The system proxy calibration succeeded with no outgoing page request.'}
+    - {step: 44, expectation: 'HTTP CONNECT carried the entire HTTPS document, Worker and WebSocket.'}
+    - {step: 60, expectation: 'The previous signed process, WebSocket and proxy tunnel retired before reconnecting.'}
+    - {step: 64, expectation: 'A distinct signed engine reached the page and all subresources via SOCKS5.'}
+    - {step: 66, expectation: 'The SOCKS5 lease ended with a verified exit and no live tunnel.'}
+    results: [20, 44, 60, 64, 66]
+  - id: V-C34-recovery
+    requirement: Reject and disconnect the selected proxy, then retry explicitly after service restoration.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [67, 68, 69, 72, 74, 75, 76, 79, 81, 82, 83, 86]
+    checkpoints:
+    - {step: 71, expectation: 'The refusal was visible and no origin request arrived.'}
+    - {step: 73, expectation: 'The refused session retired without leaving a browser process.'}
+    - {step: 78, expectation: 'A disconnected SOCKS5 session reported failure with no direct request.'}
+    - {step: 80, expectation: 'The disconnected session retired with a successful process exit.'}
+    - {step: 85, expectation: 'The repaired proxy carried the explicit retry, Worker and WebSocket.'}
+    - {step: 87, expectation: 'The repaired session retired without an open tunnel.'}
+    - {step: 88, expectation: 'Five independent signed engine lifetimes ended and no direct origin request was observed.'}
+    - {step: 89, expectation: 'The workbench and native desktop finished without runtime errors.'}
+    results: [71, 73, 78, 80, 85, 87, 88, 89]
+  native:
+  - {check: Signed process and transport evidence, method: automated, reason: 'Use an installed SDK, a real sandbox and independent listeners. Verify each process and its matching successful exit. Require Linux TAP counters and Windows kernel attribution on their respective platforms.'}
+  visual:
+  - {check: Native workbench and web content, method: manual, reason: 'Review the retained images for legible controls, visible route confirmation and unclipped live content.'}

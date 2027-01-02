@@ -25,6 +25,89 @@ def inputs(number):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_linux_ime_keeps_pinyin_until_the_single_trusted_commit_and_restores_on_failure(self):
+        from qa_ui_auto.fixtures.browser_compat import desktop_input, input_x11
+
+        empty = dict(starts=0, updates=0, ends=0, exact=False, untrusted=0)
+        preedit = dict(empty, starts=1, updates=4)
+        commit = dict(preedit, ends=1, exact=True)
+        for outcome, changed in (("single", {}), ("split", {"ends": 2}), ("untrusted", {"untrusted": 1}),
+                                 ("wrong", {"exact": False}), ("pending", {"ends": 0}),
+                                 ("duplicate-page", {}), ("missing-page", {})):
+            with self.subTest(outcome=outcome):
+                engine, sent, reads = "keyboard-us", [], []
+                final = dict(commit, **changed, unexpected="sensitive-extra-field")
+
+                def run(command, action, *args):
+                    nonlocal engine
+                    self.assertEqual(command, "fcitx5-remote")
+                    if action == "-s":
+                        engine, = args
+                    return engine
+
+                def read(script):
+                    self.assertEqual(script, desktop_input.IME)
+                    reads.append(engine)
+                    if len(reads) == 1:
+                        return empty
+                    return preedit if len(reads) == 2 else final
+
+                def observe(operation, reason, seconds):
+                    self.assertEqual(seconds, 4)
+                    if not (operation() or operation()):
+                        raise StepError(reason)
+
+                lab = Mock()
+                lab.seen.return_value = 2 if outcome == "duplicate-page" else 1
+                if outcome == "missing-page":
+                    lab.wait.side_effect = [None, None, StepError("missing exact")]
+                io = object.__new__(desktop_input.Input)
+                io.case = SimpleNamespace(lab=lab)
+                io.port = object.__new__(input_x11.Backend)
+                io.page = Mock(return_value="target")
+                io.key = lambda window, key: sent.append((window, key))
+                ctx = SimpleNamespace(session=SimpleNamespace(execute=read))
+                with (patch.dict(os.environ, {"TAOMNI_QA_BROWSER_IME": "fcitx5"}),
+                      patch.object(desktop_input.platform, "system", return_value="Linux"),
+                      patch.object(desktop_input, "until", side_effect=observe),
+                      patch.object(input_x11, "run", side_effect=run), patch.object(input_x11.time, "sleep")):
+                    if outcome == "single":
+                        result = io.ime(ctx, "second")
+                        self.assertEqual(result, {"composition": commit, "realPageValue": True})
+                        self.assertEqual(reads, ["keyboard-us", "pinyin", "pinyin", "keyboard-us"])
+                        lab.wait.assert_any_call("second", "typing", seconds=4)
+                        lab.wait.assert_any_call("second", "exact", seconds=8)
+                    else:
+                        with self.assertRaisesRegex(StepError, "host IME counters") as failed:
+                            io.ime(ctx, "second")
+                        self.assertNotIn("sensitive-extra-field", str(failed.exception))
+                self.assertEqual(sent, [("target", key) for key in "xnihao "])
+                self.assertEqual(engine, "keyboard-us")
+
+    def test_only_cold_engines_get_the_verified_surface_startup_budget(self):
+        # Counts include the ordinary same-engine waits, numbered from one.
+        # Changed routes, identities and confirmed retirements need a new launch.
+        cases = (
+            (1, 4, 1250, ()), (2, 15, 880, (2, 3, 4)), (3, 5, 880, ()), (4, 7, 880, ()),
+            (6, 2, 900, (1,)), (9, 3, 450, (2, 3)), (10, 1, 650, ()), (11, 7, 780, (2, 5)),
+            (33, 5, 780, (2, 3, 4, 5)), (34, 3, 780, ()), (35, 9, 1800, ()),
+        )
+        prefix = '[data-testid="bv2-surface"][data-sandbox="enabled"]'
+        for number, count, deadline, warm in cases:
+            with self.subTest(number=number):
+                path, = (ROOT / "qa-ui-auto-tests/cases").glob(f"TC-BV2-COMPAT-{number:03}-*.testcase.yaml")
+                doc = yaml.safe_load(path.read_bytes())
+                self.assertEqual(doc["timeout_sec"], deadline)
+                # The runner records actual elapsed time per wait in step_timings.
+                waits = [step["wait_for"] for step in doc["steps"] if "wait_for" in step]
+                verified = [item for item in waits
+                            if (item if isinstance(item, str) else item.get("selector", "")).startswith(prefix)]
+                self.assertEqual(len(verified), count)
+                for index, item in enumerate(verified, 1):
+                    policy = "restrictedFixture" if index == 1 and number in (3, 4) else "chromeDefault"
+                    selector = prefix + f'[data-transport="{policy}"]'
+                    self.assertEqual(item, selector if index in warm else {"selector": selector, "timeout_sec": 80})
+
     def test_desktop_retirement_baseline_does_not_replace_the_comparison_clock(self):
         from qa_ui_auto.fixtures.browser_compat import desktop
         for closed, retired in ((0, 0), (1, 0), (0, 1)):
@@ -181,6 +264,50 @@ class ComparisonTests(unittest.TestCase):
                                 if k in ("assert_browser_compat", "browser_compat_action"))
                 self.assertGreater(len(actions), 2)
                 self.assertEqual(actions, tuple(module.plan(num)))
+
+    def test_rollback_waits_for_the_reverified_store_target_before_leaving_settings(self):
+        from qa_ui_auto import native_steps
+
+        path = next((ROOT / "qa-ui-auto-tests/cases").glob("TC-BV2-COMPAT-013-*.testcase.yaml"))
+        steps = yaml.safe_load(path.read_bytes())["steps"]
+        restored = steps.index({"browser_compat_action": "restore-previous"})
+        button = '[data-testid="module-action-rollback-tao-browser"]:enabled:not([aria-busy=true])'
+        clicked = steps.index({"click": button}, restored)
+        finish = steps.index({"fill": {"selector": '[data-testid="settings-search-input"]',
+                                       "value": "browser proxy"}}, clicked)
+
+        def check_store(target="0.2.1", *, failed=False, delay=12.0, visible=True):
+            # A slow signature verification keeps the old 0.2.0 target disabled.
+            # A refused rollback re-enables it too, so readiness alone cannot pass.
+            elapsed = 0.0
+
+            def advance(seconds):
+                nonlocal elapsed
+                elapsed += seconds
+
+            def state(session, selector):
+                if selector == '[data-testid="module-store-error"]':
+                    return failed, failed
+                if selector != button or elapsed < delay:
+                    return False, False
+                return True, visible
+
+            clock = SimpleNamespace(time=lambda: elapsed, monotonic=lambda: elapsed, sleep=advance)
+            ctx = SimpleNamespace(session=Mock())
+            ctx.session.text.side_effect = lambda sel: (
+                f"Rollback to {target}" if state(ctx.session, sel)[0] else "Rollback to 0.2.0")
+            with (patch.object(native_steps, "time", clock),
+                  patch.object(native_steps, "observe_element_state", state)):
+                for step in steps[clicked + 1:finish]:
+                    (verb, args), = step.items()
+                    getattr(native_steps, "_do_" + verb)(ctx, args)
+            self.assertGreaterEqual(elapsed, delay)
+
+        check_store()
+        for options in ({"target": "0.2.0"}, {"target": "0.2.10"}, {"failed": True},
+                        {"delay": float("inf")}, {"visible": False}):
+            with self.subTest(options=options), self.assertRaises(StepError):
+                check_store(**options)
 
     def test_distinct_public_and_diagnostic_opt_ins_are_not_interchangeable(self):
         for n in fixtures.SCENARIOS:
