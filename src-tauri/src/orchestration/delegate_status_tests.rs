@@ -623,3 +623,85 @@ fn r581_only_explicit_status_plans_offer_the_second_tool_to_approved_peers() {
         .is_none()
     );
 }
+
+#[test]
+fn r2925_early_report_and_late_stop_preserve_the_original_successful_child() {
+    for agent in ["Claude Code", "Codex", "ACP · Gemini"] {
+        for start in [false, true] {
+            let f = Fixture::new(agent);
+            let child = f.claim();
+            if start {
+                f.start(&child);
+            }
+            f.report(&child, WorkerOutcome::Succeeded);
+            f.assert("stopping", 1, "pending");
+            // The report has already been accepted. A later stop request cannot
+            // overwrite the outcome of this already-stopping dispatch.
+            f.service
+                .commit(|s| s.cancel_task(&f.child, now_ms()))
+                .unwrap();
+            f.service
+                .commit(|s| s.confirm_stop(&child.dispatch_id, now_ms()))
+                .unwrap();
+            f.assert("finished", 1, "succeeded");
+            let counts = f.service.store_guard().unwrap().conn.query_row(
+                "SELECT count(*) FROM events WHERE entity_id=?1 AND event_type='dispatch.active'",
+                [&child.dispatch_id], |r|r.get::<_,i64>(0)).unwrap();
+            assert_eq!(counts, i64::from(start));
+        }
+    }
+}
+
+#[test]
+fn r2926_original_direct_child_success_must_keep_the_current_claim_and_report() {
+    for mutation in [
+        "DELETE FROM events WHERE event_type='dispatch.claimed' AND entity_id='@child'",
+        "DELETE FROM events WHERE event_type='dispatch.stopping' AND entity_id='@child'",
+        "UPDATE events SET run_id='foreign' WHERE event_type='dispatch.stopping' AND entity_id='@child'",
+        "UPDATE events SET projection_json=json_set(projection_json,'$.outcome','failed') WHERE event_type='dispatch.stopping' AND entity_id='@child'",
+        "UPDATE events SET projection_json=json_set(projection_json,'$.taskId','foreign') WHERE event_type='dispatch.claimed' AND entity_id='@child'",
+        "UPDATE events SET seq=(SELECT max(seq)+5 FROM events) WHERE event_type='dispatch.stopping' AND entity_id='@child'",
+    ] {
+        let f = Fixture::new("Codex");
+        let child = f.claim();
+        f.start(&child);
+        f.report(&child, WorkerOutcome::Succeeded);
+        f.service
+            .commit(|s| s.confirm_stop(&child.dispatch_id, now_ms()))
+            .unwrap();
+        f.assert("finished", 1, "succeeded");
+        f.mutate(&mutation.replace("@child", &child.dispatch_id));
+        let before = f
+            .service
+            .store_guard()
+            .unwrap()
+            .query_budget_status(&format!("run:{}", f.parent.run_id))
+            .unwrap()
+            .reserved_nano;
+        let result = f.status();
+        assert!(!result.ok && result.result.is_none(), "{mutation}");
+        let store = f.service.store_guard().unwrap();
+        assert_eq!(
+            store
+                .query_budget_status(&format!("run:{}", f.parent.run_id))
+                .unwrap()
+                .reserved_nano,
+            before
+        );
+        assert_eq!(
+            store
+                .conn
+                .query_row("SELECT count(*) FROM tasks", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            store
+                .conn
+                .query_row("SELECT count(*) FROM dispatches", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
+    }
+}

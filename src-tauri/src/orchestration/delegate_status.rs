@@ -13,6 +13,8 @@ mod retry;
 #[cfg(test)]
 #[path = "delegate_retry_status_tests.rs"]
 mod retry_tests;
+#[path = "delegate_success_status.rs"]
+mod success;
 #[cfg(test)]
 #[path = "delegate_terminal_status_tests.rs"]
 mod terminal_tests;
@@ -165,6 +167,7 @@ struct Attempt {
     settled: Option<i64>,
     unresolved: bool,
     created: i64,
+    epoch: i64,
 }
 
 impl Child {
@@ -218,7 +221,7 @@ impl Child {
         let d=db.query_row(
             "SELECT d.id,d.state,d.outcome,d.slot_held,d.fenced_at IS NOT NULL,d.settled_at,
                EXISTS(SELECT 1 FROM effects e WHERE e.dispatch_id=d.id AND e.state IN ('prepared','dispatched','unknown')),
-               d.created_at
+               d.created_at,d.epoch
              FROM dispatches d JOIN grants g ON g.dispatch_id=d.id AND g.id=d.grant_set_id
              JOIN delegated_tasks t ON t.task_id=d.task_id AND t.grant_id=g.parent_grant_id
              WHERE d.task_id=?1 AND d.attempt_seq=?2 AND d.agent_id=?3 AND d.epoch>=1
@@ -228,7 +231,7 @@ impl Child {
                   AND (x.attempt_seq>=d.attempt_seq OR x.state!='settled' OR x.slot_held!=0))",
             params![self.id,self.attempt,self.agent,self.created,now,run],
             |r|Ok(Attempt{id:r.get(0)?,state:r.get(1)?,outcome:r.get(2)?,slot:r.get(3)?,
-                   fenced:r.get(4)?,settled:r.get(5)?,unresolved:r.get(6)?,created:r.get(7)?})
+                   fenced:r.get(4)?,settled:r.get(5)?,unresolved:r.get(6)?,created:r.get(7)?,epoch:r.get(8)?})
         ).optional().map_err(|_|denied())?.ok_or_else(denied)?;
         if d.state == "fenced"
             && d.fenced
@@ -261,24 +264,16 @@ impl Child {
         if d.slot || self.active.is_some() || d.unresolved {
             return Err(denied());
         }
-        let outcome = match (self.state.as_str(), d.outcome.as_deref()) {
-            ("completed", Some("succeeded")) => "succeeded",
-            ("failed", Some("failed")) | ("ready" | "cancelled", Some("failed" | "cancelled")) => {
-                return retry::progress(db, generation, run, self, &d, at, now);
+        match (self.state.as_str(), d.outcome.as_deref()) {
+            ("completed", Some("succeeded")) => {
+                success::progress(db, generation, run, self, &d, at, now)
             }
-            ("circuit_broken", Some("failed")) => return Ok(("fenced", "unknown")),
-            _ => return Err(denied()),
-        };
-        let finalized:bool=db.query_row(
-            "SELECT count(*)=1 AND count(*)=SUM(CASE WHEN revision=2 AND created_at=?4
-                AND json_extract(projection_json,'$.taskId')=?5 AND json_extract(projection_json,'$.dispatchId')=?1
-                AND json_extract(projection_json,'$.taskState')=?6 THEN 1 ELSE 0 END)
-             FROM events WHERE entity_id=?1 AND generation=?2 AND run_id=?3 AND event_type='dispatch.settled'",
-            params![d.id,generation,run,at,self.id,self.state],|r|r.get(0)).map_err(|_|denied())?;
-        if !finalized {
-            return Err(denied());
+            ("failed", Some("failed")) | ("ready" | "cancelled", Some("failed" | "cancelled")) => {
+                retry::progress(db, generation, run, self, &d, at, now)
+            }
+            ("circuit_broken", Some("failed")) => Ok(("fenced", "unknown")),
+            _ => Err(denied()),
         }
-        Ok(("finished", outcome))
     }
 }
 

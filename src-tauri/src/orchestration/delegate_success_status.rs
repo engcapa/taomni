@@ -1,0 +1,255 @@
+//! Reconstruct the positive terminal evidence for the selected direct child.
+//! Rows alone and an isolated settlement event are not a worker receipt.
+//! Return no event payload, path, grant, failure reason or artifact.
+use super::{Attempt, Child, Result, denied};
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+const MAX_EVENT_BYTES: usize = 64 * 1024;
+const MAX_RESUMES: i64 = 1024;
+
+struct Event {
+    seq: i64,
+    at: i64,
+    revision: i64,
+    kind: String,
+    body: Value,
+    raw: String,
+}
+
+fn ordered(
+    db: &Connection,
+    generation: &str,
+    run: &str,
+    attempt: &Attempt,
+    now: i64,
+) -> Result<Vec<Event>> {
+    // The original claim is deliberately not inferred from the last
+    // receipt. Only one of each core lifecycle transition is allowed;
+    // activation is optional for an accepted report while still starting.
+    let mut statement=db.prepare(
+        "SELECT seq,run_id,event_type,revision,
+           CASE WHEN length(CAST(projection_json AS BLOB)) BETWEEN 1 AND ?3 THEN projection_json END,
+           created_at
+         FROM events WHERE generation=?1 AND entity_id=?2 AND event_type IN (
+           'dispatch.claimed','dispatch.active','dispatch.stopping','dispatch.settled',
+           'dispatch.failed','dispatch.auth_required','dispatch.exited_without_done',
+           'dispatch.interrupted','dispatch.fenced')
+         ORDER BY seq LIMIT 5",
+    ).map_err(|_|denied())?;
+    let mut rows = statement
+        .query(params![generation, attempt.id, MAX_EVENT_BYTES as i64])
+        .map_err(|_| denied())?;
+    let mut found = Vec::with_capacity(4);
+    let mut previous = (0, attempt.created);
+    while let Some(row) = rows.next().map_err(|_| denied())? {
+        let seq: i64 = row.get(0).map_err(|_| denied())?;
+        let owner: Option<String> = row.get(1).map_err(|_| denied())?;
+        let kind: String = row.get(2).map_err(|_| denied())?;
+        let revision: i64 = row.get(3).map_err(|_| denied())?;
+        let raw: String = row.get(4).map_err(|_| denied())?;
+        let at: i64 = row.get(5).map_err(|_| denied())?;
+        let body: Value = serde_json::from_str(&raw).map_err(|_| denied())?;
+        if found.len() == 4
+            || owner.as_deref() != Some(run)
+            || seq <= previous.0
+            || at < previous.1
+            || !(attempt.created..=now).contains(&at)
+            || revision <= 0
+            || body.to_string() != raw
+        {
+            return Err(denied());
+        }
+        previous = (seq, at);
+        found.push(Event {
+            seq,
+            at,
+            revision,
+            kind,
+            body,
+            raw,
+        });
+    }
+    Ok(found)
+}
+
+/// Re-acquisition increments the same dispatch epoch; it never creates a
+/// second claim or a new attempt. Require the actual consecutive receipts
+/// between activation and the accepted report, with a bounded history. An
+/// early valid report has epoch 1 and need not have been marked active.
+fn resumes(
+    db: &Connection,
+    generation: &str,
+    run: &str,
+    child: &Child,
+    attempt: &Attempt,
+    active: Option<&Event>,
+    stop: &Event,
+) -> Result<()> {
+    if !(1..=MAX_RESUMES + 1).contains(&attempt.epoch) || (attempt.epoch > 1 && active.is_none()) {
+        return Err(denied());
+    }
+    let mut query = db
+        .prepare(
+            "SELECT seq,run_id,revision,created_at,
+        CASE WHEN length(CAST(projection_json AS BLOB)) BETWEEN 1 AND 1024 THEN projection_json END
+        FROM events WHERE generation=?1 AND entity_id=?2 AND event_type='dispatch.resumed'
+        ORDER BY seq LIMIT ?3",
+        )
+        .map_err(|_| denied())?;
+    let mut rows = query
+        .query(params![generation, attempt.id, MAX_RESUMES + 1])
+        .map_err(|_| denied())?;
+    let mut expected = 2i64;
+    let mut previous = active.map(|e| (e.seq, e.at));
+    while let Some(row) = rows.next().map_err(|_| denied())? {
+        let (seq, owner, revision, at, raw): (i64, Option<String>, i64, i64, String) = (
+            row.get(0).map_err(|_| denied())?,
+            row.get(1).map_err(|_| denied())?,
+            row.get(2).map_err(|_| denied())?,
+            row.get(3).map_err(|_| denied())?,
+            row.get(4).map_err(|_| denied())?,
+        );
+        let (earlier_seq, earlier_at) = previous.ok_or_else(denied)?;
+        if expected > attempt.epoch
+            || owner.as_deref() != Some(run)
+            || revision != expected
+            || seq <= earlier_seq
+            || seq >= stop.seq
+            || at < earlier_at
+            || at > stop.at
+            || raw
+                != json!({"dispatchId":attempt.id,"taskId":child.id,"epoch":expected}).to_string()
+        {
+            return Err(denied());
+        }
+        previous = Some((seq, at));
+        expected += 1;
+    }
+    (expected == attempt.epoch + 1)
+        .then_some(())
+        .ok_or_else(denied)
+}
+
+// Settlement includes the exact ordered task.ready receipts it emitted for
+// dependent tasks. Unlike a settlement projection alone, those receipts
+// independently bind each promoted ID to this child's original completion.
+fn check_promotions(
+    db: &Connection,
+    generation: &str,
+    run: &str,
+    child: &Child,
+    stop: &Event,
+    end: &Event,
+    promoted: &[Value],
+) -> Result<()> {
+    let mut query = db.prepare(
+        "SELECT entity_id,run_id,revision,created_at,projection_json FROM events
+         WHERE generation=?1 AND event_type='task.ready' AND seq>?2 AND seq<?3
+           AND json_extract(CASE WHEN json_valid(projection_json) THEN projection_json ELSE '{}' END,'$.unlockedBy')=?4
+         ORDER BY seq LIMIT ?5").map_err(|_|denied())?;
+    let mut rows = query
+        .query(params![
+            generation,
+            stop.seq,
+            end.seq,
+            child.id,
+            promoted.len() as i64 + 1
+        ])
+        .map_err(|_| denied())?;
+    for id in promoted {
+        let row = rows.next().map_err(|_| denied())?.ok_or_else(denied)?;
+        let (entity, owner, revision, at, raw): (String, Option<String>, i64, i64, String) = (
+            row.get(0).map_err(|_| denied())?,
+            row.get(1).map_err(|_| denied())?,
+            row.get(2).map_err(|_| denied())?,
+            row.get(3).map_err(|_| denied())?,
+            row.get(4).map_err(|_| denied())?,
+        );
+        if entity != id.as_str().ok_or_else(denied)?
+            || owner.as_deref() != Some(run)
+            || revision != 1
+            || at != end.at
+            || raw != json!({"taskId":entity,"unlockedBy":child.id}).to_string()
+        {
+            return Err(denied());
+        }
+    }
+    if rows.next().map_err(|_| denied())?.is_some() {
+        return Err(denied());
+    }
+    Ok(())
+}
+
+pub(super) fn progress(
+    db: &Connection,
+    generation: &str,
+    run: &str,
+    child: &Child,
+    attempt: &Attempt,
+    settled: i64,
+    now: i64,
+) -> Result<(&'static str, &'static str)> {
+    let events = ordered(db, generation, run, attempt, now)?;
+    let (claim, active, stop, end) = match events.as_slice() {
+        [claim, stop, end] => (claim, None, stop, end),
+        [claim, active, stop, end] => (claim, Some(active), stop, end),
+        _ => return Err(denied()),
+    };
+    if claim.kind != "dispatch.claimed"
+        || claim.at != attempt.created
+        || claim.raw
+            != json!({"dispatchId":attempt.id,"taskId":child.id,
+             "attemptSeq":child.attempt,"branch":child.branch,"slotHeld":true})
+            .to_string()
+        || active.is_some_and(|event| {
+            event.kind != "dispatch.active"
+                || event.revision != 1
+                || event.raw != json!({"dispatchId":attempt.id,"taskId":child.id}).to_string()
+        })
+        || stop.kind != "dispatch.stopping"
+        || stop.revision <= claim.revision
+        || stop.raw
+            != json!({"status":"reportAccepted","taskId":child.id,
+             "dispatchId":attempt.id,"outcome":"succeeded"})
+            .to_string()
+        || end.kind != "dispatch.settled"
+        || end.revision != 2
+        || end.at != settled
+    {
+        return Err(denied());
+    }
+    let promoted = end.body["promotedTasks"].as_array().ok_or_else(denied)?;
+    let mut distinct = BTreeSet::new();
+    if promoted.iter().any(|v| {
+        v.as_str()
+            .is_none_or(|s| s.is_empty() || s == child.id || !distinct.insert(s))
+    }) || end.raw
+        != json!({"dispatchId":attempt.id,"taskId":child.id,
+            "taskState":"completed","promotedTasks":promoted})
+        .to_string()
+    {
+        return Err(denied());
+    }
+    check_promotions(db, generation, run, child, stop, end, promoted)?;
+    resumes(db, generation, run, child, attempt, active, stop)?;
+    // A failed/retried latest task cannot claim this completion. Previous
+    // attempts may have terminal events even in the same millisecond, but
+    // their sequence is strictly before this claim. A late stop request
+    // after reportAccepted leaves the already-stopping success unchanged
+    // in cancel_task, so it is not a conflicting earlier cancellation.
+    let contradicted: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM events WHERE generation=?1 AND entity_id=?2 AND seq>=?3
+          AND (event_type IN ('task.start_failed','task.circuit_broken','task.retried')
+               OR (event_type='task.cancel_requested' AND seq<?4)))",
+            params![generation, child.id, claim.seq, stop.seq],
+            |row| row.get(0),
+        )
+        .map_err(|_| denied())?;
+    if contradicted {
+        return Err(denied());
+    }
+    Ok(("finished", "succeeded"))
+}
