@@ -515,6 +515,27 @@ verification:
     reason: Record independent configured targets, Settings and custom routes, direct mode, no fallback on proxy failure, loss
       of the original owner, replacement, interrupted operations, Vault revocation, process cleanup and no credentials or raw headers
       in logs.
+  - check: Independently verify retirement of an already accepted local plain-text preview socket
+    method: external
+    reason: >-
+      In a matching authorized disposable native profile use only a confirmed 127.0.0.1
+      HTTP preview with synthetic plain text, exact original owner, lease/epoch and path.
+      Keep healthy exact Host and GET, one listener, bounded 64 KiB text and security headers
+      positive controls; no new public endpoint, proxy, filesystem route or external tunnel.
+      Synchronize on the actual original accepted socket partial request, withholding its
+      final CRLF. In separate histories stop by the exact owner, lock the original Vault, or
+      permanently shut down, then complete the request after observing the authority-retirement
+      boundary (not merely completed listener teardown). Verify zero new response bytes from
+      that accepted socket and no listener after teardown; if a separate response had already
+      submitted bytes to the OS before retirement, count those distinctly and do not claim
+      they can be recalled. Use monotonic deadline and bounded nonblocking writes; ensure
+      delayed partial headers and stalled response writes cannot reset their independent
+      absolute phase budgets or the original lease expiry. No stale owner/epoch/old permit or
+      old replay can stop/rearm a new preview; fresh separately confirmed owner after genuine
+      unlock only, permanent shutdown does not resume. Verify cancellation does not wait for
+      listener teardown under the service authority gate. Keep original SSH tunnel and real
+      endpoint/CLI checks separate; disposable loopback content/browser evidence is not
+      proof of external connectivity, live credentials or actual user data.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

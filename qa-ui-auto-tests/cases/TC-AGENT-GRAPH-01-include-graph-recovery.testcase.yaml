@@ -276,6 +276,78 @@ steps:
 - assert_not_visible: '[data-testid="fleet-graph-files"]'
 - assert_disabled: '[data-testid="fleet-graph-inspect"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=include-graph
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-graph-entries"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-graph-entries"]'
+    value: "main.cpp\nsrc/check.cpp"
+- select_option:
+    selector: '[data-testid="fleet-graph-limit"]'
+    value: "2"
+- click: '[data-testid="fleet-graph-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: "src/adapter.hpp"
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: "src/common/types.hpp"
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-status"]'
+    contains: "All selected files checked"
+- click: '[data-testid="fleet-graph-public"]'
+- click: '[data-testid="fleet-graph-once"]'
+- assert_enabled: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-modal"]'
+- assert_focus_on: '[data-testid="fleet-automation-close"]'
+- click: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_not_visible: '[data-testid="fleet-graph-public"]'
+- assert_not_visible: '[data-testid="fleet-graph-once"]'
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-entries"]'
+- assert_focus_on: '[data-testid="fleet-graph-entries"]'
+- eval_readonly:
+    expression: document.activeElement.value === ""
+    expect_truthy: true
+- assert_disabled: '[data-testid="fleet-graph-inspect"]'
+- click: '[data-testid="fleet-graph-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: "No deliveries"
+- fill:
+    selector: '[data-testid="fleet-graph-entries"]'
+    value: "main.cpp\nsrc/check.cpp"
+- select_option:
+    selector: '[data-testid="fleet-graph-limit"]'
+    value: "2"
+- click: '[data-testid="fleet-graph-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: "src/adapter.hpp"
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: "src/common/types.hpp"
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-status"]'
+    contains: "All selected files checked"
+- wait_for: '[data-testid="fleet-graph-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-graph-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-discard"]'
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: "No deliveries"
+- assert_no_runtime_errors: null
 ui_standard:
 - UI-A11Y-03
 - UI-BTN-01
@@ -671,6 +743,38 @@ verification:
     - 157
     - 158
     - 159
+  - id: R6
+    requirement: Opening and closing Automation retires the original disclosure and requires a blank draft and fresh consent.
+    ui_standard: [UI-CHK-01, UI-FOC-02, UI-BTN-03, UI-PAT-06]
+    actions: [160, 161, 162, 164, 165, 166, 168, 170, 172, 173, 175, 178, 184, 188, 190, 191, 192, 195, 197, 202]
+    checkpoints:
+    - {step: 163, expectation: "The original task is ready for a new review."}
+    - {step: 167, expectation: "The first proposed header needs an explicit read."}
+    - {step: 169, expectation: "The second proposed header still needs an explicit read."}
+    - {step: 171, expectation: "Only the complete rechecked graph can enter consent."}
+    - {step: 174, expectation: "Both original choices enable the old decision, but it is not submitted."}
+    - {step: 176, expectation: "The real Automation dialog is open."}
+    - {step: 177, expectation: "The overlay owns focus; the retired review does not take it back."}
+    - {step: 179, expectation: "The dialog closed normally without changing an automation."}
+    - {step: 180, expectation: "The prior disclosure preview is no longer visible."}
+    - {step: 181, expectation: "The old public-information choice is gone."}
+    - {step: 182, expectation: "The old one-use recipient choice is gone."}
+    - {step: 183, expectation: "The former submission is not offered."}
+    - {step: 185, expectation: "The fresh field belongs to this task."}
+    - {step: 186, expectation: "The original draft value was cleared, not just hidden."}
+    - {step: 187, expectation: "An empty draft cannot be inspected."}
+    - {step: 189, expectation: "An independent status read finds no delivery from the abandoned approval."}
+    - {step: 193, expectation: "The first proposed header needs an explicit read."}
+    - {step: 194, expectation: "A new incomplete graph cannot be shared."}
+    - {step: 196, expectation: "The second proposed header still needs an explicit read."}
+    - {step: 198, expectation: "Only the complete rechecked graph can enter consent."}
+    - {step: 199, expectation: "The fresh public-information consent is unchecked."}
+    - {step: 200, expectation: "The fresh recipient consent is independently unchecked."}
+    - {step: 201, expectation: "The fresh review cannot send without both new decisions."}
+    - {step: 203, expectation: "The fresh review was discarded without submission."}
+    - {step: 204, expectation: "Neither inspection produced a delivery receipt."}
+    - {step: 205, expectation: "No uncaught renderer error or stale result followed the interruption."}
+    results: [163, 167, 169, 171, 174, 176, 177, 179, 180, 181, 182, 183, 185, 186, 187, 189, 193, 194, 196, 198, 199, 200, 201, 203, 204, 205]
   visual:
   - check: Inspect the original task card and numbered includes at both font-size endpoints
     method: manual

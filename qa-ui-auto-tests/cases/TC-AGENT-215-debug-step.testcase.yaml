@@ -764,6 +764,8 @@ verification:
       Delay a read past expiry. Require a fresh check without restoring an old sample or offering another stop.
       Lose the worker slot, then restore the same dispatch. Verify no old approval, fallback stop or values return. A historical
       ready row alone must not offer collection or cancellation. Test an independent new approval after the earlier receipt closes.
+      For single-step status also run the original-master, phase-time and history-only controls in
+      docs-feature/taomni-agent-platform/rounds-3006-3010.md#native-history on the matching isolated native build.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

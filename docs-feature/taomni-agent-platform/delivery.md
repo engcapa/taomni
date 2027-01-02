@@ -35,9 +35,29 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R3006–R3010 · 原 DAP 非终态历史**。[开发检查点](rounds-3006-3010.md)。所选记录需唯一原本人审批及准确阶段时间，保留真实迟取消与终态；历史不能证明模式、当前控制或进程退出。v40 源码 8/13 → 两种配置各 13/13，TC215/230 补独立外验，完整 Native、GDB 和 QA CLI 未验。
+
+**R3001–R3005 · 原 OFS 对象位置见证**。[开发检查点](rounds-3001-3005.md)。原 pack 和 idx、完整依赖及两个采集点分别核实，旧 loose/direct 模式不变；真实可丢弃 Git 源码定向 53/53。仅内部证据基础，未开放 OFS 的本人入口、复制、恢复或清理，未执行完整 Native。
+
+**R2996–R3000 · 原目录名单和 include 图审核失效**。[开发检查点](rounds-2996-3000.md)。Settings、新建运行和实际 Automation 弹层打断后旧票据不可复用，原合法非运行历史保留；两条自然浏览器流程保留原断言，组件/IPC 96/96，精确浏览器及真实 Native/CLI 待核。
+
+**R2991–R2995 · 原 PostgreSQL 审批与当前读取资格**。[开发检查点](rounds-2991-2995.md)。列和索引精确原 reading/ready 及四个原 catalog 的实时权限同一 guard，保留原 FK/stats 独立选择、原 cancel/rollback；隔离源码 1/8 → 8/8，再 8/9 → 9/9，完整 Core 与真实 TLS 未验。
+
+**R2986–R2990 · 原 LSP 活动历史的 master 与独立 Worker 事件**。[开发检查点](rounds-2986-2990.md)。原八种 language mode/recipe/phase/exit/start 与独立唯一本人审批及原/current event；矛盾 selected page 拒绝、不可遗漏 missing job，保留原 terminal/unrelated/owner-line/late cancel，不扩 DAP。独立复核 actual v32/v40 SQLite 5/5 两 serde，七个原 LSP 用例外验增量，真实 Native/clangd/CLI 未验。
+
+**R2981–R2985 · 原本机预览已接受 socket 的退役写 fence**。[开发检查点](rounds-2981-2985.md)。原 lease/owner/epoch/monotonic deadline 独立短 fence，lock/shutdown 先 retire 后公布 global veto、监听 join 在外，已接受 partial request 撤回后零新字节，先前 OS-accepted 不可召回。真实 disposable loopback baseline226 bytes→4/4，独立审查，TC203原100步不变及本机预览外验；完整 Native service/实际 SSH tunnel 待验。
+
+**R2976–R2980 · 未公布 OFS_DELTA 同 pack 解析器开发基础**。[开发检查点](rounds-2976-2980.md)。原 direct/loose witness 不改，独立 backward exact base/typed 闭包有界，实际 Git source-linked retained48/48、独立 parser 窄审查，未接产品 location/capture/route/cap/UI，不能证明真实归档、Native、恢复或清理。无新动作或 case。
+
+**R2971–R2975 · 普通单文件/显式项目 build/test 原 owner retire**。[开发检查点](rounds-2971-2975.md)。同步失权旧 draft/command ticket 退役、late ACK 独立回查，合法 nonrunnable history/stop 与空 Vault 保持，专用 header/language/rename 不改。窄复核和实际组件/API105/105；原 TC054/114 81/85 步保留，另加自然 Settings draft-only 41/48 步，实际 Chromium fixture 122/133 全部通过，真工作区/Native/CLI 未验。
+
+**R2966–R2970 · 原公开 Notes title/body owner 退役**。[开发检查点](rounds-2966-2970.md)。原 empty/unlocked public Notes 政策保留，原观察到 owner loss 旧 query/body/consent/ticket 退役、late ACK 仅独立 fresh receipt，original nonrunnable history/revoke 保留。独立复核与组件/API63/63，TC-AGENT-082(B) 原69含 vault_first_run 保留、追加43自然 Settings 及外验，匹配 source/QA 实际 Chromium fixture112/112 已过；真实 Notes/CLI/content/Native 尚未验。
+
 **R2961–R2965 · 原本地问答 owner 与旧 consent 退役**。[开发检查点](rounds-2961-2965.md)。原主窗口观察到任一 owner loss 即永久退役原 review，旧 handler/迟回复不得复活，新模型/问题/确认独立，原 nonrunnable history/withdraw 保留。源码窄审查、组件/API 63/63；TC-AGENT-104(B) 原 87 步保留，新增 43 步自然 Settings 和外验，同源实际 Chromium fixture 130/130 已过，真机 CPU/模型/OS 未验。
 
 **R2956–R2958 · 原对象存储活动历史的准确 action 审批**。[开发检查点](rounds-2956-2958.md)。Q7/D10 四种 metadata 及另批 ObjectPaths 严格唯一原 audit/phase/start/time，矛盾 selected page 整页不可用，保留真实 elapsed/cancel 和原 terminal，独立双复核及 actual v40 SQL 7/7。七个原浏览器用例保留，添加独立 native/external 检查；无新的路径/endpoint/凭据授权，真实 Core/独立对象服务未验。
+
+**R2951–R2955 · Codex 原 native thread / context 断点保护**。[开发检查点](rounds-2951-2955.md)。原 header 精确绑定模型和匿名增量，copied/malformed/legacy/foreign/ABA 断点不跨到后来 turn，原 cursor 与既有计价保留，下一 unallocated0 才有后续 verified delta；独立复审26/26及独立27/27，TC-AGENT-305/307/309 增外验，完整扫描 Native R2955 与真实 Provider/账户仍未验。
 
 **R2946–R2950 · 原 ready roster 创建收据与 orphan 派发反证**。[开发检查点](rounds-2946-2950.md)。同源唯一 canonical task.ready 及从未派发的原事实，alone orphan claim/active 也拒绝，ready-v2 旧复核退役、事务内最终回查；原 queued cancel/retry 不重建 hold，active/settled scope 不扩。独立源码 33/33 双 serde（加 Linux 原数据不变 expression index），TC-AGENT-050/239 原流程不改；完整 Core/旧 persistent reopen/实际账户仍验。
 

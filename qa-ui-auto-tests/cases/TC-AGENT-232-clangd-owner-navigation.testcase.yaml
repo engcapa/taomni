@@ -645,6 +645,24 @@ verification:
       environment. Exercise the original com.taomni.app.qa window with real event delivery. Deny same-byte replacements, switch
       tasks, rotate the lease, lock, blur, cancel, collect and reopen. Check that expiry or a failed read clears the code
       and that the old review cannot be retried. Record both unavailable-tool refusal and actual live-tool evidence separately.
+  - check: Require exact active history receipts for owner navigation of a pending original LSP result
+    method: external
+    reason: Use an independently authorized disposable native LSP worker and retain original ordinary/header language action
+      and exact original view/master; independently suffixed owner-line decisions are not substitute master audits or permission.
+      For each genuine reading, cancelling and ready history, independently verify exact original action/recipe, started and
+      updated timestamp and original bounded deadline, reading/cancelling null exit and ready zero; original unique desktop:main
+      confirmed action-specific master audit with same phase and integer start, and the independent canonical original reading
+      plus (for subsequent phase) current domain.session.operation event, exact generation/run/dispatch/epoch, operation ID,
+      action/view and increasing sequence. In separate controlled faulty histories remove the nonterminal job/master/original/current
+      event, add duplicate or foreign proof, wrong policy/actor/phase/recipe/exit/epoch/time, malformed/reordered body or
+      substitute a different otherwise canonical ordinary/header/group/rename view in the master or events alone. Each contradictory
+      selected item must make the entire bounded page unavailable; no false active/ready, skipped bad row, inferred source/path/line
+      authorization or new result claim. Prove original immutable job/receipt guard rejects illegal edits; use only isolated
+      faulty projections for readback negatives, not disabling production guards. Genuine ordinary/header terminal histories,
+      original independent owner-line decisions, elapsed reading/ready and legitimate late cancellation remain factual, unrelated
+      ordinary workspace/DAP unaffected. Actual original clangd, source files, matching authorized owner and worker/CLI/native
+      result proof separately required; no new source/navigation/rename write or transport access from history, no unapproved
+      real source reads.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

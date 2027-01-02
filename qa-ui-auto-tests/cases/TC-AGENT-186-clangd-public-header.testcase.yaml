@@ -763,6 +763,23 @@ verification:
       cancellation before and after completion, same-byte replacement, claim races, restart and backup. No stale result, path,
       code, symbol, approval or transferable lease may survive in history, events, logs or backup. Confirm the source, header
       and siblings remain unchanged. Windows and macOS never offer this check.
+  - check: Require exact active history receipts for single approved public-header definition/reference
+    method: external
+    reason: Use an independently authorized disposable native LSP worker and retain exact publicHeader view and original header
+      master, never ordinary or grouped headers. For each genuine reading, cancelling and ready history, independently verify
+      exact original action/recipe, started and updated timestamp and original bounded deadline, reading/cancelling null exit
+      and ready zero; original unique desktop:main confirmed action-specific master audit with same phase and integer start,
+      and the independent canonical original reading plus (for subsequent phase) current domain.session.operation event, exact
+      generation/run/dispatch/epoch, operation ID, action/view and increasing sequence. In separate controlled faulty histories
+      remove the nonterminal job/master/original/current event, add duplicate or foreign proof, wrong policy/actor/phase/recipe/exit/epoch/time,
+      malformed/reordered body or substitute a different otherwise canonical ordinary/header/group/rename view in the master
+      or events alone. Each contradictory selected item must make the entire bounded page unavailable; no false active/ready,
+      skipped bad row, inferred source/path/line authorization or new result claim. Prove original immutable job/receipt guard
+      rejects illegal edits; use only isolated faulty projections for readback negatives, not disabling production guards.
+      Genuine ordinary/header terminal histories, original independent owner-line decisions, elapsed reading/ready and legitimate
+      late cancellation remain factual, unrelated ordinary workspace/DAP unaffected. Actual original clangd, source files,
+      matching authorized owner and worker/CLI/native result proof separately required; no new source/navigation/rename write
+      or transport access from history, no unapproved real source reads.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
