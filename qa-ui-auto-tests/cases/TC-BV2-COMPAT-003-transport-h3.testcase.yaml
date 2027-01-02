@@ -170,7 +170,7 @@ verification:
     - {step: 48, expectation: The dialog rules out direct web fallback.}
     - {step: 50, expectation: Confirmation is consumed before page admission.}
     - {step: 51, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 52, expectation: The same secure realms exchange exact bidirectional application bytes over HTTP/3. HTTPS protocol and certificate outcomes agree with Chrome.}
+    - {step: 52, expectation: The same secure realms exchange exact bidirectional application bytes over HTTP/3. Each ordinary GET has its own matching timing and server receipt. HTTPS protocol and certificate outcomes agree with Chrome.}
     - {step: 54, expectation: Closing the last page removes the surface.}
     - {step: 55, expectation: The original process and lease retired. The previous peer and tunnels stopped receiving traffic.}
     results: [34, 39, 40, 46, 47, 48, 50, 51, 52, 54, 55]

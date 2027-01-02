@@ -19,6 +19,7 @@ def report(route):
     service.reset(route == "blocked")
     service.replies = {k: "exchanged" if direct else "rejected" for k in h3_lab.REALMS}
     service.replies.update(tls="rejected", fetch="fallback")
+    service.gets = ["http/1.1"] * 4
     if direct:
         service.packets = service.octets = 100
         service.ipv6_packets = 10
@@ -118,10 +119,38 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(StepError):
             run.collect("direct")
         run.fetches = 1
+        with self.assertRaises(StepError):
+            run.collect("direct")
+        run.gets = ["http/1.1", "h3"]
         self.assertEqual(run.collect("direct")["h3Fetch"], 1)
         run.streams.pop("iframe")
         with self.assertRaises(StepError):
             run.collect("direct")
+
+    def test_each_ordinary_get_belongs_to_one_live_comparison_and_attempt(self):
+        run = report("direct")
+        run.lab.token = "token"
+        main = "https://token.bv3.example.org:38574"
+        host = f"{h3_lab.IP}:{h3_lab.TLS}"
+        run.lab.access = SimpleNamespace(origin=lambda: main)
+        run.gets = []
+        start = "/token/protocol?id=chrome-direct&attempt="
+        for path, authority, origin in ((start + "1", host, main),
+                                        (start.replace("chrome", "tao") + "0", host, main),
+                                        (start.replace("direct", "http") + "0", host, main),
+                                        (start + "0", "wrong", main),
+                                        (start + "0", host, "https://wrong")):
+            with self.assertRaises(StepError):
+                run.record_get(path, authority, origin, "h3")
+        run.record_get(start + "0", host, main, "http/1.1")
+        with self.assertRaises(StepError):
+            run.collect("direct")
+        with self.assertRaises(StepError):
+            run.record_get(start + "0", host, main, "h3")
+        run.record_get(start + "1", host, main, "h3")
+        with self.assertRaises(StepError):
+            run.record_get(start + "2", host, main, "h3")
+        self.assertEqual(run.gets, ["http/1.1", "h3"])
 
     def test_one_extra_proxy_packet_or_invalid_certificate_is_fatal(self):
         for route in ("http", "socks"):
