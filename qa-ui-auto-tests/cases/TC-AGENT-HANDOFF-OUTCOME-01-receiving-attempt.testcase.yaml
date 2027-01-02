@@ -15,7 +15,7 @@ tags:
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=handoff-outcome&settled=failed
-- vault_first_run: qa-handoff-outcome-01
+- vault_setup_from_settings: qa-handoff-outcome-01
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
