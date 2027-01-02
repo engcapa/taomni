@@ -201,6 +201,10 @@ files:
   - src-tauri/src/plugin/host.rs
   - src-tauri/src/plugin/host/
   - src-tauri/src/plugin/runtime.rs
+  - src-tauri/src/plugin/runtime/
+  - src-tauri/src/plugin/frontend.rs
+  - src-tauri/src/plugin/verify/installed.rs
+  - src-tauri/src/plugin/verify/package.rs
   - src-tauri/src/plugin/discovery.rs
   - src-tauri/src/runtime/diagnostic_log.rs
   - src-tauri/src/plugin/install.rs

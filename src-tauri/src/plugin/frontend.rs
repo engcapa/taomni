@@ -104,7 +104,7 @@ impl PluginRegistry {
         }
         let active = self.active_package_locked(slug, &record.manifest.version)?;
         let package = active.verified()?;
-        Ok((active.trust, package.archive_sha256.clone()))
+        Ok((active.trust, package.archive_sha256().to_owned()))
     }
 
     pub(super) fn has_verified_client_locked(&self, slug: &str, start: &str, test: &str) -> bool {

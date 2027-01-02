@@ -4,6 +4,9 @@ use super::*;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+#[cfg(test)]
+mod restart_tests;
+
 #[derive(Debug)]
 pub(super) struct RuntimeHost {
     pub(super) process: Mutex<host::HostProcess>,
@@ -11,6 +14,9 @@ pub(super) struct RuntimeHost {
     pub(super) cancellation: host::HostCancellation,
     pub(super) manifest: ModuleManifest,
     pub(super) directory: PathBuf,
+    // This capability belongs to one activation and never survives its host
+    // record. A stopped test double has no authority to launch a process.
+    restart_trust: Option<verify::InstalledTrust>,
 }
 
 #[cfg(test)]
@@ -23,11 +29,49 @@ impl RuntimeHost {
             identity: RwLock::new(None),
             manifest,
             directory: PathBuf::new(),
+            restart_trust: None,
         }
     }
 }
 
 impl PluginRegistry {
+    // An authenticated running host already has its registry record. Avoid lazy
+    // discovery here; it may hold its mutex across all other modules.
+    fn current_runtime(&self, runtime: &Arc<RuntimeHost>) -> bool {
+        let slug = &runtime.manifest.slug;
+        let enabled = self
+            .records
+            .read()
+            .expect("plugin registry lock poisoned")
+            .get(slug)
+            .is_some_and(|record| {
+                record.state == LifecycleState::Enabled && record.manifest == runtime.manifest
+            });
+        enabled
+            && self.active_directory(slug).ok().as_ref() == Some(&runtime.directory)
+            && self
+                .hosts
+                .lock()
+                .expect("plugin host lock poisoned")
+                .get(slug)
+                .is_some_and(|current| Arc::ptr_eq(current, runtime))
+    }
+
+    /// Keep pointer changes serialized across desktop processes until spawn.
+    /// The lifecycle guard is held by the supervisor throughout this operation.
+    fn guard_restart(&self, runtime: &Arc<RuntimeHost>) -> Result<fs::File, PluginError> {
+        let mutation = install::ModuleInstaller::new(&self.root).lock_mutations()?;
+        let trust = runtime
+            .restart_trust
+            .as_ref()
+            .ok_or_else(|| PluginError::HostUnavailable(runtime.manifest.slug.clone()))?;
+        trust.reverify_for_restart(&runtime.directory, &runtime.manifest)?;
+        if !self.current_runtime(runtime) {
+            return Err(PluginError::Disabled(runtime.manifest.slug.clone()));
+        }
+        Ok(mutation)
+    }
+
     /// A single weak monitor follows the application-owned registry. It never
     /// holds the hosts map or records lock while invoking a process adapter.
     pub fn start_supervision(self: &Arc<Self>) {
@@ -66,28 +110,7 @@ impl PluginRegistry {
                     let Ok(mut process) = runtime.process.try_lock() else {
                         continue;
                     };
-                    let slug = &runtime.manifest.slug;
-                    // An authenticated running host already has its registry
-                    // record. Never trigger lazy package verification here:
-                    // discovery may hold its mutex across all other modules.
-                    let stale_record = registry
-                        .records
-                        .read()
-                        .expect("plugin registry lock poisoned")
-                        .get(slug)
-                        .is_none_or(|record| {
-                            record.state != LifecycleState::Enabled
-                                || record.manifest != runtime.manifest
-                        });
-                    if stale_record
-                        || registry.active_directory(slug).ok().as_ref() != Some(&runtime.directory)
-                        || !registry
-                            .hosts
-                            .lock()
-                            .expect("plugin host lock poisoned")
-                            .get(slug)
-                            .is_some_and(|current| Arc::ptr_eq(current, &runtime))
-                    {
+                    if !registry.current_runtime(&runtime) {
                         if let Err(error) = process.stop_invalid_runtime(
                             stop_deadline(),
                             host::HostFailureReason::StaleRuntime,
@@ -97,9 +120,7 @@ impl PluginRegistry {
                         continue;
                     }
                     if matches!(process.tick(), host::HostTick::RestartReady { .. }) {
-                        if verify::verify_installed(&runtime.directory, current_platform())
-                            .map_or(true, |manifest| manifest != runtime.manifest)
-                        {
+                        let Ok(_mutation) = registry.guard_restart(&runtime) else {
                             log::warn!("plugin restart denied: installed package changed");
                             if let Err(error) = process.stop_invalid_runtime(
                                 stop_deadline(),
@@ -107,6 +128,11 @@ impl PluginRegistry {
                             ) {
                                 log::warn!("plugin untrusted-host cleanup unconfirmed: {error}");
                             }
+                            continue;
+                        };
+                        if registry.shutting_down.load(Ordering::Acquire)
+                            || registry.quiescence.load(Ordering::Acquire) != 0
+                        {
                             continue;
                         }
                         // Requests are never replayed. Restart only restores the
@@ -231,6 +257,7 @@ impl PluginRegistry {
             process: Mutex::new(process),
             manifest: record.manifest.clone(),
             directory: working_dir,
+            restart_trust: Some(trust),
         });
         self.hosts
             .lock()

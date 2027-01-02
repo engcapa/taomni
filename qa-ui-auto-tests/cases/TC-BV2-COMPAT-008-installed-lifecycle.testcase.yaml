@@ -209,7 +209,11 @@ verification:
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
     actions: [100, 103, 105, 106, 110, 112, 113, 114, 115, 117, 118, 120]
     checkpoints:
-    - {step: 102, expectation: The owning page reports loss. The tree and lease retire without replaying the document.}
+    - step: 102
+      expectation: >-
+        The owning page reports loss. Observe the surviving desktop for two seconds without
+        automatic navigation or a new engine. Within the next fifteen seconds the old tree and
+        lease must be gone, with identity preferences unchanged.
     - {step: 104, expectation: Explicit reconnect gives a new host session with no page and unchanged identity preferences.}
     - {step: 107, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 108, expectation: The second recovery uses new process and lease identities and again reads only its own stored value.}
