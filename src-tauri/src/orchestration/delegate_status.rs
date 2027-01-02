@@ -13,6 +13,9 @@ mod retry;
 #[cfg(test)]
 #[path = "delegate_retry_status_tests.rs"]
 mod retry_tests;
+#[cfg(test)]
+#[path = "delegate_terminal_status_tests.rs"]
+mod terminal_tests;
 
 fn hex_id(s: &str, len: usize) -> bool {
     s.len() == len
@@ -260,8 +263,7 @@ impl Child {
         }
         let outcome = match (self.state.as_str(), d.outcome.as_deref()) {
             ("completed", Some("succeeded")) => "succeeded",
-            ("failed", Some("failed")) => "failed",
-            ("ready" | "cancelled", Some("failed" | "cancelled")) => {
+            ("failed", Some("failed")) | ("ready" | "cancelled", Some("failed" | "cancelled")) => {
                 return retry::progress(db, generation, run, self, &d, at, now);
             }
             ("circuit_broken", Some("failed")) => return Ok(("fenced", "unknown")),

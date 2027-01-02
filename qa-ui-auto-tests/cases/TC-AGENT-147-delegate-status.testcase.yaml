@@ -340,6 +340,18 @@ verification:
       failure must trip the circuit breaker. A permanent failure must never count as automatically queued. Require separate
       owner retry evidence before reporting a new queue position. Check that no stop reason, path or internal event appears
       in either the text or structured MCP response.
+  - check: Recheck a permanent start failure on the next claim of the original child
+    method: external
+    reason: In an approved Linux session let a temporary start failure requeue a read-only child. Observe starting on the
+      next claim with attempt two, then a permanent start failure before activation. The original authorized coordinator
+      should receive finished with failed and attempt two on fresh reads. Compare reservation totals before and after
+      the reads. Require a separate owner retry to show queued with attempt two and no status after authority is revoked.
+  - check: Recheck confirmed actor failures separately from an exit without a worker report
+    method: external
+    reason: Use separate controlled child attempts for a reported failure and a required sign-in. Check that only after
+      the current activation, confirmed exit and settlement does each read return finished with failed. An exit without
+      worker completion or a missing confirmation must not supply that result. Inspect both text and structured replies
+      for absence of stop reasons, sign-in details, file locations, credentials, artifact data and previous attempts.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

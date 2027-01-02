@@ -418,6 +418,53 @@ fn r2820_automatic_and_explicit_failure_retries_need_their_original_evidence() {
 }
 
 #[test]
+fn r2845_original_coordinator_sees_the_second_claim_failure_until_retry_or_revocation() {
+    for agent in ["Claude Code", "Codex", "ACP · Gemini"] {
+        let f = Fixture::new(agent);
+        let first = f.claim();
+        let failed_start = |c: &ClaimedDispatch, reason: &str| {
+            f.service
+                .commit(|s| s.record_start_failure(&c.dispatch_id, reason, now_ms()))
+                .unwrap()
+        };
+        assert_eq!(failed_start(&first, "temporary"), "ready");
+        f.assert("queued", 1, "pending");
+        let second = f.claim();
+        assert_ne!(first.dispatch_id, second.dispatch_id);
+        f.assert("starting", 2, "pending");
+        assert_eq!(
+            failed_start(&second, "orch.error.pinnedRepoUnavailable"),
+            "failed"
+        );
+        let reserved = || {
+            f.service
+                .store_guard()
+                .unwrap()
+                .query_budget_status(&format!("run:{}", f.parent.run_id))
+                .unwrap()
+                .reserved_nano
+        };
+        let before = reserved();
+        f.assert("finished", 2, "failed");
+        f.assert("finished", 2, "failed");
+        assert_eq!(reserved(), before);
+        assert!(
+            call(
+                &f.service,
+                "main",
+                "worker.retry",
+                json!({"taskId":f.child})
+            )
+            .ok
+        );
+        f.assert("queued", 2, "pending");
+        f.mutate("UPDATE grants SET revoked_at=1 WHERE parent_grant_id IS NULL");
+        let result = f.status();
+        assert!(!result.ok && result.result.is_none());
+    }
+}
+
+#[test]
 fn r581_a_different_child_grant_stale_creation_or_changed_scope_cannot_supply_status() {
     for change in [
         "UPDATE idempotency_keys SET expires_at=0 WHERE entity_ref='delegate.task'",

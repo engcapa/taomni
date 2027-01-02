@@ -1,9 +1,12 @@
-//! Reconstruct the gap between the latest attempted dispatch and a new
+//! Reconstruct a failed or cancelled dispatch and any retry before the next
 //! claim. A cancelled or failed dispatch remains terminal throughout.
 use super::{Attempt, Child, Result, denied};
 use crate::orchestration::dispatch::start_failure_state;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+
+#[path = "delegate_terminal_status.rs"]
+mod failure;
 
 #[derive(PartialEq)]
 enum Phase {
@@ -96,6 +99,7 @@ pub(super) fn progress(
         .query(params![generation, attempt.id, child.id])
         .map_err(|_| denied())?;
     let mut phase = Phase::BeforeClaim;
+    let mut claim_seq = 0;
     let mut previous = attempt.created;
     while let Some(row) = rows.next().map_err(|_| denied())? {
         let seq: i64 = row.get(0).map_err(|_| denied())?;
@@ -105,7 +109,13 @@ pub(super) fn progress(
         let raw: String = row.get(4).map_err(|_| denied())?;
         let body: Value = serde_json::from_str(&raw).map_err(|_| denied())?;
         let at: i64 = row.get(5).map_err(|_| denied())?;
-        if seq < 1 || at < previous || at > now {
+        // append_event stores compact JSON. A duplicate key must not obscure
+        // a conflicting claim, reason or exit confirmation on a failed child.
+        if seq < 1
+            || at < previous
+            || at > now
+            || (child.state == "failed" && body.to_string() != raw)
+        {
             return Err(denied());
         }
         previous = at;
@@ -134,7 +144,8 @@ pub(super) fn progress(
                         == json!({"dispatchId":attempt.id,"taskId":child.id,"attemptSeq":child.attempt,
                     "branch":child.branch,"slotHeld":true}) =>
             {
-                phase = Phase::Claimed
+                claim_seq = seq;
+                phase = Phase::Claimed;
             }
             "task.cancel_requested" if revision == 1 => {
                 if phase == Phase::Claimed
@@ -151,12 +162,23 @@ pub(super) fn progress(
             }
             _ if phase == Phase::Claimed && at == settled => {
                 phase = terminal(&kind, &body, revision, child, attempt)?;
+                if child.state == "failed" && phase == Phase::Failed && kind != "dispatch.settled" {
+                    failure::Window {
+                        run,
+                        generation,
+                        claim_seq,
+                        terminal_seq: seq,
+                        settled,
+                    }
+                    .verify(db, child, attempt, &kind, &body)?;
+                }
             }
             _ => return Err(denied()),
         }
     }
     match (phase, child.state.as_str()) {
         (Phase::Ready, "ready") => Ok(("queued", "pending")),
+        (Phase::Failed, "failed") => Ok(("finished", "failed")),
         (Phase::Cancelled, "cancelled") => Ok(("finished", "cancelled")),
         _ => Err(denied()),
     }
