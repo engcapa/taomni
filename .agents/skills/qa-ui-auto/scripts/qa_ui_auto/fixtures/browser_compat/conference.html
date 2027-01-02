@@ -21,7 +21,7 @@ const statusLine = document.querySelector("output");
 const mark = name => fetch("mark", {method:"POST", body:"meeting." + name, cache:"no-store"});
 const check = valid => { if (!valid) throw Error("media proof"); };
 const delay = ms => new Promise(done => setTimeout(done, ms));
-let source, display, left, right, sender, failure = false;
+let source, display, left, right, sender, failure = false, step = "startup";
 const relayed = document.documentElement.dataset.route === "turn";
 let probe, sent = 0, echoed = 0;
 const live = stream => stream?.active && stream.getTracks().every(t => t.readyState === "live");
@@ -37,7 +37,7 @@ function fail() {
   button.disabled = true;
   cleanup();
   statusLine.textContent = "An expected call checkpoint was not reached";
-  void mark("failed");
+  void report("failed", {step}).catch(() => mark("failed"));
 }
 addEventListener("pagehide", cleanup, {once:true});
 function next(label, run) {
@@ -126,7 +126,7 @@ function desktopSource(screen, camera, mic) {
   if (!syntheticPair(camera, mic) || screen.kind !== "video" || screen.id === camera.id) return false;
   const settings = screen.getSettings();
   if ("displaySurface" in settings) return settings.displaySurface === "monitor";
-  // CEF 158's synthetic desktop omits displaySurface. It identifies the
+  // CEF 158 can omit displaySurface. It identifies the
   // source as Screen. The native prompt and both indicators are checked
   // independently by the runner, and the sender must encode this track.
   return /^screen$/i.test(screen.label) && settings.width > 0 && settings.height > 0 &&
@@ -143,7 +143,9 @@ async function transmitting(track) {
 async function receiving(track = source.getVideoTracks()[0]) {
   // Ignore late packets from the previous source until the replacement
   // is visible in the outbound RTP report. No track identifiers leave here.
+  step = "sender";
   await waitFor(() => transmitting(track));
+  step = "decode";
   const start = await stats();
   const before = remote.currentTime;
   let delta;
@@ -156,9 +158,11 @@ async function receiving(track = source.getVideoTracks()[0]) {
   });
   check(live(source) && remote.srcObject.getTracks().length === 2 && live(remote.srcObject));
   check(await transmitting(track));
+  step = "pair";
   if (relayed) {
     await waitFor(async () => probe.readyState === "open" && selectedPair(await left.getStats(), true) &&
       selectedPair(await right.getStats(), true));
+    step = "echo";
     probe.send("check/" + ++sent);
     await waitFor(() => echoed === sent);
   } else {
@@ -167,9 +171,12 @@ async function receiving(track = source.getVideoTracks()[0]) {
   return {...delta, selectedPair:relayed ? "turn-both" : "direct-both"};
 }
 async function join() {
+  step = "capture";
   source = await navigator.mediaDevices.getUserMedia({audio:true, video:true});
   const [camera] = source.getVideoTracks(), [mic] = source.getAudioTracks();
+  step = "inputs";
   check(live(source) && source.getTracks().length === 2 && syntheticPair(camera, mic));
+  step = "peers";
   if (relayed) await turnPeers();
   else {
     left = new RTCPeerConnection({iceServers:[]});
@@ -179,9 +186,11 @@ async function join() {
   right.ontrack = e => received.addTrack(e.track);
   sender = left.addTrack(camera, source);
   left.addTrack(mic, source);
+  step = "signaling";
   await describe(left, right, await left.createOffer());
   await describe(right, left, await right.createAnswer());
   await waitFor(() => received.getTracks().length === 2);
+  step = "play";
   remote.srcObject = received;
   await remote.play();
   const counts = await receiving();
@@ -189,6 +198,7 @@ async function join() {
   await report("peers-live", counts);
 }
 async function decline() {
+  step = "decline";
   try {
     display = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
     return fail();
@@ -200,6 +210,7 @@ async function decline() {
   await report("share-declined", counts);
 }
 async function share() {
+  step = "display";
   display = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
   const [screen] = display.getVideoTracks();
   const [camera] = source.getVideoTracks(), [mic] = source.getAudioTracks();
@@ -212,6 +223,7 @@ async function share() {
   await report("share-live", counts);
 }
 async function leave() {
+  step = "restore";
   const [camera] = source.getVideoTracks();
   await sender.replaceTrack(camera);
   for (const t of display.getTracks()) t.stop();

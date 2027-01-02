@@ -259,7 +259,7 @@ verification:
     - {step: 64, expectation: The native request identifies the correct capability.}
     - {step: 65, expectation: The permission decision defaults to denial.}
     - {step: 67, expectation: The matching device has a native started receipt.}
-    - {step: 68, expectation: The controlled page reports one matching live track and valid settings. No user grant was written to disk.}
+    - {step: 68, expectation: The controlled page reports one matching live Chromium test microphone track with a verified source label and valid settings. No user grant was written to disk.}
     - {step: 71, expectation: The now-hidden original track ends before the other identity starts capturing.}
     results: [53, 54, 56, 57, 61, 62, 64, 65, 67, 68, 71]
   - id: V-C05-owner
@@ -297,7 +297,7 @@ verification:
     - {step: 107, expectation: The native request identifies the correct capability.}
     - {step: 108, expectation: The permission decision defaults to denial.}
     - {step: 110, expectation: The matching device has a native started receipt.}
-    - {step: 111, expectation: The controlled page reports one matching live track and valid settings. No user grant was written to disk.}
+    - {step: 111, expectation: The controlled page reports one matching live Chromium test camera track with a verified source label and valid settings. No user grant was written to disk.}
     - {step: 113, expectation: The toolbar retires the correct indicator.}
     - {step: 114, expectation: The corresponding track reached ended without replacing the page.}
     - {step: 117, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}

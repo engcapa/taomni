@@ -118,7 +118,7 @@ verification:
     - {step: 33, expectation: 'Deny is focused first.'}
     - {step: 35, expectation: 'The camera is requested separately.'}
     - {step: 36, expectation: 'Deny remains the default.'}
-    - {step: 38, expectation: 'Decoded video frames and audio samples increase at the receiving peer and both sender byte counts advance. Both peers report nominated TURN pairs with connected DTLS. Two independently authenticated allocations forward fresh bytes in both directions.'}
+    - {step: 38, expectation: 'Both input labels match Chromium test devices. Decoded video frames and audio samples increase at the receiving peer and both sender byte counts advance. Both peers report nominated TURN pairs with connected DTLS. Two independently authenticated allocations forward fresh bytes in both directions.'}
     - {step: 39, expectation: 'Only camera and microphone are active.'}
     - {step: 41, expectation: 'Display access has a separate prompt.'}
     - {step: 42, expectation: 'The default action is denial.'}
@@ -127,7 +127,7 @@ verification:
     - {step: 47, expectation: 'The next request identifies its own origin.'}
     - {step: 48, expectation: 'No previous decision moves focus to allow.'}
     - {step: 49, expectation: 'Screen access still cannot be remembered.'}
-    - {step: 51, expectation: 'The sender switches to the display. The remote peer decodes video over TURN while camera and microphone remain live.'}
+    - {step: 51, expectation: 'The sender switches to the separately approved full desktop. The remote peer decodes video over TURN while camera and microphone remain live.'}
     - {step: 52, expectation: 'Both video grants are identified as aggregate video and the audio grant remains active.'}
     - {step: 53, expectation: 'Screen sharing has a stop control.'}
     - {step: 54, expectation: 'Camera capture has a stop control.'}

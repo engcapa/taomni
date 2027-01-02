@@ -154,10 +154,14 @@ if (p.route) {
 }
 if (p.media) {
   const streams = [];
+  function testInput(kind, track) {
+    if (kind === "camera") return /^fake_device_\d+$/.test(track.label);
+    return kind === "microphone" && /^Fake (?:Default )?Audio(?: Input(?: \d+)?)?$/i.test(track.label);
+  }
   function desktopSource(track) {
     const settings = track.getSettings();
     if ("displaySurface" in settings) return settings.displaySurface === "monitor";
-    // Only the pinned synthetic desktop is known to omit displaySurface.
+    // CEF can omit displaySurface for the explicitly approved full desktop.
     return p.syntheticDesktop === true && task === "display" && /^screen$/i.test(track.label) &&
       !!settings.deviceId && settings.width > 0 && settings.height > 0;
   }
@@ -193,11 +197,12 @@ if (p.media) {
       streams.push(stream);
       const tracks = stream.getTracks();
       if (tracks.length !== 1 || tracks[0].readyState !== "live" ||
-          tracks[0].kind !== (kind === "microphone" ? "audio" : "video"))
+          tracks[0].kind !== (kind === "microphone" ? "audio" : "video") ||
+          !(kind === "display" ? await presentedDesktop(stream, tracks[0]) : testInput(kind, tracks[0])) ||
+          !(tracks[0].getSettings()[kind === "microphone" ? "sampleRate" : "width"] > 0)) {
+        for (const track of tracks) track.stop();
         return report("no-track");
-      if (kind === "display" && !await presentedDesktop(stream, tracks[0])) return report("no-track");
-      if (!(tracks[0].getSettings()[kind === "microphone" ? "sampleRate" : "width"] > 0))
-        return report("no-track");
+      }
       report("started");
       const timer = setInterval(() => {
         if (tracks.every(t => t.readyState === "ended")) { clearInterval(timer); report("stopped"); }

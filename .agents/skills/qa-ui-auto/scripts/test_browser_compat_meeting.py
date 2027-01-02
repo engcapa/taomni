@@ -65,6 +65,14 @@ assert.equal(selectedPair(stats, true), false);
             with self.assertRaises(StepError):
                 conference.validate(phase, valid, position + 1)
 
+    def test_failed_meeting_cannot_report_track_details_or_count_as_success(self):
+        for invalid in ({}, {"step": "capture", "sdp": "private"}, {"step": "unexpected"}):
+            with self.assertRaises(StepError):
+                conference.failure_step(invalid)
+        case = SimpleNamespace(lab=Mock(), meeting_failure=conference.failure_step({"step": "capture"}))
+        with self.assertRaisesRegex(StepError, "failed during capture"):
+            conference.run(case, None, "peers-live")
+
     def test_display_metadata_and_sender_identity_are_not_interchangeable_with_a_camera(self):
         # Exercise the actual predicates served to Chromium. No device, SDP,
         # DOM, or external network is involved in this negative contract.
@@ -74,6 +82,7 @@ assert.equal(selectedPair(stats, true), false);
         fixtures = Path(conference.__file__).parent
         meeting = (fixtures / "conference.html").read_text(encoding="utf-8")
         devices = (fixtures / "document.html").read_text(encoding="utf-8")
+        inputs = devices[devices.index("function testInput("):devices.index("function desktopSource(track)")]
         direct = devices[devices.index("function desktopSource(track)"):devices.index("async function presentedDesktop")]
         predicates = meeting[meeting.index("function syntheticPair("):meeting.index("async function receiving(")]
         script = r"""
@@ -82,6 +91,15 @@ const camera = {label:"fake_device_0", id:"cam", getSettings:()=>({deviceId:"cam
 const mic = {label:"Fake Default Audio Input"};
 const settings = {deviceId:"separate", width:800, height:600};
 const screen = {label:"Screen", id:"desktop", kind:"video", readyState:"live", getSettings:()=>settings};
+/* inputs */
+assert.equal(testInput("camera", camera), true);
+assert.equal(testInput("microphone", mic), true);
+for (const track of [screen, {label:"Webcam"}, {label:"Microphone"}, {label:"Fake Audio Input (USB)"}]) {
+  assert.equal(testInput("camera", track), false);
+  assert.equal(testInput("microphone", track), false);
+}
+assert.equal(testInput("camera", mic), false);
+assert.equal(testInput("microphone", camera), false);
 function standalone(syntheticDesktop, task = "display", track = screen) {
   const p = {syntheticDesktop};
   /* standalone */
@@ -129,7 +147,8 @@ reports.set("second", {...outbound});
 assert.equal(await transmitting(screen), false);
 """
         subprocess.run(["node", "--input-type=module", "-"], text=True, timeout=8, check=True,
-                       input=script.replace("/* standalone */", direct).replace("/* meeting */", predicates))
+                       input=script.replace("/* inputs */", inputs).replace("/* standalone */", direct)
+                       .replace("/* meeting */", predicates))
 
 
 class PairedTurnTest(unittest.IsolatedAsyncioTestCase):

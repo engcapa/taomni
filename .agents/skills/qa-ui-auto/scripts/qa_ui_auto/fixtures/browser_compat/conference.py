@@ -32,6 +32,13 @@ def validate(phase, data, position):
           "Missing or invalid audio samples, decoded frames, peer bytes or call order")
 
 
+def failure_step(data):
+    check(data.keys() == {"step"} and data["step"] in (
+        "startup", "sender", "decode", "pair", "echo", "capture", "inputs", "peers",
+        "signaling", "play", "decline", "display", "restore"), "Invalid meeting failure")
+    return data["step"]
+
+
 def prepare(case):
     check(case.number in (26, 27) and case.package.record["mediaSource"] is True and not case.package.record["dock"],
           "A call may only run with isolated, signed Chromium test sources")
@@ -40,6 +47,7 @@ def prepare(case):
     profile_trust.follow(case)
     Input(case)
     case.peer_counts = {}
+    case.meeting_failure = None
 
     async def serve(request, route):
         from aiohttp import web
@@ -61,6 +69,10 @@ def prepare(case):
         data = json.loads(await request.read())
         check(isinstance(data, dict), "Invalid peer payload")
         phase = data.pop("phase", None)
+        check(case.meeting_failure is None, "Meeting already failed")
+        if phase == "failed":
+            case.meeting_failure = failure_step(data)
+            return web.Response(status=204)
         pair = data.pop("selectedPair", None)
         check(pair == ("turn-both" if relay else "direct-both"), "Unexpected UDP path at a call endpoint")
         validate(phase, data, len(case.peer_counts))
@@ -78,7 +90,8 @@ def run(case, ctx, phase):
 
     def healthy():
         lab.healthy()
-        check(not lab.seen("meeting", "failed"), "The controlled call failed on the embedded page")
+        check(not case.meeting_failure and not lab.seen("meeting", "failed"),
+              "The controlled call failed during " + (case.meeting_failure or "startup"))
 
     healthy()
     if phase == "meeting-ready":

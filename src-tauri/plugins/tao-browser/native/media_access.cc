@@ -1,4 +1,5 @@
 #include "media_access.h"
+#include "capture_policy.h"
 #include "page_tools.h"
 #include "stop_capture.h"
 #include "include/cef_parser.h"
@@ -198,7 +199,7 @@ void MediaAccess::CheckSystem(int remaining) {
     const int bit = remaining & -remaining;
     batch_->checking = bit;
     const int id = batch_->next.request;
-    return RequestCapture(bit, [weak = weak_from_this(), bit, remaining, id](CaptureCheck result) {
+    return RequestSource(bit, [weak = weak_from_this(), bit, remaining, id](CaptureCheck result) {
       auto self = weak.lock();
       if (!self || !self->batch_ || self->batch_->checking != bit ||
           self->batch_->next.request != id) return;
@@ -208,7 +209,7 @@ void MediaAccess::CheckSystem(int remaining) {
   }
   for (const auto& [bit, member] : granted_) {
     if (!(batch_->grant & bit)) continue;
-    if (int failure = Failure(CapturePrivacy(bit))) return Reject(failure, bit);
+    if (int failure = Failure(SourcePrivacy(bit))) return Reject(failure, bit);
   }
   auto completed = std::move(*batch_);
   batch_.reset();
@@ -238,7 +239,7 @@ void MediaAccess::Expire(int bit, int request) {
   if (it == granted_.end() || it->second.request != request || it->second.started || it->second.shared) return;
   // Some OS denials do not produce a stream callback. A late start after
   // retirement would be unowned and must never be displayed as a grant.
-  const int failure = Failure(CapturePrivacy(bit));
+  const int failure = Failure(SourcePrivacy(bit));
   Announce(it->second, failure ? failure : PortalRequired(bit) ? kPortalUnavailable : kUnavailable);
   granted_.erase(it);
 }
@@ -247,7 +248,7 @@ void MediaAccess::Watch(int bit, int request) {
   auto it = granted_.find(bit);
   if (retired_ || it == granted_.end() || it->second.request != request || it->second.stopping) return;
   auto& track = it->second;
-  const int failure = Failure(CapturePrivacy(bit));
+  const int failure = Failure(SourcePrivacy(bit));
   if (failure || !Current(track)) {
     if (failure) track.stopped_code = failure;
     return Stop(bit);
@@ -296,7 +297,7 @@ void MediaAccess::Changed(bool video, bool audio) {
       Announce(track, kStarted);
       Watch(bit, track.request);
     } else if (!active && (track.started || track.shared || track.stopping)) {
-      const int failure = Failure(CapturePrivacy(bit));
+      const int failure = Failure(SourcePrivacy(bit));
       Announce(track, failure ? failure : track.stopped_code);
       it = granted_.erase(it);
       continue;
@@ -336,7 +337,7 @@ void MediaAccess::Stop(int bit) {
       auto& member = it->second;
       if (member.request != request || !member.stopping || !self->Current(member) ||
           !member.grant || !member.grant->Exclusive()) return;
-      const int failure = Failure(CapturePrivacy(bit));
+      const int failure = Failure(SourcePrivacy(bit));
       self->Announce(member, failure ? failure : member.stopped_code);
       self->granted_.erase(it);
     };
