@@ -309,7 +309,7 @@ it("never paints a REF inspection if the reply injects a withheld path or object
   await open(ref);
   select(6);
   invoke.mockImplementationOnce(async (cmd, args) => {
-    const reply = await invokeOrchestration(cmd, args);
+    const reply = await invokeOrchestration<Record<string, unknown>>(cmd, args);
     return { ...reply, repoRoot: "/withheld", head: "f".repeat(40) };
   });
   await click("inspect");
