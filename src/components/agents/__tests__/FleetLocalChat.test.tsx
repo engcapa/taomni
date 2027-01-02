@@ -193,3 +193,140 @@ it("refuses stale envelopes and unsolicited start, output and path fields", asyn
   expect(() => decideChat(binding, { ...good, expiresAtMs: 10 }, true)).toThrow();
   await expect(cancelChat(binding, "invalid")).rejects.toThrow();
 });
+
+const ownerLosses = ["subscription", "vault", "slot", "dispatch", "duplicateDispatch", "capability", "selection",
+  "error", "loading", "settingsOpen", "newRunOpen", "page", "visibility"] as const;
+type OwnerLoss = typeof ownerLosses[number];
+function transientOwnerLoss(reason: OwnerLoss) {
+  const state = fleet.getState();
+  if (reason === "subscription") {
+    fleet.setState({ subscriptionId: "temporary" });
+    fleet.setState({ subscriptionId: state.subscriptionId });
+  } else if (reason === "vault") {
+    const previous = vault.getState().transitionPending;
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: previous });
+  } else if (reason === "slot" || reason === "dispatch" || reason === "duplicateDispatch") {
+    fleet.setState({ tasks: state.tasks.map((task) => reason === "duplicateDispatch" && task.id === "T-142"
+      ? { ...task, activeDispatchId: "disp-141" } : task.id === "T-141" && reason !== "duplicateDispatch"
+        ? { ...task, ...(reason === "slot" ? { slotHeld: false } : { activeDispatchId: "temporary" }) } : task) });
+    fleet.setState({ tasks: state.tasks });
+  } else if (reason === "capability") {
+    fleet.setState({ capabilities: state.capabilities.filter((item) => item !== chat) });
+    fleet.setState({ capabilities: state.capabilities });
+  } else if (reason === "selection") {
+    fleet.setState({ selectedTaskId: "T-142" });
+    fleet.setState({ selectedTaskId: state.selectedTaskId });
+  } else if (reason === "page") {
+    fleet.setState({ page: "usage" });
+    fleet.setState({ page: state.page });
+  } else if (reason === "error") {
+    fleet.setState({ error: "Unavailable" });
+    fleet.setState({ error: state.error });
+  } else if (reason === "visibility") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+  } else {
+    fleet.setState({ [reason]: true });
+    fleet.setState({ [reason]: state[reason] });
+  }
+}
+
+it.each(ownerLosses)("retires local chat consent even when a transient %s interruption is restored before render", async (reason) => {
+  await open();
+  await review();
+  click("chat-consent");
+  const stale = id("chat-confirm");
+  expect(stale).toBeEnabled();
+  await act(async () => { transientOwnerLoss(reason); stale.click(); });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0]).toMatchObject(binding);
+  expect(screen.queryByTestId("fleet-chat-binding")).toBeNull();
+  expect(screen.queryByTestId("fleet-chat-consent")).toBeNull();
+  expect(await screen.findByTestId("fleet-chat-model")).toHaveValue("");
+  expect(id("chat-text")).toHaveValue("");
+  expect(id("chat-review")).toBeDisabled();
+  await review();
+  expect(id("chat-consent")).not.toBeChecked();
+  expect(id("chat-confirm")).toBeDisabled();
+});
+
+function delayNextResponse() {
+  let finish: (() => void) | undefined;
+  invoke.mockImplementationOnce(async (name, args) => {
+    const reply = await invokeOrchestration(name, args);
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return reply;
+  });
+  return async () => {
+    await waitFor(() => expect(finish).toBeTypeOf("function"));
+    return finish!;
+  };
+}
+
+it.each(["subscription", "vault", "error", "visibility"] as const)("discards a late local chat preview after transient %s loss", async (reason) => {
+  await open();
+  change("chat-model", first);
+  change("chat-text", prompt);
+  const getFinish = delayNextResponse();
+  await act(async () => { click("chat-review"); });
+  const finish = await getFinish();
+  await act(async () => { transientOwnerLoss(reason); finish(); });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0]).toMatchObject(binding);
+  expect(screen.queryByTestId("fleet-chat-binding")).toBeNull();
+  expect(await screen.findByTestId("fleet-chat-model")).toHaveValue("");
+  expect(id("chat-text")).toHaveValue("");
+});
+
+it("retains only independently read history and exact withdrawal when an original chat task no longer holds a slot", async () => {
+  await open();
+  await review();
+  click("chat-consent");
+  click("chat-confirm");
+  await screen.findByText(/Answer available for one collection/);
+  const previousHistory = calls("history").length;
+  const text = id("chat-history").textContent;
+  act(() => fleet.setState((s) => ({ tasks: s.tasks.map((task) => task.id === "T-141" ? { ...task, slotHeld: false } : task) })));
+  await screen.findByText(/Answer available for one collection/);
+  expect(calls("history").length).toBeGreaterThan(previousHistory);
+  expect(id("chat-history")).toHaveTextContent(text ?? "");
+  expect(screen.queryByTestId("fleet-chat-review")).toBeNull();
+  expect(screen.queryByTestId("fleet-chat-model")).toBeNull();
+  expect(id("chat-stop")).toBeEnabled();
+  click("chat-stop");
+  await screen.findByText(/Answer withdrawn/);
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("cancel")[0]).toMatchObject(binding);
+  expect(calls("start")).toHaveLength(1);
+  expect(screen.queryByTestId("fleet-chat-review")).toBeNull();
+});
+
+it("never uses a delayed start acknowledgement after owner loss, but permits fresh readback and withdrawal", async () => {
+  await open();
+  await review();
+  click("chat-consent");
+  const getFinish = delayNextResponse();
+  await act(async () => { click("chat-confirm"); });
+  const finish = await getFinish();
+  const previousHistory = calls("history").length;
+  await act(async () => { transientOwnerLoss("subscription"); });
+  // The already submitted operation may exist. Read it independently under
+  // the fresh owner, not from the late start acknowledgement.
+  await screen.findByText(/Answer available for one collection/);
+  expect(calls("history")).toHaveLength(previousHistory + 1);
+  await act(async () => { finish(); });
+  expect(calls("history")).toHaveLength(previousHistory + 1);
+  expect(calls("start")).toHaveLength(1);
+  expect(calls("cancel")).toHaveLength(0);
+  expect(screen.queryByTestId("fleet-chat-binding")).toBeNull();
+  expect(id("chat-history")).not.toHaveTextContent(prompt);
+  click("chat-stop");
+  await screen.findByText(/Answer withdrawn/);
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("cancel")[0]).toMatchObject(binding);
+});
