@@ -31,6 +31,16 @@ def transport(directory: Path):
             and text.rstrip().endswith("\nOK"), "Windows pipe checks did not complete without skips")
 
 
+def broker_tests(directory: Path):
+    binary = directory / "broker-test.exe"
+    subprocess.run([
+        "cl.exe", "/nologo", "/EHsc", "/std:c++20", "/O2", "/utf-8", "/UNDEBUG", "/guard:cf",
+        HERE.parent / "windows/endpoint_broker_test.cc", "/Fe" + str(binary),
+        "/link", "/DYNAMICBASE", "/NXCOMPAT",
+    ], cwd=directory, timeout=90, check=True)
+    subprocess.run([binary], cwd=directory, timeout=15, check=True)
+
+
 def authorized(env, head):
     return (env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
@@ -54,6 +64,7 @@ def main():
         work = Path(folder)
         transport(work)
         print("Windows pipe framing, duplex backpressure, cancellation, disconnect and timeout passed", flush=True)
+        broker_tests(work)
         # Only the observer under test receives lab scope. No certificate,
         # profile, alias, system proxy or elevation is needed for self-test.
         env = {"TAOMNI_QA_BROWSER_LAB": "disposable-runner"}
@@ -64,8 +75,11 @@ def main():
                 "Missing or incomplete Windows ETW calibration")
     (output / "checks.json").write_text(json.dumps({
         "source": head, "run": os.environ["GITHUB_RUN_ID"], "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
-        "duplex": True, "observer": proof["sha256"], "browserLaunched": False,
+        "duplex": True, "brokerTests": True, "observer": proof["sha256"], "browserLaunched": False,
+        "brokerCalibrated": proof["brokerControl"]["calibrated"] is True,
     }), encoding="ascii")
+    require(proof["brokerControl"]["calibrated"] is True,
+            "Socket handoff calibration incomplete. See observer-calibration.json")
 
 
 if __name__ == "__main__":

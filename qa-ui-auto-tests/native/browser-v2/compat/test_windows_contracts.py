@@ -24,6 +24,14 @@ class WindowsContractTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertFalse(checks.authorized({**env, key: "unexpected"}, head))
 
+    def test_broker_unit_requires_assertions_and_propagates_failed_binary(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(checks.subprocess, "run") as run:
+            run.side_effect = [None, RuntimeError("rejected")]
+            with self.assertRaisesRegex(RuntimeError, "rejected"):
+                checks.broker_tests(Path(folder))
+            self.assertIn("/UNDEBUG", run.call_args_list[0].args[0])
+            self.assertTrue(run.call_args_list[1].kwargs["check"])
+
     def test_require_real_duplex_test_name_and_no_skips(self):
         success = ("test_duplex_reads_progress_during_a_blocked_frame "
                    "(__main__.TransportTest.test_duplex_reads_progress_during_a_blocked_frame) ... ok\n"

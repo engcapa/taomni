@@ -1,10 +1,31 @@
 #pragma once
 // Only after ProcessTrace and the scoped watcher have both joined. Numeric
 // PID/birth pairs travel on the private pipe, never into the CI receipts.
-int ComparisonResult(Selection& selection, bool healthy) {
+int ComparisonResult(Selection& selection, bool healthy, bool probe) {
   auto& sample = selection.sample;
   auto& rows = selection.traffic.rows;
   const bool retired = selection.Retired();
+  selection.FinishWitness(probe);
+  const auto& result = selection.traffic.witness.result;
+  auto stages = [&] {
+    std::printf("broker-stages");
+    for (auto count : result.stages) std::printf(" %llu", static_cast<unsigned long long>(count));
+    std::putchar('\n');
+  };
+  if (probe) {
+    stages();
+    if (!healthy || !retired || !sample.kernel || !sample.transport ||
+        selection.Count() != 2 || selection.Services() != 1 ||
+        sample.malformed || sample.outside || sample.queries || sample.udp_messages ||
+        sample.kernel_connects != 1 || sample.kernel_sends != 1 || sample.kernel_datagrams ||
+        rows.size() != 1 || !rows.contains(GetCurrentProcessId()) || result.links.size() != 1 ||
+        result.stages[browser_compare::broker::Duplicates] ||
+        result.stages[browser_compare::broker::Stale] ||
+        result.stages[browser_compare::broker::Overflow]) return 5;
+    const auto& [link, proof] = *result.links.begin();
+    return link.browser == GetCurrentProcessId() && link.service != link.browser &&
+           proof.local == 1 && !proof.v4 && !proof.v6 && proof.bytes == 1 ? 0 : 5;
+  }
   std::printf("summary %u %u %u %u %zu %zu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu\n",
               healthy, retired, sample.kernel, sample.transport, selection.Count(), selection.Services(),
               sample.malformed.load(), sample.queries.load(), sample.udp_messages.load(),
@@ -13,10 +34,18 @@ int ComparisonResult(Selection& selection, bool healthy) {
               sample.route_checks.load(), sample.routes.quiet, sample.routes.sent, sample.routes.Pending(),
               sample.service_checks);
   for (const auto& [pid, row] : rows) {
-    std::printf("owner %lu %llu %u", pid, static_cast<unsigned long long>(selection.births.at(pid)),
+    std::printf("owner %lu %llu %u", pid, static_cast<unsigned long long>(selection.processes.at(pid).birth),
                 selection.Service(pid));
     for (auto item : row) std::printf(" %llu", static_cast<unsigned long long>(item));
     std::putchar('\n');
+  }
+  stages();
+  for (const auto& [link, proof] : result.links) {
+    std::printf("broker %u %llu %u %llu %llu %llu %llu %llu\n",
+        link.browser, static_cast<unsigned long long>(selection.processes.at(link.browser).birth),
+        link.service, static_cast<unsigned long long>(selection.processes.at(link.service).birth),
+        static_cast<unsigned long long>(proof.local), static_cast<unsigned long long>(proof.v4),
+        static_cast<unsigned long long>(proof.v6), static_cast<unsigned long long>(proof.bytes));
   }
   return healthy && retired && sample.kernel && sample.transport && selection.Services() &&
          !sample.malformed && !sample.udp_owner_conflict && !sample.routes.sent && !sample.routes.Pending() &&

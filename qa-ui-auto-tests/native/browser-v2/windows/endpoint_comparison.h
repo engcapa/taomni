@@ -3,6 +3,7 @@
 // and its unique per-Job engine copy before accepting any data. The host
 // separately verifies the image, path locks, signature and full Job tree.
 #include <map>
+#include "endpoint_broker.h"
 #include <tdh.h>
 #pragma comment(lib, "tdh.lib")
 
@@ -51,9 +52,10 @@ enum Peer : size_t {
   UnknownTcp80, UnknownTcp, UnknownUdp, MetricCount
 };
 struct Traffic {
+  broker::Witness witness;
   std::map<DWORD, std::array<uint64_t, MetricCount>> rows;
 
-  // Use the installed Windows manifest to read exactly three numeric
+  // Use the installed Windows manifest to read only fixed numeric
   // properties. Do not save the event payload, addresses or query names.
   static bool Property(PEVENT_RECORD event, const wchar_t* property, void* output, ULONG size) {
     PROPERTY_DATA_DESCRIPTOR descriptor{};
@@ -95,6 +97,8 @@ struct Traffic {
     return udp ? UnknownUdp : UnknownTcp;
   }
 
+#include "endpoint_broker_events.h"
+
   bool Observe(PEVENT_RECORD event, DWORD owner, unsigned id) {
     const bool v6 = id == 26 || id == 28 || id == 58;
     const bool udp = id == 42 || id == 58;
@@ -107,6 +111,8 @@ struct Traffic {
     auto& row = rows[owner];
     const auto peer = Classify(ip, ntohs(port), v6, udp);
     ++row[peer];
+    if (!udp && peer != Unknown)
+      KernelTcp(event, owner, id == 12 || id == 28, v6, ip, ntohs(port), size);
     if (peer == Unknown) ++row[Rejection(ip, ntohs(port), v6, udp)];
     if (id == 12 || id == 28) ++row[Connect];
     else {

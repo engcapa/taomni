@@ -128,7 +128,8 @@ class Selection {
           std::lock_guard lock(mutex_);
           selected_.insert(entry.th32ProcessID);
 #ifdef TAO_COMPARISON_ETW
-          births[entry.th32ProcessID] = browser_compare::Birth(h);
+          processes[entry.th32ProcessID] = {entry.th32ParentProcessID,
+              browser_compare::Birth(h), 0, service};
 #endif
           if (service) services_.insert(entry.th32ProcessID);
           handles_.push_back(h);
@@ -156,7 +157,32 @@ class Selection {
   }
 #ifdef TAO_COMPARISON_ETW
   browser_compare::Traffic traffic;
-  std::map<DWORD, uint64_t> births;
+  browser_compare::broker::Processes processes;
+  void BrokerChildProcess(const PROCESS_INFORMATION& child) {
+    std::lock_guard lock(mutex_);
+    const auto parent = GetCurrentProcessId();
+    selected_.insert(parent);
+    selected_.insert(child.dwProcessId);
+    services_.insert(child.dwProcessId);
+    processes[parent] = {0, browser_compare::Birth(GetCurrentProcess()), 0, false};
+    processes[child.dwProcessId] = {parent, browser_compare::Birth(child.hProcess), 0, true};
+    handles_.push_back(child.hProcess);
+  }
+  void FinishWitness(bool probe) {
+    for (auto handle : handles_) {
+      FILETIME born{}, exit{}, a{}, b{};
+      auto found = processes.find(GetProcessId(handle));
+      if (found != processes.end() && GetProcessTimes(handle, &born, &exit, &a, &b))
+        found->second.exit = (static_cast<uint64_t>(exit.dwHighDateTime) << 32) | exit.dwLowDateTime;
+    }
+    if (probe) {
+      FILETIME now{};
+      GetSystemTimePreciseAsFileTime(&now);
+      processes[GetCurrentProcessId()].exit =
+          (static_cast<uint64_t>(now.dwHighDateTime) << 32) | now.dwLowDateTime;
+    }
+    traffic.witness.Finish(processes);
+  }
 #endif
   Counts sample;
   ~Selection() { for (auto h : handles_) CloseHandle(h); }
@@ -229,6 +255,10 @@ void WINAPI Record(PEVENT_RECORD record) {
   }
   if (!emitter) return;
   if (IsEqualGUID(header.ProviderId, tcpip)) {
+#ifdef TAO_COMPARISON_ETW
+    if ((id == 1002 || id == 1159) && selection.Service(header.ProcessId))
+      selection.traffic.ServiceEvent(record, id);
+#endif
     if (id == 1159) ++sample.tcp_posted;    // TcpSendPosted
     return;
   }
@@ -394,6 +424,7 @@ int Report(Selection& selection, bool ok, bool control) {
 #include "endpoint_operator.h"
 #else
 #include "endpoint_comparison_result.h"
+#include "endpoint_broker_control.h"
 #endif
 }  // namespace
 
@@ -402,7 +433,10 @@ int wmain(int argc, wchar_t** argv) {
 #ifdef TAO_COMPARISON_ETW
   const bool cef = argc == 4 && !wcscmp(argv[1], L"--compare") &&
       browser_compare::Configure(argv[2], argv[3]);
-  if (!control && !cef) return 2;
+  const bool probe = argc == 2 && !wcscmp(argv[1], L"--broker-control");
+  constexpr bool host = false;
+  const bool child = argc == 2 && !wcscmp(argv[1], L"--broker-client");
+  if (!control && !cef && !probe && !child) return 2;
 #else
   if (argc == 4 && !wcscmp(argv[1], L"--watch")) return Watch(argv[2], argv[3]);
   const bool cef = argc == 2 && !wcscmp(argv[1], L"--cef");
@@ -411,7 +445,14 @@ int wmain(int argc, wchar_t** argv) {
 #endif
   WSADATA data{};
   if (WSAStartup(MAKEWORD(2,2), &data)) return 3;
-  const std::wstring image = control ? L"bv2-endpoint-observer.exe" :
+#ifdef TAO_COMPARISON_ETW
+  if (child) {
+    const bool ok = BrokerChild();
+    WSACleanup();
+    return ok ? 0 : 6;
+  }
+#endif
+  const std::wstring image = !cef && !host ? L"bv2-endpoint-observer.exe" :
                  cef ? L"taomni_browser.exe" : L"taomni-plugin-tao-browser.exe";
   Selection selection;
   if (control) selection.Control();
@@ -421,7 +462,7 @@ int wmain(int argc, wchar_t** argv) {
     return 4;
   }
   std::jthread watcher;
-  if (!control) watcher = std::jthread([&](std::stop_token cancel) {
+  if (cef || host) watcher = std::jthread([&](std::stop_token cancel) {
     while (!cancel.stop_requested()) {
       selection.Observe(image);
       Sleep(15);
@@ -429,13 +470,18 @@ int wmain(int argc, wchar_t** argv) {
   });
   std::puts("ready");
   std::fflush(stdout);
-  bool ok = control ? PositiveControls() : std::getchar() == 'Q';
+  bool ok;
+#ifdef TAO_COMPARISON_ETW
+  if (probe) ok = BrokerProbe(selection);
+  else
+#endif
+  ok = control ? PositiveControls() : std::getchar() == 'Q';
   Sleep(1200);
   ok = events.Stop() && ok;
   if (watcher.joinable()) {watcher.request_stop(); watcher.join();}
   WSACleanup();
 #ifdef TAO_COMPARISON_ETW
-  if (!control) return ComparisonResult(selection, ok);
+  if (!control) return ComparisonResult(selection, ok, probe);
 #endif
   return Report(selection,ok,control);
 }
