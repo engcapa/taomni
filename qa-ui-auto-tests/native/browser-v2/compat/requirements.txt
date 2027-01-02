@@ -10,3 +10,4 @@ dnslib==0.9.26
 python-xlib==0.33 ; platform_system == "Linux"
 pywin32>=308 ; platform_system == "Windows"
 pyobjc-framework-Quartz>=11,<14 ; platform_system == "Darwin"
+pyobjc-framework-ApplicationServices>=11,<14 ; platform_system == "Darwin"
