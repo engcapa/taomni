@@ -2,6 +2,7 @@
 use super::contract::{
     CreateRunParams, CreateTaskParams, ErrorCode, OrchestrationError, SendMailParams,
 };
+use super::diff_review::ranges;
 use super::scheduler::{store_err, store_msg_err};
 use super::store::OrchestrationStore;
 use super::worktree_mgr::WorktreeManager;
@@ -67,6 +68,8 @@ struct Note {
     id: String,
     task_id: String,
     snapshot_id: String,
+    #[serde(default)]
+    side: ranges::Side,
     start_line: i64,
     end_line: i64,
     body: String,
@@ -585,9 +588,9 @@ impl OrchestrationStore {
                 let end_line: i64 = r.get(5)?;
                 let state: String = r.get(7)?;
                 let side: String = r.get(12)?;
-                let original_snippet = if state == "outdated" && side == "modified" {
+                let original_snippet = if state == "outdated" {
                     r.get::<_, Option<String>>(10)?.and_then(|raw| {
-                        super::diff_review::ranges::snippet(&raw, start_line, end_line)
+                        ranges::Side::read(&side)?.snippet(&raw, start_line, end_line)
                     })
                 } else {
                     None
@@ -640,20 +643,19 @@ impl OrchestrationStore {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .ok();
-        let (snapshot, file_path, base_blob, reviewed_blob, max_lines) =
+        let (snapshot, file_path, base_blob, reviewed_blob, lines_raw) =
             if let Some((sid, path, b_blob, r_blob, lines_raw)) = real_snap {
-                let entries: Vec<Value> = serde_json::from_str(&lines_raw).unwrap_or_default();
-                let max = entries
-                    .iter()
-                    .filter_map(|e| e["line"].as_i64())
-                    .max()
-                    .unwrap_or(entries.len() as i64);
-                (sid, path, b_blob, r_blob, max)
+                (sid, path, b_blob, r_blob, lines_raw)
             } else {
                 let doc = review(task);
                 let sid = doc["id"].as_str().ok_or_else(stale)?.to_string();
-                let max = doc["lines"].as_array().ok_or_else(stale)?.len() as i64;
-                (sid.clone(), "plan.json".to_string(), sid.clone(), sid, max)
+                (
+                    sid.clone(),
+                    "plan.json".to_string(),
+                    sid.clone(),
+                    sid,
+                    doc["lines"].to_string(),
+                )
             };
         if p["snapshotId"] != snapshot.as_str() {
             return Err(stale());
@@ -663,9 +665,10 @@ impl OrchestrationStore {
                 let note: Note = serde_json::from_value(p.clone()).map_err(|_| stale())?;
                 if note.task_id != task_id
                     || note.snapshot_id != snapshot
-                    || note.start_line < 1
-                    || note.end_line < note.start_line
-                    || note.end_line > max_lines
+                    || note
+                        .side
+                        .snippet(&lines_raw, note.start_line, note.end_line)
+                        .is_none()
                     || note.body.trim().is_empty()
                     || note.body.len() > 8192
                 {
@@ -674,7 +677,7 @@ impl OrchestrationStore {
                 self.conn
                     .execute(
                         "INSERT INTO reviews(id,task_id,snapshot_id,revision,base_blob,reviewed_blob,file_path,side,start_line,end_line,hunk_hash,body,state,created_at)
-                         VALUES(?1,?2,?3,1,?4,?5,?6,'modified',?7,?8,?5,?9,'draft',?10)",
+                         VALUES(?1,?2,?3,1,?4,?5,?6,?7,?8,?9,?5,?10,'draft',?11)",
                         params![
                             note.id,
                             task_id,
@@ -682,6 +685,7 @@ impl OrchestrationStore {
                             base_blob,
                             reviewed_blob,
                             file_path,
+                            note.side.name(),
                             note.start_line,
                             note.end_line,
                             note.body,
