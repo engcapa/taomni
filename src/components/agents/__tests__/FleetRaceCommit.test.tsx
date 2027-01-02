@@ -265,3 +265,39 @@ it("keeps the moved-branch panel strictly read-only, even for a recoverable repl
   expect(reviewRecovery).not.toHaveBeenCalled();
   expect(recover).not.toHaveBeenCalled();
 });
+
+it("reads present absence after a lost acknowledgement and actual closure without asserting what happened earlier", async () => {
+  const pending = defer<CommitResult>();
+  recover.mockReturnValueOnce(pending.promise);
+  await open();
+  await checkInterrupted();
+  await click("commit-recover");
+  expect(recover).toHaveBeenCalledOnce();
+  act(() => vi.advanceTimersByTime(15_000));
+  expect(get("commit-result")).toHaveTextContent("Could not confirm that the pending record was cleared.");
+
+  await click("files-toggle");
+  await click("files-toggle");
+  absent("commit-save");
+  absent("commit-recover");
+  read.mockResolvedValueOnce({ ...saved, status: "absent" });
+  await click("commit-check");
+  expect(get("commit-result")).toHaveTextContent("No private reference was found now. What happened during the earlier attempt is unknown.");
+  await act(async () => pending.done({ ...saved, status: "recoveryClosed" }));
+  expect(get("commit-result")).not.toHaveTextContent("Pending save record closed.");
+  absent("commit-save");
+  absent("commit-recover");
+  expect(get("draft-check")).toBeEnabled();
+  expect(save).not.toHaveBeenCalled();
+  expect(recover).toHaveBeenCalledOnce();
+});
+
+it("qualifies an ordinary absent readback after a page restart as an observation, not historical evidence", async () => {
+  const registration = { ...winner, status: "complete" as const };
+  render(<FleetRaceCandidate current={() => true} commit={{ registration, scope: () => scope }} />);
+  read.mockResolvedValueOnce({ ...saved, status: "absent" });
+  await click("commit-check");
+  expect(get("commit-result").parentElement).toHaveTextContent("This does not establish whether it existed earlier.");
+  expect(save).not.toHaveBeenCalled();
+  expect(recover).not.toHaveBeenCalled();
+});

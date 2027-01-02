@@ -26,7 +26,7 @@ type Failure = "preview" | "review" | "check" | "uncertain" | "recoveryReview" |
 
 // Reopening this winner must not turn an unanswered write into another save.
 // No approval, token, receipt or file text is shared across file views.
-const checkOnly = new WeakMap<RaceArtifactRecord, "uncertain" | "saved">();
+const checkOnly = new WeakMap<RaceArtifactRecord, "uncertain" | "recovering" | "saved">();
 
 export function FleetRaceCandidate({ current, preview, commit }: Props) {
   const t = useT();
@@ -36,7 +36,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
   const recoveryHelp = useId();
   const [draft, setDraft] = useState<RaceCandidate>();
   const [receipt, setReceipt] = useState<CommitResult>();
-  const [recoveryUncertain, setRecoveryUncertain] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState<"uncertain" | "currentlyAbsent">();
   const [failure, setFailure] = useState<Failure>();
   const [busy, setBusy] = useState<Action>();
   const active = useRef<Flight | null>(null);
@@ -64,7 +64,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
       forget();
       setDraft(undefined);
       setReceipt(undefined);
-      setRecoveryUncertain(false);
+      setRecoveryNotice(undefined);
       setFailure(undefined);
       setBusy(undefined);
     }
@@ -117,7 +117,7 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
     restore.current = document.activeElement === button ? button : null;
     setBusy(action);
     setFailure(undefined);
-    setRecoveryUncertain(false);
+    setRecoveryNotice(undefined);
     if (action !== "recover") setReceipt(undefined);
     if (action !== "save") setDraft(undefined);
     arm();
@@ -171,6 +171,9 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
           if (Date.now() >= proof.expiresAtMs || checkOnly.get(registration) !== "uncertain") return finish(reason);
           const fresh = scope();
           reason = "recoveryUncertain";
+          // Retain only the readback fence across views, not the approval.
+          // A lost recovery acknowledgement cannot imply the old save never ran.
+          checkOnly.set(registration, "recovering");
           recoverySubmitted = true;
           setReceipt(undefined);
           arm();
@@ -184,10 +187,11 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
         if (prior === "saved" && (notSaved || reply.status === "recoveryAvailable")) return finish("check");
         if (reply.status === "absent" || reply.status === "recoveryClosed") {
           checkOnly.delete(registration);
-        } else if (prior !== "saved") {
+        } else if (prior !== "saved" && (prior !== "recovering" || reply.status !== "uncertain")) {
           checkOnly.set(registration, reply.status === "recoveryAvailable" ? "uncertain" : reply.status);
         }
-        if (recoverySubmitted && reply.status === "uncertain") setRecoveryUncertain(true);
+        if (prior === "recovering" && reply.status === "absent") setRecoveryNotice("currentlyAbsent");
+        if ((prior === "recovering" || recoverySubmitted) && reply.status === "uncertain") setRecoveryNotice("uncertain");
         expected.current = reply.candidate;
         setReceipt(reply);
       }
@@ -198,7 +202,8 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
   }
 
   const resultKey = receipt?.status === "recoveryClosed" ? "orchestration.raceCommitRecovered"
-    : recoveryUncertain ? "orchestration.raceCommitRecoveryUncertain"
+    : recoveryNotice === "currentlyAbsent" ? "orchestration.raceCommitRecoveryCurrentlyAbsent"
+    : recoveryNotice === "uncertain" ? "orchestration.raceCommitRecoveryUncertain"
     : receipt?.status === "saved" ? "orchestration.raceCommitSaved"
     : receipt?.status === "absent" ? "orchestration.raceCommitAbsent"
     : receipt?.status === "recoveryAvailable" ? "orchestration.raceCommitRecoveryAvailable"
@@ -213,8 +218,9 @@ export function FleetRaceCandidate({ current, preview, commit }: Props) {
         disabled={!!busy} busy={busy === "check"} onClick={(event) => void run("check", event.currentTarget)}>
         {t("orchestration.raceCommitCheck")}
       </Button>
-      {receipt && <div role="status" className="space-y-1">
+      {receipt && <div role="status" data-testid="fleet-race-commit-receipt" className="space-y-1">
         <p data-testid="fleet-race-commit-result">{t(resultKey)}</p>
+        {receipt.status === "absent" && !recoveryNotice && <p>{t("orchestration.raceCommitAbsenceObservation")}</p>}
         <p data-testid="fleet-race-branch-use">{branchUse(receipt.branchUse)}</p>
         <p>{t("orchestration.raceBranchObservation")}</p>
         {(receipt.status === "saved" || receipt.status === "recoveryAvailable") && <div className="taomni-mono select-text break-all" dir="ltr">
