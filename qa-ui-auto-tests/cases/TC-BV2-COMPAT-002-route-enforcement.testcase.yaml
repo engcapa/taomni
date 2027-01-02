@@ -157,7 +157,7 @@ steps:
 - assert_browser_compat: refused
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed
-- browser_compat_action: offline
+- browser_compat_action: arm-offline
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_offline}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
@@ -486,7 +486,7 @@ verification:
     - {step: 142, expectation: The failure occurred at the controlled proxy. No destination request or direct fallback occurred.}
     - {step: 144, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
     - {step: 149, expectation: The owner receives a route error.}
-    - {step: 150, expectation: The failure occurred at the controlled proxy. No destination request or direct fallback occurred.}
+    - {step: 150, expectation: The controlled proxy disconnected a new attempt and the live sandboxed page reported the outage. No destination request or direct fallback occurred.}
     - {step: 152, expectation: 'The lease, execution tree, old tunnels, incoming responses and WebSocket are all gone.'}
     - {step: 156, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 157, expectation: After an explicit retry the repaired SOCKS route carries all three traffic types.}

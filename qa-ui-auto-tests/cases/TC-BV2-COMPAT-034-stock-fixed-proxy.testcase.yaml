@@ -84,7 +84,7 @@ steps:
 - assert_browser_compat: refused
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: closed
-- browser_compat_action: offline
+- browser_compat_action: arm-offline
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_offline}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
@@ -129,7 +129,7 @@ verification:
     checkpoints:
     - {step: 72, expectation: 'The refusal was visible and no origin request arrived.'}
     - {step: 74, expectation: 'The refused session retired without leaving a browser process.'}
-    - {step: 80, expectation: 'A disconnected SOCKS5 session reported failure with no direct request.'}
+    - {step: 80, expectation: 'The SOCKS5 listener disconnected a new attempt. The live sandboxed page reported failure with no direct request.'}
     - {step: 82, expectation: 'The disconnected session retired with a successful process exit.'}
     - {step: 87, expectation: 'The repaired proxy carried the explicit retry, Worker and WebSocket.'}
     - {step: 89, expectation: 'The repaired session retired without an open tunnel.'}

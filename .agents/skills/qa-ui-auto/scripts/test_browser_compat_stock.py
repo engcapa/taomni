@@ -6,12 +6,12 @@ import os
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import yaml
 
 from native_build import ROOT
-from qa_ui_auto.fixtures.browser_compat import monitor, required, stock_network as stock, windows_trace as trace
+from qa_ui_auto.fixtures.browser_compat import monitor, required, routes, stock_network as stock, windows_trace as trace
 from qa_ui_auto.steps import StepError
 from test_browser_compat_endpoints import row
 
@@ -21,6 +21,75 @@ def packet(*classes):
 
 
 class StockNetworkTests(unittest.TestCase):
+    def test_offline_observation_keeps_the_live_failed_page_until_its_own_close(self):
+        # Comparison.perform verifies the action prefix and dispatches the bare
+        # string. Replaying the action here used to reject the expected live page.
+        for number, module in ((2, routes), (34, stock)):
+            plan = module.plan(number)
+            index = plan.index("offline")
+            action = plan[index - 1].removeprefix("!")
+            proxy = SimpleNamespace(connects=["system"], tunnels={}, offline=False, refuse=True)
+            lab = SimpleNamespace(proxies=proxy, rows=[], channels={}, count=lambda name: 0,
+                                  service=SimpleNamespace(connections=[]), seen=lambda *_: False, healthy=Mock())
+            case = SimpleNamespace(number=number, package=object(), lab=lab, payload=SimpleNamespace(active=False),
+                                   cursor=0, proxy=1, active=None)
+            tree = Mock()
+            tree.released.return_value = True
+            with (self.subTest(number=number), patch.object(stock, "identity"),
+                  patch.object(stock, "retirement", return_value={}),
+                  patch.object(routes, "SYSTEM_NAME", "Darwin"),
+                  patch.object(routes, "runtime_roots", return_value={}) as roots,
+                  patch.object(routes, "observe", return_value={"error": "network"}),
+                  patch.object(routes, "sample", return_value=tree) as sample, patch.object(routes.time, "sleep")):
+                self.assertEqual(module.run(case, None, action), {"refusal": False, "offline": True})
+                proxy.connects.append("offline")
+                roots.return_value = {"active": object()}
+                result = module.run(case, None, "offline")
+                self.assertEqual(result, {"reason": "offline", "bypass": False, "systemProxy": True,
+                                          "controlledName": True})
+                self.assertIs(case.active, tree)
+                sample.assert_called_once_with(case.package)
+                self.assertTrue(proxy.offline)
+                self.assertEqual(plan[index:index + 3], ("offline", "closed", "!repair"))
+                for premature in (action, "repair"):
+                    with self.assertRaisesRegex(StepError, "Previous route still active"):
+                        module.run(case, None, premature)
+                self.assertTrue(proxy.offline)
+                roots.return_value = {}
+                with self.assertRaisesRegex(StepError, "Previous route still active"):
+                    module.run(case, None, "repair")
+                module.run(case, None, "closed")
+                tree.released.assert_called_once_with(keep_host=True)
+                self.assertIsNone(case.active)
+                self.assertEqual(module.run(case, None, "repair"), {"refusal": False, "offline": False})
+
+    def test_offline_requires_a_new_proxy_attempt_visible_error_and_no_bypass(self):
+        def immediate(operation, reason, *_):
+            if not operation():
+                raise StepError(reason)
+
+        for fault, reason in (("stale", "designated failing proxy"), ("no-ui", "No visible route failure"),
+                              ("repaired-early", "transport outage was not armed"),
+                              ("request", "bypassed a failed proxy"), ("socket", "bypassed a failed proxy")):
+            proxy = SimpleNamespace(connects=["offline"], tunnels={}, offline=True, refuse=False)
+            lab = SimpleNamespace(proxies=proxy, rows=[], channels={}, count=lambda name: 0)
+            case = SimpleNamespace(package=object(), lab=lab, payload=None, cursor=0, proxy=1)
+            if fault != "stale":
+                proxy.connects.append("offline")
+            if fault == "request":
+                lab.rows.append({"route": "direct"})
+            if fault == "socket":
+                lab.channels["leak"] = True
+            if fault == "repaired-early":
+                proxy.offline = False
+            error = "" if fault == "no-ui" else "network"
+            with (self.subTest(fault=fault), patch.object(routes, "until", immediate),
+                  patch.object(routes, "observe", return_value={"error": error}), patch.object(routes.time, "sleep"),
+                  patch.object(routes, "sample") as sample, patch.object(routes, "verify_boundary", return_value={}),
+                  self.assertRaisesRegex(StepError, reason)):
+                routes.run(case, None, "offline")
+            sample.assert_not_called()
+
     def test_interchange_of_special_packages_or_profiles_is_fatal(self):
         record = {"stockDesktop": True, "platform": "linux-x86_64"}
         with (tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {}, clear=True),

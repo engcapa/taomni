@@ -30,7 +30,7 @@ def plan(_):
             "!start-download", "direct-prefix", "direct-paused", "http", "http-complete", "saved-cleared",
             "!start-download", "http-prefix", "http-paused", "socks", "mismatch", "discarded",
             "!start-download", "cancel-prefix", "cancelled", "closed", "!refuse", "refused", "closed",
-            "!offline", "offline", "closed", "!repair", "repaired", "closed", "disabled-app",
+            "!arm-offline", "offline", "closed", "!repair", "repaired", "closed", "disabled-app",
             "changed", "enabled-app", "closed", "restart", "closed", "!wrong-password", "wrong",
             "closed", "!store-secret", "authenticated", "locked", "unlocked", "changed", "explicit",
             "closed", "!bound-stage", "bound-test", "bound-cancelled", "bound-manual", "closed",
@@ -164,6 +164,8 @@ def retired(case, *, lock=False):
 def failure(case, ctx, phase):
     lab = case.lab
     expected = DENIALS[phase]
+    if phase == "offline":
+        check(lab.proxies.offline and not lab.proxies.refuse, "The transport outage was not armed")
     until(lambda: expected in lab.proxies.connects[case.proxy:], "The designated failing proxy was not reached")
     until(lambda: observe(ctx)["error"] in ("proxy", "network"), "No visible route failure", 18)
     time.sleep(.7)
@@ -272,10 +274,11 @@ def run(case, ctx, phase):
         return payload.check_range(ctx, "socks", mismatch=True)
     if phase in ("changed", "closed", "locked"):
         return retired(case, lock=phase == "locked")
-    if phase in ("refuse", "offline", "repair"):
-        check(not lab.proxies.tunnels and not runtime_roots(case.package), "Previous route still active")
+    if phase in ("refuse", "arm-offline", "repair"):
+        check(not case.active and not lab.proxies.tunnels and not runtime_roots(case.package),
+              "Previous route still active")
         lab.proxies.refuse = phase == "refuse"
-        lab.proxies.offline = phase == "offline"
+        lab.proxies.offline = phase == "arm-offline"
         return dict(refusal=lab.proxies.refuse, offline=lab.proxies.offline)
     if phase in DENIALS:
         return failure(case, ctx, phase)

@@ -280,6 +280,10 @@ class ComparisonTests(unittest.TestCase):
                                 if k in ("assert_browser_compat", "browser_compat_action"))
                 self.assertGreater(len(actions), 2)
                 self.assertEqual(actions, tuple(module.plan(num)))
+                # The handler receives the bare name after Comparison.perform
+                # checks the prefix. A shared name would hide one branch.
+                commands = {name[1:] for name in actions if name.startswith("!")}
+                self.assertEqual(commands.intersection(actions), set())
 
     def test_rollback_waits_for_the_reverified_store_target_before_leaving_settings(self):
         from qa_ui_auto import native_steps
