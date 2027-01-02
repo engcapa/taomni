@@ -185,3 +185,27 @@ it("expires the original approval and report and describes the independent scope
   expect(query("report")).toBeNull();
   expect(query("source")).toBeNull();
 });
+
+it("never sends an expired original consent and dismisses that exact ticket", async () => {
+  await open(ofs);
+  vi.useFakeTimers();
+  await inspect();
+  const index = invoke.mock.calls.findIndex(([cmd, args]) => cmd === "orchestration_artifact_retirement"
+    && args.request.command.operation.type === "retainedPackedOfsConflicts"
+    && args.request.command.operation.action.type === "inspect");
+  const original = await invoke.mock.results[index].value;
+  expect(original.status).toBe("inspection");
+  await click("consent");
+  act(() => vi.advanceTimersByTime(61000));
+  expect(id("expired")).toBeVisible();
+  expect(id("dialog-confirm")).toBeDisabled();
+  expect(query("consent")).toBeNull();
+  expect(query("source")).toBeNull();
+  await click("dialog-confirm");
+  expect(actions().map((action) => action.type)).toEqual(["inspect"]);
+  await click("dialog-cancel");
+  expect(query("dialog")).toBeNull();
+  expect(actions()).toEqual([{ type: "inspect", worktreeId: "wt-d-09" }, { type: "dismiss", review: original.review }]);
+  expect(operations()[1].subscriptionId).toBe(original.subscriptionId);
+  expect(id("open")).toHaveFocus();
+});
