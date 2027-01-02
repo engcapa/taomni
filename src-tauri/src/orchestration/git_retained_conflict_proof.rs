@@ -356,7 +356,49 @@ impl StorageMode {
     }
 }
 
+/// Location-only original proof, never a decoded comparison receipt.
+pub(in crate::orchestration) struct CheckedOfsOrigin(Image);
+
+impl CheckedOfsOrigin {
+    pub fn recheck(&self, probe: &Probe) -> Result<()> {
+        self.0.stable(probe)
+    }
+}
+
 impl Probe {
+    /// A new OFS inspection must itself bind the original publication
+    /// and complete location closure. Do not inflate or read stage text
+    /// until a separately confirmed, single-use comparison.
+    pub fn inspect_ofs_origin(
+        &self,
+        anchor: &Anchor<'_>,
+        prior: &IndexWitness,
+        reference: &str,
+        tree: &str,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<CheckedOfsOrigin> {
+        if !prior.conflicted()
+            || !StorageMode::OfsPacked.matches(prior.packed_conflicts(), prior.ofs_conflicts())
+            || !prior.valid(anchor)?
+        {
+            return Err(Issue::Identity);
+        }
+        let first = Image::read(self, anchor, check)?;
+        if !first.objects.ofs() {
+            return Err(Issue::Identity);
+        }
+        drop(first.bound(self, prior, self.artifact(reference, tree)?, None, check)?);
+        let current = anchor.verify(check)?;
+        if current.stamp != self.stamp || current.inventory(check)? != first.inventory {
+            return Err(Issue::Identity);
+        }
+        first.stable(&current)?;
+        if !check() {
+            return Err(Issue::Interrupted);
+        }
+        Ok(CheckedOfsOrigin(first))
+    }
+
     pub fn verify_conflicts(
         &self,
         anchor: &Anchor<'_>,
@@ -388,9 +430,8 @@ impl Probe {
         )
     }
 
-    // Groundwork only: no command, review basis or capability can call
-    // this method until the independent owner-ticket integration.
-    #[allow(dead_code)]
+    // Separate original OFS-only observation. Callers must admit
+    // and consume its distinct owner review. No capability is advertised.
     pub fn verify_ofs_conflicts(
         &self,
         anchor: &Anchor<'_>,

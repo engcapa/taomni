@@ -102,6 +102,22 @@ impl OrchestrationService {
         self.with_owner_record(id, |_| action())
     }
 
+    /// A purely local owner-ticket transition may retain the exact main
+    /// handle through its SQLite COMMIT. This does not grant race/winner
+    /// authority. Acquire only after SQLite writer and authority guard.
+    pub(in crate::orchestration) fn owner_subscription_guard<'a>(
+        &'a self,
+        id: &str,
+    ) -> Result<impl Drop + use<'a>, OrchestrationError> {
+        let records = self
+            .subscriptions
+            .lock()
+            .map_err(|_| owner_subscription_lost())?;
+        let record = records.get(id).ok_or_else(owner_subscription_lost)?;
+        self.check_owner_handle(id, record)?;
+        Ok(records)
+    }
+
     pub(in crate::orchestration) fn check_race_review(
         &self,
         id: &str,

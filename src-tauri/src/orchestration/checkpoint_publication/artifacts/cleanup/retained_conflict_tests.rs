@@ -8,20 +8,24 @@ const OURS: &[u8] = b"sensitive local version";
 const THEIRS: &[u8] = b"sensitive remote version";
 
 fn stages(format: u8) -> Vec<u8> {
+    stages_with(format, [BASE, OURS, THEIRS])
+}
+
+fn stages_with(format: u8, [base, ours, theirs]: [&[u8]; 3]) -> Vec<u8> {
     let mut data = b"DIRC\0\0\0\0\0\0\0\0".to_vec();
     data[7] = format;
     let mut prior = String::new();
     for (key, side, bytes, executable) in [
-        ("added", 2u16, OURS, false),
-        ("added", 3, THEIRS, false),
-        ("guide.txt", 1, BASE, false),
-        ("guide.txt", 2, BASE, true),
-        ("guide.txt", 3, THEIRS, false),
-        ("missing", 1, BASE, false),
-        ("missing", 2, OURS, false),
-        ("removed", 1, BASE, false),
-        ("removed", 3, THEIRS, false),
-        ("tracked", 0, BASE, false),
+        ("added", 2u16, ours, false),
+        ("added", 3, theirs, false),
+        ("guide.txt", 1, base, false),
+        ("guide.txt", 2, base, true),
+        ("guide.txt", 3, theirs, false),
+        ("missing", 1, base, false),
+        ("missing", 2, ours, false),
+        ("removed", 1, base, false),
+        ("removed", 3, theirs, false),
+        ("tracked", 0, base, false),
     ] {
         data[11] += 1;
         let row = index_bytes(bytes, executable);
@@ -493,3 +497,6 @@ fn r866_a_single_original_merge_and_auto_tree_require_consistent_heads_and_marke
 
 #[path = "retained_packed_tests.rs"]
 mod packed;
+
+#[path = "retained_ofs_tests.rs"]
+mod ofs;

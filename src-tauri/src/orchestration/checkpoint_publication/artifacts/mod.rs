@@ -367,6 +367,7 @@ pub(crate) fn execute(
                 | cleanup::Operation::RetainedIndexV4 { .. }
                 | cleanup::Operation::RetainedConflicts { .. }
                 | cleanup::Operation::RetainedPackedConflicts { .. }
+                | cleanup::Operation::RetainedPackedOfsConflicts { .. }
                 | cleanup::Operation::StageRecovery { .. }
                 | cleanup::Operation::ConflictRecovery { .. }
                 | cleanup::Operation::Registration { .. }
@@ -400,6 +401,9 @@ pub(crate) fn execute(
                     subscription_id, ..
                 }
                 | cleanup::Operation::RetainedPackedConflicts {
+                    subscription_id, ..
+                }
+                | cleanup::Operation::RetainedPackedOfsConflicts {
                     subscription_id, ..
                 }
                 | cleanup::Operation::StageRecovery {

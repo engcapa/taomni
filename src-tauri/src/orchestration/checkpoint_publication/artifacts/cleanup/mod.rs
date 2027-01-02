@@ -53,6 +53,11 @@ pub(in crate::orchestration) enum Operation {
         action: retained::PackedAction,
     },
     #[cfg(unix)]
+    RetainedPackedOfsConflicts {
+        subscription_id: String,
+        action: retained::PackedAction,
+    },
+    #[cfg(unix)]
     #[serde(rename = "retainedIndexV4")]
     RetainedIndexV4 {
         subscription_id: String,
@@ -520,6 +525,10 @@ pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
         #[cfg(unix)]
         Operation::RetainedPackedConflicts { action, .. } => {
             retained::execute_packed(context, action)
+        }
+        #[cfg(unix)]
+        Operation::RetainedPackedOfsConflicts { action, .. } => {
+            retained::execute_packed_ofs(context, action)
         }
         #[cfg(unix)]
         Operation::RetainedIndexV4 {

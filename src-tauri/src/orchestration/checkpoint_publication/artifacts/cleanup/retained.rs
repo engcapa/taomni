@@ -68,6 +68,16 @@ pub(in crate::orchestration) enum PackedAction {
 }
 
 pub(super) fn execute_packed(ctx: &Context<'_>, action: PackedAction) -> Result<Value> {
+    packed_action(ctx, action, Basis::PackedConflicts)
+}
+
+// The OFS route has its own purpose and cannot reuse a loose or direct
+// approval. Same narrow action shape, but no generic Keep or file choice.
+pub(super) fn execute_packed_ofs(ctx: &Context<'_>, action: PackedAction) -> Result<Value> {
+    packed_action(ctx, action, Basis::PackedOfsConflicts)
+}
+
+fn packed_action(ctx: &Context<'_>, action: PackedAction, basis: Basis) -> Result<Value> {
     let action = match action {
         PackedAction::Inspect { worktree_id } => Action::Inspect { worktree_id },
         PackedAction::Compare {
@@ -81,7 +91,7 @@ pub(super) fn execute_packed(ctx: &Context<'_>, action: PackedAction) -> Result<
         },
         PackedAction::Dismiss { review } => Action::Dismiss { review },
     };
-    execute(ctx, action, Basis::PackedConflicts)
+    execute(ctx, action, basis)
 }
 
 struct Candidate {
@@ -183,7 +193,10 @@ impl Candidate {
             | Basis::IndexV3
             | Basis::IndexV4
             | Basis::Conflicts
-            | Basis::PackedConflicts => Some(tree::original(s, run, &mut item, &raw.fingerprint)?),
+            | Basis::PackedConflicts
+            | Basis::PackedOfsConflicts => {
+                Some(tree::original(s, run, &mut item, &raw.fingerprint)?)
+            }
         };
         let prior = record::load(s, &item, now, artifact.as_ref().map(|v| v.preserved))?;
         let mut candidate = Self {
@@ -281,10 +294,47 @@ struct Ticket {
     sample: Option<String>,
 }
 
+/// OFS owner consent is intentionally new: preserve the exact subscription
+/// through the SQLite commit that creates/consumes/clears its shared slot.
+/// Other established modes retain their existing transaction semantics.
+/// This helper stages only local private ticket state; no external I/O
+/// under authority/subscription gates and no recursive owner-lock checks.
+pub(super) fn commit_basis<T>(
+    ctx: &Context<'_>,
+    basis: Basis,
+    fresh: impl FnOnce(&T) -> Result<()>,
+    write: impl FnOnce(&OrchestrationStore) -> Result<T>,
+) -> Result<T> {
+    if basis != Basis::PackedOfsConflicts {
+        return ctx
+            .service
+            .commit_admitted(COMMAND, ctx.epoch, |s| write(s));
+    }
+    let sub = ctx.index_owner.ok_or_else(changed)?;
+    let service = ctx.service;
+    let mut store = service.store_guard()?;
+    let mut authority = None;
+    let mut owner = None;
+    let outcome = store.atomic(|s| {
+        // Existing cheap owner checks in the staged write remain valid;
+        // revoke/expiry before the final guard must roll back the ticket.
+        drop(service.authority_guard(COMMAND, ctx.epoch)?);
+        let value = write(s)?;
+        authority = Some(service.authority_guard(COMMAND, ctx.epoch)?);
+        owner = Some(service.owner_subscription_guard(sub)?);
+        fresh(&value)?;
+        Ok(value)
+    });
+    drop(owner);
+    drop(authority);
+    outcome
+}
+
 struct Claim<'a, 'b> {
     context: &'a Context<'b>,
     id: String,
     marker: Value,
+    basis: Basis,
     start: i64,
     since: Instant,
 }
@@ -296,10 +346,24 @@ impl<'a, 'b> Claim<'a, 'b> {
             context,
             id,
             marker,
+            basis,
             start,
             since: Instant::now(),
         })
     }
+    fn timely(&self) -> Result<()> {
+        if !(self.start..self.start.saturating_add(TTL)).contains(&now_ms())
+            || self.since.elapsed().as_millis() >= TTL as u128
+        {
+            return Err(changed());
+        }
+        Ok(())
+    }
+
+    fn commit<T>(&self, write: impl FnOnce(&OrchestrationStore) -> Result<T>) -> Result<T> {
+        commit_basis(self.context, self.basis, |_| self.timely(), write)
+    }
+
     fn check(&self, s: &OrchestrationStore) -> Result<i64> {
         let now = now_ms();
         let owner = self.context.service;
@@ -329,24 +393,22 @@ impl<'a, 'b> Claim<'a, 'b> {
         if issue == Issue::Interrupted {
             return Err(changed());
         }
-        self.context
-            .service
-            .commit_admitted(COMMAND, self.context.epoch, |s| {
-                let now = self.check(s)?;
-                let key = &candidate.item.key;
-                let fresh = Candidate::load(s, self.context.run, key, now, candidate.basis())?;
-                if fresh.item.stamp != candidate.item.stamp
-                    || fresh.prior != candidate.prior
-                    || fresh.index != candidate.index
-                {
-                    return Err(changed());
-                }
-                clear(s)?;
-                if issue == Issue::Missing && candidate.prior.is_some() {
-                    return Ok(protected(key, "baselineMissing"));
-                }
-                Ok(protected(key, issue))
-            })
+        self.commit(|s| {
+            let now = self.check(s)?;
+            let key = &candidate.item.key;
+            let fresh = Candidate::load(s, self.context.run, key, now, candidate.basis())?;
+            if fresh.item.stamp != candidate.item.stamp
+                || fresh.prior != candidate.prior
+                || fresh.index != candidate.index
+            {
+                return Err(changed());
+            }
+            clear(s)?;
+            if issue == Issue::Missing && candidate.prior.is_some() {
+                return Ok(protected(key, "baselineMissing"));
+            }
+            Ok(protected(key, issue))
+        })
     }
 }
 
@@ -363,7 +425,7 @@ fn clear(s: &OrchestrationStore) -> Result<()> {
 
 fn inspect(ctx: &Context<'_>, key: &str, basis: Basis) -> Result<Value> {
     let claim = Claim::new(ctx, Uuid::new_v4().to_string(), now_ms(), basis)?;
-    let initial = ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+    let initial = claim.commit(|s| {
         owned(s, ctx.run, claim.start)?;
         if let Some(sub) = ctx.index_owner {
             ctx.service
@@ -400,10 +462,22 @@ fn inspect(ctx: &Context<'_>, key: &str, basis: Basis) -> Result<Value> {
     if let Err(issue) = candidate.witness(&probe) {
         return claim.reject(&candidate, issue);
     }
+    let ofs = if basis == Basis::PackedOfsConflicts {
+        match index::inspect_ofs_origin(&candidate, &probe, &mut || claim.live()) {
+            Ok(original) => Some(original),
+            Err(issue) => return claim.reject(&candidate, issue),
+        }
+    } else {
+        None
+    };
     let stamp = candidate.stamp(&probe)?;
-    ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+    claim.commit(|s| {
         let now = claim.check(s)?;
         candidate.current(s, ctx.run, now, &probe, &stamp)?;
+        if let Some(original) = &ofs {
+            original.recheck(&probe).map_err(|_| changed())?;
+        }
+
         let ticket = Ticket {
             id: claim.id.clone(),
             worktree: key.to_owned(),
@@ -421,16 +495,26 @@ fn inspect(ctx: &Context<'_>, key: &str, basis: Basis) -> Result<Value> {
 }
 
 fn consume(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<(Ticket, Value)> {
-    ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
-        let value = read(s, TICKET)?.ok_or_else(changed)?;
-        let ticket: Ticket = serde_json::from_value(value).map_err(|_| changed())?;
-        if ticket.id != id || ticket.target != basis.target(ctx)? || !valid_token(id) {
-            return Err(changed());
-        }
-        let marker = json!({"retainedBusy":id,"target":ticket.target});
-        write(s, TICKET, &marker, now_ms())?;
-        Ok((ticket, marker))
-    })
+    commit_basis(
+        ctx,
+        basis,
+        |(ticket, _): &(Ticket, Value)| {
+            if !(ticket.created..ticket.created.saturating_add(TTL)).contains(&now_ms()) {
+                return Err(changed());
+            }
+            Ok(())
+        },
+        |s| {
+            let value = read(s, TICKET)?.ok_or_else(changed)?;
+            let ticket: Ticket = serde_json::from_value(value).map_err(|_| changed())?;
+            if ticket.id != id || ticket.target != basis.target(ctx)? || !valid_token(id) {
+                return Err(changed());
+            }
+            let marker = json!({"retainedBusy":id,"target":ticket.target});
+            write(s, TICKET, &marker, now_ms())?;
+            Ok((ticket, marker))
+        },
+    )
 }
 
 fn sample(
@@ -470,7 +554,7 @@ fn sample(
     let measured = match basis {
         Basis::Fingerprint => probe.sample(source.head, &mut || claim.live()),
         Basis::Checkpoint => probe.sample_tree(source.head, &mut || claim.live()),
-        Basis::Conflicts | Basis::PackedConflicts => {
+        Basis::Conflicts | Basis::PackedConflicts | Basis::PackedOfsConflicts => {
             return index::compare_conflicts(&candidate, &source, &probe, &claim, &ticket);
         }
         Basis::Index | Basis::IndexV3 | Basis::IndexV4 => {
@@ -546,18 +630,23 @@ fn sample(
 }
 
 fn dismiss(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<Value> {
-    ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
-        let raw = read(s, TICKET)?.ok_or_else(changed)?;
-        if !valid_token(id)
-            || raw["target"] != basis.target(ctx)?
-            || (raw["retainedBusy"] != id
-                && !serde_json::from_value::<Ticket>(raw.clone()).is_ok_and(|t| t.id == id))
-        {
-            return Err(changed());
-        }
-        clear(s)?;
-        Ok(json!({"status":"dismissed","review":id}))
-    })
+    commit_basis(
+        ctx,
+        basis,
+        |_| Ok(()),
+        |s| {
+            let raw = read(s, TICKET)?.ok_or_else(changed)?;
+            if !valid_token(id)
+                || raw["target"] != basis.target(ctx)?
+                || (raw["retainedBusy"] != id
+                    && !serde_json::from_value::<Ticket>(raw.clone()).is_ok_and(|t| t.id == id))
+            {
+                return Err(changed());
+            }
+            clear(s)?;
+            Ok(json!({"status":"dismissed","review":id}))
+        },
+    )
 }
 
 pub(super) fn compressed(
@@ -602,7 +691,7 @@ pub(super) fn execute(ctx: &Context<'_>, action: Action, basis: Basis) -> Result
             confirmed,
         } if !matches!(
             basis,
-            Basis::Index | Basis::Conflicts | Basis::PackedConflicts
+            Basis::Index | Basis::Conflicts | Basis::PackedConflicts | Basis::PackedOfsConflicts
         ) && refs::segment(&worktree_id) =>
         {
             sample(ctx, &review, &worktree_id, confirmed, true, basis, None)

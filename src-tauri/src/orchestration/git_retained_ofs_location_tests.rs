@@ -121,6 +121,10 @@ fn r3001_original_ofs_location_pairs_exact_publication_and_private_redacted_read
     f.fixture.with_anchor(|a| {
         let probe = a.verify(&mut || true).unwrap();
         assert!(witness.valid(a).unwrap());
+        let inspected = probe
+            .inspect_ofs_origin(a, &witness, ARTIFACT, &tree, &mut || true)
+            .unwrap();
+        inspected.recheck(&probe).unwrap();
         assert!(
             probe
                 .verify_conflicts(a, &witness, ARTIFACT, &tree, &mut || true)
@@ -185,6 +189,10 @@ fn r3002_ofs_original_descriptor_cannot_be_replaced_even_by_same_bytes_or_aliase
         assert!(current.verify(&f.fixture.probe(), &mut || true).is_err());
         f.fixture.with_anchor(|a| {
             let p = a.verify(&mut || true).unwrap();
+            assert!(
+                p.inspect_ofs_origin(a, &original, ARTIFACT, &tree, &mut || true)
+                    .is_err()
+            );
             assert!(
                 p.verify_ofs_conflicts(a, &original, ARTIFACT, &tree, &mut || true)
                     .is_err()
