@@ -387,54 +387,10 @@ impl Pin {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) struct Mount<'a> {
-    pub pin: Pin,
-    program: &'a Path,
-    cli: &'a Path,
-}
-
+#[path = "acp_managed_images.rs"]
+mod managed_images;
 #[cfg(target_os = "linux")]
-impl<'a> Mount<'a> {
-    pub(super) fn resolve(
-        agent: Option<&str>,
-        provider: &str,
-        program: &'a Path,
-        cli: Option<&'a Path>,
-        root: &Path,
-        profile: &Path,
-    ) -> Result<Option<Self>, OrchestrationError> {
-        if !requested(agent.unwrap_or_default()) {
-            return Ok(None);
-        }
-        let pin = Pin::configured()?;
-        let cli = cli.ok_or_else(unavailable)?;
-        let configured = std::env::var("TAOMNI_ORCH_ACP_BIN").map_err(|_| unavailable())?;
-        let mount = Path::new("/run/taomni");
-        if pin.text_only()
-            || provider != "acp"
-            || program != Path::new(&configured)
-            || [root, profile, program, cli]
-                .iter()
-                .any(|p| p.starts_with(mount) || mount.starts_with(p))
-            || super::model_gateway::fingerprint(cli)? != pin.cli_sha256
-            || super::model_gateway::fingerprint(program)? != pin.worker_sha256
-        {
-            return Err(unavailable());
-        }
-        Ok(Some(Self { pin, program, cli }))
-    }
-
-    pub(super) fn attach(&self, cmd: &mut tokio::process::Command) {
-        cmd.arg("--ro-bind")
-            .arg(self.program)
-            .arg("/run/taomni/provider")
-            .arg("--")
-            .arg(self.cli)
-            .arg("--taomni-verified-worker-v1")
-            .arg("acp-v2")
-            .arg(&self.pin.worker_sha256);
-    }
-}
+pub(super) use managed_images::{Mount, Sources};
 
 #[cfg(test)]
 mod tests {

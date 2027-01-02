@@ -13,6 +13,8 @@ pub(super) struct PreparedCommand {
     rollback: Rollback,
     #[cfg(target_os = "linux")]
     pub(super) broker: Option<super::model_gateway::Guard>,
+    #[cfg(target_os = "linux")]
+    pub(super) acp_sources: Option<super::acp_peer::Sources>,
 }
 
 impl std::ops::Deref for PreparedCommand {
@@ -33,6 +35,7 @@ impl PreparedCommand {
             command,
             rollback: Rollback(None),
             broker: None,
+            acp_sources: None,
         }
     }
     #[cfg(target_os = "macos")]
@@ -46,12 +49,40 @@ impl PreparedCommand {
             rollback: Rollback(None),
         })
     }
-    pub(super) fn into_command(mut self) -> Command {
+    pub(super) fn into_command(mut self) -> Result<Command, OrchestrationError> {
+        // A managed ACP launch must transfer the original sealed source
+        // identities to its owned ActorProcess for every later turn.
+        #[cfg(target_os = "linux")]
+        if self.acp_sources.is_some() {
+            return Err(denied());
+        }
         self.rollback.0 = None;
-        self.command
+        Ok(self.command)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn acp_matches(&self, pin: Option<&super::acp_peer::Pin>) -> bool {
+        match (&self.acp_sources, pin) {
+            (None, None) => true,
+            (Some(sources), Some(pin)) => sources.matches(pin),
+            _ => false,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn check_acp_sources(&self) -> std::io::Result<()> {
+        if self.acp_sources.as_ref().is_some_and(|s| !s.current()) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "approved ACP launch source changed",
+            ));
+        }
+        Ok(())
     }
 
     pub(super) fn spawn(&mut self) -> std::io::Result<tokio::process::Child> {
+        #[cfg(target_os = "linux")]
+        self.check_acp_sources()?;
         let child = self.command.spawn()?;
         // Ownership moves to the supervisor. After spawn an OS exit proof is mandatory.
         self.rollback.0 = None;
@@ -172,6 +203,8 @@ fn prepare_command(
             rollback: Rollback(None),
             #[cfg(target_os = "linux")]
             broker: None,
+            #[cfg(target_os = "linux")]
+            acp_sources: None,
         }
     };
     cmd.env_clear();
@@ -346,6 +379,7 @@ fn sandbox(
         cli.as_deref(),
         &root,
         profile,
+        resident.is_some(),
     )?;
     let broker = super::model_gateway::plan(
         profile,
@@ -356,6 +390,9 @@ fn sandbox(
         &root,
         read_only,
     )?;
+    if acp.is_some() && broker.is_some() {
+        return Err(denied());
+    }
     if let Some(expected) = super::provider_label::owner_agent(provider)
         && (broker.is_none()
             || acp.is_some()
@@ -385,8 +422,9 @@ fn sandbox(
             network,
             resume: get("TAOMNI_PROVIDER_RESUME").is_ok(),
         },
-        acp.as_ref().map(|mount| mount.pin.binding()),
+        acp.as_ref().map(|mount| mount.pin().binding()),
     )?;
+    let rollback = Rollback(FreshHome::from_env(env));
     // A missing/disabled bubblewrap must fail launch. Never retry the naked program.
     let mut cmd = Command::new(super::linux_sandbox::BWRAP);
     cmd.args(super::linux_sandbox::base_args());
@@ -394,7 +432,7 @@ fn sandbox(
         cmd.arg("--ro-bind").arg(path).arg(path);
     }
     if let Some(cli) = &cli {
-        if !cli.starts_with("/usr") {
+        if acp.is_none() && !cli.starts_with("/usr") {
             cmd.arg("--ro-bind").arg(&cli).arg(&cli);
         }
     }
@@ -426,19 +464,23 @@ fn sandbox(
         .arg(&root)
         .arg("--chdir")
         .arg(&root);
+    let mut acp_sources = None;
     if let Some(plan) = broker {
         if let Some(guard) = &guard {
             plan.attach(&mut cmd, guard);
         }
     } else if let Some(mount) = acp {
-        mount.attach(&mut cmd);
+        if resident.is_none() {
+            acp_sources = Some(mount.attach(&mut cmd)?);
+        }
     } else {
         cmd.arg("--").arg(program);
     }
     Ok(PreparedCommand {
         command: cmd,
-        rollback: Rollback(FreshHome::from_env(env)),
+        rollback,
         broker: guard,
+        acp_sources,
     })
 }
 
@@ -661,3 +703,7 @@ fn failed_setup_removes_only_the_fresh_credential_copy() {
     drop(prepared);
     assert!(!home.exists());
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "provider_acp_image_tests.rs"]
+mod acp_image_tests;

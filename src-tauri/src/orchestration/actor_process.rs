@@ -14,6 +14,8 @@ pub(super) struct ActorProcess {
     managed_namespace: bool,
     #[cfg(target_os = "linux")]
     broker: Option<super::model_gateway::Guard>,
+    #[cfg(target_os = "linux")]
+    acp_sources: Option<super::acp_peer::Sources>,
     #[cfg(any(windows, target_os = "macos"))]
     containment: crate::plugin::host::ActorProcessContainment,
 }
@@ -49,12 +51,33 @@ impl ActorProcess {
             #[cfg(target_os = "linux")]
             broker: command.broker.take(),
             #[cfg(target_os = "linux")]
+            acp_sources: command.acp_sources.take(),
+            #[cfg(target_os = "linux")]
             managed_namespace: extra_env
                 .iter()
                 .any(|(key, value)| key == "TAOMNI_MANAGED_PROVIDER" && value == "1"),
             #[cfg(any(windows, target_os = "macos"))]
             containment,
         })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn acp_matches(&self, pin: &super::acp_peer::Pin) -> bool {
+        self.acp_sources
+            .as_ref()
+            .is_some_and(|sources| sources.matches(pin))
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn acp_matches_paths(
+        &self,
+        pin: &super::acp_peer::Pin,
+        program: &std::path::Path,
+        cli: &std::path::Path,
+    ) -> bool {
+        self.acp_sources
+            .as_ref()
+            .is_some_and(|sources| sources.matches_paths(pin, program, cli))
     }
 
     pub(super) async fn stop(&mut self) -> ProcessExitProof {

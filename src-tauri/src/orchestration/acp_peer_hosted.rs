@@ -14,14 +14,11 @@ assert "TAOMNI_ORCH_ACP_V2_PIN" not in os.environ
 print("verified-worker")
 "#;
 
-async fn run(mount: &Mount<'_>, args: &[&str]) -> std::process::Output {
+async fn run(mount: Mount<'_>, args: &[&str]) -> std::process::Output {
     let mut cmd = Command::new(linux_sandbox::BWRAP);
     cmd.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .args(linux_sandbox::base_args())
-        .arg("--ro-bind")
-        .arg(mount.cli)
-        .arg(mount.cli)
         .args([
             "--dir",
             "/home/worker",
@@ -31,7 +28,7 @@ async fn run(mount: &Mount<'_>, args: &[&str]) -> std::process::Output {
             "--chdir",
             "/home/worker",
         ]);
-    mount.attach(&mut cmd);
+    mount.attach(&mut cmd).unwrap();
     tokio::time::timeout(
         Duration::from_secs(10),
         cmd.args(args).kill_on_drop(true).output(),
@@ -64,21 +61,13 @@ async fn orchestration_native_pinned_worker_verifies_actual_acp_mount() {
         worker_sha256: fingerprint(&program).unwrap(),
         cli_sha256: fingerprint(&cli).unwrap(),
     };
-    let mount = Mount {
-        pin,
-        program: &program,
-        cli: &cli,
-    };
+    let mount = || Mount::capture(pin.clone(), &program, &cli, &|| true).unwrap();
     let args = ["--acp", "--model", "fixture"];
     let outside = tokio::time::timeout(
         Duration::from_secs(5),
         Command::new(&cli)
             .env_clear()
-            .args([
-                "--taomni-verified-worker-v1",
-                "acp-v2",
-                &mount.pin.worker_sha256,
-            ])
+            .args(["--taomni-verified-worker-v1", "acp-v2", &pin.worker_sha256])
             .args(args)
             .kill_on_drop(true)
             .output(),
@@ -87,14 +76,17 @@ async fn orchestration_native_pinned_worker_verifies_actual_acp_mount() {
     .unwrap()
     .unwrap();
     assert_eq!(outside.status.code(), Some(5));
-    let result = run(&mount, &args).await;
+    let result = run(mount(), &args).await;
     assert!(result.status.success());
     assert_eq!(result.stdout, b"verified-worker\n");
-    let bad_args = run(&mount, &["--acp", "--config", "fixture"]).await;
+    let bad_args = run(mount(), &["--acp", "--config", "fixture"]).await;
     assert_eq!(bad_args.status.code(), Some(5));
     assert!(bad_args.stdout.is_empty());
+    let prepared = mount();
     fs::write(&program, format!("{SAMPLE}\n# another build\n")).unwrap();
-    let changed = run(&mount, &args).await;
-    assert_eq!(changed.status.code(), Some(5));
-    assert!(changed.stdout.is_empty());
+    // Deny before namespace spawn; the old host path no longer names the
+    // image, and a fresh capture cannot pass the original digest either.
+    let mut command = Command::new(linux_sandbox::BWRAP);
+    assert!(prepared.attach(&mut command).is_err());
+    assert!(Mount::capture(pin, &program, &cli, &|| true).is_err());
 }
