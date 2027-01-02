@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -32,6 +33,31 @@ class PackageGuardTests(unittest.TestCase):
         with patch.object(posix_metrics, "target", return_value="darwin-arm64"):
             with self.assertRaises(StepError):
                 posix_metrics.project(json.dumps(dict(row, platform="darwin-arm64", notices=["reap-signal"])))
+
+    def test_bootstrap_markers_are_fixed_and_only_annotate_failed_linux_starts(self):
+        native = package.ROOT / "src-tauri/plugins/tao-browser/native"
+        emitted = {"boot-" + name for path in ("engine.cc", "context.cc")
+                   for name in re.findall(r'TAO_BOOTSTRAP_MARK\("([a-z-]+)"\)', (native / path).read_text())}
+        self.assertEqual(emitted, posix_metrics.BOOT_STAGES | posix_metrics.BOOT_FAILURES)
+        row = dict(schema=1, platform="linux-x86_64", phase="bootstrap", diagnostic=False,
+                   failure="browser-installed-runtime", exitCode=105, admitted=False, retired=True,
+                   binding="a"*64, evidence=None, notices=["boot-initialize", "boot-request-callback", "reap-one"])
+        with patch.object(posix_metrics, "target", return_value="linux-x86_64"):
+            for hint in emitted:
+                record = dict(row, notices=sorted({"boot-initialize", hint, "reap-one"}))
+                self.assertEqual(posix_metrics.project(json.dumps(record)), record)
+            for change in [dict(phase="live"), dict(phase="context"), dict(admitted=True),
+                           dict(diagnostic=True), dict(failure=None), dict(exitCode=0),
+                           dict(notices=["boot-fail-profile-in-use"]),
+                           dict(notices=["boot-initialize", "boot-initialize"]),
+                           dict(notices=["boot-initialize", "boot-request-callback /private"]),
+                           dict(notices=["boot-initialize", "boot-fail-unknown"]),
+                           dict(notices=["boot-initialize", "boot-initialized", "boot-fail-process-notified"]),
+                           dict(notices=["boot-initialize", "boot-fail-background-pref", "boot-fail-proxy-pref"])]:
+                with self.subTest(change=change), self.assertRaises(StepError):
+                    posix_metrics.project(json.dumps({**row, **change}))
+        with patch.object(posix_metrics, "target", return_value="darwin-aarch64"), self.assertRaises(StepError):
+            posix_metrics.project(json.dumps(dict(row, platform="darwin-aarch64", notices=["boot-initialize"])))
 
     def test_posix_receipts_reject_unbound_traffic_and_free_form_errors(self):
         evidence = dict(namespaceSdk=True, trafficOrder=posix_metrics.TRAFFIC,

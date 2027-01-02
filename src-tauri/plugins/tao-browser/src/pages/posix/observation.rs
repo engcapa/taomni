@@ -114,7 +114,17 @@ impl Observation {
     ) -> io::Result<()> {
         self.drain();
         #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
-        retain_reap_hint(&mut self.notices, status, reason.is_some());
+        {
+            retain_reap_hint(&mut self.notices, status, reason.is_some());
+            retain_bootstrap_hints(
+                &mut self.notices,
+                self.phase,
+                diagnostic,
+                admitted,
+                reason.is_some(),
+                status,
+            );
+        }
         if cfg!(feature = "posix-cef-release") && self.output.is_none() {
             return Ok(());
         }
@@ -168,6 +178,53 @@ fn retain_reap_hint(notices: &mut BTreeSet<&'static str>, status: Option<i32>, f
     }
 }
 
+// These markers only describe visits to fixed code paths. Stderr is shared
+// across descendants. Do not infer an identity or a shutdown from them.
+#[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
+const BOOTSTRAP: &[&str] = &[
+    "boot-initialize",
+    "boot-initialized",
+    "boot-context-callback",
+    "boot-request-callback",
+    "boot-bind-session",
+    "boot-fail-initialize",
+    "boot-fail-profile-in-use",
+    "boot-fail-process-notified",
+    "boot-fail-create-context",
+    "boot-fail-context-binding",
+    "boot-fail-context-isolation",
+    "boot-fail-background-pref",
+    "boot-fail-proxy-pref",
+    "boot-fail-context-verification",
+];
+
+#[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
+fn retain_bootstrap_hints(
+    notices: &mut BTreeSet<&'static str>,
+    phase: &str,
+    diagnostic: bool,
+    admitted: bool,
+    failed: bool,
+    status: Option<i32>,
+) {
+    let mut errors = notices.iter().filter(|s| s.starts_with("boot-fail-"));
+    let contradictory = matches!(
+        errors.next().copied(),
+        Some("boot-fail-initialize" | "boot-fail-profile-in-use" | "boot-fail-process-notified")
+    ) && notices.contains("boot-initialized");
+    if phase != "bootstrap"
+        || diagnostic
+        || admitted
+        || !failed
+        || status == Some(0)
+        || !notices.contains("boot-initialize")
+        || contradictory
+        || errors.next().is_some()
+    {
+        notices.retain(|s| !s.starts_with("boot-"));
+    }
+}
+
 fn notice(prefix: &[u8]) -> Option<&'static str> {
     #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
     match prefix {
@@ -179,6 +236,10 @@ fn notice(prefix: &[u8]) -> Option<&'static str> {
         _ => (),
     }
     let text = std::str::from_utf8(prefix).ok()?;
+    #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
+    if text.starts_with("tao-boot-") {
+        return BOOTSTRAP.iter().copied().find(|&key| key == &text[4..]);
+    }
     [
         ("zygote_host_impl_linux.cc", "zygote-launch"),
         ("zygote_main_linux.cc", "zygote-startup"),
@@ -232,8 +293,53 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
+    fn bootstrap_hints_cannot_substitute_for_an_independent_failure() {
+        for &hint in BOOTSTRAP {
+            let line = format!("tao-{hint}");
+            assert_eq!(notice(line.as_bytes()), Some(hint));
+            assert_eq!(notice(format!("{line} /private").as_bytes()), None);
+            assert_eq!(notice(format!("prefix {line}").as_bytes()), None);
+            let mut markers = BTreeSet::from(["boot-initialize", hint, "reap-one"]);
+            retain_bootstrap_hints(&mut markers, "bootstrap", false, false, true, Some(105));
+            assert!(markers.contains(hint));
+            assert!(markers.contains("reap-one"));
+        }
+        for (phase, diagnostic, admitted, failed, status) in [
+            ("context", false, false, true, Some(105)),
+            ("bootstrap", true, false, true, Some(105)),
+            ("bootstrap", false, true, true, Some(105)),
+            ("bootstrap", false, false, false, Some(105)),
+            ("bootstrap", false, false, true, Some(0)),
+        ] {
+            let mut markers =
+                BTreeSet::from(["boot-initialize", "boot-fail-profile-in-use", "sandbox"]);
+            retain_bootstrap_hints(&mut markers, phase, diagnostic, admitted, failed, status);
+            assert_eq!(markers, BTreeSet::from(["sandbox"]));
+        }
+        for mut bad in [
+            BTreeSet::from(["boot-fail-context-binding"]),
+            BTreeSet::from([
+                "boot-initialize",
+                "boot-initialized",
+                "boot-fail-profile-in-use",
+            ]),
+            BTreeSet::from([
+                "boot-initialize",
+                "boot-fail-background-pref",
+                "boot-fail-proxy-pref",
+            ]),
+        ] {
+            retain_bootstrap_hints(&mut bad, "bootstrap", false, false, true, Some(105));
+            assert!(bad.is_empty());
+        }
+    }
+
+    #[test]
     #[cfg(feature = "posix-cef-release")]
     fn production_ignores_qa_reaper_markers() {
+        assert_eq!(notice(b"tao-boot-initialize"), None);
+        assert_eq!(notice(b"tao-boot-fail-profile-in-use"), None);
         assert_eq!(notice(b"tao-reap:one"), None);
         assert_eq!(notice(b"tao-reap:signal"), None);
     }
