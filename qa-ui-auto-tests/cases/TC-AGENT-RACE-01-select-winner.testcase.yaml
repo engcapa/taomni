@@ -272,6 +272,17 @@ verification:
   - check: In the isolated owner fixture, retry the original race.select request with its original key. In separate copies revoke the grant before settlement, replace the winning attempt, duplicate the decision event or alter a cached losing path. Retry again after locking and from a detached window.
     method: external
     reason: An unchanged owner gets the original receipt once per retry without a second winner event. A stale or unauthorized retry releases no path. Check that no directory, branch, dispatch or winner changes in either outcome.
+  - check: Keep changed race checkouts before and after a choice on the isolated Linux Git worker
+    method: external
+    reason: >-
+      Run orchestration_native_race_cleanup_retains_open_and_unselected_changes with the disposable
+      local repository. Check the adopted checkout with tracked and untracked edits, the independent
+      attempt with a committed change, and the unchanged checkout at its original base. Confirm both
+      changed checkouts and their artifacts survive cleanup attempts before selection and after losing.
+      Confirm the clean checkout follows the existing rules and the source draft and HEAD stay unchanged.
+      This fixture supplies exit evidence. Separately verify actual supervisor stop, cancellation and a
+      verified pre-submission startup failure, including an overlapping index and a non-contestant whose
+      spec names the race. No merge, push, additional cleanup grant or automatic conflict resolution.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

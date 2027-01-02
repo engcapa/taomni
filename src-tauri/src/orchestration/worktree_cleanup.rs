@@ -4,6 +4,8 @@ use super::*;
 use crate::orchestration::artifact_retirement::cleanup::Origin;
 use crate::orchestration::{checkpoint_git, store::OrchestrationStore};
 use rusqlite::OptionalExtension;
+#[path = "worktree_race_hold.rs"]
+mod race_hold;
 #[path = "worktree_stage_hold.rs"]
 mod staging;
 
@@ -42,6 +44,7 @@ fn conflict(key: &str) -> OrchestrationError {
 
 #[derive(PartialEq, Eq)]
 struct Checkout {
+    racing: bool,
     repo: String,
     path: String,
     branch: String,
@@ -52,6 +55,8 @@ struct Checkout {
 }
 
 fn checkout(store: &OrchestrationStore, id: &str) -> Result<Checkout, OrchestrationError> {
+    let racing = race_hold::registered(&store.conn, id)
+        .map_err(|e| store_err("check race checkout registration", e))?;
     let (row, quarantine, settled) = store
         .conn
         .query_row(
@@ -66,6 +71,7 @@ fn checkout(store: &OrchestrationStore, id: &str) -> Result<Checkout, Orchestrat
             |r| {
                 Ok((
                     Checkout {
+                        racing,
                         repo: r.get(0)?,
                         path: r.get(1)?,
                         branch: r.get(2)?,
@@ -374,11 +380,15 @@ impl WorktreeManager {
                 {
                     return Err(conflict("orch.error.worktreeModifiedAfterCapture"));
                 }
-                let pending = reserve(s, worktree_id, &row, &current_fp)?;
-                let intent = match staged {
-                    Some(reason) => staging::mark(s, worktree_id, &row, &pending, reason)?,
-                    None => pending,
-                };
+                let intent = race_hold::reserve_checked(
+                    s,
+                    worktree_id,
+                    &row,
+                    &current_fp,
+                    dirty,
+                    ahead,
+                    staged,
+                )?;
                 if let Some(origin) = &origin {
                     origin.record(s, worktree_id, &intent, false)?;
                 }
