@@ -94,7 +94,7 @@ impl OriginalFunding {
         {
             return Ok(false);
         }
-        grant.verify(s, self.approved)?;
+        grant.verify_master(s, self.approved)?;
         let seats = grant.joint_seats(s, self.approved)?;
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
         let keys = seats
@@ -136,9 +136,8 @@ impl OriginalFunding {
             );
             row.member.follows(former, prior.previous)?;
             row.member.same(s, &personal)?;
-            let _ =
-                row.member
-                    .recheck_historical_opening(s, &personal, &self.scope, self.previous)?;
+            row.member
+                .check_charge_history(s, &personal, &self.scope, self.previous)?;
             payers.push((&former.key, evidence));
         }
         let (identity, evidence) = witnesses.remove(&incoming.key).ok_or_else(reset_required)?;
@@ -153,7 +152,7 @@ impl OriginalFunding {
             Some(incoming.end),
         );
         incoming.same(s, &personal)?;
-        let _ = incoming.recheck_historical_opening(s, &personal, &self.scope, self.previous)?;
+        incoming.check_charge_history(s, &personal, &self.scope, self.previous)?;
         let (kind, consent_domain, record_domain) = match returning.role()? {
             "readmit" if incoming.opening.is_none() => (
                 Retirement::Unused,

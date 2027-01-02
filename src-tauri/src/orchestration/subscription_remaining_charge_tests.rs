@@ -25,6 +25,14 @@ fn r2871_a_later_signed_charge_keeps_the_exact_joint_replacement_departure() {
         let s = f.d.owner.store_guard().unwrap();
         let other = || other_payer(&s, &reviewed, &key, &f.d.run, &returned.dispatch);
         assert!(other().unwrap());
+        s.conn.execute_batch("SAVEPOINT orphan_charge").unwrap();
+        s.conn.execute("INSERT INTO budget_reservations(scope_key,dispatch_id,turn_id,limit_nano,reserved_nano,settled_nano,state,updated_at_ms,reset_at_ms)
+            VALUES(?1,'missing-pair','old','250','1','1','settled',125,?2)",params![&reviewed,left.reset()]).unwrap();
+        assert!(!other().unwrap_or(false));
+        s.conn
+            .execute_batch("ROLLBACK TO orphan_charge; RELEASE orphan_charge")
+            .unwrap();
+        assert!(other().unwrap());
         // A read-only attribution is not an authority to re-admit a
         // departed payer by reusing the otherwise valid replacement.
         let end = after["resetAtMs"].as_i64().unwrap();

@@ -12,6 +12,7 @@ pub(super) struct JointApproval {
     pub(super) prior: String,
     pub(super) prior_at: i64,
     pub(super) depth: usize,
+    #[serde(deserialize_with = "bounded_seats")]
     seats: Vec<JointSeat>,
 }
 
@@ -19,7 +20,53 @@ pub(super) struct JointApproval {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct JointSeat {
     pub(super) member: Member,
+    #[serde(deserialize_with = "bounded_consent")]
     pub(super) consent: Value,
+}
+
+// An explicit null is not a legacy grant. Malformed or oversized receipts
+// cannot silently erase the historical restriction.
+pub(super) fn present<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<JointApproval>, D::Error> {
+    JointApproval::deserialize(d).map(Some)
+}
+fn bounded_consent<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Value, D::Error> {
+    let raw = Box::<serde_json::value::RawValue>::deserialize(d)?;
+    if raw.get().len() > MAX_BYTES {
+        return Err(serde::de::Error::custom("oversized replacement consent"));
+    }
+    serde_json::from_str(raw.get()).map_err(serde::de::Error::custom)
+}
+fn bounded_seats<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<JointSeat>, D::Error> {
+    struct Seats;
+    impl<'de> serde::de::Visitor<'de> for Seats {
+        type Value = Vec<JointSeat>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("three to seven distinct replacement consents")
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut seats = Vec::with_capacity(7);
+            while seats.len() < 7 {
+                let Some(seat) = seq.next_element::<JointSeat>()? else {
+                    break;
+                };
+                seats.push(seat);
+            }
+            if seats.len() < 3 || seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                return Err(serde::de::Error::custom(
+                    "invalid replacement consent count",
+                ));
+            }
+            Ok(seats)
+        }
+    }
+    d.deserialize_seq(Seats)
 }
 
 impl JointSeat {

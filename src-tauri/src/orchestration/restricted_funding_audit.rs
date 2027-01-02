@@ -6,7 +6,7 @@ impl Funding {
         json!({"operation":self.operation,"funding":hash(&json!(self).to_string())}).to_string()
     }
 
-    pub(super) fn verify(&self, s: &OrchestrationStore, at: i64) -> Result<()> {
+    pub(super) fn verify_master(&self, s: &OrchestrationStore, at: i64) -> Result<()> {
         let valid:bool=s.conn.query_row(
             "SELECT count(*)=1 AND count(CASE WHEN actor='desktop:main' AND policy=?2 AND decision='confirmed'
              AND result=?3 AND created_at=?4 THEN 1 END)=1 FROM audit_log WHERE operation_id=?1",
@@ -15,6 +15,11 @@ impl Funding {
         if !valid {
             return Err(reset_required());
         }
+        Ok(())
+    }
+
+    pub(super) fn verify(&self, s: &OrchestrationStore, at: i64) -> Result<()> {
+        self.verify_master(s, at)?;
         self.joint_seats(s, at)?;
         Ok(())
     }

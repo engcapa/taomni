@@ -19,7 +19,7 @@ use uuid::Uuid;
 mod funding_audit;
 #[path = "restricted_replacement_receipt.rs"]
 mod replacement_receipt;
-use replacement_receipt::{JointApproval, JointSeat};
+use replacement_receipt::JointApproval;
 
 #[path = "restricted_opening.rs"]
 mod opening;
@@ -131,7 +131,11 @@ pub(in crate::orchestration) struct Funding {
     profile: String,
     authorities: String,
     review: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "replacement_receipt::present"
+    )]
     joint_replacement: Option<JointApproval>,
     scope: String,
     previous: i64,
