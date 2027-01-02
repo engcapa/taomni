@@ -51,6 +51,49 @@ class PublicWorkbench(unittest.TestCase):
             with self.assertRaises(StepError):
                 public.save_close_failure(ctx, "../private", row)
 
+    def test_mac_comparison_requires_unique_clean_exit_in_addition_to_profile_release(self):
+        from qa_ui_auto.fixtures.browser_compat import posix_metrics
+        with TemporaryDirectory() as directory, patch.object(public.platform, "system", return_value="Darwin"), \
+                patch.object(posix_metrics, "target", return_value="darwin-aarch64"), \
+                patch.dict(os.environ, TAOMNI_QA_BROWSER_COMPAT_STAGE="qa"):
+            folder = Path(directory).resolve()
+            owner = SimpleNamespace(case_id=public.CASE, case_dir=folder, public_open=True,
+                                    workbench_marker=folder / "data/.cef-owner", public_rows=[{"key": "baidumap"}])
+            ctx = SimpleNamespace(fixture_context=owner, case_dir=folder, session=Mock())
+            ctx.session.execute.return_value = public.ORIGIN["Darwin"]
+            metrics = folder / "data/.qa-browser-metrics"
+            metrics.mkdir(parents=True)
+            file = metrics / "11111111-2222-4333-8444-555555555555.json"
+            evidence = {"intent": [[0, 0], [1, 1], [1, 1], [1, 1], [1, 1], [0, 0], [0, 0]]}
+            good = dict(schema=1, platform="darwin-aarch64", binding="b" * 64, phase="shutdown",
+                        diagnostic=False, admitted=True, retired=True, exitCode=0, notices=[],
+                        failure=None, evidence=evidence)
+            denied = dict(good, exitCode=None, phase="live", failure="browser-apple-udp-peer")
+            file.write_text(json.dumps(denied))
+            blank = dict(tabs=1, surfaces=0, empty=True, lease=False, error="")
+            with patch.object(public, "observe", return_value=dict(blank, lease=True)), \
+                    patch.object(public.time, "monotonic", side_effect=[0, 25]), \
+                    self.assertRaisesRegex(StepError, "did not release.*baidumap"):
+                public.run(ctx, "closed")
+            result = json.loads((folder / "public-baidumap-close.json").read_bytes())
+            self.assertEqual(result["posixRetirements"], [denied])
+            self.assertTrue(owner.public_open)
+            owner.public_rows = [{"key": "amap"}]
+            with patch.object(public, "observe", return_value=blank):
+                with self.assertRaisesRegex(StepError, "orderly"):
+                    public.run(ctx, "closed")
+                self.assertNotIn("released", owner.public_rows[-1])
+                file.write_text(json.dumps(good))
+                public.run(ctx, "closed")
+                self.assertEqual(owner.public_rows[-1]["nativeExit"], good)
+                self.assertTrue(owner.public_rows[-1]["released"])
+                owner.public_open = True
+                owner.public_rows.append({"key": "bing"})
+                with self.assertRaisesRegex(StepError, "orderly"):
+                    public.run(ctx, "closed")
+                self.assertTrue(owner.public_open)
+                self.assertNotIn("released", owner.public_rows[-1])
+
     def test_explicit_network_consent_required_before_install(self):
         owner = SimpleNamespace(case_id=public.CASE, fixtures=("reset_db", "browser_public"),
                                 cfg={"app": {"mode": "native"}})

@@ -5,6 +5,8 @@ description: >-
   Settings. Each address starts with an empty tab and no retained page owner. Reproduce the renderer
   failure on Amap and check a successful close. Never enter personal data, click an advertisement,
   sign in or submit a form.
+  For macOS and Linux comparisons, require a new successful native shutdown receipt for each site.
+  Keep the supervisor verdict with any failed close, even if the process already exited.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 covers: [F-BROWSER-1, F-Modules-1]

@@ -269,6 +269,35 @@ def visit(ctx, key, *, repeat=False):
                 **row)
 
 
+def posix_retirements(owner):
+    if platform.system() not in ("Darwin", "Linux") or not os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
+        return None
+    from .browser_compat import posix_metrics
+    return posix_metrics.collect(owner.workbench_marker.parent.parent)
+
+
+def check_posix_release(ctx, row):
+    owner = ctx.fixture_context
+    records = posix_retirements(owner)
+    if records is None:
+        return
+    # Each new site starts in a new native process after the previous
+    # lease is gone. Refuse a missing, reused or failed shutdown even if
+    # a supervisor independently proved that all descendants had exited.
+    remaining = {item["binding"]: item for item in records}
+    intact = all(remaining.pop(site["nativeExit"]["binding"], None) == site["nativeExit"]
+                 for site in owner.public_rows[:-1])
+    fresh = next(iter(remaining.values()), None)
+    if (not intact or len(records) != len(owner.public_rows) or len(remaining) != 1
+            or fresh["diagnostic"] or not fresh["admitted"] or not fresh["retired"]
+            or fresh["failure"] is not None or fresh["exitCode"] != 0
+            or fresh["phase"] != "shutdown" or not fresh["evidence"]
+            or "cef-fatal" in fresh["notices"]):
+        save_close_failure(ctx, owner.public_rows[-1]["key"], row)
+        raise StepError("Missing unique orderly public browser retirement")
+    owner.public_rows[-1]["nativeExit"] = fresh
+
+
 def save_close_failure(ctx, key, row):
     # Report only the remaining ownership categories. Never persist a mount
     # identifier, exception string, site content or address from the DOM.
@@ -281,6 +310,9 @@ def save_close_failure(ctx, key, row):
         from .browser_compat import windows_admission
         home = ctx.fixture_context.workbench_marker.parent.parent
         evidence["windowsWatchFailures"] = windows_admission.watch_failures(home)
+    retirements = posix_retirements(ctx.fixture_context)
+    if retirements is not None:
+        evidence["posixRetirements"] = retirements
     with (Path(ctx.case_dir) / ("public-" + key + "-close.json")).open("x", encoding="utf8") as out:
         json.dump(evidence, out, sort_keys=True)
 
@@ -329,6 +361,7 @@ def run(ctx, phase):
                 save_close_failure(ctx, rows[-1]["key"], row)
                 raise StepError(f"Browser did not release the tab and profile after {rows[-1]['key']}")
             time.sleep(0.2)
+        check_posix_release(ctx, row)
         owner.public_open = False
         rows[-1]["released"] = True
         return "Closed the native surface and released the profile"
