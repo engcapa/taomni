@@ -573,6 +573,23 @@ verification:
       ID, a partial prefix, an unknown timestamp and a chained unverified rotation. Confirm missing baselines and reset totals
       never enter the meter, fee estimate or a later dispatch. Revoke access while reading. Check the original dispatch and signed
       price, one charge per response, no prompt or directory contents in the cursor, actual key delivery, IME and focus after retry.
+  - check: Keep original priced reference and offset when copied or pre-binding context is rejected
+    method: external
+    reason: >-
+      In a disposable authorized exact Codex source with the original test pricing window,
+      import the stable original bound response of 12 input (2 cached) and 4 output (3
+      reasoning included), total 16 and reference 52750 nano-USD under the verified original
+      rate fixture. Save its model, original observed time, pricing version/window, reference
+      and exact cursor offset. In an isolated legacy cursor fault profile retain original
+      offset and prefix but omit context_thread proof while the old pair suggests another
+      model, then append a model-less response. Independently append a foreign explicit
+      context and following model-less response. Reject both, preserving original row and
+      reference amount. Only after a fresh exact native header/turn binding accept the next
+      separately valid original-model 16-token response; at those exact fixture rates verify
+      32 total and 105500 reference, two original rows and zero unbound/foreign rows, duplicate
+      re-import zero, no offset reset or retroactive re-price. Keep actual signed issuer,
+      observed original response, independent real account charge and any unresolved budget
+      hold separate: these controlled numeric references are not confirmed invoices.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03

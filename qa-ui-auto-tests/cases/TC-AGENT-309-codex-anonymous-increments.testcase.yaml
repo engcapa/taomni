@@ -448,6 +448,26 @@ verification:
       a separate replay supply a damaged explicit thread, then a valid sample and one further increment.
       Check the skipped row, the unallocated baseline and the final increment independently. Verify
       the old session-only input remains readable and unallocated rows do not settle a reservation.
+  - check: Interrupt cumulative attribution across any loss of exact original context
+    method: external
+    reason: >-
+      Use source-matched authorized Codex rollout JSONL and separately retain the original
+      native header, first bound turn, cumulative 12 input (2 cached) and 4 output (16 total),
+      original independent rows and reader cursor. Individually introduce copied outer or
+      payload context, legacy missing/null turn, malformed or copied outer/payload session
+      header, foreign explicit context, a genuinely different valid native header followed by
+      the original again (including fork-status change). Commit and reopen the interrupted
+      cursor even before a later count arrives. Preserve original numeric count, byte offset,
+      accepted lines and existing rows; no old context use, no retroactive discard or rewind.
+      After exact valid new native context (even a different authorized model), the next
+      cumulative input total 13 is a zero-count unallocated baseline without turn/request/
+      dispatch attribution, no price or reserve settlement; input total 14 then yields only
+      the one-token later proven nonbilling snapshot. Verify prior 16+new 1=17 aggregate with
+      no reference price for these anonymous snapshots, duplicate replay zero. Separately
+      repeat a coherent same-thread header and new exact bound turn with unchanged continuous
+      history: the one-token delta is valid without an artificial gap, explicit response and
+      true child-fork rules retained. No live issuer, account billing or native cursor receipt
+      may be inferred from isolated parser tests or a later actual response.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03
