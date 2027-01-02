@@ -545,6 +545,13 @@ verification:
       that each amount stays with its label and the warning and focus outline remain legible. Confirm that the live region is announced
       after a change and does not steal focus.
   native:
+  - check: Verify unpriced Codex responses with no recorded model
+    method: external
+    reason: Import an authorized flat response with a stable ID, 12 input tokens including two cached and four output including
+      three reasoning. Omit its model. Check 16 tokens, one gap, no estimate or reported fee, and a dash for the model and
+      overall costs. Confirm no budget release or gateway price when a rate is named unknown or a live model arrives first or
+      last. Append a matching response with an explicit model and verify one corrected record on the original day and price
+      window. Recheck after expiry, a changed turn, an incompatible live model and a replay with conflicting counters.
   - check: Verify Codex cursor boundaries, conflicting counters and budget isolation
     method: external
     reason: Use isolated data with real source-matched Codex logs. Capture partial lines, rotation, a negative delta, contradictory

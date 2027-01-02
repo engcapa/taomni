@@ -242,7 +242,8 @@ impl OrchestrationStore {
         let mut stmt = self
             .conn
             .prepare(
-                &format!("SELECT model, source_kind, category, input_tokens, cache_read_tokens,
+                &format!("SELECT CASE WHEN price_quality='missing_model' THEN 'unknown' ELSE model END,
+                        source_kind, category, input_tokens, cache_read_tokens,
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
                         reasoning_tokens, {quality}, price_quality, reported_cost_nano,
                         estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column},
@@ -384,7 +385,7 @@ impl OrchestrationStore {
             let measurement = Measurement { basis, profile };
             let reference = version
                 .as_deref()
-                .filter(|_| !excluded && !snapshot)
+                .filter(|_| !excluded && !snapshot && p_qual != "missing_model")
                 .and_then(|version| {
                     self.reference_cost_at(version, pricing_window, &model, ts, counts, measurement)
                 });

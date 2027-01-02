@@ -85,3 +85,7 @@ impl UsageReference {
         (estimate == expected).then_some(estimate)
     }
 }
+
+#[cfg(test)]
+#[path = "usage_codex_model_tests.rs"]
+mod codex_model_tests;

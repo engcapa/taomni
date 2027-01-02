@@ -174,6 +174,10 @@ fn detached(
     Ok(false)
 }
 
+// Keep comparing the counters, but do not use a tentative live model
+// to quote a response. A confirmed model must also change the page digest.
+const PRICE_MODEL: &str = "CASE WHEN u.price_quality='missing_model' THEN NULL ELSE u.model END";
+
 pub(super) fn project(
     store: &OrchestrationStore,
     key: &Key,
@@ -187,7 +191,8 @@ pub(super) fn project(
            SELECT r.rid,min(r.record_key) AS record_key FROM records r
            WHERE r.rid IS NOT NULL GROUP BY r.rid HAVING count(*)=1)
          SELECT u.request_id,u.input_tokens,u.cache_read_tokens,u.cache_write_5m_tokens,
-             u.output_tokens,u.reasoning_tokens,u.model,u.pricing_version,u.pricing_window_id,
+             u.output_tokens,u.reasoning_tokens,
+             {PRICE_MODEL},u.pricing_version,u.pricing_window_id,
              u.observed_at_ms,u.record_key
          FROM unique_ids i JOIN resolved matching ON matching.record_key=i.record_key
          JOIN usage_records u ON u.record_key=matching.record_key
@@ -300,7 +305,7 @@ pub(super) fn checkpoint(
           u.account_scope,u.session_id,u.turn_id,u.request_id,u.category,u.usage_quality,
           u.input_tokens,u.output_tokens,u.cache_read_tokens,u.cache_write_5m_tokens,
           u.cache_write_1h_tokens,u.cache_write_basis,u.reasoning_tokens,matching.turn,
-          u.model,u.pricing_version,u.pricing_window_id,u.observed_at_ms)
+          {PRICE_MODEL},u.pricing_version,u.pricing_window_id,u.observed_at_ms)
          FROM resolved matching JOIN usage_records u ON u.record_key=matching.record_key
          WHERE u.dispatch_id=?1 ORDER BY u.record_key",
         rows::usage_links()
@@ -319,3 +324,7 @@ pub(super) fn checkpoint(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "response_model_tests.rs"]
+mod model_tests;

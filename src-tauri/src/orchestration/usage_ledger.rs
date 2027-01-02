@@ -5,6 +5,7 @@ use super::contract::{ErrorCode, OrchestrationError};
 use super::pricing_table::PricingSnapshot;
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
+use super::usage_reconcile::UsageExistingRow;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -44,7 +45,7 @@ pub(super) mod messages;
 #[path = "usage_provenance.rs"]
 mod provenance;
 use messages::Measurement;
-use provenance::PriorObservation;
+use provenance::{ModelEvidence, PriorObservation};
 
 #[path = "usage_calendar.rs"]
 mod calendar;
@@ -126,19 +127,7 @@ impl OrchestrationStore {
         let mut inherited_dispatch_id: Option<String> = None;
         let mut inherited_turn_id: Option<String> = None;
         let mut inherited_request_id: Option<String> = None;
-        let mut existing: Option<(
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            String,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-        )> = self
+        let mut existing: Option<UsageExistingRow> = self
             .conn
             .query_row(
                 "SELECT input_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
@@ -190,11 +179,11 @@ impl OrchestrationStore {
         // A cross-source match represents the same billable request. Bind the
         // model and price snapshot to its first record (also when a confirmed
         // observation replaces the provisional record key).
-        let prior_pricing = if existing.is_some() {
+        let prior_pricing = if let Some(row) = existing.as_ref() {
             let key = reconciled_provisional_key
                 .as_deref()
                 .unwrap_or(&target_record_key);
-            Some(PriorObservation::read(self, key, &input.model)?)
+            Some(PriorObservation::read(self, key, input, row)?)
         } else {
             None
         };
@@ -315,6 +304,14 @@ impl OrchestrationStore {
             previous_ids.as_ref(),
         )?;
 
+        // Even an incomplete duplicate must pass the ordinary ownership checks.
+        let pending_model = match prior_pricing.as_ref().map(|prior| &prior.model) {
+            Some(ModelEvidence::Duplicate) => return Ok(()),
+            Some(ModelEvidence::Pending(name)) => Some(name.as_str()),
+            None if input.lacks_codex_model() => Some(input.model.as_str()),
+            _ => None,
+        };
+
         // Preserve the canonical version and observation timestamp when
         // repricing corrected token counts. An old, unknown version cannot be
         // silently replaced by the currently configured price table.
@@ -347,22 +344,27 @@ impl OrchestrationStore {
                 "orch.error.invalidPricing",
             ));
         }
-        let estimate = snapshot.as_ref().and_then(|s| {
-            s.estimate(
-                &input.model,
-                counts,
-                Measurement {
-                    basis: writes.basis,
-                    profile,
-                },
-            )
-            .map(|est| (s, est))
-        });
+        // Pin the original price window even when we can only count tokens.
+        // Never look up a rate with a placeholder or a live-only model name.
+        let estimate = snapshot
+            .as_ref()
+            .filter(|_| pending_model.is_none())
+            .and_then(|s| {
+                s.estimate(
+                    &input.model,
+                    counts,
+                    Measurement {
+                        basis: writes.basis,
+                        profile,
+                    },
+                )
+                .map(|est| (s, est))
+            });
         let (price_quality, est_nano) = match estimate {
             Some((s, est)) => (
                 if prior_quality == Some("stale_price")
                     || !s.valid_at(observed_at)
-                    || (prior_quality.is_none() && !s.valid_at(now))
+                    || (matches!(prior_quality, None | Some("missing_model")) && !s.valid_at(now))
                 {
                     "stale_price"
                 } else if prior_quality == Some("unverified_price")
@@ -376,6 +378,7 @@ impl OrchestrationStore {
                 },
                 Some(est.total_nano_usd.to_string()),
             ),
+            None if pending_model.is_some() => ("missing_model", None),
             None => ("missing_price", None),
         };
 
@@ -390,6 +393,7 @@ impl OrchestrationStore {
                     messages_tier, messages_speed, messages_thinking_at
                  ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)
                  ON CONFLICT(record_key) DO UPDATE SET
+                    model = CASE WHEN usage_records.price_quality = 'missing_model' THEN excluded.model ELSE usage_records.model END,
                     source_kind = CASE WHEN excluded.usage_quality = 'confirmed' THEN excluded.source_kind ELSE usage_records.source_kind END,
                     dispatch_id = COALESCE(excluded.dispatch_id, usage_records.dispatch_id),
                     turn_id = COALESCE(excluded.turn_id, usage_records.turn_id),
@@ -417,7 +421,7 @@ impl OrchestrationStore {
                     target_source_kind,
                     input.provider_instance,
                     input.account_scope,
-                    input.model,
+                    pending_model.unwrap_or(&input.model),
                     input.session_id,
                     effective_turn_id,
                     effective_request_id,

@@ -305,18 +305,18 @@ pub(super) fn parse_codex_jsonl_entry(
         .and_then(Value::as_str)
         .unwrap_or(file_id)
         .to_string();
-    let model = val
-        .get("model")
-        .and_then(Value::as_str)
-        .unwrap_or("gpt-5-codex")
-        .to_string();
     if val.get("response_id").is_some() {
+        // A response ID proves which request was counted, never its model.
+        let model = match val.get("model") {
+            None | Some(Value::Null) => "unknown",
+            Some(value) => super::usage_codex::model_name(value)?,
+        };
         let observed_at_ms = EventTime::LegacyCodex(fallback_ts).read(val)?;
         return Some(vec![super::usage_codex::explicit(
             val,
             account_scope,
             &session_id,
-            &model,
+            model,
             observed_at_ms,
         )?]);
     }
