@@ -1,6 +1,6 @@
 //! Codex log observations and live thread notifications share the same
 //! channel semantics. Counts and correlation IDs are the only input retained.
-use super::usage_ledger::CanonicalUsageInput;
+use super::{usage_ledger::CanonicalUsageInput, usage_scanner::EventTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -211,12 +211,7 @@ impl History {
                         model.as_str()
                     }
                 };
-                let at = chrono::DateTime::parse_from_rfc3339(line.get("timestamp")?.as_str()?)
-                    .ok()?
-                    .timestamp_millis();
-                if at < 0 {
-                    return None;
-                }
+                let at = EventTime::Rollout.read(line)?;
                 // The resident adapter also uses the thread ID as session_ref.
                 // session_id identifies a process, not the resumed conversation.
                 // Cumulative per-turn and per-thread counters are not new charges.

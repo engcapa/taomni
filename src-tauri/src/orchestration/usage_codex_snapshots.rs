@@ -1,6 +1,6 @@
 //! Preserve a verified counter boundary across incremental reads. A reset
 //! or a missing prefix contributes evidence, never the entire new total.
-use super::{CanonicalUsageInput, CodexCumulativeCursor as Cursor};
+use super::{CanonicalUsageInput, CodexCumulativeCursor as Cursor, EventTime};
 use crate::orchestration::usage_codex::{Channels, id, model_name};
 use serde_json::Value;
 
@@ -95,12 +95,7 @@ impl Sample<'_> {
                 }
             }
         }
-        let at = chrono::DateTime::parse_from_rfc3339(line.get("timestamp")?.as_str()?)
-            .ok()?
-            .timestamp_millis();
-        if at < 0 {
-            return None;
-        }
+        let at = EventTime::Rollout.read(line)?;
         let (thread, turn, model) = (thread.to_owned(), turn.to_owned(), model.to_owned());
         let mut rows = self.read(cur, &format!("rollout@{thread}"), &model, at, info, true)?;
         if let Some(entry) = rows.first_mut() {
@@ -129,10 +124,7 @@ impl Sample<'_> {
             Some(v) => model_name(v)?,
             None => "unknown",
         };
-        let at = match row.get("timestamp_ms") {
-            Some(v) => v.as_i64().filter(|n| *n >= 0)?,
-            None => self.fallback_ts,
-        };
+        let at = EventTime::LegacyCodex(self.fallback_ts).read(row)?;
         let Some(info) = row.get("info").filter(|value| !value.is_null()) else {
             // Some updates report rate limits only.
             return Some(Vec::new());

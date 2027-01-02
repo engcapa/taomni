@@ -287,6 +287,14 @@ verification:
     reason: Hide or disconnect the window with the picker, verification, scan or cancellation pending. Revoke and restore
       source or progress access with Settings closed. Check that neither the private directory nor a previous approval returns.
       Reopen only in the original authorized window and compare the new status with committed batches on disk.
+  - check: Event times across a price boundary and an interrupted counter
+    method: external
+    reason: In an authorized disposable directory import a Claude request with advisor usage and a broken timestamp, then
+      append the same request with a valid time just before the price window. Check one skipped line, both counts on the
+      original day and the original price gap. Check matching offset seconds plus exact milliseconds, conflicting times,
+      and a legacy Codex response with a malformed timestamp_ms. Resume after an out-of-range cumulative timestamp and
+      verify a zero baseline followed by only the next delta. No malformed row may create a dispatch link, settle a hold
+      or contribute to the scan day. Keep undated legacy rows as a control and verify a rescan adds no duplicates.
   - check: Per-owner import restart, input delivery and SQLite receipts
     method: external
     reason: Require orchestration_native_usage_import_resumes_only_durable_batches on disposable logs. Confirm native picker, drag,

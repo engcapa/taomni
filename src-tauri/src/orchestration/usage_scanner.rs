@@ -70,6 +70,54 @@ pub fn scan_authorized_directory(
     )
 }
 
+/// A legacy log with no time uses the scan clock. Damaged observations
+/// cannot acquire a fresh day or a current price by taking that fallback.
+/// Structured Codex records always require their original RFC 3339 stamp.
+pub(super) enum EventTime {
+    Claude(i64),
+    LegacyCodex(i64),
+    Rollout,
+}
+
+impl EventTime {
+    pub(super) fn read(self, row: &Value) -> Option<i64> {
+        let (key, fallback) = match self {
+            Self::Claude(now) => ("timestampMs", Some(now)),
+            Self::LegacyCodex(now) => ("timestamp_ms", Some(now)),
+            Self::Rollout => ("timestamp_ms", None),
+        };
+        let numeric = match row.get(key) {
+            Some(raw) => Some(raw.as_i64()?),
+            None => None,
+        };
+        let ms = match row.get("timestamp") {
+            None if fallback.is_none() => return None,
+            None => numeric.or(fallback)?,
+            Some(value) => {
+                let text = value.as_str()?;
+                let at = chrono::DateTime::parse_from_rfc3339(text)
+                    .ok()?
+                    .timestamp_millis();
+                // Compare at the written precision, after applying the UTC offset.
+                // A seconds-only stamp can accompany a finer millisecond count.
+                let digits = text.split_once('.').map_or(0, |(_, rest)| {
+                    rest.bytes().take(3).take_while(u8::is_ascii_digit).count()
+                });
+                let unit = [1000, 100, 10, 1][digits];
+                let precise = numeric.unwrap_or(at);
+                if at.div_euclid(unit) != precise.div_euclid(unit) {
+                    return None;
+                }
+                precise
+            }
+        };
+        if ms < 0 {
+            return None;
+        }
+        jiff::Timestamp::from_millisecond(ms).ok().map(|_| ms)
+    }
+}
+
 /// Parse one Claude Code JSONL record (matching T3 Code `claudeUsage.ts` T6):
 /// - Skips `<synthetic>` model entries.
 /// - Keyed by `claude:<account>:<session>:<message.id>:<requestId>` so duplicate streaming snapshots
@@ -114,13 +162,7 @@ pub(super) fn parse_claude_jsonl_entry(
         )
     };
 
-    let observed_at_ms = val
-        .get("timestamp")
-        .and_then(Value::as_str)
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-        .map(|dt| dt.timestamp_millis())
-        .or_else(|| val.get("timestampMs").and_then(Value::as_i64))
-        .unwrap_or(fallback_ts);
+    let observed_at_ms = EventTime::Claude(fallback_ts).read(val)?;
 
     let nc_in = usage
         .get("input_tokens")
@@ -268,12 +310,8 @@ pub(super) fn parse_codex_jsonl_entry(
         .and_then(Value::as_str)
         .unwrap_or("gpt-5-codex")
         .to_string();
-    let observed_at_ms = val
-        .get("timestamp_ms")
-        .and_then(Value::as_i64)
-        .unwrap_or(fallback_ts);
-
     if val.get("response_id").is_some() {
+        let observed_at_ms = EventTime::LegacyCodex(fallback_ts).read(val)?;
         return Some(vec![super::usage_codex::explicit(
             val,
             account_scope,
@@ -299,6 +337,10 @@ pub(super) fn parse_codex_jsonl_entry(
     }
     Some(Vec::new())
 }
+
+#[cfg(test)]
+#[path = "usage_observed_tests.rs"]
+mod observed_tests;
 
 #[cfg(test)]
 #[path = "usage_scanner_tests.rs"]
