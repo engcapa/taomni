@@ -757,6 +757,13 @@ verification:
       Cancel before completion, revoke an unclaimed result, change a source, withdraw the subscription and lock the Vault. Verify
       no child, scratch file, extra role, debug console, terminal or token survives, and no values reach a second worker. Record
       denial without GCC, GDB DAP or isolation.
+  - check: Keep a confirmed stop available when the following status fails
+    method: external
+    reason: Withhold the first read after a confirmed start, a manual refresh and an automatic poll in separate runs.
+      Stop only the original operation within its deadline. Release each delayed reply after the stop and verify no values return.
+      Delay a read past expiry. Require a fresh check without restoring an old sample or offering another stop.
+      Lose the worker slot, then restore the same dispatch. Verify no old approval, fallback stop or values return. A historical
+      ready row alone must not offer collection or cancellation. Test an independent new approval after the earlier receipt closes.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

@@ -3,6 +3,7 @@ import {
   disclosures, seriesDisclosures, inspectDebug, readDebug, startDebug, stopDebug, validQuestion, withdrawDebug,
   type ExpectedStep, type Audience, type Consent, type Offer, type Page, type RecordRow,
 } from "../../lib/orchestration/debugStep";
+import { debugReceipts, retiredDebugIds } from "../../lib/orchestration/debugReceipts";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { canApproveLocal, debugSeries, debugStep } from "../../lib/orchestration/localPlan";
 import { jobStates } from "../../lib/orchestration/workspaceJob";
@@ -47,11 +48,16 @@ const messages = {
   discarded: "orchestration.debugDismissed",
   expired: "orchestration.debugTimeout",
   unknown: "orchestration.debugUnknown",
+  recover: "orchestration.debugRecover",
 } as const;
 
 function current(props: Props, state: ReturnType<typeof fleet.getState>) {
   const { task, generation, readOnly } = props;
-  const row = state.tasks.find((item) => item.id === task.id);
+  const selected = state.tasks.filter((item) => item.id === task.id);
+  const row = selected[0];
+  if (state.selectedTaskId !== task.id || selected.length !== 1 || row?.slotHeld !== true ||
+      state.tasks.some(item => item !== row && item.activeDispatchId === row.activeDispatchId) ||
+      state.runs.filter(run => run.id === row.runId).length !== 1) return false;
   return !readOnly && !!row && !row.planOnly && row.id === task.id && row.revision === task.revision
     && !!row.activeDispatchId && row.activeDispatchId === task.activeDispatchId && row.runId === task.runId
     && row.agentId === task.agentId && row.dispatchState === "active" && row.state === "running"
@@ -65,14 +71,17 @@ function unlocked(epoch: number, state: ReturnType<typeof vault.getState>) {
 }
 
 export function FleetDebugStep(props: Props) {
+  const [retired] = useState(retiredDebugIds);
+  const [session, reset] = useState(0);
   const sub = fleet((state) => state.subscriptionId);
   const active = fleet((state) => current(props, state));
   const allowSteps = fleet((state) => state.capabilities.includes(debugSeries));
   const allowed = vault((state) => unlocked(props.epoch, state));
   if (!sub || !active || !allowed) return null;
   const { task, epoch, generation } = props;
-  const key = JSON.stringify([sub, generation, epoch, task.id, task.agentId, task.runId, task.revision, task.activeDispatchId, allowSteps]);
-  return <DebugOwner key={key} {...props} subscriptionId={sub} allowSteps={allowSteps} />;
+  const key = JSON.stringify([session, sub, generation, epoch, task.id, task.agentId, task.runId, task.revision, task.activeDispatchId, allowSteps]);
+  return <DebugOwner key={key} {...props} subscriptionId={sub} allowSteps={allowSteps}
+    retired={retired} invalidate={() => reset(n => n + 1)} />;
 }
 
 type Intent = "inspect" | "withdraw" | "start" | "status" | "stop";
@@ -80,13 +89,16 @@ type Focus = "path" | "dismiss" | "refresh" | "stop";
 type Notice = keyof typeof messages;
 const pendingState = (state: RecordRow["state"]) => state === "reading" || state === "ready" || state === "cancelling";
 
-function DebugOwner(props: Props & { subscriptionId: string; allowSteps: boolean }) {
+function DebugOwner(props: Props & {
+  subscriptionId: string; allowSteps: boolean; retired: ReturnType<typeof retiredDebugIds>; invalidate: () => void;
+}) {
   const t = useT();
   const { generation, task, subscriptionId, allowSteps } = props;
   const [owner] = useState<Audience>(() => ({
     generation, runId: task.runId, taskId: task.id, agentId: task.agentId,
     subscriptionId, dispatchId: task.activeDispatchId ?? null,
   }));
+  const [receipts] = useState(() => debugReceipts(owner, props.retired));
   const intro = useId();
   const [path, setPath] = useState("");
   const [line, setLine] = useState("");
@@ -108,7 +120,8 @@ function DebugOwner(props: Props & { subscriptionId: string; allowSteps: boolean
   const refresh = useRef<HTMLButtonElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
   const expired = useDeadline(offer?.expiresAtMs);
-  const late = useDeadline(page?.current?.expiresAtMs);
+  const stoppable = receipts.stoppable();
+  const late = useDeadline(stoppable?.expiresAtMs ?? page?.current?.expiresAtMs);
   const question = { relativePath: path, line: Number(line), variable: name,
     ...(allowSteps && count !== 1 ? { stepCount: count } : {}) };
   const multiple = offer?.target.view === "debugSteps";
@@ -127,12 +140,12 @@ function DebugOwner(props: Props & { subscriptionId: string; allowSteps: boolean
   }
 
   async function perform(intent: Intent, background = false) {
-    // A delayed background read cannot swallow an explicit stop. The
-    // newer ticket also prevents that read from republishing its result.
-    const replacePoll = !background && !busy && pending.current === "status" && intent === "stop";
-    if (!same(sequence.current) || (pending.current && !replacePoll) || (intent === "inspect" && (!open || !usable))
+    // A stop with the proven original ID can supersede any status read,
+    // including the first one after start. Only the newer ticket can publish.
+    const replaceRead = !background && pending.current === "status" && intent === "stop";
+    if (!same(sequence.current) || (pending.current && !replaceRead) || (intent === "inspect" && (!open || !usable))
       || (intent === "start" && (expired || !offer || !complete))
-      || (intent === "withdraw" && !offer) || (intent === "stop" && !page?.current)) return;
+      || (intent === "withdraw" && !offer) || (intent === "stop" && (!stoppable || late))) return;
     const id = ++sequence.current;
     pending.current = intent;
     if (!background) {
@@ -163,26 +176,45 @@ function DebugOwner(props: Props & { subscriptionId: string; allowSteps: boolean
           setPage(undefined);
           const { line, variable, targetDigest, stepCount } = offer.target;
           accepted.current = { line, variable, targetDigest, ...(multiple ? { stepCount } : {}) };
+          const before = Date.now();
           const receipt = await startDebug(owner, offer, checks);
-          if (!same(id)) return;
+          if (!same(id)) {
+            props.retired.close(receipt.operationId);
+            return;
+          }
+          receipts.started(offer.review, receipt, before);
           accepted.current = { line, variable, ...receipt };
+          pending.current = "status";
+          setBusy("status");
         }
-        if (intent === "stop" && page?.current) {
+        if (intent === "stop" && stoppable) {
           setPage(undefined);
-          await stopDebug(owner, page.current.operationId);
+          receipts.beginStop(stoppable.operationId);
+          const reply = await stopDebug(owner, stoppable.operationId);
           if (!same(id)) return;
+          receipts.stopped(stoppable.operationId, reply);
+          accepted.current = undefined;
         }
         const receipt = await readDebug(owner, accepted.current, allowSteps);
         if (!same(id)) return;
+        receipts.status(receipt);
         setPage(receipt);
-        if (!receipt.current) accepted.current = undefined;
-        redirect = receipt.current ? "stop" : "path";
+        const live = receipt.current;
+        if (!live) accepted.current = undefined;
+        else if (live.sample) {
+          // Recovery may first see an already-running original subscription.
+          // Keep its approved locations and variable fixed, never its values.
+          const { operationId, expiresAtMs, targetDigest, stepCount, sample } = live;
+          accepted.current = { operationId, expiresAtMs, targetDigest, stepCount, variable: sample.variable,
+            line: "view" in sample ? sample.stops[0].line : sample.line };
+        }
+        redirect = live ? "stop" : "path";
       }
     } catch {
       if (!same(id)) return;
       release();
       setPage(undefined);
-      setNotice(intent === "status" ? "failed" : intent === "inspect" ? "denied" : "unknown");
+      setNotice(receipts.stoppable() ? "recover" : intent === "status" ? "failed" : intent === "inspect" ? "denied" : "unknown");
     } finally {
       if (same(id)) {
         if (!background) focus.current = redirect;
@@ -194,15 +226,44 @@ function DebugOwner(props: Props & { subscriptionId: string; allowSteps: boolean
 
   useLayoutEffect(() => {
     active.current = true;
-    return () => {
+    // Store changes can be coalesced into a single render. Revoke the
+    // original ticket synchronously, even if the same ID is then restored.
+    const recheck = () => {
+      if (!active.current || same(sequence.current)) return;
       active.current = false;
+      receipts.release();
+      props.invalidate();
+    };
+    const unsubscribe = fleet.subscribe(recheck);
+    const leaveVault = vault.subscribe(recheck);
+    return () => {
+      unsubscribe();
+      leaveVault();
+      active.current = false;
+      receipts.release();
       sequence.current++;
       pending.current = undefined;
       const snapshot = held.current;
       held.current = undefined;
       if (snapshot) void withdrawDebug(owner, snapshot).catch(() => {});
     };
-  }, [owner]);
+  }, [owner, receipts]);
+
+  useLayoutEffect(() => {
+    if (!late || (busy && busy !== "status")) return;
+    if (pending.current === "status") {
+      // The first read may never resolve. Expiry retires the ID and lets
+      // the owner explicitly check again without accepting a late sample.
+      sequence.current++;
+      pending.current = undefined;
+      setBusy(undefined);
+      setNotice("failed");
+    }
+    receipts.release();
+    accepted.current = undefined;
+    setPage(previous => previous?.current ? { ...previous, current: null } : previous);
+    setNotice(previous => previous === "recover" ? "failed" : previous);
+  }, [late, busy, receipts]);
 
   useLayoutEffect(() => {
     if (busy || !focus.current) return;
@@ -226,7 +287,7 @@ function DebugOwner(props: Props & { subscriptionId: string; allowSteps: boolean
   });
 
   const target = offer?.target;
-  const sample = late ? undefined : page?.current?.sample;
+  const sample = late || busy ? undefined : page?.current?.sample;
 
   return (
     <section data-testid="fleet-debug" aria-busy={!!busy} aria-describedby={intro} className="space-y-2 break-words"
@@ -244,8 +305,8 @@ function DebugOwner(props: Props & { subscriptionId: string; allowSteps: boolean
         <Button ref={refresh} data-testid="fleet-debug-refresh" disabled={!!busy} onClick={() => void perform("status")}>
           {t("orchestration.debugRefresh")}
         </Button>
-        {page?.current && !late && <Button ref={stop} variant="danger" data-testid="fleet-debug-stop" disabled={!!busy}
-          onClick={() => void perform("stop")}>{t(page.current.state === "ready"
+        {stoppable && !late && <Button ref={stop} variant="danger" data-testid="fleet-debug-stop" disabled={!!busy && busy !== "status"}
+          onClick={() => void perform("stop")}>{t(!page?.current ? "orchestration.debugStopOrWithdraw" : page.current.state === "ready"
             ? "orchestration.debugRevoke" : "orchestration.debugStop")}</Button>}
       </div>}
       {open && <fieldset className="space-y-2" disabled={!!busy}>
@@ -344,7 +405,9 @@ function DebugOwner(props: Props & { subscriptionId: string; allowSteps: boolean
         {!page.items.length && <p>{t("orchestration.debugEmpty")}</p>}
         {live && !page.current && <p role="status">{t("orchestration.debugWait")}</p>}
         <ul>{page.items.map((row) => <li key={row.operationId} className="break-all">
-          {t(page.current?.operationId === row.operationId && page.current.view === "debugSteps"
+          {t(row.state === "ready" && (late || page.current?.operationId !== row.operationId)
+            ? "orchestration.debugHistoryOnly"
+            : page.current?.operationId === row.operationId && page.current.view === "debugSteps"
             ? page.current.state === "ready" ? "orchestration.stepsReady" : "orchestration.stepsReading"
             : states[row.state])} · {row.operationId}
         </li>)}</ul>

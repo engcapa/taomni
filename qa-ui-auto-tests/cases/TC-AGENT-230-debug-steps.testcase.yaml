@@ -769,6 +769,11 @@ verification:
       current subscription. Manually refresh during the review and while running. Replace the source, rotate the lease, lock
       the Vault and terminate mid-session. Ensure no stale result, child, scratch file, hidden path, expression or retry.
       Record the matching SHA, case digest, platform, build, raw outcome and denial without GDB DAP or isolation.
+  - check: Recover a confirmed series without releasing a partial result
+    method: external
+    reason: After a confirmed start, omit a stop from status. Show no values. Stop or withdraw only that operation. After the
+      host confirms cancellation, replay an old ready reply and verify no values or repeated stop. Without a start ID, require
+      a complete bound status before exposing either action. Confirm an unrelated new series still works.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
