@@ -196,7 +196,10 @@ impl Tree {
         let args = fixed_switches(&native)?;
         let role = classify(&args, false)?;
         let software = args.contains(&"--use-gl=disabled");
-        if accelerated && (software || role != Role::Child(b'g'))
+        // The stock launcher also copies the exact GL pair to NetworkService
+        // and StorageService. Their own sandbox and topology must still match.
+        // Neither can satisfy the separate mandatory GPU process proof.
+        if accelerated && (software || !matches!(role, Role::Child(b'g' | b'n' | b's')))
             || role == Role::Child(b'g') && !software && !accelerated
         {
             return Err(gap("browser-release-gpu-mode"));
