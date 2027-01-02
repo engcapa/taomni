@@ -53,6 +53,9 @@ export function useOwnerInventory<K extends OwnerAction, Payload, Notice extends
     controller: AbortController;
     plan?: Review;
     deadline: number;
+    monotonicDeadline: number;
+    wallSeen: number;
+    monotonicSeen: number;
     confirming?: boolean;
     expiry?: number;
     next?: number;
@@ -97,24 +100,52 @@ export function useOwnerInventory<K extends OwnerAction, Payload, Notice extends
     }
   }
 
+  function timeLeft(ticket: Ticket) {
+    return Math.min(ticket.deadline - ticket.wallSeen, ticket.monotonicDeadline - ticket.monotonicSeen);
+  }
+
+  function armExpiry(ticket: Ticket) {
+    window.clearTimeout(ticket.expiry);
+    ticket.expiry = window.setTimeout(() => {
+      if (pending.current === ticket) reset(api.expired);
+    }, Math.max(0, Math.ceil(timeLeft(ticket))));
+  }
+
   function current(ticket: Ticket) {
     if (pending.current !== ticket || ticket.controller.signal.aborted) return false;
     if (!authorized() || document.hidden) {
       reset(undefined, false);
       return false;
     }
-    if (Date.now() >= ticket.deadline) {
+    const wall = Date.now();
+    const monotonic = performance.now();
+    // An earlier observed wall instant is never valid during this approval,
+    // even if the clock catches up before the next request. The elapsed
+    // deadline starts before obtaining the server offer and can only shrink.
+    if (!Number.isFinite(wall) || !Number.isFinite(monotonic)
+      || wall < ticket.wallSeen || monotonic < ticket.monotonicSeen) {
       reset(api.expired);
       return false;
     }
+    ticket.wallSeen = wall;
+    ticket.monotonicSeen = monotonic;
+    const oldDeadline = ticket.monotonicDeadline;
+    ticket.monotonicDeadline = Math.min(oldDeadline, monotonic + (ticket.deadline - wall));
+    const remaining = timeLeft(ticket);
+    if (!Number.isFinite(remaining) || remaining <= 0) {
+      reset(api.expired);
+      return false;
+    }
+    // A forward wall adjustment may shorten an already armed timer. Do
+    // not leave the private snapshot visible until the old timer expires.
+    if (ticket.monotonicDeadline < oldDeadline) armExpiry(ticket);
     return true;
   }
 
   function arm(ticket: Ticket) {
-    window.clearTimeout(ticket.expiry);
-    ticket.expiry = window.setTimeout(() => {
-      if (pending.current === ticket) reset(api.expired);
-    }, Math.max(0, ticket.deadline - Date.now()));
+    if (!current(ticket)) return false;
+    armExpiry(ticket);
+    return true;
   }
 
   useLayoutEffect(() => {
@@ -129,6 +160,7 @@ export function useOwnerInventory<K extends OwnerAction, Payload, Notice extends
       // A lock followed by an unlock in the same React batch must still
       // retire the old approval, as must a lost and restored capability.
       if (!authorized()) leave();
+      else if (pending.current) current(pending.current);
     }
     const unsubscribe = fleet.subscribe(recheckAuthority);
     const unlock = vault.subscribe(recheckAuthority);
@@ -163,7 +195,7 @@ export function useOwnerInventory<K extends OwnerAction, Payload, Notice extends
     // Start the next comparison only after the current reply. Leave a
     // small margin for timer precision at the server's minimum interval.
     const delay = plan.intervalMs + 75;
-    if (!remaining || Date.now() + delay >= ticket.deadline) return;
+    if (!current(ticket) || !remaining || delay >= timeLeft(ticket)) return;
     ticket.next = window.setTimeout(async () => {
       if (!current(ticket)) return;
       ticket.timeout = window.setTimeout(() => {
@@ -181,9 +213,12 @@ export function useOwnerInventory<K extends OwnerAction, Payload, Notice extends
 
   async function start() {
     if (disabled || pending.current || !authorized() || document.hidden) return;
-    const ticket: Ticket = { controller: new AbortController(), deadline: Date.now() + 30000 };
+    const wallSeen = Date.now();
+    const monotonicSeen = performance.now();
+    const ticket: Ticket = { controller: new AbortController(), wallSeen, monotonicSeen,
+      deadline: wallSeen + 30000, monotonicDeadline: monotonicSeen + 30000 };
     pending.current = ticket;
-    arm(ticket);
+    if (!arm(ticket)) return;
     setView({ state: "preparing" });
     try {
       const plan = await api.review({ generation, subscriptionId });
@@ -193,7 +228,7 @@ export function useOwnerInventory<K extends OwnerAction, Payload, Notice extends
       }
       ticket.plan = plan;
       ticket.deadline = Math.min(ticket.deadline, plan.expiresAtMs);
-      arm(ticket);
+      if (!arm(ticket)) return;
       ticket.confirming = true;
       const approved = await confirmAppDialog({
         ...consent,

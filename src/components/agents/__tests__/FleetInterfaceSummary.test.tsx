@@ -353,3 +353,128 @@ it("does not expose network summaries to an older serial-only fixture", async ()
   missing("review");
   expect(commands()).toEqual([]);
 });
+
+// Delay a real renderer fixture reply after its original request has been
+// accepted, so wall and monotonic time can be observed independently.
+function delayNextInventoryReply() {
+  let finish!: () => void;
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return reply;
+  });
+  return () => finish();
+}
+
+it("retires a network review when the observed wall rolls back before approval", async () => {
+  vi.useFakeTimers();
+  await panel();
+  const finish = delayNextInventoryReply();
+  await act(async () => { click("review"); });
+  await advance(1000);
+  await act(async () => { finish(); });
+  expect(screen.getByTestId("confirm-dialog-confirm")).toBeInTheDocument();
+  const observed = Date.now();
+  vi.setSystemTime(observed - 500);
+  await act(async () => { submit(); });
+  missing("totals");
+  expect(id("status")).toHaveTextContent("expired");
+  expect(commands()).toEqual(["review", "cancel"]);
+  vi.setSystemTime(observed + 1000);
+  await advance(4000);
+  expect(commands()).toHaveLength(2);
+  const previous = inputs().at(-1)?.command.review;
+  await allow();
+  expect(id("totals")).toBeVisible();
+  expect(inputs().at(-1)?.command.review).not.toEqual(previous);
+});
+
+it("retires a network review before issuing a compare after observed wall rollback", async () => {
+  vi.useFakeTimers();
+  await panel();
+  await allow();
+  await advance(3075);
+  expect(id("totals")).toBeVisible();
+  expect(commands()).toEqual(["review", "summarize", "check"]);
+  const observed = Date.now();
+  vi.setSystemTime(observed - 4000);
+  await advance(3075);
+  missing("totals");
+  expect(id("status")).toHaveTextContent("expired");
+  expect(commands()).toEqual(["review", "summarize", "check", "cancel"]);
+  vi.setSystemTime(observed + 4000);
+  await advance(30000);
+  expect(commands()).toHaveLength(4);
+  missing("totals");
+});
+
+it("retires a network review when a delayed successful compare returns after wall rollback", async () => {
+  vi.useFakeTimers();
+  await panel();
+  await allow();
+  const finish = delayNextInventoryReply();
+  await advance(3075);
+  expect(id("totals")).toBeVisible();
+  expect(commands()).toEqual(["review", "summarize", "check"]);
+  const observed = Date.now();
+  vi.setSystemTime(observed - 1000);
+  await act(async () => { finish(); });
+  missing("totals");
+  expect(id("status")).toHaveTextContent("expired");
+  expect(commands()).toEqual(["review", "summarize", "check", "cancel"]);
+  vi.setSystemTime(observed + 1000);
+  await advance(30000);
+  expect(commands()).toHaveLength(4);
+  missing("totals");
+});
+
+it("does not renew the network monotonic deadline when the initial wall stalls while the offer is in flight", async () => {
+  vi.useFakeTimers();
+  await panel();
+  const initial = Date.now();
+  const finish = delayNextInventoryReply();
+  await act(async () => { click("review"); });
+  await advance(10000);
+  // No additional wall sample was observed; elapsed monotonic time still
+  // belongs to the same original review and must not be granted again.
+  vi.setSystemTime(initial);
+  await act(async () => { finish(); });
+  expect(screen.getByTestId("confirm-dialog-confirm")).toBeInTheDocument();
+  await advance(20001);
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  missing("totals");
+  expect(id("status")).toHaveTextContent("expired");
+  expect(commands()).toEqual(["review", "cancel"]);
+});
+
+
+it("honors an independently shortened network server approval deadline", async () => {
+  vi.useFakeTimers();
+  await panel();
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration<{ result: { expiresAtMs: number } }>(cmd, args);
+    return { ...reply, result: { ...reply.result, expiresAtMs: Date.now() + 12000 } };
+  });
+  await act(async () => { click("review"); });
+  expect(screen.getByTestId("confirm-dialog-confirm")).toBeInTheDocument();
+  await advance(11999);
+  expect(screen.getByTestId("confirm-dialog-confirm")).toBeInTheDocument();
+  await advance(2);
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  missing("totals");
+  expect(id("status")).toHaveTextContent("expired");
+  expect(commands()).toEqual(["review", "cancel"]);
+});
+
+it("tightens the network expiry timer on a forward wall adjustment observed during a healthy subscription", async () => {
+  vi.useFakeTimers();
+  await panel();
+  await allow();
+  expect(id("totals")).toBeVisible();
+  vi.setSystemTime(Date.now() + 28000);
+  act(() => fleet.setState({ selectedTaskId: "T-141" }));
+  await advance(2001);
+  missing("totals");
+  expect(id("status")).toHaveTextContent("expired");
+  expect(commands()).toEqual(["review", "summarize", "cancel"]);
+});
