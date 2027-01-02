@@ -383,11 +383,21 @@ it.each(["en", "zh-CN"] as const)("reopens the recorded winner without replaying
   expect(get("artifact")).toHaveTextContent(lang === "en" ? "Artifact registration · Complete" : "制品登记 · 完整");
   expect(get("artifact")).toHaveTextContent(lang === "en" ? "Local files and merge readiness were not checked" : "未核验本地内容或合入条件");
   expect(fleet.getState().tasks.every((row) => !("raceArtifact" in row))).toBe(true);
+  absent("changes");
+  get("compare").focus();
+  click("compare");
+  if (lang === "en") get("compare").blur();
+  else el("tools-close").focus();
+  await waitFor(() => expect(get("changes")).toHaveTextContent(lang === "en"
+    ? "Added 2 · Deleted 1 · Modified 3 · Mode only 1 · Type changed 1" : "新增 2 · 删除 1 · 修改 3 · 仅权限变化 1 · 类型变化 1"));
+  expect(lang === "en" ? get("compare") : el("tools-close")).toHaveFocus();
+  expect(get("changes")).not.toHaveTextContent(/worktree|maple|qa-private|\.git/);
   absent("receipt");
   absent("choose");
   act(() => vault.setState({ state: "locked" }));
   absent("history");
   absent("artifact");
+  absent("changes");
   act(() => vault.setState({ state: "unlocked" }));
   absent("artifact");
   await act(async () => fleet.getState().refresh());
@@ -450,5 +460,55 @@ it("does not confirm or show history for a contradictory renewed winner", async 
   confirm();
   expect(await screen.findByTestId("fleet-race-receipt")).toHaveTextContent("Could not verify");
   absent("history");
+  expect(submissions()).toHaveLength(1);
+});
+
+it("drops a late comparison across a momentary loss of the original subscription", async () => {
+  await open();
+  await review("T-202");
+  confirm();
+  await screen.findByTestId("fleet-race-receipt");
+  fireEvent.click(el("tools-close"));
+  await act(async () => fleet.getState().refresh());
+  fireEvent.click(el("run-tools"));
+  await screen.findByTestId("fleet-race-compare");
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = invokeOrchestration(cmd, args);
+    if (cmd === "orchestration_artifact_retirement") await waiting;
+    return reply;
+  });
+  click("compare");
+  expect(get("compare")).toBeDisabled();
+  await act(async () => {
+    const id = fleet.getState().subscriptionId;
+    fleet.setState({ subscriptionId: "sub-" + "a".repeat(32) });
+    fleet.setState({ subscriptionId: id });
+    release();
+  });
+  absent("changes");
+  expect(submissions()).toHaveLength(1);
+});
+
+it("withholds comparison without its capability and keeps unverified replies private", async () => {
+  await open();
+  await review("T-202");
+  confirm();
+  await screen.findByTestId("fleet-race-receipt");
+  fireEvent.click(el("tools-close"));
+  await act(async () => fleet.getState().refresh());
+  fireEvent.click(el("run-tools"));
+  await screen.findByTestId("fleet-race-compare");
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration<Record<string, unknown>>(cmd, args);
+    return cmd === "orchestration_artifact_retirement" ? { ...reply, path: "/private/path" } : reply;
+  });
+  click("compare");
+  await waitFor(() => expect(get("changes")).toHaveTextContent("Could not verify"));
+  expect(get("changes")).not.toHaveTextContent(/private|Added/);
+  act(() => fleet.setState({ capabilities: ["run.tools", "race.select"] }));
+  absent("compare");
+  absent("changes");
   expect(submissions()).toHaveLength(1);
 });

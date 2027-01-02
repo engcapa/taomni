@@ -244,3 +244,49 @@ fn r2736_voice_and_png_keep_separate_rights_on_the_original_unlocked_subscriptio
     assert!(service.unsubscribe("fresh"));
     assert!(voice("fresh", next).is_err());
 }
+
+#[test]
+fn r2785_comparison_requires_both_owner_capabilities_at_the_original_vault_epoch() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    crate::orchestration::store::snapshot::Directory::create(&profile).unwrap();
+    let service = OrchestrationService::open_persistent(&profile, "g").unwrap();
+    let publish = |id: &str, label: &str, capabilities: &[&str]| {
+        let mut snapshot = staged(label);
+        snapshot.subscription_id = id.to_owned();
+        snapshot.capabilities = capabilities.iter().map(|v| v.to_string()).collect();
+        let published = service
+            .publish_subscription(service.request_authority.load(Ordering::Acquire), snapshot)
+            .unwrap();
+        published
+            .capabilities
+            .iter()
+            .filter(|v| v.as_str() == "race.compareArtifact")
+            .count()
+    };
+    let both = ["race.select", "run.tools"];
+    let epoch = service.vault_epoch();
+    assert_eq!(publish("owner", "main", &both), 1);
+    assert_eq!(publish("detached", "other", &both), 0);
+    assert_eq!(
+        publish("tools", "main", &["run.tools", "race.compareArtifact"]),
+        0
+    );
+    assert_eq!(publish("select", "main", &["race.select"]), 0);
+    assert!(service.check_race_review("owner", epoch).is_ok());
+    for id in ["tools", "select", "detached"] {
+        assert!(service.check_race_review(id, epoch).is_err());
+    }
+    service.on_vault_locked(now_ms()).unwrap();
+    assert_eq!(publish("locked", "main", &both), 0);
+    service.on_vault_unlocked();
+    let next = service.vault_epoch();
+    for id in ["owner", "locked"] {
+        assert!(service.check_race_review(id, epoch).is_err());
+        assert!(service.check_race_review(id, next).is_err());
+    }
+    assert_eq!(publish("fresh", "main", &both), 1);
+    assert!(service.check_race_review("fresh", next).is_ok());
+    assert!(service.unsubscribe("fresh"));
+    assert!(service.check_race_review("fresh", next).is_err());
+}

@@ -7,6 +7,7 @@ use crate::orchestration::{local_ocr, personal_mail, wsl_inventory};
 pub(super) struct Active {
     handle: SubscriptionHandle,
     media: Option<MediaAccess>,
+    race_review_epoch: Option<u64>,
     activation: crate::orchestration::plugin_activation::Pending,
     serial: crate::orchestration::serial_inventory::Pending,
     interface: crate::orchestration::interface_inventory::Pending,
@@ -98,6 +99,25 @@ impl OrchestrationService {
         action: impl FnOnce() -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
         self.with_owner_record(id, |_| action())
+    }
+
+    pub(in crate::orchestration) fn check_race_review(
+        &self,
+        id: &str,
+        epoch: u64,
+    ) -> Result<(), OrchestrationError> {
+        self.with_owner_record(id, |record| {
+            if record.race_review_epoch != Some(epoch)
+                || self.is_vault_locked()
+                || self.vault_epoch() != epoch
+                || self.is_frozen()
+                || !self.is_primary_writer()
+                || self.is_read_only()
+            {
+                return Err(owner_subscription_lost());
+            }
+            Ok(())
+        })
     }
 
     pub(in crate::orchestration) fn with_png_subscription<T>(
@@ -360,15 +380,28 @@ impl OrchestrationService {
                 "orch.error.vaultEpochChanged",
             ));
         }
-        let media = (snapshot.window_label == "main"
+        let owner = snapshot.window_label == "main"
             && requested & VAULT_LOCKED_BIT == 0
             && self.is_primary_writer()
-            && !self.is_read_only())
-        .then(|| MediaAccess {
+            && !self.is_read_only();
+        let media = owner.then(|| MediaAccess {
             epoch: requested,
             png: snapshot.settings["personalOcr"] == true,
             voice: snapshot.settings["personalVoice"] == true,
         });
+        let race_review_epoch = (owner
+            && snapshot.generation == self.generation
+            && ["run.tools", "race.select"]
+                .iter()
+                .all(|cap| snapshot.capabilities.iter().any(|v| v == *cap)))
+        .then_some(requested);
+        let mut snapshot = snapshot;
+        snapshot
+            .capabilities
+            .retain(|cap| cap != "race.compareArtifact");
+        if race_review_epoch.is_some() {
+            snapshot.capabilities.push("race.compareArtifact".into());
+        }
         let handle = SubscriptionHandle {
             subscription_id: snapshot.subscription_id.clone(),
             window_label: snapshot.window_label.clone(),
@@ -383,6 +416,7 @@ impl OrchestrationService {
             Active {
                 handle,
                 media,
+                race_review_epoch,
                 activation: Default::default(),
                 serial: Default::default(),
                 interface: Default::default(),

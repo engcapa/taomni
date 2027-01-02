@@ -34,7 +34,7 @@ WITH wanted AS (
   FROM worktree_artifacts a JOIN wanted x ON x.dispatch=a.dispatch_id
   LEFT JOIN worktrees w ON w.id=a.worktree_id GROUP BY a.dispatch_id
 )
-SELECT x.pos,
+SELECT x.pos, o.id AS checkout,
   COALESCE(o.n,0)<=1 AND COALESCE(c.n,0)=(a.worktree_id IS NOT NULL)
     AND (o.id IS NULL OR (
       w.task_id=x.task AND w.run_id=x.run AND w.repo_root=seed.repo_root AND w.base_commit=seed.base_commit
@@ -126,6 +126,42 @@ fn status(row: &rusqlite::Row<'_>) -> Option<&'static str> {
         "partial" if published.is_none() => Some("partial"),
         _ => None,
     }
+}
+
+/// Re-resolve the exact ledger row on an explicit owner request. The
+/// snapshot's status label is never accepted as a publication witness.
+pub(in crate::orchestration) fn winner_tree(
+    store: &OrchestrationStore,
+    run: &str,
+    race: &str,
+    task: &str,
+    dispatch: &str,
+    event: &str,
+) -> Result<String> {
+    let decision = store
+        .conn
+        .query_row(DECISIONS, params![store.generation(), race], Decision::read)
+        .optional()
+        .map_err(|_| corrupt())?
+        .ok_or_else(corrupt)?;
+    if decision.winner != task || decision.seq.to_string() != event {
+        return Err(corrupt());
+    }
+    let (candidate, _) = decision.verified(store)?;
+    if candidate.run != run || candidate.dispatch != dispatch {
+        return Err(corrupt());
+    }
+    let key = lookup(0, &decision, &candidate).ok_or_else(corrupt)?;
+    let (id, complete): (String, bool) = store
+        .conn
+        .query_row(LEDGER, [json!([key]).to_string()], |row| {
+            Ok((row.get("checkout")?, status(row) == Some("complete")))
+        })
+        .map_err(|_| corrupt())?;
+    if !complete {
+        return Err(corrupt());
+    }
+    Ok(id)
 }
 
 pub(super) fn project(store: &OrchestrationStore, rows: &mut [Value], keys: &[Value]) {

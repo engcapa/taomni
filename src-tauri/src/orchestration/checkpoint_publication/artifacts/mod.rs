@@ -8,6 +8,7 @@ mod entry;
 mod retirement;
 #[cfg(unix)]
 pub(in crate::orchestration) mod staging;
+mod winner;
 use entry::Entry;
 pub(in crate::orchestration) use entry::Publication;
 #[cfg(test)]
@@ -38,6 +39,9 @@ struct Request {
     rename_all_fields = "camelCase"
 )]
 enum Action {
+    CompareWinner {
+        target: winner::Target,
+    },
     Cleanup {
         operation: cleanup::Operation,
     },
@@ -186,6 +190,7 @@ impl Context<'_> {
     fn handle(&self, action: Action) -> Result<Value> {
         let service = self.service;
         match action {
+            Action::CompareWinner { target } => winner::compare(self, &target),
             Action::Cleanup { operation } => cleanup::execute(self, operation),
             Action::List { after } => {
                 let s = service.store_guard()?;
@@ -288,6 +293,18 @@ pub(crate) fn execute(
         }
         _ => None,
     };
+    let winner_owner = if let Action::CompareWinner { target } = &req.command {
+        if actor.device_id.as_deref() != Some("local-desktop")
+            || actor.run_id.is_some()
+            || actor.dispatch_id.is_some()
+            || actor.epoch.is_some()
+        {
+            return Err(changed());
+        }
+        Some(target.subscription_id.clone())
+    } else {
+        None
+    };
     let ctx = Context {
         #[cfg(unix)]
         index_owner: subscriber.as_deref(),
@@ -302,6 +319,10 @@ pub(crate) fn execute(
     if let Some(sub) = subscriber {
         service.with_owner_subscription(&sub, || Ok(()))?;
         view["subscriptionId"] = json!(sub);
+    }
+    if let Some(id) = winner_owner {
+        service.check_race_review(&id, epoch)?;
+        view["subscriptionId"] = json!(id);
     }
     view["runId"] = json!(req.run_id);
     view["generation"] = json!(req.generation);

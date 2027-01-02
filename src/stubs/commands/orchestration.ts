@@ -46,7 +46,7 @@ import { handoffFixture, subscribeOmittedHandoff } from "./orchestrationHandoff"
 import { prChecksFixture, refreshFixture, resetPrChecksFixture } from "./orchestrationPrChecks";
 import { gateFixture, withGateFixture } from "./orchestrationGate";
 import { raceStartFixture, withRaceStart } from "./orchestrationRaceStart";
-import { raceFixture, withRaceFixture } from "./orchestrationRace";
+import { compareRaceFixture, raceFixture, withRaceFixture } from "./orchestrationRace";
 import { reviewFixture, withReviewFixture } from "./orchestrationReanchor";
 import { branchesFixture } from "./orchestrationBranches";
 import { directoryFixture, subscriptionFixture, SAMPLE_DIFF_LINES } from "./orchestrationSubscription";
@@ -120,7 +120,10 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_history_search") return indexFixture(args, state) as T;
   if (cmd === "orchestration_usage_import_directory") return directoryExample(args, state.generation) as T;
   if (cmd === "orchestration_usage_import_status") return usageImportStatus(args, state.generation, state) as T;
-  if (cmd === "orchestration_artifact_retirement") return artifactFixture(args, state.generation) as T;
+  if (cmd === "orchestration_artifact_retirement") {
+    if ((args.request as { command?: { type?: string } })?.command?.type === "compareWinner") return compareRaceFixture(state, args) as T;
+    return artifactFixture(args, state.generation) as T;
+  }
   if (cmd === "orchestration_document_expiry") return undoExpiryFixture(args, state.generation, state) as T;
   const worker = workerFixture(cmd, args, state);
   if (worker !== undefined) return worker as T;

@@ -19775,6 +19775,14 @@ controls:
   selector: '[data-testid="fleet-race-artifact"]'
   kind: display
   optional: true
+- id: fleet-race-compare
+  selector: '[data-testid="fleet-race-compare"]'
+  kind: interactive
+  optional: true
+- id: fleet-race-changes
+  selector: '[data-testid="fleet-race-changes"]'
+  kind: display
+  optional: true
 - id: fleet-race-receipt
   selector: '[data-testid="fleet-race-receipt"]'
   kind: display
@@ -28033,6 +28041,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2781–R2785 的 TC-AGENT-RACE-01 在胜者登记后加入键盘主动比较、分类计数和焦点检查。独立 Git 验证另列。
 
 R2776–R2780 的 TC-AGENT-015 补充清单复核期间到期、批次回滚、暂存后到期和已完成记录的独立验证。
 

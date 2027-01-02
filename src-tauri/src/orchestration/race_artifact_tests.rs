@@ -174,3 +174,38 @@ fn withholds_quarantined_and_unverifiable_winner_records() {
         store.conn.execute_batch("ROLLBACK TO mutation; RELEASE mutation").unwrap();
     }
 }
+
+#[test]
+fn r2781_only_complete_original_winner_registration_resolves_for_comparison() {
+    for independent in [false, true] {
+        let store = winner(independent);
+        let expected: String = store
+            .conn
+            .query_row(
+                "SELECT id FROM worktrees WHERE owner_dispatch_id='d'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let lookup = |run, task, dispatch, event| {
+            winner_tree(&store, run, "race-123456abcdef", task, dispatch, event)
+        };
+        assert_eq!(lookup("r", "winner", "d", "1").unwrap(), expected);
+        for (run, task, dispatch, event) in [
+            ("other", "winner", "d", "1"),
+            ("r", "other-task", "d", "1"),
+            ("r", "winner", "other", "1"),
+            ("r", "winner", "d", "01"),
+        ] {
+            assert!(lookup(run, task, dispatch, event).is_err());
+        }
+        store
+            .conn
+            .execute(
+                "DELETE FROM settings WHERE key LIKE 'artifact.retire.v1.owned.%'",
+                [],
+            )
+            .unwrap();
+        assert!(lookup("r", "winner", "d", "1").is_err());
+    }
+}

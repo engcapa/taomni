@@ -107,3 +107,15 @@ it("clears before a page, workspace, account, task or session can be restored an
     expect(current()?.winners.get("a")?.status).toBe("partial");
   }
 });
+
+it("does not retain comparison capability from a detached or implicit main window", async () => {
+  const capabilities = ["run.tools", "race.select", "race.compareArtifact"];
+  for (const windowLabel of [undefined, "tools"]) {
+    await refresh({ ...snapshot(21), capabilities, windowLabel });
+    expect(fleet.getState().capabilities).not.toContain("race.compareArtifact");
+    expect(current()).toBeNull();
+  }
+  await refresh({ ...snapshot(22), capabilities });
+  expect(fleet.getState().capabilities).toContain("race.compareArtifact");
+  expect(current()?.winners.get("a")?.status).toBe("complete");
+});

@@ -9,6 +9,7 @@ import { watchTaskReadback } from "../../stores/taskReadback";
 import { observeOwner } from "../../stores/observedOwner";
 import { useOrchestrationStore as fleet, type OrchestrationUiState as State } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
+import { FleetRaceComparison } from "./FleetRaceComparison";
 import { Button } from "../ui/Button";
 import { useObservedOwner } from "./useObservedOwner";
 
@@ -215,6 +216,7 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
               : record.status === "missing" ? t("orchestration.raceArtifactMissing")
               : t("orchestration.raceArtifactConflict")}
           </p>}
+          {record.status === "complete" && <FleetRaceComparison taskId={taskId} runId={runId} record={record} principal={principal} />}
         </li>)}
       </ul>
       <p className="text-[var(--taomni-text-muted)]">{t("orchestration.raceHistoryEffect")}</p>

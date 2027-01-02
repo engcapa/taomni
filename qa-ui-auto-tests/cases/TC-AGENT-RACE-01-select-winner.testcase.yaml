@@ -98,6 +98,17 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-race-artifact"]'
     contains: Artifact registration · Complete. Local files and merge readiness were not checked.
+- assert_not_visible: '[data-testid="fleet-race-changes"]'
+- press:
+    selector: '[data-testid="fleet-race-compare"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-changes"]'
+    contains: Added 2 · Deleted 1 · Modified 3 · Mode only 1 · Type changed 1
+- assert_text:
+    selector: '[data-testid="fleet-race-changes"]'
+    contains: Entries involving a link or submodule · 1.
+- assert_focus_on: '[data-testid="fleet-race-compare"]'
 - assert_not_visible: '[data-testid="fleet-race-choose"]'
 - assert_not_visible: '[data-testid="fleet-race-receipt"]'
 - click: '[data-testid="fleet-tools-close"]'
@@ -204,9 +215,9 @@ verification:
       expectation: The confirmation and refresh produced no renderer exception.
     results: [31, 32, 34, 35, 36, 37, 38, 40, 41]
   - id: R4
-    requirement: Reopen the tools to review the recorded decision without repeating the command.
-    ui_standard: [UI-I18N-01, UI-A11Y-02, UI-FOC-02]
-    actions: [42, 50]
+    requirement: Reopen the recorded decision and explicitly compare the registered artifact against its starting commit.
+    ui_standard: [UI-I18N-01, UI-A11Y-02, UI-FOC-02, UI-KEY-01, UI-BTN-01, UI-BTN-03]
+    actions: [42, 49, 55]
     checkpoints:
     - step: 43
       expectation: A previously selected winner is visible in the reopened tools.
@@ -219,38 +230,46 @@ verification:
     - step: 47
       expectation: The winning dispatch has a complete artifact registration. No local content or merge check is claimed.
     - step: 48
-      expectation: There is no new selection action for a closed contest.
-    - step: 49
-      expectation: An earlier command receipt cannot stand in for the persisted decision.
+      expectation: Reopening the tools has not run a comparison.
+    - step: 50
+      expectation: The read-only result counts additions, deletions, content edits, mode changes and type changes separately.
     - step: 51
-      expectation: Keyboard focus returns to the same task tools.
+      expectation: A separate count flags a link or submodule without exposing its name.
     - step: 52
+      expectation: Focus returns to the comparison button if no other control was selected.
+    - step: 53
+      expectation: There is no new selection action for a closed contest.
+    - step: 54
+      expectation: An earlier command receipt cannot stand in for the persisted decision.
+    - step: 56
+      expectation: Keyboard focus returns to the same task tools.
+    - step: 57
       expectation: Reopening introduced no renderer error.
-    results: [43, 44, 45, 46, 47, 48, 49, 51, 52]
+    results: [43, 44, 45, 46, 47, 48, 50, 51, 52, 53, 54, 56, 57]
   - id: R5
     requirement: Suppress an inconsistent dispatch acknowledgement and prevent further submissions on the same snapshot.
     ui_standard: [UI-BTN-03, UI-BTN-04, UI-FOC-02, UI-I18N-01]
-    actions: [53, 54, 55, 56, 58, 59, 61, 67]
+    actions: [58, 59, 60, 61, 63, 64, 66, 72]
     checkpoints:
-    - step: 57
-      expectation: The run tools show the independent race selection.
-    - step: 60
-      expectation: The original choice is independently pinned.
     - step: 62
-      expectation: The mismatched reply leads to a check-before-continuing message.
-    - step: 63
-      expectation: The nearby problem is announced to keyboard users.
-    - step: 64
-      expectation: No mismatched dispatch, private path or success claim appears in the message.
+      expectation: The run tools show the independent race selection.
     - step: 65
-      expectation: A fresh subscription is needed to consider any further choice.
-    - step: 66
-      expectation: The uncertain selection cannot simply be repeated.
+      expectation: The original choice is independently pinned.
+    - step: 67
+      expectation: The mismatched reply leads to a check-before-continuing message.
     - step: 68
-      expectation: The user can exit without retrying.
+      expectation: The nearby problem is announced to keyboard users.
     - step: 69
+      expectation: No mismatched dispatch, private path or success claim appears in the message.
+    - step: 70
+      expectation: A fresh subscription is needed to consider any further choice.
+    - step: 71
+      expectation: The uncertain selection cannot simply be repeated.
+    - step: 73
+      expectation: The user can exit without retrying.
+    - step: 74
       expectation: The conflict is handled locally.
-    results: [57, 60, 62, 63, 64, 65, 66, 68, 69]
+    results: [62, 65, 67, 68, 69, 70, 71, 73, 74]
   visual:
   - check: Inspect the native choices, confirmation and wrapped identifiers in both locales at narrow widths and in light and dark themes.
     method: manual
@@ -298,6 +317,15 @@ verification:
       switch pages and restore the original workspace. No old label returns without fresh evidence.
       No paths, skipped names, Git objects or credentials appear. Reopening history performs no
       filesystem, Git, winner selection, merge or publication operation.
+  - check: On an isolated Linux Git host, compare a published winner against its original commit and independently inspect both immutable trees with NUL-delimited raw records.
+    method: external
+    reason: >-
+      Verify an empty comparison, names containing newlines, non-UTF-8 paths, executable bits, links,
+      submodules, content edits and renames counted as deletion plus addition. Change the live checkout
+      and branch separately. Counts must still refer to the two recorded objects. A missing seal, changed
+      direct ref, duplicate receipt, partial artifact, revoked subscription, locked Vault, timeout or
+      truncated output must withhold all counts. Check for unchanged index, worktree, HEAD and refs,
+      no network, no helper invocation and no leaked names. Confirm keyboard focus and both locales.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

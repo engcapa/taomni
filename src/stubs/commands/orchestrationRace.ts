@@ -36,7 +36,7 @@ function contestants(state: StubState): OrchestrationTask[] {
 export function withRaceFixture(state: StubState, snapshot: OrchestrationSubscriptionSnapshot) {
   if (!enabled()) return snapshot;
   return {
-    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select"],
+    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select", "race.compareArtifact"],
     subscriptionId: "sub-" + (++subscription).toString(16).padStart(32, "0"),
     tasks: [...snapshot.tasks, ...contestants(state)],
   };
@@ -55,4 +55,18 @@ export function raceFixture(state: StubState, params: Record<string, unknown>, r
     raceId, winnerTaskId: winner.id, winnerDispatchId: conflict ? "disp-other" : winner.raceDispatchId,
     preservedLosingWorktrees: ["/qa-private/unselected-A", "/qa-private/unselected-B"],
   } };
+}
+
+export function compareRaceFixture(state: StubState, args: Record<string, unknown>) {
+  const request = args.request as { generation: string; runId: string; command: {
+    type: string; target: { taskId: string; raceId: string; dispatchId: string; revision: string; subscriptionId: string; eventSeq: string };
+  } };
+  const winner = settled.get(state);
+  const target = request.command.target;
+  if (!enabled() || !winner || winner.winner !== "T-202" || request.generation !== state.generation || request.runId !== runId
+    || target.subscriptionId !== "sub-" + subscription.toString(16).padStart(32, "0") || target.revision !== "3"
+    || target.raceId !== raceId || target.taskId !== winner.winner || target.eventSeq !== winner.eventSeq
+    || target.dispatchId !== "disp-maple") throw new Error("unverified");
+  return { ...target, status: "compared", generation: state.generation, runId,
+    changes: { added: 2, deleted: 1, modified: 3, modeOnly: 1, typeChanged: 1, special: 1 } };
 }

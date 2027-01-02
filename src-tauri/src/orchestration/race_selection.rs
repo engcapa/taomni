@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 #[path = "race_artifact.rs"]
 mod artifact;
+pub(in crate::orchestration) use artifact::winner_tree;
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
