@@ -299,7 +299,7 @@ fn forced_unmount_and_disconnected_windows_drain_receipts_before_reentry() {
     let mut session = crate::Session::open(&temp.path().canonicalize().unwrap()).unwrap();
     let fixture = Arc::new(Fixture::default());
     session.pages.platform = Some(Arc::new(Backend(fixture.clone())));
-    for turn in 0..3 {
+    for turn in 0..4 {
         fixture.reaped.store(false, Ordering::Release);
         let mut tabs = [attach(&mut session, 1), attach(&mut session, 2)];
         for socket in &mut tabs {
@@ -332,13 +332,15 @@ fn forced_unmount_and_disconnected_windows_drain_receipts_before_reentry() {
             .unwrap();
         assert!(!fixture.reaped.load(Ordering::Acquire));
         assert!(session.pages.ready());
-        if turn != 1 {
+        if matches!(turn, 0 | 2) {
             command(
                 &mut last,
                 json!({"kind":"close","sequence":3,"viewport":1,"force":true}),
             );
         }
-        last.close(None).unwrap();
+        if turn != 3 {
+            last.close(None).unwrap();
+        } // Otherwise the native window disappeared without a WebSocket close frame.
         drop(last);
         assert_reaped(&fixture);
         session
@@ -353,6 +355,6 @@ fn forced_unmount_and_disconnected_windows_drain_receipts_before_reentry() {
         assert!(session.pages.ready());
     }
     let calls = fixture.commands.lock().unwrap();
-    assert_eq!(calls.iter().filter(|s| s.as_str() == "shutdown").count(), 3);
-    assert_eq!(calls.iter().filter(|s| s.as_str() == "close").count(), 6);
+    assert_eq!(calls.iter().filter(|s| s.as_str() == "shutdown").count(), 4);
+    assert_eq!(calls.iter().filter(|s| s.as_str() == "close").count(), 8);
 }

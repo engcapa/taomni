@@ -45,6 +45,19 @@ fn permitted(request: &Request, host: &str) -> bool {
         && !headers.contains_key("authorization")
 }
 
+// A WebView can close TCP without sending a WebSocket close frame on
+// window teardown. Discard that transport only. A malformed WebSocket,
+// invalid payload or failed owner check must still fail the session.
+fn disconnected(err: &Error) -> bool {
+    matches!(
+        err,
+        Error::ConnectionClosed
+            | Error::Protocol(tungstenite::error::ProtocolError::ResetWithoutClosingHandshake)
+    ) || matches!(err, Error::Io(e) if matches!(e.kind(),
+            ErrorKind::BrokenPipe | ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset |
+            ErrorKind::ConnectionAborted | ErrorKind::NotConnected))
+}
+
 fn pending(err: &Error) -> bool {
     matches!(err, Error::Io(e) if e.kind() == ErrorKind::WouldBlock)
 }
@@ -202,6 +215,14 @@ pub(super) fn serve(
                     wait(live(), deadline)?;
                     continue;
                 }
+                Err(e) if ready && disconnected(&e) => {
+                    flushing = None;
+                    if waiting_for_end.is_none() {
+                        engine.disconnect()?;
+                        lost = true;
+                    }
+                    detached = Some(deadline);
+                }
                 Err(_) => return Err(closed()),
             }
         }
@@ -221,7 +242,14 @@ pub(super) fn serve(
             idle = false;
             match event {
                 Event::Opened(id) if &id == owner && !ready => {
-                    socket.send(Message::text("ready")).map_err(|_| closed())?;
+                    if let Err(e) = socket.send(Message::text("ready")) {
+                        if !disconnected(&e) {
+                            return Err(closed());
+                        }
+                        engine.disconnect()?;
+                        lost = true;
+                        detached = Some(now + TIMEOUT);
+                    }
                     verified.store(engine.sandbox_verified(), Ordering::Release);
                     ready = true;
                 }
@@ -263,6 +291,14 @@ pub(super) fn serve(
                         continue;
                     }
                     if let Err(e) = socket.send(Message::Binary(data.into())) {
+                        if disconnected(&e) {
+                            if waiting_for_end.is_none() {
+                                engine.disconnect()?;
+                                lost = true;
+                            }
+                            detached = Some(now + TIMEOUT);
+                            continue;
+                        }
                         if !pending(&e) {
                             return Err(closed());
                         }
@@ -309,8 +345,12 @@ pub(super) fn serve(
                     thread::sleep(TICK);
                 }
             }
-            Ok(Message::Close(_)) | Err(Error::ConnectionClosed | Error::Io(_))
-                if ready && live() && engine.current() =>
+            received
+                if ready
+                    && live()
+                    && engine.current()
+                    && (matches!(received, Ok(Message::Close(_)))
+                        || received.as_ref().is_err_and(disconnected)) =>
             {
                 // A window may be destroyed before the renderer can write
                 // its command. Only the bound owner can be cancelled here.
