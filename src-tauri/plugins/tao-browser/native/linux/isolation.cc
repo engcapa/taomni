@@ -1,5 +1,8 @@
 #include "isolation.h"
 #include "fork_policy.h"
+#ifdef TAO_LINUX_RELEASE_RELAY
+#include "retirement.h"
+#endif
 #ifdef TAO_LINUX_NAMESPACE_SDK
 #include "namespace_entry.h"
 #endif
@@ -185,14 +188,39 @@ bool NoOrphan(int parent) {
   return prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && poll(&descriptor, 1, 0) == 0 && !close(parent);
 }
 
-[[noreturn]] void Wait(int control, pid_t child, bool init) {
+[[noreturn]] void Wait(int control, pid_t child, bool init, int retirement = -1) {
   if (!DropPrivileges()) _exit(103);
   close(control);
   close(STDIN_FILENO);
   close(STDOUT_FILENO);
   int status = 0;
+#ifdef TAO_LINUX_RELEASE_RELAY
+  StockRetirement witness(retirement);
+#endif
   for (;;) {
-    pid_t result = waitpid(init ? -1 : child, &status, 0);
+    pid_t next = init ? -1 : child;
+#ifdef TAO_LINUX_RELEASE_RELAY
+    if (retirement >= 0) {
+      siginfo_t info{};
+      if (waitid(P_ALL, 0, &info, WEXITED | WNOWAIT)) {
+        if (errno == EINTR) continue;
+        _exit(104);
+      }
+      if (info.si_pid <= 0) _exit(104);
+      next = info.si_pid;
+      // Chromium exits its stock syscall brokers with status 1 at EOF.
+      // No other exit is exempt. Verify the exact task before reaping.
+      if (next != child && witness.Broker(info)) {
+        pid_t result;
+        do {
+          result = waitpid(next, &status, 0);
+        } while (result < 0 && errno == EINTR);
+        if (result != next || !WIFEXITED(status) || WEXITSTATUS(status) != 1) _exit(105);
+        continue;
+      }
+    }
+#endif
+    pid_t result = waitpid(next, &status, 0);
     if (result == -1 && errno == EINTR) continue;
     if (result == child) break;
     if (result == -1) _exit(104);
@@ -248,9 +276,19 @@ bool Enter(int control, bool diagnostic) {
   // kernel PID namespace, including helpers that have left the group.
   parent = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
   if (parent < 0) _exit(108);
+  int retirement = -1;
+#ifdef TAO_LINUX_RELEASE_RELAY
+  if (!diagnostic) {
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, pair) ||
+        !Transfer(control, pair[0], 'P') || close(pair[0])) _exit(110);
+    retirement = pair[1];
+  }
+#endif
   child = fork();
   if (child < 0) _exit(109);
-  if (child) Wait(control, child, true);
+  if (child) Wait(control, child, true, retirement);
+  if (retirement >= 0 && close(retirement)) _exit(111);
   return close(203) == 0 && NoOrphan(parent) && getppid() == 1 && getpid() == 2 && DropPrivileges();
 }
 

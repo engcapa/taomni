@@ -186,7 +186,7 @@ impl Drop for Gateway {
     }
 }
 
-fn receive(socket: &UnixStream, expected: u8) -> io::Result<File> {
+pub(super) fn receive(socket: &UnixStream, expected: u8) -> io::Result<File> {
     let mut storage = [0usize; 8];
     let mut tag = [0u8; 1];
     let mut iov = libc::iovec {

@@ -128,6 +128,14 @@ impl Display {
                 variables.push((key, value));
             }
         }
+        // Keep an explicitly synchronous Fcitx session synchronous in
+        // native CEF tools as well. The desktop may otherwise handle one
+        // Return twice, once directly and once from the asynchronous IME.
+        if env::var("GTK_IM_MODULE").as_deref() == Ok("fcitx")
+            && env::var("FCITX_ENABLE_SYNC_MODE").as_deref() == Ok("1")
+        {
+            variables.push(("FCITX_ENABLE_SYNC_MODE", OsString::from("1")));
+        }
         if name != "x11"
             && let Some(socket) = env::var_os("WAYLAND_DISPLAY").filter(|s| !s.is_empty())
         {
@@ -224,6 +232,7 @@ pub(super) struct Guard {
     link: gateway::Boundary,
     census: census::Census,
     pending: Option<Instant>,
+    retirement: Option<fs::File>,
 }
 impl Guard {
     pub fn attach(
@@ -240,6 +249,7 @@ impl Guard {
         let link = gateway::Boundary::receive(socket, route, diagnostic, restricted)?;
         Ok(Self {
             link,
+            retirement: vendor.then(|| gateway::receive(socket, b'P')).transpose()?,
             pending: None,
             census: census::Census::new(
                 pid,
@@ -305,11 +315,15 @@ impl Guard {
             Err(e) => Err(e),
         }
     }
-    pub fn complete(&self, closed: u32) -> io::Result<()> {
+    pub fn complete(&mut self, closed: u32) -> io::Result<()> {
         if self.pending.is_some() {
             return Err(refused());
         }
-        self.census.complete(closed)
+        self.census.complete(closed)?;
+        if let Some(endpoint) = self.retirement.take() {
+            self.census.authorize_brokers(&endpoint)?;
+        }
+        Ok(())
     }
     pub fn finish(&mut self) -> io::Result<serde_json::Value> {
         let counts = self.link.finish()?;

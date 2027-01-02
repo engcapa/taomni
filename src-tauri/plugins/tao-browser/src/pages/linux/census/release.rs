@@ -30,7 +30,7 @@ const RELAY_UDP: &str = "--force-webrtc-ip-handling-policy=disable_non_proxied_u
 // bypass or duplicate is accepted. Delegate all other checks unchanged.
 fn fixed_switches<'a>(mut fields: &'a [&'a str]) -> io::Result<Vec<&'a str>> {
     let mut rest = Vec::new();
-    let mut seen = [false; 3];
+    let mut seen = [false; 5];
     while let Some((&value, next)) = fields.split_first() {
         let mut width = 1;
         let split = [
@@ -41,14 +41,20 @@ fn fixed_switches<'a>(mut fields: &'a [&'a str]) -> io::Result<Vec<&'a str>> {
             "~NOTFOUND",
         ];
         let index = if value == RELAY_DNS {
-            Some(0)
+            0
         } else if fields.starts_with(&split) {
             width = split.len();
-            Some(0)
+            0
         } else if value == RELAY_UDP {
-            Some(1)
+            1
         } else if value == "--disable-quic" {
-            Some(2)
+            2
+        } else if value == "--use-gl=disabled" {
+            rest.push(value);
+            3
+        } else if value == "--gpu-sandbox-failures-fatal=yes" {
+            rest.push(value);
+            4
         } else {
             if [
                 "--tao-native-transport",
@@ -62,10 +68,6 @@ fn fixed_switches<'a>(mut fields: &'a [&'a str]) -> io::Result<Vec<&'a str>> {
             ]
             .iter()
             .any(|key| value.starts_with(key))
-                && !matches!(
-                    value,
-                    "--use-gl=disabled" | "--gpu-sandbox-failures-fatal=yes"
-                )
             {
                 return Err(gap("browser-release-switch"));
             }
@@ -73,7 +75,7 @@ fn fixed_switches<'a>(mut fields: &'a [&'a str]) -> io::Result<Vec<&'a str>> {
             fields = next;
             continue;
         };
-        if std::mem::replace(&mut seen[index.ok_or_else(refused)?], true) {
+        if std::mem::replace(&mut seen[index], true) {
             return Err(gap("browser-release-duplicate-switch"));
         }
         fields = &fields[width..];
@@ -179,6 +181,8 @@ impl Tree {
             // The broker is forked before the service installs its own BPF.
             // Chromium installs a separate BrokerProcessPolicy in the child.
             Role::Broker(tag) => credentials(status, Role::Child(tag), false, floor),
+            // The video service also came from the filtered zygote.
+            Role::Child(b'v') => credentials(status, Role::Child(b's'), false, floor),
             role => credentials(status, role, false, floor),
         }
     }
@@ -249,6 +253,52 @@ mod tests {
     }
 
     #[test]
+    fn both_services_and_their_sandboxed_brokers_must_be_present_once() {
+        let mut tree = Tree::default();
+        let node = |role| Node {
+            role,
+            user: 1,
+            net: 2,
+            pid: 3,
+        };
+        for (id, role) in [
+            (1, Role::Guard),
+            (2, Role::Init),
+            (3, Role::Browser),
+            (4, Role::Child(b'z')),
+            (5, Role::Child(b'z')),
+            (6, Role::Child(b'g')),
+            (7, Role::Child(b'n')),
+            (8, Role::Broker(b'g')),
+        ] {
+            tree.nodes.insert(id, node(role));
+        }
+        assert!(tree.complete().is_err());
+        let broker = ["--type=broker"];
+        assert!(tree.classify(3, &broker).is_err());
+        assert!(tree.classify(6, &["--type=utility-broker"]).is_err());
+        assert!(tree.classify(7, &["--type=gpu-process-broker"]).is_err());
+        assert!(
+            tree.classify(7, &["--type=broker", "--no-sandbox"])
+                .is_err()
+        );
+        let role = tree.classify(7, &broker).unwrap();
+        assert_eq!(role, Role::Broker(b'n'));
+        tree.nodes.insert(9, node(role));
+        assert!(tree.complete().is_ok());
+        tree.nodes.insert(10, node(role));
+        assert!(tree.complete().is_err());
+        let gpu = [
+            "--type=gpu-process",
+            "--gpu-sandbox-failures-fatal=yes",
+            "--use-gl=disabled",
+        ];
+        assert_eq!(tree.classify(3, &gpu).unwrap(), Role::Child(b'g'));
+        assert!(tree.classify(3, &gpu[..2]).is_err());
+        assert!(tree.classify(3, &[gpu[0], gpu[2]]).is_err());
+    }
+
+    #[test]
     fn fixed_egress_switches_cannot_authorize_a_native_transport_or_a_second_mapping() {
         let filtered =
             |args: &[&str]| -> io::Result<Role> { classify(&fixed_switches(args)?, false) };
@@ -262,6 +312,14 @@ mod tests {
             .chain([process])
             .collect::<Vec<_>>();
         assert_eq!(filtered(&split).unwrap(), Role::Child(b'r'));
+        for duplicated in [
+            "--disable-quic",
+            "--use-gl=disabled",
+            "--gpu-sandbox-failures-fatal=yes",
+            RELAY_UDP,
+        ] {
+            assert!(filtered(&[process, duplicated, duplicated]).is_err());
+        }
         for extra in [
             "--no-sandbox",
             "--tao-native-transport",

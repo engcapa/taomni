@@ -3,6 +3,7 @@
 //! seccomp checks, and our entry filter never counts as Chromium's policy.
 mod proof;
 mod release;
+mod retirement;
 mod topology;
 
 use super::{IMAGE, NAMESPACE_SDK, refused};
