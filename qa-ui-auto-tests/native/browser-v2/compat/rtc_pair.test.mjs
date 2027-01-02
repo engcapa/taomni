@@ -16,7 +16,7 @@ const script = new Script(readFileSync(resolve(
 ), "utf8"));
 const spec = { id: "ice-relay", host: "192.0.2.8", port: 38578, relay: true };
 
-async function run(samples) {
+async function run(samples, relay = true) {
   let reads = 0;
   let elapsed = 0;
   const actions = [];
@@ -41,20 +41,24 @@ async function run(samples) {
       const row = samples[Math.min(reads++, samples.length - 1)];
       if (row.closed) channel.readyState = "closed";
       const selectedCandidatePairId = row.id ?? "pair";
+      const transportId = row.transportId ?? "transport";
+      const localId = row.localId ?? "local", remoteId = row.remoteId ?? "remote";
       return new Map([
-        ["transport", { type: "transport", selectedCandidatePairId }],
+        [transportId, { id: transportId, type: "transport", dtlsState: "connected", selectedCandidatePairId, ...row.transport }],
+        ...(row.extra ? [["other-transport", { type: "transport", selectedCandidatePairId }]] : []),
         [selectedCandidatePairId, {
           type: "candidate-pair", nominated: true, state: "succeeded",
-          localCandidateId: "local", remoteCandidateId: "remote", ...row.pair,
+          transportId, localCandidateId: localId, remoteCandidateId: remoteId, ...row.pair,
         }],
-        ["local", { candidateType: "relay", relayProtocol: "udp" }],
-        ["remote", { candidateType: "host", protocol: "udp", address: spec.host, port: spec.port, ...row.remote }],
+        [localId, { type: "local-candidate", protocol: "udp", transportId,
+          candidateType: "relay", relayProtocol: "udp", ...row.local }],
+        [remoteId, { type: "remote-candidate", transportId, candidateType: "host", protocol: "udp", address: spec.host, port: spec.port, ...row.remote }],
       ]);
     }
   }
 
   await script.runInNewContext({
-    p: { rtc: spec, base: "/" }, RTCPeerConnection: Peer,
+    p: { rtc: { ...spec, relay }, base: "/" }, RTCPeerConnection: Peer,
     window: { addEventListener() {} },
     fetch(path, request) {
       actions.push([path, JSON.parse(request.body)]);
@@ -95,6 +99,12 @@ test("waits for the same nominated pair to publish success without replaying the
 test("never accepts stale, failed or wrong peer evidence even if a later sample looks valid", async () => {
   for (const bad of [
     { pair: { nominated: false } }, { pair: { state: "failed" } }, { closed: true },
+    { extra: true }, { transportId: "new" }, { localId: "new" }, { remoteId: "new" },
+    { pair: { type: "transport" } }, { pair: { transportId: "elsewhere" } },
+    { transport: { dtlsState: "closed" } }, { local: { protocol: "tcp" } },
+    { local: { relayProtocol: "tcp" } }, { local: { candidateType: "host" } },
+    { local: { transportId: "elsewhere" } }, { remote: { transportId: "elsewhere" } },
+    { remote: { type: "local-candidate" } }, { remote: { candidateType: "relay" } },
     { id: "other" }, { remote: { port: spec.port + 1 } }, { remote: { address: "192.0.2.9" } },
     { remote: { protocol: "tcp" } }, { pair: { localCandidateId: "missing" } },
   ]) {
@@ -111,4 +121,17 @@ test("keeps the wait bounded when the selected pair never succeeds", async () =>
   assert.deepEqual(result.pairs, []);
   assert.ok(result.reads > 1 && result.reads <= 32);
   assert.ok(result.elapsed >= 300 && result.elapsed <= 3000);
+});
+
+test("direct probes require a UDP candidate without a TURN allocation", async () => {
+  for (const candidateType of ["host", "srflx", "prflx"]) {
+    const result = await run([{ local: { candidateType, relayProtocol: undefined } }], false);
+    assert.deepEqual(result.reports, ["rtc"]);
+    assert.equal(result.pairs[0][1].relayProtocol, null);
+  }
+  for (const local of [{}, { candidateType: "host" }, { candidateType: "relay", relayProtocol: undefined }]) {
+    const result = await run([{ local }], false);
+    assert.deepEqual(result.reports, ["rtc-failure"]);
+    assert.deepEqual(result.pairs, []);
+  }
 });

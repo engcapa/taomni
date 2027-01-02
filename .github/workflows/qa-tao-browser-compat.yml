@@ -217,6 +217,7 @@ jobs:
           TAOMNI_QA_TAP_USERNS: '1'
         run: |
           python -B -m unittest discover -v -s qa-ui-auto-tests/native/browser-v2/compat
+          node --test qa-ui-auto-tests/native/browser-v2/compat/capture_stop.test.mjs qa-ui-auto-tests/native/browser-v2/compat/rtc_pair.test.mjs
           python -B -m unittest discover -s .agents/skills/qa-ui-auto/scripts -p 'test_browser_compat_*.py'
           python -B -m unittest test_browser_public test_browser_fixture_scope
           cargo install tauri-driver --version 2.0.4 --locked
