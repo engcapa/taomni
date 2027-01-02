@@ -11,8 +11,8 @@ pub const FRONTEND: &str = "frontend/index.js";
 pub const INDEX: &str = "cef-index.json";
 // The 235 vendor files match the installed workbench. The release client
 // uses deterministic source paths. The index contains no fixture endpoints.
-pub const INDEX_SHA256: &str = "850664d4e1d7535a433df8ee657cac87d1afb16634421a69af0f2ffd2762c7a9";
-const RUNTIME_SHA256: &str = "e1ac301146953348bf321d51c8ddd57e540c9ae6889bfb5d335143e1e90c26ec";
+pub const INDEX_SHA256: &str = "f3671d31bb5b4bcf67a146505b76ed70122a273cca95c88ba4d8ca05f44f8085";
+const RUNTIME_SHA256: &str = "d4d3147cd5d8a2d6c7b84211382d6e5b0fed257eaa21a2c8ad40067f195c8073";
 
 // The signed six-target v0.6.15 release is a rollback target. Never rotate
 // this pair when reviewing a replacement client for the current release.
