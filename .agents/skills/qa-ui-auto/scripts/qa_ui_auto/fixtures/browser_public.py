@@ -192,11 +192,18 @@ def admitted_frame(row):
             and row.get("width", 0) >= 128 and row.get("height", 0) >= 96)
 
 
-def accepted(key, row):
+def assigned_origin(key, row):
     hosts = (urlsplit(ALL_SITES[key]).hostname, *REDIRECTS.get(key, ()))
-    return (row["origin"].removesuffix("/") in {"https://" + host for host in hosts}
-            and admitted_frame(row) and not row["loading"] and row["document"] > 0
-            and row["colors"] >= 6 and row["detail"] >= 150)
+    return row["origin"].removesuffix("/") in {"https://" + host for host in hosts}
+
+
+def detailed(row):
+    return row["colors"] >= 6 and row["detail"] >= 150
+
+
+def accepted(key, row):
+    return (assigned_origin(key, row) and admitted_frame(row)
+            and not row["loading"] and row["document"] > 0 and detailed(row))
 
 
 def observe(ctx, capture=False):
@@ -219,6 +226,7 @@ def visit(ctx, key, *, repeat=False):
     start = time.monotonic()
     deadline = start + 35
     first_frame = None
+    milestones = dict(origin=None, detail=None, document=None, complete=None)
     windows = platform.system() == "Windows"
     ready = None
     first = None
@@ -230,14 +238,25 @@ def visit(ctx, key, *, repeat=False):
         uninterrupted &= continuity(first, row)
         if row["error"] or now > deadline:
             break
-        if first_frame is None and uninterrupted and admitted_frame(row):
+        observed = uninterrupted and admitted_frame(row)
+        if first_frame is None and observed:
             first_frame = now
             # Each cold Windows visit verifies and stages the signed CEF
             # runtime. Give the document its own bounded interval after the
             # first leased frame. No redirect or repaint restarts this clock.
             if windows:
                 deadline = now + 35
-        if accepted(key, row):
+        # Sample the existing host observations only. A painted origin can
+        # precede OnLoadEnd by many seconds. No observation restarts the
+        # deadline or substitutes for a complete, stable final document.
+        complete = accepted(key, row)
+        if observed and assigned_origin(key, row):
+            for name, present in (("origin", True), ("detail", detailed(row)),
+                                  ("document", row["document"] > 0),
+                                  ("complete", complete)):
+                if present and milestones[name] is None:
+                    milestones[name] = round(now - start, 2)
+        if complete:
             if ready is None:
                 ready = now
             if now - ready >= 0.8:
@@ -263,6 +282,7 @@ def visit(ctx, key, *, repeat=False):
         with (Path(ctx.case_dir) / ("public-" + key + ("-repeat" if repeat else "") + ".png")).open("xb") as stream:
             stream.write(base64.b64decode(preview, validate=True))
     return dict(key=key, url=ALL_SITES[key], seconds=round(time.monotonic() - start, 2),
+                milestoneSeconds=milestones,
                 firstFrameSeconds=None if first_frame is None else round(first_frame - start, 2),
                 passed=bool(first_frame is not None and ready is not None and now <= deadline and now - ready >= 0.8
                             and accepted(key, row) and recorded and uninterrupted),

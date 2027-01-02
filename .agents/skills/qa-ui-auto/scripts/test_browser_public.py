@@ -310,6 +310,10 @@ class PublicWorkbench(unittest.TestCase):
         success = self.visit()
         self.assertEqual((success["firstFrameSeconds"], success["seconds"]), (20, 42))
         self.assertTrue(success["passed"])
+        self.assertEqual(success["milestoneSeconds"], dict(origin=20, detail=20, document=41, complete=41))
+        partial = self.visit(complete=56)
+        self.assertFalse(partial["passed"])
+        self.assertEqual(partial["milestoneSeconds"], dict(origin=20, detail=20, document=None, complete=None))
         # Never renew the network budget on subsequent paints or a mount change.
         for changes, end in ((dict(frame=36), 35), (dict(complete=56), 55),
                              (dict(complete=54.5), 55), (dict(replaced=23), 42),
