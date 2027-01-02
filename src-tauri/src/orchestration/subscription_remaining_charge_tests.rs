@@ -343,3 +343,6 @@ fn deny_mixed_later_roster(f: &Joint, paid: bool, end: i64, review: &str) {
     assert!(!other_payer(&s, &reviewed, &key, &d.run, &payer.dispatch).unwrap_or(false));
     assert_eq!(s.query_budget_status(&reviewed).unwrap().settled_nano, "26");
 }
+
+#[path = "subscription_departure_chronology_tests.rs"]
+mod chronology;

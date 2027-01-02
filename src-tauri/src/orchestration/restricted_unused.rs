@@ -4,7 +4,9 @@
 //! verifies every earlier pair against the immutable opening record.
 use super::*;
 use crate::orchestration::budget_cycles::restricted::MAX_REVIEW_PERIODS;
-use crate::orchestration::{billing_identity, budget_store::build_budget_scope_key};
+use crate::orchestration::{
+    billing_identity, budget_actor_recovery::FENCED_EXIT, budget_store::build_budget_scope_key,
+};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -167,6 +169,33 @@ fn witnesses(
     dispatch_witnesses(s, run, absent, now, false)
 }
 
+// Full-roster reviews and reconstruction of an already approved joint
+// replacement use the original approval time, not today's later receipt.
+// A pin may predate dispatch creation; the actual session binding cannot.
+// Keep the existing source fingerprint unchanged for proven older grants.
+fn terminal_witness_before(
+    s: &OrchestrationStore,
+    dispatch: &str,
+    bound_at: i64,
+    reviewed_at: i64,
+) -> Result<bool> {
+    s.conn
+        .query_row(
+            &format!(
+                "SELECT EXISTS(SELECT 1 FROM dispatches d
+                 LEFT JOIN fenced_dispatch_exits f ON {FENCED_EXIT}
+                 WHERE d.id=?1 AND d.slot_held=0
+                 AND typeof(d.created_at)='integer' AND d.created_at<=?2
+                 AND ((d.state='fenced' AND f.confirmed_at_ms BETWEEN ?2 AND ?3)
+                   OR (d.state='settled' AND typeof(d.settled_at)='integer'
+                       AND d.settled_at BETWEEN ?2 AND ?3)))"
+            ),
+            params![dispatch, bound_at, reviewed_at],
+            |row| row.get(0),
+        )
+        .map_err(|_| reset_required())
+}
+
 fn dispatch_witnesses(
     s: &OrchestrationStore,
     run: &str,
@@ -217,6 +246,7 @@ fn dispatch_witnesses(
         }
         if !identity.trusted()
             || (state == "fenced" && !s.has_fenced_exit_proof(&id)?)
+            || (bind_session && !terminal_witness_before(s, &id, verified, now)?)
             || serde_json::to_string(&identity).map_err(|_| reset_required())? != raw
         {
             return Err(reset_required());
