@@ -416,6 +416,16 @@ verification:
       originals, without disclosing account/session identifiers or consent bodies. The historical departure
       exception explains that charge only; later readback, replay or reopening cannot fund a new run, re-admit B,
       duplicate a debit or grant another replacement. No synthetic estimate or UI receipt replaces the signed bill.
+  - check: In the same paid and unused original joint replacement histories, independently verify the continuing,
+      leaving and returning roles against their actual terminal observations no later than the original joint
+      approval. In a disposable fault copy shift only one role's otherwise valid exit to after that approval,
+      then restore the earlier or exactly equal original time.
+    method: external
+    reason: Neither the nested verified departure nor the outer other-payer attribution may accept a later
+      observation as proof of the old decision. Preserve the valid earlier allocation as historical only and the
+      original 66/81 historical debit, 15 current debit, 100 current ceiling, B 26/250 and C 15/30 personal
+      records; no extra audit, ledger write, replay, replacement or admission. Verify the original real signed
+      records separately; source-level tests of chronology cannot prove the actual invoice or process exit.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

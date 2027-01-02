@@ -834,6 +834,17 @@ verification:
       The ordinary immutable deletion attempt must fail; a missing projected copy cannot prove the original approval
       chain. Preserve original actual ledger and unrelated history; no reconstructed proof, fabricated historical
       funding, implicit new member, widened limit or partial settlement after rejection.
+  - check: Compare the matching original person's terminal witness with the exact full-roster review time, then
+      the historical joint approval time, for the retained, leaving and returning accounts independently.
+      On fault copies with the otherwise same valid original pin/session, shift only one terminal observation
+      beyond that specific cutoff; repeat for an earlier or equal legitimate terminal observation.
+    method: external
+    reason: A valid exit receipt acquired later cannot retroactively prove the older approval or authorize a new
+      return from that older review. Deny in both existing full-roster and later-charge attribution boundaries.
+      Keep the previous roster, grant, personal limits, historical charges and audit rows intact; preserve equal
+      milliseconds and legitimate original pre-dispatch pins, and independently re-review any genuinely later
+      eligible evidence. The original R2909 changed-roster rejection still applies. Use only disposable, separately
+      authorized profiles and matching original signed records; a UI fixture or source-isolate SQL pass is insufficient.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
