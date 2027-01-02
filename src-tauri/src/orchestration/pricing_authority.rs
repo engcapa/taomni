@@ -232,7 +232,7 @@ impl OrchestrationStore {
             if exists != last.is_some_and(|(seq, _)| seq == m.sequence) {
                 return Err(invalid());
             }
-            recovery::restore(self, &policy, &m, now)?;
+            recovery::restore(self, &policy, &m, raw, now)?;
             self.save_verified_pricing(&version, &m.rates, now, m.valid_until_ms)?;
             if !exists {
                 let inserted = self.conn.execute(

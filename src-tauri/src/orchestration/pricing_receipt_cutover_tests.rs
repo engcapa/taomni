@@ -26,18 +26,78 @@ fn successor(f: &Fixture) -> Vec<u8> {
 }
 
 fn carrier(entries: Value) -> Vec<u8> {
-    let payload = json!({
-        "issuer":"next","endpoint":NEXT,"keyId":"next-1","sequence":1,
+    edition(1, Some(entries))
+}
+
+fn edition(sequence: i64, archive: Option<Value>) -> Vec<u8> {
+    let mut manifest = json!({
+        "issuer":"next","endpoint":NEXT,"keyId":"next-1","sequence":sequence,
         "validFromMs":100,"validUntilMs":600,
-        "rates":[{"modelId":"model","pricingVersion":"signed:next:1","currency":"USD",
-            "inputNanoPerToken":999,"outputNanoPerToken":17}],
-        "restoreReceipts":entries
-    })
-    .to_string();
+        "rates":[{"modelId":"model","pricingVersion":format!("signed:next:{sequence}"),"currency":"USD",
+            "inputNanoPerToken":999,"outputNanoPerToken":17}]
+    });
+    if let Some(entries) = archive {
+        manifest["restoreReceipts"] = entries;
+    }
+    let payload = manifest.to_string();
     let signature = SigningKey::from_bytes(&[91; 32]).sign(&[DOMAIN, payload.as_bytes()].concat());
     json!({"payload":payload,"signatureHex":hex::encode(signature.to_bytes())})
         .to_string()
         .into_bytes()
+}
+
+#[test]
+fn r2904_surviving_receipt_replay_binds_the_actual_signed_carrier_and_its_original_commitment() {
+    let f = Fixture::new();
+    let mut db = OrchestrationStore::open_in_memory("cutover-carrier").unwrap();
+    pin(&policy(&f, 350));
+    missing(&f, &mut db);
+    pin(&policy(&f, 450));
+    // This earlier edition is genuine but never carried the archived quote.
+    db.publish_price_response(NEXT, &edition(1, None), 500)
+        .unwrap();
+    let unrelated: String = db.conn.query_row(
+        "SELECT operation_id FROM audit_log WHERE policy='usage.pricing.original.v1' AND created_at=500",
+        [],|r|r.get(0)).unwrap();
+    let raw = edition(
+        2,
+        Some(json!([{"issuer":"fixture","sequence":2,
+        "envelope":String::from_utf8(f.body(2,20)).unwrap()}])),
+    );
+    db.publish_price_response(NEXT, &raw, 510).unwrap();
+    assert_eq!(repaired(&db), 1);
+    assert!(verified(&db));
+    db.conn.execute_batch("SAVEPOINT changed_carrier").unwrap();
+    db.conn
+        .execute(
+            "UPDATE audit_log SET result=?1 WHERE policy='usage.pricing.restored.v1'",
+            [&unrelated],
+        )
+        .unwrap();
+    assert!(db.publish_price_response(NEXT, &raw, 520).is_err());
+    assert_eq!(db.latest_pricing_snapshot().window_id, Some(5));
+    db.conn
+        .execute_batch("ROLLBACK TO changed_carrier; RELEASE changed_carrier")
+        .unwrap();
+
+    // A valid-looking digest of the actual carrier is not equivalent to
+    // the commitment of its original window/rates/raw envelope.
+    db.conn.execute_batch("SAVEPOINT changed_digest").unwrap();
+    db.conn
+        .execute(
+            "UPDATE audit_log SET result=?1 WHERE policy='usage.pricing.original.v1'
+        AND created_at=510",
+            [&"a".repeat(64)],
+        )
+        .unwrap();
+    assert!(db.publish_price_response(NEXT, &raw, 520).is_err());
+    assert_eq!(db.latest_pricing_snapshot().window_id, Some(5));
+    db.conn
+        .execute_batch("ROLLBACK TO changed_digest; RELEASE changed_digest")
+        .unwrap();
+    db.publish_price_response(NEXT, &raw, 520).unwrap();
+    assert_eq!(db.latest_pricing_snapshot().window_id, Some(6));
+    assert_eq!(repaired(&db), 1);
 }
 
 fn historical(db: &OrchestrationStore) -> Vec<(i64, i64, i64, String)> {
