@@ -221,6 +221,7 @@ mod supervisor_events;
 mod supervisor_launch;
 mod supervisor_lease;
 pub mod supervisor_loop;
+mod terminal_waits;
 pub mod usage;
 mod usage_codex;
 pub(crate) mod usage_import;

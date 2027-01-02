@@ -256,11 +256,7 @@ impl OrchestrationSupervisor {
                  WHERE dispatch_id=?1",
                 params![dispatch_id, outcome_kind, now],
             ).map_err(|e| store_err("settle actor session", e))?;
-            s.conn.execute(
-                "UPDATE approvals SET state = 'expired', version = version + 1
-                 WHERE dispatch_id = ?1 AND state IN ('open', 'allowed') AND consumed_at IS NULL",
-                [dispatch_id],
-            ).map_err(|e| store_err("expire actor approvals", e))?;
+            s.close_terminal_waits(dispatch_id, now)?;
             s.conn.execute(
                 "UPDATE dispatches SET state='settled', outcome=?2, slot_held=0, settled_at=?3
                  WHERE id=?1 AND state IN ('starting', 'active', 'stopping')",

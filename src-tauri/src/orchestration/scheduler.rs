@@ -229,7 +229,11 @@ impl OrchestrationStore {
                 |row| row.get(0),
             )
             .map_err(|e| store_err("archive check unresolved actors failed", e))?;
-        if active_tasks > 0 || unknown_effects > 0 || unresolved_dispatches {
+        if active_tasks > 0
+            || unknown_effects > 0
+            || unresolved_dispatches
+            || self.has_unresolved_waits(run_id)?
+        {
             return Err(OrchestrationError::new(
                 ErrorCode::RunBusy,
                 false,
@@ -665,6 +669,12 @@ impl OrchestrationStore {
         run: &str,
         now: i64,
     ) -> Result<Option<u64>, OrchestrationError> {
+        if self.conn.is_autocommit() {
+            return self.atomic(|store| store.settle_terminal_run(run, now));
+        }
+        if self.has_unresolved_waits(run)? {
+            return Ok(None);
+        }
         let closed=self.conn.execute(
             "UPDATE runs SET state='settled',settled_at=?2 WHERE id=?1 AND state='active'
              AND NOT EXISTS(SELECT 1 FROM tasks WHERE run_id=?1 AND (active_dispatch_id IS NOT NULL
