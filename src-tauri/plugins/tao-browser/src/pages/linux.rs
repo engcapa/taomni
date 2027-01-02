@@ -355,7 +355,7 @@ impl Guard {
         if let Some(at) = self.pending {
             // A renderer may disappear during the final /proc walk. The
             // engine is waiting for F. Recheck without reopening the TAP.
-            recheck::finish_paused(at, || self.census.audit())?;
+            recheck::finish_paused(at, || self.census.audit_retiring())?;
             self.pending = None;
         }
         self.census.complete(closed)?;
