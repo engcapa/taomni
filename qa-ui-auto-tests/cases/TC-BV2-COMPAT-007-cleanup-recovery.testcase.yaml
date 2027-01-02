@@ -185,7 +185,7 @@ verification:
     - {step: 39, expectation: The dialog discloses the independent real-time route.}
     - {step: 40, expectation: The dialog rules out direct web fallback.}
     - {step: 42, expectation: Confirmation is consumed before page admission.}
-    - {step: 44, expectation: The sandbox failure is visible. No diagnostic appeared as a fallback. Windows verified the foreground owner and resolved any DirectUI action through its own native button and numeric UI Automation identity.}
+    - {step: 44, expectation: The sandbox failure is visible. No diagnostic appeared as a fallback. Windows verified the foreground owner and resolved any DirectUI action through its own native button and numeric UI Automation identity. Any CtrlNotifySink and DirectUIHWND parents retained their handles and dialog thread.}
     - {step: 45, expectation: 'Only the signed test executable consumed the refusal marker. No engine, profile, request or new confirmation remains.'}
     - {step: 51, expectation: 'Fresh ordinary consent starts a verified sandboxed page. Its retained identity is recorded for comparison. On macOS the verified browser and all its helpers use the signed ordinary app.'}
     - {step: 53, expectation: The previous execution tree and lease are gone before the next engine decision.}

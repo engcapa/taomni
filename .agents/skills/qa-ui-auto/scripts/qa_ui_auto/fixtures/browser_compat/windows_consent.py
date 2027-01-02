@@ -56,14 +56,13 @@ $controls = @(foreach ($item in $items) {
     $kind = $c.ControlType.ProgrammaticName
     if (!$c.IsOffscreen -and !$b.IsEmpty -and $b.Width -gt 0 -and $b.Height -gt 0) {
         $text = $c.Name
-        # Some DirectUI providers expose a CCPushButton as a Custom
-        # control. Require its dialog ID, class and Invoke pattern. Never
-        # invoke the pattern or identify a control from its text alone.
-        if ($kind -eq 'ControlType.Custom' -and $c.ClassName -eq 'CCPushButton' -and
-            $c.AutomationId -in @('2', '101', '102')) {
+        # DirectUI exposes the command as a pane on some TaskDialog
+        # providers. Keep the raw ID and class for strict validation.
+        if ($c.ClassName -ceq 'CCPushButton' -and
+            $kind -in @('ControlType.Button', 'ControlType.Custom', 'ControlType.Pane')) {
             $invoke = $null
             if (!$item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,
-                                             [ref]$invoke)) { continue }
+                                             [ref]$invoke)) { throw 'Missing command pattern' }
             $kind = 'ControlType.Button'
         }
         if ($kind -notin @('ControlType.Text', 'ControlType.Button')) {
@@ -82,6 +81,7 @@ $controls = @(foreach ($item in $items) {
             $kind = 'ControlType.Text'
         }
         [pscustomobject]@{kind=$kind; pid=$c.ProcessId; text=[string]$text; id=[string]$c.AutomationId;
+            class=[string]$c.ClassName; native=[int64]$c.NativeWindowHandle;
             enabled=[bool]$c.IsEnabled; x=[int]($b.Left+$b.Width/2); y=[int]($b.Top+$b.Height/2)}
     }
 })
@@ -142,9 +142,33 @@ def win32_buttons(dialog, *, inspect_wrappers=False):
     import win32gui as gui
     import win32process
 
+    thread, pid = win32process.GetWindowThreadProcessId(dialog.handle)
+    check(thread and pid == dialog.pid, "Wrong Windows dialog thread")
+
     def owned(hwnd):
-        return (win32process.GetWindowThreadProcessId(hwnd)[1] == dialog.pid
+        return (win32process.GetWindowThreadProcessId(hwnd) == (thread, dialog.pid)
                 and gui.GetAncestor(hwnd, 2) == dialog.handle)
+
+    def wrapper_chain(hwnd):
+        # CtrlNotifySink can be the native parent of a DirectUI push button.
+        # Accept exactly the two known paths. Pin each HWND across the UIA
+        # read so replacement in the same process cannot change the target.
+        def parent_of(child):
+            parent = gui.GetAncestor(child, 1)
+            check(parent and parent != child and owned(parent) and gui.IsWindowVisible(parent)
+                  and gui.IsWindowEnabled(parent), "Changed Windows button parent")
+            return parent
+
+        parent = parent_of(hwnd)
+        chain = [parent]
+        if gui.GetClassName(parent) == "CtrlNotifySink":
+            chain.append(parent_of(parent))
+        container = chain[-1]
+        check(gui.GetClassName(container) == "DirectUIHWND",
+              "Unknown Windows button outside DirectUI (depth " + str(len(chain)) + ")")
+        check(gui.GetAncestor(container, 1) == dialog.handle, "Detached DirectUI container")
+        return tuple(chain)
+
     check(gui.GetForegroundWindow() == dialog.handle and owned(dialog.handle)
           and gui.GetClassName(dialog.handle) == "#32770", "Changed Windows dialog")
     found, assigned = {}, set()
@@ -157,10 +181,8 @@ def win32_buttons(dialog, *, inspect_wrappers=False):
         check(type(key) is int and -(2**31) <= key < 2**32, "Invalid Windows control ID")
         wrapper = str(key) not in BUTTONS.values()
         if wrapper:
-            parent = gui.GetAncestor(hwnd, 1)
-            check(inspect_wrappers and parent and owned(parent) and gui.IsWindowVisible(parent)
-                  and gui.GetClassName(parent) == "DirectUIHWND",
-                  "Unknown Windows button outside DirectUI (" + control_kind(key) + ")")
+            check(inspect_wrappers, "Unexpected private Windows button ID")
+            chain = wrapper_chain(hwnd)
         if key not in (0, -1, 65535, 4294967295):
             check(key not in assigned, "Duplicate assigned Windows button ID")
             assigned.add(key)
@@ -179,7 +201,7 @@ def win32_buttons(dialog, *, inspect_wrappers=False):
         row = dict(kind="ControlType.Button", id=str(key), pid=dialog.pid, text=text, x=x, y=y,
                    enabled=True, hwnd=hwnd)
         if wrapper:
-            row["wrapper"] = True
+            row.update(wrapper=True, chain=chain)
         found[BUTTONS[text]] = row
         return True
 
@@ -195,6 +217,15 @@ def control_kind(key):
     return "ordinary" if 0 < key < 65535 else "extended"
 
 
+def action_id(item):
+    # The TaskDialog CCPushButton pane uses CommandButton_<n> for a custom
+    # TASKDIALOG_BUTTON. Only its exact class may supply this form of ID.
+    value = item.get("id")
+    if item.get("class") == "CCPushButton" and isinstance(value, str):
+        value = value.removeprefix("CommandButton_")
+    return value if value in BUTTONS.values() else None
+
+
 def bind_wrappers(buttons, paths, pid):
     """Resolve a DirectUI wrapper only from its own unique, numeric UIA action."""
     pending = [row for row in buttons if row.get("wrapper")]
@@ -207,20 +238,26 @@ def bind_wrappers(buttons, paths, pid):
         check(isinstance(nodes, list) and 0 < len(nodes) < 10
               and all(isinstance(node, dict) and node.get("pid") == pid for node in nodes)
               and nodes[0].get("native") == button["hwnd"], "Wrong Windows button path owner")
-        actions = [node for node in nodes if node.get("id") in BUTTONS.values()]
+        allowed = (0, button["hwnd"], *button.get("chain", ()))
+        check(all(node.get("native") in allowed for node in nodes), "Foreign Windows button ancestor")
+        actions = [node for node in nodes if action_id(node)]
         check(actions, "Missing DirectUI button identity (" + control_kind(int(button["id"])) + ")")
         check(len(actions) == 1, "Ambiguous DirectUI button identity")
         action, = actions
         check((action.get("kind") == "ControlType.Button" or
-               action.get("kind") == "ControlType.Custom" and action.get("class") == "CCPushButton")
+               action.get("kind") in ("ControlType.Custom", "ControlType.Pane")
+               and action.get("class") == "CCPushButton")
               and action.get("native") in (0, button["hwnd"])
               and action.get("invoke") is True and action.get("visible") is True
               and action.get("enabled") is True, "Invalid DirectUI action provider")
         check(type(action.get("text")) is str and caption(action["text"]) == button["text"]
-              and action["id"] == BUTTONS[button["text"]]
+              and action_id(action) == BUTTONS[button["text"]]
               and all(type(action.get(axis)) is int and abs(action[axis] - button[axis]) <= 1
                       for axis in ("x", "y")), "Conflicting DirectUI and native actions")
-        row = dict(button, id=action["id"])
+        row = dict(button, id=action_id(action))
+        if "chain" in button:
+            row["private_id"] = button["id"]
+            del row["chain"]
         del row["wrapper"]
         result.append(row)
     return result
@@ -230,6 +267,7 @@ def point(controls, pid, bounds, action, fixed, native=()):
     check(isinstance(controls, list) and 0 < len(controls) <= 80, "No visible Windows question controls")
     left, top, width, height = bounds
     texts, buttons, observed = [], {}, set()
+    wrappers = {row["hwnd"]: row for row in native if "private_id" in row}
     for index, item in enumerate([*controls, *native]):
         from_hwnd = index >= len(controls)
         check(isinstance(item, dict) and item.get("pid") == pid and type(item.get("text")) is str
@@ -241,7 +279,7 @@ def point(controls, pid, bounds, action, fixed, native=()):
         if not (0 <= x < width and 0 <= y < height):
             # Ignore only non-client decorations, never a dialog action.
             check(not from_hwnd and (item["kind"] != "ControlType.Button" or
-                  (caption(item["text"]) not in BUTTONS and item.get("id") not in BUTTONS.values())),
+                  (caption(item["text"]) not in BUTTONS and not action_id(item))),
                   "Windows button outside its dialog")
             continue
         text = " ".join(item["text"].split())
@@ -255,7 +293,16 @@ def point(controls, pid, bounds, action, fixed, native=()):
             check(isinstance(control_id, str), "Unexpected Windows action ID")
             check(text in BUTTONS, "Wrong Windows action label")
             check(item.get("enabled") is True, "Disabled Windows question action")
-            check(not control_id.isdecimal() or control_id == BUTTONS[text], "Changed Windows action ID")
+            if not from_hwnd and item.get("native") in wrappers and not action_id(item):
+                # Both a raw Button leaf and its command pane may appear
+                # in FindAll. The leaf is never a separate authorization.
+                row = wrappers.pop(item["native"])
+                check(item.get("class") == "Button" and control_id in ("", row["private_id"])
+                      and text == row["text"] and abs(row["x"] - item["x"]) <= 1
+                      and abs(row["y"] - item["y"]) <= 1, "Conflicting DirectUI leaf")
+                continue
+            control_id = action_id(item)
+            check(control_id == BUTTONS[text], "Changed Windows action ID")
             check((from_hwnd, text) not in observed, "Ambiguous Windows question action")
             observed.add((from_hwnd, text))
             if text in buttons:
@@ -287,8 +334,7 @@ def point(controls, pid, bounds, action, fixed, native=()):
     label, expected = LABELS.get(action, ("Cancel", "2"))
     check(label in buttons, "Missing requested Windows question action")
     control_id, x, y = buttons[label]
-    check(isinstance(control_id, str) and (not control_id.isdecimal() or control_id == expected),
-          "Wrong Windows question button identity")
+    check(control_id == expected, "Wrong Windows question button identity")
     return x, y
 
 

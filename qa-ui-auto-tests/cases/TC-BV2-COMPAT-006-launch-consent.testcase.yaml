@@ -274,7 +274,7 @@ verification:
     - {step: 71, expectation: The dialog discloses the independent real-time route.}
     - {step: 72, expectation: The dialog rules out direct web fallback.}
     - {step: 74, expectation: Confirmation is consumed before page admission.}
-    - {step: 76, expectation: 'Cancellation created no process, profile, request, site review or grant. On Windows the foreground owner and each wrapped native action were matched to the same dialog and a unique numeric UI Automation action before input.'}
+    - {step: 76, expectation: 'Cancellation created no process, profile, request, site review or grant. On Windows the foreground owner and each wrapped native action were matched to the same dialog and a unique numeric UI Automation action before input. Any CtrlNotifySink and DirectUIHWND parents retained their handles and dialog thread.'}
     - {step: 80, expectation: The first-use dialog defaults to cancellation.}
     - {step: 81, expectation: The dialog discloses the independent real-time route.}
     - {step: 82, expectation: The dialog rules out direct web fallback.}

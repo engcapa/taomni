@@ -66,12 +66,18 @@ class DialogTests(unittest.TestCase):
             gui = Mock()
             process = Mock()
             process.GetWindowThreadProcessId.side_effect = lambda hwnd: (
-                2, 42 if hwnd == 10 else options.get("pid", 42))
-            gui.GetAncestor.side_effect = lambda hwnd, kind: 15 if kind == 1 else options.get("root", 10)
+                17 if hwnd == options.get("wrong_thread") else 2,
+                42 if hwnd == 10 else options.get("pid", 42))
+            parents = {22: 15, 15: 10, 17: options.get("container_parent", 10)}
+            if options.get("parent") == "CtrlNotifySink":
+                parents[15] = 17
+            gui.GetAncestor.side_effect = lambda hwnd, kind: (
+                parents.get(hwnd) if kind == 1 else options.get("root", 10))
             gui.GetForegroundWindow.return_value = options.get("foreground", 10)
             gui.GetClassName.side_effect = lambda hwnd: {
-                10: "#32770", 15: options.get("parent", "DirectUIHWND")}.get(hwnd, "Button")
-            gui.IsWindowVisible.return_value = True
+                10: "#32770", 15: options.get("parent", "DirectUIHWND"),
+                17: options.get("container", "DirectUIHWND")}.get(hwnd, "Button")
+            gui.IsWindowVisible.side_effect = lambda hwnd: hwnd != options.get("hidden")
             gui.IsWindowEnabled.return_value = options.get("enabled", True)
             gui.GetDlgCtrlID.return_value = options.get("control_id", 101)
             gui.GetWindowRect.return_value = (230, 425, 310, 475)
@@ -91,7 +97,15 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(read(), [dict(self.controls()[3], hwnd=22)])
         self.assertEqual(read(handles=[]), [])
         self.assertEqual(read(inspect=True, control_id=0), [
-            dict(self.controls()[3], hwnd=22, wrapper=True, id="0")])
+            dict(self.controls()[3], hwnd=22, wrapper=True, id="0", chain=(15,))])
+        sink = dict(inspect=True, control_id=0, parent="CtrlNotifySink")
+        self.assertEqual(read(**sink), [
+            dict(self.controls()[3], hwnd=22, wrapper=True, id="0", chain=(15, 17))])
+        for change in (dict(container="Other"), dict(container="CtrlNotifySink"),
+                       dict(container_parent=11), dict(hidden=15), dict(hidden=17),
+                       dict(wrong_thread=15), dict(wrong_thread=17), dict(wrong_thread=22)):
+            with self.subTest(change=change), self.assertRaises(StepError):
+                read(**sink, **change)
         for values in (dict(pid=77), dict(root=11), dict(foreground=11), dict(enabled=False), dict(hit=53),
                        dict(control_id=0), dict(control_id=0, inspect=True, parent="#32770"),
                        dict(label="Other"), dict(control_id=2), dict(handles=[22, 23])):
@@ -122,6 +136,47 @@ class DialogTests(unittest.TestCase):
             with self.subTest(path=bad), self.assertRaises(StepError) as caught:
                 consent.bind_wrappers([button], bad, 42)
             self.assertNotIn("test-private-canary", str(caught.exception))
+
+    def test_command_pane_and_private_leaf_must_bind_the_same_action_in_each_prompt(self):
+        for requested, index in (("ordinary", 3), ("choose-off", 4), ("confirm-off", 3), ("decline", 2)):
+            final = requested in consent.FINAL
+            rows = self.controls(final=final)
+            command = rows[index]
+            wrapped = dict(command, hwnd=22, wrapper=True, id="0", chain=(15, 17))
+            leaf = dict(command, id="0", native=22, **{"class": "Button"})
+            pane = dict(command, kind="ControlType.Pane", id="CommandButton_" + command["id"],
+                        native=0, invoke=True, visible=True, **{"class": "CCPushButton"})
+            container = dict(pid=42, id="", native=17)
+            proof = dict(hwnd=22, attached=True, path=[leaf, pane, container])
+            buttons = consent.bind_wrappers([wrapped], [proof], 42)
+            rows[index] = dict(pane, kind="ControlType.Button")
+            self.assertEqual(consent.point([*rows, leaf], 42, self.bounds, requested, False, buttons),
+                             (command["x"] - 100, 400))
+            for invalid in (dict(pane, id="CommandButton_0101"), dict(pane, id="CommandButton_999"),
+                            dict(pane, invoke=False), dict(pane, **{"class": "Button"}),
+                            dict(pane, native=15), dict(pane, enabled=False)):
+                with self.subTest(case=requested, change=invalid), self.assertRaises(StepError):
+                    consent.bind_wrappers([wrapped], [dict(proof, path=[leaf, invalid, container])], 42)
+            for invalid in (dict(leaf, id="5"), dict(leaf, native=23), dict(leaf, x=leaf["x"]+5),
+                            dict(leaf, enabled=False), dict(leaf, **{"class": "Other"})):
+                with self.assertRaises(StepError):
+                    consent.point([*rows, invalid], 42, self.bounds, requested, False, buttons)
+            with self.assertRaises(StepError):
+                consent.point([*rows, leaf, leaf], 42, self.bounds, requested, False, buttons)
+            with self.assertRaises(StepError):
+                consent.bind_wrappers([wrapped], [dict(proof, path=[leaf, pane, dict(container, native=18)])], 42)
+
+    def test_reparenting_during_a_uia_read_is_rejected_before_input(self):
+        dialog = native.Window(10, 42, "Tao Browser")
+        device = Mock()
+        row = dict(self.controls()[3], hwnd=22, wrapper=True, id="0", chain=(15, 17))
+        with (patch.dict(consent.os.environ, SystemRoot="C:/Windows"),
+              patch.object(consent.subprocess, "CREATE_NO_WINDOW", 0, create=True),
+              patch.object(consent.subprocess, "run", return_value=Mock(stdout=b"{}", returncode=0)),
+              patch.object(consent, "win32_buttons", side_effect=[[row], [dict(row, chain=(16, 17))]]),
+              self.assertRaisesRegex(StepError, "buttons changed")):
+            consent.locate(device, dialog, "ordinary", False)
+        device.button.assert_not_called()
 
     def test_untrusted_or_unseen_controls_and_missing_warnings_cannot_authorize(self):
         rows = self.controls(final=True)
