@@ -7,6 +7,7 @@ fn fixture(tied: bool) -> Connection {
     db.execute_batch(r#"
         CREATE TABLE tasks(id TEXT,branch TEXT,created_at INTEGER,revision INTEGER,updated_at INTEGER,run_id TEXT,agent_id TEXT,state TEXT,attempt_count INTEGER,active_dispatch_id TEXT);
         CREATE TABLE dispatches(id TEXT,task_id TEXT,created_at INTEGER,attempt_seq INTEGER,epoch INTEGER,state TEXT,submission TEXT,slot_held INTEGER,fenced_at INTEGER,settled_at INTEGER,outcome TEXT,agent_id TEXT,environment_id TEXT);
+        CREATE TABLE fenced_dispatch_exits(dispatch_id TEXT PRIMARY KEY,confirmed_at_ms INTEGER NOT NULL,pid INTEGER);
         CREATE TABLE events(seq INTEGER PRIMARY KEY,generation TEXT,run_id TEXT,entity_id TEXT,revision INTEGER,event_type TEXT,projection_json TEXT,created_at INTEGER);
         INSERT INTO tasks VALUES('child','topic',100,2,105,'r','Codex','running',1,'d');
         INSERT INTO dispatches VALUES('d','child',102,1,1,'active','accepted',1,NULL,NULL,NULL,'Codex','local');
@@ -157,6 +158,9 @@ fn r2938_an_active_first_dispatch_cannot_have_a_current_terminal_or_resume_recei
         "dispatch.exited_without_done",
         "dispatch.interrupted",
         "dispatch.fenced",
+        "dispatch.disconnected_unverifiable",
+        "dispatch.lease_lost",
+        "dispatch.idle",
         "task.start_failed",
         "task.retried",
         "task.circuit_broken",
@@ -178,4 +182,40 @@ fn r2938_an_active_first_dispatch_cannot_have_a_current_terminal_or_resume_recei
         );
         assert!(read(&db, 110).is_err(), "{kind}");
     }
+}
+
+#[test]
+fn r2938_fenced_exit_event_or_persisted_witness_each_deny_restored_active() {
+    let db = fixture(false);
+    assert!(read(&db, 120).is_ok());
+    // The production record_fenced_exit event is deliberately run-less.
+    db.execute(
+        "INSERT INTO events VALUES(9,'gen',NULL,'d',1,'dispatch.fenced_exit_confirmed',?1,106)",
+        [json!({"dispatchId":"d","confirmedAtMs":106}).to_string()],
+    )
+    .unwrap();
+    assert!(read(&db, 120).is_err());
+    db.execute(
+        "DELETE FROM events WHERE event_type='dispatch.fenced_exit_confirmed'",
+        [],
+    )
+    .unwrap();
+    assert!(read(&db, 120).is_ok());
+    db.execute("INSERT INTO fenced_dispatch_exits VALUES('d',106,42)", [])
+        .unwrap();
+    assert!(read(&db, 120).is_err());
+    db.execute(
+        "DELETE FROM fenced_dispatch_exits WHERE dispatch_id='d'",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO fenced_dispatch_exits VALUES('other',101,NULL)",
+        [],
+    )
+    .unwrap();
+    assert!(
+        read(&db, 120).is_ok(),
+        "another dispatch's exit is not this active receipt"
+    );
 }

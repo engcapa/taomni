@@ -39,7 +39,8 @@ fn proof_at(
            AND d.fenced_at IS NULL AND d.settled_at IS NULL AND d.outcome IS NULL
            AND d.agent_id=t.agent_id AND d.environment_id='local'
            AND d.created_at BETWEEN t.created_at AND ?5 AND t.updated_at BETWEEN d.created_at AND ?5
-           AND NOT EXISTS(SELECT 1 FROM dispatches x WHERE x.task_id=t.id AND x.id!=d.id)",
+           AND NOT EXISTS(SELECT 1 FROM dispatches x WHERE x.task_id=t.id AND x.id!=d.id)
+           AND NOT EXISTS(SELECT 1 FROM fenced_dispatch_exits f WHERE f.dispatch_id=d.id)",
             params![task, run, agent, dispatch, now],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
@@ -49,7 +50,8 @@ fn proof_at(
              CASE WHEN length(CAST(projection_json AS BLOB)) BETWEEN 1 AND ?3 THEN projection_json END
          FROM events WHERE generation=?1 AND entity_id=?2 AND event_type IN (
            'dispatch.claimed','dispatch.active','dispatch.resumed','dispatch.stopping','dispatch.settled',
-           'dispatch.failed','dispatch.auth_required','dispatch.exited_without_done','dispatch.interrupted','dispatch.fenced')
+           'dispatch.failed','dispatch.auth_required','dispatch.exited_without_done','dispatch.interrupted','dispatch.fenced',
+           'dispatch.fenced_exit_confirmed','dispatch.disconnected_unverifiable','dispatch.lease_lost','dispatch.idle')
          ORDER BY seq LIMIT 3"
     ).map_err(|_|denied())?;
     let mut rows = query

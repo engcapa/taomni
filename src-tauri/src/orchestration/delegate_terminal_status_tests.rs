@@ -21,6 +21,7 @@ impl History {
             CREATE TABLE tasks(id TEXT,run_id TEXT,agent_id TEXT,state TEXT,active_dispatch_id TEXT,
                  attempt_count INTEGER,failure_reason TEXT,retry_failure_streak INTEGER,updated_at INTEGER);
             CREATE TABLE effects(dispatch_id TEXT,state TEXT);
+            CREATE TABLE fenced_dispatch_exits(dispatch_id TEXT PRIMARY KEY,confirmed_at_ms INTEGER NOT NULL,pid INTEGER);
             CREATE TABLE events(seq INTEGER PRIMARY KEY,generation TEXT,run_id TEXT,entity_id TEXT,
                 revision INTEGER,event_type TEXT,projection_json TEXT,created_at INTEGER);
             INSERT INTO grants VALUES('g1','first','owner','r','["worktree:read"]',105);

@@ -248,6 +248,8 @@ fn r2939_active_coordinator_or_leaf_receipts_are_required_for_exact_owner_appoin
     for leaf_target in [false, true] {
         for damage in [
             "DELETE FROM events WHERE entity_id='@target' AND event_type='dispatch.claimed'",
+            "INSERT INTO fenced_dispatch_exits(dispatch_id,confirmed_at_ms,pid) SELECT id,created_at+1,NULL FROM dispatches WHERE id='@target'",
+            "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,NULL,entity_id,1,'dispatch.fenced_exit_confirmed',json_object('dispatchId',entity_id,'confirmedAtMs',created_at),created_at FROM events WHERE entity_id='@target' AND event_type='dispatch.claimed'",
             "DELETE FROM events WHERE entity_id='@target' AND event_type='dispatch.active'",
             "UPDATE events SET run_id='foreign' WHERE entity_id='@target' AND event_type='dispatch.claimed'",
             "UPDATE events SET projection_json=json_set(projection_json,'$.taskId','foreign') WHERE entity_id='@target' AND event_type='dispatch.active'",

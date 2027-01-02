@@ -94,6 +94,8 @@ fn r2922_missing_foreign_duplicate_reordered_or_noncanonical_completion_evidence
         "INSERT INTO events SELECT NULL,generation,run_id,entity_id,revision,event_type,projection_json,created_at FROM events WHERE entity_id='current' AND event_type='dispatch.stopping'",
         "INSERT INTO events SELECT NULL,generation,run_id,entity_id,revision,event_type,projection_json,created_at FROM events WHERE entity_id='current' AND event_type='dispatch.active'",
         "INSERT INTO events SELECT NULL,generation,run_id,entity_id,1,'dispatch.failed',projection_json,created_at FROM events WHERE entity_id='current' AND event_type='dispatch.settled'",
+        "INSERT INTO events SELECT NULL,generation,run_id,entity_id,1,'dispatch.lease_lost',projection_json,created_at FROM events WHERE entity_id='current' AND event_type='dispatch.settled'",
+        "INSERT INTO events SELECT NULL,generation,NULL,entity_id,1,'dispatch.disconnected_unverifiable',projection_json,created_at FROM events WHERE entity_id='current' AND event_type='dispatch.settled'",
         "UPDATE events SET projection_json='{}' WHERE entity_id='current' AND event_type='dispatch.active'",
     ] {
         let f = completed(true, false);
@@ -245,4 +247,40 @@ fn r2928_valid_lifecycle_fingerprint_is_stable_and_binds_original_sequence() {
         .unwrap();
     assert_eq!(f.result(), Some(("finished", "succeeded")));
     assert_ne!(proof(130), original);
+}
+
+#[test]
+fn r2928_fenced_exit_event_or_persisted_witness_each_deny_restored_success() {
+    let f = completed(true, false);
+    assert_eq!(f.result(), Some(("finished", "succeeded")));
+    f.db.execute("INSERT INTO events VALUES(NULL,'gen',NULL,'current',1,'dispatch.fenced_exit_confirmed',?1,111)",
+        [json!({"dispatchId":"current","confirmedAtMs":111}).to_string()]).unwrap();
+    assert_eq!(f.result(), None);
+    f.db.execute(
+        "DELETE FROM events WHERE event_type='dispatch.fenced_exit_confirmed'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(f.result(), Some(("finished", "succeeded")));
+    f.db.execute(
+        "INSERT INTO fenced_dispatch_exits VALUES('current',111,42)",
+        [],
+    )
+    .unwrap();
+    assert_eq!(f.result(), None);
+    f.db.execute(
+        "DELETE FROM fenced_dispatch_exits WHERE dispatch_id='current'",
+        [],
+    )
+    .unwrap();
+    f.db.execute(
+        "INSERT INTO fenced_dispatch_exits VALUES('first',105,NULL)",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        f.result(),
+        Some(("finished", "succeeded")),
+        "previous dispatch exit cannot substitute current receipt"
+    );
 }

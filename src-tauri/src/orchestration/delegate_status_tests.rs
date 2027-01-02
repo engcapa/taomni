@@ -661,6 +661,8 @@ fn r2926_original_direct_child_success_must_keep_the_current_claim_and_report() 
         "UPDATE events SET projection_json=json_set(projection_json,'$.outcome','failed') WHERE event_type='dispatch.stopping' AND entity_id='@child'",
         "UPDATE events SET projection_json=json_set(projection_json,'$.taskId','foreign') WHERE event_type='dispatch.claimed' AND entity_id='@child'",
         "UPDATE events SET seq=(SELECT max(seq)+5 FROM events) WHERE event_type='dispatch.stopping' AND entity_id='@child'",
+        "INSERT INTO fenced_dispatch_exits(dispatch_id,confirmed_at_ms,pid) SELECT id,created_at+1,NULL FROM dispatches WHERE id='@child'",
+        "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,NULL,entity_id,1,'dispatch.fenced_exit_confirmed',json_object('dispatchId',entity_id,'confirmedAtMs',created_at),created_at FROM events WHERE entity_id='@child' AND event_type='dispatch.claimed'",
     ] {
         let f = Fixture::new("Codex");
         let child = f.claim();
