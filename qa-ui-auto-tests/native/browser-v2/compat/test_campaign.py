@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import hashlib
+import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,58 @@ import restricted
 
 
 class CampaignTest(unittest.TestCase):
+    def test_windows_secondary_profile_fits_and_uploads_only_the_comparison(self):
+        workflow = yaml.safe_load((qa.ROOT / ".github/workflows/qa-tao-browser-compat.yml").read_bytes())
+        steps = workflow["jobs"]["native"]["steps"]
+        launch, = (s for s in steps if s.get("if") == "runner.os == 'Windows'"
+                   and "campaign.py" in s.get("run", ""))
+        self.assertIn("--output (Join-Path $env:RUNNER_TEMP 'bv3')", launch["run"])
+        uploads = [s for s in steps if s.get("uses") == "actions/upload-artifact@v4"
+                   and s["with"]["name"].startswith("tao-browser-")]
+        self.assertEqual(len(uploads), 2)
+        windows, = (s["with"] for s in uploads if s["if"] == "always() && runner.os == 'Windows'")
+        mac, = (s["with"] for s in uploads if s["if"] == "always() && runner.os == 'macOS'")
+        self.assertEqual(windows["name"], mac["name"])
+        self.assertIs(windows["include-hidden-files"], True)
+        private = ("native-appdata", "native-appconfig", "native-appcache", "_workdirs")
+        for upload, base in ((windows, "${{ runner.temp }}/bv3"), (mac, "qa-ui-auto-report/comparison")):
+            self.assertEqual(upload["path"].splitlines(), [base + "/", *(f"!{base}/**/{d}/**" for d in private)])
+
+        # The second identity owns a separate Chromium root as well as its
+        # per-identity request context. Include the terminating NUL.
+        run = "reports/windows-native/run-20270102-113528-959311500/native-appdata"
+        identity = "00000000-0000-4000-8000-000000000001"
+        cache = PureWindowsPath(run, "com.taomni.app.qa/plugins/tao-browser/data/engines",
+                                identity, "cef", identity, "Site Characteristics Database/000003.log")
+        old = PureWindowsPath("D:/a/taomni/taomni/qa-ui-auto-report/comparison")
+        self.assertGreater(len(str(old / cache)) + 1, 260)
+        self.assertLessEqual(len(str(PureWindowsPath("D:/a/_temp/bv3") / cache)) + 1, 260)
+
+    def test_windows_temp_report_goes_directly_to_the_runner_and_its_verifier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp).resolve() / "bv3"
+            reports = output / "reports"
+            reports.mkdir(parents=True)
+            selection = output / "selection.json"
+            entry = {"id": "windows-native"}
+            env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}
+            for passed in (True, False):
+                summary = dict(report_ok=True, passed=passed, gaps=[], unreviewed=[])
+                (reports / "ci-summary.json").write_text(json.dumps(summary), encoding="utf-8")
+                with (patch.object(qa.platform, "system", return_value="Windows"),
+                      patch.object(qa, "plan", return_value=(selection, entry)),
+                      patch.object(qa, "run", return_value=0) as run):
+                    if passed:
+                        qa.hosted("media", qa.GROUPS["media"], output, env)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "required native checks failed"):
+                            qa.hosted("media", qa.GROUPS["media"], output, env)
+                execute, verify = (c.args[0] for c in run.call_args_list)
+                self.assertEqual(execute[1:], [qa.SCRIPTS / "ci_execute.py", "--selection", selection,
+                                               "--entry", "windows-native", "--report", reports / "windows-native"])
+                self.assertEqual(verify[1:], ["-m", "qa_ui_auto.ci", "report", "--selection", selection,
+                                              "--reports", reports])
+
     def test_source_reader_requires_ordinary_cache_and_one_matching_package(self):
         for system, group in (("Linux", "stock"), ("Darwin", "controlled"), ("Windows", "controlled")):
             with self.subTest(system=system):

@@ -352,6 +352,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # The second identity nests two UUIDs under native-appdata.
+          # Keep Chromium's own database files within the Win32 path limit.
           $authorization = @()
           switch ($env:QA_GROUP) {
             'public' { $authorization += '--authorize-public' }
@@ -359,7 +361,7 @@ jobs:
           }
           python -B qa-ui-auto-tests/native/browser-v2/compat/campaign.py $env:QA_GROUP @authorization `
             --cache (Join-Path $env:RUNNER_TEMP 'tao-verified-sdk') --target src-tauri/target/browser-host `
-            --output qa-ui-auto-report/comparison
+            --output (Join-Path $env:RUNNER_TEMP 'bv3')
       - name: Install, qualify and run the selected native comparison
         if: runner.os == 'macOS'
         run: |
@@ -378,7 +380,20 @@ jobs:
           TAOMNI_QA_BROWSER_LAB: disposable-runner
         run: python -B -m qa_ui_auto.fixtures.browser_compat.runner_trust cleanup
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && runner.os == 'Windows'
+        with:
+          name: tao-browser-${{ inputs.group }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/bv3/
+            !${{ runner.temp }}/bv3/**/native-appdata/**
+            !${{ runner.temp }}/bv3/**/native-appconfig/**
+            !${{ runner.temp }}/bv3/**/native-appcache/**
+            !${{ runner.temp }}/bv3/**/_workdirs/**
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
         with:
           name: tao-browser-${{ inputs.group }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           include-hidden-files: true
