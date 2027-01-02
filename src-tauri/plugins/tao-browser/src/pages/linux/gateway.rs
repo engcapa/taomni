@@ -21,8 +21,9 @@ use taomni_browser_routing::flow::{Direction, Gate, Path, Traffic};
 
 const SEALED: u8 = 0;
 const LIVE: u8 = 1;
-const ENDING: u8 = 2;
-const LOST: u8 = 3;
+const PAUSED: u8 = 2;
+const ENDING: u8 = 3;
+const LOST: u8 = 4;
 
 fn denied() -> io::Error {
     io::Error::other("browser-egress-gate")
@@ -65,6 +66,9 @@ unsafe extern "C" fn inspect(
             observer.active = true;
         }
         LIVE | SEALED => (),
+        // Keep the worker and connection tracking alive during admission of
+        // another renderer. No packet in either direction reaches libslirp.
+        PAUSED => return i32::from(dir == 2),
         _ => return 0,
     }
     if dir == 2 {
@@ -85,7 +89,7 @@ unsafe extern "C" fn inspect(
     let result = observer.gate.ethernet(bytes, direction, Instant::now());
     let count = &mut observer.counts.frames[dir as usize][result as usize];
     *count = count.saturating_add(1);
-    i32::from(result != Traffic::Denied && observer.state.load(Ordering::Acquire) < ENDING)
+    i32::from(result != Traffic::Denied && observer.state.load(Ordering::Acquire) == LIVE)
 }
 
 pub(super) struct Gateway {
@@ -187,8 +191,11 @@ fn receive(socket: &UnixStream, expected: u8) -> io::Result<File> {
         message.msg_iovlen = 1;
         message.msg_control = storage.as_mut_ptr().cast();
         message.msg_controllen = mem::size_of_val(&storage);
-        if libc::recvmsg(socket.as_raw_fd(), &mut message, libc::MSG_CMSG_CLOEXEC) != 1 {
-            return Err(io::Error::last_os_error());
+        match libc::recvmsg(socket.as_raw_fd(), &mut message, libc::MSG_CMSG_CLOEXEC) {
+            -1 => return Err(io::Error::last_os_error()),
+            0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+            1 => (),
+            _ => return Err(denied()),
         }
         let mut received = Vec::new();
         let mut header = libc::CMSG_FIRSTHDR(&message);
@@ -298,6 +305,22 @@ impl Boundary {
         }
     }
 
+    pub fn pause(&self, paused: bool) -> io::Result<()> {
+        let Self::Attached(gateway) = self else {
+            return Err(denied());
+        };
+        let (from, to) = if paused {
+            (LIVE, PAUSED)
+        } else {
+            (PAUSED, LIVE)
+        };
+        gateway
+            .state
+            .compare_exchange(from, to, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| ())
+            .map_err(|_| denied())
+    }
+
     pub fn current(&self) -> bool {
         match self {
             Self::Attached(gateway) => gateway.current(),
@@ -335,5 +358,68 @@ fn peer(stream: &UnixStream) -> io::Result<u32> {
             return Err(denied());
         }
         Ok(credentials.pid as u32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paused_inspection_denies_both_directions_and_cannot_revive_a_lost_boundary() {
+        let state = Arc::new(AtomicU8::new(SEALED));
+        let boundary = Boundary::Attached(Gateway {
+            state: state.clone(),
+            worker: None,
+        });
+        let mut observer = Observer {
+            state: state.clone(),
+            active: false,
+            counts: Counts::default(),
+            gate: Gate::new(Path::Direct),
+        };
+        let mut check = |dir| {
+            // SAFETY: the pointer belongs to this call and no frame is supplied.
+            unsafe {
+                inspect(
+                    (&mut observer as *mut Observer).cast(),
+                    std::ptr::null(),
+                    0,
+                    dir,
+                )
+            }
+        };
+        assert!(boundary.pause(false).is_err());
+        boundary.activate().unwrap();
+        assert_eq!(check(2), 1);
+        boundary.pause(true).unwrap();
+        assert_eq!(check(0), 0);
+        assert_eq!(check(1), 0);
+        assert_eq!(check(2), 1);
+        assert!(boundary.activate().is_err());
+        boundary.pause(false).unwrap();
+        assert_eq!(state.load(Ordering::Acquire), LIVE);
+        boundary.pause(true).unwrap();
+        state.store(LOST, Ordering::Release);
+        assert!(boundary.pause(false).is_err());
+        assert_eq!(check(2), 0);
+    }
+
+    #[test]
+    fn a_peer_that_exits_before_sending_the_service_listener_is_not_a_timeout() {
+        let (control, child) = UnixStream::pair().unwrap();
+        drop(child);
+        let failure = receive(&control, b'L').unwrap_err();
+        assert_eq!(failure.kind(), io::ErrorKind::UnexpectedEof);
+    }
+
+    #[test]
+    fn a_service_tag_without_its_kernel_descriptor_never_opens_the_gate() {
+        use std::io::Write;
+
+        let (control, mut child) = UnixStream::pair().unwrap();
+        child.write_all(b"L").unwrap();
+        let failure = receive(&control, b'L').unwrap_err();
+        assert_eq!(failure.to_string(), "browser-egress-gate");
     }
 }

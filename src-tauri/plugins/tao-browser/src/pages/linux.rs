@@ -196,6 +196,7 @@ pub(super) fn diagnostic_blocked() -> Option<&'static str> {
 pub(super) struct Guard {
     link: gateway::Boundary,
     census: census::Census,
+    pending: Option<Instant>,
 }
 impl Guard {
     pub fn attach(
@@ -209,11 +210,23 @@ impl Guard {
         let link = gateway::Boundary::receive(socket, route, diagnostic, restricted)?;
         Ok(Self {
             link,
+            pending: None,
             census: census::Census::new(pid, base, diagnostic)?,
         })
     }
     pub fn intent(&mut self, tag: u8) -> io::Result<()> {
-        self.census.intent(tag)
+        self.census.intent(tag)?;
+        if self.census.ready() {
+            self.pause()?;
+        }
+        Ok(())
+    }
+    fn pause(&mut self) -> io::Result<()> {
+        if self.pending.is_none() {
+            self.link.pause(true)?;
+            self.pending = Some(Instant::now());
+        }
+        Ok(())
     }
     pub fn current(&self) -> bool {
         self.link.current()
@@ -227,9 +240,39 @@ impl Guard {
         self.link.activate()
     }
     pub fn audit(&mut self) -> io::Result<()> {
-        self.census.audit()
+        match self.census.audit() {
+            Ok(()) => {
+                if self.pending.take().is_some() {
+                    self.link.pause(false)?;
+                }
+                Ok(())
+            }
+            // A child launch is announced before fork and before installing
+            // its final filter. Keep reading launch notices with egress
+            // suspended until the entire tree passes one complete census.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::WouldBlock
+                ) || e.raw_os_error() == Some(libc::ESRCH) =>
+            {
+                self.pause()?;
+                if self
+                    .pending
+                    .is_some_and(|at| at.elapsed() < Duration::from_millis(750))
+                {
+                    Ok(())
+                } else {
+                    Err(e)
+                }
+            }
+            Err(e) => Err(e),
+        }
     }
     pub fn complete(&self, closed: u32) -> io::Result<()> {
+        if self.pending.is_some() {
+            return Err(refused());
+        }
         self.census.complete(closed)
     }
     pub fn finish(&mut self) -> io::Result<serde_json::Value> {

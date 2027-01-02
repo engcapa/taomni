@@ -14,7 +14,6 @@
 #include <sched.h>
 #include <signal.h>
 #include <sys/ioctl.h>
-#include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
@@ -25,6 +24,7 @@
 
 #include <array>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -38,29 +38,76 @@ bool Put(const char* path, const std::string& text) {
   return close(fd) == 0 && size == static_cast<ssize_t>(text.size());
 }
 
-bool File(const char* name, const char* value) {
-  int fd = memfd_create("tao-resolver", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-  if (fd < 0) return false;
-  std::string path = "/proc/self/fd/" + std::to_string(fd);
-  bool ok = write(fd, value, strlen(value)) == static_cast<ssize_t>(strlen(value)) &&
-      fchmod(fd, 0444) == 0 &&
-      fcntl(fd, F_ADD_SEALS, F_SEAL_SEAL | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_WRITE) == 0 &&
-      mount(path.c_str(), name, nullptr, MS_BIND, nullptr) == 0 &&
-      mount(nullptr, name, nullptr, MS_BIND | MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NODEV |
-            MS_NOEXEC, nullptr) == 0;
-  return close(fd) == 0 && ok;
-}
+// A memfd lives on an internal mount outside the process mount tree.
+// Linux rejects a bind of that descriptor with EINVAL. Create the files
+// on a fresh, private tmpfs, seal the entire filesystem before exposing
+// any of them, then restore the original shared-memory mount.
+constexpr char kStaging[] = "/dev/shm";
+constexpr unsigned long kSafe = MS_NOSUID | MS_NODEV | MS_NOEXEC;
+struct ResolverFile {
+  const char* path;
+  const char* destination;
+  std::string_view content;
+
+  bool Stage() const {
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return false;
+    bool ok = write(fd, content.data(), content.size()) == static_cast<ssize_t>(content.size()) &&
+              fchmod(fd, 0444) == 0;
+    return close(fd) == 0 && ok;
+  }
+
+  bool Bind() const {
+    if (mount(path, destination, nullptr, MS_BIND, nullptr) ||
+        mount(nullptr, destination, nullptr, MS_BIND | MS_REMOUNT | MS_RDONLY | kSafe, nullptr))
+      return false;
+    // Read back the exact target through its system path. In particular
+    // resolv.conf can itself be a symlink into /run/systemd/resolve/.
+    int fd = open(destination, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return false;
+    struct stat info{};
+    std::array<char, 256> bytes{};
+    bool ok = fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_nlink == 1 &&
+              info.st_size == static_cast<off_t>(content.size()) &&
+              read(fd, bytes.data(), bytes.size()) == info.st_size &&
+              content == std::string_view(bytes.data(), content.size());
+    return close(fd) == 0 && ok;
+  }
+};
 
 bool PrivateResolver() {
   // No host nscd/systemd-resolved request socket. Prevent search-suffix
   // expansion and keep both Chromium and libc resolution on the TAP.
   if (access("/run/nscd", F_OK) == 0 &&
-      mount("tmpfs", "/run/nscd", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC,
-            "size=4096,mode=000") != 0) return false;
-  return File("/etc/resolv.conf", "nameserver 10.0.2.3\noptions ndots:1 attempts:2 timeout:2\n") &&
-      File("/etc/nsswitch.conf", "passwd: files\ngroup: files\nhosts: files dns\nservices: files\n"
-           "protocols: files\nnetworks: files\n") &&
-      File("/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n");
+      mount("tmpfs", "/run/nscd", "tmpfs", kSafe, "size=4096,mode=000") != 0) return false;
+  const ResolverFile files[] = {
+      {"/dev/shm/resolv.conf", "/etc/resolv.conf",
+       "nameserver 10.0.2.3\noptions ndots:1 attempts:2 timeout:2\n"},
+      {"/dev/shm/nsswitch.conf", "/etc/nsswitch.conf",
+       "passwd: files\ngroup: files\nhosts: files dns\nservices: files\n"
+       "protocols: files\nnetworks: files\n"},
+      {"/dev/shm/hosts", "/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n"},
+  };
+  if (mount("tmpfs", kStaging, "tmpfs", kSafe, "size=65536,nr_inodes=8,mode=0700"))
+    return false;
+  for (const auto& file : files) {
+    if (!file.Stage()) return false;
+  }
+  if (mount(nullptr, kStaging, nullptr, MS_REMOUNT | MS_RDONLY | kSafe, nullptr)) return false;
+  for (const auto& file : files) {
+    if (!file.Bind()) return false;
+  }
+  return umount2(kStaging, 0) == 0;
+}
+
+bool PrivateScratch(const std::string& user, const std::string& group) {
+  // ProcessSingleton requires a filesystem socket below TMPDIR. An
+  // application path with two UUIDs exceeds sockaddr_un::sun_path. Only
+  // the engine's private mount namespace can resolve this short name.
+  std::string options = "mode=0700,uid=" + user + ",gid=" + group;
+  constexpr char path[] = "/dev/shm/tao";
+  return !mount("tmpfs", kStaging, "tmpfs", kSafe, options.c_str()) &&
+         !mkdir(path, 0700) && !setenv("TMPDIR", path, 1);
 }
 
 bool Flags(int sock, ifreq& dev) {
@@ -176,7 +223,7 @@ bool Enter(int control, bool diagnostic) {
       prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner ||
       unshare(CLONE_NEWNS | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWUTS | CLONE_NEWPID) ||
       mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) ||
-      !PrivateResolver()) return false;
+      !PrivateResolver() || !PrivateScratch(u, g)) return false;
 #ifdef TAO_LINUX_NAMESPACE_SDK
   if (!diagnostic) {
     // Only the actual sandboxed NetworkService owns an Internet interface.

@@ -81,6 +81,28 @@ fn arguments<'a>(args: &'a [u8], image: &str) -> io::Result<Vec<&'a str>> {
     Ok(fields)
 }
 
+// CHILD_ALLOW_SELF deliberately execs /proc/self/exe to prevent an
+// update from replacing the child image. Resolve that specific argv[0]
+// in the observed process, never in this observer. A rewritten title,
+// another alias, or a different process image cannot claim this form.
+fn program<'a>(
+    args: &[u8],
+    entry: &Path,
+    image: &'a str,
+    binary: &fs::Metadata,
+) -> io::Result<&'a str> {
+    let exe = entry.join("exe");
+    same_image(&exe, binary)?;
+    if fs::read_link(exe)? != Path::new(image) {
+        return Err(gap("browser-image-changed"));
+    }
+    if args.starts_with(b"/proc/self/exe\0--type=") {
+        Ok("/proc/self/exe")
+    } else {
+        Ok(image)
+    }
+}
+
 fn classify(fields: &[&str], diagnostic: bool) -> io::Result<Role> {
     let mut role = None;
     let mut subtype = None;
@@ -210,11 +232,13 @@ fn credentials(text: &str, role: Role, diagnostic: bool, floor: u32) -> io::Resu
                 _ => 0,
             };
             if field(text, "Seccomp")? != "2" || count <= floor + inherited {
-                return Err(gap(if tag == b'z' {
-                    "browser-zygote-seccomp-unverified"
-                } else {
-                    "browser-child-seccomp-unverified"
-                }));
+                if tag == b'z' {
+                    return Err(gap("browser-zygote-seccomp-unverified"));
+                }
+                return Err(io::Error::new(
+                    io::ErrorKind::WouldBlock,
+                    "browser-child-seccomp-unverified",
+                ));
             }
         }
     }
@@ -300,6 +324,7 @@ impl Census {
         let mut topology = topology::Tree::default();
         let mut critical = BTreeSet::new();
         let mut roles = BTreeSet::new();
+        let mut checked = BTreeMap::new();
         let mut renderer = false;
         while let Some((pid, ppid, expected)) = todo.pop_front() {
             if seen.len() >= 256 || !seen.insert(pid) {
@@ -308,10 +333,18 @@ impl Census {
             let entry = PathBuf::from(format!("/proc/{pid}"));
             let stamp = start(&entry)?;
             let status = fs::read_to_string(entry.join("status"))?;
-            if number(field(&status, "PPid")?)? != ppid
-                || number(field(&status, "Tgid")?)? != pid
-                || field(&status, "State")?.starts_with(['Z', 'X'])
-            {
+            if number(field(&status, "PPid")?)? != ppid || number(field(&status, "Tgid")?)? != pid {
+                return Err(gap("browser-process-ownership"));
+            }
+            if field(&status, "State")?.starts_with(['Z', 'X']) {
+                // A reaped thread may disappear between two /proc reads.
+                // Only a previously authenticated disposable child may retire.
+                if matches!(
+                    self.observed.get(&(pid, stamp)),
+                    Some(Role::Child(b'r' | b'a' | b'v' | b's'))
+                ) {
+                    return Err(io::ErrorKind::NotFound.into());
+                }
                 return Err(gap("browser-process-ownership"));
             }
             let pids = list(field(&status, "NSpid")?)?;
@@ -321,7 +354,8 @@ impl Census {
                 Role::Init => return Err(refused()),
                 _ => {
                     let args = fs::read(entry.join("cmdline"))?;
-                    let fields = arguments(&args, &self.image)?;
+                    let argv0 = program(&args, &entry, &self.image, &self.binary)?;
+                    let fields = arguments(&args, argv0)?;
                     topology.classify(&entry, ppid, &fields, self.diagnostic)?
                 }
             };
@@ -378,7 +412,7 @@ impl Census {
                 {
                     return Err(gap("browser-unverified-cef-image"));
                 }
-                self.observed.insert((pid, stamp), role);
+                checked.insert((pid, stamp), role);
             }
             for task in fs::read_dir(entry.join("task"))? {
                 let thread = task?.path();
@@ -423,8 +457,11 @@ impl Census {
             // Extra seccomp filters alone cannot confer page admission.
             return Err(gap("browser-zygote-policy-unattributed"));
         }
+        // Never count a half-read process or a tree whose thread credentials,
+        // namespace topology or independent challenge failed authentication.
         self.critical = critical;
-        Ok(())
+        self.observed.extend(checked);
+        self.reconcile()
     }
 
     pub fn establish(&mut self, network_pid: Option<u32>) -> io::Result<()> {
@@ -442,6 +479,10 @@ impl Census {
         }
         self.ready = true;
         Ok(())
+    }
+
+    pub fn ready(&self) -> bool {
+        self.ready
     }
 
     pub fn audit(&mut self) -> io::Result<()> {
@@ -468,6 +509,9 @@ impl Census {
         if !self.ready || self.diagnostic != (closed == 0) {
             return Err(refused());
         }
+        self.reconcile()
+    }
+    fn reconcile(&self) -> io::Result<()> {
         for tag in b"gnsrav" {
             let count = self
                 .observed
@@ -475,7 +519,10 @@ impl Census {
                 .filter(|r| **r == Role::Child(*tag))
                 .count();
             if count != self.intent.get(tag).copied().unwrap_or_default() as usize {
-                return Err(gap("browser-child-intent-gap"));
+                return Err(io::Error::new(
+                    io::ErrorKind::WouldBlock,
+                    "browser-child-intent-gap",
+                ));
             }
         }
         Ok(())
@@ -488,6 +535,30 @@ mod tests {
 
     fn classify(raw: &[u8], diagnostic: bool) -> io::Result<Role> {
         super::classify(&arguments(raw, "cef")?, diagnostic)
+    }
+
+    #[test]
+    fn child_self_exec_requires_the_kernel_image_and_unmodified_argv() {
+        let entry = Path::new("/proc/self");
+        let binary = entry.join("exe").metadata().unwrap();
+        let path = fs::read_link(entry.join("exe")).unwrap();
+        let image = path.to_str().unwrap();
+        let raw = b"/proc/self/exe\0--type=gpu-process\0--gpu-sandbox-failures-fatal=yes";
+        let name = program(raw, entry, image, &binary).unwrap();
+        let args = arguments(raw, name).unwrap();
+        assert_eq!(super::classify(&args, false).unwrap(), Role::Child(b'g'));
+        assert!(program(raw, entry, "/proc/self/exe", &binary).is_err());
+        assert!(program(raw, entry, image, &entry.metadata().unwrap()).is_err());
+        for altered in [
+            "/proc/self/exe --type=gpu-process",
+            "/proc/self/exe\0--remote-debugging-port=9222",
+            "/proc/self/exe.other\0--type=gpu-process",
+            "/proc/2/exe\0--type=renderer",
+        ] {
+            let raw = altered.as_bytes();
+            let name = program(raw, entry, image, &binary).unwrap();
+            assert!(arguments(raw, name).is_err());
+        }
     }
 
     #[test]

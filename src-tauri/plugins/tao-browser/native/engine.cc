@@ -11,6 +11,7 @@
 #endif
 #include "include/cef_task.h"
 #include <cstdlib>
+#include <type_traits>
 #include <utility>
 
 namespace tao_browser {
@@ -91,6 +92,13 @@ void RequireFeatures(CefRefPtr<CefCommandLine> args) {
   require("NetworkServiceFileAllowlist");
 #endif
   args->AppendSwitchWithValue("enable-features", enabled);
+  // An OSR client has no Chrome tab strip to consume a renderer warmed
+  // after the final tab closes. Account for every requested process up
+  // to the shutdown barrier. This does not change site isolation.
+  constexpr char spare[] = "SpareRendererForSitePerProcess";
+  if (enabled.find(spare) != std::string::npos) std::_Exit(74);
+  if (disabled.find(spare) == std::string::npos)
+    args->AppendSwitchWithValue("disable-features", disabled.empty() ? spare : disabled + "," + spare);
 }
 #endif
 
@@ -310,7 +318,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     if (!CefPostDelayedTask(TID_UI, this, 8)) std::_Exit(77);
   }
 
-  bool Release() {
+  // Keep this distinct from CefBaseRefCounted::Release() const. A
+  // CefRefPtr<Engine> drops its reference through the concrete type and
+  // must not send a second retirement request while doing so.
+  bool FinishSession() {
     if (complete_ && lease_.retiring) complete_ = lease_.retiring();
 #ifdef _WIN32
     if (probe_) probe_->Cancel();
@@ -367,6 +378,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   bool complete_ = false;
   IMPLEMENT_REFCOUNTING(Engine);
 };
+
+// A non-const overload would hijack CefRefPtr's final refcount decrement.
+static_assert(std::is_same_v<decltype(&Engine::Release), bool (Engine::*)() const>);
 }  // namespace
 
 int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
@@ -433,7 +447,7 @@ int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
   CefRefPtr<Engine> engine = new Engine(std::move(lease));
   if (!CefInitialize(args, settings, engine.get(), sandbox_info)) return 72;
   CefRunMessageLoop();
-  const bool completed = engine->Release();
+  const bool completed = engine->FinishSession();
   engine = nullptr;
   CefShutdown();
   return completed ? 0 : 78;

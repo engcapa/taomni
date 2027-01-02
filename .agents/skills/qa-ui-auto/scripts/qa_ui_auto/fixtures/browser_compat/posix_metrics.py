@@ -63,11 +63,18 @@ def collect(home: Path):
 
 def arguments(proc):
     image = proc.exe()
-    raw = Path("/proc", str(proc.pid), "cmdline").read_bytes()
+    entry = Path("/proc", str(proc.pid))
+    executable = entry / "exe"
+    raw = (entry / "cmdline").read_bytes()
     check(0 < len(raw) <= 128 * 1024, "Unknown Linux engine command")
+    # Chromium's CHILD_ALLOW_SELF uses the existing executable descriptor.
+    # Inspect the child's procfs link and inode, never our own /proc/self.
+    check(image and executable.readlink() == Path(image) and executable.samefile(image),
+          "Linux process no longer runs the exact installed file")
     command = raw.decode("utf-8").rstrip("\0")
-    check(command.startswith(image), "The command differs from the signed image")
-    rest = command[len(image):]
+    program = "/proc/self/exe" if command.startswith("/proc/self/exe\0--type=") else image
+    check(command.startswith(program), "The command differs from the signed image")
+    rest = command[len(program):]
     if not rest:
         return [image]
     check(rest.startswith(("\0", " ")), "Ambiguous process title")

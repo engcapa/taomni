@@ -14,6 +14,7 @@
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 
@@ -45,6 +46,22 @@ bool Single() {
   }
   const bool ok = count == 1 && errno == 0;
   return closedir(tasks) == 0 && ok;
+}
+
+// Chromium may close stdout before exec. The SDK mapper needs its
+// request socket above fd 1 before it replaces stdin and stdout with its
+// one-use channels. Reserve any holes before allocating pidfds or pipes.
+bool ReserveStandardDescriptors() {
+  for (int slot = STDIN_FILENO; slot <= STDERR_FILENO; ++slot) {
+    if (fcntl(slot, F_GETFD) >= 0) continue;
+    if (errno != EBADF) return false;
+    const int access = slot == STDIN_FILENO ? O_RDONLY : O_WRONLY;
+    struct stat info{};
+    int fd = open("/dev/null", access | O_CLOEXEC | O_NOFOLLOW | O_NOCTTY | O_NONBLOCK);
+    if (fd != slot || fstat(fd, &info) || !S_ISCHR(info.st_mode) ||
+        info.st_rdev != makedev(1, 3)) return false;
+  }
+  return true;
 }
 
 bool Bound(int pidfd) {
@@ -164,7 +181,8 @@ bool NamespaceService(int argc, char** argv) {
   const auto role = ExpectedRole(argc, argv);
   struct stat self{}, browser{};
   if (role == Role::Refused || getpid() <= 2 || getppid() != 2 ||
-      !Single() || !policy::NoCapabilities() || stat("/proc/2/exe", &browser) ||
+      !Single() || !policy::NoCapabilities() || !ReserveStandardDescriptors() ||
+      stat("/proc/2/exe", &browser) ||
       stat("/proc/self/exe", &self) || self.st_dev != browser.st_dev ||
       self.st_ino != browser.st_ino) return false;
   const auto uid = getuid();
