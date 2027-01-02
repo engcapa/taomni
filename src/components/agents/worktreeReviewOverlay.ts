@@ -1,13 +1,13 @@
 import { createContext } from "react";
 
-type ReviewOverlay = {
+export type ReviewOverlay = {
   blocked(): boolean;
   subscribe(listener: () => void): () => void;
 };
 
 // Automation and actual compact-detail visibility are local to an Agents
-// view. Only selected-list and include-graph reviews observe this boundary:
-// a hidden detail or overlay cannot retain an old disclosure decision.
+// view. Selected-list, include-graph and local-chat reviews observe this
+// boundary explicitly; a hidden or covered detail cannot retain its old review.
 export const WorktreeReviewOverlay = createContext<ReviewOverlay | null>(null);
 
 export function createWorktreeReviewOverlay(detailHidden: () => boolean = () => false) {
