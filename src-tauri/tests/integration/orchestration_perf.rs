@@ -143,6 +143,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
     let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
 
     let with_tree = process_tree::enabled();
+    let with_interval = process_tree::interval_enabled(with_tree);
     let pairing = pairing::begin(&repo);
     let start_us = latency::now() / 1000;
     let mut summary = Vec::new();
@@ -179,7 +180,14 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         assert!(s_upd.ok);
 
         let mut disk = disk::Sampler::new(&repo, &data_dir, &wt_base, workers);
-        let mut tree = with_tree.then(|| process_tree::Sampler::new(workers));
+        let mut tree = with_tree.then(|| {
+            let probe = process_tree::Sampler::new(workers);
+            if with_interval {
+                probe.with_interval()
+            } else {
+                probe
+            }
+        });
         disk.observe("baseline").unwrap();
         if let Some(probe) = &mut tree {
             probe.observe("baseline").unwrap();
@@ -410,13 +418,19 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
     assert_eq!(suite_hash, binary_digest(&suite));
     let field = |name| std::env::var(name).unwrap_or_default();
     let mut context = json!({
-        "version": if with_tree { 5 } else { 3 }, "source": field("GITHUB_SHA"), "run": field("GITHUB_RUN_ID"),
+        "version": if with_interval { 7 } else if with_tree { 5 } else { 3 }, "source": field("GITHUB_SHA"), "run": field("GITHUB_RUN_ID"),
         "attempt": field("GITHUB_RUN_ATTEMPT"), "job": field("GITHUB_JOB"),
         "platform": field("RUNNER_OS"), "architecture": field("RUNNER_ARCH"),
         "cliSha256":cli_hash, "workerSha256":worker_hash, "suiteSha256":suite_hash,
     });
     if let Some(pair) = pairing {
-        context["version"] = json!(if with_tree { 6 } else { 4 });
+        context["version"] = json!(if with_interval {
+            8
+        } else if with_tree {
+            6
+        } else {
+            4
+        });
         context["pairing"] = pair.finish(&repo, start_us, end_us);
     }
     println!("ORCH_PERF_CONTEXT={context}");

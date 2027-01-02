@@ -13,6 +13,9 @@ use std::{
 const PROCESSES: usize = 256;
 const THREADS: usize = 4096;
 const MAX_SAFE: u64 = (1 << 53) - 1;
+#[path = "orchestration_process_interval.rs"]
+mod interval;
+
 const PHASES: [&str; 4] = ["baseline", "blocked", "settled", "reopened"];
 
 fn invalid() -> io::Error {
@@ -163,10 +166,22 @@ pub(super) fn enabled() -> bool {
     true
 }
 
+pub(super) fn interval_enabled(with_tree: bool) -> bool {
+    let Some(mode) = std::env::var_os("TAOMNI_PERF_PROCESS_TREE_INTERVAL") else {
+        return false;
+    };
+    assert!(
+        with_tree && mode == "1",
+        "invalid process tree interval mode"
+    );
+    true
+}
+
 pub(super) struct Sampler {
     workers: usize,
     samples: Vec<Value>,
     peak: u64,
+    interval: Option<interval::Sampler>,
 }
 
 impl Sampler {
@@ -175,7 +190,14 @@ impl Sampler {
             workers,
             samples: Vec::new(),
             peak: 0,
+            interval: None,
         }
+    }
+
+    pub(super) fn with_interval(mut self) -> Self {
+        assert!(self.samples.is_empty() && self.interval.is_none());
+        self.interval = Some(interval::Sampler::new());
+        self
     }
 
     pub(super) fn observe(&mut self, phase: &str) -> io::Result<()> {
@@ -186,23 +208,36 @@ impl Sampler {
         if PHASES.get(self.samples.len()) != Some(&phase) {
             return Err(invalid());
         }
+        if phase == "reopened"
+            && let Some(probe) = &mut self.interval
+        {
+            probe.stop_before_reopen();
+        }
         let start = Instant::now();
         let min = if phase == "blocked" { self.workers } else { 0 };
         let (sample, attempts) = stable(read, min)?;
+        let end = Instant::now();
         self.peak = self.peak.max(sample.total_kb);
         self.samples.push(json!({
             "phase":phase, "workers":self.workers, "attempts":attempts,
-            "walkUs":start.elapsed().as_micros().max(1) as u64,
+            "walkUs":end.duration_since(start).as_micros().max(1) as u64,
             "descendants":sample.identities.len() - 1,
             "coreRssKb":sample.root_kb, "descendantRssKb":sample.total_kb - sample.root_kb,
             "totalRssKb":sample.total_kb,
         }));
+        if let Some(probe) = &mut self.interval {
+            probe.endpoint(phase, start, end);
+        }
         Ok(())
     }
 
     pub(super) fn finish(self) -> Value {
         assert_eq!(self.samples.len(), PHASES.len());
-        json!({"samples": self.samples, "sampledPeakRssKb": self.peak})
+        let mut report = json!({"samples": self.samples, "sampledPeakRssKb": self.peak});
+        if let Some(interval) = self.interval {
+            report["interval"] = interval.finish(self.peak);
+        }
+        report
     }
 }
 
