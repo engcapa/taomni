@@ -5,6 +5,7 @@ use crate::orchestration::contract::{CreateRunParams, CreateTaskParams};
 
 struct Fixture {
     store: OrchestrationStore,
+    run: String,
     task: String,
     started: i64,
     issued: usize,
@@ -31,13 +32,13 @@ impl Fixture {
         let task = store
             .create_task(
                 &CreateTaskParams {
-                    run_id: run,
+                    run_id: run.clone(),
                     title: "metadata".into(),
                     agent_id: "Codex".into(),
                     parent_task_id: None,
                     depends_on: vec![],
                     branch: None,
-                    spec: json!({}),
+                    spec: json!({"planOnly":false}),
                     requested_scope: vec!["worktree:read".into()],
                 },
                 started - 10,
@@ -46,6 +47,7 @@ impl Fixture {
             .0;
         Self {
             store,
+            run,
             task,
             started,
             issued: 0,
@@ -53,30 +55,55 @@ impl Fixture {
     }
 
     fn add(&mut self, scope: Scope, state: &str, phase: Option<&str>) -> String {
-        self.add_at(scope, state, phase, self.started, self.started + 90_000)
+        self.open(scope, state, phase, self.started + 90_000)
     }
 
-    fn add_at(
-        &mut self,
-        scope: Scope,
-        state: &str,
-        phase: Option<&str>,
-        updated: i64,
-        expires: i64,
-    ) -> String {
+    fn open(&mut self, scope: Scope, state: &str, phase: Option<&str>, expires: i64) -> String {
         self.issued += 1;
         let id = format!("operation-{}", self.issued);
         let dispatch = format!("dispatch-{}", self.issued);
-        self.store.conn.execute(
-            "INSERT INTO dispatches(id,task_id,attempt_seq,agent_id,environment_id,worktree_id,grant_set_id,
-               state,submission,created_at,fenced_at)
-               VALUES(?1,?2,?3,'Codex','local','fixture','grant','fenced','accepted',?4,?4)",
+        // Match the actual v40 insert guard. Start each fixture as an
+        // active worker with its exact persisted plan. Previous attempts
+        // are fenced, but remain available as historical receipts.
+        let c = &self.store.conn;
+        c.execute(
+            "UPDATE dispatches SET state='fenced',slot_held=0,fenced_at=?1
+                   WHERE task_id=?2 AND state='active'",
+            params![self.started, self.task],
+        )
+        .unwrap();
+        c.execute("INSERT INTO dispatches(id,task_id,attempt_seq,agent_id,environment_id,worktree_id,grant_set_id,
+                    state,submission,slot_held,created_at)
+                   VALUES(?1,?2,?3,'Codex','local','fixture','grant','active','accepted',1,?4)",
             params![dispatch,self.task,self.issued as i64,self.started-1]).unwrap();
-        self.store.conn.execute(
-            "INSERT INTO worker_session_receipts(operation_id,generation,task_id,dispatch_id,epoch,action,
-               target_digest,state,started_at,updated_at,expires_at)
-               VALUES(?1,'g',?2,?3,1,?4,?5,?6,?7,?8,?9)",
-            params![id,self.task,dispatch,scope.action(),"a".repeat(64),state,self.started,updated,expires]).unwrap();
+        c.execute(
+            "UPDATE tasks SET state='running',active_dispatch_id=?1,attempt_count=?2
+                   WHERE id=?3",
+            params![dispatch, self.issued as i64, self.task],
+        )
+        .unwrap();
+        c.execute("INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3)
+                   ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+            params![format!("worker.session.plan.v1.{}",self.task),
+            json!({"generation":"g","run":self.run,"agent":"Codex","action":scope.action()}).to_string(),self.started-1]).unwrap();
+        c.execute("INSERT INTO worker_session_receipts(operation_id,generation,task_id,dispatch_id,epoch,action,
+                   target_digest,state,started_at,updated_at,expires_at)
+                   VALUES(?1,'g',?2,?3,1,?4,?5,'reading',?6,?6,?7)",
+            params![id,self.task,dispatch,scope.action(),"a".repeat(64),self.started,expires]).unwrap();
+        if state == "consumed" {
+            c.execute(
+                "UPDATE worker_session_receipts SET state='ready' WHERE operation_id=?1",
+                [&id],
+            )
+            .unwrap();
+        }
+        if state != "reading" {
+            c.execute(
+                "UPDATE worker_session_receipts SET state=?1 WHERE operation_id=?2",
+                params![state, id],
+            )
+            .unwrap();
+        }
         if let Some(phase) = phase {
             self.original(&id, scope, phase);
         }
@@ -337,27 +364,42 @@ fn r2901_remote_history_refuses_impossible_reading_intervals_without_filtering_t
         for scope in [Scope::SshRevision, Scope::SftpPublicText] {
             let mut f = Fixture::new();
             let start = f.started;
-            f.add_at(
-                scope,
-                "reading",
-                Some("reading"),
-                start + updated,
-                start + expires,
-            );
+            let id = f.add(scope, "reading", Some("reading"));
+            let c = &f.store.conn;
+            // Verify the real v40 guard, never disable it or alter the
+            // historical row. Simulate damaged projected evidence only.
+            let rejected = c
+                .execute(
+                    "UPDATE main.worker_session_receipts SET updated_at=?1,expires_at=?2
+                WHERE operation_id=?3",
+                    params![start + updated, start + expires, id],
+                )
+                .unwrap_err();
+            assert_eq!(rejected.to_string(), "stale worker session");
+            assert!(f.page().is_ok());
+            c.execute_batch(
+                "SAVEPOINT damaged_view; CREATE TEMP TABLE worker_session_receipts AS
+                SELECT * FROM main.worker_session_receipts;",
+            )
+            .unwrap();
+            assert!(f.page().is_ok());
+            assert_eq!(c.execute("UPDATE temp.worker_session_receipts SET updated_at=?1,expires_at=?2 WHERE operation_id=?3",
+                params![start+updated,start+expires,id]).unwrap(),1);
             assert!(f.page().is_err(), "{updated} {expires}");
+            c.execute_batch("ROLLBACK TO damaged_view; RELEASE damaged_view")
+                .unwrap();
+            assert!(f.page().is_ok());
         }
     }
-    // A genuinely recorded, expired reading is still historical evidence.
-    // Its old deadline, not this metadata check, makes it unusable live.
+    // An elapsed but internally consistent reading remains a historical
+    // fact. It does not revive its expired live deadline.
     let mut f = Fixture::new();
-    let start = f.started;
-    let id = f.add_at(
+    let id = f.open(
         Scope::SshRevision,
         "reading",
         Some("reading"),
-        start,
-        start + 1,
+        f.started + 1,
     );
     assert_eq!(f.page().unwrap()[0]["operationId"], id);
-    assert_eq!(f.page().unwrap()[0]["expiresAtMs"], start + 1);
+    assert_eq!(f.page().unwrap()[0]["expiresAtMs"], f.started + 1);
 }
