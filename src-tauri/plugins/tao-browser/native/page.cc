@@ -138,6 +138,9 @@ class Client final : public Page,
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
 
+#if defined(_WIN32)
+  uintptr_t ToolWindow() const override { return tools_ ? tools_->ForegroundTarget() : 0; }
+#endif
   void PageTool(const ToolRequest& request) override {
     auto fail = [&](ToolState state) {
       services_->tool_reply(state, request.request, request.document);

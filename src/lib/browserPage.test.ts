@@ -208,3 +208,27 @@ it("never passes a suggested destination or an approval to the diagnostic dialog
   }
   expect(WebSocket).not.toHaveBeenCalled();
 });
+
+it("binds a Windows foreground request to the admitted surface and the focused live WebView", async () => {
+  vi.stubGlobal("navigator", { platform: "Win32" });
+  const { socket, result, life } = await start();
+  socket.emit(ticket.serverProof);
+  socket.emit("ready");
+  const stream = await result;
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  try {
+    vi.mocked(invoke).mockClear();
+    stream.focusDevTools!(1, 2);
+    expect(invoke).not.toHaveBeenCalled();
+    focus.mockReturnValue(true);
+    stream.focusDevTools!(1, 2);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("core_browser_page", { request: {
+      intent: "focusDevTools", surfaceId: ticket.owner.surfaceId, document: 1, request: 2,
+    } });
+    life.abort();
+    stream.focusDevTools!(1, 3);
+    expect(invoke).toHaveBeenCalledOnce();
+  } finally {
+    focus.mockRestore();
+  }
+});

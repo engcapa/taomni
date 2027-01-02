@@ -155,6 +155,31 @@ impl Session {
             // Reserved for Core. Generic module dispatch cannot call
             // browser/openPage, and the public window endpoint parses
             // only its own typed launch, cancellation and download requests.
+            #[cfg(any(windows, test))]
+            "browser/openPage" if params["intent"] == "focusDevTools" => {
+                #[derive(serde::Deserialize)]
+                #[serde(rename_all = "camelCase", deny_unknown_fields)]
+                struct Target {
+                    #[serde(rename = "intent")]
+                    _intent: String,
+                    window_instance: Uuid,
+                    surface_id: Uuid,
+                    document: u32,
+                    request: u32,
+                }
+                let target: Target = serde_json::from_value(params).map_err(invalid)?;
+                check()?;
+                let (pid, window) = self
+                    .pages
+                    .take_tool_window(
+                        target.window_instance,
+                        target.surface_id,
+                        target.document,
+                        target.request,
+                    )
+                    .ok_or_else(|| reject("browser-stale-tool"))?;
+                Ok(json!({"pid":pid,"window":window}))
+            }
             "browser/openPage" if params["intent"] == "suspendRoutes" => {
                 check()?;
                 self.suspend_routes(params)?;

@@ -216,6 +216,17 @@ void DevTools::CheckVisible(int request, int attempts) {
   Finish(ToolState::Unavailable);
 }
 
+#if defined(_WIN32)
+uintptr_t DevTools::ForegroundTarget() const {
+  if (retired_ || state_ != ToolState::Open || !current_() || !popup_ || !popup_->IsValid())
+    return 0;
+  auto view = CefBrowserView::GetForBrowser(popup_);
+  auto window = view ? view->GetWindow() : nullptr;
+  return window && window->IsVisible() && view->IsDrawn() && (!dock_ || dock_->Contains(popup_))
+             ? reinterpret_cast<uintptr_t>(window->GetWindowHandle()) : 0;
+}
+#endif
+
 void DevTools::CheckClosing(int request) {
   if (!retired_ && pending_ == request && state_ == ToolState::Closing) {
     // TryCloseBrowser may be vetoed by a native beforeunload dialog.

@@ -7,6 +7,8 @@ use std::io;
 
 #[derive(Default)]
 pub(super) struct Packets {
+    #[cfg(any(windows, test))]
+    tool_window: Option<(u32, u32, u64, std::time::Instant)>,
     sent: u32,
     tools: super::tools::Tools,
     media: super::media::Requests,
@@ -107,6 +109,22 @@ enum Action {
 const LIMIT: u32 = i32::MAX as u32;
 
 impl Packets {
+    #[cfg(any(windows, test))]
+    pub(super) fn take_tool_window(&mut self, document: u32, request: u32) -> Option<u64> {
+        let (issued, serial, window, received) = self.tool_window?;
+        if self.ended
+            || self.source != 0
+            || self.dimensions.is_none()
+            || !self.tools.owns_document(document)
+            || (document, request) != (issued, serial)
+            || received.elapsed() > std::time::Duration::from_secs(2)
+        {
+            return None;
+        }
+        self.tool_window = None;
+        Some(window)
+    }
+
     pub(super) fn sent(&self) -> u32 {
         self.sent
     }
@@ -117,6 +135,17 @@ impl Packets {
             return Err(invalid());
         }
         let detached = matches!(&message.action, Action::Close { force: true });
+        #[cfg(any(windows, test))]
+        if matches!(
+            &message.action,
+            Action::Visibility { .. }
+                | Action::Close { .. }
+                | Action::PageTool(_)
+                | Action::Navigate { .. }
+                | Action::Command { .. }
+        ) {
+            self.tool_window = None;
+        }
         match message.action {
             Action::Visibility {
                 source,
@@ -255,6 +284,10 @@ impl Packets {
         if self.received.checked_add(1) != Some(seq) || viewport > self.viewport || field(24) != 0 {
             return Err(invalid());
         }
+        #[cfg(any(windows, test))]
+        if matches!(bytes[3], 3 | 6 | 7 | 12) {
+            self.tool_window = None;
+        }
         match bytes[3] {
             1 => {
                 // A late paint from an old viewport must still be acknowledged
@@ -333,6 +366,17 @@ impl Packets {
             }
             6 if payload.is_empty() => self.tools.negotiate(width, height, frame)?,
             7 if payload.is_empty() => self.tools.receipt(width, height, frame)?,
+            #[cfg(any(windows, test))]
+            7 if width == 2 && payload.len() == 8 => {
+                let window = u64::from_le_bytes(payload.try_into().map_err(|_| invalid())?);
+                if window == 0 || window > u32::MAX as u64 {
+                    return Err(invalid());
+                }
+                self.tools.receipt(width, height, frame)?;
+                if viewport == self.viewport && self.dimensions.is_some() && self.source == 0 {
+                    self.tool_window = Some((height, frame, window, std::time::Instant::now()));
+                }
+            }
             8 if self.tools.devices(height) => self.media.issue(height, frame, width, payload)?,
             9 if payload.is_empty() => self.media.outcome(frame, height, width)?,
             5 if frame == 0 && height == 0 && width <= 3 && payload.is_empty() => {}

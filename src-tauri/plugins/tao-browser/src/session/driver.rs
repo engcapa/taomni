@@ -145,6 +145,25 @@ impl Driver {
         self.command(|session| session.transfer(owner, data, now))
     }
 
+    #[cfg(any(windows, test))]
+    pub(crate) fn take_tool_window(
+        &mut self,
+        owner: &Owner,
+        document: u32,
+        request: u32,
+    ) -> Option<u64> {
+        let session = self.active().ok()?;
+        if session.phase != Phase::Ready || session.check_deadline(Instant::now()).is_err() {
+            return None;
+        }
+        session
+            .bindings
+            .values_mut()
+            .find(|binding| binding.opened && &binding.owner == owner)?
+            .packets
+            .take_tool_window(document, request)
+    }
+
     pub fn stop(&mut self, now: Instant) -> io::Result<()> {
         self.command(|session| session.stop(now))
     }

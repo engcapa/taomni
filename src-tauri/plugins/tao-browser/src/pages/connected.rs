@@ -129,6 +129,35 @@ impl Engine {
 pub(super) struct Pool(Mutex<Option<Engine>>);
 
 impl Pool {
+    #[cfg(any(windows, test))]
+    pub(super) fn take_tool_window(
+        &self,
+        window: Uuid,
+        surface: Uuid,
+        document: u32,
+        request: u32,
+    ) -> Option<(u32, u64)> {
+        let mut guard = self.0.lock().ok()?;
+        let engine = guard.as_mut()?;
+        let slot = engine.slots.get(&surface)?;
+        if !engine.paired
+            || engine.stopping
+            || slot.terminal
+            || slot.ended
+            || slot.owner.window != window
+            || slot.owner.surface != surface
+            || engine.relay.as_ref().is_some_and(|relay| !relay.current())
+        {
+            return None;
+        }
+        let pid = engine.lease.verified_tool_process()?;
+        let target = engine
+            .driver
+            .as_mut()?
+            .take_tool_window(&slot.owner, document, request)?;
+        Some((pid, target))
+    }
+
     pub(super) fn existing(&self, owner: &Owner) -> io::Result<Option<Uuid>> {
         use std::sync::TryLockError;
         let guard = match self.0.try_lock() {

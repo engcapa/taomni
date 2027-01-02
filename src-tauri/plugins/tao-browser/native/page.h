@@ -60,6 +60,9 @@ class Page : public CefClient {
                               std::shared_ptr<const Services> services);
   virtual void DialogDecision(const DialogAnswer& answer) = 0;
   virtual void MediaDecision(int request, int document, MediaChoice choice) = 0;
+#if defined(_WIN32)
+  virtual uintptr_t ToolWindow() const = 0;
+#endif
   virtual void PageTool(const ToolRequest& request) = 0;
   virtual void SourceControl(const SourceCommand& command) = 0;
   virtual bool Navigate(const std::string& url) = 0;

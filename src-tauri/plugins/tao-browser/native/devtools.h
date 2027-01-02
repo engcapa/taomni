@@ -16,6 +16,9 @@ class DevTools final : public std::enable_shared_from_this<DevTools> {
         current_(std::move(current)) {}
   void Run(CefRefPtr<CefBrowser> page, const ToolRequest& request, CefRefPtr<ViewsDock> dock);
   void Prepare(CefRefPtr<CefClient>& client, CefBrowserSettings& settings, bool* use_default);
+#if defined(_WIN32)
+  uintptr_t ForegroundTarget() const;
+#endif
   void Background();
   void Committed(int document, const std::string& url);
   void Retire(std::function<void()> done);

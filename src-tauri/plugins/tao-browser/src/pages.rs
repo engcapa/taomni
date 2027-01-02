@@ -214,6 +214,10 @@ pub(super) fn effective_network<'a>(
 // The lease owns the engine process tree and policy context. Revocation
 // interrupts both pipe endpoints before the I/O workers are joined.
 pub(super) trait EngineLease: Send {
+    #[cfg(any(windows, test))]
+    fn verified_tool_process(&self) -> Option<u32> {
+        None
+    }
     fn current(&self) -> bool;
     // A non-zero exit still fails its receipt. Only a separately proven
     // retirement of this exact process tree may release the data lease.
@@ -266,6 +270,8 @@ pub(super) trait Platform: Send + Sync {
 }
 
 struct Worker {
+    #[cfg(any(windows, test))]
+    root: std::sync::Weak<contexts::Root>,
     surface: Uuid,
     window: Uuid,
     tab: String,
@@ -484,6 +490,8 @@ impl Pages {
         let recovery = downloads
             .as_ref()
             .map(|_| session.recovery.attach(&page.owner, &page.destination));
+        #[cfg(any(windows, test))]
+        let focus_root = Arc::downgrade(&root);
         let handle = thread::Builder::new()
             .name("browser-page".into())
             .spawn(move || {
@@ -502,6 +510,8 @@ impl Pages {
             })
             .map_err(|_| denied())?;
         this.workers.push(Worker {
+            #[cfg(any(windows, test))]
+            root: focus_root,
             surface,
             window,
             tab: request.tab_id,
@@ -513,6 +523,29 @@ impl Pages {
         });
         Ok(json!({"surfaceId":surface.to_string(), "port":port,
             "serverProof":proof.to_string(),"token":token.to_string()}))
+    }
+
+    #[cfg(any(windows, test))]
+    pub(super) fn take_tool_window(
+        &self,
+        window: Uuid,
+        surface: Uuid,
+        document: u32,
+        request: u32,
+    ) -> Option<(u32, u64)> {
+        let worker = self.workers.iter().find(|worker| {
+            worker.window == window
+                && worker.surface == surface
+                && !worker.handle.is_finished()
+                && !worker.revoked.load(Ordering::Acquire)
+                && worker.verified.load(Ordering::Acquire)
+        })?;
+        let root = worker.root.upgrade()?;
+        if !root.available() || !self.qualified()?.reviewed_launch() {
+            return None;
+        }
+        root.pool
+            .take_tool_window(window, surface, document, request)
     }
 
     pub(super) fn owns_private(&self, window: Uuid, surface: Uuid) -> bool {

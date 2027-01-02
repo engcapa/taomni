@@ -10,6 +10,8 @@ use crate::{state::AppState, windowing::origin::local_origin_allowed};
 use serde::Deserialize;
 use serde_json::{Value, json};
 mod application;
+#[cfg(windows)]
+mod devtools;
 mod download;
 mod drafts;
 mod independent;
@@ -369,6 +371,19 @@ pub(crate) async fn core_browser_page(
             #[cfg(target_os = "linux")]
             launch::Intent::SyncPreedit { window_instance } => {
                 return preedit::sync(window, lease, window_instance);
+            }
+            #[cfg(windows)]
+            launch::Intent::FocusDevTools {
+                surface_id,
+                document,
+                request,
+            } => {
+                return tauri::async_runtime::spawn_blocking(move || {
+                    let state = app.state::<AppState>();
+                    devtools::focus(&app, &window, &state, &lease, surface_id, document, request)
+                })
+                .await
+                .map_err(|_| DENIED)?;
             }
             launch::Intent::IndependentProxy(request) => {
                 return proxy_editor::handle(app, window, lease, request).await;

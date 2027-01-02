@@ -128,6 +128,9 @@ struct Lease {
 }
 
 impl EngineLease for Lease {
+    fn verified_tool_process(&self) -> Option<u32> {
+        self.current().then_some(self.pid)
+    }
     fn sandbox_verified(&self) -> bool {
         self.current()
     }

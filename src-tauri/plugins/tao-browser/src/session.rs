@@ -283,6 +283,10 @@ impl<W: Write> Session<W> {
                     }
                     // Reuse the incoming allocation for large BGRA frames.
                     data.drain(..4);
+                    // Internal HWND metadata must never reach the WebSocket.
+                    if data[3] == 7 {
+                        data.truncate(28);
+                    }
                     Ok(Event::Page(owner, data))
                 }
                 _ => Err(invalid()),

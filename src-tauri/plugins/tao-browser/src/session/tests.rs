@@ -409,3 +409,61 @@ fn a_webview_cannot_issue_private_download_controls_or_choose_another_surface() 
     assert!(session.accept(reply(2, b"D{}"), now).is_err());
     assert!(session.bindings.is_empty());
 }
+
+fn visible_tool_session() -> (Session<Vec<u8>>, Owner, Instant) {
+    let now = Instant::now();
+    let owner = owner();
+    let mut session = paired(&owner, now);
+    session.open(owner.clone(), now).unwrap();
+    session.accept(reply(1, b"open"), now).unwrap();
+    session.send(&owner,
+        br#"{"kind":"visibility","sequence":1,"viewport":1,"visible":true,"width":5,"height":8}"#, now).unwrap();
+    let mut ready = packet(6, 1, 1, 1, &[]);
+    ready[12] = 1;
+    ready[16] = 1;
+    session.accept(reply(1, &ready), now).unwrap();
+    session.send(&owner,
+        br#"{"kind":"pageTool","action":"showDevTools","sequence":2,"viewport":1,"request":1,"document":1}"#, now).unwrap();
+    (session, owner, now)
+}
+
+#[test]
+fn debugger_window_is_bound_to_one_open_and_never_forwarded_to_the_webview() {
+    for stale in [false, true] {
+        let (mut session, owner, now) = visible_tool_session();
+        let mut open = packet(7, 2, 1, 1, &42_u64.to_le_bytes());
+        open[12] = 2;
+        open[16] = 1;
+        assert_eq!(
+            session.accept(reply(1, &open), now).unwrap(),
+            Event::Page(owner.clone(), open[..28].to_vec())
+        );
+        if stale {
+            session.send(&owner,
+                br#"{"kind":"visibility","sequence":3,"viewport":2,"visible":false,"width":5,"height":8}"#, now).unwrap();
+        }
+        let stream = &mut session.bindings.get_mut(&1).unwrap().packets;
+        assert_eq!(stream.take_tool_window(2, 1), None);
+        assert_eq!(stream.take_tool_window(1, 2), None);
+        assert_eq!(stream.take_tool_window(1, 1), (!stale).then_some(42));
+        assert_eq!(stream.take_tool_window(1, 1), None);
+    }
+}
+
+#[test]
+fn debugger_window_rejects_malformed_or_unsolicited_handles() {
+    for (state, request, target) in [
+        (1, 1, 42u64),
+        (4, 0, 42),
+        (2, 2, 42),
+        (2, 1, 0),
+        (2, 1, u64::MAX),
+    ] {
+        let (mut session, _, now) = visible_tool_session();
+        let mut open = packet(7, 2, 1, request, &target.to_le_bytes());
+        open[12] = state;
+        open[16] = 1;
+        assert!(session.accept(reply(1, &open), now).is_err());
+        assert!(session.bindings.is_empty());
+    }
+}

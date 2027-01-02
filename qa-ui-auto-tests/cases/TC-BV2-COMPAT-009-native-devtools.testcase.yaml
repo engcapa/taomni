@@ -3,7 +3,8 @@ title: Check the native debugger owner, panel contents and real inspect point
 description: >-
   V-C10. Use an ordinary signed browser on three controlled pages. Drive Developer tools and Inspect
   element using the OS keyboard and pointer plus the visible browser menus. Check the debugger window,
-  selected DOM node, Console, Network and page continuity.
+  selected DOM node, Console, Network and page continuity. On Windows observe real foreground
+  ownership after the shortcut, inspect and repeat-open requests without activating the target in QA.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 fixtures: [reset_db, browser_compat_installed, browser_compat_desktop, browser_compat_tools]
