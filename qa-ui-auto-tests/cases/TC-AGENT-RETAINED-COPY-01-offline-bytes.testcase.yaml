@@ -459,6 +459,31 @@ verification:
   - check: Lock the Vault or change owner while reading the guide. Test IME composition before Escape.
     method: external
     reason: Templates must disappear on owner loss and a new session cannot inherit answers.
+  - check: In a signed matching Windows CLI on a closed disposable profile, exercise the distinct
+      agent-retained-linked-copy binary stdin mode with exactly one independently authorized offline member.
+      Retain the exact original committed journal, independent original commit SHA-256/generation/restore ID,
+      original member ordinal (including gaps) and Agent file role, and a separate independent member record
+      linking the same original commit to the recorded digest and byte length. Use a canonical bounded binary
+      stream containing the exact journal and member record followed by exactly the supplied offline bytes.
+      Check nonempty primary/companion and independently recorded zero-length companion separately.
+    method: external
+    reason: Require only matching supplied bytes and the exact original independent journal/member-to-commit
+      binding. A matching response must assert originalMatched/memberCommitMatched/memberDigestMatched,
+      copyLengthMatched/copyDigestMatched and the single exact original id/ordinal/name/empty status; sourceVerified,
+      profileChecked, restoreAuthorized and applied must all remain false. No live profile path, permission or
+      ACL change, file write, SQLite open, restore/approval token, private data or digest/path disclosure.
+      Matching content does not prove original location, prior access, current permissions or database integrity.
+  - check: With identical candidate bytes, substitute a genuine same-size member record linked to another
+      committed restore or wrong original role/ordinal/generation/id. Independently omit the explicit verified
+      member-to-commit link, journal commitment, independent member digest/size or exact original journal; supply
+      malformed/overbound framing, wrong recorded length, short bytes, trailing bytes or another candidate.
+      Instrument the separate evidence read and offline byte stream before attempting a mismatched-link case.
+    method: external
+    reason: Missing/contradictory independent evidence, wrong role/ordinal, unrelated commit despite equal bytes,
+      overbound or noncanonical framing, short/extra bytes and empty primary all fail closed. A mismatched original
+      record is denied before consuming candidate bytes. Exact original companion recorded empty is the only
+      accepted zero-size case. Verify input rejection/Windows-required outcomes separately on unsupported platforms;
+      a successful digest comparison never authorizes repair, ACL change, cleanup or restore. Preserve original copies.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

@@ -536,4 +536,20 @@ verification:
       mixed commitments, duplicate slots, reordered headers, changed lengths, empty companions, damaged final bytes
       and extra input. Require no partial success, digest, file path, authorization or write. Preserve all evidence
       and keep true recovery and host acceptance separate.
+  - check: Compare the distinct independently linked one-member offline command and the existing linked
+      two-to-four-member set in the same approved signed Windows package. Exercise all valid original cardinalities,
+      roles/ordinals (including original gaps), exact commit-linked independent member digest and byte length
+      with unchanged original journal and records. Independently try a one-member request through the public set,
+      an over-four-member set, two members through the one-member command, the old original single-copy format
+      with new incompatible flags, a missing or duplicated explicit member-link declaration and a genuine equal-byte
+      member from another commit.
+    method: external
+    reason: Exactly one linked member uses its own mode and exact EOF framing; the published linked set remains
+      strictly two to four and the original old single-copy command/format/flags remain valid only under their
+      original conditions. Never infer a missing member-to-original-commit link from matching bytes or change the
+      public set cardinality to implement the one-member feature. Fail the entire invalid comparison without
+      reading candidate bytes when original evidence is contradictory or accepting partial success/extra bytes.
+      Successful independent reports must distinguish source unverified/live profile unchecked/restore unauthorized/
+      applied false. No file, profile, ACL, SQLite, permission or restoration write; actual Windows/NTFS and
+      production host validation remain separate.
 ui_standard: *id001
