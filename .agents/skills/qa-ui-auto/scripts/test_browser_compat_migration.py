@@ -21,14 +21,14 @@ class MigrationTests(unittest.TestCase):
                              '[data-testid="bv2-proxy-mode"][data-value="none"]:enabled'):
                 self.assertIn(required, selector)
             for change in (dict(migrationSource="reconstructed"), dict(platform="darwin-aarch64"),
-                           dict(versions={}), dict(versions={"legacy": {"version": "0.2.0"}})):
+                           dict(versions={}), dict(versions={"legacy": {"version": "0.3.0"}})):
                 with self.subTest(change=change), self.assertRaises(StepError):
                     migration.base_selector(dict(proof, **change))
 
     def test_current_comparison_must_report_the_real_engine_and_version(self):
         with patch.object(migration, "WINDOWS", False):
             self.assertEqual(migration.base_selector({"versions": {"current": {}}}),
-                             '[data-engine="ready"][data-version="0.2.0"]')
+                             '[data-engine="ready"][data-version="0.3.0"]')
             with self.assertRaises(StepError):
                 migration.base_selector({"versions": {"legacy": {}}})
             with self.assertRaises(StepError):

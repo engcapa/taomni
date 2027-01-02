@@ -85,8 +85,8 @@ steps:
 - wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
 - wait_for: '[data-testid="settings-browser-open"]'
 - click: '[data-testid="bv2-browser-about"]'
-- wait_for: '[data-testid="bv2-control"][data-version="0.2.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
-- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.0}
+- wait_for: '[data-testid="bv2-control"][data-version="0.3.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.3.0}
 - assert_browser_compat: restored
 - browser_compat_action: bind
 - click: '[data-testid="bv2-diagnostic-start"]:enabled'
@@ -125,8 +125,8 @@ steps:
 - wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 110}
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - click: '[data-testid="bv2-browser-about"]'
-- wait_for: '[data-testid="bv2-control"][data-version="0.2.1"][data-engine="ready"] [data-testid="bv2-host-version"]'
-- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.1}
+- wait_for: '[data-testid="bv2-control"][data-version="0.3.1"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.3.1}
 - assert_browser_compat: new-version
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - wait_for: {selector: '[data-testid="module-action-rollback-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
@@ -134,8 +134,8 @@ steps:
 - wait_for: '[data-testid="module-action-rollback-tao-browser"]:enabled'
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - click: '[data-testid="bv2-browser-about"]'
-- wait_for: '[data-testid="bv2-control"][data-version="0.2.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
-- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.0}
+- wait_for: '[data-testid="bv2-control"][data-version="0.3.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.3.0}
 - assert_browser_compat: rolled-back
 - assert_no_runtime_errors: null
 - native_restart_app: {expect_exit_confirmation: {title: Exit, message: 'There are 2 open tabs. Exit Taomni and close them?', confirm_label: Exit}}
@@ -144,8 +144,8 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
 - click: '[data-testid="bv2-browser-about"]'
-- wait_for: '[data-testid="bv2-control"][data-version="0.2.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
-- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.0}
+- wait_for: '[data-testid="bv2-control"][data-version="0.3.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.3.0}
 - assert_browser_compat: restarted
 - wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
 - assert_browser_compat: retained
@@ -204,7 +204,7 @@ verification:
     - {step: 67, expectation: The signed module store finishes scanning the installed package before enable.}
     - {step: 69, expectation: The store finishes enabling the signed browser.}
     - {step: 71, expectation: The signed renderer and host pass verification before opening the browser engine.}
-    - {step: 75, expectation: The running module reports 0.2.0 in its About panel.}
+    - {step: 75, expectation: The running module reports 0.3.0 in its About panel.}
     - {step: 76, expectation: 'The original approved host is verified again, and the persistent identity remains byte-identical.'}
     results: [56, 58, 59, 61, 63, 64, 67, 69, 71, 75, 76]
   - id: V-C07-crash
@@ -236,15 +236,15 @@ verification:
     actions: [107, 108, 109, 110, 112, 113, 117, 119, 121, 122, 127, 129, 130, 132]
     checkpoints:
     - {step: 111, expectation: The desktop installer accepted and verified this exact package.}
-    - {step: 115, expectation: The running module reports 0.2.1 in its About panel.}
+    - {step: 115, expectation: The running module reports 0.3.1 in its About panel.}
     - {step: 116, expectation: 'The signed replacement is active, the original is previous and all profile bytes match.'}
     - {step: 118, expectation: The signed module store finishes scanning the installed package before rollback.}
     - {step: 120, expectation: Rollback remains available for the verified pair.}
-    - {step: 124, expectation: The running module reports 0.2.0 in its About panel.}
+    - {step: 124, expectation: The running module reports 0.3.0 in its About panel.}
     - {step: 125, expectation: The old signed package and host are active again. A and B never shared a launch grant.}
     - {step: 126, expectation: The shell has no unhandled errors or crash boundary.}
     - {step: 131, expectation: The signed renderer and host pass verification before opening the browser engine.}
-    - {step: 134, expectation: The running module reports 0.2.0 in its About panel.}
+    - {step: 134, expectation: The running module reports 0.3.0 in its About panel.}
     - {step: 135, expectation: The cold desktop still verifies the original package.}
     - {step: 136, expectation: This owner displays the saved machine preference.}
     - {step: 137, expectation: Neither rollback nor restart cleared the shared preference.}

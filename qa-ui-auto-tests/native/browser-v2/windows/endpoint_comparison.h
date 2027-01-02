@@ -17,7 +17,7 @@ inline bool Configure(std::wstring_view folder, const std::wstring& host) {
       folder.find_first_not_of(L"abcdef0123456789", 2) != folder.npos ||
       !path.is_absolute() || path.lexically_normal() != path || host.size() >= 512)
     return false;
-  for (const wchar_t* item : {L"taomni-plugin-tao-browser.exe", L"0.2.0", L"versions",
+  for (const wchar_t* item : {L"taomni-plugin-tao-browser.exe", L"0.3.0", L"versions",
                                L"tao-browser", L"plugins", L"com.taomni.app.qa"}) {
     if (path.filename() != item) return false;
     path = path.parent_path();

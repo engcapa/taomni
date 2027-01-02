@@ -78,7 +78,7 @@ pub(super) fn installed_key(path: &Path) -> Result<SignatureVerifier, TrustError
                 .join("plugins")
                 .join("tao-browser")
                 .join("versions")
-                .join("0.2.0"),
+                .join("0.3.0"),
         )
     {
         return SignatureVerifier::pinned_workbench(pin.public, pin.sha);
@@ -89,7 +89,7 @@ pub(super) fn installed_key(path: &Path) -> Result<SignatureVerifier, TrustError
 fn expected(version: &str) -> Result<ModuleManifest, TrustError> {
     let mut manifest: ModuleManifest =
         serde_json::from_str(include_str!("../../../plugins/tao-browser/module.json"))?;
-    if version != manifest.version && !(cfg!(test) && version == "0.2.1-qa.1") {
+    if version != manifest.version && !(cfg!(test) && version == "0.3.1-qa.1") {
         return Err(TrustError::Package("unrecognized workbench version".into()));
     }
     manifest.version = version.into();
@@ -144,6 +144,6 @@ mod tests {
         assert!(Pin::parse("short:key:80").is_none());
         assert!(SignatureVerifier::embedded().unwrap().workbench.is_none());
         assert!(expected("0.1.2").is_err());
-        assert!(check(&expected("0.2.0").unwrap(), &Default::default()).is_err());
+        assert!(check(&expected("0.3.0").unwrap(), &Default::default()).is_err());
     }
 }

@@ -7,15 +7,46 @@ import json
 import re
 from pathlib import Path
 import tempfile
+import tomllib
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+
+import yaml
 
 from qa_ui_auto.fixtures.browser_compat import monitor, package, posix_metrics
 from qa_ui_auto.steps import StepError
 
 
 class PackageGuardTests(unittest.TestCase):
+    def test_signed_versions_match_the_host_lock_and_every_visible_rollback_step(self):
+        core = package.ROOT / "src-tauri"
+        module = core / "plugins" / "tao-browser"
+        manifest = json.loads((module / "module.json").read_bytes())
+        cargo = tomllib.loads((module / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+        lock = tomllib.loads((core / "Cargo.lock").read_text(encoding="utf-8"))
+        base = manifest["version"]
+        self.assertEqual((cargo["name"], cargo["version"]), (package.NAME, base))
+        self.assertEqual([p["version"] for p in lock["package"] if p["name"] == package.NAME], [base])
+        major, minor, patch_number = map(int, base.split("."))
+        upgrade = f"{major}.{minor}.{patch_number + 1}"
+        self.assertEqual(package.VERSION, {"current": base, "upgrade": upgrade, "legacy": "0.1.0"})
+
+        cases = package.ROOT / "qa-ui-auto-tests" / "cases"
+        for number, expected in {
+            7: [base, upgrade, base, base],
+            12: [base],
+            13: [base, upgrade, upgrade, upgrade, upgrade, base, base],
+        }.items():
+            path, = cases.glob(f"TC-BV2-COMPAT-{number:03}-*.testcase.yaml")
+            steps = yaml.safe_load(path.read_bytes())["steps"]
+            versions = [step["assert_text"]["contains"] for step in steps
+                        if step.get("assert_text", {}).get("selector") == '[data-testid="bv2-host-version"]']
+            self.assertEqual(versions, expected, number)
+            selectors = [version for step in steps
+                         for version in re.findall(r'data-version="([^"]+)"', str(step.get("wait_for", "")))]
+            self.assertEqual(selectors, expected, number)
+
     def test_linux_reap_hints_cannot_replace_a_real_failed_retirement(self):
         row = dict(schema=1, platform="linux-x86_64", phase="shutdown", diagnostic=False,
                    failure="browser-missing-shutdown", exitCode=105, admitted=True, retired=True,
@@ -96,20 +127,20 @@ class PackageGuardTests(unittest.TestCase):
             path.write_bytes(b"test-only")
             content = hashlib.sha256(path.read_bytes()).hexdigest()
             signature = key.sign(hashlib.blake2b(path.read_bytes()).digest())
-            comment = (f"id={package.NAME} version=0.2.0 platform={package.target()} "
+            comment = (f"id={package.NAME} version=0.3.0 platform={package.target()} "
                        f"coreApiVersion=1 sha256={content}")
             envelope = "\n".join(["untrusted comment: test", enc(b"ED" + kid + signature),
                                   "trusted comment: " + comment,
                                   enc(key.sign(signature + comment.encode("ascii")))])
-            package.authenticate(path, envelope, public, content, "0.2.0")
+            package.authenticate(path, envelope, public, content, "0.3.0")
             for field in ("version", "platform", "sha256", "coreApiVersion"):
                 with self.assertRaises(StepError):
-                    package.authenticate(path, envelope.replace(field+"=", field+"=x"), public, content, "0.2.0")
+                    package.authenticate(path, envelope.replace(field+"=", field+"=x"), public, content, "0.3.0")
             with self.assertRaises(StepError):
-                package.authenticate(path, envelope, public, content, "0.2.1")
+                package.authenticate(path, envelope, public, content, "0.3.1")
             path.write_bytes(b"test-only!")
             with self.assertRaises(StepError):
-                package.authenticate(path, envelope, public, content, "0.2.0")
+                package.authenticate(path, envelope, public, content, "0.3.0")
 
     def test_a_different_or_shared_marker_never_proves_release(self):
         with tempfile.TemporaryDirectory() as directory:

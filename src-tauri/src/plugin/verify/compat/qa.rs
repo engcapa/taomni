@@ -188,7 +188,7 @@ fn install_signed_engine() {
 fn verify_upgrade_and_retained_uninstall() {
     let base = root();
     let a = Package::read(&base, "current", &declaration().unwrap().version);
-    let b = Package::read(&base, "upgrade", "0.2.1");
+    let b = Package::read(&base, "upgrade", "0.3.1");
     let host = a.verified.manifest().entry.host.as_ref().unwrap();
     assert_ne!(a.verified.checksums[host], b.verified.checksums[host]);
     assert_ne!(a.verified.archive_sha256(), b.verified.archive_sha256());

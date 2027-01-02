@@ -16,7 +16,7 @@ function identity(name: string): Item {
 function fresh() {
   const first = identity("Default");
   return {
-    revision: 0, hostInstance: crypto.randomUUID(), engine: "blocked", reason: "G-CEF-01", version: "0.2.0",
+    revision: 0, hostInstance: crypto.randomUUID(), engine: "blocked", reason: "G-CEF-01", version: "0.3.0",
     policyRevision: 0, sandboxPreference: "always", routeRevisions: {} as Record<string, number>,
     settings: {
       profile: { defaultId: first.id, identities: [first], startup: "ask",

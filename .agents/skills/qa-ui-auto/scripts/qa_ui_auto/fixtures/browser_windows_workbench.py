@@ -108,16 +108,16 @@ def install_snapshot(owner):
     for path in source.rglob("*"):
         if path.resolve() != path or not (path.is_dir() or path.is_file() and path.stat().st_nlink == 1):
             raise StepError("Indirect installed archive entry")
-    proof = source / "versions/0.2.0/.taomni-trust/package.taomni-plugin"
-    previous = source / "versions/0.2.1-qa.1/.taomni-trust/package.taomni-plugin"
+    proof = source / "versions/0.3.0/.taomni-trust/package.taomni-plugin"
+    previous = source / "versions/0.3.1-qa.1/.taomni-trust/package.taomni-plugin"
     pointer = json.loads((source / "active.json").read_bytes())
     if (digest_file(proof) != package["workbench"]["sha256"]
             or digest_file(previous) != package["upgrade"]["sha256"]
-            or pointer["activeVersion"] != "0.2.0" or pointer["previousVersion"] != "0.2.1-qa.1"
+            or pointer["activeVersion"] != "0.3.0" or pointer["previousVersion"] != "0.3.1-qa.1"
             or os.path.lexists(source / "data")):
         raise StepError("Unexpected installed version or retained archive")
     shutil.copytree(source, destination)
-    image = destination / "versions/0.2.0/taomni-plugin-tao-browser.exe"
+    image = destination / "versions/0.3.0/taomni-plugin-tao-browser.exe"
     if image.resolve(strict=True) != image or not image.is_file():
         raise StepError("Missing installed browser host")
     owner.workbench_host = image

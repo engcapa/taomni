@@ -25,7 +25,7 @@ from ..backup_policy import isolated_data_root
 
 NAME = "taomni-plugin-tao-browser"
 HOST = NAME + (".exe" if os.name == "nt" else "")
-VERSION = {"current": "0.2.0", "upgrade": "0.2.1", "legacy": "0.1.0"}
+VERSION = {"current": "0.3.0", "upgrade": "0.3.1", "legacy": "0.1.0"}
 V2 = "09d56900f503533c19b44feb0efe2f4d77de9b02"
 PINS = {"current": "TAOMNI_CEF_COMPAT_PIN", "upgrade": "TAOMNI_CEF_COMPAT_UPGRADE_PIN",
         "legacy": "TAOMNI_CEF_COMPAT_LEGACY_PIN"}
