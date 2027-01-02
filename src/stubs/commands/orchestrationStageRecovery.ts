@@ -58,8 +58,13 @@ export function ofsConflictSample(worktreeId: string, params = new URLSearchPara
   return params.get("retainedPackedOfsConflicts") === "1" && worktreeId === "wt-d-09";
 }
 
+// Separate REF original exists only in the explicitly enabled fixture.
+export function refConflictSample(worktreeId: string, params = new URLSearchParams(location.search)) {
+  return params.get("retainedPackedRefConflicts") === "1" && worktreeId === "wt-d-06";
+}
+
 export function packBackedConflictSample(worktreeId: string, params = new URLSearchParams(location.search)) {
-  return packedConflictSample(worktreeId, params) || ofsConflictSample(worktreeId, params);
+  return packedConflictSample(worktreeId, params) || ofsConflictSample(worktreeId, params) || refConflictSample(worktreeId, params);
 }
 
 export function stageFixture(owner: RecoveryOwner, action: Ordinary, side?: ConflictSide) {

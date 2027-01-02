@@ -1,4 +1,4 @@
-// The renderer's OFS presentation is bounded by its original request and
+// The renderer's separate OFS or REF presentation is bounded by its original request and
 // exact returned inspection. Core independently enforces its own authority.
 const lifetime = 60000;
 

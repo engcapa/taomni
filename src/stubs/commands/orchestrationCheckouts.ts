@@ -1,6 +1,6 @@
 import { conflictOperations, type ConflictAction, type ConflictEntry, type ConflictScope, type ConflictStorage } from "../../lib/orchestration/retainedConflicts";
 import type { ConflictSide, RecoveryAction } from "../../lib/orchestration/stageRecovery";
-import { interruptStageRecovery, ofsConflictSample, packedConflictSample, packBackedConflictSample, receiptFixture, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
+import { interruptStageRecovery, ofsConflictSample, packedConflictSample, packBackedConflictSample, refConflictSample, receiptFixture, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
 import type { IndexAction } from "../../lib/orchestration/retainedIndex";
 import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
 import type { RegistrationAction } from "../../lib/orchestration/registration";
@@ -16,6 +16,7 @@ type Command = Operation | { type: "retained"; action: RetainedAction }
   | { type: "retainedConflicts"; action: ConflictAction; subscriptionId: string }
   | { type: "retainedPackedConflicts"; action: ConflictAction; subscriptionId: string }
   | { type: "retainedPackedOfsConflicts"; action: ConflictAction; subscriptionId: string }
+  | { type: "retainedPackedRefConflicts"; action: ConflictAction; subscriptionId: string }
   | { type: "retainedIndexV3"; action: RetainedAction; subscriptionId: string }
   | { type: "retainedIndexV4"; action: RetainedAction; subscriptionId: string; reviewedEntries?: unknown }
   | { type: "registration"; action: RegistrationAction }
@@ -44,7 +45,7 @@ function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"
   return { review, expiresAtMs };
 }
 
-function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "retainedIndexV3" | "retainedIndexV4" | "retainedConflicts" | "retainedPackedConflicts" | "retainedPackedOfsConflicts" | "registration" | "unregistered") {
+function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "retainedIndexV3" | "retainedIndexV4" | "retainedConflicts" | "retainedPackedConflicts" | "retainedPackedOfsConflicts" | "retainedPackedRefConflicts" | "registration" | "unregistered") {
   const ticket = bound;
   const scope = ticket?.conflictOwner && ticket.conflictStorage ? conflictOperations[ticket.conflictStorage]
     : ticket?.extended ? (ticket.version === 4 ? "retainedIndexV4" : "retainedIndexV3")
@@ -359,9 +360,13 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const conflicts = staging && new URLSearchParams(location.search).get("retainedConflicts") === "1";
   const packedConflicts = staging && new URLSearchParams(location.search).get("retainedPackedConflicts") === "1";
   const ofsConflicts = staging && new URLSearchParams(location.search).get("retainedPackedOfsConflicts") === "1";
-  if (operation.type === "retainedConflicts" || operation.type === "retainedPackedConflicts" || operation.type === "retainedPackedOfsConflicts") {
-    const storage = operation.type === "retainedPackedOfsConflicts" ? "packedOfs" : operation.type === "retainedPackedConflicts" ? "packed" : "loose";
-    if (!(storage === "packedOfs" ? ofsConflicts : storage === "packed" ? packedConflicts : conflicts) || !operation.subscriptionId) throw new Error();
+  const refConflicts = staging && new URLSearchParams(location.search).get("retainedPackedRefConflicts") === "1";
+  if (operation.type === "retainedConflicts" || operation.type === "retainedPackedConflicts"
+    || operation.type === "retainedPackedOfsConflicts" || operation.type === "retainedPackedRefConflicts") {
+    const storage = operation.type === "retainedPackedRefConflicts" ? "packedRef"
+      : operation.type === "retainedPackedOfsConflicts" ? "packedOfs" : operation.type === "retainedPackedConflicts" ? "packed" : "loose";
+    if (!(storage === "packedRef" ? refConflicts : storage === "packedOfs" ? ofsConflicts : storage === "packed" ? packedConflicts : conflicts)
+      || !operation.subscriptionId || (storage === "packedRef" && Object.keys(operation).length !== 3)) throw new Error();
     return conflictFixture({ ...target, subscriptionId: operation.subscriptionId }, operation.action, storage);
   }
   if (operation.type === "retainedIndexV3" || operation.type === "retainedIndexV4") {
@@ -392,7 +397,7 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const row = (i: number) => ({
     worktreeId: "wt-d-" + String(i).padStart(2, "0"), taskId: "T-" + (140 + i),
     quarantined: i === 2 || ((retained || registration) && i >= 3),
-    state: i === 3 || ((conflicts || packedConflicts || ofsConflicts) && [6, 9, 10, 11].includes(i)) || (staging && [5, 7, 8].includes(i)) || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
+    state: i === 3 || ((conflicts || packedConflicts || ofsConflicts || refConflicts) && [6, 9, 10, 11].includes(i)) || (staging && [5, 7, 8].includes(i)) || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
       || (registration && (i === 8 || i === 9 || i === 11))
       ? "protected" : i === 4 ? "observed" : "check",
   });
@@ -434,6 +439,14 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
   const { generation, subscriptionId } = target;
   const kind = conflictOperations[storage];
   if (!["inspect", "compare", "dismiss"].includes(action.type)) throw new Error();
+  if (storage === "packedRef") {
+    const actual = Object.keys(action).sort().join(",");
+    const expected = action.type === "inspect" ? "type,worktreeId" : action.type === "dismiss" ? "review,type" : "confirmed,review,type,worktreeId";
+    // The REF fixture models the native exact positive-only wire; invalid
+    // extra fields or a nonpositive decision cannot spend the healthy offer.
+    if (actual !== expected || (action.type !== "dismiss" && !/^wt-d-[0-9]{2}$/.test(action.worktreeId))
+      || (action.type === "compare" && action.confirmed !== true)) throw new Error();
+  }
   if (action.type !== "inspect" && (bound?.conflictOwner !== subscriptionId || bound?.conflictStorage !== storage)) throw new Error();
   if (action.type === "dismiss") {
     claim(generation, action.review, kind);
@@ -474,19 +487,23 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
     bound = undefined;
     if (n === 1) return protect("notQuarantined");
     if (n === 3) return protect("noOrigin");
-    if (n === 6) return protect("unverified");
-    const expected = storage === "packedOfs" ? ofsConflictSample(worktreeId)
+    if (n === 6 && storage !== "packedRef") return protect("unverified");
+    const expected = storage === "packedRef" ? refConflictSample(worktreeId) : storage === "packedOfs" ? ofsConflictSample(worktreeId)
       : storage === "packed" ? packedConflictSample(worktreeId) : !packBackedConflictSample(worktreeId);
     if (!expected) return protect("unverified");
-    if (![5, 7, 8, 9, 10, 11].includes(n)) return protect("otherReceipt");
+    if (![5, 6, 7, 8, 9, 10, 11].includes(n)) return protect("otherReceipt");
     const review = crypto.randomUUID();
     const expiresAtMs = Date.now() + (n === 10 ? 2200 : 60000);
     bound = { generation, review, expiresAtMs, worktreeId, conflictOwner: subscriptionId, conflictStorage: storage,
       purpose: "compare", tree: false, unregistered: false };
     return { ...shared, status: "inspection", review, taskId, dispatchId, expiresAtMs, startedAtMs: 1700000000000,
-      limitEntries: 128, limitBytes: 16777216, repoRoot: "/disposable/source",
-      checkout: "/disposable/trees/" + target.runId + "/" + dispatchId, branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) };
+      limitEntries: 128, limitBytes: 16777216,
+      ...(storage === "packedRef" ? {} : { repoRoot: "/disposable/source",
+        checkout: "/disposable/trees/" + target.runId + "/" + dispatchId, branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) }) };
   }
+  // REF rejects a different valid requested worktree before taking the
+  // one matching original slot, just as native REF consume does.
+  if (storage === "packedRef" && (bound?.worktreeId !== worktreeId || bound?.purpose !== "compare")) throw new Error();
   const original = claim(generation, action.review, kind);
   if (original.worktreeId !== worktreeId || original.purpose !== "compare" || !action.confirmed || original.expiresAtMs <= Date.now()) {
     throw new Error();
@@ -498,6 +515,7 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
   if (flags.has("replayChanged")) indexScope.conflicts.mode = mode === "revert" ? "cherryPick" : "revert";
   if (storage === "packed" && flags.has("packedStorageChanged")) delete indexScope.conflicts.storage;
   if (storage === "packedOfs" && flags.has("ofsStorageChanged")) indexScope.conflicts.storage = "packed";
+  if (storage === "packedRef" && flags.has("refStorageChanged")) indexScope.conflicts.storage = "packedOfs";
   if (flags.has("conflictsLost")) throw new Error();
   if (flags.has("conflictsUnsafe")) Object.assign(entries[0], { path: "withheld.txt" });
   return { ...shared, status: "conflictsReport", files: 6, bytes: 1024, comparedAtMs: Date.now(), omittedDirectories: 0,
