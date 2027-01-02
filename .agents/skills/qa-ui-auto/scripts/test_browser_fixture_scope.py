@@ -48,9 +48,16 @@ class BrowserFixtureScope(unittest.TestCase):
         self.assertEqual(self.reserved.fileno(), -1)
 
     def test_missing_or_out_of_order_reset_is_refused_before_ui_and_os(self):
-        for names in (["file_open_files", "html_system_handoff"], ["html_system_handoff", "reset_db"]):
+        # Frozen HTML cases now seed the offline profile at file_open_files.
+        # Check both guards independently and the first failing guard in a chain.
+        offline = "RuntimeError: Offline HTML is restricted to a reset, isolated QA profile"
+        handoff_error = "RuntimeError: System handoff evidence requires the registered isolated HTML case"
+        for names, expected in ((["file_open_files", "html_system_handoff"], offline),
+                                (["file_open_files", "reset_db", "html_system_handoff"], offline),
+                                (["html_system_handoff"], handoff_error),
+                                (["html_system_handoff", "reset_db"], handoff_error)):
             with self.subTest(names=names):
                 result = self.run_to_setup_boundary(names)
                 self.assertEqual(result["status"], "failed")
                 self.assertEqual((result["failure"]["step_index"], result["failure"]["verb"]), (0, "<setup>"))
-                self.assertIn("registered isolated HTML case", result["failure"]["message"])
+                self.assertEqual(result["failure"]["message"], expected)

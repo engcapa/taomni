@@ -414,7 +414,7 @@ verification:
     - {step: 31, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 32, expectation: 'Direct DNS, redirect, Worker and WebSocket receipts agree. Literal and private final DNS peers get no connection.'}
     - {step: 35, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 36, expectation: The controlled IPv4 endpoint received the document and receipts over TLS. The original mount presented the new document, frame and origin across both stability samples.}
+    - {step: 36, expectation: 'The controlled IPv4 endpoint received the document and receipts over TLS. The original mount presented the new document, frame and origin across both stability samples.'}
     - {step: 39, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 40, expectation: The IPv6 literal reached the real IPv6 listener without the lures.}
     - {step: 43, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
