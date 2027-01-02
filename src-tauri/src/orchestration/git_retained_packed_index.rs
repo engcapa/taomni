@@ -36,6 +36,12 @@ fn header(raw: &[u8]) -> Result<(Kind, usize, usize)> {
         // understood. Do not chase a delta base through another store.
         _ => return Err(Issue::Unsupported),
     };
+    let (size, count) = record_size(raw)?;
+    Ok((kind, size, count))
+}
+
+pub(super) fn record_size(raw: &[u8]) -> Result<(usize, usize)> {
+    let first = *raw.first().ok_or(Issue::Unsupported)?;
     let mut size = usize::from(first & 15);
     let mut shift = 4u32;
     let mut byte = first;
@@ -55,7 +61,76 @@ fn header(raw: &[u8]) -> Result<(Kind, usize, usize)> {
     if size > DECODED || (count > 1 && byte & 127 == 0) {
         return Err(Issue::Unsupported);
     }
-    Ok((kind, size, count))
+    Ok((size, count))
+}
+
+/// Validated single PACK v2 / idx v2 frame. The object-format reader
+/// must still check CRCs, exact indexed extents and actual headers.
+pub(super) fn indexed_rows(
+    pack: &[u8],
+    index: &[u8],
+    expected: &tree::Oid,
+    check: &mut impl FnMut() -> bool,
+) -> Result<Vec<(usize, tree::Oid, u32)>> {
+    if !(12 + TRAILER..=PACK_BYTES).contains(&pack.len())
+        || !(8 + 256 * 4 + 40..=INDEX_BYTES).contains(&index.len())
+        || &pack[..4] != b"PACK"
+        || number(pack, 4)? != 2
+        || &index[..4] != b"\xfftOc"
+        || number(index, 4)? != 2
+    {
+        return Err(Issue::Unsupported);
+    }
+    let n = number(pack, 8)? as usize;
+    if n == 0
+        || n > OBJECTS
+        || number(index, 8 + 255 * 4)? as usize != n
+        || index.len() != 8 + 256 * 4 + n * 28 + 40
+    {
+        // No 64-bit offset table; the entire pack is already bounded.
+        return Err(Issue::Limit);
+    }
+    let end = pack.len() - TRAILER;
+    let index_end = index.len() - TRAILER;
+    if &pack[end..] != expected
+        || &index[index_end - TRAILER..index_end] != expected
+        || &Sha1::digest(&pack[..end])[..] != expected
+        || &Sha1::digest(&index[..index_end])[..] != &index[index_end..]
+    {
+        return Err(Issue::Identity);
+    }
+    let oid_at = 8 + 256 * 4;
+    let crc_at = oid_at + n * 20;
+    let offset_at = crc_at + n * 4;
+    let mut index_rows = Vec::with_capacity(n);
+    let mut histogram = [0u32; 256];
+    let mut previous = None;
+    for i in 0..n {
+        if !check() {
+            return Err(Issue::Interrupted);
+        }
+        let at = oid_at + i * 20;
+        let oid: tree::Oid = index[at..at + 20].try_into().map_err(|_| Issue::Identity)?;
+        let offset = number(index, offset_at + i * 4)? as usize;
+        if oid == [0; 20] || previous.is_some_and(|id| id >= oid) || !(12..end).contains(&offset) {
+            return Err(Issue::Identity);
+        }
+        histogram[usize::from(oid[0])] += 1;
+        previous = Some(oid);
+        index_rows.push((offset, oid, number(index, crc_at + i * 4)?));
+    }
+    let mut cumulative = 0;
+    for (i, count) in histogram.into_iter().enumerate() {
+        cumulative += count;
+        if number(index, 8 + i * 4)? != cumulative {
+            return Err(Issue::Identity);
+        }
+    }
+    index_rows.sort_unstable_by_key(|row| row.0);
+    if index_rows[0].0 != 12 {
+        return Err(Issue::Identity);
+    }
+    Ok(index_rows)
 }
 
 pub(super) struct Catalog {
@@ -72,67 +147,8 @@ impl Catalog {
         expected: &tree::Oid,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
-        if !(12 + TRAILER..=PACK_BYTES).contains(&pack.len())
-            || !(8 + 256 * 4 + 40..=INDEX_BYTES).contains(&index.len())
-            || &pack[..4] != b"PACK"
-            || number(pack, 4)? != 2
-            || &index[..4] != b"\xfftOc"
-            || number(index, 4)? != 2
-        {
-            return Err(Issue::Unsupported);
-        }
-        let n = number(pack, 8)? as usize;
-        if n == 0
-            || n > OBJECTS
-            || number(index, 8 + 255 * 4)? as usize != n
-            || index.len() != 8 + 256 * 4 + n * 28 + 40
-        {
-            // No 64-bit offset table; the entire pack is already bounded.
-            return Err(Issue::Limit);
-        }
+        let index_rows = indexed_rows(pack, index, expected, check)?;
         let end = pack.len() - TRAILER;
-        let index_end = index.len() - TRAILER;
-        if &pack[end..] != expected
-            || &index[index_end - TRAILER..index_end] != expected
-            || &Sha1::digest(&pack[..end])[..] != expected
-            || &Sha1::digest(&index[..index_end])[..] != &index[index_end..]
-        {
-            return Err(Issue::Identity);
-        }
-        let oid_at = 8 + 256 * 4;
-        let crc_at = oid_at + n * 20;
-        let offset_at = crc_at + n * 4;
-        let mut index_rows = Vec::with_capacity(n);
-        let mut histogram = [0u32; 256];
-        let mut previous = None;
-        for i in 0..n {
-            if !check() {
-                return Err(Issue::Interrupted);
-            }
-            let at = oid_at + i * 20;
-            let oid: tree::Oid = index[at..at + 20].try_into().map_err(|_| Issue::Identity)?;
-            let offset = number(index, offset_at + i * 4)? as usize;
-            if oid == [0; 20]
-                || previous.is_some_and(|id| id >= oid)
-                || !(12..end).contains(&offset)
-            {
-                return Err(Issue::Identity);
-            }
-            histogram[usize::from(oid[0])] += 1;
-            previous = Some(oid);
-            index_rows.push((offset, oid, number(index, crc_at + i * 4)?));
-        }
-        let mut cumulative = 0;
-        for (i, count) in histogram.into_iter().enumerate() {
-            cumulative += count;
-            if number(index, 8 + i * 4)? != cumulative {
-                return Err(Issue::Identity);
-            }
-        }
-        index_rows.sort_unstable_by_key(|row| row.0);
-        if index_rows[0].0 != 12 {
-            return Err(Issue::Identity);
-        }
         let mut entries = BTreeMap::new();
         for (i, &(offset, oid, crc)) in index_rows.iter().enumerate() {
             if !check() {
@@ -206,18 +222,21 @@ impl Entry {
         {
             return Err(Issue::Identity);
         }
-        let body = &bytes[..self.size];
-        let mut hash = Sha1::new();
-        hash.update(format!("{} {}\0", kind.name(), self.size));
-        hash.update(body);
-        if &hash.finalize()[..] != expected {
-            return Err(Issue::Identity);
-        }
-        match kind {
-            Kind::Blob => Ok(()),
-            Kind::Commit => valid_commit(body),
-            Kind::Tree => valid_tree(body, expected),
-        }
+        verify_decoded(&bytes[..self.size], expected, kind)
+    }
+}
+
+pub(super) fn verify_decoded(body: &[u8], expected: &tree::Oid, kind: Kind) -> Result<()> {
+    let mut hash = Sha1::new();
+    hash.update(format!("{} {}\0", kind.name(), body.len()));
+    hash.update(body);
+    if &hash.finalize()[..] != expected {
+        return Err(Issue::Identity);
+    }
+    match kind {
+        Kind::Blob => Ok(()),
+        Kind::Commit => valid_commit(body),
+        Kind::Tree => valid_tree(body, expected),
     }
 }
 
