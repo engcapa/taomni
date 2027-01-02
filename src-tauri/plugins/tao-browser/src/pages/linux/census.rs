@@ -397,8 +397,11 @@ impl Census {
             let entry = PathBuf::from(format!("/proc/{pid}"));
             let stamp = start(&entry)?;
             let status = fs::read_to_string(entry.join("status"))?;
-            if number(field(&status, "PPid")?)? != ppid || number(field(&status, "Tgid")?)? != pid {
-                return Err(gap("browser-process-ownership"));
+            if number(field(&status, "PPid")?)? != ppid {
+                return Err(gap("browser-process-parent-mismatch"));
+            }
+            if number(field(&status, "Tgid")?)? != pid {
+                return Err(gap("browser-process-leader-mismatch"));
             }
             if field(&status, "State")?.starts_with(['Z', 'X']) {
                 // A document swap may leave a reaped-later renderer under
@@ -421,7 +424,11 @@ impl Census {
                 ) {
                     return Err(io::ErrorKind::NotFound.into());
                 }
-                return Err(gap("browser-process-ownership"));
+                return Err(gap(if self.observed.contains_key(&(pid, stamp)) {
+                    "browser-critical-process-exit"
+                } else {
+                    "browser-unverified-process-exit"
+                }));
             }
             let pids = list(field(&status, "NSpid")?)?;
             let role = match expected {

@@ -63,7 +63,7 @@ steps:
 - assert_browser_compat: loaded-legacy
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-view-source"]'
-- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]:has([data-testid="bv2-original"][aria-pressed="true"])'
 - browser_compat_action: select-text
 - click: '[data-testid="bv2-source-copy"]'
 - assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
@@ -231,7 +231,7 @@ verification:
     actions: [45, 46, 48, 49, 51, 52, 54, 56, 58, 59, 61, 62, 64, 65, 67, 69, 71, 72, 74, 75, 77, 78, 80, 82]
     checkpoints:
     - {step: 47, expectation: 'Wait for and count the real legacy navigation and record its request, event and directory baselines.'}
-    - {step: 50, expectation: The response is available without replay.}
+    - {step: 50, expectation: The new reader has the legacy response selected without replaying the request or retaining the previous snapshot.}
     - {step: 53, expectation: 'The system clipboard requires a separate confirmation, initially focused on Cancel.'}
     - {step: 55, expectation: 'The GB18030 response produces intact Chinese source and a unique A marker, with no extra network traffic.'}
     - {step: 57, expectation: Closing retires the reader and returns to the owning document.}

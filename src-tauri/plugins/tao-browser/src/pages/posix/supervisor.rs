@@ -476,9 +476,17 @@ impl Prepared {
                 },
                 _ => return Err(failed()),
             }
-            if verified && !retiring && last.elapsed() >= Duration::from_millis(45) {
-                guard.audit()?;
-                last = Instant::now();
+            if verified && !retiring {
+                // A Linux launch pauses TAP. Once a poll has elapsed, sample
+                // on every tick until every intent has a verified owner. A
+                // short-lived reader can otherwise miss the next idle audit.
+                let periodic = last.elapsed() >= Duration::from_millis(45);
+                #[cfg(target_os = "linux")]
+                let periodic = periodic || guard.pending_audit(POLL);
+                if periodic {
+                    guard.audit()?;
+                    last = Instant::now();
+                }
             }
         }
     }
