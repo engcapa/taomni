@@ -10,6 +10,11 @@ const DECODED: usize = 128 * 1024;
 mod packed;
 #[path = "git_retained_packed_index.rs"]
 mod packed_index;
+// Deliberately unadvertised parser groundwork; production location and
+// consent routing will be enabled only in a separately reviewed slice.
+#[allow(dead_code)]
+#[path = "git_retained_ofs_index.rs"]
+mod ofs_index;
 
 #[derive(Debug, Serialize, PartialEq, Eq, Clone, Copy)]
 enum Kind {
