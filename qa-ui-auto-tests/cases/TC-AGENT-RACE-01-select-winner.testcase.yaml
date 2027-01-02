@@ -228,6 +228,9 @@ verification:
   - check: Delay the command response until the committed race.winner_selected event has refreshed the original selection. Repeat with a different dispatch, preserved count, sequence or intervening subscription.
     method: external
     reason: The early refresh alone cannot confirm the winner. The matching receipt and one renewed subscription can confirm it once. Inconsistent or replaced evidence must leave success unconfirmed without revealing paths or sending another command.
+  - check: Reopen the owner subscription after choosing a winner, change one historical record at a time and compare with a public task list.
+    method: external
+    reason: Only the unchanged private snapshot may restore the original task, dispatch, decimal event sequence and historical count. A duplicate or absent selection, older event with paths, replaced attempt, revoked grant at settlement or changed checkout registration must withhold that record. Verify no Git, deletion or new selection occurs on reopen.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

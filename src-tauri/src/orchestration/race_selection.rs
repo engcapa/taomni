@@ -151,7 +151,12 @@ fn registered(
     Ok(())
 }
 
-fn verify(store: &OrchestrationStore, race: &str, task: &str) -> Result<Candidate> {
+fn verify(
+    store: &OrchestrationStore,
+    race: &str,
+    task: &str,
+    selected_at: Option<i64>,
+) -> Result<Candidate> {
     let contestants = load_race_contestants(store, race)?;
     if !contestants.iter().any(|c| c.task_id == task) {
         return Err(OrchestrationError::new(
@@ -164,9 +169,10 @@ fn verify(store: &OrchestrationStore, race: &str, task: &str) -> Result<Candidat
         .conn
         .query_row(
             "SELECT r.run_id FROM races r JOIN runs u ON u.id=r.run_id
-         WHERE r.race_id=?1 AND r.winner_task_id IS NULL AND r.settled_at IS NULL
-           AND u.state IN ('active','settled')",
-            [race],
+         WHERE r.race_id=?1 AND u.state IN ('active','settled')
+           AND ((?2 IS NULL AND r.winner_task_id IS NULL AND r.settled_at IS NULL)
+             OR (r.winner_task_id=?3 AND r.settled_at=?2))",
+            params![race, selected_at, task],
             |r| r.get(0),
         )
         .optional()
@@ -181,13 +187,14 @@ fn verify(store: &OrchestrationStore, race: &str, task: &str) -> Result<Candidat
             AND t.attempt_count>0 AND t.active_dispatch_id IS NULL
             AND d.agent_id=t.agent_id AND d.state='settled' AND d.outcome='succeeded'
             AND d.slot_held=0 AND d.fenced_at IS NULL AND d.settled_at>=d.created_at
+            AND (?3 IS NULL OR d.settled_at<=?3)
             AND typeof(d.created_at)='integer' AND typeof(d.settled_at)='integer'
             AND typeof(g.expires_at)='integer' AND typeof(g.created_at)='integer'
             AND g.created_at<=d.created_at AND g.expires_at>d.settled_at
             AND (g.revoked_at IS NULL OR (typeof(g.revoked_at)='integer' AND g.revoked_at>d.settled_at))
             AND NOT EXISTS (SELECT 1 FROM dispatches x WHERE x.task_id=t.id
                  AND (x.attempt_seq>d.attempt_seq OR x.slot_held<>0 OR x.state IN ('active','starting','stopping')))",
-        params![task,run], |r|Ok((r.get(0)?,r.get(1)?)),
+        params![task,run,selected_at], |r|Ok((r.get(0)?,r.get(1)?)),
     ).optional().map_err(|e|store_err("verify latest race winner",e))?.ok_or_else(incomplete)?;
     if !race_scope(&actions) {
         return Err(incomplete());
@@ -213,12 +220,97 @@ fn verify(store: &OrchestrationStore, race: &str, task: &str) -> Result<Candidat
     })
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SelectionRecord {
+    race_id: String,
+    winner_task_id: String,
+    winner_dispatch_id: String,
+    preserved_losing_worktree_count: usize,
+}
+
+// Read the original receipt, never current directory contents. A historical
+// count does not prove that the worktree still exists or that a merge ran.
+fn selected_history(store: &OrchestrationStore, rows: &mut [Value]) {
+    let mut positions = HashMap::new();
+    for (i, row) in rows.iter_mut().enumerate() {
+        let Some(fields) = row.as_object_mut() else {
+            continue;
+        };
+        fields.remove("raceSelection");
+        if row["state"] == "completed" && row["openRaceId"].is_null() {
+            if let Some(id) = row["id"].as_str() {
+                positions
+                    .entry(id.to_owned())
+                    .and_modify(|slot| *slot = None)
+                    .or_insert(Some(i));
+            }
+        }
+    }
+    if positions.is_empty() {
+        return;
+    }
+    // Group before checking the run, time or shape. A second, malformed
+    // event in the same generation also invalidates that race's evidence.
+    let Ok(mut statement) = store.conn.prepare(
+        "SELECT r.race_id, r.winner_task_id, r.settled_at, e.seq, e.projection_json
+         FROM events e JOIN races r ON r.race_id=e.entity_id
+         WHERE e.generation=?1 AND e.event_type='race.winner_selected'
+           AND r.winner_task_id IS NOT NULL AND r.settled_at>=r.created_at
+         GROUP BY e.entity_id HAVING count(*)=1 AND e.run_id=r.run_id
+           AND e.created_at=r.settled_at AND e.revision=2 AND e.seq>0
+           AND length(CAST(e.projection_json AS BLOB))<=2048",
+    ) else {
+        return;
+    };
+    let Ok(records) = statement.query_map([store.generation()], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, i64>(3)?,
+            r.get::<_, String>(4)?,
+        ))
+    }) else {
+        return;
+    };
+    for (race, winner, time, seq, raw) in records.flatten() {
+        let Some(&Some(index)) = positions.get(&winner) else {
+            continue;
+        };
+        let Ok(record) = serde_json::from_str::<SelectionRecord>(&raw) else {
+            continue;
+        };
+        if record.race_id != race
+            || record.winner_task_id != winner
+            || !(1..=9_007_199_254_740_991).contains(&time)
+        {
+            continue;
+        }
+        let Ok(candidate) = verify(store, &race, &winner, Some(time)) else {
+            continue;
+        };
+        if rows[index]["runId"] != candidate.run
+            || record.winner_dispatch_id != candidate.dispatch
+            || record.preserved_losing_worktree_count >= candidate.contestants.len()
+        {
+            continue;
+        }
+        rows[index]["raceSelection"] = json!({
+            "raceId":race, "dispatchId":candidate.dispatch, "selectedAtMs":time, "eventSeq":seq.to_string(),
+            "contestantCount":candidate.contestants.len(),
+            "preservedLosingWorktreeCount":record.preserved_losing_worktree_count
+        });
+    }
+}
+
 /// Only called on the private main subscription. A partial, invalid or
 /// changing roster cannot block access to unrelated runs.
 pub(in crate::orchestration) fn project(store: &OrchestrationStore, tasks: &mut Value) {
     let Some(rows) = tasks.as_array_mut() else {
         return;
     };
+    selected_history(store, rows);
     for row in rows {
         let Some(fields) = row.as_object_mut() else {
             continue;
@@ -230,7 +322,7 @@ pub(in crate::orchestration) fn project(store: &OrchestrationStore, tasks: &mut 
         let (Some(race), Some(task)) = (row["openRaceId"].as_str(), row["id"].as_str()) else {
             continue;
         };
-        if let Ok(candidate) = verify(store, race, task) {
+        if let Ok(candidate) = verify(store, race, task, None) {
             if row["runId"] == candidate.run {
                 row["raceDispatchId"] = Value::String(candidate.dispatch);
             }
@@ -249,7 +341,7 @@ pub(in crate::orchestration) fn select(
     if store.conn.is_autocommit() {
         return store.atomic(|s| select(s, race, winner, supplied, request, now));
     }
-    let candidate = verify(store, race, winner)?;
+    let candidate = verify(store, race, winner, None)?;
     if supplied.is_some_and(|members| members != candidate.contestants.as_slice()) {
         return Err(corrupt());
     }

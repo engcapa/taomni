@@ -156,6 +156,10 @@ impl OrchestrationStore {
                      ON events(entity_id,generation,event_type,seq)
                      WHERE event_type='pty.exit_observed' OR event_type='pty.exit_recovered'",[]
                 ).map_err(|e|super::scheduler::store_err("index dispatch history",e))?;
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS race_selection_history
+                     ON events(generation,entity_id,seq) WHERE event_type='race.winner_selected'", []
+                ).map_err(|e|super::scheduler::store_err("index winner selection evidence",e))?;
                 // R4-02: Scrub any historical leaked MCP secret receipts & revoke exposed grants.
                 store.scrub_sensitive_receipts_and_revoke_leaked_grants(now)?;
                 // R4-02 / AC-17: Bind external MCP grants and active runtime authorizations to

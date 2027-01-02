@@ -242,6 +242,9 @@ fn r2585_current_grant_and_effect_changes_remove_offer_before_publication() {
     }
 }
 
+#[path = "race_history_tests.rs"]
+mod history;
+
 #[path = "race_projection_tests.rs"]
 mod projection;
 
