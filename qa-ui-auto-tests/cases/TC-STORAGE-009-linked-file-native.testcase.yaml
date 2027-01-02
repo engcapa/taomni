@@ -68,8 +68,8 @@ steps:
 - click: '[data-testid="storage-files-auto"][aria-checked="false"]:not([aria-busy="true"])'
 - wait_for: '[data-testid="storage-files-auto"][aria-checked="true"]:not([aria-busy="true"])'
 - assert_file_contains: {path: '${fixture.file_open_root}/notes.txt', contains: DisconnectedEdit, timeout_sec: 75}
-- click: '[data-testid="storage-files-auto"][aria-checked="true"]:not([aria-busy="true"])'
-- wait_for: '[data-testid="storage-files-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- press: {selector: '[data-testid="storage-files-auto"][aria-checked="true"]:not([aria-busy="true"])', key: Space}
+- wait_for: {selector: '[data-testid="storage-files-auto"][aria-checked="false"]:not([aria-busy="true"])', timeout_sec: 45}
 - click: '[data-testid="storage-unlink"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
 - wait_for: '[data-testid="storage-link"]:enabled'

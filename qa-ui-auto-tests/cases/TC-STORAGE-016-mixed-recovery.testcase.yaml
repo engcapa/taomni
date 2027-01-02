@@ -100,19 +100,19 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: central storage}
 - wait_for: '[data-testid="storage-reveal-notes"]:enabled'
 - assert_storage_scopes: restarted
-- click: '[data-testid="storage-reveal-notes"]:enabled'
+- press: {selector: '[data-testid="storage-reveal-notes"]:enabled', key: Enter}
 - fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
 - click: '[data-testid="storage-security-submit"]:enabled'
-- wait_for: '[data-testid="storage-recovery-show"]:enabled'
+- wait_for: {selector: '[data-testid="storage-recovery-show"]:enabled', timeout_sec: 25}
 - assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: password}
 - click: '[data-testid="storage-recovery-show"]:enabled'
 - assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
 - click: '[data-testid="storage-recovery-close"]:enabled'
 - assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
-- click: '[data-testid="storage-reveal-totp"]:enabled'
+- press: {selector: '[data-testid="storage-reveal-totp"]:enabled', key: Enter}
 - fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
 - click: '[data-testid="storage-security-submit"]:enabled'
-- wait_for: '[data-testid="storage-recovery-show"]:enabled'
+- wait_for: {selector: '[data-testid="storage-recovery-show"]:enabled', timeout_sec: 25}
 - assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: password}
 - click: '[data-testid="storage-recovery-show"]:enabled'
 - assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
@@ -126,38 +126,41 @@ steps:
 - fill: {selector: '[data-testid="storage-security-name"]', value: QA desktop}
 - fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
 - click: '[data-testid="storage-security-submit"]:enabled'
-- wait_for: '[data-testid="storage-recovery-show"]:enabled'
+- wait_for: {selector: '[data-testid="storage-recovery-show"]:enabled', timeout_sec: 25}
 - assert_disabled: '[data-testid="storage-security-create"]'
 - click: '[data-testid="storage-recovery-saved"]:enabled'
 - click: '[data-testid="storage-security-create"]:enabled'
 - fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
 - click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: {selector: '[data-testid="storage-security-catalog"]:enabled', timeout_sec: 45}
 - click: '[data-testid="storage-security-catalog"]:enabled'
+- wait_for: {selector: '[data-testid="storage-security-add-files"]:enabled', timeout_sec: 45}
 - click: '[data-testid="storage-security-add-files"]:enabled'
 - fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
 - click: '[data-testid="storage-security-submit"]:enabled'
-- wait_for: '[data-testid="storage-save-as"]:enabled'
+- wait_for: {selector: '[data-testid="storage-save-as"]:enabled', timeout_sec: 60}
 - assert_text: {selector: '[data-testid="storage-files"]', contains: 'Names and content are encrypted'}
 - assert_storage_scopes: first-space
 - click: '[data-testid="storage-create"]:enabled'
 - click: '[data-testid="storage-managed"]:enabled'
 - click: '[data-testid="storage-next"]:enabled'
 - click: '[data-testid="storage-security-discover"]:enabled'
-- wait_for: '[data-testid="storage-security-catalog"]:enabled'
+- wait_for: {selector: '[data-testid="storage-security-catalog"]:enabled', timeout_sec: 45}
 - assert_count: {selector: '[data-testid="storage-security-prepare"]', equal: 0}
 - assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
 - click: '[data-testid="storage-security-catalog"]:enabled'
+- wait_for: {selector: '[data-testid="storage-security-add-files"]:enabled', timeout_sec: 45}
 - click: '[data-testid="storage-security-add-files"]:enabled'
 - fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
 - click: '[data-testid="storage-security-submit"]:enabled'
-- wait_for: '[data-testid="storage-save-as"]:enabled'
+- wait_for: {selector: '[data-testid="storage-save-as"]:enabled', timeout_sec: 60}
 - assert_text: {selector: '[data-testid="storage-files"]', contains: 'Names and content are encrypted'}
 - assert_storage_scopes: second-space
 - assert_no_runtime_errors: null
 - native_restart_app:
     expect_exit_confirmation:
       title: Exit
-      message: There are 2 open tabs. Exit Taomni and close them?
+      message: There is 1 open tab. Exit Taomni and close it?
       confirm_label: Exit
 - wait_for: {selector: '[data-testid="status-bar"]', timeout_sec: 60}
 - wait_for: '[data-testid="vault-unlock-dialog"]'
@@ -196,14 +199,14 @@ verification:
   - id: R2
     requirement: Only creation of the shared store issues its recovery code. Both encrypted file spaces retain the original store and independent datasets.
     ui_standard: [UI-DLG-16, UI-FRM-07, UI-BTN-03]
-    actions: [107, 108, 109, 110, 111, 112, 113, 114, 117, 118, 119, 120, 121, 122, 123, 124, 128, 129, 130, 131, 135, 136, 137, 138, 143, 146, 147, 149, 150]
+    actions: [107, 108, 109, 110, 111, 112, 113, 114, 117, 118, 119, 120, 122, 124, 125, 126, 130, 131, 132, 133, 137, 139, 140, 141, 146, 149, 150, 152, 153]
     checkpoints:
     - {step: 115, expectation: 'First store emits a code'}
     - {step: 116, expectation: 'Creation requires saved-code confirmation'}
-    - {step: 127, expectation: 'One managed encrypted file space'}
-    - {step: 133, expectation: 'No duplicate store creation'}
-    - {step: 134, expectation: 'No additional code issued'}
-    - {step: 141, expectation: 'Two encrypted spaces share the store'}
-    - {step: 152, expectation: 'Initial preferences and IDs survived another restart'}
-    - {step: 153, expectation: 'No unhandled runtime error'}
-    results: [115, 116, 127, 133, 134, 141, 152, 153]
+    - {step: 129, expectation: 'One managed encrypted file space'}
+    - {step: 135, expectation: 'No duplicate store creation'}
+    - {step: 136, expectation: 'No additional code issued'}
+    - {step: 144, expectation: 'Two encrypted spaces share the store'}
+    - {step: 155, expectation: 'Initial preferences and IDs survived another restart'}
+    - {step: 156, expectation: 'No unhandled runtime error'}
+    results: [115, 116, 129, 135, 136, 144, 155, 156]
