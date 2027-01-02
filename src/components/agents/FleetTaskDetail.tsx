@@ -297,7 +297,7 @@ export function FleetTaskDetail({
           {connected && !readOnly && <FleetAcpRecovery task={task} />}
           {connected && !readOnly && !locked && label === "main" && run &&
             <FleetAcpResident task={task} generation={generation} />}
-          {connected && !readOnly && !locked && label === "main" && run && task.ptyInterruptedExit &&
+          {connected && !readOnly && !locked && label === "main" && run && task.failureReason === "PTY_REVIEW_INTERRUPTED" &&
             <FleetPtyInterruptedExit task={task} generation={generation} />}
           {connected && !readOnly && (!task.acpRecovery || task.acpRecovery === "reconnected") && <FleetAcpBackground task={task} />}
           {connected && !readOnly && <FleetAcpInterrupt task={task} />}

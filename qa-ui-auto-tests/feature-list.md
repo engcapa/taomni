@@ -22313,6 +22313,18 @@ controls:
   selector: '[data-testid="fleet-acp-peer"]'
   kind: display
   optional: true
+- id: fleet-pty-interrupted-refresh
+  selector: '[data-testid="fleet-pty-interrupted-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-interrupted-help
+  selector: '[data-testid="fleet-pty-interrupted-help"]'
+  kind: display
+  optional: true
+- id: fleet-pty-interrupted-unavailable
+  selector: '[data-testid="fleet-pty-interrupted-unavailable"]'
+  kind: display
+  optional: true
 - id: fleet-pty-interrupted-exit
   selector: '[data-testid="fleet-pty-interrupted-exit"]'
   kind: display
@@ -28021,6 +28033,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2771–R2775 的 TC-AGENT-145 从 36 步扩至 59 步，覆盖中断后的缺证、键盘刷新、焦点、忙状态及失权。
 
 R2766–R2770 的 TC-AGENT-SSH-TREE-01 补充双语等待提示、首次回查延迟、到期边界和换订阅验证，沿用 TC-AGENT-339 的完整流程。
 

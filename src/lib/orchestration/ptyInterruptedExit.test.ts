@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { OrchestrationTask } from "./ipc";
-import { interruptedExit, type PtyInterruptedExit } from "./ptyInterruptedExit";
+import { interruptedExit, interruptedTarget, type PtyInterruptedExit } from "./ptyInterruptedExit";
 
 const mark: PtyInterruptedExit = {
   generation: "profile", agentId: "pty:aider", taskId: "t", runId: "r", dispatchId: "d", attempt: 1,
@@ -29,6 +29,18 @@ it("binds each interrupted report to the exact current fenced attempt and slot",
   for (const agentId of ["Claude Code", "Codex", "aider", "pty:", "pty:aider/example"]) {
     expect(interruptedExit({ ...task, agentId, ptyInterruptedExit: { ...mark, agentId } }, "profile")).toBeNull();
   }
+});
+
+it("identifies the interrupted task without claiming an exit until the private summary is checked", () => {
+  const ordinary = { ...task, ptyInterruptedExit: undefined };
+  expect(interruptedTarget(ordinary)).toBe(true);
+  expect(interruptedExit(ordinary, "profile")).toBeNull();
+  expect(interruptedExit(ordinary, "profile", mark)).toEqual(mark);
+  for (const changed of [
+    { id: " " }, { runId: "" }, { attemptCount: 0 }, { activeDispatchId: null },
+    { retryBlocked: false }, { acpRecovery: "reconnecting" as const }, { slotHeld: true },
+    { failureReason: "EXIT_UNVERIFIED" }, { requestedScope: ["worktree:read"] },
+  ]) expect(interruptedTarget({ ...ordinary, ...changed })).toBe(false);
 });
 
 it("keeps a confirmed report separate from a zero exit with no confirmation", () => {

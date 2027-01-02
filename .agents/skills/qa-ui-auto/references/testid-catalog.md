@@ -5340,6 +5340,9 @@
 - `[data-testid="fleet-acp-linux-boundary"]` — display [optional] — F-WS-6.fleet-acp-linux-boundary
 - `[data-testid="fleet-acp-text-approval"]` — display [optional] — F-WS-6.fleet-acp-text-approval
 - `[data-testid="fleet-acp-peer"]` — display [optional] — F-WS-6.fleet-acp-peer
+- `[data-testid="fleet-pty-interrupted-refresh"]` — interactive [optional] — F-WS-6.fleet-pty-interrupted-refresh
+- `[data-testid="fleet-pty-interrupted-help"]` — display [optional] — F-WS-6.fleet-pty-interrupted-help
+- `[data-testid="fleet-pty-interrupted-unavailable"]` — display [optional] — F-WS-6.fleet-pty-interrupted-unavailable
 - `[data-testid="fleet-pty-interrupted-exit"]` — display [optional] — F-WS-6.fleet-pty-interrupted-exit
 - `[data-testid="fleet-pty-interrupted-report"]` — display [optional] — F-WS-6.fleet-pty-interrupted-report
 - `[data-testid="fleet-pty-interrupted-timing"]` — display [optional] — F-WS-6.fleet-pty-interrupted-timing

@@ -99,6 +99,8 @@ function coordinatorPreview(task: OrchestrationTask, mode: string | null) {
   } };
 }
 
+let ptyExitSubscription = 0;
+
 export function subscriptionFixture(
   state: SubscriptionState,
   lines: NonNullable<OrchestrationTask["review"]>["lines"],
@@ -123,6 +125,7 @@ export function subscriptionFixture(
   const textPeer = (linuxWorkspace ? "4" : workspace ? (mac ? "8" : "9") : mac ? "e" : linuxText ? "3" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const ptyExit = fixture === "pty-interrupted-exit";
+  const missingExit = ptyExit && new URLSearchParams(location.search).get("receipt") === "missing";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? {
     ...ptyMultiple, viewport: true as const,
     ...(new URLSearchParams(location.search).has("capture") ? { captureBytes: 65536 as const } : {}),
@@ -229,7 +232,7 @@ export function subscriptionFixture(
   }
   if (fixture === "approval-queue") addDocumentReview(state.approvals);
   if (fixture === "history-index") prepareComparisonFixture(state);
-  const subscriptionId = `sub-browser-${Date.now()}`;
+  const subscriptionId = ptyExit ? "sub-" + (++ptyExitSubscription).toString(16).padStart(32, "0") : `sub-browser-${Date.now()}`;
   subscribeReadHandoff(state, fixture, subscriptionId);
   const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
     && !(output && t.id === "T-141")
@@ -452,7 +455,7 @@ export function subscriptionFixture(
         agentId: "pty:aider", requestedScope: ["worktree:read", "pty.review"], uiKind: "work" as const,
         state: "failed" as const, dispatchState: "fenced" as const, slotHeld: false, retryBlocked: true,
         failureReason: "PTY_REVIEW_INTERRUPTED", summary: undefined,
-        ptyInterruptedExit: {
+        ptyInterruptedExit: missingExit ? undefined : {
           generation: state.generation, taskId: task.id, runId: task.runId, agentId: "pty:aider",
           dispatchId: task.activeDispatchId!, attempt: task.attemptCount,
           exitCode: task.id === "T-143" ? 9 : 0, bytes: task.id === "T-143" ? 89 : 207, writtenCount: task.id === "T-142" ? 2 : 1,

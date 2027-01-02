@@ -7,6 +7,7 @@ import { watchResidentSnapshots } from "./residentSnapshot";
 import { watchFeedLinks } from "./feedLinkOwner";
 import { watchTaskFlows } from "./taskFlowOwner";
 import { watchRaceArtifacts } from "./raceArtifactOwner";
+import { watchPtyExits, withoutPtyExit, type PtyExitHistory } from "./ptyExitOwner";
 import { withoutRaceArtifact, type RaceArtifacts } from "../lib/orchestration/raceArtifact";
 import { withoutTaskFlow, type TaskFlows } from "../lib/orchestration/taskFlow";
 import { withoutFeedLinks, type FeedRegistry } from "../lib/orchestration/feedLinks";
@@ -95,6 +96,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
   feedRegistry: FeedRegistry | null;
   taskFlows: TaskFlows | null;
   raceArtifacts: RaceArtifacts | null;
+  ptyExits: PtyExitHistory;
   newRunOpen: boolean;
   settingsOpen: boolean;
   annotations: DiffAnnotation[];
@@ -186,6 +188,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   feedRegistry: null,
   taskFlows: null,
   raceArtifacts: null,
+  ptyExits: null,
   newRunOpen: false,
   settingsOpen: false,
   annotations: [],
@@ -208,6 +211,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const readLinks = feedLinks.begin();
     const readFlows = flowOwner.begin();
     const readRaceArtifacts = artifactOwner.begin();
+    const readPtyExits = ptyExitOwner.begin();
     const checks = get().modelPlanChecks;
     set({ loading: true, error: null });
     try {
@@ -246,6 +250,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         feedRegistry,
         taskFlows: readFlows(snap),
         raceArtifacts: readRaceArtifacts(snap),
+        ptyExits: readPtyExits(snap),
         ...((snap.windowLabel !== "main" || !snap.capabilities?.includes("usage.dispatchAttribution")
           || !snap.capabilities.includes("usage.calendar")) ? clearPrivateUsage(previous) : {}),
         syncedAt: Date.now(),
@@ -262,7 +267,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         tasks: residentTasks(snap, snap.tasks.map((task) => {
           const open = snap.approvals.some((a) => a.taskId === task.id && a.dispatchId === task.activeDispatchId && a.state === "open");
           const ask = snap.questions.some((q) => q.dispatchId === task.activeDispatchId && q.status === "open");
-          return { ...withoutRaceArtifact(withoutFeedLinks(withoutTaskFlow(task))), uiKind: open ? "approve" : ask ? "ask" :
+          const ordinary = withoutPtyExit(withoutRaceArtifact(withoutFeedLinks(withoutTaskFlow(task))));
+          return { ...ordinary, uiKind: open ? "approve" : ask ? "ask" :
             task.operationId || task.failureReason === "EFFECT_UNKNOWN" ? "unknown" : task.uiKind };
         })),
         modelPlanChecks: reconcileModelPlans(checks, get().modelPlanChecks, snap),
@@ -789,3 +795,5 @@ const flowOwner = watchTaskFlows(useOrchestrationStore);
 import.meta.hot?.dispose(flowOwner.dispose);
 const artifactOwner = watchRaceArtifacts(useOrchestrationStore);
 import.meta.hot?.dispose(artifactOwner.dispose);
+const ptyExitOwner = watchPtyExits(useOrchestrationStore);
+import.meta.hot?.dispose(ptyExitOwner.dispose);
