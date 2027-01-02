@@ -128,6 +128,12 @@ jobs:
           ninja --version
           cargo --version
           df -h
+      - name: Prepare and verify temporary comparison HTTPS trust
+        if: (inputs.group == 'controlled' || inputs.group == 'migration' || inputs.group == 'media')
+        timeout-minutes: 3
+        env:
+          TAOMNI_QA_BROWSER_LAB: disposable-runner
+        run: python -B -m qa_ui_auto.fixtures.browser_compat.runner_trust prepare
       - name: Verify Windows driver
         if: runner.os == 'Windows'
         shell: pwsh
@@ -171,6 +177,12 @@ jobs:
           python -B qa-ui-auto-tests/native/browser-v2/compat/campaign.py "$QA_GROUP" "${args[@]}" \
             --cache "$RUNNER_TEMP/tao-verified-sdk" --target src-tauri/target/browser-host \
             --output qa-ui-auto-report/comparison
+      - name: Remove temporary comparison HTTPS trust
+        if: always() && (inputs.group == 'controlled' || inputs.group == 'migration' || inputs.group == 'media')
+        timeout-minutes: 3
+        env:
+          TAOMNI_QA_BROWSER_LAB: disposable-runner
+        run: python -B -m qa_ui_auto.fixtures.browser_compat.runner_trust cleanup
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -101,28 +101,6 @@ def nss(home, cert, label):
     check(label in command("certutil", "-L", "-d", spec), "The disposable user trust store rejected its root")
 
 
-def install(stack, profile, cert, fingerprint, label, name):
-    if SYSTEM_NAME == "Linux":
-        nss(private_dir(profile / "data/cef/.home"), cert, label)
-        return
-    check(hosted() and not os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC"),
-          "No temporary comparison trust outside the disposable hosted user account")
-    if SYSTEM_NAME == "Windows":
-        # The current user's store on a hosted image. The machine store and
-        # production trust keys are never changed.
-        location = "Cert:\\CurrentUser\\Root\\" + fingerprint
-        check(powershell(f"Test-Path '{location}'") == "False", "Unexpected existing fixture certificate")
-        command("certutil.exe", "-user", "-addstore", "Root", cert)
-        stack.callback(command, "certutil.exe", "-user", "-delstore", "Root", fingerprint)
-        check(powershell(f"Test-Path '{location}'") == "True", "Current-user root import failed")
-    else:
-        keychain = command("security", "default-keychain", "-d", "user").strip().strip('"')
-        check(keychain and Path(keychain).is_relative_to(Path.home()), "No disposable user login keychain")
-        command("security", "add-trusted-cert", "-p", "ssl", "-r", "trustRoot", "-k", keychain, cert)
-        stack.callback(command, "security", "delete-certificate", "-Z", fingerprint, keychain)
-        stack.callback(command, "security", "remove-trusted-cert", cert)
-
-
 def certificates(base, name):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -161,27 +139,46 @@ def certificates(base, name):
         crt, private = base / f"cert-{int(good)}.pem", base / f"key-{int(good)}.pem"
         crt.write_bytes(cert.public_bytes(pem))
         private.write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        tls.minimum_version = ssl.TLSVersion.TLSv1_2
-        tls.load_cert_chain(crt, private)
-        files.append((tls, crt, private))
+        files.append(server(crt, private))
     # SHA-1 is a store lookup identifier only. The signature uses SHA-256.
     return path, root.fingerprint(hashes.SHA1()).hex().upper(), label, files
+
+
+def server(crt, private):
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(crt, private)
+    return tls, crt, private
+
+
+def install(stack, profile, cert, fingerprint, label, name):
+    check(SYSTEM_NAME == "Linux", "Hosted HTTPS trust must be prepared before the campaign")
+    nss(private_dir(profile / "data/cef/.home"), cert, label)
 
 
 class Access:
     def __init__(self, case, *, secure=True):
         check(not os.getenv("TAOMNI_QA_BROWSER_PUBLIC") and case.number in (*range(1, 12), 14, 15), "Public and local labs cannot mix")
-        self.token = secrets.token_hex(8)
+        if secure:
+            check(case.number not in (6, 7), "Diagnostics cannot import fixture roots")
+        if secure and SYSTEM_NAME != "Linux":
+            from .runner_trust import read as read_prepared
+            folder, record = read_prepared(case.number)
+            self.token = record["token"]
+        else:
+            self.token = secrets.token_hex(8)
         self.name = self.token + ".bv3.example.org"
         self.base = Path(case.stack.enter_context(tempfile.TemporaryDirectory(prefix="bv3-net-"))).resolve()
         self.secure = secure
         scoped_aliases(case.stack, self.name)
         if secure:
-            check(case.number not in (6, 7), "Diagnostics cannot import fixture roots")
-            self.cert, fingerprint, self.label, files = certificates(self.base, self.name)
+            if SYSTEM_NAME == "Linux":
+                self.cert, fingerprint, self.label, files = certificates(self.base, self.name)
+                install(case.stack, case.package.home, self.cert, fingerprint, self.label, self.name)
+            else:
+                self.cert, self.label = folder / "test.pem", record["label"]
+                files = [server(folder / f"cert-{k}.pem", folder / f"key-{k}.pem") for k in (1, 0)]
             (self.tls, self.leaf, self.key), (self.invalid, _, _) = files
-            install(case.stack, case.package.home, self.cert, fingerprint, self.label, self.name)
 
     def origin(self, name=None, *, secure=True):
         host = name or self.name

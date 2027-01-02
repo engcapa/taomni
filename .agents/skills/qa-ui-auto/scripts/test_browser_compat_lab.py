@@ -81,5 +81,50 @@ class LabTunnelTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.lab.errors)
 
 
+class RunnerTrustTests(unittest.TestCase):
+    def test_trust_is_limited_to_hosted_https_labs(self):
+        from qa_ui_auto.fixtures.browser_compat import runner_trust as runner
+        for group in ("diagnostic", "public", "rollback", "dock", "restricted"):
+            with patch.object(runner, "hosted", return_value=True), patch.dict(
+                    os.environ, {"QA_GROUP": group}, clear=True), self.assertRaises(StepError):
+                runner.location()
+
+    def test_noninteractive_preflight_checks_both_leafs_and_removes_only_the_owned_material(self):
+        from qa_ui_auto.fixtures.browser_compat import runner_trust as runner
+        from qa_ui_auto.fixtures.browser_compat.tls_probe import probe
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp).resolve() / "owned"
+            cert = directory / "5/test.pem"
+            roots = set()
+
+            def trust(file, action):
+                self.assertEqual(file, cert)
+                if action == "present":
+                    return file in roots
+                if action == "add":
+                    roots.add(file)
+                else:
+                    roots.remove(file)
+
+            def verify(folder, name):
+                with patch.dict(os.environ, {"SSL_CERT_FILE": str(cert)}):
+                    for good in (1, 0):
+                        probe(folder, good, name)
+
+            with patch.object(runner, "location", return_value=(directory, [5])), patch.object(
+                    runner, "trust", side_effect=trust), patch.object(runner, "verify", side_effect=verify):
+                runner.prepare()
+                self.assertEqual(roots, {cert})
+                runner.read(5)
+                with self.assertRaises(StepError):
+                    runner.read(4)
+                (directory / "5/key-1.pem").write_bytes(b"replaced")
+                with self.assertRaises(StepError):
+                    runner.read(5)
+                runner.cleanup()
+                runner.cleanup()
+                self.assertFalse(directory.exists() or roots)
+
+
 if __name__ == "__main__":
     unittest.main()
