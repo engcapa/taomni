@@ -38,6 +38,30 @@ pub struct CcLaunchPlan {
 }
 
 impl CcLaunchPlan {
+    // Keep the requested ID identical in the CLI argument and in the
+    // stream-json init check. A CLI option cannot stand in for this value.
+    pub(super) fn valid_resume_id(id: &str) -> bool {
+        !id.is_empty()
+            && id == id.trim()
+            && !id.starts_with('-')
+            && !id.chars().any(char::is_control)
+    }
+
+    fn checked_launch_args(&self) -> Result<(Vec<String>, Option<String>), OrchestrationError> {
+        if self
+            .resume_session_id
+            .as_deref()
+            .is_some_and(|id| !Self::valid_resume_id(id))
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.resumeContextMissing",
+            ));
+        }
+        Ok((self.build_args(), self.resume_session_id.clone()))
+    }
+
     pub fn build_args(&self) -> Vec<String> {
         let mut args = vec![
             "--print".to_string(),
@@ -56,10 +80,8 @@ impl CcLaunchPlan {
             args.push("--restricted".to_string());
         }
         if let Some(ref sid) = self.resume_session_id {
-            if !sid.trim().is_empty() {
-                args.push("--resume".to_string());
-                args.push(sid.trim().to_string());
-            }
+            args.push("--resume".to_string());
+            args.push(sid.clone());
         }
         args.extend(self.extra_args.iter().cloned());
         args
@@ -107,7 +129,7 @@ impl CcActor {
     }
 
     pub async fn spawn(plan: CcLaunchPlan) -> Result<Self, OrchestrationError> {
-        let args = plan.build_args();
+        let (args, expected_resume_id) = plan.checked_launch_args()?;
         let mut cmd = prepare_windowless_command(
             &plan.binary,
             &args,
@@ -166,13 +188,6 @@ impl CcActor {
             }
             let _ = stdin.shutdown().await;
         });
-
-        let expected_resume_id = plan
-            .resume_session_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
 
         let reader_shared = shared.clone();
         let reader_events = events_tx.clone();
@@ -568,3 +583,7 @@ mod d4_tests;
 #[cfg(target_os = "linux")]
 #[path = "cc_resident.rs"]
 mod resident;
+
+#[cfg(test)]
+#[path = "cc_resume_plan_tests.rs"]
+mod resume_plan_tests;

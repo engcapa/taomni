@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 mod followup;
 #[path = "supervisor_resident.rs"]
 mod resident;
+#[path = "supervisor_resume_session.rs"]
+mod resume_session;
 
 fn is_scope_read_only(requested_scope_raw: &str) -> bool {
     let scopes: Vec<String> = serde_json::from_str(requested_scope_raw).unwrap_or_default();
@@ -33,6 +35,7 @@ impl OrchestrationSupervisor {
         claim: ClaimedDispatch,
     ) -> Result<Option<ClaimedDispatch>, OrchestrationError> {
         let mut retired_proof: Option<ProcessExitProof> = None;
+        let mut origin = resume_session::Origin::Detached;
         // R3-07: Transition queued wakes to `delivering` (NOT `delivered`!) BEFORE sending so
         // failure/crash leaves them reconcilable without duplicate delivery!
         let (wake_ids, answer_prompt, role, agent_id, spec_raw, scope_raw) =
@@ -169,6 +172,9 @@ impl OrchestrationSupervisor {
                         "orch.error.resumeContextMissing",
                     ));
                 }
+                origin = resume_session::Origin::Stopped(
+                    worker.event_cursor.idle_session().map(str::to_owned),
+                );
             }
         }
         let lease = match self
@@ -253,6 +259,24 @@ impl OrchestrationSupervisor {
 
         // Path B: Hibernated resume -> load persisted worktree & session_ref (never open a blank session).
         let (wt_row, native_sid) = match self.service.with_store(|s| {
+            let provider = super::provider_label::canonical(&agent_id);
+            if self.managed && matches!(provider.as_str(), "claude-code" | "codex") {
+                return resume_session::lookup(
+                    s,
+                    &claim,
+                    resume_session::Reopen {
+                        agent: &agent_id,
+                        provider: &provider,
+                        spec: &spec_raw,
+                        scope: &scope_raw,
+                        origin,
+                        #[cfg(target_os = "linux")]
+                        paid: super::billing_admission::attested_launch(&claim.dispatch_id),
+                        #[cfg(not(target_os = "linux"))]
+                        paid: false,
+                    },
+                );
+            }
             let wt: Option<(String, String, String, String, String)> = s
                 .conn
                 .query_row(

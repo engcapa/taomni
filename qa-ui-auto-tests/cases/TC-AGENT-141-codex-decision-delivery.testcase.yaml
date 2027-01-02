@@ -343,6 +343,19 @@ verification:
       verify the request fallback. With neither ID verify no fabricated request. Supply a much larger
       tokenUsage.total alongside last, then only total. Only last contributes to this observation.
       Keep the protocol fixture and the real provider transcript checks separate and redact all IDs.
+  - check: Reopen only the original Codex thread after a verified stop
+    method: external
+    reason: >-
+      Use isolated, approved Linux fixtures for hibernation and strict reopen. Retain at least three
+      earlier turns on one paid dispatch and check that the original thread, login and worktree stay
+      bound across the new lease. Repeat with an eligible unbilled dispatch. Require thread/resume
+      and its exact matching thread response before turn/start. Confirm the answer is accepted once.
+      Prepare independent negative fixtures for a second session, a missing previous pin, a changed
+      login instance on the same account, a stored thread different from the one just stopped
+      during an unbilled strict reopen, a mismatched task or attempt,
+      a missing required repository and a quarantined tree. Check that each conflicting local record
+      prevents launch. A mismatched provider reply must never lead to thread/start, an answer or an
+      automatic retry. Verify revocation and accounting separately with all private values redacted.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

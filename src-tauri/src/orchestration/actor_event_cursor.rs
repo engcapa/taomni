@@ -24,6 +24,15 @@ impl ActorEventCursor {
         }
     }
 
+    /// A replacement may inherit a completed conversation, never just the
+    /// ID supplied when the physical actor was first constructed.
+    pub(super) fn idle_session(&self) -> Option<&str> {
+        if self.turn.is_some() || self.ended_turns.is_empty() {
+            return None;
+        }
+        self.session.as_deref()
+    }
+
     // A resident process keeps its original cursor across a lease rotation.
     // Bind a control to the live turn, not just the latest dispatch epoch.
     #[cfg(target_os = "linux")]
@@ -146,6 +155,34 @@ impl ActorEventCursor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn r2793_idle_identity_follows_completed_turns_and_resets_for_a_replacement() {
+        for (epoch, known) in [(1, None), (4, Some("thread".to_owned()))] {
+            let mut cursor = ActorEventCursor::new(epoch, epoch, known);
+            assert_eq!(cursor.idle_session(), None);
+            for (seq, turn) in [(1, "turn-1"), (3, "turn-2")] {
+                let mut env = AdapterEventEnvelope {
+                    attempt_epoch: epoch,
+                    context_generation: epoch,
+                    session_ref: "thread".into(),
+                    source_seq: seq,
+                    turn_ref: Some(turn.into()),
+                    event: AdapterEvent::PromptAccepted {
+                        turn_id: turn.into(),
+                    },
+                };
+                assert!(cursor.accepts(&env));
+                assert_eq!(cursor.idle_session(), None);
+                env.source_seq += 1;
+                env.event = AdapterEvent::ForegroundEnded {
+                    stop_reason: "completed".into(),
+                };
+                assert!(cursor.accepts(&env));
+                assert_eq!(cursor.idle_session(), Some("thread"));
+            }
+        }
+    }
+
     #[test]
     fn drops_replaced_actors_duplicate_sequences_wrong_sessions_and_ended_turns() {
         let mut cursor = ActorEventCursor::new(3, 2, Some("s".into()));

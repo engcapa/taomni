@@ -319,6 +319,20 @@ verification:
       Old counts must never become approvals or proof of delivery for the new dispatch.
       While a refresh is pending, switch windows or lock and unlock the Vault. Check that published and late
       counts disappear until a fresh authorized snapshot. Check both languages and verify no command is resent.
+  - check: Distinguish an explicit Claude Code reopen from a new or still resident session
+    method: external
+    reason: >-
+      In a separately approved, isolated Linux fixture complete two turns on one dispatch. Check
+      the live continuation first, then test a clean hibernation and a strict reopen separately.
+      Require the original actor's verified exit before replacement, with the original worktree,
+      exact session ID in --resume and stream-json init, restricted tools and host permission checks.
+      Confirm the answer reaches that session once and becomes delivered only on prompt acceptance.
+      On separate prepared fixtures vary the account, previous epoch, actor exit proof, worktree
+      quarantine and a newer conflicting session row. For strict reopen, change the saved ID while
+      retaining the completed original actor's ID. Also check blank, padded and option-like IDs.
+      Each invalid local binding must stop before process launch. A different init ID must stop before
+      the answer is sent. Neither case may start a fresh conversation or replay a saved approval.
+      Check the lease is retired and no provider ID, login material or answer enters the evidence.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
