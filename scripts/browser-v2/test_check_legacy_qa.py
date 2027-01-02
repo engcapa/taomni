@@ -43,6 +43,18 @@ class RetentionTests(unittest.TestCase):
                     points += len(after)
         self.assertEqual((moves, points), (3567, 1550))
 
+    def test_both_external_anchor_clicks_only_correct_the_windows_baseline(self):
+        old, new = self.candidate("008")
+        for n in (59, 69):
+            with self.subTest(step=n):
+                expected = deepcopy(old["steps"][n - 1])
+                expected["click_in_frame"]["windows_point"]["y"] = 107
+                self.assertEqual(new["steps"][n - 1], expected)
+                reverted = deepcopy(new)
+                reverted["steps"][n - 1] = old["steps"][n - 1]
+                with self.assertRaisesRegex(ValueError, f"unreviewed step {n}"):
+                    compare(old, reverted)
+
     def test_application_route_requires_both_transitions_and_original_file_evidence(self):
         old, new = self.candidate("008")
         record = compare(old, new)
