@@ -83,6 +83,7 @@ struct Generated {
     f: Fixture,
     extra: tree::Oid,
     previous_loose: Objects,
+    previous_index: IndexWitness,
     id: tree::Oid,
 }
 impl Generated {
@@ -99,6 +100,10 @@ impl Generated {
         );
         assert!(!f.kind.contains_key(&extra));
         let previous_loose = f.objects().unwrap();
+        let previous_index =
+            IndexWitness::capture_for(&f.repo, &f.checkout, BRANCH, &mut || true, None)
+                .unwrap()
+                .0;
         // Include the full reachable commit/tree graph as well as the
         // extra unselected root so the empty Git receiver can use --strict.
         let listed =
@@ -165,6 +170,7 @@ impl Generated {
                 f,
                 extra,
                 previous_loose,
+                previous_index,
                 id: forwarded,
             };
         }
@@ -173,6 +179,7 @@ impl Generated {
             f,
             extra,
             previous_loose,
+            previous_index,
             id,
         }
     }
@@ -257,13 +264,14 @@ fn r3051_ref_original_real_git_forward_pair_full_typed_closure_and_old_routes_st
         assert!(g.previous_loose.verify(&probe, &mut || true).is_err());
         original.recheck(&probe).unwrap();
         original.verify(&probe, &mut || true).unwrap();
-        // Old product routes and durable origin remain unchanged and
-        // cannot use this deliberately unadvertised new location proof.
+        // The old object reader remains denied. Only the actual original
+        // staging/publication entry may now capture distinct REF evidence;
+        // no pre-existing inspect/compare/restore route can use it.
         assert!(g.f.objects().is_err());
-        assert!(
+        let (fresh, _) =
             IndexWitness::capture_for(&g.f.repo, &g.f.checkout, BRANCH, &mut || true, None)
-                .is_err()
-        );
+                .unwrap();
+        assert!(fresh.ref_conflicts() && fresh.packed_conflicts() && !fresh.ofs_conflicts());
         let paths = pair_paths(&g.f, g.id);
         let data = paths.each_ref().map(|p| fs::read(p).unwrap());
         original.verify(&g.f.probe(), &mut || true).unwrap();
@@ -565,3 +573,6 @@ fn r3055_ref_capture_and_private_reparse_cancel_or_detect_live_mutation_without_
         Err(Issue::Limit)
     ));
 }
+
+#[path = "git_retained_ref_publication_tests.rs"]
+mod publication;

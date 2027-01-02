@@ -3,7 +3,7 @@
 //! original checkout Probe and only one exact local immutable pair.
 use super::*;
 
-pub(super) struct RefPacked {
+pub(in super::super) struct RefPacked {
     files: Files,
     dirs: Directories,
     fans: BTreeMap<String, Option<Stamp>>,
@@ -51,6 +51,25 @@ impl RefPacked {
         if selected.is_empty() || selected.len() > ref_index::MAX_MEMBERS {
             return Err(Issue::Limit);
         }
+        let pair = Pair::read(probe, &selected, check)?;
+        Self::from_pair(probe, selected, pair, check)
+    }
+
+    // Original publication classification has already read the one exact
+    // protected pair. Consume it directly, never select another file or
+    // resolve a changed object source after classification.
+    pub(super) fn from_pair(
+        probe: &Probe,
+        selected: BTreeMap<tree::Oid, Kind>,
+        pair: Pair,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Loaded> {
+        if !check() {
+            return Err(Issue::Interrupted);
+        }
+        if selected.is_empty() || selected.len() > ref_index::MAX_MEMBERS {
+            return Err(Issue::Limit);
+        }
         let Pair {
             dirs,
             root,
@@ -59,7 +78,7 @@ impl RefPacked {
             index,
             expected,
             fans,
-        } = Pair::read(probe, &selected, check)?;
+        } = pair;
         // Exact pair location and checksum-bound typed REF graph. No
         // object body decode or Git lookup during original capture.
         let closure = ref_index::Catalog::parse(&bytes, &index, &expected, check)?
@@ -88,7 +107,7 @@ impl RefPacked {
         Ok((found, bytes, index))
     }
 
-    pub(super) fn fingerprint(&self) -> Result<String> {
+    pub(in super::super) fn fingerprint(&self) -> Result<String> {
         // Entire immutable pair and exact file stamps, original root and
         // every member's fanout identity. Full directory stamps are also
         // required for the live observation throughout capture/verify.
@@ -108,7 +127,7 @@ impl RefPacked {
         ))
     }
 
-    pub(super) fn recheck(&self, probe: &Probe) -> Result<()> {
+    pub(in super::super) fn recheck(&self, probe: &Probe) -> Result<()> {
         recheck_locations(
             probe,
             &self.dirs,

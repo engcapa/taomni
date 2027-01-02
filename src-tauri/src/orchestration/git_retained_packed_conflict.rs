@@ -8,11 +8,11 @@ use packed_index::{Catalog, Entry, INDEX_BYTES, PACK_BYTES};
 mod ofs_location;
 pub(super) use ofs_location::OfsPacked;
 
-// Unadvertised, explicitly separate REF location groundwork. It is not
-// reachable from the existing packed capture classifier or owner routes.
+// Original REF publication evidence only; no owner observation route.
 #[allow(dead_code)]
 #[path = "git_retained_ref_location.rs"]
 mod ref_location;
+pub(super) use ref_location::RefPacked;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Files {
@@ -284,35 +284,56 @@ impl Pair {
             fans,
         })
     }
-    fn ofs(&self, check: &mut impl FnMut() -> bool) -> Result<bool> {
+    fn family(
+        &self,
+        original_publication: bool,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Family> {
         let rows = packed_index::indexed_rows(&self.bytes, &self.index, &self.expected, check)?;
         // The chosen parser still independently validates every record
-        // and every CRC; this only determines the exact encoding family.
-        let mut delta = false;
+        // and CRC. Existing compare/inspect never classifies REF. A new
+        // original staging boundary may classify it, without fallback.
+        let mut family = Family::Direct;
         for (offset, _, _) in rows {
             if !check() {
                 return Err(Issue::Interrupted);
             }
-            match (self.bytes[offset] >> 4) & 7 {
-                1..=3 => {}
-                6 => delta = true,
+            match ((self.bytes[offset] >> 4) & 7, family) {
+                (1..=3, _) => {}
+                (6, Family::Direct | Family::Ofs) => family = Family::Ofs,
+                (7, Family::Direct | Family::Ref) if original_publication => family = Family::Ref,
+                // Including OFS+REF, irrespective of physical order.
                 _ => return Err(Issue::Unsupported),
             }
         }
-        Ok(delta)
+        Ok(family)
     }
+}
+
+#[derive(Clone, Copy)]
+enum Family {
+    Direct,
+    Ofs,
+    Ref,
 }
 
 pub(super) fn capture(
     probe: &Probe,
     kinds: BTreeMap<tree::Oid, Kind>,
+    original_publication: bool,
     check: &mut impl FnMut() -> bool,
 ) -> Result<Storage> {
     let pair = Pair::read(probe, &kinds, check)?;
-    if pair.ofs(check)? {
-        OfsPacked::from_pair(probe, kinds, pair, check).map(|(v, _)| Storage::PackedOfs(v))
-    } else {
-        Packed::from_pair(probe, kinds, pair, check).map(|(v, _)| Storage::Packed(v))
+    match pair.family(original_publication, check)? {
+        Family::Direct => {
+            Packed::from_pair(probe, kinds, pair, check).map(|(v, _)| Storage::Packed(v))
+        }
+        Family::Ofs => {
+            OfsPacked::from_pair(probe, kinds, pair, check).map(|(v, _)| Storage::PackedOfs(v))
+        }
+        Family::Ref => {
+            RefPacked::from_pair(probe, kinds, pair, check).map(|(v, _, _)| Storage::PackedRef(v))
+        }
     }
 }
 

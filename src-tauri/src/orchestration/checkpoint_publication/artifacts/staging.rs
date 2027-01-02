@@ -14,6 +14,10 @@ pub(in crate::orchestration) struct Capture {
     epoch: u64,
     origin: String,
     proof: IndexWitness,
+    // Private in-memory lifecycle, never a persisted receipt field.
+    // A new REF original may not be published before the matching second
+    // boundary, even if an internal caller invokes record too early.
+    paired: bool,
 }
 
 fn owner(
@@ -147,6 +151,7 @@ impl Capture {
                 origin,
                 epoch,
                 proof,
+                paired: false,
             },
             published,
         ))
@@ -169,6 +174,7 @@ impl Capture {
         {
             return None;
         }
+        self.paired = true;
         Some(self)
     }
 
@@ -187,6 +193,9 @@ impl Capture {
         {
             return Ok(());
         }
+        if self.proof.ref_conflicts() && (!self.paired || !self.proof.ref_receipt_ready()) {
+            return Err(changed());
+        }
         let row = Entry::read(s, id)?;
         if !row.dirty || row.preserved != at || entry_owner(s, &row)? != self.origin {
             return Err(changed());
@@ -196,9 +205,15 @@ impl Capture {
 }
 
 pub(super) fn publish(s: &OrchestrationStore, row: &Entry, proof: &IndexWitness) -> Result<()> {
+    if proof.ref_conflicts() && !proof.ref_receipt_ready() {
+        return Err(changed());
+    }
     let op = audit_id(s, &row.worktree)?;
     let digest = seal(s, row, proof)?;
     let raw = json!({"proof":proof,"seal":digest}).to_string();
+    if proof.ref_conflicts() && raw.len() > 512 {
+        return Err(changed());
+    }
     let saved = s
         .conn
         .execute(
@@ -254,6 +269,9 @@ pub(super) fn load(s: &OrchestrationStore, row: &Entry) -> Result<Option<IndexWi
     let data: Value = serde_json::from_str(&raw).map_err(|_| changed())?;
     let proof: IndexWitness =
         serde_json::from_value(data["proof"].clone()).map_err(|_| changed())?;
+    if proof.ref_conflicts() && !proof.ref_receipt_ready() {
+        return Err(changed());
+    }
     let digest = seal(s, row, &proof)?;
     if json!({"proof":proof,"seal":digest}).to_string() != raw {
         return Err(changed());
@@ -288,6 +306,32 @@ pub(in crate::orchestration) fn requires_hold(s: &OrchestrationStore, id: &str) 
     let row = Entry::read(s, id)?;
     let proof = load(s, &row)?.ok_or_else(changed)?;
     Ok(proof.v3() || proof.v4() || proof.conflicted())
+}
+
+// Generic retained observations must not treat a new REF original as
+// an older absent/index-only witness, including a missing hold marker.
+// Canonical load is read-only. Valid older originals and actual absence
+// of both ledger halves keep their existing behavior; damaged evidence
+// cannot authorize a generic file comparison or Keep.
+pub(in crate::orchestration) fn blocks_unadvertised_ref(
+    s: &OrchestrationStore,
+    id: &str,
+) -> Result<bool> {
+    let recorded: bool = s
+        .conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1)
+         OR EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?2)",
+            params![format!("{PREFIX}{id}"), audit_id(s, id)?],
+            |row| row.get(0),
+        )
+        .map_err(|_| changed())?;
+    if !recorded {
+        return Ok(false);
+    }
+    let row = Entry::retained(s, id)?;
+    let proof = load(s, &row)?.ok_or_else(changed)?;
+    Ok(proof.ref_conflicts())
 }
 
 // Called only by the pre-existing, separately approved artifact retirement.

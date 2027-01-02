@@ -62,6 +62,12 @@ impl Evidence {
     ) -> Result<Self> {
         let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
         let prior = staging::load(s, artifact)?;
+        // A freshly captured REF publication can preserve the hold, but
+        // there is no REF observation authority or route. Do not project,
+        // reclassify, consume a legacy ticket or fall through as direct.
+        if prior.as_ref().is_some_and(IndexWitness::ref_conflicts) {
+            return Err(changed());
+        }
         if matches!(
             basis,
             Basis::Conflicts | Basis::PackedConflicts | Basis::PackedOfsConflicts

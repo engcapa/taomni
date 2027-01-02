@@ -312,7 +312,11 @@ impl IndexWitness {
             if self.recovery.is_some() || !evidence.valid() {
                 return Ok(false);
             }
-            conflicts::DOMAIN
+            if evidence.ref_delta() {
+                conflicts::REF_DOMAIN
+            } else {
+                conflicts::DOMAIN
+            }
         } else {
             site_domain(self.format)
         };
