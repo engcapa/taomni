@@ -113,6 +113,8 @@ impl Observation {
         evidence: Option<Value>,
     ) -> io::Result<()> {
         self.drain();
+        #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
+        retain_reap_hint(&mut self.notices, status, reason.is_some());
         if cfg!(feature = "posix-cef-release") && self.output.is_none() {
             return Ok(());
         }
@@ -156,7 +158,25 @@ fn category(error: &io::Error) -> String {
     .to_owned()
 }
 
+// stderr is shared and cannot prove a role. A single fixed hint can only
+// annotate an independently observed failure and never affects its verdict.
+#[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
+fn retain_reap_hint(notices: &mut BTreeSet<&'static str>, status: Option<i32>, failed: bool) {
+    let count = notices.iter().filter(|s| s.starts_with("reap-")).count();
+    if status != Some(105) || !failed || count != 1 {
+        notices.retain(|s| !s.starts_with("reap-"));
+    }
+}
+
 fn notice(prefix: &[u8]) -> Option<&'static str> {
+    #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
+    match prefix {
+        b"tao-reap:sigkill" => return Some("reap-sigkill"),
+        b"tao-reap:signal" => return Some("reap-signal"),
+        b"tao-reap:nonzero" => return Some("reap-nonzero"),
+        b"tao-reap:mismatch" => return Some("reap-mismatch"),
+        _ => (),
+    }
     let text = std::str::from_utf8(prefix).ok()?;
     [
         ("zygote_host_impl_linux.cc", "zygote-launch"),
@@ -184,6 +204,38 @@ fn notice(prefix: &[u8]) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
+    fn reaper_hints_need_an_exact_marker_and_an_independent_failure() {
+        for key in ["sigkill", "signal", "nonzero", "mismatch"] {
+            let marker = format!("tao-reap:{key}");
+            let hint = notice(marker.as_bytes()).unwrap();
+            assert_eq!(hint, format!("reap-{key}"));
+            assert_eq!(notice(format!("{marker} pid=456").as_bytes()), None);
+            assert_eq!(notice(format!("prefix {marker}").as_bytes()), None);
+            for (code, failure) in [
+                (None, true),
+                (Some(0), true),
+                (Some(105), false),
+                (Some(105), true),
+            ] {
+                let mut notices = BTreeSet::from([hint, "cef-fatal"]);
+                retain_reap_hint(&mut notices, code, failure);
+                assert_eq!(notices.contains(hint), code == Some(105) && failure);
+                assert!(notices.contains("cef-fatal"));
+            }
+        }
+        let mut ambiguous = BTreeSet::from(["reap-nonzero", "reap-signal"]);
+        retain_reap_hint(&mut ambiguous, Some(105), true);
+        assert!(ambiguous.is_empty());
+    }
+
+    #[test]
+    #[cfg(feature = "posix-cef-release")]
+    fn production_ignores_qa_reaper_markers() {
+        assert_eq!(notice(b"tao-reap:signal"), None);
+    }
+
     #[test]
     fn engine_errors_cannot_become_a_path_or_message_log() {
         assert_eq!(notice(b"FATAL:page path and content"), Some("cef-fatal"));

@@ -329,6 +329,23 @@ bool NoOrphan(int parent) {
   return prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && poll(&descriptor, 1, 0) == 0 && !close(parent);
 }
 
+#ifdef TAO_QA_REAP_EVIDENCE
+// Failure-only comparison evidence. Never infer a role from a reparented PID.
+// The supervisor discards these hints unless the guard actually exits 105.
+void ReapFailure(int status, bool mismatch) {
+  const char* line = mismatch ? "tao-reap:mismatch\n"
+      : WIFEXITED(status) ? "tao-reap:nonzero\n"
+      : WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL ? "tao-reap:sigkill\n"
+      : "tao-reap:signal\n";
+  pollfd pipe{STDERR_FILENO, POLLOUT, 0};
+  if (poll(&pipe, 1, 0) == 1 && pipe.revents == POLLOUT &&
+      signal(SIGPIPE, SIG_IGN) != SIG_ERR) {
+    const auto ignored = write(STDERR_FILENO, line, std::strlen(line));
+    (void)ignored;
+  }
+}
+#endif
+
 [[noreturn]] void Wait(int control, pid_t child, bool init, int retirement = -1) {
   if (!DropPrivileges()) _exit(103);
   close(control);
@@ -356,7 +373,12 @@ bool NoOrphan(int parent) {
         do {
           result = waitpid(next, &status, 0);
         } while (result < 0 && errno == EINTR);
-        if (result != next || !WIFEXITED(status) || WEXITSTATUS(status) != 1) _exit(105);
+        if (result != next || !WIFEXITED(status) || WEXITSTATUS(status) != 1) {
+#ifdef TAO_QA_REAP_EVIDENCE
+          ReapFailure(status, true);
+#endif
+          _exit(105);
+        }
         continue;
       }
     }
@@ -366,7 +388,12 @@ bool NoOrphan(int parent) {
     if (result == child) break;
     if (result == -1) _exit(104);
     // No unsupervised child with an abnormal status is a clean receipt.
-    if (!WIFEXITED(status) || WEXITSTATUS(status)) _exit(105);
+    if (!WIFEXITED(status) || WEXITSTATUS(status)) {
+#ifdef TAO_QA_REAP_EVIDENCE
+      ReapFailure(status, false);
+#endif
+      _exit(105);
+    }
   }
   if (WIFEXITED(status)) _exit(WEXITSTATUS(status));
   _exit(106);
