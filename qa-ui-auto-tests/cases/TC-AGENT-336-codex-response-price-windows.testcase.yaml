@@ -479,6 +479,19 @@ verification:
       reference disappears and every unresolved hold covers at least the original settled 168 nano-USD. Replaying
       and refreshing cannot lower it to the 20 nano-USD admission, reprice the original record, double debit or
       invent an invoice. Verify the original settlement and later revocation in the signed log and ledger evidence.
+  - check: Restore an originally witnessed missing quote via a same-issuer exact archive retransmission after an
+      approved deployment cutoff changes. Compare original bytes, window validity and local audit before/after,
+      including an observation at the earlier original/current cutoff which must stay unpriced. Repeat the
+      exact valid retransmission. In a separate fault copy with two missing original receipts, deliver a signed
+      batch containing one exact valid envelope followed by another with altered original bytes; retry after
+      restoring the untouched state, and test missing/ambiguous original witness and revoked signer independently.
+    method: external
+    reason: Only a matching signed carrier and original independently witnessed receipt may restore the original
+      interval. The revised deployment cannot extend that price or attach a latest price to an old observation.
+      The exact successful one-time restoration does not duplicate original windows, origin/restore audits or
+      debit. A batch with a bad member rolls back the valid sibling, retaining original rates, historical windows,
+      audits and latest active snapshot. Missing original/ambiguous/revoked proof or a second loss of a previously
+      restored receipt stays closed; no partial estimate, fallback debit or invented invoice is permitted.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

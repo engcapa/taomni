@@ -792,4 +792,40 @@ verification:
     reason: Use an authorized metered account and a test issuer. Verify zero prices and the signed rate limit across a handover.
       For both a held turn and a matched log, check per-request total and output bounds, the independently recorded amount
       and the final charge. Retain redacted counts only.
+  - check: In two approved isolated issuer/deployment histories, retain original signed price windows, timestamps,
+      rates and the locally witnessed original quote commitment. Move the approved deployment cutover later in one
+      history and earlier in the other (for example original 350 / new 450 and original 450 / new 350 in an
+      isolated clock fixture). Restore a missing originally witnessed receipt from the exact genuine current
+      successor carrier that contains that historical envelope. Before and after restart, repeat the identical
+      carrier fetch. Independently compare the actual original envelope bytes, original stored window/audit and
+      reference costs one tick before original fetch, at fetch, just before min(oldCut,newCut) and exactly at that
+      limit. Keep the latest active issuer and price separate from the original historical price.
+    method: external
+    reason: Recovery may reinstate the exact original witnessed receipt once; it may not extend the original
+      interval beyond the earlier of the old/new approved cutoff or substitute current rates. Original bytes,
+      earlier window boundaries, commitments and historical audit remain unchanged. In a controlled signed
+      rate of 20 input and 17 output nano-USD, one input and one output cost 37 just inside the valid historical
+      window, unpriced at either invalid boundary. Repeated valid fetches do not create another restoration
+      receipt or duplicate charge; no estimate from this history is proof of a paid invoice.
+  - check: After a genuine cutoff-changing restoration, independently publish and retain a separate earlier
+      genuine signed carrier from the same successor issuer that never contained this historical receipt.
+      In separate disposable restored-profile fault copies, substitute the restoration audit's carrier
+      pointer with that other genuine origin audit; change the actual carrier's original commitment to a
+      valid-looking 64-hex digest that does not bind that window/rates/envelope; duplicate the origin audit
+      or change its issuer/sequence/endpoint/exact archive bytes. Retry the exact current genuine carrier.
+    method: external
+    reason: A valid signature or a different genuine origin audit is insufficient. Only the exact carried
+      archive envelope, issuer/sequence, stored carrier envelope, original price-window commitment and unique
+      matching restoration audit establish this historical recovery. Each substitution, ambiguity, digest
+      mismatch or missing original witness must reject atomically, without advancing the current price window,
+      restoring partial evidence, rewriting historical interval/audits, repricing or changing any actual debit.
+      On untouched control input the exact existing proof remains readable without a second restoration.
+  - check: In a separate retained copy revoke the original or an intermediate trusted issuer, omit or damage
+      the original local witness and once again remove a previously restored receipt. Retry using the same
+      current signed carrier after the deployment cutoff changes.
+    method: external
+    reason: No new trust in a historically valid signature, surviving carrier or repeated fetch can repair a
+      revoked, unwitnessed or intentionally one-shot already-restored-and-lost receipt. Confirm no new repair
+      audit, no altered historical window or current snapshot advance on rejected publication and no unsupported
+      estimate/debit. Keep actual original bill independently linked to its source.
 ui_standard: *id015

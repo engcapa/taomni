@@ -453,6 +453,18 @@ verification:
     reason: Use disposable archives only. Check publication, registration, exact ref lock, repository and object replacement, dependent
       reviews, a symbolic alias, writer failure after removal, recovery of an absent ref, no action after revocation, backup isolation
       and unchanged working files, unrelated refs and index. Collect per-platform receipts.
+  - check: In a disposable archive, independently review the exact original Git artifact, select and explicitly
+      authorize the intended retirement without applying. Cause a genuine transient connection/command error
+      or open and dismiss the Settings or New Run overlay through a permitted path. Restore the identical selected
+      run and repeat while a preview or already submitted result is delayed.
+    method: external
+    reason: All earlier private target evidence, notice, modal, selection and consent must retire even if the
+      interruption is brief. Never submit an old click or display a late private reply as successful retirement.
+      Require a fresh original ref/owner review and separate selection/consent. For an already submitted write
+      independently inspect the actual original ref/object/receipt and preserve unrelated refs, index and working
+      files before considering another request. Preserve ordinary healthy same-run subscription replacement where
+      original non-worktree authority stays valid; transient owner loss is different. Browser fixture readback
+      cannot prove physical Git cleanup.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

@@ -399,6 +399,23 @@ verification:
     method: external
     reason: Verify the two approved payers, historical charges and separate personal limits against the original signed records.
       A browser fixture cannot prove a committed renewal.
+  - check: In two disposable independently authorized profiles, establish the same joint departure of original
+      payers B and C, B's partial return and later voluntary exit, then C's replacement of B under the exact
+      joint review. In one profile C had no earlier charge; in the other C had an earlier signed 15 nano-USD
+      debit. Require distinct individual decisions for the continuing A, leaving B and returning C, followed
+      by the final joint replacement approval with a new run ceiling of 100 nano-USD. Retain original
+      dispatch/account pins, intervening signed rollovers and each verified opening. After approval, obtain
+      a later original signed 15 nano-USD charge and account report for C, with paired actual account/run
+      reservation and the exact returned dispatch. Reopen and reconcile repeatedly.
+    method: external
+    reason: Before the later charge the historical run debit is 66 or 81 nano-USD respectively. After the charge,
+      the historical value remains exactly 66/81, current settled run debit is exactly 15, and current run ceiling
+      remains 100. The original B retains its 26 settled / 250 personal limit (224 unused), none transferred;
+      C's original personal scope is settled 15/30 respectively. Verify the original three role-bound individual
+      audit commitments, underlying authorized consents and exact parent grant/dispatch proof against the signed
+      originals, without disclosing account/session identifiers or consent bodies. The historical departure
+      exception explains that charge only; later readback, replay or reopening cannot fund a new run, re-admit B,
+      duplicate a debit or grant another replacement. No synthetic estimate or UI receipt replaces the signed bill.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

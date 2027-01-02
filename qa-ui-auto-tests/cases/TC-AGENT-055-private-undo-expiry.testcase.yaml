@@ -285,6 +285,17 @@ verification:
       Interrupt before unlink and before SQLite commit. Reopen with a new instance. Require new confirmation, owner-only scope,
       Vault lock denial, private metadata, preservation of current and unrelated files, rejection of symlinks and hard links and
       no imported decisions on restore.
+  - check: In a disposable archived run, select and explicitly confirm one private undo copy but do not apply.
+      Separately cause a real transient fleet error or open and dismiss Settings or New Run through a permitted
+      UI path, then restore the same archive, owner and run. Repeat while the private copy review or already
+      submitted write reply is delayed.
+    method: external
+    reason: No earlier copy list, private metadata, selection, notice, modal or consent may return; a stale click
+      cannot submit the original removal. A fresh review, selection and explicit consent are necessary. A delayed
+      response cannot display private proof or claim success; verify the exact original copy's actual state and
+      audit independently before a new decision after an in-flight write. Preserve ordinary healthy same-run
+      subscription replacement with the original valid non-worktree owner boundary, and preserve unrelated
+      copies. Never infer physical removal from a browser response.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

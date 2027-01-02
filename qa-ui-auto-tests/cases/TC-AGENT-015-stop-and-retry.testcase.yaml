@@ -511,6 +511,19 @@ verification:
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+  - check: In a disposable archived run, prepare each private retention preview, select the exact eligible item
+      or policy review and provide the original explicit consent without applying it. Introduce a genuine transient
+      fleet connection/command failure or open and dismiss the Settings or New Run overlay from an allowed UI
+      path. Restore the unchanged selected archive. Repeat while a preview or already submitted reply is delayed,
+      including an interruption that clears before the next rendered frame.
+    method: external
+    reason: Retire the old review identity on interruption. Old modal, evidence, notice, selection and consent
+      cannot reappear or submit through a stale click. Reopening requires a fresh preview, exact selection and
+      explicit new decision. A delayed reply must not redisplay private evidence or claim an operation succeeded;
+      after an already submitted write independently verify actual persisted policy, files, receipt and original
+      owner before any new action, never replay from the UI. Preserve the eligible ordinary healthy same-run
+      subscription replacement control for non-worktree retention reviews when every original owner condition still
+      holds. Verify actual files/audit and no unrelated purge separately.
 ui_standard:
 - UI-BTN-03
 - UI-BTN-05

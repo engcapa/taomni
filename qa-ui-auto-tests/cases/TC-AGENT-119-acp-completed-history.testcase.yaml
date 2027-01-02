@@ -690,6 +690,23 @@ verification:
       Check exact per-kind counts and compare a fresh request for the tool with its original ordinal. Reject
       an old review and a detached window. Exclude the withdrawn item and all archived identities. Recheck
       an empty list and a shrinking root. Verify independent exit and slot records before claiming completion.
+  - check: Using the original approved ACP v2 peer/configuration and a disposable supervised active, resident
+      or background attempt, retain exact original pin identity, lease, session and accepted turn. For each
+      activeResume, residentResume, backgroundResume, backgroundHistoryResume, backgroundTreeResume and
+      backgroundTreeHistoryResume, separately supply a present null, malformed type or duplicate field, including
+      with all otherwise valid parent opt-ins. Also test an explicit null isolation value replacing a prior
+      typed approved mode. Before any provider traffic, compare independent host-config, plan, original peer
+      routing/claim and resume decisions. Use omission-only legacy controls and independently reviewed valid typed
+      opt-in combinations retaining their required parent flags and original platform/capability gates.
+    method: external
+    reason: Malformed present values must not become omitted authority, alias to the original binding or
+      silently select an ordinary managed peer. Deny before a transport claim, replay, cancellation frame or
+      lease/budget change; original in-flight work and evidence remain separate and unresolved if unproven.
+      Omission preserves its original serialized binding, not a new opt-in. A valid typed value changes to its
+      exact own approved identity and still requires original lease/session, appropriate Linux mode where defined,
+      verified exit/replacement, explicit capabilities and current authorization. Verify all retained resources,
+      no duplicated prompt/charge and no provider fallback. Real installed peer, actual supported OS isolation
+      and ordered native replay require a separate receipt; parser or offline fixture success cannot promote tier.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

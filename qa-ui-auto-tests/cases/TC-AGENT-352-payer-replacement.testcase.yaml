@@ -766,6 +766,74 @@ verification:
     reason: Check the original signed payments, grouped exit, each intervening approval, original dispatches and
       individual limits. Recheck after reopening. Reject a single-exit ticket, a group consent or a changed dispatch
       during the write. The outgoing payer loses future access and keeps its historical debit and unused balance.
+  - check: Repeat the exact later signed-charge joint replacement histories from TC-AGENT-REPLACEMENT-01 in fresh
+      approved test profiles. After C's actual new 15 nano-USD charge with historical run debit 66/81 and current
+      limit 100, independently withhold each of the three original individual consents, substitute another
+      participant's otherwise valid consent, break the ordered grant/rollover chain, omit an intermediate
+      approval, alter the original dispatch/account/session binding or issue the charge from a different identity,
+      run or dispatch. Independently introduce an orphan settled personal row with no matching run/dispatch
+      reservation or a newly backdated personal row whose inclusion still gives the same historical grand total.
+      Repeat on a pre-witness legacy replacement, an anchored approval whose receipt is missing/null, or a
+      malformed or oversized private consent receipt (outside 3–7 seats or above 32 KiB).
+    method: external
+    reason: Each incomplete, altered, foreign or legacy receipt must fail historical attribution closed. The
+      trusted signed ledger and exact original consent lineage must jointly prove the exception; no inference
+      or backfilled commitment from a matching amount or current UI state is allowed. A genuinely later paired
+      charge and every carried debit need matching account/run reservation and linked ledger evidence; an orphan,
+      backdated or null receipt cannot be reclassified as valid older funding. Keep verified historical
+      amounts separate, preserve B's original settled 26 and personal limit 250 (unused 224 never transferred)
+      and C's genuine 15/30 personal settled total; reject an unauthorized future funding grant, returning B
+      or a new payer from the historical receipt. Compare ledger, reservation, grant, rollback and audit state
+      before/after. Replaying a read or restoring after restart cannot create another debit or consent.
+  - check: After the first actual later C 15 nano-USD charge, independently obtain a separately funded and approved
+      next interval replacing A+C with C alone. Admit the new period only by its own valid authorization, then
+      obtain another signed C 15 charge. In separate copies of the first interval preserve a genuinely valid
+      pre-receipt aggregate-only grant and matching original master audit, not an arbitrarily corrupted audit.
+    method: external
+    reason: On the new valid C-only interval the historical run settled amount is exactly 81/96 respectively,
+      current settled 15, ceiling 100, C personal settled 30/45, A settled 40 and B settled 26 / personal
+      limit 250; B's unused 224 is never transferred. The earlier B-to-C joint replacement proof belongs only
+      to the first A+C interval and must not explain the second period or authorize a future funding grant.
+      A valid legacy aggregate grant remains readable as the original historical allocation; absent individual
+      proof denies later-charge attribution or re-admission, not the existing valid history. Compare independent
+      signed statements, original paired ledger scopes and both later individual approvals.
+  - check: Exercise the largest supported joint replacement with six active contributors and all seven individual
+      review roles (five retained, one departing and one returning), using separately verified original proof and
+      opening values near their supported limits. Independently check the stored parent funding record,
+      bounded individual receipt storage and exact role audit commitments across commit, rejection, replay and restart.
+      Repeat with one missing, malformed or mismatched individual receipt and an excessive consent payload.
+    method: external
+    reason: The existing v34 restricted_funding_json byte bound of 8192 remains in force; a valid maximum group
+      must not fail because a rich receipt exceeds that bound. Persist every exact individual consent within
+      bounded linked proof, atomically with its original funding grant, or roll back the whole operation.
+      Never enlarge the schema limit, omit commitments, downgrade an anchored grant to legacy or backfill missing
+      evidence. Independently confirm no partial receipt/grant, duplicate debit, new payer or altered personal
+      limits. This acceptance scenario requires the production bounded-persistence implementation first.
+  - check: In separately authorized two-active and six-active replacement histories, record the original v34
+      funding rollover bytes, all exact original individual openings and the separate local proof body. Inspect
+      persisted raw rollover, budget/status projections and per-role/master audit. Create the approved isolated
+      backup, restore into a new generation and independently re-read historical allocation and later attribution.
+      Repeat with missing or damaged local private body and keep an unrelated neighboring grant and ledger intact.
+    method: external
+    reason: Compact funding rollover must stay within existing 8192-byte limit and retain its original allocation
+      bytes; public status and audit must not export private consent/openings, only the exact bounded commitments
+      and permitted redacted results. Separate local private receipt is not exported or reused on backup/generation
+      change. A missing/damaged body blocks witnessed later-charge attribution and new membership authority;
+      original valid historical grants, master audit and unrelated data remain readable/unchanged. Compare real
+      backup and restore contents, no old consent reuse, partial write, new debit or funding grant.
+  - check: Separately compare a truly old aggregate-only valid historical funding grant with its original master
+      audit and zero private receipt/zero sibling individual consents, and a modern linked replacement with all
+      its expected proof. In fault copies remove only the master proof marker, or leave only per-role audits or
+      only the private receipt without the other linked commitments. Deliberately attempt ordinary removal of a
+      sealed immutable rollover through the actual production persistence path, and independently simulate a missing
+      projected historical copy without changing the production immutable constraint.
+    method: external
+    reason: The true legacy historical allocation may still load, but grants no individual later-charge/departure
+      attribution or re-admission authority. Each partial downgrade or orphan marker, consent or body is inconsistent
+      and must deny normal grant verification, not merely hide the receipt or reinterpret as valid legacy.
+      The ordinary immutable deletion attempt must fail; a missing projected copy cannot prove the original approval
+      chain. Preserve original actual ledger and unrelated history; no reconstructed proof, fabricated historical
+      funding, implicit new member, widened limit or partial settlement after rejection.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
