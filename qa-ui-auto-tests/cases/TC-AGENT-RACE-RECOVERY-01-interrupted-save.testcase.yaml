@@ -179,6 +179,9 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-race-commit-result"]'
     contains: Candidate commit not saved.
+- assert_text:
+    selector: '[data-testid="fleet-race-commit-receipt"]'
+    contains: No private reference was found at the time of this check. This does not establish whether it existed earlier.
 - assert_not_visible: '[data-testid="fleet-race-commit-save"]'
 - press:
     selector: '[data-testid="fleet-race-draft-check"]'
@@ -395,9 +398,9 @@ verification:
     - 61
     - 63
     - 69
-    - 72
     - 73
-    - 76
+    - 74
+    - 77
     results:
     - 62
     - 64
@@ -407,11 +410,12 @@ verification:
     - 68
     - 70
     - 71
-    - 74
+    - 72
     - 75
-    - 77
+    - 76
     - 78
     - 79
+    - 80
     checkpoints:
     - step: 62
       expectation: A renewed separate decision again starts with Cancel.
@@ -428,16 +432,18 @@ verification:
     - step: 70
       expectation: The readback sees no saved candidate.
     - step: 71
+      expectation: Current reference absence is not evidence that an earlier physical save never happened.
+    - step: 72
       expectation: Absent readback is not fresh preview authorization.
-    - step: 74
-      expectation: New save confirmation defaults to Cancel.
     - step: 75
+      expectation: New save confirmation defaults to Cancel.
+    - step: 76
       expectation: A distinct save demands another approval.
-    - step: 77
-      expectation: Only the newly authorized save produced a private candidate.
     - step: 78
-      expectation: The base branch stayed put.
+      expectation: Only the newly authorized save produced a private candidate.
     - step: 79
+      expectation: The base branch stayed put.
+    - step: 80
       expectation: No unexpected renderer errors during recovery and resave.
   visual:
   - check: Review both languages with narrow/wide windows, both themes and font endpoints; navigate recovery via keyboard,
