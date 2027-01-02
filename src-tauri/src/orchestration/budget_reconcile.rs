@@ -13,6 +13,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[path = "budget_charge_review.rs"]
 mod charge_review;
+#[path = "budget_model_hold.rs"]
+mod model_hold;
 #[path = "budget_response_prices.rs"]
 mod response_prices;
 
@@ -541,7 +543,14 @@ impl OrchestrationStore {
             }
         }
         pending.reconcile(self, dispatch_id, &mut costs, now)?;
-        Ok(costs.resolved(&turns, fenced))
+        let mut costs = costs.resolved(&turns, fenced);
+        // Known earlier usage is only a floor while an original signed-cap
+        // request remains unmetered. Do not disturb normal attribution or the
+        // existing complete, verified signed statement reconciliation path.
+        costs
+            .uncertain
+            .extend(self.unresolved_signed_model_turns(dispatch_id)?);
+        Ok(costs)
     }
 
     /// Release only the unused *new* reservation after a failed resume CAS.

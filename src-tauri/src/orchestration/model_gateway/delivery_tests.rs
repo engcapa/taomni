@@ -371,3 +371,6 @@ fn r406_responses_finish_the_same_gateway_proof_without_adding_reasoning_twice()
 mod creation;
 #[path = "responses_cache_tests.rs"]
 mod writes;
+
+#[path = "signed_cap_hold_tests.rs"]
+mod signed_cap_hold_tests;

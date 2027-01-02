@@ -170,3 +170,33 @@ mod batch;
 
 #[path = "pricing_receipt_singular_tests.rs"]
 mod singular;
+
+// A disposable signed flat price shared by the original model receipt
+// accounting regression. Keep the issuer pin alive until settlement.
+pub(in crate::orchestration) struct FlatModelQuote(Fixture);
+
+impl FlatModelQuote {
+    pub(in crate::orchestration) fn new() -> Self {
+        Self(Fixture::new())
+    }
+
+    pub(in crate::orchestration) fn publish(
+        &self,
+        store: &mut OrchestrationStore,
+        model: &str,
+        at: i64,
+    ) {
+        let payload = json!({
+            "issuer":"fixture","keyId":"fixture-1","endpoint":SOURCE,
+            "sequence":1,"validFromMs":at-1_000,"validUntilMs":at+120_000,
+            "rates":[{"modelId":model,"pricingVersion":"signed:fixture:1",
+                "currency":"USD","inputNanoPerToken":1,"outputNanoPerToken":2}]
+        })
+        .to_string();
+        let signature = self.0.0.sign(&[DOMAIN, payload.as_bytes()].concat());
+        let raw = json!({"payload":payload,"signatureHex":hex::encode(signature.to_bytes())});
+        store
+            .publish_price_response(SOURCE, raw.to_string().as_bytes(), at)
+            .unwrap();
+    }
+}
