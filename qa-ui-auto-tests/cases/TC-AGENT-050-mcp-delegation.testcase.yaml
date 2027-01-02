@@ -242,6 +242,25 @@ verification:
       original holds/usage/authority, and no additional child or coordinator lease. Verify a fresh exact owner
       decision only against the independently rechecked original evidence, never recast a historical status read
       as funding, task creation, cancellation or real MCP/CLI admission.
+  - check: Revalidate first active prior roster observations before any new owner appointment
+    method: external
+    reason: >-
+      In an authorized disposable native main-owner run, exercise separately a prior first
+      running coordinator and its active leaf, with independently recorded current generation,
+      run, branch, original unique accepted claim then activation, epoch-one held slot, grant,
+      original task and reservation. A merely matching current row or grant is not the original
+      proof. In isolated histories remove, duplicate, rebind or reorder the original receipt,
+      alter its canonical payload, introduce a current terminal/stopping/resume/idle or release,
+      lease loss, abnormal disconnect or prior valid fenced exit. Independently retain only
+      the original current-generation run-less fenced-exit event, and only its persisted
+      per-dispatch exit witness, with otherwise restored active rows; either alone must deny
+      the owner offer and stale appointment. Preserve earlier queued cancellation and unrelated
+      sibling/previous dispatch proof. Change only an internally valid active observation after
+      owner review and reject the old approval. Inject another controlled lifecycle drift after
+      new reservation and audit but before commit; require atomic task/hold/audit/event rollback.
+      Restore the valid fixture, use correct current owner approval, and verify the existing
+      ready-only and settled roster paths, original finite budget/role/authority and distinct
+      settlement consent. Active proof itself cannot grant new funding or reviewedSettlements.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
