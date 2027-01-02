@@ -4,6 +4,10 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
+**R3046–R3050 · 未公布 REF 同 pack parser 基础**。[开发检查点](rounds-3046-3050.md)。精确 SHA-1 原 pair、完整 REF graph/forward base、有界 typed 私有解码；两组实际定向各70/70（源范围重叠）。独立 location/classifier/capture、owner、capability 与 Native 尚无，不扩原 OFS/direct 或 Keep/恢复权。
+
+**R3041–R3045 · 真实 compact detail 的原审核生命周期**。[开发检查点](rounds-3041-3045.md)。<701 隐藏才退旧名单/图，首次从未显示无 hidden history、显现可独立首次读；701与wide可见不误退。定向104/104，TC-AGENT-WORKTREE-COMPACT-01(B) 236/236步及三项映射实际 Chromium 通过；真实 Native/文件/CLI 未验，原180/205流程保持。
+
 **R3036–R3040 · 原四端点之外的区间 RSS（opt-in）**。[原时序和测量边界](rounds-3036-3040.md)。v7/v8 与原端点分别、严格原 phase duration、独立 paired 完整窗口；实际 Node24/24、独立2/2，真实 leaf 定向但全树9/10因 children 不可读；完整串行基准、Native/同机真实配对未验。
 
 **R3031–R3035 · 未公布 OFS renderer 合成 fixture（完整复测通过）**。[独立用例和证据边界](rounds-3031-3035.md)。明确 opt-in 的合成 fixture、TC-AGENT-OFS-CONFLICT-01(B) 独立源码窄复核后首次精确浏览器46/224步通过、第47步原第二页选项不可达而失败；保持224步并追加10步自然导航，精确Chromium复测234/234、R1–R5全部通过，原失败保留。真实 Native 未验、旧模式不变；未公布 capability。
