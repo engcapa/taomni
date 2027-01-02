@@ -150,6 +150,15 @@ impl IndexWitness {
     pub fn ref_conflicts(&self) -> bool {
         self.conflicts.as_ref().is_some_and(Origin::ref_delta)
     }
+    // A location observed at one boundary is not a published receipt.
+    // Only the original matching pair can attach the publication digest.
+    pub fn ref_receipt_ready(&self) -> bool {
+        self.recovery.is_none()
+            && self
+                .conflicts
+                .as_ref()
+                .is_some_and(|v| v.ref_delta() && v.valid())
+    }
 
     pub fn conflicted(&self) -> bool {
         self.conflicts.is_some()

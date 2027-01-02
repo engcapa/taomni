@@ -31,6 +31,18 @@ fn no_prior_route(f: &Fixture) {
         assert!(view.get("indexScope").is_none());
         assert!(view.get("review").is_none());
     }
+    // Public-side/ordinary staged private-copy inspection has no REF
+    // slot and offers no scope or Save decision. Never invoke a write.
+    for side in [None, Some("ours"), Some("theirs"), Some("base")] {
+        let mut op = json!({"type":if side.is_some(){"conflictRecovery"}else{"stageRecovery"},
+            "subscriptionId":owner,"action":{"type":"inspect","worktreeId":ID}});
+        if let Some(part) = side {
+            op["side"] = json!(part);
+        }
+        let view = f.call("main", op).unwrap();
+        assert_eq!(view["status"], "unavailable");
+        assert!(view.get("review").is_none());
+    }
     assert!(saved(f).is_none());
 }
 
@@ -71,6 +83,29 @@ fn r3060_ref_actual_original_staging_ledger_preserves_hold_and_blocks_every_olde
     fs::remove_file(&ref_path).unwrap();
     let first = ledger::Capture::start(&f.owner, &wt, &row.task, &row.dispatch)
         .expect("actual original REF start");
+    // Actual owner/record exists, but first location alone cannot write.
+    assert!(
+        f.owner
+            .commit(|s| first.record(&f.owner, s, ID, row.preserved))
+            .is_err()
+    );
+    let (unpaired, _) = IndexWitness::capture_for(
+        &wt.repo_root,
+        &wt.worktree_path,
+        &wt.branch,
+        &mut || true,
+        None,
+    )
+    .unwrap();
+    assert!(unpaired.ref_conflicts() && !unpaired.ref_receipt_ready());
+    assert!(
+        f.owner
+            .commit(|s| ledger::publish(s, &Entry::read(s, ID)?, &unpaired))
+            .is_err()
+    );
+    assert_eq!(f.owner.commit(|s|Ok(s.conn.query_row(
+        "SELECT (SELECT COUNT(*) FROM settings WHERE key=?1)+(SELECT COUNT(*) FROM audit_log WHERE policy='worktree.preserved.index.v1')",
+        [STAGE_KEY],|r|r.get::<_,i64>(0)).unwrap())).unwrap(),0);
     fs::write(&ref_path, &ref_bytes).unwrap();
     let paired = first
         .matched(

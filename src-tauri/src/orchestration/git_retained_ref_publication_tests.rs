@@ -80,7 +80,10 @@ fn r3056_ref_original_two_boundary_receipt_is_exact_location_only_and_generic_de
         .unwrap();
         assert!(captured.packed() && captured.ref_delta() && !captured.ofs());
         assert!(captured.verify(&probe, &mut || true).is_err()); // no generic REF owner decode
+        let initial = before(&g.f);
+        assert!(initial.ref_conflicts() && !initial.ref_receipt_ready());
         let witness = bound(&g.f);
+        assert!(witness.ref_receipt_ready());
         assert!(
             witness.conflicted()
                 && witness.packed_conflicts()
@@ -103,7 +106,7 @@ fn r3056_ref_original_two_boundary_receipt_is_exact_location_only_and_generic_de
 }
 
 #[test]
-fn r3057_ref_marker_downgrade_upgrade_and_condradictory_flags_cannot_validate_old_provenance() {
+fn r3057_ref_marker_downgrade_upgrade_and_contradictory_flags_cannot_validate_old_provenance() {
     let g = Generated::new(false, false);
     let proof = bound(&g.f);
     let raw = serde_json::to_value(&proof).unwrap();
@@ -218,7 +221,21 @@ fn r3059_ref_actual_maximum_dirc4_multi_merge_auto_receipt_fits_canonical_limit(
     for i in 0..64 {
         let name = format!("sample-{i:03}.txt");
         for stage in [2, 3] {
-            let id = put_object(&f, &format!("{body}unique-{i:03}-{stage}\n"));
+            // Exercise the maximum receipt shape without weakening the
+            // independent bounded directory spelling scan. Concentrate
+            // these actual distinct SHA-1 blobs in a single fanout.
+            let (expected, text) = (0..65536u32)
+                .find_map(|nonce| {
+                    let text = format!("{body}unique-{i:03}-{stage}-{nonce}\n");
+                    let mut sha = Sha1::new();
+                    sha.update(format!("blob {}\0", text.len()));
+                    sha.update(text.as_bytes());
+                    let id: tree::Oid = sha.finalize().into();
+                    (id[0] == 0xab).then_some((id, text))
+                })
+                .expect("bounded generated fixture fanout");
+            let id = put_object(&f, &text);
+            assert_eq!(id, expected);
             selected.push(id);
             rows.push_str(&format!("100644 {} {stage}\t{name}\n", hex::encode(id)));
         }
