@@ -80,7 +80,9 @@ class OriginLogTests(unittest.TestCase):
             (2, 101, {"address": f"[{origin.V6}]:{origin.TLS}"}),
             (2, 101, {"net_error": -118}),
             (2, 102, {"address": f"{origin.IP}:{origin.TLS}"}),
-            (4, 100, {"cookie": "secret"}),
+            (4, 100, {"cookie": "secret", "source_dependency": {"id": 205}}),
+            (3, 205, {"source_dependency": {"id": 206}}),
+            (4, 206, {"net_error": -102}),
             (1, 103, {"url": f"https://{host}:{origin.TLS}.invalid/sensitive"}),
             (3, 103, {"net_error": -202}),
         ]
@@ -91,8 +93,8 @@ class OriginLogTests(unittest.TestCase):
             path = Path(root) / "private.json"
             for text in (data, data[:-2] + ',\n{"type":'):
                 path.write_text(text, encoding="utf-8")
-                self.assertEqual(classify(path, host), dict(stages=["attempt", "request"],
-                                 failures=["connectTimeout"], attempts=["ipv4", "ipv6"]))
+                self.assertEqual(classify(path, host), dict(stages=["attempt", "request", "tls"],
+                                 failures=["connectTimeout", "refused"], attempts=["ipv4", "ipv6"]))
                 self.assertFalse(path.exists())
             for broken in ("not a log", "{}", ""):
                 path.write_text(broken, encoding="utf-8")

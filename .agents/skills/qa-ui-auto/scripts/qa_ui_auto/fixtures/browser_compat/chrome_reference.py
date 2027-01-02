@@ -119,9 +119,13 @@ def check_running(root, executable):
     check(renderer, "No independent Chrome renderer survived the transaction")
 
 
-def retire(process, owner):
+def retire(process, owner, *, preflight_browser=None):
     import psutil
     descendants = owner.children(recursive=True) if alive(owner) else []
+    closed = None
+    if preflight_browser:
+        from .chrome_preflight_log import finish_window
+        closed = finish_window(process, owner, preflight_browser)
     if process.poll() is None:
         process.terminate()
     try:
@@ -134,6 +138,7 @@ def retire(process, owner):
         if alive(child):
             child.kill()
     until(lambda: not any(map(alive, descendants)), "Chrome reference children remained alive", 8)
+    return closed
 
 
 @contextmanager
@@ -182,11 +187,13 @@ def opened(case, name, route):
                 check(unmanaged(preflight=browser if preflight else None) == policies,
                       "Chrome policy changed during the reference run")
         finally:
+            closed = "incomplete"
             try:
-                retire(proc, owner)
+                closed = retire(proc, owner, preflight_browser=browser if capture else None)
             finally:
                 startup.finish()
                 if capture:
                     from .chrome_preflight_log import classify
-                    case.record(name + "-network", classify(capture, lab.access.name))
+                    case.record(name + "-network", dict(classify(capture, lab.access.name),
+                                                        window=closed))
         until(lambda: not lab.proxies.tunnels, "A reference browser relay failed to retire", 8)
