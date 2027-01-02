@@ -12,7 +12,7 @@ from .package import check, ordinary
 def follow(case):
     if SYSTEM_NAME != "Linux":
         return
-    check(case.number in (3, 4, 5, 17, 18) and case.lab.access.secure and not os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC")
+    check(case.number in (3, 4, 5, 17, 18, 26, 33, 34, 35) and case.lab.access.secure and not os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC")
           and not os.getenv("TAOMNI_QA_BROWSER_PUBLIC"), "Unexpected trust enrollment")
     lab = case.lab
     data = case.package.home / "data"

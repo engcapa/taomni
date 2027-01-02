@@ -93,7 +93,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join(super::super::IMAGE), b"test").unwrap();
         let me = std::process::id();
-        let mut census = Census::new(me, root.path(), false, false, false).unwrap();
+        let mut census = Census::new(me, root.path(), false, false, false, false).unwrap();
         let live = (me, census.created);
         let stale = (me, census.created + 1);
         census.critical.insert(live);

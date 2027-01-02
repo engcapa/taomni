@@ -9,10 +9,16 @@ publish = false
 posix-cef-candidate = []
 # Pairs the host with a separately built and pinned Linux namespace client.
 linux-namespace-comparison = ["posix-cef-candidate"]
+# Explicitly select the vendor SDK's process topology. Never interpret
+# failure of the separate namespace comparison as a vendor launch.
+linux-stock-comparison = ["posix-cef-candidate"]
+# A separate signed, disposable POSIX package for the relay-only control.
+posix-cef-relay-control = ["posix-cef-candidate"]
 posix-cef-release = ["posix-cef-candidate"]
 windows-cef-candidate = []
 # A public-origin comparison must never activate the loopback workbench.
 windows-cef-comparison = ["windows-cef-candidate"]
+windows-cef-stock-comparison = ["windows-cef-comparison"]
 windows-cef-release = ["windows-cef-candidate"]
 windows-cef-local-qualification = ["windows-cef-candidate"]
 
@@ -42,7 +48,7 @@ libc = "0.2"
 sha1 = "0.10"
 windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_Security",
-    "Win32_Security_Cryptography", "Win32_Security_WinTrust",
+    "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_WinTrust",
     "Win32_Security_Authorization", "Win32_Security_Isolation",
     "Win32_System_ProcessStatus", "Win32_NetworkManagement_IpHelper",
     "Win32_Networking_WinSock", "Win32_NetworkManagement_WindowsFilteringPlatform",

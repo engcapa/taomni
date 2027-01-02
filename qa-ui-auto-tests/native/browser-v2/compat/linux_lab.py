@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,23 @@ def execute(*cmd):
 
 def namespace(name):
     return Path("/proc/self/ns", name).stat().st_ino
+
+
+def file_portals():
+    # Check host ownership before --map-current-user makes root unrepresentable.
+    # In the child only the same executable inode on this mount may own a picker.
+    trusted = []
+    for directory in ("/usr/libexec", "/usr/lib"):
+        path = Path(directory, "xdg-desktop-portal-gtk")
+        try:
+            image = path.lstat()
+        except FileNotFoundError:
+            continue
+        if (stat.S_ISREG(image.st_mode) and image.st_uid == 0 and not image.st_mode & 0o022
+                and path.resolve() == path and not os.access(path, os.W_OK)
+                and all(p.stat().st_uid == 0 and not os.access(p, os.W_OK) for p in path.parents)):
+            trusted.append(f"{image.st_dev}:{image.st_ino}:{image.st_ctime_ns}")
+    return ",".join(trusted)
 
 
 def receive(sock, stopping, path):
@@ -142,6 +160,7 @@ def main(args):
     for name in list(os.environ):
         if name.lower() in {"http_proxy", "https_proxy", "all_proxy", "no_proxy"}:
             os.environ.pop(name)
+    os.environ["TAOMNI_QA_BROWSER_FILE_PORTALS"] = file_portals()
     return subprocess.run(["unshare", "--map-current-user", "--mount", "--net", "--keep-caps", "--fork",
                            "--kill-child=SIGKILL", sys.executable, str(Path(__file__).resolve()), "--internal",
                            str(namespace("net")), str(namespace("mnt")), *args[1:]]).returncode

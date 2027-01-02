@@ -5,7 +5,7 @@ import os
 from urllib.parse import urlsplit
 
 from ..browser_public import observe
-from . import recovery, tools
+from . import engine_lifetime, recovery, tools
 from .desktop import painted
 from .desktop_input import Input, MAC
 from .lab import Lab
@@ -154,6 +154,12 @@ def retirement(result, execution):
     return {"platform": target(), "proxyPackets": packets, "directPackets": 0}
 
 
+def supervised(case):
+    tree = census(case)
+    proof = engine_lifetime.hold(case, tree, fresh=not hasattr(case, "service_keys"))
+    return {**tree.proof(), **proof}
+
+
 def run(case, ctx, phase):
     if phase == "installed-a":
         return installed(case, ctx)
@@ -162,7 +168,7 @@ def run(case, ctx, phase):
         case.lab.wait("opening", "online")
         check(not case.lab.seen("opening", "offline"), "The ordinary web page reported offline")
         case.files = recovery.state_files(case.package)
-        return {"page": case.opening, "tree": census(case).proof(), "identity": recovery.identity_proof(case.package)}
+        return {"page": case.opening, "tree": supervised(case), "identity": recovery.identity_proof(case.package)}
     if phase == "ordinary":
         case.input.page(ctx, 320, 74)
         return {"button": "submit", "nativeClick": True}
@@ -174,6 +180,7 @@ def run(case, ctx, phase):
         return {"page": current, "clicks": 1}
     if phase == "other":
         tree = census(case)
+        engine_lifetime.hold(case, tree)
         title = "Tao Browser · DevTools · " + case.lab.access.origin(secure=False)
         win = case.input.select(tree.children, lambda text: text.rstrip("/") == title, activate=False)
         until(lambda: case.input.port.foreground() == win.handle, "Native DevTools did not take focus", 4)
@@ -186,6 +193,7 @@ def run(case, ctx, phase):
         return {"nativeClose": True}
     if phase == "dismissed":
         tree = census(case)
+        engine_lifetime.hold(case, tree)
         until(lambda: not tools.windows(case, tree), "The native DevTools window survived closure", 8)
         current = page(case, ctx, "opening", PAGES[:1])
         check(current["mount"] == case.opening["mount"], "Closing DevTools lost its inspected page")
@@ -198,23 +206,23 @@ def run(case, ctx, phase):
         child = phase == "child"
         current = page(case, ctx, "child" if child else "opening", PAGES[:2])
         check((current["mount"] != case.opening["mount"]) == child, "The child replaced or lost its opener")
-        return {"page": current, "tree": census(case).proof()}
+        return {"page": current, "tree": supervised(case)}
     if phase == "second":
         case.second = page(case, ctx, "next", PAGES)
         check(case.second["mount"] == case.opening["mount"] and case.second["frame"] > case.opening["frame"]
               and case.second["document"] > case.opening["document"], "Address navigation did not replace the document")
-        return {"page": case.second, "tree": census(case).proof()}
+        return {"page": case.second, "tree": supervised(case)}
     if phase in ("original-reader", "snapshot"):
-        return {"mode": phase, "arrivals": arrivals(case.lab, PAGES), "tree": census(case).proof()}
+        return {"mode": phase, "arrivals": arrivals(case.lab, PAGES), "tree": supervised(case)}
     if phase == "reader-closed":
         current = page(case, ctx, "next", PAGES)
         check(current["mount"] == case.second["mount"] and current["document"] == case.second["document"],
               "The source reader replaced or reloaded its owner")
-        return {"page": current, "tree": census(case).proof()}
+        return {"page": current, "tree": supervised(case)}
     if phase == "before-close":
         return recovery.closing(case)
     if phase == "closed":
-        return recovery.released(case, ctx)
+        return {**recovery.released(case, ctx), **engine_lifetime.drained(case)}
     if phase == "receipts":
         result = recovery.receipts(case, ctx, pages=2, engines=1)
         return {**result, "relay": retirement(result, case.active.executions[0]), "arrivals": arrivals(case.lab, PAGES)}

@@ -1,0 +1,158 @@
+id: TC-BV2-COMPAT-030
+title: Keep adjacent pages usable through a renderer failure and rapid history commands
+description: >-
+  Use one signed browser identity on three distinct controlled sites. Exercise repeated physical
+  Back and Forward clicks, terminate the unique signed renderer for the third site, open a fresh
+  page explicitly and verify both original documents and the original supervised engine remain live.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_desktop]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 540
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-30-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 1}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_cove}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: opening
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_dunes}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_compat: second
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_ridge}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_compat: third
+- browser_compat_action: click-link
+- assert_browser_compat: history-ready
+- screenshot: third-site-history.png
+- browser_compat_action: double-back
+- assert_browser_compat: returned
+- browser_compat_action: double-forward
+- assert_browser_compat: history-finished
+- browser_compat_action: end-renderer
+- assert_browser_compat: renderer-lost
+- assert_not_visible: '[data-testid="bv2-gate"]'
+- screenshot: isolated-renderer-loss.png
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_summit}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_compat: renderer-reopened
+- screenshot: third-site-reopened.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: neighbours-live
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: owner-retained
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-enable-tao-browser"]'
+- assert_browser_compat: stopped
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-RES-launch
+    requirement: Enable the signed browser from the module store and explicitly approve the first navigation.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 18, 20, 21, 25]
+    checkpoints:
+    - {step: 3, expectation: 'The fresh QA desktop displays its status bar.'}
+    - {step: 8, expectation: 'The store finishes scanning the signed browser.'}
+    - {step: 10, expectation: 'The module can be disabled after enablement.'}
+    - {step: 12, expectation: 'The verified host reports readiness.'}
+    - {step: 13, expectation: 'The browser launcher is visible.'}
+    - {step: 14, expectation: 'The active policy uses Chrome transport defaults.'}
+    - {step: 15, expectation: 'There is no active identity process.'}
+    - {step: 16, expectation: 'Initial route consent has not been granted.'}
+    - {step: 17, expectation: 'Exactly one browser rail entry exists.'}
+    - {step: 19, expectation: 'The browser workbench is open.'}
+    - {step: 22, expectation: 'The initial review focuses the cancellation button.'}
+    - {step: 23, expectation: 'Route review reports real-time traffic separately.'}
+    - {step: 24, expectation: 'The dialog explicitly rules out direct fallback.'}
+    - {step: 26, expectation: 'Positive confirmation closes the review.'}
+    - {step: 27, expectation: 'The live surface reports the normal sandbox and Chrome transport.'}
+    results: [3, 8, 10, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 26, 27]
+  - id: V-RES-pages
+    requirement: Observe three independent, sandboxed documents on one identity and one verified browser engine.
+    ui_standard: [UI-BTN-04, UI-A11Y-01, UI-FBK-04, UI-SRF-04]
+    actions: [29, 30, 31, 33, 34, 35, 37]
+    checkpoints:
+    - {step: 28, expectation: 'The first controlled site paints on a signed session with a stable owner lease.'}
+    - {step: 32, expectation: 'A second independent site shares the same engine while preserving the first renderer.'}
+    - {step: 36, expectation: 'The loopback third site has its own surface and both previous pages remain open.'}
+    - {step: 38, expectation: 'A real pointer click opens exactly one more document in the third tab. Its history now permits Back.'}
+    results: [28, 32, 36, 38]
+  - id: V-RES-history
+    requirement: Deliver repeated physical navigation controls as the current history position changes.
+    ui_standard: [UI-BTN-04, UI-A11Y-01, UI-FBK-04, UI-SRF-04]
+    actions: [40, 42]
+    checkpoints:
+    - {step: 41, expectation: 'Two physical Back presses stop at the correct first entry and restore Forward without another navigation.'}
+    - {step: 43, expectation: 'Two Forward presses restore the original destination and its navigation controls. Both neighbouring renderers and the original network and GPU processes remain alive.'}
+    results: [41, 43]
+  - id: V-RES-failure
+    requirement: Correlate an isolated renderer loss with the affected page and allow explicit recovery.
+    ui_standard: [UI-BTN-04, UI-A11Y-01, UI-FBK-04, UI-SRF-04]
+    actions: [44, 48, 49, 52, 54]
+    checkpoints:
+    - {step: 45, expectation: 'Only the identified signed renderer exits. Its page reports failure and no automatic new request occurs.'}
+    - {step: 46, expectation: 'No device-wide preview gate replaces the browser.'}
+    - {step: 50, expectation: 'An explicit address entry creates a new renderer and a new surface in the affected tab. The dead owner is never reused.'}
+    - {step: 53, expectation: 'Closing the new page exposes the original second document with no refetch, remount or replacement of the first renderer.'}
+    - {step: 55, expectation: 'Closing the second page exposes the original first document on its original service processes and lease.'}
+    results: [45, 46, 50, 53, 55]
+  - id: V-RES-shutdown
+    requirement: Close the final page and verify the original host and its unique engine retire in order.
+    ui_standard: [UI-BTN-04, UI-A11Y-01, UI-FBK-04, UI-SRF-04]
+    actions: [57, 59, 60, 61, 62, 64, 65, 67]
+    checkpoints:
+    - {step: 56, expectation: 'The installed host and engine are live before the close request.'}
+    - {step: 58, expectation: 'The canvas and engine disappear within the release deadline. The original host stays alive.'}
+    - {step: 63, expectation: 'The normal close count excludes renderer loss. The engine proves an orderly exit.'}
+    - {step: 66, expectation: 'The matching module can be disabled.'}
+    - {step: 68, expectation: 'The store returns to the disabled state.'}
+    - {step: 69, expectation: 'The original host and its entire engine tree are gone. The desktop stays alive.'}
+    - {step: 70, expectation: 'The desktop reported no runtime errors.'}
+    results: [56, 58, 63, 66, 68, 69, 70]
+  native:
+  - check: Renderer isolation and engine continuity
+    method: automated
+    reason: Track the original engine and adjacent documents across OS history clicks, termination of one signed renderer and an explicit reopen.
+  visual:
+  - check: Active tab focus and recovered page
+    method: manual
+    reason: Inspect captured tab chrome and page layout for clipping or a stale surface after recovery.

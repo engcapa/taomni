@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from ..browser_public import observe
-from . import recovery
+from . import engine_lifetime, recovery
 from .desktop import painted
 from .desktop_input import Input
 from .lab import Lab
@@ -84,7 +84,8 @@ def run(case, ctx, phase):
               and files == case.files and not case.lab.count("automatic"),
               "The cold page reused a retired owner or switched host, session or identity")
         case.pages = 1
-        return {"page": page, "retainedStorage": True, **evidence}
+        return {"page": page, "retainedStorage": True, **evidence,
+                **engine_lifetime.hold(case, case.active, fresh=True)}
 
     if phase in ("opening", "markdown", "reentry"):
         page = painted(case, ctx, phase, tabs=2 if phase == "markdown" else 1)
@@ -104,6 +105,8 @@ def run(case, ctx, phase):
                   "The second visit lost its host or recycled a retired browser")
         case.opening = page
         case.pages = 1
+        if case.number == 14:
+            evidence.update(engine_lifetime.hold(case, case.active, fresh=True))
         return {"page": page, **evidence}
     if phase in ("click-link", "click-popup"):
         if phase == "click-link":
@@ -120,11 +123,15 @@ def run(case, ctx, phase):
               and (page["mount"] != case.opening["mount"]) == child
               and not case.lab.count("automatic"), "A popup bypassed user intent or replaced the opener")
         case.pages += int(child)
-        return {"page": page, "sameOwner": True, "automaticRequests": 0}
+        return {"page": page, "sameOwner": True, "automaticRequests": 0,
+                **engine_lifetime.hold(case, tree)}
     if phase == "before-close":
         return recovery.closing(case)
     if phase == "closed":
-        return recovery.released(case, ctx)
+        result = recovery.released(case, ctx)
+        if case.number == 14:
+            result.update(engine_lifetime.drained(case))
+        return result
     if phase == "receipts":
         return recovery.receipts(case, ctx, pages=case.pages)
     check(phase == "stopped" and not case.lab.count("automatic"), "Unexpected popup or shutdown")

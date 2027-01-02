@@ -305,6 +305,7 @@ pub(super) struct Census {
     diagnostic: bool,
     direct: bool,
     vendor: bool,
+    restricted: bool,
     floor: u32,
     intent: BTreeMap<u8, u32>,
     observed: BTreeMap<(u32, u64), Role>,
@@ -320,8 +321,11 @@ impl Census {
         diagnostic: bool,
         direct: bool,
         vendor: bool,
+        restricted: bool,
     ) -> io::Result<Self> {
-        if vendor && (!super::RELEASE || NAMESPACE_SDK || diagnostic || direct) {
+        if vendor && (!super::STOCK || NAMESPACE_SDK || diagnostic)
+            || restricted && (diagnostic || direct)
+        {
             return Err(refused());
         }
         let entry = PathBuf::from(format!("/proc/{pid}"));
@@ -336,6 +340,7 @@ impl Census {
             diagnostic,
             direct: direct && !diagnostic,
             vendor,
+            restricted,
             floor: number(field(&status, "Seccomp_filters")?)?,
             intent: BTreeMap::new(),
             observed: BTreeMap::new(),
@@ -373,7 +378,7 @@ impl Census {
         let mut todo = VecDeque::from([(self.owner, std::process::id(), Role::Guard)]);
         let mut seen = BTreeSet::new();
         let mut topology = topology::Tree::default();
-        let mut vendor = self.vendor.then(release::Tree::default);
+        let mut vendor = self.vendor.then(|| release::Tree::new(self.restricted));
         let mut critical = BTreeSet::new();
         let mut roles = BTreeSet::new();
         let mut checked = BTreeMap::new();
@@ -408,10 +413,10 @@ impl Census {
                     let args = fs::read(entry.join("cmdline"))?;
                     let argv0 = program(&args, &entry, &self.image, &self.binary)?;
                     let mut fields = arguments(&args, argv0)?;
+                    take_loopback_mapping(&mut fields, self.direct)?;
                     if let Some(tree) = &vendor {
                         tree.classify(ppid, &fields)?
                     } else {
-                        take_loopback_mapping(&mut fields, self.direct)?;
                         topology.classify(&entry, ppid, &fields, self.diagnostic)?
                     }
                 }

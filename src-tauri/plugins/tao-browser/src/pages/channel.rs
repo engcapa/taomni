@@ -272,7 +272,10 @@ pub(super) fn serve(
                         attest(&mut data, policy, engine.sandbox_verified())?;
                     }
                     media.event(&mut data)?;
-                    if data[3] == 3 {
+                    if matches!(data[3], 3 | 12) {
+                        // A crashed renderer must not erase its last useful
+                        // recovery checkpoint or count as an orderly close.
+                        lost |= data[3] == 12;
                         // The renderer drops its WebSocket on the close receipt.
                         // Retain the session through end and, on the last page, Q.
                         if let Some(transfers) = &downloads {
@@ -281,7 +284,7 @@ pub(super) fn serve(
                         if !lost && let Some(binding) = &mut recovery {
                             binding.closed();
                         }
-                        if !page.ephemeral {
+                        if !page.ephemeral && data[3] == 3 {
                             retirements.closed.fetch_add(1, Ordering::Release);
                         }
                         waiting_for_end = Some(now + TIMEOUT);

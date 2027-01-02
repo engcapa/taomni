@@ -112,6 +112,76 @@ fn navigation_outcomes_reach_only_the_bound_surface_and_never_carry_text() {
 }
 
 #[test]
+fn a_lost_renderer_drains_only_its_validated_commands_and_never_rebinds() {
+    let now = Instant::now();
+    let first = owner();
+    let second = Owner {
+        surface: Uuid::new_v4(),
+        ..first.clone()
+    };
+    let mut session = paired(&first, now);
+    for (handle, page) in [(1, &first), (2, &second)] {
+        session.open(page.clone(), now).unwrap();
+        session.accept(reply(handle, b"open"), now).unwrap();
+    }
+    let show =
+        br#"{"kind":"visibility","visible":true,"width":5,"height":8,"sequence":1,"viewport":1}"#;
+    let click = br#"{"kind":"command","action":"back","sequence":2,"viewport":1}"#;
+    session.send(&first, show, now).unwrap();
+    session.send(&first, click, now).unwrap();
+    assert!(session.send(&first, b"T\x02\0\0\0", now).is_err());
+    session.writer.clear();
+    let crash = packet(12, 1, 1, 0, &[]);
+    assert_eq!(
+        session.accept(reply(1, &crash), now).unwrap(),
+        Event::Page(first.clone(), crash)
+    );
+    assert_eq!(session.writer, [9, 0, 0, 0, 1, 0, 0, 0, b'T', 2, 0, 0, 0]);
+    assert!(
+        session
+            .send(
+                &first,
+                br#"{"kind":"close","viewport":1,"sequence":3,"force":true}"#,
+                now
+            )
+            .is_err()
+    );
+    assert_eq!(
+        session.accept(reply(1, b"end"), now).unwrap(),
+        Event::Disconnected(first.clone())
+    );
+    session.send(&second, show, now).unwrap();
+    session.send(&second, click, now).unwrap();
+    session.open(first, now).unwrap();
+    assert_eq!(session.last, 3);
+    assert!(
+        session
+            .accept(reply(1, &packet(12, 2, 1, 0, &[])), now)
+            .is_err()
+    );
+    assert!(session.bindings.is_empty());
+}
+
+#[test]
+fn malformed_renderer_loss_receipts_still_revoke_the_session() {
+    let now = Instant::now();
+    let a = owner();
+    for payload in [
+        packet(12, 2, 0, 0, &[]),
+        packet(12, 1, 0, 1, &[]),
+        packet(12, 1, 0, 0, b"details"),
+    ] {
+        let mut session = paired(&a, now);
+        session.open(a.clone(), now).unwrap();
+        session.accept(reply(1, b"open"), now).unwrap();
+        session.writer.clear();
+        assert!(session.accept(reply(1, &payload), now).is_err());
+        assert!(session.writer.is_empty());
+        assert!(session.bindings.is_empty());
+    }
+}
+
+#[test]
 fn handles_are_native_monotone_and_owned_by_exact_surface() {
     let now = Instant::now();
     let a = owner();
@@ -287,6 +357,28 @@ fn validate_input_before_advancing_the_shared_pipe() {
         json!({"kind":"command","action":"find","text":"中文"}),
         3,
         true,
+    );
+    for (action, count, button, buttons, modifiers, ok) in [
+        ("down", 2, 0, 1, 2, true),
+        ("up", 3, 2, 0, 8, true),
+        ("move", 0, 0, 7, 15, true),
+        ("down", 0, 0, 1, 1, false),
+        ("down", 4, 0, 1, 1, false),
+        ("move", 1, 1, 2, 8, false),
+        ("up", 1, 1, 8, 0, false),
+        ("up", 1, 1, 0, 16, false),
+    ] {
+        send(
+            json!({"kind":"pointer","x":3,"y":2,"action":action,"button":button,
+                   "buttons":buttons,"modifiers":modifiers,"clicks":count}),
+            3,
+            ok,
+        );
+    }
+    send(
+        json!({"kind":"menuAction","document":1,"token":1,"action":"paste"}),
+        3,
+        false,
     );
     send(json!({"kind":"command","action":"endFind"}), 3, true);
     send(json!({"kind":"command","action":"unknown"}), 3, false);

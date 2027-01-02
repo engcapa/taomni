@@ -246,6 +246,8 @@ def execute(group, ids, output, env, *, display="x11", ime="fcitx5"):
         # Only the STUN migration proof and the ICE comparison gather
         # candidates. Leave all other private desktops loopback-only.
         if (group == "controlled" and "TC-BV2-COMPAT-004" in ids or
+                group == "stock" and "TC-BV2-COMPAT-035" in ids or
+                group == "media" and "TC-BV2-COMPAT-026" in ids or
                 group == "migration" and "TC-BV2-COMPAT-001" in ids):
             session["TAOMNI_QA_BROWSER_LAB_ICE"] = "1"
         if group == "core":

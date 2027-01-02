@@ -19,8 +19,12 @@ use std::{
 
 mod census;
 mod gateway;
+mod recheck;
 pub(super) const NAMESPACE_SDK: bool = cfg!(feature = "linux-namespace-comparison");
 const RELEASE: bool = cfg!(feature = "posix-cef-release");
+const RELAY_CONTROL: bool = cfg!(feature = "posix-cef-relay-control");
+const STOCK_COMPARISON: bool = cfg!(feature = "linux-stock-comparison");
+const STOCK: bool = RELEASE || RELAY_CONTROL || STOCK_COMPARISON;
 const TITLE_RESERVE: &str = "TAOMNI_CEF_TITLE_RESERVE";
 
 #[cfg(target_arch = "x86_64")]
@@ -187,7 +191,11 @@ impl Display {
 }
 
 pub(super) fn unavailable() -> Option<&'static str> {
-    if RELEASE && (NAMESPACE_SDK || option_env!("TAOMNI_CEF_COMPARISON_CONTROLS").is_some()) {
+    if STOCK && NAMESPACE_SDK
+        || RELEASE && (STOCK_COMPARISON || RELAY_CONTROL)
+        || RELAY_CONTROL && STOCK_COMPARISON
+        || (RELEASE || RELAY_CONTROL) && option_env!("TAOMNI_CEF_COMPARISON_CONTROLS").is_some()
+    {
         return Some("browser-incompatible-release");
     }
     if unsafe { libc::getuid() } == 0 {
@@ -215,13 +223,13 @@ pub(super) fn diagnostic_blocked() -> Option<&'static str> {
 }
 
 fn vendor_relay(
-    release: bool,
+    relay_control: bool,
     namespace_sdk: bool,
     route: Route,
     diagnostic: bool,
     restricted: bool,
 ) -> io::Result<bool> {
-    if !release {
+    if !relay_control {
         return Ok(false);
     }
     if namespace_sdk {
@@ -232,6 +240,34 @@ fn vendor_relay(
         (true, false, Route::NativeDirect | Route::NativeProxy(..)) => Ok(false),
         _ => Err(refused()),
     }
+}
+
+// Select the stock broker/zygote proof from the signed build, never as
+// recovery from a failed challenge. Both proofs gate the same TAP. A
+// credential relay is a fixed Chrome route, not a restricted control.
+fn stock_proof(route: Route, diagnostic: bool, restricted: bool) -> io::Result<bool> {
+    if STOCK && NAMESPACE_SDK
+        || diagnostic && (restricted || matches!(route, Route::AuthenticatedRelay(_)))
+    {
+        return Err(refused());
+    }
+    if RELAY_CONTROL {
+        if diagnostic {
+            return Err(refused());
+        }
+        return vendor_relay(true, NAMESPACE_SDK, route, diagnostic, restricted);
+    }
+    if restricted && (RELEASE || !matches!(route, Route::AuthenticatedRelay(1024..))) {
+        return Err(refused());
+    }
+    if !diagnostic {
+        match route {
+            Route::AuthenticatedRelay(0..=1023) => return Err(refused()),
+            Route::NativeProxy(_, endpoint) if endpoint.port() == 0 => return Err(refused()),
+            _ => {}
+        }
+    }
+    Ok(STOCK && !diagnostic)
 }
 
 pub(super) struct Guard {
@@ -249,9 +285,7 @@ impl Guard {
         diagnostic: bool,
         restricted: bool,
     ) -> io::Result<Self> {
-        // Select before any traffic. An unauthenticated candidate cannot
-        // retry as a release, and a release never obtains a direct page.
-        let vendor = vendor_relay(RELEASE, NAMESPACE_SDK, route, diagnostic, restricted)?;
+        let vendor = stock_proof(route, diagnostic, restricted)?;
         let link = gateway::Boundary::receive(socket, route, diagnostic, restricted)?;
         Ok(Self {
             link,
@@ -263,6 +297,7 @@ impl Guard {
                 diagnostic,
                 !restricted && route == Route::NativeDirect,
                 vendor,
+                restricted,
             )?,
         })
     }
@@ -302,16 +337,11 @@ impl Guard {
             // A child launch is announced before fork and before installing
             // its final filter. Keep reading launch notices with egress
             // suspended until the entire tree passes one complete census.
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::WouldBlock
-                ) || e.raw_os_error() == Some(libc::ESRCH) =>
-            {
+            Err(e) if recheck::transient(&e) => {
                 self.pause()?;
                 if self
                     .pending
-                    .is_some_and(|at| at.elapsed() < Duration::from_millis(750))
+                    .is_some_and(|at| at.elapsed() < recheck::WINDOW)
                 {
                     Ok(())
                 } else {
@@ -322,8 +352,11 @@ impl Guard {
         }
     }
     pub fn complete(&mut self, closed: u32) -> io::Result<()> {
-        if self.pending.is_some() {
-            return Err(refused());
+        if let Some(at) = self.pending {
+            // A renderer may disappear during the final /proc walk. The
+            // engine is waiting for F. Recheck without reopening the TAP.
+            recheck::finish_paused(at, || self.census.audit())?;
+            self.pending = None;
         }
         self.census.complete(closed)?;
         if let Some(endpoint) = self.retirement.take() {
@@ -431,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn public_sdk_can_only_admit_pages_through_its_own_authenticated_relay() {
+    fn public_sdk_relay_control_can_only_admit_pages_through_its_own_authenticated_relay() {
         let relay = Route::AuthenticatedRelay(38571);
         let check = |route, diagnostic, restricted| {
             vendor_relay(true, false, route, diagnostic, restricted)
@@ -452,6 +485,29 @@ mod tests {
         assert!(vendor_relay(true, true, relay, false, true).is_err());
         for namespace in [true, false] {
             assert!(!vendor_relay(false, namespace, relay, false, true).unwrap());
+        }
+    }
+
+    #[test]
+    fn stock_browser_never_confuses_the_route_with_its_process_proof() {
+        use taomni_browser_routing::portable::ProxyKind;
+        let proxy = Route::NativeProxy(ProxyKind::Socks5, ([127, 0, 0, 1], 1080).into());
+        let relay = Route::AuthenticatedRelay(38571);
+        for route in [Route::NativeDirect, proxy, relay] {
+            let selected = stock_proof(route, false, false);
+            if RELAY_CONTROL || STOCK && NAMESPACE_SDK {
+                assert!(selected.is_err());
+            } else {
+                assert_eq!(selected.unwrap(), STOCK);
+            }
+        }
+        assert!(stock_proof(Route::NativeDirect, false, true).is_err());
+        assert!(stock_proof(proxy, false, true).is_err());
+        assert!(stock_proof(Route::AuthenticatedRelay(443), false, false).is_err());
+        assert!(stock_proof(relay, true, false).is_err());
+        assert!(stock_proof(relay, true, true).is_err());
+        if RELEASE {
+            assert!(stock_proof(relay, false, true).is_err());
         }
     }
 }

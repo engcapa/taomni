@@ -90,7 +90,7 @@ def retire(process, owner):
 @contextmanager
 def opened(case, name, route):
     import psutil
-    check(route in {"http", "socks", "direct"} and name.startswith("chrome-") and case.number in (3, 4, 5),
+    check(route in {"http", "socks", "direct"} and name.startswith("chrome-") and case.number in (3, 4, 5, 35),
           "Unexpected Chrome comparison")
     browser, receipt = inputs()
     case.record(name + "-input", receipt)

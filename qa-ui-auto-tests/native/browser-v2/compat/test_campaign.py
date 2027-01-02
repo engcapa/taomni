@@ -21,7 +21,7 @@ import restricted
 class CampaignTest(unittest.TestCase):
     def test_groups_cover_all_native_cases_and_never_share_diagnostic_or_public(self):
         names = {name for group, ids in qa.GROUPS.items() if group != "dock" for name in ids}
-        expected = {*qa.native(*range(1, 20)), *qa.PUBLIC, qa.DRAFT}
+        expected = {*qa.native(*range(1, 27), 30, 33, 34, 35), *qa.PUBLIC, qa.DRAFT}
         expected.update(f"TC-BV2-WIN-{n:03}" for n in range(4, 8))
         self.assertEqual(names, expected)
         self.assertEqual(sum(len(ids) for k, ids in qa.GROUPS.items() if k != "dock"), len(names))
@@ -85,6 +85,19 @@ class CampaignTest(unittest.TestCase):
                 with patch.dict(record, {name: True}), self.assertRaises(ValueError):
                     qa.pinned_env({}, "relay", "stage")
 
+    def test_stock_route_never_reuses_a_probe_or_relay_package(self):
+        record = {"mediaSource": False, "failureProbes": False, "dock": False, "current": {"pin": "test"}}
+        with patch.object(qa, "read_receipt", return_value=record):
+            with self.assertRaises(ValueError):
+                qa.pinned_env({}, "stock", "stage")
+            record["stockDesktop"] = True
+            self.assertEqual(qa.pinned_env({}, "stock", "stage"), record)
+            for key in ("namespaceSdk", "mediaSource", "ports", "failureProbes", "dock", "relayDesktop"):
+                with patch.dict(record, {key: True}), self.assertRaises(ValueError):
+                    qa.pinned_env({}, "stock", "stage")
+        with patch.object(qa.os, "name", "nt"):
+            self.assertFalse(qa.enroll_windows("stock"))
+
     def test_type_checked_stage_prevents_synthetic_media_or_faults_in_a_release(self):
         with patch.object(qa, "read_receipt") as read:
             record = {"mediaSource": False, "failureProbes": False, "dock": False,
@@ -94,7 +107,7 @@ class CampaignTest(unittest.TestCase):
             qa.pinned_env(env, "public", "stage")
             self.assertEqual(env[qa.PINS["current"]], "first")
             self.assertEqual(env[qa.PINS["upgrade"]], "next")
-            for key in ("mediaSource", "failureProbes", "dock", "ports", "legacy", "relayDesktop"):
+            for key in ("mediaSource", "failureProbes", "dock", "ports", "legacy", "relayDesktop", "stockDesktop"):
                 read.return_value = {**record, key: True}
                 with self.assertRaises(ValueError):
                     qa.pinned_env({}, "public", "stage")

@@ -41,10 +41,27 @@ struct Installed {
     quarantined: bool,
 }
 impl Installed {
+    fn desktop(&self) -> bool {
+        !self.fixtures
+            && cfg!(any(
+                feature = "windows-cef-release",
+                feature = "windows-cef-stock-comparison"
+            ))
+    }
+
     fn locate(generation: Uuid, root: &Path, pin: &str) -> io::Result<Self> {
         let profile = root.canonicalize()?;
         let qa = profile.ends_with("com.taomni.app.qa");
         let production = cfg!(feature = "windows-cef-release");
+        let stock = cfg!(feature = "windows-cef-stock-comparison");
+        if production && cfg!(feature = "windows-cef-comparison")
+            || (production || stock)
+                && (option_env!("TAOMNI_CEF_DATAGRAM_AUTHORITIES").is_some()
+                    || option_env!("TAOMNI_CEF_WEB_COMPARISON").is_some()
+                    || option_env!("TAOMNI_CEF_COMPARISON_CONTROLS").is_some())
+        {
+            return Err(failed());
+        }
         let fixtures = !production && !cfg!(feature = "windows-cef-comparison");
         if generation.is_nil() || !(qa || (production && profile.ends_with("com.taomni.app"))) {
             return Err(failed());
@@ -521,10 +538,10 @@ impl Supervisor for Installed {
         generation == self.generation
     }
     fn native_network(&self) -> bool {
-        self.peers.is_some()
+        self.desktop() || self.peers.is_some()
     }
     fn datagrams(&self) -> bool {
-        self.peers.as_ref().is_some_and(filter::Peers::datagrams)
+        self.desktop() || self.peers.as_ref().is_some_and(filter::Peers::datagrams)
     }
     fn application(&self) -> AppPolicy<'_> {
         AppPolicy::Unavailable

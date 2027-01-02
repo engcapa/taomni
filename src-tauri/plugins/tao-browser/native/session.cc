@@ -91,12 +91,20 @@ bool Session::Dispatch(std::span<const uint8_t> message) {
   }
   if (id) {
     auto page = pages_.find(id);
+    if (payload.front() == 'T') {
+      // Only the paired supervisor can acknowledge a lost renderer. Every
+      // previously accepted command must have drained on this same pipe.
+      return payload.size() == 5 && closed_.contains(id) && page != pages_.end() &&
+             page->second->Drain(ReadId(payload.subspan(1)));
+    }
     if (payload.front() == 'D') {
       // Private supervisor command, outside the TB renderer sequence.
       if (page == pages_.end() || closed_.contains(id)) return id <= last_;
+      if (page->second->AwaitingDrain()) return true;
       return page->second->Download(payload.subspan(1));
     }
-    return page != pages_.end() && !closed_.contains(id) && page->second->Receive(payload);
+    return page != pages_.end() && (!closed_.contains(id) || page->second->AwaitingDrain()) &&
+           page->second->Receive(payload);
   }
   switch (payload.front()) {
     case 'P':
@@ -133,8 +141,18 @@ bool Session::Tick() {
     if (result == Transport::Read::Waiting) break;
     if (result == Transport::Read::Lost || !Dispatch(message)) Stop();
   }
-  for (auto id : closed_) pages_.erase(id);
-  closed_.clear();
+  for (auto it = closed_.begin(); it != closed_.end();) {
+    auto page = pages_.find(*it);
+    if (page != pages_.end() && page->second->AwaitingDrain()) {
+      if (!stopping_) {
+        ++it;
+        continue;
+      }
+      orderly_ = false;
+    }
+    if (page != pages_.end()) pages_.erase(page);
+    it = closed_.erase(it);
+  }
   if (!stopping_ || !pages_.empty()) return true;
   if (orderly_) {
     if (!acknowledged_) acknowledged_ = pipe_.Signal(0, "Q");

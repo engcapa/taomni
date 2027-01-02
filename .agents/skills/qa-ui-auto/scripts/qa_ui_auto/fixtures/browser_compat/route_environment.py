@@ -117,7 +117,7 @@ async def pac(case):
 
 
 def install(case):
-    check(case.number == 2 and not os.getenv("TAOMNI_QA_BROWSER_PUBLIC"), "Wrong lab owner")
+    check(case.number in (2, 33, 34) and not os.getenv("TAOMNI_QA_BROWSER_PUBLIC"), "Wrong lab owner")
     if SYSTEM_NAME == "Linux":
         linux(case)
     else:

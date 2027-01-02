@@ -110,3 +110,26 @@ it("separates system privacy denial and portal failure from a saved site block",
   expect(screen.getByTestId("bv2-media-result").textContent).toContain("PipeWire");
   expect(tab.media.tracks).toEqual([]);
 });
+
+it("keeps concurrent camera and display authorizations visible without claiming independent starts", () => {
+  const { flow, status, send } = setup();
+  for (const [id, bit] of [[1, 1], [2, 2], [3, 8]]) {
+    flow.request(id, 1, bit, names, true);
+    flow.choose(status().tracks.at(-1)!, bit === 8 ? "shareDesktop" : "allowOnce", true);
+    flow.outcome(id, 1, 1);
+    if (bit !== 8) flow.outcome(id, 1, 2);
+  }
+  expect(() => flow.outcome(1, 1, 11)).toThrow();
+  flow.outcome(2, 1, 11);
+  flow.outcome(3, 1, 11);
+  expect(status().tracks.map(({ phase }) => phase)).toEqual(["active", "sharedVideo", "sharedVideo"]);
+  const reply: PagePort["media"] = (track, action) => flow.choose(track, action, true);
+  const tab = { id: 1, draft: "", media: status(), port: { media: reply } as PagePort };
+  render(<DeviceBar selected={tab} tabs={[tab]} t={(s) => s} />);
+  expect(screen.getAllByText("Video in use · source unconfirmed")).toHaveLength(2);
+  fireEvent.click(screen.getByTestId("bv2-stop-screen"));
+  expect(send.mock.calls.at(-1)?.[0]).toMatchObject({ request: 3, document: 1, action: "revoke" });
+  expect(status().tracks.map(({ phase }) => phase)).toEqual(["active", "sharedVideo", "stopping"]);
+  for (const id of [3, 2, 1]) flow.outcome(id, 1, 3);
+  expect(status().tracks).toEqual([]);
+});

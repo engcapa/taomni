@@ -222,6 +222,7 @@ impl Session {
                         let selected = &identity.preferences.network;
                         let target = self.routes.route_for(&self.settings, id, selected);
                         self.pages.ready()
+                            && self.pages.identity_blocked(id).is_none()
                             && self.pages.route(target).is_ok_and(|v| v != "blocked")
                             && local_policy::Risk::for_network(target).is_some_and(|risk| {
                                 self.local.accepted(
@@ -273,10 +274,15 @@ impl Session {
                 };
                 let network = network.clone();
                 let effective = self.routes.route_for(&self.settings, &id, &network);
-                let route = self.pages.route(pages::effective_network(
-                    effective,
-                    r.application_route.as_ref(),
-                ))?;
+                let issue = self.pages.identity_blocked(&id);
+                let route = if issue.is_some() {
+                    "blocked"
+                } else {
+                    self.pages.route(pages::effective_network(
+                        effective,
+                        r.application_route.as_ref(),
+                    ))?
+                };
                 check()?;
                 let private_active = r.ephemeral
                     && r.window_instance
@@ -290,7 +296,7 @@ impl Session {
                 Ok(
                     json!({"identityId":id,"address":url.as_str(),"origin":url.origin().ascii_serialization(),
                     "routeRevision":self.routes.revision(&id),"review":review,
-                    "effective":route,"reason":(route == "blocked").then_some("G-CEF-01")}),
+                    "effective":route,"reason":(route == "blocked").then_some(issue.unwrap_or("G-CEF-01"))}),
                 )
             }
             _ => Err(RpcError::from_code(ErrorCode::MethodNotFound)),
@@ -305,14 +311,44 @@ impl PluginHandler for Handler {
         method: &str,
         params: Option<Value>,
     ) -> Result<Value, RpcError> {
-        let mut session = self
-            .0
-            .lock()
-            .map_err(|_| RpcError::from_code(ErrorCode::InvalidState))?;
-        operation.check_current()?;
-        session.handle(method, params.unwrap_or(Value::Null), || {
-            operation.check_current()
-        })
+        let params = params.unwrap_or(Value::Null);
+        let mut policy = None;
+        let mut invoke = |request| {
+            let mut session = self
+                .0
+                .lock()
+                .map_err(|_| RpcError::from_code(ErrorCode::InvalidState))?;
+            operation.check_current()?;
+            let binding = (session.revision, session.local.revision());
+            if policy
+                .replace(binding)
+                .is_some_and(|previous| previous != binding)
+            {
+                return Err(local_policy::stale());
+            }
+            session.handle(method, request, || operation.check_current())
+        };
+        if method != "browser/openPage"
+            || params.pointer("/launch/phase").and_then(Value::as_str)
+                != Some("reviewBrowserLaunch")
+        {
+            return invoke(params);
+        }
+        // A review has no one-use ticket yet. Release the session lock so
+        // that close, cancellation, route edits and owner changes can win.
+        // Replay neither a granted launch nor a failed or stale operation.
+        let deadline = std::time::Instant::now() + Duration::from_secs(4);
+        loop {
+            let result = invoke(params.clone());
+            if !result
+                .as_ref()
+                .is_err_and(|e| e.message == pages::Pages::SETTLING)
+                || std::time::Instant::now() >= deadline
+            {
+                return result;
+            }
+            std::thread::sleep(Duration::from_millis(12));
+        }
     }
 }
 pub fn serve_stdio() -> io::Result<()> {

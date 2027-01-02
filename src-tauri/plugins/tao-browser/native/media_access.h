@@ -2,6 +2,7 @@
 #include "include/cef_browser.h"
 #include "system_capture.h"
 #include "include/cef_permission_handler.h"
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -35,6 +36,7 @@ class MediaAccess final : public std::enable_shared_from_this<MediaAccess> {
     bool started = false, stopping = false;
     int stopped_code = 3;
     std::shared_ptr<Grant> grant;
+    bool shared = false;
   };
   struct Batch {
     CefRefPtr<CefMediaAccessCallback> callback;
@@ -45,6 +47,7 @@ class MediaAccess final : public std::enable_shared_from_this<MediaAccess> {
   };
   bool Current(const Track& track) const;
   void Ask();
+  void Next();
   void CheckSystem(int remaining);
   void Watch(int bit, int request);
   void Stop(int bit);
@@ -54,9 +57,13 @@ class MediaAccess final : public std::enable_shared_from_this<MediaAccess> {
 
   MediaEvent emit_;
   std::optional<Batch> batch_;
+  std::deque<Batch> waiting_;
   std::map<int, Track> granted_;
   int last_ = 0;
   bool retired_ = false;
+  bool video_in_use_ = false;
+  bool DualVideo() const;
+  void MarkShared();
 };
 
 }  // namespace tao_browser

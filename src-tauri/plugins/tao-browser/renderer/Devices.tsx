@@ -51,7 +51,7 @@ function Prompt({ item, reply, t, privateTab }: { item: Track; reply: Reply; t: 
 }
 
 export function activeTrack(track: Track) {
-  return track.phase === "active" || track.phase === "starting" || track.phase === "stopping";
+  return track.phase === "active" || track.phase === "sharedVideo" || track.phase === "starting" || track.phase === "stopping";
 }
 
 export function DeviceBar({ tabs, selected, t }: { tabs: Tab[]; selected: Tab; t: Translate }) {
@@ -80,6 +80,7 @@ export function DeviceBar({ tabs, selected, t }: { tabs: Tab[]; selected: Tab; t
           <Icon size={14} aria-hidden="true" />
           <strong>{label(track.device, t)}</strong>
           <span>{track.phase === "active" ? t("In use", "使用中")
+            : track.phase === "sharedVideo" ? t("Video in use · source unconfirmed", "视频使用中，无法区分来源")
             : track.phase === "stopping" ? t("Stopping…", "正在停止…") : t("Starting…", "正在启动…")}</span>
           <Hosts item={track} t={t} />
           <Button data-testid={"bv2-stop-" + track.device} disabled={track.phase === "stopping"}

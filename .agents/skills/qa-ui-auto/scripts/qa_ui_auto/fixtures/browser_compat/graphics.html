@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Atlas studio · Colour proof</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; color: #1c3147; background: #faf4e9; font: 18px/1.55 system-ui; min-height: 370vh }
+  h1 { position: fixed; inset: 0 0 auto; height: 65px; font-size: 20px; padding: 16px 22px;
+    color: #fff; background: #294362; margin: 0; z-index: 3 }
+  canvas { display: block; position: fixed; width: 128px; height: 128px; top: 78px; z-index: 2 }
+  #first { left: 20px }
+  #second { left: 168px }
+  main { width: min(700px, 90%); margin: 0 20px; padding-top: 222px }
+  section { margin-top: 30px; padding: 16px; border-left: 6px solid #ce8633; background: #fff }
+  .palette { height: 118px; background: linear-gradient(112deg, #0b7566, #efd076, #a33a55, #182e66) }
+</style>
+</head>
+<body>
+<h1>Atlas studio · WebGL 1 and WebGL 2</h1>
+<canvas id="first" width="128" height="128"></canvas>
+<canvas id="second" width="128" height="128"></canvas>
+<main>
+  <strong>Layer 01 · Cirrus &nbsp;&nbsp; Layer 02 · Daybreak</strong>
+  <section>Scroll to compare the next pair of ink colours. Both layers are drawn by the browser.</section>
+  <section class="palette"></section>
+  <section>At the water’s edge, sea green fades into the evening sky.</section>
+</main>
+<script>
+"use strict";
+const mark = name => fetch("mark", { method: "POST", body: "graphics." + name });
+function assert(ok) { if (!ok) throw Error("graphics"); }
+function adapter(gl) {
+  const ext = gl.getExtension("WEBGL_debug_renderer_info");
+  assert(ext);
+  const label = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+  if (/swiftshader|llvmpipe|softpipe|lavapipe/i.test(label)) return "forbidden";
+  if (/basic render driver|\bWARP\b/i.test(label)) return "warp";
+  if (/virgl|virtio|svga3d|parallels|virtualbox/i.test(label)) return "virtual";
+  if (/metal/i.test(label) && /apple|intel|nvidia|amd|radeon/i.test(label)) return "metal";
+  if (/intel|nvidia|amd|radeon|adreno|mali|qualcomm|geforce|powervr/i.test(label)) {
+    if (/direct3d11|d3d11/i.test(label)) return "d3d11";
+    if (/opengl|mesa/i.test(label)) return "egl";
+  }
+  return "unknown";
+}
+function layer(canvas, version) {
+  const gl = canvas.getContext(version === 1 ? "webgl" : "webgl2",
+    { antialias: false, alpha: false, preserveDrawingBuffer: true });
+  assert(gl && !gl.isContextLost() && (version === 1 ? gl instanceof WebGLRenderingContext :
+    gl instanceof WebGL2RenderingContext));
+  const program = gl.createProgram();
+  function shader(kind, code) {
+    const item = gl.createShader(kind);
+    gl.shaderSource(item, code);
+    gl.compileShader(item);
+    assert(gl.getShaderParameter(item, gl.COMPILE_STATUS));
+    gl.attachShader(program, item);
+    gl.deleteShader(item);
+  }
+  const prefix = version === 1 ? "" : "#version 300 es\n";
+  const input = version === 1 ? "attribute" : "in";
+  const output = version === 1 ? "gl_FragColor" : "colour";
+  shader(gl.VERTEX_SHADER, prefix + input + " vec2 p; void main(){ gl_Position=vec4(p,0.,1.); }");
+  shader(gl.FRAGMENT_SHADER, prefix + "precision mediump float; uniform vec3 ink;" +
+    (version === 1 ? "" : "out vec4 colour;") + "void main(){" + output + "=vec4(ink,1.);}");
+  gl.linkProgram(program);
+  assert(gl.getProgramParameter(program, gl.LINK_STATUS));
+  gl.useProgram(program);
+  const pos = gl.getAttribLocation(program, "p");
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,0,1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(pos);
+  gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+  const read = (x, y) => {
+    const out = new Uint8Array(4);
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    assert(!gl.isContextLost() && gl.getError() === gl.NO_ERROR);
+    return [...out];
+  };
+  return rgb => {
+    gl.clearColor(0.125, 0.25, 0.375, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform3fv(gl.getUniformLocation(program, "ink"), rgb.map(c => c/255));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return { version, adapter: adapter(gl), center: read(64, 64), corner: read(1, 126) };
+  };
+}
+(async () => {
+  assert(!("__TAURI__" in window) && !("__TAURI_INTERNALS__" in window) &&
+    !("taomni" in window) && !window.chrome?.taomni);
+  await mark("bridge-absent");
+  const a = layer(document.querySelector("#first"), 1);
+  const b = layer(document.querySelector("#second"), 2);
+  async function render(turn) {
+    const proof = turn ? [a([191,57,104]), b([33,149,116])] : [a([25,120,193]), b([233,137,42])];
+    const response = await fetch("pixels", { method: "POST", body: JSON.stringify(proof) });
+    assert(response.status === 204);
+  }
+  await render(0);
+  await mark("ready");
+  addEventListener("scroll", async event => {
+    try {
+      assert(event.isTrusted && scrollY > 0);
+      await render(1);
+      await mark("scrolled");
+    } catch { await mark("failed"); }
+  }, { once: true });
+})().catch(() => mark("failed"));
+</script>
+</body>
+</html>

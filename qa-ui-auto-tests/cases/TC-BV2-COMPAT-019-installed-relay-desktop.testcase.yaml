@@ -124,7 +124,7 @@ verification:
     - {step: 36, expectation: The inspected surface reports an open native tool.}
     - {step: 37, expectation: One foreground DevTools window belongs to the signed engine and the inspected HTTP origin.}
     - {step: 39, expectation: The native close shortcut reaches the tool owner.}
-    - {step: 40, expectation: No DevTools window survives and the original page remains live.}
+    - {step: 40, expectation: No DevTools window survives. The original page and the same browser process and GPU and network services remain live.}
     - {step: 42, expectation: A real link opens exactly one HTTPS document in a second tab while the unsolicited popup remains blocked.}
     - {step: 45, expectation: The opener retains its original mount without another HTTP request.}
     - {step: 48, expectation: The address bar navigates within the original tab to a new HTTPS document with the same signed owner.}
@@ -149,7 +149,7 @@ verification:
     actions: [64, 66, 67, 68, 69, 71, 72, 73, 75]
     checkpoints:
     - {step: 63, expectation: The original host and its last active engine are alive at the start of the close interval.}
-    - {step: 65, expectation: Engine descendants and leases disappear within fifteen seconds while the host stays alive.}
+    - {step: 65, expectation: All engine descendants including previously observed tools and tab processes disappear with the lease within fifteen seconds while the host stays alive.}
     - {step: 70, expectation: Two pages close and one execution retires normally with reconciled child roles. Linux reports bidirectional relay traffic and zero direct packets.}
     - {step: 74, expectation: The installed module is still enabled before the explicit disable action.}
     - {step: 76, expectation: The module returns to the disabled state.}

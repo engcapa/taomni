@@ -251,7 +251,7 @@ impl Binding {
             }
             _ => (),
         }
-        if !matches!(w, 1 | 2 | 6) {
+        if !matches!(w, 1 | 2 | 6 | 11) {
             self.entries.remove(&request);
         }
         Ok(())

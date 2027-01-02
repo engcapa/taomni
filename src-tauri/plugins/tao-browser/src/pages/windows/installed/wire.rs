@@ -54,15 +54,19 @@ pub(super) fn prepare(
         return Ok((Boundary::Restricted(port), packet));
     }
 
-    let (route, boundary) = if let Some(peers) = &install.peers {
+    let (route, boundary) = if install.desktop() || install.peers.is_some() {
         let route = Route::resolve(req.network, req.context.relay.as_deref())?;
         match route {
             Route::AuthenticatedRelay(port) if relay(install, req)? == port => {}
             Route::NativeDirect | Route::NativeProxy(..) if req.relay_port.is_none() => {}
             _ => return Err(failed()),
         }
-        let guard = Guard::install(runtime, route, peers)?;
-        (route, Boundary::Native(guard))
+        let boundary = match (install.desktop(), &install.peers) {
+            (true, None) => Boundary::Desktop(bootstrap::desktop::DesktopRoute::new(route)?),
+            (false, Some(peers)) => Boundary::Native(Guard::install(runtime, route, peers)?),
+            _ => return Err(failed()),
+        };
+        (route, boundary)
     } else {
         let port = relay(install, req)?;
         (Route::AuthenticatedRelay(port), Boundary::Restricted(port))
@@ -75,7 +79,7 @@ pub(super) fn prepare(
     };
     let mut packet = match boundary {
         Boundary::Restricted(_) => launch.restricted()?,
-        Boundary::Native(_) => launch.packet()?,
+        Boundary::Desktop(_) | Boundary::Native(_) => launch.packet()?,
         Boundary::Diagnostic { .. } => return Err(failed()),
     };
     append(&mut packet, startup)?;

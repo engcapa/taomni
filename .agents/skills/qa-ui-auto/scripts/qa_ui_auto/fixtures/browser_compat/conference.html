@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Private test call</title>
+<style>
+  body { margin: 0; color: #0d3853; background: #eef3ed; font: 18px sans-serif; }
+  header { padding-left: 16px; background: #21405d; color: white; line-height: 36px; }
+  button { margin: 8px 14px; width: 256px; height: 48px; font: inherit; background: #7ed7be; }
+  video { display: block; margin: 12px; width: min(400px, 90vw); height: 212px; background: #14202b; }
+  output { display: block; padding: 12px; }
+</style>
+<header>Private call with a local peer</header>
+<button disabled>Preparing</button>
+<video muted playsinline></video>
+<output>No media is retained or sent to a server.</output>
+<script>
+"use strict";
+const button = document.querySelector("button");
+const remote = document.querySelector("video");
+const statusLine = document.querySelector("output");
+const mark = name => fetch("mark", {method:"POST", body:"meeting." + name, cache:"no-store"});
+const check = valid => { if (!valid) throw Error("media proof"); };
+const delay = ms => new Promise(done => setTimeout(done, ms));
+let source, display, left, right, sender, failure = false;
+const live = stream => stream?.active && stream.getTracks().every(t => t.readyState === "live");
+function cleanup() {
+  for (const s of [source, display]) for (const t of s?.getTracks() || []) t.stop();
+  for (const pc of [left, right]) pc?.close();
+  remote.pause();
+  remote.srcObject = null;
+}
+function fail() {
+  if (failure) return;
+  failure = true;
+  button.disabled = true;
+  cleanup();
+  statusLine.textContent = "An expected call checkpoint was not reached";
+  void mark("failed");
+}
+addEventListener("pagehide", cleanup, {once:true});
+function next(label, run) {
+  button.textContent = label;
+  button.disabled = !run;
+  button.onclick = run && (e => {
+    if (!e.isTrusted || !navigator.userActivation.isActive || failure) return fail();
+    button.disabled = true;
+    run().catch(fail);
+  });
+}
+async function report(phase, data = {}) {
+  const result = await fetch("peer-counts", {method:"POST", cache:"no-store",
+    headers:{"Content-Type":"application/json"}, body:JSON.stringify({phase, ...data})});
+  check(result.status === 204);
+}
+async function waitFor(fn, ms = 13000) {
+  const end = performance.now() + ms;
+  while (!await fn()) {
+    check(performance.now() < end && !failure);
+    await delay(80);
+  }
+}
+async function describe(pc, other, description) {
+  await pc.setLocalDescription(description);
+  await waitFor(() => pc.iceGatheringState === "complete");
+  await other.setRemoteDescription(pc.localDescription);
+}
+async function stats() {
+  const result = {audio:0, video:0, decoded:0, samples:0, sentAudio:0, sentVideo:0};
+  for (const entry of (await right.getStats()).values()) {
+    if (entry.type !== "inbound-rtp") continue;
+    if (entry.kind === "audio") {
+      result.audio += entry.bytesReceived;
+      result.samples += entry.totalSamplesReceived;
+    }
+    if (entry.kind === "video") {
+      result.video += entry.bytesReceived;
+      result.decoded += entry.framesDecoded;
+    }
+  }
+  for (const entry of (await left.getStats()).values()) {
+    if (entry.type !== "outbound-rtp") continue;
+    if (entry.kind === "audio") result.sentAudio += entry.bytesSent;
+    if (entry.kind === "video") result.sentVideo += entry.bytesSent;
+  }
+  return result;
+}
+async function receiving() {
+  const start = await stats();
+  const before = remote.currentTime;
+  let delta;
+  await waitFor(async () => {
+    const end = await stats();
+    delta = Object.fromEntries(Object.keys(start).map(k => [k,end[k]-start[k]]));
+    return left.connectionState === "connected" && right.connectionState === "connected" &&
+      remote.videoWidth && remote.currentTime > before && delta.decoded >= 3 &&
+      delta.samples >= 2400 && Object.values(delta).every(v => Number.isInteger(v) && v > 0);
+  });
+  check(live(source) && remote.srcObject.getTracks().length === 2 && live(remote.srcObject));
+  return delta;
+}
+async function join() {
+  source = await navigator.mediaDevices.getUserMedia({audio:true, video:true});
+  const [camera] = source.getVideoTracks(), [mic] = source.getAudioTracks();
+  check(live(source) && source.getTracks().length === 2 && /^fake_device_\d+$/.test(camera.label)
+    && /^Fake (?:Default )?Audio(?: Input(?: \d+)?)?$/i.test(mic.label));
+  left = new RTCPeerConnection({iceServers:[]});
+  right = new RTCPeerConnection({iceServers:[]});
+  const received = new MediaStream();
+  right.ontrack = e => received.addTrack(e.track);
+  sender = left.addTrack(camera, source);
+  left.addTrack(mic, source);
+  await describe(left, right, await left.createOffer());
+  await describe(right, left, await right.createAnswer());
+  await waitFor(() => received.getTracks().length === 2);
+  remote.srcObject = received;
+  await remote.play();
+  const counts = await receiving();
+  next("Request screen access", decline);
+  await report("peers-live", counts);
+}
+async function decline() {
+  try {
+    display = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
+    return fail();
+  } catch (e) {
+    check(e.name === "NotAllowedError");
+  }
+  const counts = await receiving();
+  next("Share screen once", share);
+  await report("share-declined", counts);
+}
+async function share() {
+  display = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
+  const [screen] = display.getVideoTracks();
+  check(live(display) && display.getTracks().length === 1 && !!screen.getSettings().displaySurface);
+  await sender.replaceTrack(screen);
+  const counts = await receiving();
+  check(sender.track === screen && live(display) && live(source));
+  next("Return to camera and leave", leave);
+  await report("share-live", counts);
+}
+async function leave() {
+  const [camera] = source.getVideoTracks();
+  await sender.replaceTrack(camera);
+  for (const t of display.getTracks()) t.stop();
+  const counts = await receiving();
+  check(!display.active && sender.track === camera && live(source));
+  cleanup();
+  check(!source.active && !display.active && !remote.srcObject &&
+    [left,right].every(pc => pc.connectionState === "closed"));
+  next("Call ended");
+  await report("peer-ended", counts);
+}
+if (!isSecureContext || "__TAURI_INTERNALS__" in window || "__TAURI__" in window ||
+    "taomni" in window || window.chrome?.taomni) fail();
+else {
+  next("Join with camera and mic", join);
+  void mark("bridge-absent").then(() => mark("ready"));
+}
+</script>
+</html>

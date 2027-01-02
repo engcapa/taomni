@@ -25,6 +25,15 @@ constexpr bool WindowsAngleSupported(int api, WindowsAngle angle, bool standard)
   return angle == WindowsAngle::D3D11On12 && standard;
 }
 
+// Keep ANGLE's D3D11 request. Let Chromium choose its system fallback only
+// for an installed, independently supervised launch. Hardware qualification
+// and the LPAC/D3D11On12 comparisons must never succeed via WARP.
+constexpr bool WindowsSystemFallback(int api, WindowsAngle angle, bool standard,
+                                     bool ordinary, bool diagnostic) {
+  return api == 15800 && standard && angle == WindowsAngle::D3D11 &&
+         (ordinary != diagnostic);
+}
+
 // Check launch intent before the broker runs. The owner still has to check
 // the real child, its module set, device activity and sandbox independently.
 class WindowsGpuLaunch {

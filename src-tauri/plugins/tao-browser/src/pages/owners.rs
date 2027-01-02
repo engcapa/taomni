@@ -75,23 +75,37 @@ impl Owners {
         self.tickets.is_empty()
     }
     pub(super) fn available(&self) -> bool {
-        self.tickets.values().all(Ticket::available)
+        self.tickets
+            .values()
+            .filter(|t| t.shared())
+            .all(Ticket::available)
     }
 
     pub(super) fn blocked(&self) -> Option<&'static str> {
-        if self.tickets.values().any(Ticket::quarantined) {
+        if self.tickets.values().any(|t| t.shared() && t.quarantined()) {
             Some("browser-profile-quarantined")
         } else {
             (!self.available()).then_some("browser-profile-retiring")
         }
     }
 
-    pub(super) fn existing(&self, owner: &Owner) -> Option<Uuid> {
-        self.tickets
-            .get(&owner.identity)?
-            .active()?
-            .pool
-            .existing(owner)
+    pub(super) fn issue(&self, identity: Uuid) -> Option<&'static str> {
+        let ticket = self.tickets.get(&identity)?;
+        if ticket.quarantined() {
+            Some("browser-profile-quarantined")
+        } else {
+            (!ticket.available()).then_some("browser-profile-retiring")
+        }
+    }
+
+    pub(super) fn existing(&self, owner: &Owner) -> io::Result<Option<Uuid>> {
+        if self.issue(owner.identity).is_some() {
+            return Err(denied());
+        }
+        let Some(root) = self.tickets.get(&owner.identity).and_then(Ticket::active) else {
+            return Ok(None);
+        };
+        root.pool.existing(owner)
     }
 
     pub(super) fn acquire(
@@ -102,7 +116,7 @@ impl Owners {
         private: bool,
     ) -> io::Result<Arc<Root>> {
         self.tickets.retain(|_, ticket| !ticket.released());
-        if !self.available() {
+        if !self.available() || self.issue(owner.identity).is_some() {
             return Err(denied());
         }
         if let Some(ticket) = self.tickets.get(&owner.identity) {
@@ -198,6 +212,84 @@ impl Borrowed {
 mod tests {
     use super::*;
     use crate::Session;
+
+    #[test]
+    fn separate_quarantine_preserves_other_identities_but_never_revives_the_failed_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = Session::open(&dir.path().canonicalize().unwrap()).unwrap();
+        let default = &session.settings.profile.default_id;
+        let store = &session.store;
+        let original = Owner {
+            identity: super::super::id(default).unwrap(),
+            generation: Uuid::new_v4(),
+            surface: Uuid::new_v4(),
+            window: Uuid::new_v4(),
+            host: Uuid::new_v4(),
+            route_revision: 1,
+        };
+        let mut owners = Owners::default();
+        let first = owners.acquire(store, default, &original, false).unwrap();
+        let separate = Owner {
+            identity: Uuid::new_v4(),
+            ..original.clone()
+        };
+        let root = owners.acquire(store, default, &separate, false).unwrap();
+        let context = root.context(&separate, false).unwrap();
+        let marker = context.root().parent().unwrap().join(".cef-owner");
+        context.quarantine();
+        drop((context, root));
+        assert_eq!(
+            owners.issue(separate.identity),
+            Some("browser-profile-quarantined")
+        );
+        assert!(owners.acquire(store, default, &separate, false).is_err());
+        assert!(marker.is_file());
+        assert_eq!(owners.blocked(), None);
+        assert!(Arc::ptr_eq(
+            &first,
+            &owners.acquire(store, default, &original, false).unwrap()
+        ));
+        first.context(&original, false).unwrap().quarantine();
+        assert_eq!(owners.blocked(), Some("browser-profile-quarantined"));
+        let fresh = Owner {
+            identity: Uuid::new_v4(),
+            ..original
+        };
+        assert!(owners.acquire(store, default, &fresh, false).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn overwritten_owner_nonce_invalidates_even_an_independent_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = Session::open(&dir.path().canonicalize().unwrap()).unwrap();
+        let owner = Owner {
+            identity: Uuid::new_v4(),
+            generation: Uuid::new_v4(),
+            surface: Uuid::new_v4(),
+            window: Uuid::new_v4(),
+            host: Uuid::new_v4(),
+            route_revision: 1,
+        };
+        let mut owners = Owners::default();
+        let root = owners
+            .acquire(
+                &session.store,
+                &session.settings.profile.default_id,
+                &owner,
+                false,
+            )
+            .unwrap();
+        let context = root.context(&owner, false).unwrap();
+        let marker = context.root().parent().unwrap().join(".cef-owner");
+        let foreign = Uuid::new_v4().to_string();
+        fs::write(&marker, &foreign).unwrap();
+        assert_eq!(owners.blocked(), Some("browser-profile-quarantined"));
+        assert!(!context.current());
+        drop((context, root));
+        assert_eq!(owners.blocked(), Some("browser-profile-quarantined"));
+        assert_eq!(fs::read_to_string(marker).unwrap(), foreign);
+    }
 
     #[test]
     fn concurrent_engines_have_distinct_roots_proofs_and_pools_and_do_not_lose_v2_data() {

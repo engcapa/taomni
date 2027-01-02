@@ -1,7 +1,8 @@
 use super::*;
+use crate::pages::bootstrap::desktop::DesktopRoute;
 use std::{
     collections::BTreeSet,
-    ffi::{CString, c_char, c_int},
+    ffi::{CString, c_char, c_int, c_void},
 };
 
 #[repr(C)]
@@ -17,6 +18,44 @@ struct Sample {
 struct Binding {
     port: u16,
     diagnostic: u16,
+}
+
+#[repr(C)]
+struct Native {
+    route: *const c_void,
+    peer: unsafe extern "C" fn(*const c_void, u16, *const u8, u16, u16) -> c_int,
+}
+
+/// C calls synchronously with the exact remote address from libproc.
+unsafe extern "C" fn check_peer(
+    route: *const c_void,
+    family: u16,
+    data: *const u8,
+    port: u16,
+    protocol: u16,
+) -> c_int {
+    use std::net::{IpAddr, SocketAddr};
+    if route.is_null() || data.is_null() || port == 0 {
+        return 0;
+    }
+    // SAFETY: the observer retains both the route and socket descriptor
+    // snapshot until this callback returns. No pointer escapes the call.
+    let (route, address) = unsafe {
+        let address = match family {
+            4 => IpAddr::from(data.cast::<[u8; 4]>().read()),
+            6 => IpAddr::from(data.cast::<[u8; 16]>().read()),
+            _ => return 0,
+        };
+        (
+            &*route.cast::<DesktopRoute>(),
+            SocketAddr::new(address.to_canonical(), port),
+        )
+    };
+    c_int::from(match c_int::from(protocol) {
+        libc::IPPROTO_TCP => route.tcp(address),
+        libc::IPPROTO_UDP => route.udp(address),
+        _ => false,
+    })
 }
 
 impl Binding {
@@ -45,6 +84,7 @@ unsafe extern "C" {
         group: c_int,
         app: *const c_char,
         binding: *const Binding,
+        native: *const Native,
         result: *mut Sample,
         capacity: c_int,
     ) -> c_int;
@@ -81,6 +121,7 @@ pub(in crate::pages) struct Guard {
     group: i32,
     app: CString,
     binding: Binding,
+    native: Option<DesktopRoute>,
     intents: BTreeMap<u8, u32>,
     observed: BTreeMap<(i32, u64), u8>,
     required: BTreeSet<(i32, u64)>,
@@ -96,7 +137,11 @@ impl Guard {
         diagnostic: bool,
         restricted: bool,
     ) -> io::Result<Self> {
-        let binding = Binding::new(route, diagnostic, restricted)?;
+        let (binding, native) = if diagnostic || restricted {
+            (Binding::new(route, diagnostic, restricted)?, None)
+        } else {
+            (Binding::default(), Some(DesktopRoute::new(route)?))
+        };
         let group = i32::try_from(pid).map_err(|_| denied())?;
         let app = if diagnostic {
             bundle(&base.join(MAC_DIAGNOSTIC))?
@@ -111,6 +156,7 @@ impl Guard {
             group,
             app,
             binding,
+            native,
             intents: BTreeMap::new(),
             observed: BTreeMap::new(),
             required: BTreeSet::new(),
@@ -136,17 +182,28 @@ impl Guard {
     }
     pub fn activate(&mut self) -> io::Result<()> {
         let until = Instant::now() + Duration::from_secs(4);
+        let mut last = denied();
         while Instant::now() < until && self.current() {
-            if self.audit().is_ok() {
-                self.ready = true;
-                return Ok(());
+            match self.audit() {
+                Ok(()) => {
+                    self.ready = true;
+                    return Ok(());
+                }
+                Err(error) => last = error,
             }
             thread::sleep(Duration::from_millis(20));
         }
-        Err(denied())
+        Err(last)
     }
     pub fn audit(&mut self) -> io::Result<()> {
+        if let Some(route) = &self.native {
+            route.verify()?;
+        }
         let mut values = [Sample::default(); 256];
+        let native = self.native.as_ref().map(|route| Native {
+            route: std::ptr::from_ref(route).cast(),
+            peer: check_peer,
+        });
         // SAFETY: layout and capacity match native/macos/census.c. The
         // native sampler borrows this buffer only for the duration of the call.
         let n = unsafe {
@@ -154,12 +211,26 @@ impl Guard {
                 self.group,
                 self.app.as_ptr(),
                 &self.binding,
+                native.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
                 values.as_mut_ptr(),
                 256,
             )
         };
         if !(1..=256).contains(&n) {
-            return Err(denied());
+            // Fixed categories only. This receipt must never contain an
+            // argument, executable path, network peer or process identifier.
+            return Err(io::Error::other(match n {
+                -1 => "browser-apple-process-list",
+                -2 => "browser-apple-sandbox-api",
+                -3 => "browser-apple-lineage",
+                -4 => "browser-apple-helper-role",
+                -5 => "browser-apple-helper-image",
+                -6 => "browser-apple-sockets",
+                -7 => "browser-apple-process-replaced",
+                -8 => "browser-apple-helper-sandbox",
+                -9 => "browser-apple-helper-write",
+                _ => "browser-apple-process-count",
+            }));
         }
         let mut required = BTreeSet::new();
         let mut roles = BTreeSet::new();
@@ -171,7 +242,7 @@ impl Guard {
                 || v.birth == 0
                 || self.observed.insert(key, tag).is_some_and(|r| r != tag)
             {
-                return Err(denied());
+                return Err(io::Error::other("browser-apple-duplicate-role"));
             }
             if b"bgn".contains(&tag) {
                 required.insert(key);
@@ -181,7 +252,7 @@ impl Guard {
             || !self.required.is_subset(&required)
             || !self.ready && !roles.contains(&b'r')
         {
-            return Err(denied());
+            return Err(io::Error::other("browser-apple-required-process"));
         }
         self.required = required;
         Ok(())
@@ -237,6 +308,81 @@ impl Guard {
 mod tests {
     use super::*;
     use taomni_browser_routing::portable::ProxyKind;
+
+    #[test]
+    fn metal_and_renderer_require_their_exact_images_in_the_selected_bundle() {
+        unsafe extern "C" {
+            fn tao_mac_expected_image(
+                app: *const c_char,
+                role: c_int,
+                path: *const c_char,
+            ) -> c_int;
+        }
+        for root in ["/lease", "/lease/diagnostic"] {
+            let app = format!("{root}/taomni_browser.app");
+            let base = CString::new(app.clone()).unwrap();
+            let matches = |role: u8, path: &str| {
+                let path = CString::new(path).unwrap();
+                // SAFETY: both strings live through the synchronous comparison.
+                unsafe { tao_mac_expected_image(base.as_ptr(), role.into(), path.as_ptr()) == 1 }
+            };
+            let helper = |suffix: &str| {
+                let name = format!("taomni_browser Helper{suffix}");
+                format!("{app}/Contents/Frameworks/{name}.app/Contents/MacOS/{name}")
+            };
+            let browser = format!("{app}/Contents/MacOS/taomni_browser");
+            let ordinary = helper("");
+            let renderer = helper(" (Renderer)");
+            assert!(matches(b'b', &browser));
+            assert!(matches(b'r', &renderer));
+            assert!(!matches(b'r', &ordinary));
+            assert!(!matches(b'b', &ordinary));
+            assert!(!matches(b'?', &ordinary));
+            for role in b"gnsav" {
+                assert!(matches(*role, &ordinary));
+                for wrong in [
+                    &browser,
+                    &renderer,
+                    &helper(" (GPU)"),
+                    &helper(" (Plugin)"),
+                    &helper(" (Alerts)"),
+                    &ordinary.replace("/lease/", "/another/"),
+                    &format!("{ordinary}.other"),
+                ] {
+                    assert!(!matches(*role, wrong));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sampled_apple_peer_cannot_expand_the_context_route() {
+        let pinned = Route::NativeProxy(ProxyKind::Http, "127.0.0.1:8080".parse().unwrap());
+        let proxy = DesktopRoute::new(pinned).unwrap();
+        let direct = DesktopRoute::new(Route::NativeDirect).unwrap();
+        let check = |route: &DesktopRoute, ip: [u8; 4], port: u16, protocol: c_int| {
+            // SAFETY: pointers point to live inputs through the synchronous call.
+            unsafe {
+                check_peer(
+                    std::ptr::from_ref(route).cast(),
+                    4,
+                    ip.as_ptr(),
+                    port,
+                    protocol as u16,
+                )
+            }
+        };
+        assert_eq!(check(&proxy, [127, 0, 0, 1], 8080, libc::IPPROTO_TCP), 1);
+        assert_eq!(check(&proxy, [127, 0, 0, 1], 8081, libc::IPPROTO_TCP), 0);
+        assert_eq!(check(&proxy, [8, 8, 8, 8], 443, libc::IPPROTO_TCP), 0);
+        assert_eq!(check(&direct, [8, 8, 8, 8], 443, libc::IPPROTO_TCP), 1);
+        assert_eq!(check(&direct, [127, 0, 0, 1], 1980, libc::IPPROTO_UDP), 0);
+        assert_eq!(
+            check(&direct, [169, 254, 169, 254], 443, libc::IPPROTO_TCP),
+            0
+        );
+        assert_eq!(check(&direct, [8, 8, 8, 8], 443, libc::IPPROTO_ICMP), 0);
+    }
 
     #[test]
     fn independent_modes_never_borrow_each_others_route() {

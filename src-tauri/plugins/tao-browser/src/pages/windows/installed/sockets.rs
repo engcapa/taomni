@@ -101,6 +101,9 @@ fn inspect(
 }
 
 fn admitted(boundary: &Boundary, peer: SocketAddr) -> bool {
+    if let Boundary::Desktop(route) = boundary {
+        return route.tcp(peer);
+    }
     if let Boundary::Diagnostic { stage, .. } = boundary {
         if *stage != Stage::Visible {
             return false;
@@ -157,9 +160,9 @@ fn native(
             if matches!(boundary, Boundary::Diagnostic { .. }) {
                 return Err(failed());
             }
-            // IP Helper only exposes the local binding. The still-live WFP
-            // policy restricts UDP peers. ETW + server receipts are required
-            // for protocol evidence. Never count a binding as a connection.
+            // IP Helper only exposes the local binding. The comparison
+            // has a WFP policy. The shipped AppContainer does not. In
+            // both cases ETW + server receipts must prove actual traffic.
             if u16::from_be(row[stride - 2] as u16) == 0 {
                 return Err(failed());
             }
@@ -200,7 +203,7 @@ pub(super) fn check(
                 Boundary::Restricted(port) => {
                     inspect(&data, family == AF_INET6, tcp, pids, owners, *port)?
                 }
-                Boundary::Native(_) | Boundary::Diagnostic { .. } => {
+                Boundary::Desktop(_) | Boundary::Native(_) | Boundary::Diagnostic { .. } => {
                     native(&data, family == AF_INET6, tcp, pids, owners, boundary)?
                 }
             };
