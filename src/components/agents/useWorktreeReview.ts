@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { includeGraph, selectedDirectory } from "../../lib/orchestration/localPlan";
 import {
   awaitingCollection, type SealedReview, type WorktreeOwner, type WorktreeRecord,
@@ -7,6 +7,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
 import { active, owned, security, type DisclosureTask } from "./useDisclosureOwner";
+import { WorktreeReviewOverlay } from "./worktreeReviewOverlay";
 
 export type WorktreePanel = DisclosureTask & { subscriptionId: string; live: boolean };
 type Activity = "refresh" | "inspect" | "read" | "allow" | "revoke";
@@ -33,6 +34,7 @@ interface ReviewContract<D, C, R extends SealedReview, A> {
 export function useWorktreeReview<D extends object, C extends object, R extends SealedReview, A extends object>(
   props: WorktreePanel, contract: ReviewContract<D, C, R, A>,
 ) {
+  const overlay = useContext(WorktreeReviewOverlay);
   const { empty, initial } = contract;
   const { generation, task, subscriptionId, epoch } = props;
   const original: WorktreeOwner = {
@@ -50,6 +52,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
   const held = useRef<R | undefined>(undefined);
   const busy = useRef<Activity | undefined>(undefined);
   const sequence = useRef(0);
+  const renderTicket = sequence.current;
   const expired = useDeadline(review?.expiresAtMs);
   const current = records?.find(awaitingCollection);
   const choice = contract.choice(draft);
@@ -60,7 +63,10 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
     const s = fleet.getState();
     return mounted.current && ticket === sequence.current && security(vault.getState(), epoch)
       && s.subscriptionId === subscriptionId && owned(s, props, contract.action)
-      && (!live || (!document.hidden && active(s, props)));
+      && s.page === "feed" && !s.settingsOpen && !s.newRunOpen && !overlay?.blocked() && !document.hidden
+      && s.runs.filter((row) => row.id === task.runId).length === 1
+      && (!original.dispatchId || !s.tasks.some((row) => row.id !== task.id && row.activeDispatchId === original.dispatchId))
+      && (!live || (props.live && active(s, props)));
   }
 
   function release() {
@@ -75,7 +81,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
     setDraft(empty);
   }
 
-  function forget(reason: Notice) {
+  function forget(reason: Notice, retireHistory = false) {
     sequence.current++;
     busy.current = undefined;
     release();
@@ -83,29 +89,49 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
     setActivity(undefined);
     setNotice(reason);
     if (reason === "unknown") setRecords(undefined);
-    setFocus(reason === "unknown" ? "refresh" : "relative");
+    else if (retireHistory) {
+      // A discarded inspection has not sent a delivery. An already empty
+      // history contains no private receipt; all actual rows need readback.
+      setRecords((rows) => reason === "discarded" && rows?.length === 0 ? rows : undefined);
+    }
+    // Never steal focus from the interrupting overlay or hidden page.
+    setFocus(retireHistory ? undefined : reason === "unknown" || reason === "lost" ? "refresh" : "relative");
   }
 
   function discard() {
-    if (!busy.current || busy.current === "inspect" || busy.current === "read") forget("discarded");
+    if (usable(renderTicket) && (!busy.current || busy.current === "inspect" || busy.current === "read")) forget("discarded");
   }
 
   useLayoutEffect(() => {
     mounted.current = true;
+    let hadOwner = true;
+    let hadLive = props.live;
     const guard = () => {
-      if (usable(sequence.current, true)) return;
-      if (busy.current === "allow" || busy.current === "revoke") forget("unknown");
-      else if (busy.current === "inspect" || busy.current === "read" || held.current) forget("discarded");
-      else if (document.hidden) setDraft(empty);
+      const owner = usable(sequence.current);
+      const live = usable(sequence.current, true);
+      const ownerLost = hadOwner && !owner;
+      const liveLost = hadLive && !live;
+      hadOwner = owner;
+      hadLive = live;
+      if (!ownerLost && !liveLost) return;
+      // Observe transitions before React can batch a restoration. A sent
+      // decision is unknown, not cancelled; late readback cannot revive it.
+      if (busy.current === "allow" || busy.current === "revoke") forget("unknown", ownerLost);
+      else if (busy.current === "inspect" || busy.current === "read" || held.current) forget("discarded", ownerLost);
+      else if (ownerLost) forget("lost", true);
+      else setDraft(empty);
     };
     const stop = fleet.subscribe(guard);
     const unwatch = vault.subscribe(guard);
+    const closeOverlay = overlay?.subscribe(guard);
     document.addEventListener("visibilitychange", guard);
+    guard();
     return () => {
       mounted.current = false;
       sequence.current++;
       stop();
       unwatch();
+      closeOverlay?.();
       document.removeEventListener("visibilitychange", guard);
       release();
     };
@@ -122,6 +148,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
     const ticket = sequence.current;
     let ended = false;
     const read = async () => {
+      if (ended || !usable(ticket)) return;
       try {
         const rows = await contract.history(original);
         if (!ended && usable(ticket)) setRecords(rows);
@@ -137,7 +164,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
   }, [activity, review, records, current, notice]);
 
   async function perform(action: Activity) {
-    if (busy.current || !usable(sequence.current, action !== "refresh")) return;
+    if (busy.current || !usable(renderTicket, action !== "refresh")) return;
     if (action === "inspect" && (review || current || !records || !inspectable)) return;
     if (action === "read" && (!review || !contract.read || contract.complete(review) || held.current !== review)) return;
     if (action === "allow" && (!review || !approved || held.current !== review)) return;
@@ -213,10 +240,12 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
 
   return {
     draft, change(next: typeof draft) {
-      if (busy.current || held.current) return;
+      if (!usable(renderTicket, true) || busy.current || held.current) return;
       setNotice(undefined);
       setDraft(next);
     },
-    records, current, activity, notice, review, consent, setConsent, inspectable, approved, discard, perform, focus, setFocus,
+    records, current, activity, notice, review, consent, setConsent(next: A) {
+      if (usable(renderTicket, true) && !busy.current && review && held.current === review) setConsent(next);
+    }, inspectable, approved, discard, perform, focus, setFocus,
   };
 }
