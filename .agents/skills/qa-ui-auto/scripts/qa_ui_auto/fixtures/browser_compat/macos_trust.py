@@ -18,6 +18,7 @@ import stat
 import tempfile
 from uuid import UUID
 
+from ...steps import StepError
 from .lab_access import IP, V6
 from .package import check, obj, ordinary, read
 
@@ -228,6 +229,28 @@ class Enrollments:
             raise RuntimeError("Failed to retire a scoped macOS comparison authority") from errors[0]
 
 
+def rejection(error):
+    # A missing lock *after* seeding can be the result of a failed engine,
+    # even for an HTTP first page. Do not publish arbitrary exception text.
+    if isinstance(error, StepError):
+        return {
+            "Browser lease is not held": "unlocked",
+            "Unowned browser lease": "ownership",
+            "Browser lease replaced": "replaced",
+            "Indirect or unowned comparison profile": "directory",
+            "Refusing an existing Chromium profile": "nonempty",
+            "Lease changed before profile enrollment": "changed",
+            "Missing or replaced profile-local authority": "authority",
+            "A trust-bearing profile is still leased": "leased",
+            "A private trust-bearing profile survived": "private",
+        }.get(str(error), "rejected")
+    if isinstance(error, FileNotFoundError):
+        return "missing"
+    if isinstance(error, OSError):
+        return "io"
+    return "unexpected"
+
+
 def follow(case):
     lab = case.lab
     data = case.package.home / "data"
@@ -236,13 +259,18 @@ def follow(case):
           and not os.path.lexists(data / "cef"), "Expected the fresh signed QA install before launch")
     state = Enrollments(data, seed(case))
 
+    def report(operation, error):
+        case.record("macos-https-rejected", {"operation": operation, "reason": rejection(error),
+                                            "profiles": len(state.profiles), "claims": len(state.claims)})
+
     async def watch():
         try:
             while True:
                 state.scan()
                 await asyncio.sleep(.035)
-        except Exception:
+        except Exception as error:
             lab.errors.append("macOS profile-scoped trust setup failed")
+            report("watch", error)
             raise
 
     async def start():
@@ -257,9 +285,17 @@ def follow(case):
         except asyncio.CancelledError:
             pass
         finally:
-            state.retire()
-        check(state.profiles, "No leased CEF profile received case-scoped trust")
-        check(seed(case) == state.anchor, "Temporary comparison issuer changed during the session")
+            try:
+                state.retire()
+            except Exception as error:
+                report("retire", error.__cause__ or error)
+                raise
+        try:
+            check(state.profiles, "No leased CEF profile received case-scoped trust")
+            check(seed(case) == state.anchor, "Temporary comparison issuer changed during the session")
+        except Exception as error:
+            report("verify", error)
+            raise
         case.record("macos-https", {"profiles": len(state.profiles),
                                     "private": sum(p.name == "Default" for p in state.profiles),
                                     "retired": True, "issuerInSystemKeychain": False})

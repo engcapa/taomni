@@ -1,6 +1,7 @@
 """The disposable macOS TLS lab owns identities, never the user's trust store."""
 from __future__ import annotations
 
+import asyncio
 import base64
 from contextlib import ExitStack
 import json
@@ -15,7 +16,8 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from qa_ui_auto.fixtures.browser_compat import lab_access, macos_trust as mac, runner_trust
+from qa_ui_auto.fixtures import browser_compat
+from qa_ui_auto.fixtures.browser_compat import lab_access, macos_trust as mac, posix_metrics, runner_trust
 from qa_ui_auto.steps import StepError
 
 
@@ -185,6 +187,44 @@ class ProfileTrust(unittest.TestCase):
         with self.assertRaises(StepError):
             self.observer.scan()
         self.assertFalse(private.exists())
+
+    def test_failed_host_does_not_lose_its_verdict_when_an_enrolled_lease_is_quarantined(self):
+        loop = asyncio.new_event_loop()
+        self.addCleanup(loop.close)
+        records = []
+        lab = SimpleNamespace(perform=loop.run_until_complete, errors=[])
+        package = SimpleNamespace(home=self.data.parent, profile=self.data.parents[2])
+        case = SimpleNamespace(lab=lab, package=package, stack=ExitStack(),
+                               record=lambda key, row: records.append((key, row)))
+        with patch.object(mac, "seed", return_value=self.anchor):
+            mac.follow(case)
+        self.addCleanup(case.stack.close)
+        marker, profile = self.create("primary")
+        lab.perform(asyncio.sleep(.080))
+        mac.inspect(profile / "Preferences", self.anchor)
+        self.assertFalse(lab.errors)
+        self.leases[marker].close()
+        lab.perform(asyncio.sleep(.080))
+        self.assertEqual(lab.errors, ["macOS profile-scoped trust setup failed"])
+        verdict = [{"phase": "census", "admitted": False, "retired": False}]
+        with patch.object(posix_metrics, "collect", return_value=verdict) as collect, \
+                self.assertRaisesRegex(RuntimeError, "Failed to retire"):
+            browser_compat.teardown(SimpleNamespace(browser_comparison=case))
+        collect.assert_called_once_with(package.home)
+        self.assertEqual(records, [
+            ("macos-https-rejected", dict(operation="watch", reason="unlocked", profiles=1, claims=1)),
+            ("macos-https-rejected", dict(operation="retire", reason="leased", profiles=1, claims=1)),
+            ("retirements", verdict),
+        ])
+        self.assertTrue(marker.is_file())
+        mac.inspect(profile / "Preferences", self.anchor)
+
+    def test_failure_categories_cannot_include_an_arbitrary_path_or_exception(self):
+        for error, outcome in ((StepError(str(self.root)), "rejected"),
+                               (PermissionError(str(self.root)), "io"),
+                               (ValueError(str(self.root)), "unexpected"),
+                               (FileNotFoundError(str(self.root)), "missing")):
+            self.assertEqual(mac.rejection(error), outcome)
 
     def test_no_profile_write_with_stale_inode_proof_or_borrowed_cache(self):
         marker, profile = self.create("volatile")
