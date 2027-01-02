@@ -134,6 +134,9 @@ class Observation:
             proof = parse(output, self.owners)
             self.case.record("windows-observer", dict(code=code, **proof))
             verify(proof, self.case.number)
+            if self.case.number == 35:
+                from .stock_network import windows_paths
+                windows_paths(proof, self.case.lifetimes)
             check(code == 0, "Windows kernel observer failed")
         finally:
             if self.process.poll() is None:

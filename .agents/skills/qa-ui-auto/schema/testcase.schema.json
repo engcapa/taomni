@@ -3581,6 +3581,10 @@
         },
         "assert_browser_compat": {
           "enum": [
+            "chrome-h3-http", "chrome-ice-http", "chrome-ice-http-relay",
+            "chrome-h3-socks", "chrome-ice-socks", "chrome-ice-socks-relay",
+            "tao-h3-http", "tao-ice-http", "tao-ice-http-relay",
+            "tao-h3-socks", "tao-ice-socks", "tao-ice-socks-relay",
             "graphics-ready", "graphics-repainted", "history-ready", "history-finished",
             "renderer-lost", "renderer-reopened", "neighbours-live", "owner-retained",
             "dialog-results", "challenge", "uploaded", "full-address", "bookmarked", "unbookmarked",
@@ -3635,6 +3639,8 @@
         },
         "browser_compat_action": {
           "enum": [
+            "arm-h3-http", "arm-ice-http", "arm-ice-http-relay",
+            "arm-h3-socks", "arm-ice-socks", "arm-ice-socks-relay",
             "graphics-scroll", "double-back", "double-forward", "end-renderer",
             "cancel-upload", "choose-upload",
             "play-vp8", "play-vp9", "probe-camera", "probe-microphone",

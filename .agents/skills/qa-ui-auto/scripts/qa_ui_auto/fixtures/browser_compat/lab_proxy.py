@@ -29,6 +29,7 @@ class Proxies:
         self.secret = secrets.token_hex(16)
         self.credentials = b"Basic " + base64.b64encode((self.user + ":" + self.secret).encode())
         self.connects = []
+        self.controlled_refusals = []
 
     async def start(self):
         for name, port in [("http", PROXY), ("socks", SOCKS), ("auth", AUTH), ("system", SYSTEM)]:
@@ -117,6 +118,8 @@ class Proxies:
                     await writer.drain()
                     return
                 ports = (HTTP,) if kind == "socks" and not self.lab.access.secure else (TLS, INVALID)
+                if self.refuse and name == self.lab.access.name and port == TLS:
+                    self.controlled_refusals.append(kind)
                 if name not in (self.lab.access.name, IP, V6) or port not in ports or self.refuse:
                     self.connects.append("refused" if self.refuse else "unrelated")
                     writer.write(b"\x05\x02\x00\x01" + bytes(6) if kind == "socks" else

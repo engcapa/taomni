@@ -1,9 +1,11 @@
 """Exercise the signed vendor SDK without a namespace kit or enrolled Windows UDP peers."""
 from __future__ import annotations
 
+from collections import Counter
 import os
 import time
 
+from ..browser_public import observe
 from . import chrome_reference, h3_lab, profile_trust, routes, rtc_lab, transports
 from .desktop import painted
 from .lab import Lab
@@ -11,7 +13,17 @@ from .monitor import discover, runtime_roots, sample, until
 from .package import check, target
 from .posix_metrics import TRAFFIC
 
-TRANSPORTS = ("h3", "ice", "ice-relay")
+TRANSPORTS = (
+    "h3", "ice", "ice-relay",
+    "h3-http", "ice-http", "ice-http-relay",
+    "h3-socks", "ice-socks", "ice-socks-relay",
+)
+DENIALS = ("refused-http", "refused-socks")
+
+
+def web_route(key):
+    check(key in TRANSPORTS or key in DENIALS, "Unknown stock transport key")
+    return next((kind for kind in ("http", "socks") if kind in key.split("-")), "direct")
 
 
 def plan(number):
@@ -23,8 +35,12 @@ def plan(number):
                 "!refuse", "refused", "closed", "!offline", "offline", "closed",
                 "!repair", "repaired", "closed", "complete")
     check(number == 35, "Unsupported stock transport case")
-    return ("installed-a", *(stage for key in TRANSPORTS for stage in (
-        "chrome-" + key, "!arm-" + key, "tao-" + key, "quiet")), "matched")
+    steps = ["installed-a"]
+    for key in TRANSPORTS:
+        if key in ("h3-http", "h3-socks"):
+            steps.extend(("!refuse", "refused", "closed", "!repair"))
+        steps.extend(("chrome-" + key, "!arm-" + key, "tao-" + key, "quiet"))
+    return (*steps, "matched")
 
 
 def identity(case):
@@ -48,9 +64,12 @@ def prepare(case):
             case.lab.bind("local-name", host="localhost", secure=False)
     else:
         Lab(case, routes=True, paths=tuple("tao-" + key for key in TRANSPORTS), service=h3_lab.H3())
+        for key in DENIALS:
+            case.lab.bind(key)
         case.references = {}
         case.results = {}
-        case.old = []
+        case.refusals = []
+        case.lifetimes = {}
         case.live = None
     profile_trust.follow(case)
     case.retirements = []
@@ -62,20 +81,24 @@ def packet_gate(number, record, key):
           "This comparison cannot borrow namespace-SDK receipts")
     for side in ("outbound", "inbound"):
         frames = dict(zip(TRAFFIC, proof[side], strict=True))
-        if number == 34:
-            check(frames["proxy"] and not any(frames[t] for t in ("webTcp", "quic", "ice", "turn", "rtc")),
-                  "A fixed web route bypassed the proxy or produced no traffic")
+        fixed = number == 34 or number == 35 and web_route(key) != "direct"
+        if fixed:
+            check(frames["proxy"] and not frames["webTcp"] and not frames["quic"],
+                  "A fixed web route produced direct TCP or QUIC, or had no proxy traffic")
         else:
             check(frames["webTcp"] and not frames["proxy"], "No direct controlled TCP exchange")
-            if number == 33:
-                check(not any(frames[t] for t in ("quic", "ice", "turn", "rtc")),
-                      "Unexpected datagrams on the TCP-only page")
-            elif key == "h3":
-                check(frames["quic"], "No registered HTTP/3 datagram exchange")
-            elif key == "ice":
-                check(frames["ice"] and frames["rtc"], "Missing ICE nomination or data channel traffic")
-            else:
-                check(key == "ice-relay" and frames["turn"], "Missing TURN traffic")
+        if number == 34 or key in DENIALS:
+            check(frames["proxy"] and not any(frames[t] for t in ("webTcp", "quic", "ice", "turn", "rtc")),
+                  "A fixed web route bypassed the proxy or produced no traffic")
+        elif number == 33 or fixed and key.startswith("h3-"):
+            check(not any(frames[t] for t in ("quic", "ice", "turn", "rtc")),
+                  "Unexpected datagrams on a TCP-only path")
+        elif key == "h3":
+            check(frames["quic"], "No registered HTTP/3 datagram exchange")
+        elif key.endswith("-relay"):
+            check(frames["turn"], "Missing TURN traffic")
+        else:
+            check(frames["ice"] and frames["rtc"], "Missing ICE nomination or data channel traffic")
 
 
 def retirement(case, tree, key):
@@ -86,6 +109,9 @@ def retirement(case, tree, key):
     if target().startswith("linux-"):
         record, = proof["nativeExit"]
         packet_gate(case.number, record, key)
+    if case.number == 35:
+        check(key not in case.lifetimes, "Repeated stock route retirement")
+        case.lifetimes[key] = tree.verified
     case.retirements.append(tree)
     return proof
 
@@ -129,51 +155,137 @@ def web(case, ctx, phase):
     return routes.run(case, ctx, phase)
 
 
-async def switch_to_rtc(lab):
-    # Keep the very same trusted origin. The previous server is retired
-    # before assigning the shared script path to the next protocol.
-    check(isinstance(lab.service, h3_lab.H3), "Unexpected transport service transition")
+def windows_paths(proof, lifetimes):
+    # The ETW totals include positive *direct* exchanges. Account for every
+    # OS sender under one retired engine so a proxy leak cannot hide in them.
+    check(set(lifetimes) == set(TRANSPORTS + DENIALS), "Missing Windows route lifetimes")
+    by_key = {key: Counter() for key in lifetimes}
+    for row in proof["peers"]:
+        owned = [key for key, tree in lifetimes.items() if row["owner"] in tree]
+        check(len(owned) == 1, "Ambiguous Windows stock sender")
+        totals = by_key[owned[0]]
+        totals.update({k: v for k, v in row.items() if isinstance(v, int)})
+    for key, totals in by_key.items():
+        direct = web_route(key) == "direct"
+        origin = totals["origin"] + totals["origin6"]
+        check(totals["sends"] and (origin if direct else totals["loopback"] and not origin),
+              "Missing web send or a fixed web connection escaped to an origin")
+        if key == "h3":
+            check(totals["h3"] and totals["h3v6"], "Missing direct dual-stack QUIC")
+        else:
+            check(not totals["h3"] and not totals["h3v6"], "Unexpected QUIC on a fixed or RTC path")
+        if key in DENIALS or key.startswith("h3-"):
+            check(not totals["datagrams"], "A TCP-only engine sent a datagram")
+        elif key.endswith("-relay"):
+            check(totals["turn"] + totals["turn6"], "TURN was not attributed to this engine")
+        elif key.startswith("ice"):
+            check(all(totals[k] + totals[k + "6"] for k in ("stun", "rtc")),
+                  "Missing STUN or data peer traffic on the selected web route")
+
+
+async def switch_service(lab, want_h3):
+    # Reuse one TLS origin and certificate throughout the comparison, but
+    # retire one service before replacing its script and UDP listeners.
+    check(isinstance(lab.service, rtc_lab.Rtc if want_h3 else h3_lab.H3),
+          "Unexpected transport service transition")
     await lab.service.stop()
-    for path in ("exchange", "protocol", "transport-js"):
+    for path in (("offer", "pair") if want_h3 else ("exchange", "protocol")):
         del lab.extensions[path]
-    lab.service = rtc_lab.Rtc()
+    del lab.extensions["transport-js"]
+    lab.service = h3_lab.H3() if want_h3 else rtc_lab.Rtc()
     await lab.service.start(lab)
 
 
-def collect(case, ident):
+def verify_requests(case, ident, route):
     lab = case.lab
-    check(lab.service.current == ident, "Wrong active transport origin")
-    result = lab.service.collect("direct")
     lab.healthy()
     recent = lab.rows[case.cursor:]
-    check(lab.count(ident) == 1 and recent and all(row["route"] == "direct" and row["tls"] for row in recent)
-          and all(row["milestone"] == 158 for row in recent if row["task"] == ident)
-          and not lab.proxies.connects, "Unexpected proxy, protocol, browser build or repeated request")
+    check(lab.count(ident, route) == lab.count(ident) == 1 and recent
+          and all(row["route"] == route and row["tls"] for row in recent)
+          and all(row["milestone"] == 158 for row in recent if row["task"] == ident),
+          "A frame, signaling request or page escaped the selected web route")
+    if route == "direct":
+        check(not lab.proxies.connects, "Direct web traffic touched a proxy")
+    else:
+        connects = lab.proxies.connects[case.previous:]
+        # Chrome can issue unrelated startup requests. The isolated proxy
+        # rejects those before opening any tunnel to another destination.
+        check(route in connects and set(connects) <= {route, "unrelated"},
+              "Missing or incorrect fixed proxy tunnel")
+    return {"route": route, "tlsRequests": len(recent), "tunnels": lab.proxies.connects[case.previous:].count(route)}
+
+
+def collect(case, ident, route):
+    lab = case.lab
+    check(lab.service.current == ident, "Wrong active transport origin")
+    result = lab.service.collect(route)
+    result["web"] = verify_requests(case, ident, route)
     return result
+
+
+def refusal(case, ctx, phase):
+    lab = case.lab
+    proxy = lab.proxies
+    key = DENIALS[len(case.refusals)]
+    route = web_route(key)
+    if phase == "refuse":
+        check(not case.live and not runtime_roots(case.package) and not proxy.tunnels and not proxy.refuse,
+              "A prior engine or connection would make the refusal ambiguous")
+        case.cursor = len(lab.rows)
+        case.previous = len(proxy.controlled_refusals)
+        proxy.refuse = True
+        return {"route": route, "armed": True}
+    check(proxy.refuse, "The failing proxy was restored early")
+    if phase == "refused":
+        until(lambda: route in proxy.controlled_refusals[case.previous:], "Expected the chosen proxy to refuse the page")
+        until(lambda: observe(ctx)["error"] == "proxy", "The proxy failure was not visible", 18)
+        case.live = sample(case.package)
+    if phase == "closed":
+        until(lambda: case.live.released() and not runtime_roots(case.package),
+              "The failed proxy engine did not release its identity", 20)
+    lab.healthy()
+    check(set(proxy.controlled_refusals[case.previous:]) == {route} and not proxy.tunnels
+          and len(lab.rows) == case.cursor and not lab.count(key), "The failed web route was bypassed")
+    if phase == "refused":
+        return {"route": route, "bypass": False, "tree": case.live.proof()}
+    if phase == "closed":
+        result = retirement(case, case.live, key)
+        case.live = None
+        return dict(result, bypass=False)
+    check(phase == "repair" and key in case.lifetimes and not case.live, "Unverified route repair")
+    proxy.refuse = False
+    case.refusals.append(key)
+    return {"route": route, "restored": True}
 
 
 def transport(case, ctx, phase):
     lab = case.lab
+    if phase in ("refuse", "refused", "closed", "repair"):
+        return refusal(case, ctx, phase)
     if phase.startswith("chrome-"):
         key = phase[7:]
-        if key == "ice":
-            lab.perform(switch_to_rtc(lab))
+        route = web_route(key)
+        h3 = key.startswith("h3")
+        if h3 != isinstance(lab.service, h3_lab.H3):
+            lab.perform(switch_service(lab, h3))
         transports.begin(case, phase)
-        with chrome_reference.opened(case, phase, "direct"):
-            result = collect(case, phase)
-        if key != "h3":
+        with chrome_reference.opened(case, phase, route):
+            result = collect(case, phase, route)
+        if not h3:
             lab.service.quiet()
+        verify_requests(case, phase, route)
         case.references[key] = result
         return dict(result, version=chrome_reference.VERSION, profile="new")
     if phase.startswith("arm-"):
         return transports.begin(case, "tao-" + phase[4:])
     if phase.startswith("tao-"):
         key = phase[4:]
-        page = painted(case, ctx, phase)
+        route = web_route(key)
+        page = painted(case, ctx, phase, route=route)
         case.live = sample(case.package)
-        result = collect(case, phase)
+        result = collect(case, phase, route)
         check(case.live.roots == sample(case.package).roots, "The observed live transport changed owners")
-        transports.compare(3 if key == "h3" else 4, "direct", case.references[key], result)
+        transports.compare(3 if key.startswith("h3") else 4, route, case.references[key], result)
         case.results[key] = result
         return dict(content=page, result=result, tree=case.live.proof())
     if phase == "quiet":
@@ -181,19 +293,28 @@ def transport(case, ctx, phase):
         until(lambda: tree.released() and not runtime_roots(case.package) and not lab.proxies.tunnels,
               "Previous transport, profile lease or execution tree is still in use", 20)
         key = next(reversed(case.results))
-        if key == "h3":
+        if key.startswith("h3"):
             time.sleep(.5)
             count = lab.service.packets
             time.sleep(.6)
             check(count == lab.service.packets, "Retired engine continued sending QUIC")
         else:
             lab.service.quiet()
+        verify_requests(case, "tao-" + key, web_route(key))
         case.live = None
         return dict(lateMessages=0, **retirement(case, tree, key))
+    count = len(TRANSPORTS) + len(DENIALS)
     check(phase == "matched" and tuple(case.references) == tuple(case.results) == TRANSPORTS
-          and not case.live and len(case.retirements) == 3, "Incomplete stock transport comparison")
+          and tuple(case.refusals) == DENIALS and not case.live and len(case.retirements) == count
+          and set(case.lifetimes) == set(TRANSPORTS + DENIALS) and not lab.proxies.tunnels
+          and all(not lab.count(key) for key in DENIALS), "Incomplete stock transport comparison")
     lab.healthy()
-    return dict(matched=list(TRANSPORTS), orderly=3, outstanding=0)
+    result = case.results["h3"]
+    evidence = dict(matched=list(TRANSPORTS), failedClosed=list(DENIALS), orderly=count, outstanding=0,
+                    extendedConnect=result["h3ExtendedConnect"], ordinaryFetch=result["outcomes"]["fetch"])
+    if result["outcomes"]["fetch"] != "h3":
+        evidence["gap"] = "ordinary-alt-svc-https-both-fell-back"
+    return evidence
 
 
 def run(case, ctx, phase):
