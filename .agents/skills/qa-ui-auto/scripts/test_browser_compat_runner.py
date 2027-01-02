@@ -41,9 +41,8 @@ class ComparisonTests(unittest.TestCase):
                 def run(command, action, *args):
                     nonlocal engine
                     self.assertEqual(command, "fcitx5-remote")
-                    if action == "-s":
-                        engine, = args
-                    return engine
+                    self.assertEqual(action, "-s")
+                    engine, = args
 
                 def read(script):
                     self.assertEqual(script, desktop_input.IME)
@@ -70,6 +69,7 @@ class ComparisonTests(unittest.TestCase):
                 with (patch.dict(os.environ, {"TAOMNI_QA_BROWSER_IME": "fcitx5"}),
                       patch.object(desktop_input.platform, "system", return_value="Linux"),
                       patch.object(desktop_input, "until", side_effect=observe),
+                      patch.object(input_x11, "current_fcitx_engine", side_effect=lambda: engine),
                       patch.object(input_x11, "run", side_effect=run), patch.object(input_x11.time, "sleep")):
                     if outcome == "single":
                         result = io.ime(ctx, "second")
