@@ -10,9 +10,7 @@ const DECODED: usize = 128 * 1024;
 mod packed;
 #[path = "git_retained_packed_index.rs"]
 mod packed_index;
-// Deliberately unadvertised parser groundwork; production location and
-// consent routing will be enabled only in a separately reviewed slice.
-#[allow(dead_code)]
+// Separate original OFS provenance; consent routing remains unadvertised.
 #[path = "git_retained_ofs_index.rs"]
 mod ofs_index;
 
@@ -59,6 +57,7 @@ pub(in super::super) struct Objects {
 enum Storage {
     Loose(Loose),
     Packed(packed::Packed),
+    PackedOfs(packed::OfsPacked),
 }
 
 impl Objects {
@@ -91,24 +90,29 @@ impl Objects {
         }
         let storage = match Loose::capture(probe, kinds.clone(), check) {
             Ok(loose) => Storage::Loose(loose),
-            Err(Issue::Missing) => Storage::Packed(packed::Packed::capture(probe, kinds, check)?),
+            Err(Issue::Missing) => packed::capture(probe, kinds, check)?,
             Err(reason) => return Err(reason),
         };
         Ok(Self { storage })
     }
     pub(in super::super) fn packed(&self) -> bool {
-        matches!(self.storage, Storage::Packed(_))
+        matches!(self.storage, Storage::Packed(_) | Storage::PackedOfs(_))
+    }
+    pub(in super::super) fn ofs(&self) -> bool {
+        matches!(self.storage, Storage::PackedOfs(_))
     }
     pub(in super::super) fn fingerprint(&self) -> Result<String> {
         match &self.storage {
             Storage::Loose(v) => v.fingerprint(),
             Storage::Packed(v) => v.fingerprint(),
+            Storage::PackedOfs(v) => v.fingerprint(),
         }
     }
     pub(in super::super) fn recheck(&self, probe: &Probe) -> Result<()> {
         match &self.storage {
             Storage::Loose(v) => v.recheck(probe),
             Storage::Packed(v) => v.recheck(probe),
+            Storage::PackedOfs(v) => v.recheck(probe),
         }
     }
     pub(in super::super) fn verify(
@@ -119,6 +123,7 @@ impl Objects {
         match &self.storage {
             Storage::Loose(v) => v.verify(probe, check),
             Storage::Packed(v) => v.verify(probe, check),
+            Storage::PackedOfs(v) => v.verify(probe, check),
         }
     }
 }

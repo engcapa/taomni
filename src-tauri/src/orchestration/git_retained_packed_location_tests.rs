@@ -19,6 +19,9 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
+        Self::contents(["base\n", "theirs\n", "ours\n"])
+    }
+    fn contents(contents: [&str; 3]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let parent = dir.path().canonicalize().unwrap();
         let repo = parent.join("repo");
@@ -50,11 +53,11 @@ impl Fixture {
                 .trim()
                 .to_owned()
         };
-        let base = commit("base\n", &repo);
+        let base = commit(contents[0], &repo);
         git(&repo, &["switch", "-qc", "theirs"], "");
-        let theirs = commit("theirs\n", &repo);
+        let theirs = commit(contents[1], &repo);
         git(&repo, &["switch", "-q", "main"], "");
-        let ours = commit("ours\n", &repo);
+        let ours = commit(contents[2], &repo);
         git(
             &repo,
             &[
@@ -297,3 +300,6 @@ fn r2915_packed_location_disallows_mixed_storage_alternates_extra_names_and_inod
         prior = replacement;
     }
 }
+
+#[path = "git_retained_ofs_location_tests.rs"]
+mod ofs;
