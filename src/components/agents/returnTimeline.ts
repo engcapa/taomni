@@ -30,6 +30,9 @@ export function describePriorReturns(
   if (gap) {
     return t("orchestration.limitedSingleGapSummary", { count: gap }) + " " + changes;
   }
+  if (selected?.repeatedPeriods && offer && !offer.parent && offer.consents.length === selected.evidence.accounts.length + 1) {
+    return t("orchestration.limitedRepeatedLastSummary", { count: selected.repeatedPeriods }) + " " + changes;
+  }
   if (selected?.staggeredPeriods) {
     return t("orchestration.limitedStaggeredSummary", { count: selected.staggeredPeriods }) + " " + changes;
   }

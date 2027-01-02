@@ -22,11 +22,11 @@ export function validDepth(selection: ReturnDepth & { readmitGroup?: true; repla
   const remaining = Object.hasOwn(selection, "remainingPeriods");
   const staggered = Object.hasOwn(selection, "staggeredPeriods");
   if ([strict, window, rejoined, repeated, absent, single, replacement, remaining, staggered].filter(Boolean).length > 1) return false;
-  if (remaining || staggered) {
-    const depth = staggered ? selection.staggeredPeriods : selection.remainingPeriods;
+  if (remaining || staggered || repeated) {
+    const depth = repeated ? selection.repeatedPeriods : staggered ? selection.staggeredPeriods : selection.remainingPeriods;
     return selection.readmitGroup === true && !Object.hasOwn(selection, "replacePayer")
       && Number.isInteger(active) && active >= 2 && active <= 6
-      && typeof depth === "number" && Number.isInteger(depth) && depth >= (staggered ? 3 : 2) && depth <= maxReviewPeriods;
+      && typeof depth === "number" && Number.isInteger(depth) && depth >= (repeated ? 4 : staggered ? 3 : 2) && depth <= maxReviewPeriods;
   }
   if (replacement) {
     const depth = selection.replacementGapPeriods;
@@ -39,12 +39,11 @@ export function validDepth(selection: ReturnDepth & { readmitGroup?: true; repla
     return selection.readmitGroup === true && Number.isInteger(active) && active >= 1 && active <= 6
       && typeof depth === "number" && Number.isInteger(depth) && depth >= (single ? 2 : 3) && depth <= maxReviewPeriods;
   }
-  if (!strict && !window && !rejoined && !repeated) return true;
-  if (!Number.isInteger(active) || active < (rejoined || repeated ? 2 : 1) || active > 5) return false;
-  const count = strict ? selection.reductions : window ? selection.reviewedPeriods
-    : repeated ? selection.repeatedPeriods : selection.rejoinedPeriods;
+  if (!strict && !window && !rejoined) return true;
+  if (!Number.isInteger(active) || active < (rejoined ? 2 : 1) || active > 5) return false;
+  const count = strict ? selection.reductions : window ? selection.reviewedPeriods : selection.rejoinedPeriods;
   return selection.readmitGroup === true && typeof count === "number" && Number.isInteger(count)
-    && count >= (repeated ? 4 : 2) && count <= (strict ? 7 - active : maxReviewPeriods);
+    && count >= 2 && count <= (strict ? 7 - active : maxReviewPeriods);
 }
 
 const intervalFields = {
@@ -199,19 +198,21 @@ export function validReturnHistory(
     return points.length === 0 && !["reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods"]
       .some((key) => Object.hasOwn(mode, key));
   }
-  if (!validDepth(selected, current)
-    || (!single && !staggered && points.length < 2) || points.length + current > 7) return false;
   const repeated = mode.repeatedPeriods !== undefined;
+  const finalRepeat = repeated && points.length === 1;
+  if (!validDepth(selected, current) || (finalRepeat && points[0]?.stepsBack !== depth)
+    || (!single && !staggered && !finalRepeat && points.length < 2) || points.length + current > 7) return false;
   const rejoined = remaining || staggered || mode.rejoinedPeriods !== undefined || repeated;
   const retained = single || mode.reviewedPeriods !== undefined || rejoined;
   const active = new Set(activeAliases);
   if (rejoined && (active.size !== current || activeAliases.length !== current
     || !activeAliases.every((alias) => typeof alias === "string" && /^[0-9a-f]{16}$/.test(alias)))) return false;
-  if ((remaining || staggered) && (missingAliases.length !== 1 || typeof missingAliases[0] !== "string"
+  if ((remaining || staggered || finalRepeat) && (missingAliases.length !== 1 || typeof missingAliases[0] !== "string"
     || !/^[0-9a-f]{16}$/.test(missingAliases[0]) || active.has(missingAliases[0]))) return false;
   const left = new Map<number, number>();
   const returned = new Map<string, number>();
   let sawRepeated = false;
+  let repeatedAtFirstDeparture = false;
   const periods = points[0]?.periods;
   if (retained && (!Array.isArray(periods) || periods.length !== depth)) return false;
   for (const point of points) {
@@ -247,6 +248,9 @@ export function validReturnHistory(
             // the departure already bound to the more recent return.
             if (!repeated || index + 1 <= laterExit) return false;
             sawRepeated = true;
+            // The sole candidate must have left with this same payer at
+            // the oldest approval, not in an unrelated earlier period.
+            if (member.leftStepsBack === depth) repeatedAtFirstDeparture = true;
           }
           returned.set(member.accountAlias, member.leftStepsBack);
           left.set(member.leftStepsBack, 1 + (left.get(member.leftStepsBack) ?? 0));
@@ -273,6 +277,6 @@ export function validReturnHistory(
     }
     after = before;
   }
-  if (after !== current + points.length || (staggered && reductions < 2)) return false;
+  if (after !== current + points.length || (staggered && reductions < 2) || (finalRepeat && !repeatedAtFirstDeparture)) return false;
   return rejoined ? returned.size > 0 && repeated === sawRepeated : retained === sawSame;
 }

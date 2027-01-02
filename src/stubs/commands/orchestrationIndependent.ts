@@ -271,6 +271,9 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const requested = query.get("reviewDuration");
   const duration = requested && /^(8|9|10|11|12)$/.test(requested) ? Number(requested) : undefined;
   const absentDuration = query.get("absentReturn") === "extended" ? duration ?? 8 : 5;
+  const repeated = query.get("repeatedReturn");
+  const lastRepeated = repeated === "last-paid" || repeated === "last-unused";
+  if (lastRepeated && returnPayer && !Object.hasOwn(op, "repeatedPeriods")) throw new Error();
   const staggered = Object.hasOwn(op, "staggeredPeriods");
   const remaining = query.get(staggered ? "staggeredReturn" : "remainingReturn");
   if (staggered || Object.hasOwn(op, "remainingPeriods")) {
@@ -366,7 +369,8 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const earlier = paid && header.turns === 1 && new URLSearchParams(window.location.search).has("earlierPaid");
   const after = group ? 2 : 1;
   const view = evidence(header, account, "restricted", group);
-  const sole = !!gap || !!remainingHistory || (absentHistory && query.get("absentReturn") === "single");
+  const finalRepeat = lastRepeated && repeatedHistory;
+  const sole = finalRepeat || !!gap || !!remainingHistory || (absentHistory && query.get("absentReturn") === "single");
   const absentChain = (latest: 1 | 5) => {
     if (!absentHistory) return {};
     const prior = (step: number, before: number, after: number) => ({
@@ -411,7 +415,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     const periods = Array.from({ length: offset }, (_, i) => step(i, after, after));
     if (repeatedHistory) {
       periods.push(step(offset, 1, 2, 2), step(offset + 1, 2, 1), step(offset + 2, 2, 2),
-        step(offset + 3, 1, 2, 5), step(offset + 4, 4, 1));
+        step(offset + 3, 1, 2, 5), step(offset + 4, finalRepeat ? 3 : 4, 1));
     } else if (separateExits) {
       const restoredPayerLeftFirst = remainingHistory === "paid";
       periods.push(step(offset, 1, 2, restoredPayerLeftFirst ? 3 : 2), step(offset + 1, 2, 1), step(offset + 2, 3, 2));
@@ -425,7 +429,8 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     return { reduction: { stepsBack, closedAtMs, approvedAtMs, periods } };
   };
   const history = continuousHistory();
-  const previousDebit = limitedReturn === "paid" || (limitedReturn === "all" && gap !== "unused" && remainingHistory !== "unused");
+  const previousDebit = limitedReturn === "paid" || (limitedReturn === "all" && gap !== "unused"
+    && remainingHistory !== "unused" && !(finalRepeat && repeated === "last-unused"));
   const extraPayer = limitedReturn ? [{ type: previousDebit ? "readmitInactive" : "readmit", reference: "a".repeat(64), original: {
     accountAlias: "7".repeat(16), issuerAlias: "2".repeat(16), provider: "claude-code",
     limitNano: "4000000001", resetAtMs: end, sourceReview: "c".repeat(64),

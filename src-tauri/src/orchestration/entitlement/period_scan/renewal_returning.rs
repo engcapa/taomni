@@ -28,12 +28,13 @@ impl ReturningGroup {
             | Readmission::Remaining(_)
             | Readmission::Staggered(_)
             | Readmission::Replacement { .. } => candidates.len() == 1,
-            Readmission::Absent(_) => (1..=6).contains(&candidates.len()),
+            Readmission::Absent(_) | Readmission::Repeated(_) => {
+                (1..=6).contains(&candidates.len())
+            }
             Readmission::Series(count) => (count..=6).contains(&candidates.len()),
-            Readmission::Group
-            | Readmission::Window(_)
-            | Readmission::Rejoined(_)
-            | Readmission::Repeated(_) => (2..=6).contains(&candidates.len()),
+            Readmission::Group | Readmission::Window(_) | Readmission::Rejoined(_) => {
+                (2..=6).contains(&candidates.len())
+            }
         };
         if !valid
             || mode.review_depth(members.len()).is_none()

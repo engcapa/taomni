@@ -7,46 +7,6 @@ use crate::orchestration::budget_cycles::restricted::{Readmission, Returning};
 mod rejoined;
 use rejoined::Reentries;
 
-impl Readmission {
-    // Use the same limits when parsing the owner's choice, rebuilding
-    // the original group and preparing the full consent list. A strict
-    // series needs one distinct missing member per reduction. An interval
-    // may also contain unchanged rosters or verified earlier returns.
-    pub(in crate::orchestration) fn review_depth(self, active: usize) -> Option<usize> {
-        if !(1..=6).contains(&active) {
-            return None;
-        }
-        match self {
-            Self::Single(_) => Some(1),
-            Self::Group if active < 6 => Some(1),
-            Self::SingleGap(n) if (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
-            Self::Remaining(n) if active >= 2 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
-            Self::Staggered(n) if active >= 2 && (3..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
-            Self::Replacement {
-                kind: Retirement::Unused | Retirement::Inactive,
-                gap,
-                ..
-            } if active >= 2 && gap.is_none_or(|n| (2..=MAX_REVIEW_PERIODS).contains(&n)) => {
-                Some(gap.unwrap_or(1))
-            }
-            Self::Series(n) if (2..=7 - active).contains(&n) => Some(n),
-            Self::Window(n) if active < 6 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
-            Self::Rejoined(n)
-                if (2..=5).contains(&active) && (2..=MAX_REVIEW_PERIODS).contains(&n) =>
-            {
-                Some(n)
-            }
-            Self::Repeated(n)
-                if (2..=5).contains(&active) && (4..=MAX_REVIEW_PERIODS).contains(&n) =>
-            {
-                Some(n)
-            }
-            Self::Absent(n) if (3..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
-            _ => None,
-        }
-    }
-}
-
 struct Departed {
     member: Member,
     paid_close: i64,
@@ -315,11 +275,19 @@ impl OriginalFunding {
             }
             predecessor = Some(prior);
         }
+        let final_repeat = matches!(mode, Readmission::Repeated(_)) && result.len() == 1;
         if result.len() + self.members.len() > 7
             || result.is_empty()
             || (staggered && reductions < 2)
             || (last_return && result.len() != 1)
-            || (mode.grouped() && !last_return && !absent && !single_gap && result.len() < 2)
+            || (final_repeat
+                && (result[0].point.steps_back != depth || !returns.shares_initial_exit(depth)))
+            || (mode.grouped()
+                && !last_return
+                && !absent
+                && !single_gap
+                && !final_repeat
+                && result.len() < 2)
             || (!mode.grouped() && result.len() != 1)
         {
             return Err(reset_required());
@@ -363,7 +331,7 @@ impl OriginalFunding {
         let full_roster = matches!(
             mode,
             Readmission::Replacement { .. } | Readmission::Remaining(_) | Readmission::Staggered(_)
-        );
+        ) || (count == 1 && matches!(mode, Readmission::Repeated(_)));
         if full_roster {
             keys.extend(self.members.iter().map(|member| member.key.as_str()));
         }
@@ -407,14 +375,16 @@ impl OriginalFunding {
                         payers
                     ])
                 }
-                Readmission::Remaining(depth) | Readmission::Staggered(depth)
+                Readmission::Remaining(depth)
+                | Readmission::Staggered(depth)
+                | Readmission::Repeated(depth)
                     if chain.is_some() =>
                 {
                     json!([
-                        if matches!(mode, Readmission::Staggered(_)) {
-                            "taomni.restricted.staggered-pins.v1"
-                        } else {
-                            "taomni.restricted.remaining-pins.v1"
+                        match mode {
+                            Readmission::Repeated(_) => "taomni.restricted.last-repeated-pins.v1",
+                            Readmission::Staggered(_) => "taomni.restricted.staggered-pins.v1",
+                            _ => "taomni.restricted.remaining-pins.v1",
                         },
                         self.group_digest,
                         self.approved,
@@ -465,6 +435,9 @@ impl OriginalFunding {
                 Readmission::Remaining(_) => "taomni.restricted.readmit-remaining.v1",
                 Readmission::Staggered(_) => "taomni.restricted.readmit-staggered.v1",
                 Readmission::Rejoined(_) => "taomni.restricted.readmit-rejoined.v1",
+                Readmission::Repeated(_) if count == 1 => {
+                    "taomni.restricted.readmit-last-repeated.v1"
+                }
                 Readmission::Repeated(_) => "taomni.restricted.readmit-repeated.v1",
                 Readmission::Absent(_) => "taomni.restricted.readmit-absent.v1",
                 _ => return Err(reset_required()),

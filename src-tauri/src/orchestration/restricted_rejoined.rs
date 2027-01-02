@@ -3,6 +3,42 @@
 //! either side of every absence. A new login cannot fill a vacancy.
 use super::*;
 
+impl Readmission {
+    // Use the same limits when parsing the owner's choice, rebuilding
+    // the original group and preparing the full consent list. A strict
+    // series needs one distinct missing member per reduction. An interval
+    // may also contain unchanged rosters or verified earlier returns.
+    pub(in crate::orchestration) fn review_depth(self, active: usize) -> Option<usize> {
+        if !(1..=6).contains(&active) {
+            return None;
+        }
+        match self {
+            Self::Single(_) => Some(1),
+            Self::Group if active < 6 => Some(1),
+            Self::SingleGap(n) if (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::Remaining(n) if active >= 2 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::Staggered(n) if active >= 2 && (3..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::Replacement {
+                kind: Retirement::Unused | Retirement::Inactive,
+                gap,
+                ..
+            } if active >= 2 && gap.is_none_or(|n| (2..=MAX_REVIEW_PERIODS).contains(&n)) => {
+                Some(gap.unwrap_or(1))
+            }
+            Self::Series(n) if (2..=7 - active).contains(&n) => Some(n),
+            Self::Window(n) if active < 6 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::Rejoined(n)
+                if (2..=5).contains(&active) && (2..=MAX_REVIEW_PERIODS).contains(&n) =>
+            {
+                Some(n)
+            }
+            Self::Repeated(n) if active >= 2 && (4..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::Absent(n) if (3..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            _ => None,
+        }
+    }
+}
+
 struct Gap {
     restored: Member,
     joined: usize,
@@ -36,6 +72,16 @@ impl Reentries {
         let mut state = Self::new(group, absent || matches!(mode, Readmission::Repeated(_)));
         state.absent = absent;
         state
+    }
+
+    // A lone missing account must have left with a current payer whose
+    // first return and later absence are both in this exact review.
+    pub(super) fn shares_initial_exit(&self, depth: usize) -> bool {
+        self.repeated
+            && !self.absent
+            && self.gaps.values().any(|episodes| {
+                episodes.len() > 1 && episodes.last().is_some_and(|gap| gap.left == Some(depth))
+            })
     }
 
     /// A change can restore known accounts or remove members, never swap them.

@@ -1,7 +1,7 @@
 id: TC-AGENT-320
 title: Trace two absences of one active payer before admitting other contributors
 description: Review five renewals and count the available balance only once. Keep only the member who never spent their allowance.
-  Re-read the run after a missing receipt.
+  Re-read the run after a missing receipt. Check the final paid account in a separate original group.
 modes:
 - browser
 covers:
@@ -12,7 +12,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 290
+timeout_sec: 370
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&returnPayer=all&repeatedReturn=1
 - wait_for: '[data-testid="welcome-panel"]'
@@ -87,7 +87,7 @@ steps:
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - assert_text:
     selector: '[data-testid="fleet-limited-editor"]'
-    contains: Include each departure and the corresponding return
+    contains: including each departure and return
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
     value: '3'
@@ -328,6 +328,112 @@ steps:
 - assert_not_visible: '[data-testid="fleet-limited-active"]'
 - assert_not_visible: '[data-testid="fleet-limited-apply"]'
 - assert_focus_on: '[data-testid="fleet-budget-read"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&returnPayer=all&repeatedReturn=last-paid
+- vault_setup_from_settings: qa-agent-320
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.000000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_not_visible: '[data-testid="fleet-return-repeated"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit-group"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-return-repeated"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- assert_disabled: '[data-testid="fleet-return-remaining"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: start with its joint departure
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '5'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-return-series"]'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: One original account is still absent after 5 renewals
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: 3 accounts became 1
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: eeeeeeeeeeeeeeee (left 5 renewals back)
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: eeeeeeeeeeeeeeee (left 2 renewals back)
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only USD 2.500000001 remains
+- assert_not_visible: '[data-testid="fleet-omit-return-1"]'
+- assert_not_visible: '[data-testid="fleet-return-capacity"]'
+- assert_not_visible: '[data-testid="fleet-limited-member-4"]'
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: One original account is still absent after 5 renewals
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Only USD 2.500000001 remains
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Left at renewal 5 back.
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -730,6 +836,154 @@ verification:
     - 149
     - 150
     - 151
+  - id: R3
+    requirement: After two returns by the same current payer, review the original joint departure and the only missing account.
+      Confirm each balance separately and cancel without sending.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 152
+    - 153
+    - 155
+    - 157
+    - 158
+    - 160
+    - 162
+    - 164
+    - 166
+    - 169
+    - 170
+    - 172
+    - 173
+    - 177
+    - 178
+    - 189
+    - 190
+    - 192
+    - 194
+    - 195
+    - 202
+    - 205
+    checkpoints:
+    - step: 154
+      expectation: The new profile is available for a separate comparison.
+    - step: 156
+      expectation: Open the task carrying the last original account.
+    - step: 159
+      expectation: Read the current run budget before proposing changes.
+    - step: 161
+      expectation: The owner may compare separate account windows.
+    - step: 163
+      expectation: The comparison is available for a new review.
+    - step: 165
+      expectation: Both current payers have an earlier restricted grant.
+    - step: 167
+      expectation: Open a new review without inheriting a selection.
+    - step: 168
+      expectation: Focus starts at the amount.
+    - step: 171
+      expectation: The mode cannot be inferred from the comparison.
+    - step: 174
+      expectation: An explicit number of renewals is required.
+    - step: 175
+      expectation: A single joint return cannot be combined with multiple returns.
+    - step: 176
+      expectation: Count all approvals since both payers left together.
+    - step: 179
+      expectation: A complete five-period timeline is available.
+    - step: 180
+      expectation: The original group has just one missing account.
+    - step: 181
+      expectation: The first reduction includes both departing payers.
+    - step: 182
+      expectation: The restored account left at the joint departure.
+    - step: 183
+      expectation: The same identity also left more recently.
+    - step: 184
+      expectation: Deduct the last account’s original charges.
+    - step: 185
+      expectation: A sole candidate cannot be removed to create a subset.
+    - step: 186
+      expectation: The sole candidate has no alternative subset.
+    - step: 187
+      expectation: Two returns cannot create a fourth payer.
+    - step: 188
+      expectation: Start the new set of approvals at the first account.
+    - step: 191
+      expectation: The absent account must be approved individually.
+    - step: 193
+      expectation: Group consent is still required.
+    - step: 196
+      expectation: The final decision is separate from the individual choices.
+    - step: 197
+      expectation: Confirm the last account separately from a subset of several.
+    - step: 198
+      expectation: Identify the original missing account.
+    - step: 199
+      expectation: The original remainder survives the final confirmation.
+    - step: 200
+      expectation: The last account left at the start of this review.
+    - step: 201
+      expectation: Keep the initial focus on cancellation.
+    - step: 203
+      expectation: The user can revisit the pending decision.
+    - step: 204
+      expectation: Closing the confirmation cannot grant funding.
+    - step: 206
+      expectation: A new review needs a fresh check.
+    - step: 207
+      expectation: The last-account path closes cleanly.
+    results:
+    - 154
+    - 156
+    - 159
+    - 161
+    - 163
+    - 165
+    - 167
+    - 168
+    - 171
+    - 174
+    - 175
+    - 176
+    - 179
+    - 180
+    - 181
+    - 182
+    - 183
+    - 184
+    - 185
+    - 186
+    - 187
+    - 188
+    - 191
+    - 193
+    - 196
+    - 197
+    - 198
+    - 199
+    - 200
+    - 201
+    - 203
+    - 204
+    - 206
+    - 207
   visual:
   - check: Check membership counts, dates, independent balances, keyboard and IME completion, both languages and both themes.
     method: manual
@@ -749,6 +1003,11 @@ verification:
     method: external
     reason: Reuse one alias across two nonoverlapping absences, then substitute a second alias while leaving only one current place.
       Confirm rejection before any new grant. Recheck the unchanged balance and the valid single-alias history independently.
+  - check: Restore a single remaining account after two returns by the same contributor.
+    method: external
+    reason: On an isolated signed ledger let two accounts leave together, approve one twice across separate absences and confirm
+      the last account in a fresh review. Verify only its unused balance can be added. Repeat after a partial return with six
+      current contributors. Reject a changed approval, a missing dispatch or an attempt to recycle the prior group choice.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

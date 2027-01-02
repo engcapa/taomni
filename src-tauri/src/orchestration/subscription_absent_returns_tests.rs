@@ -5,6 +5,8 @@ use super::*;
 
 #[path = "subscription_remaining_tests.rs"]
 mod remaining;
+#[path = "subscription_repeated_last_tests.rs"]
+mod repeated_last;
 #[path = "subscription_staggered_tests.rs"]
 mod staggered;
 
