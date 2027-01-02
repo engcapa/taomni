@@ -129,6 +129,11 @@ pub(super) fn check(history: History) {
             // Same admitted hold, but this ordering has an evidenced prior debit.
             let after = f.owner.commit(|s| Ok(source.refresh(s, "signed:fixture:3", now_ms()))).unwrap();
             assert_eq!(after, original + 64);
+            // An already attributed record is not a new first import. An
+            // unused refresh alone must not invalidate or reprice its debit.
+            refresh(&f);
+            assert_eq!(amount(&f), "168");
+            positions(&f, "settled", Some("168"));
         }
         source.revoke();
         for _ in 0..2 {
