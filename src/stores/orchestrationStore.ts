@@ -11,6 +11,7 @@ import { withoutFeedLinks, type FeedRegistry } from "../lib/orchestration/feedLi
 import { approveModelPlan, reconcileModelPlans, type ModelPlanChecks } from "./modelPlanOwner";
 import { approveBranchPlan } from "./branchPlanOwner";
 import { checkpointCursor } from "./checkpointOwner";
+import { captureTaskDecision } from "./taskDecisionEvents";
 import { debugEventCursor } from "../lib/orchestration/debugEvents";
 import {
   clearPrivateUsage, invalidateUsageRequests, usageSummaryActions, type UsageSummaryActions,
@@ -133,6 +134,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
 }
 
 let refreshVersion = 0;
+export function currentRefreshVersion() { return refreshVersion; }
 let syncEventsInFlight = false;
 async function saveReview(command: string, params: Record<string, unknown>): Promise<boolean> {
   const store = useOrchestrationStore.getState();
@@ -282,6 +284,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     try {
       const requestId = "events-since-" + crypto.randomUUID();
       const version = refreshVersion;
+      const decision = captureTaskDecision();
       const vault = useVaultStore.getState();
       const resp = await orchestrationRequest<{ events?: { seq: string }[] }>("events.since", {
         generation: state.generation,
@@ -291,6 +294,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       if (resp.ok) {
         const events = resp.result?.events ?? [];
         if (events.length > 0) {
+          const readback = decision?.(state, get(), resp, requestId);
+          if (readback) return await readback;
           const cursor = checkpointCursor(state, get(), resp, requestId)
             ?? debugEventCursor(state, get(), vault, useVaultStore.getState(), resp, requestId);
           if (cursor !== undefined) set({ watermarkSeq: cursor, syncedAt: Date.now() });

@@ -27874,6 +27874,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
 
+R2636–R2640 的 TC-AGENT-GATE-01、TC-AGENT-RACE-01 覆盖先刷新、迟到和次序交错的正式回执。
+
 R2631–R2635 的 TC-AGENT-OMITTED-01 检查双语批次选择、单项核对、过期、撤回和迟到响应。
 
 R2626–R2630 的 TC-AGENT-266 补单条省略核对、来源变更、过期与重复查询。

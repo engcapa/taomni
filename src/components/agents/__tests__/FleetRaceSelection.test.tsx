@@ -291,3 +291,69 @@ it("shows progress and leaves focus where the user moved it while waiting for a 
   expect(close).toHaveFocus();
   expect(submissions()).toHaveLength(1);
 });
+
+it.each([
+  "match", "count", "sequence", "watermark", "replacement", "overlap", "second refresh",
+])("checks %s when a winner event starts a refresh before the command reply", async (scenario) => {
+  await open();
+  await review("T-202");
+  const before = fleet.getState();
+  const count = reads();
+  const seq = String(BigInt(before.watermarkSeq) + 1n);
+  const raceId = "race-preview-01";
+  let finish!: () => void;
+  let renew!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  const firstRefresh = new Promise<void>((resolve) => { renew = resolve; });
+  const overlap = scenario === "overlap" || scenario === "second refresh";
+  invoke.mockImplementation(async (cmd, args) => {
+    const request = args?.request;
+    if (request?.command === "events.since") return {
+      ok: true, requestId: request.requestId, seq, result: { events: [{
+        generation: before.generation, seq, runId: "run-billing-1", entityId: raceId, revision: "2",
+        eventType: "race.winner_selected", createdAtMs: Date.now(), projection: {
+          raceId, winnerTaskId: "T-202", winnerDispatchId: "disp-maple", preservedLosingWorktreeCount: scenario === "count" ? 1 : 2,
+        },
+      }] },
+    };
+    const reply = await invokeOrchestration<Record<string, unknown>>(cmd, args);
+    if (overlap && cmd === "orchestration_subscribe" && reads() === count + 1) await firstRefresh;
+    if (scenario === "watermark" && cmd === "orchestration_subscribe") return { ...reply, watermarkSeq: before.watermarkSeq };
+    if (request?.command !== "race.select") return reply;
+    await hold;
+    return { ...reply, seq: scenario === "sequence" ? String(BigInt(seq) + 1n) : seq };
+  });
+  confirm();
+  await waitFor(() => expect(submissions()).toHaveLength(1));
+  if (overlap) {
+    let syncing!: Promise<void>;
+    await act(async () => { syncing = fleet.getState().syncEventsSince(); });
+    await waitFor(() => expect(reads()).toBe(count + 1));
+    await act(async () => { finish(); await hold; });
+    absent("receipt");
+    if (scenario === "second refresh") await act(async () => fleet.getState().refresh());
+    await act(async () => { renew(); await syncing; });
+  } else {
+    await act(async () => fleet.getState().syncEventsSince());
+    expect(fleet.getState().subscriptionId).not.toBe(before.subscriptionId);
+    absent("receipt");
+    if (scenario === "replacement") act(() => {
+      const renewed = fleet.getState().subscriptionId;
+      fleet.setState({ subscriptionId: "unrelated" });
+      fleet.setState({ subscriptionId: renewed });
+    });
+    await act(async () => { finish(); await hold; });
+  }
+  if (scenario === "replacement" || scenario === "second refresh") absent("receipt");
+  else if (scenario === "match" || scenario === "overlap") {
+    expect(await screen.findByTestId("fleet-race-receipt")).toHaveTextContent("Preserved worktrees · 2");
+    expect(get("receipt")).toHaveTextContent("disp-maple");
+    expect(get("receipt")).toHaveFocus();
+  } else {
+    expect(await screen.findByTestId("fleet-race-receipt")).toHaveTextContent("Could not verify");
+    expect(get("receipt")).not.toHaveTextContent("disp-maple");
+  }
+  expect(el("tools-modal")).not.toHaveTextContent("qa-private");
+  expect(reads()).toBe(count + (scenario === "second refresh" ? 2 : 1));
+  expect(submissions()).toHaveLength(1);
+});

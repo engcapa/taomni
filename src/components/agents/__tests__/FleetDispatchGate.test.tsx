@@ -295,3 +295,53 @@ it("the gate fixture refuses stale actors, mismatched releases, cross-task reque
   expect((await send("gate.resolve", review)).ok).toBe(false);
   expect((await send("gate.create", { expected })).ok).toBe(false);
 });
+
+it.each(["pause", "allow", "other hold", "lock"] as const)("checks %s when events.since refreshes before the reply", async (mode) => {
+  if (mode === "allow") window.history.replaceState({}, "", "/?fleetFixture=dispatch-gate&gateStart=immediate");
+  await open();
+  if (mode === "allow") {
+    await review();
+    confirm();
+    await screen.findByTestId("fleet-dispatch-gate-allow");
+  }
+  const opening = mode !== "allow";
+  await review(opening ? "pause" : "allow");
+  const before = fleet.getState();
+  const count = reads();
+  const seq = String(BigInt(before.watermarkSeq) + 1n);
+  const eventGate = mode === "other hold" ? "gate-main-" + "f".repeat(32) : gateId;
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const request = args?.request;
+    if (request?.command === "events.since") return {
+      ok: true, requestId: request.requestId, seq, result: { events: [{
+        generation: before.generation, seq, runId: expected.runId, entityId: eventGate, revision: opening ? "1" : "2",
+        eventType: opening ? "gate.opened" : "gate.resolved", createdAtMs: Date.now(),
+        projection: { gateId: eventGate, targetId: expected.taskId, state: opening ? "open" : "approved",
+          ...(!opening && { decision: "allow" }) },
+      }] },
+    };
+    const reply = await invokeOrchestration<Record<string, unknown>>(cmd, args);
+    if (request?.command !== (opening ? "gate.create" : "gate.resolve")) return reply;
+    await hold;
+    return { ...reply, seq };
+  });
+  confirm();
+  await waitFor(() => expect(submissions()).toHaveLength(opening ? 1 : 2));
+  await act(async () => fleet.getState().syncEventsSince());
+  expect(fleet.getState().subscriptionId).not.toBe(before.subscriptionId);
+  absent("result");
+  if (mode === "lock") act(() => {
+    vault.setState({ state: "locked" });
+    vault.setState({ state: "unlocked" });
+  });
+  await act(async () => { finish(); await hold; });
+  if (mode === "lock") absent("result");
+  else if (mode === "other hold") {
+    expect(await result()).toHaveTextContent("Could not verify");
+    expect(get("allow")).toBeDisabled();
+  } else expect(await result()).toHaveTextContent(opening ? "Scheduling paused" : "Scheduling hold released");
+  expect(reads()).toBe(count + 1);
+  expect(submissions()).toHaveLength(opening ? 1 : 2);
+});

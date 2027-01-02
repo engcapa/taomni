@@ -131,20 +131,16 @@ export function useDispatchGate(taskId: string | undefined) {
       const request = "dispatch-gate-" + crypto.randomUUID();
       submitted.add(source);
       timer = window.setTimeout(() => { report("gateUnverified"); flight.release(); }, 60_000);
+      readback = watchTaskReadback({ kind: "gate", taskId: id, runId, gateId }, flight, actor.current);
       const reply = gateId
         ? await orchestrationRequest("gate.resolve", { expected, gateId, revision, decision: "allow" }, request)
         : await orchestrationRequest("gate.create", { expected }, request);
       if (!live()) return;
       const confirmed = confirmedGate(reply, request, expected);
-      if (!confirmed) return report("gateUnverified");
-
-      const snapshot = watchTaskReadback();
-      readback = snapshot;
-      flight.current = () => actor.current() && snapshot.current();
-      await fleet.getState().refresh();
+      const verified = await readback.verify(reply.seq, confirmed);
       if (!live()) return;
       const task = fleet.getState().tasks.find((row) => row.id === id);
-      if (!snapshot.renewed() || !task || !gateApplied(task, expected, confirmed)) return report("gateUnverified");
+      if (!verified || !confirmed || !task || !gateApplied(task, expected, confirmed)) return report("gateUnverified");
       report(gateId ? "gateReleased" : "gatePaused");
     } catch {
       if (submitted.has(source)) report("gateUnverified");

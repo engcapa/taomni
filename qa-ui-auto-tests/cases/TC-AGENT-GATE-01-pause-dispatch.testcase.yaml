@@ -250,6 +250,9 @@ verification:
   - check: In an approved host fixture, open and resolve an owner dispatch hold and an ordinary gate. Compare the same event cursor from the unlocked main window, a detached window and a locked session.
     method: external
     reason: Only the unlocked owner sees the hold identity and decision. Other readers receive a neutral invalidation at each original hold sequence, retain ordinary gate events, and gain no power to release the owner hold. The scheduler still receives both original resolutions.
+  - check: Deliver the exact owner hold event before each pause or release response. Include an immediate first dispatch after release, then repeat with another hold ID, a conflicting sequence, a revoked Vault or an intervening refresh.
+    method: external
+    reason: A fresh task and the matching original receipt are both required. A lone event cannot announce success. A confirmed release remains visible through the first dispatch without a second submission or any new operation approval.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

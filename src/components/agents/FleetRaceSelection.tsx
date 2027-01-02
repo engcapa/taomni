@@ -130,18 +130,13 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
       setWorking(group.id);
       const id = "race-select-" + crypto.randomUUID();
       timer = window.setTimeout(() => { report(); flight.release(); }, 60_000);
+      readback = watchTaskReadback({ kind: "race", taskId, runId, choice, members: group.members.length }, flight, actor.current);
       const reply = await orchestrationRequest("race.select", params, id);
       if (!live()) return;
       const count = preservedCount(reply, id, choice, group.members.length);
-      if (count === undefined) return report();
-      // Only this confirmed command may renew the subscription to read the closed group.
-      // Keep watching the original actor, task, run and generation during renewal.
-      const snapshot = watchTaskReadback();
-      readback = snapshot;
-      flight.current = () => actor.current() && snapshot.current();
-      await fleet.getState().refresh();
+      const verified = await readback.verify(reply.seq, count);
       if (!live()) return;
-      report(snapshot.renewed() && raceClosed(fleet.getState().tasks, runId, group, member.id) ? count : undefined);
+      report(verified && raceClosed(fleet.getState().tasks, runId, group, member.id) ? count : undefined);
     } catch {
       report();
     } finally {
