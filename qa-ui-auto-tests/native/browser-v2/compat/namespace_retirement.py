@@ -16,6 +16,7 @@ def verify(include: Path):
                        check=True, timeout=90)
         checks = [
             ("filter", 0, b""), ("network", 0, b""), ("natural", 0, b""),
+            ("late-one", 105, b"tao-reap:one\n"),
             ("nonzero", 105, b"tao-reap:nonzero\n"), ("late", 105, b"tao-reap:nonzero\n"),
             ("kill", 105, b"tao-reap:sigkill\n"), ("signal", 105, b"tao-reap:signal\n"),
             ("timeout", 105, b"tao-reap:sigkill\n"), ("parent", 106, b""),

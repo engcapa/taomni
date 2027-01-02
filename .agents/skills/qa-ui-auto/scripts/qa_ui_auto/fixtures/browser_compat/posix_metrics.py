@@ -9,7 +9,7 @@ from .package import check, read, target
 
 TRAFFIC = ["denied", "link", "dns", "proxy", "webTcp", "quic", "ice", "turn", "rtc"]
 PHASES = {"entry", "handshake", "isolation", "bootstrap", "context", "census", "live", "shutdown"}
-REAP_HINTS = {"reap-sigkill", "reap-signal", "reap-nonzero", "reap-mismatch"}
+REAP_HINTS = {"reap-sigkill", "reap-signal", "reap-one", "reap-nonzero", "reap-mismatch"}
 NOTICES = {
     "zygote-launch", "zygote-startup", "zygote-fork", "namespace", "sandbox", "child-launch",
     "security-state", "file-broker", "seccomp", "gpu-init", "gpu-process", "gpu-policy",

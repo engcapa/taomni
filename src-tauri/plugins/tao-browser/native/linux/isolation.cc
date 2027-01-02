@@ -345,6 +345,7 @@ bool NoOrphan(int parent) {
 // The supervisor discards these hints unless the guard actually exits 105.
 void ReapFailure(int status, bool mismatch) {
   const char* line = mismatch ? "tao-reap:mismatch\n"
+      : WIFEXITED(status) && WEXITSTATUS(status) == 1 ? "tao-reap:one\n"
       : WIFEXITED(status) ? "tao-reap:nonzero\n"
       : WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL ? "tao-reap:sigkill\n"
       : "tao-reap:signal\n";

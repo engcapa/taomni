@@ -20,7 +20,7 @@ class PackageGuardTests(unittest.TestCase):
                    failure="browser-missing-shutdown", exitCode=105, admitted=True, retired=True,
                    binding="a"*64, evidence=None)
         with patch.object(posix_metrics, "target", return_value="linux-x86_64"):
-            for hint in ["reap-sigkill", "reap-signal", "reap-nonzero", "reap-mismatch"]:
+            for hint in ["reap-sigkill", "reap-signal", "reap-one", "reap-nonzero", "reap-mismatch"]:
                 record = dict(row, notices=["cef-fatal", hint])
                 self.assertEqual(posix_metrics.project(json.dumps(record)), record)
                 for change in [dict(exitCode=None), dict(exitCode=0), dict(exitCode=78),
