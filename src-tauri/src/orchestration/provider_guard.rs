@@ -15,6 +15,8 @@ pub(super) struct PreparedCommand {
     pub(super) broker: Option<super::model_gateway::Guard>,
     #[cfg(target_os = "linux")]
     pub(super) acp_sources: Option<super::acp_peer::Sources>,
+    #[cfg(target_os = "linux")]
+    acp_permit: Option<super::acp_peer::Permit>,
 }
 
 impl std::ops::Deref for PreparedCommand {
@@ -36,6 +38,7 @@ impl PreparedCommand {
             rollback: Rollback(None),
             broker: None,
             acp_sources: None,
+            acp_permit: None,
         }
     }
     #[cfg(target_os = "macos")]
@@ -53,7 +56,7 @@ impl PreparedCommand {
         // A managed ACP launch must transfer the original sealed source
         // identities to its owned ActorProcess for every later turn.
         #[cfg(target_os = "linux")]
-        if self.acp_sources.is_some() {
+        if self.acp_sources.is_some() || self.acp_permit.is_some() {
             return Err(denied());
         }
         self.rollback.0 = None;
@@ -71,7 +74,9 @@ impl PreparedCommand {
 
     #[cfg(target_os = "linux")]
     fn check_acp_sources(&self) -> std::io::Result<()> {
-        if self.acp_sources.as_ref().is_some_and(|s| !s.current()) {
+        if self.acp_sources.is_some() != self.acp_permit.is_some()
+            || self.acp_sources.as_ref().is_some_and(|s| !s.current())
+        {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 "approved ACP launch source changed",
@@ -82,7 +87,14 @@ impl PreparedCommand {
 
     pub(super) fn spawn(&mut self) -> std::io::Result<tokio::process::Child> {
         #[cfg(target_os = "linux")]
-        self.check_acp_sources()?;
+        let child = {
+            self.check_acp_sources()?;
+            match &self.acp_permit {
+                Some(permit) => permit.spawn(&mut self.command)?,
+                None => self.command.spawn()?,
+            }
+        };
+        #[cfg(not(target_os = "linux"))]
         let child = self.command.spawn()?;
         // Ownership moves to the supervisor. After spawn an OS exit proof is mandatory.
         self.rollback.0 = None;
@@ -205,6 +217,8 @@ fn prepare_command(
             broker: None,
             #[cfg(target_os = "linux")]
             acp_sources: None,
+            #[cfg(target_os = "linux")]
+            acp_permit: None,
         }
     };
     cmd.env_clear();
@@ -465,12 +479,14 @@ fn sandbox(
         .arg("--chdir")
         .arg(&root);
     let mut acp_sources = None;
+    let mut acp_permit = None;
     if let Some(plan) = broker {
         if let Some(guard) = &guard {
             plan.attach(&mut cmd, guard);
         }
     } else if let Some(mount) = acp {
         if resident.is_none() {
+            acp_permit = Some(super::acp_peer::Permit::install(&mut cmd));
             acp_sources = Some(mount.attach(&mut cmd)?);
         }
     } else {
@@ -481,6 +497,7 @@ fn sandbox(
         rollback,
         broker: guard,
         acp_sources,
+        acp_permit,
     })
 }
 

@@ -61,6 +61,9 @@ impl<'a> Mount<'a> {
         // Standalone test clients have no supervisor epoch. A production
         // launch does; recheck it during both bounded image reads.
         let owner = crate::orchestration::launch_admission::model_owner().ok();
+        if owner.is_none() && !resident && !cfg!(test) {
+            return Err(unavailable());
+        }
         let live = || {
             owner.as_ref().is_none_or(|(weak, epoch)| {
                 weak.upgrade().is_some_and(|owner| {
@@ -174,6 +177,10 @@ impl Sources {
         self.current_for(pin, program, cli) && self.current()
     }
 }
+
+#[path = "acp_managed_spawn.rs"]
+mod spawn;
+pub(in crate::orchestration) use spawn::Permit;
 
 #[cfg(test)]
 #[path = "acp_managed_image_tests.rs"]
