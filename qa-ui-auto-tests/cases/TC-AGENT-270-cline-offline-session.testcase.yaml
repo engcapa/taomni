@@ -918,6 +918,20 @@ verification:
       then repeat with a stale Vault epoch and a cancelled dispatch. Require no new lease or provider prompt on denial.
       Reject a replacement without replaying the original prompt. Retain the prior stop and wake accounting rules from
       TC-AGENT-013. Keep only redacted outcomes and counts. Verify Linux x64 and ARM64 separately where already supported.
+  - check: In a disposable authorized host-config profile, compare the exact original approved ACP v2 pin and its
+      serialized identity when the optional isolation field is omitted with independent otherwise identical
+      pins containing explicit isolation null, malformed number/bool/object/array, unsupported mode or duplicate
+      isolation with a valid typed value in both orders. Repeat for activeResume, residentResume and every
+      background opt-in with null or malformed type. Exercise the actual host-config, plan and claim entry for
+      the original peer and a mismatched alias before any provider is launched or original accepted turn is resumed.
+    method: external
+    reason: Omission alone preserves the original legacy wire binding and grants no new isolation or resume authority.
+      Every malformed present field must deny ACP peer admission/routing/claim before opening a transport, issuing
+      a prompt, creating a slot or using original credentials; never replace file-snapshot isolation or a specific
+      reviewed scope with an ordinary managed peer. A valid typed isolation mode still requires its own exact
+      reviewed binding, platform, file/IPC/network isolation, provider and capability gates, with no workspace-write
+      authority from a text-only mode. Verify actual supported platform controls and real transport separately;
+      the Cline offline probe or configured pin alone cannot attest provider operation or a stronger OS sandbox.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
