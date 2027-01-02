@@ -205,3 +205,79 @@ it("leaves a pending GET dormant until the original user reviews and reopens it"
     identityId: "one", address: preview.address, reviewId: preview.review.id,
   });
 });
+
+async function reviewedLaunch() {
+  const state = initial();
+  const policy = state.networkStatus!;
+  const route = policy.identities.one;
+  route.resolvedRoute = "direct";
+  let notify!: () => void;
+  let ready!: (value: import("./channel").PageStream) => void;
+  const openPage = vi.fn<NonNullable<Api["openPage"]>>(() => new Promise((resolve) => { ready = resolve; }));
+  const invoke = vi.fn().mockImplementation(async (method) => {
+    if (method === "browser/state") return structuredClone(state);
+    if (method === "browser/resolve") return preview;
+    throw Error("unexpected edit");
+  });
+  const api: Api = { invoke, openPage, watchBrowserState: (fn) => { notify = fn; return vi.fn(); } };
+  render(<BrowserView active api={api} />);
+  const field = await screen.findByTestId("bv2-address");
+  fireEvent.change(field, { target: { value: preview.address } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.click(await screen.findByTestId("bv2-route-accept"));
+  await waitFor(() => expect(openPage).toHaveBeenCalledOnce());
+  expect(openPage.mock.calls[0][0]).toMatchObject({
+    identityId: "one", reviewId: "first-window", routeRevision: 3, hostInstance: "original",
+  });
+  // consume_review persists the consent and Core broadcasts the update
+  // before the WebSocket receives "ready" from the signed engine.
+  policy.policyRevision++;
+  route.reviewRequired = false;
+  route.tabs++;
+  return { policy, route, ready, signal: openPage.mock.calls[0][1], refresh: () => act(async () => notify()), openPage };
+}
+
+it("keeps a reviewed page paired through its own policy receipt and subsequent status samples", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    clearRect: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
+  try {
+    const { signal, ready, refresh, route, openPage } = await reviewedLaunch();
+    await refresh();
+    expect(signal.aborted).toBe(false);
+    const write = vi.fn();
+    const dispose = vi.fn();
+    await act(async () => ready({
+      owner: { hostInstance: "original", identityId: "one", windowInstance: "main", routeRevision: 3,
+        generation: "generation", surfaceId: "surface" },
+      listen: () => vi.fn(), write, dispose,
+    }));
+    const surface = await screen.findByTestId("bv2-surface");
+    expect(write).toHaveBeenCalled();
+    route.actualSandbox = "enabled";
+    route.downloads++;
+    await refresh();
+    expect(screen.getByTestId("bv2-surface")).toBe(surface);
+    expect(dispose).not.toHaveBeenCalled();
+    expect(openPage).toHaveBeenCalledOnce();
+  } finally {
+    canvas.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(["policy", "sandbox", "application", "route", "review", "transport"])(
+  "cancels a reviewed launch when a different %s change arrives before ready", async (change) => {
+    const { policy, route, signal, refresh } = await reviewedLaunch();
+    if (change === "policy") policy.policyRevision++;
+    if (change === "sandbox") policy.sandboxPreference = "askEachLaunch";
+    if (change === "application") policy.applicationRevision = "different";
+    if (change === "route") route.routeRevision++;
+    if (change === "review") route.reviewRequired = true;
+    if (change === "transport") route.resolvedRoute = "proxy";
+    await refresh();
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByTestId("bv2-surface")).toBeNull();
+  },
+);

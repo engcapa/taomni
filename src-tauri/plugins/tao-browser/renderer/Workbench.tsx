@@ -10,6 +10,7 @@ import { TabStrip, reorder, togglePin, type Tab } from "./TabStrip";
 import type { Api, Panel, Destination } from "./control";
 import { RouteDialog, useReview } from "./Policy";
 import { navigateTab } from "./navigateTab";
+import { usePageAdmissions } from "./usePageAdmissions";
 import { readerStatus, sourceReady, SourceTab } from "./SourceTab";
 import { isMac, toolError, toolFocus, toolShortcut, zoomShortcut, type SourceAction, type ToolDispatch } from "./pageTools";
 import { PageSurface, type PagePort, type Status } from "./PageSurface";
@@ -41,7 +42,6 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   }, [active, state.revision]);
   useEffect(() => { setBookmarks(null); setFinding(undefined); }, [selected]);
   useEffect(() => { if (!identity.enabled) setRecent([]); }, [identity.enabled]);
-  const [resolving, setResolving] = useState(false);
   const sequence = useRef(tabs.length - 1);
   const workspace = useId();
   const pages = useRef(new Map<number, PagePort>());
@@ -59,8 +59,8 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       ? { ...tab, port: undefined, status: undefined, tools: undefined, media: undefined, preview: undefined, error: true } : tab));
   }, [api, ready]);
   const input = useRef<HTMLInputElement>(null);
-  const pending = useRef<AbortController | null>(null);
-  const linked = useRef(new Map<number, AbortController>());
+  const { pending, resolving, cancel, cancelLinked, begin, finish, reviewed } =
+    usePageAdmissions(api, state, identity.id, active, ready);
   const queued = useRef<{ tab: Tab; incoming?: Destination } | null>(null);
   const latest = useRef({ tabs, selected, active });
   latest.current = { tabs, selected, active };
@@ -99,21 +99,6 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   });
   const bookmarked = identity.bookmarks.some((item) => item.url === preview?.address);
 
-  function cancel() {
-    pending.current?.abort();
-    pending.current = null;
-    setResolving(false);
-  }
-  useEffect(() => {
-    cancel();
-    const loads = linked.current;
-    return () => {
-      pending.current?.abort();
-      for (const load of loads.values()) load.abort();
-      loads.clear();
-    };
-  }, [active, api, state.revision, ready, policy?.policyRevision, policy?.applicationRevision,
-    policy?.identities[identity.id]?.routeRevision]);
   function patch(change: Partial<Tab>, id = selected) {
     setTabs((all) => all.map((tab) => tab.id === id ? { ...tab, ...change } : tab));
   }
@@ -178,8 +163,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   async function close(target = selected) {
     if (closing.current.has(target)) return;
     if (target === selected) cancel();
-    linked.current.get(target)?.abort();
-    linked.current.delete(target);
+    cancelLinked(target);
     const closingTab = tabs.find((tab) => tab.id === target);
     const port = closingTab?.port;
     const reader = closingTab?.source;
@@ -327,26 +311,21 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   async function resolve(value: string, background?: Tab) {
     const tab = background ?? current;
     if (!active || !identity.enabled || !value.trim() || busy || closing.current.has(tab.id)) return;
-    const controller = new AbortController();
-    if (background) {
-      linked.current.set(tab.id, controller);
-    } else {
-      cancel();
-      linked.current.get(tab.id)?.abort();
-      pending.current = controller;
-      setResolving(true);
-    }
+    const controller = begin(tab.id, !!background);
     countResolution((n) => n + 1);
     try {
       await navigateTab({ api, state, identity, ready, workspace, current: tab, signal: controller.signal, value,
-        confirm: async (data, signal) => !background && review.review(data, signal),
+        confirm: async (data, signal) => {
+          if (background || !await review.review(data, signal)) return false;
+          if (!tab.ephemeral && !tab.port) reviewed(controller, data);
+          return true;
+        },
         focus: () => { if (!background) input.current?.focus(); },
         patch: (change) => patch(change, tab.id),
         attached: (port) => pages.current.set(tab.id, port),
       });
     } finally {
-      if (linked.current.get(tab.id) === controller) linked.current.delete(tab.id);
-      if (pending.current === controller) cancel();
+      finish(tab.id, controller);
     }
   }
 
