@@ -25,12 +25,22 @@ def prepare(case):
     Input(case)
 
 
-def painted(case, ctx, key, *, tabs=1, surfaces=1, route="direct", number=1, lease=True, policy="chromeDefault"):
+def painted(case, ctx, key, *, tabs=1, surfaces=1, route="direct", number=1, lease=True,
+            policy="chromeDefault", previous=None, origin=None):
     lab = case.lab
     lab.wait(key, minimum=number)
     def complete():
         row = observe(ctx)
         check(not row["error"], "A controlled page navigation failed")
+        # The origin can post ready before the host has delivered OnLoadEnd
+        # and the new paint to React. Do not start the stability interval on
+        # a previous document, even if the same canvas already looks detailed.
+        if previous is not None:
+            check(redact(row["mount"]) == previous["mount"], "Same-tab navigation replaced its surface")
+            if row["document"] <= previous["document"] or row["frame"] <= previous["frame"]:
+                return None
+        if origin is not None and row["origin"].removesuffix("/") != origin:
+            return None
         if (row["tabs"] == tabs and row["surfaces"] == surfaces
                 and row["mount"] and row["frame"] > 0 and row["document"] > 0 and not row["loading"]
                 and (row["lease"] or not lease) and row["sandbox"] == "enabled"
@@ -41,7 +51,8 @@ def painted(case, ctx, key, *, tabs=1, surfaces=1, route="direct", number=1, lea
     first = until(complete, "Missing live sandboxed content or the expected tab count", 12)
     time.sleep(.25)
     last = complete()
-    check(last and first["mount"] == last["mount"] and first["document"] == last["document"],
+    check(last and first["mount"] == last["mount"] and first["document"] == last["document"]
+          and last["frame"] >= first["frame"],
           "Unstable content or replaced surface")
     check(lab.count(key, route) == number and lab.count(key) == number,
           "Unexpected request count or route in the actual document")

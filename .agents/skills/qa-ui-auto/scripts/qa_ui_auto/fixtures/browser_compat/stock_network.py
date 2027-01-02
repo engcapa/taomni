@@ -118,7 +118,7 @@ def retirement(case, tree, key):
 
 def local(case, ctx, phase):
     lab = case.lab
-    content = painted(case, ctx, phase)
+    content = routes.navigation(case, ctx, phase)
     tree = sample(case.package)
     check(tree.roots == case.active.roots and set(tree.roles) == set(case.active.roles),
           "An ordinary loopback navigation replaced the engine")

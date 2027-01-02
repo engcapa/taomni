@@ -25041,7 +25041,7 @@ TC-BV2-COMPAT-014 (F-BROWSER-1, F-Modules-1) activates the independent browser r
 
 TC-BV2-COMPAT-015 (F-BROWSER-1, F-Modules-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3) opens Markdown from Explorer, checks default handoff to the installed module and requires one painted navigation after first-use review.
 
-TC-BV2-COMPAT-016 (F-BROWSER-1, F-Modules-1) exercises real-page history and reload, address clipboard input, native find and zoom, tab switching, close, reopening and independent process retirement. It verifies no-cache WebSocket retirement across Back and Forward, live connections during tab switches and independent retirement on both map closures. TC-BV2-COMPAT-002 and TC-BV2-COMPAT-033 require immediate retirement for a discarded no-store page.
+TC-BV2-COMPAT-016 (F-BROWSER-1, F-Modules-1) exercises real-page history and reload, address clipboard input, native find and zoom, tab switching, close, reopening and independent process retirement. It verifies no-cache WebSocket retirement across Back and Forward, live connections during tab switches and independent retirement on both map closures. TC-BV2-COMPAT-002 and TC-BV2-COMPAT-033 require immediate retirement for a discarded no-store page. Each subsequent direct navigation must advance the document and frame on the same mount and present the expected origin before stability sampling.
 
 TC-BV2-COMPAT-017 (F-BROWSER-1, F-Modules-1) plays generated VP8 and VP9 clips, verifies real decoded frames, audio, seek, mute, pause and completion, and checks privacy-preserving device refusal.
 

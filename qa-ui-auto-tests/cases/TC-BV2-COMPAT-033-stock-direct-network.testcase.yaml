@@ -82,8 +82,8 @@ verification:
     - {step: 20, expectation: 'The independent proxy lure received its calibration request. No engine opened.'}
     - {step: 24, expectation: 'Submitting a desktop control address created no surface or origin request.'}
     - {step: 33, expectation: 'The HTTPS redirect, Worker and WebSocket reached the direct origin. The controller listener received zero requests.'}
-    - {step: 37, expectation: 'The first signed execution reached the real IPv4 listener.'}
-    - {step: 41, expectation: 'The same execution reached the real IPv6 listener.'}
+    - {step: 37, expectation: 'The first signed execution reached the real IPv4 listener. The original mount presented the new document, frame and exact origin across two stable samples.'}
+    - {step: 41, expectation: 'The same execution reached the real IPv6 listener with a fresh document and frame on the original mount.'}
     results: [20, 24, 33, 37, 41]
   - id: V-C33-loopback
     requirement: Navigate in the same tab to the local HTTP listener and close the engine normally.
@@ -91,7 +91,7 @@ verification:
     actions: [42, 43, 46, 47, 50]
     checkpoints:
     - {step: 45, expectation: 'The loopback literal rendered a stable document with the same signed owner.'}
-    - {step: 49, expectation: 'The localhost name reached the same listener and no request reached the control service.'}
+    - {step: 49, expectation: 'The localhost name reached the same listener. Both loopback hops committed their exact origins and new frames on the original mount. No request reached the control service.'}
     - {step: 52, expectation: 'The original process and profile lease retired with a matching successful exit.'}
     - {step: 53, expectation: 'All six direct documents arrived once and the only proxy request remained the calibration control.'}
     - {step: 54, expectation: 'The workbench and native desktop finished without runtime errors.'}

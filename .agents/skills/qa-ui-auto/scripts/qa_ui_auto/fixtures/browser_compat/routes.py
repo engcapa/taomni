@@ -96,10 +96,29 @@ def verify_boundary(case):
             "systemProxy": True}
 
 
+def navigation(case, ctx, phase):
+    # All of these steps navigate the original direct tab. They must each
+    # produce a new signed host document, even for the two loopback forms.
+    destination = {
+        "direct": (None, True), "ipv4": (IP, True), "ipv6": (V6, True),
+        "download-page": (None, True), "local-http": ("127.0.0.1", False),
+        "local-name": ("localhost", False),
+    }
+    host, secure = destination[phase]
+    previous = None if phase == "direct" else case.direct_page
+    origin = case.lab.access.origin(host, secure=secure)
+    page = painted(case, ctx, phase, previous=previous, origin=origin)
+    case.direct_page = page
+    return page
+
+
 def connected(case, ctx, phase):
     lab = case.lab
     wanted = PAGES.get(phase, "direct")
-    row = painted(case, ctx, phase, route=wanted)
+    if phase in ("direct", "ipv4", "ipv6", "download-page"):
+        row = navigation(case, ctx, phase)
+    else:
+        row = painted(case, ctx, phase, route=wanted)
     if phase in PAGES:
         for key in ("worker", "socket"):
             check(lab.wait(phase, key) == 1, "Unexpected repeated worker or web socket response")
