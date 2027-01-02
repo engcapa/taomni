@@ -5,6 +5,7 @@ use super::{
     BoundHome, OrchestrationError, Path, PathBuf, credential_target, ensure_private_directory,
     location::exists, unavailable, valid_dispatch_id,
 };
+use rustix::fs::{AtFlags, unlinkat};
 use std::{fs, os::unix::fs::MetadataExt};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
@@ -21,22 +22,45 @@ fn directory(path: &Path) -> Result<fs::Metadata> {
 }
 
 // Strip the known login before checking the archive, even on a collision.
-// Do not follow a link from the credential parent.
-fn remove_credential(bound: &BoundHome, home: &Path) -> Result<()> {
-    let Some((dir, name)) = credential_target(&bound.owner.provider) else {
+// The only mutating syscall here uses the exact checked directory handle.
+fn remove_credential(bound: &BoundHome) -> Result<()> {
+    remove_credential_at(bound, || {})
+}
+
+fn check_credential_parent(bound: &BoundHome, parent: &fs::File) -> Result<()> {
+    bound.check()?;
+    let held = parent.metadata().map_err(|_| unavailable())?;
+    let current = bound.credential_parent()?.ok_or_else(unavailable)?;
+    let named = current.metadata().map_err(|_| unavailable())?;
+    if !held.is_dir()
+        || held.uid() != unsafe { libc::geteuid() }
+        || (held.dev(), held.ino()) != (named.dev(), named.ino())
+    {
+        return Err(unavailable());
+    }
+    bound.check()
+}
+
+fn remove_credential_at(bound: &BoundHome, before_unlink: impl FnOnce()) -> Result<()> {
+    let Some((_, name)) = credential_target(&bound.owner.provider) else {
         return Ok(());
     };
-    let parent = home.join(dir);
-    if exists(&parent)? {
-        bound.check()?;
-        directory(&parent)?;
-        match fs::remove_file(parent.join(name)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err(unavailable()),
-        }
+    bound.check()?;
+    let Some(parent) = bound.credential_parent()? else {
+        return bound.check();
+    };
+    check_credential_parent(bound, &parent)?;
+    before_unlink();
+    // The directory may have been renamed after the check. Its handle
+    // still identifies the original checked object, not its replacement.
+    // A leaf symlink, if present, is itself unlinked rather than followed.
+    match unlinkat(&parent, name, AtFlags::empty()) {
+        Ok(()) | Err(rustix::io::Errno::NOENT) => {}
+        Err(_) => return Err(unavailable()),
     }
-    Ok(())
+    // Do not proceed with transcript preservation or recursive cleanup
+    // after detecting a changed directory or binding.
+    check_credential_parent(bound, &parent)
 }
 
 struct Transcript {
@@ -133,7 +157,7 @@ pub(in crate::orchestration) fn remove_terminal_home(
         return Ok(Vec::new());
     }
     let bound = BoundHome::load(profile, dispatch)?;
-    remove_credential(&bound, &home)?;
+    remove_credential(&bound)?;
     let archived = preserve(profile, dispatch, &home, &bound)?;
     bound.check()?;
     fs::remove_dir_all(&home).map_err(|_| unavailable())?;
@@ -144,3 +168,7 @@ pub(in crate::orchestration) fn remove_terminal_home(
     fs::remove_file(&binding).map_err(|_| unavailable())?;
     Ok(archived)
 }
+
+#[cfg(test)]
+#[path = "provider_home_retire_tests.rs"]
+mod tests;

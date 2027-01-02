@@ -1,9 +1,10 @@
 //! Host-only binding for one managed Linux dispatch. A pathname or a
 //! matching credential is not proof of ownership of a writable HOME.
 use super::{
-    FileIdentity, HomeBinding, OrchestrationError, file_identity, private_directory, private_file,
-    read_binding, unavailable, valid_dispatch_id,
+    FileIdentity, HomeBinding, OrchestrationError, credential_target, file_identity,
+    private_directory, private_file, read_binding, unavailable, valid_dispatch_id,
 };
+use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, Metadata, OpenOptions},
@@ -186,6 +187,35 @@ impl BoundHome {
     pub(super) fn check(&self) -> Result<()> {
         self.dirs.check()?;
         self.check_record()
+    }
+
+    // Resolve only the provider's fixed login directory within the original
+    // persisted HOME object, never through its current absolute pathname.
+    // Other mounts (including same-device bind mounts) are not that HOME.
+    pub(super) fn credential_parent(&self) -> Result<Option<File>> {
+        let (dir, _) = credential_target(&self.owner.provider).ok_or_else(unavailable)?;
+        let object = match openat2(
+            &self.dirs.home.object,
+            dir,
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
+            Mode::empty(),
+            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_XDEV,
+        ) {
+            Ok(fd) => File::from(fd),
+            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            // No weaker pathname fallback when the kernel cannot prove this.
+            Err(_) => return Err(unavailable()),
+        };
+        let meta = object.metadata().map_err(|_| unavailable())?;
+        // Providers may create this child with their normal directory mode.
+        // The enclosing HOME remains private, and its identity is bound.
+        if !meta.is_dir()
+            || meta.uid() != unsafe { libc::geteuid() }
+            || meta.dev() != self.dirs.home.id.device
+        {
+            return Err(unavailable());
+        }
+        Ok(Some(object))
     }
 
     pub(super) fn check_record(&self) -> Result<()> {
