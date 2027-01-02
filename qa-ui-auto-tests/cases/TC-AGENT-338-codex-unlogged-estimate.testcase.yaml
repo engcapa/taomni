@@ -797,4 +797,9 @@ verification:
     reason: Use approved original dispatch windows across 33 and 64 fetches of small signed prices, including repetitions.
       Only the two used endpoints may contribute to the estimate. Verify that exit without a log keeps the entire hold,
       an incomplete independent log hides the estimate and only complete matching rows plus the original exit allow one reconciliation. Reopen and check the same balance.
+  - check: Prove that each extra turn uses the actual funded account before testing detached requests and cursors.
+    method: external
+    reason: Verify account reservations for the same dispatch across a resume and a nine-turn history. Compare a
+      detached request with the original response and with a different response. Confirm only the matching estimate
+      disappears and that a changed response invalidates the prior cursor without charging an extra turn.
 ui_standard: *id002

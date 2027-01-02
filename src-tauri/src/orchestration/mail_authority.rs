@@ -1,6 +1,8 @@
 //! Address binding for direct mail. Called under the command writer, including on replay.
 use super::super::contract::SendMailParams;
+use super::super::mailbox::MailDeliveryView;
 use super::{OrchestrationError, OrchestrationStore, cross_run_denied, denied, store_err};
+use rusqlite::OptionalExtension;
 use unicode_normalization::UnicodeNormalization;
 
 fn reserved_kind(kind: &str) -> Option<&'static str> {
@@ -118,24 +120,58 @@ pub(crate) fn verify_cached_inbox(
     mailbox: &str,
     receipt: &serde_json::Value,
 ) -> Result<(), OrchestrationError> {
+    if receipt.as_object().is_none_or(|obj| obj.len() != 1) {
+        return Err(denied());
+    }
     let mut check = store
         .conn
         .prepare(
-            "SELECT EXISTS(
-            SELECT 1 FROM deliveries d JOIN messages m ON m.id=d.message_id
-            WHERE d.id=?1 AND m.id=?2 AND d.mailbox_id=?3 AND m.run_id=?4
-        )",
+            "SELECT d.mailbox_seq,m.message_type,m.sender_principal,m.payload_ref,
+                d.consumer_generation,d.attempt
+         FROM deliveries d JOIN messages m ON m.id=d.message_id
+         JOIN mailboxes b ON b.id=d.mailbox_id AND b.run_id=m.run_id
+         WHERE d.id=?1 AND m.id=?2 AND b.id=?3 AND m.run_id=?4
+           AND d.consumer_generation=b.consumer_generation AND d.consumer_generation>0
+           AND d.attempt>0 AND d.mailbox_seq>0 AND d.mailbox_seq<=b.next_seq",
         )
         .map_err(|e| store_err("prepare inbox replay", e))?;
+    let mut prior = 0;
     for item in receipt["deliveries"].as_array().ok_or_else(denied)? {
         let delivery = item["deliveryId"].as_str().ok_or_else(denied)?;
         let message = item["messageId"].as_str().ok_or_else(denied)?;
-        let valid: bool = check
-            .query_row([delivery, message, mailbox, run], |r| r.get(0))
-            .map_err(|e| store_err("verify inbox replay", e))?;
-        if !valid {
-            return Err(cross_run_denied());
+        let view = check
+            .query_row([delivery, message, mailbox, run], |row| {
+                Ok(MailDeliveryView {
+                    delivery_id: delivery.to_owned(),
+                    message_id: message.to_owned(),
+                    mailbox_seq: row.get(0)?,
+                    message_type: row.get(1)?,
+                    sender_principal: row.get(2)?,
+                    payload: row.get(3)?,
+                    consumer_generation: row.get::<_, i64>(4)? as u64,
+                    redelivered: row.get::<_, i64>(5)? > 1,
+                })
+            })
+            .optional()
+            .map_err(|e| store_err("verify inbox replay", e))?
+            .ok_or_else(cross_run_denied)?;
+        if view.mailbox_seq <= prior {
+            return Err(denied());
+        }
+        prior = view.mailbox_seq;
+        let mut expected = serde_json::json!(view);
+        // Retention clears the durable body and marks the corresponding
+        // cached item as expired. Neither side can supply the old body.
+        if view.payload.is_empty() && item.get("expired").is_some() {
+            expected["expired"] = serde_json::json!(true);
+        }
+        if item != &expected {
+            return Err(denied());
         }
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "mail_authority_replay_tests.rs"]
+mod replay_tests;

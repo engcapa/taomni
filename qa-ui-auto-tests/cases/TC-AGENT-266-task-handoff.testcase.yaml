@@ -632,4 +632,10 @@ verification:
       after withdrawal or delivery. Only an eligible omitted item may return its verified count and original byte
       length. Inspect the original deadline, payload, events and mailbox to confirm no renewal, cached answer,
       extra delivery, batch identifier, path or annotation text. Confirm the unchanged original preview separately.
+  - check: Reopen an ordinary worker inbox with the same request ID and compare every returned field.
+    method: external
+    reason: In a disposable installation verify two deliveries and the original order. Change the sender, body,
+      message type, consumer generation or order independently and confirm that the whole cached read is denied.
+      Acknowledge one message, expire its body using the approved retention flow and verify that no prior body
+      reappears. Check that retrying creates no new lease or acknowledgement. Verify handoff approval separately.
 ui_standard: *id001

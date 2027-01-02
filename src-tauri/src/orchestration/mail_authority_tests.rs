@@ -26,11 +26,20 @@ fn worker(svc: &OrchestrationService, name: &str) -> Worker {
     );
     assert!(task.ok, "{task:?}");
     let task = task.result.unwrap()["taskId"].as_str().unwrap().to_owned();
+    // The run-specific claim is reserved for built-in plans. This fixture
+    // needs an ordinary worker with a real dispatch and grant in its own run.
+    assert!(
+        svc.commit(|s| s.claim_in_run(now_ms(), Some(&run)))
+            .unwrap()
+            .is_none()
+    );
     let c = svc
-        .commit(|s| s.claim_in_run(now_ms(), Some(&run)))
+        .commit(|s| s.claim_next(now_ms()))
         .unwrap()
-        .unwrap();
+        .expect("the only ready task is this run's worker");
+    assert_eq!(c.run_id, run);
     assert_eq!(c.task_id, task);
+    assert!(!c.resumed);
     svc.commit(|s| s.mark_dispatch_active(&c.dispatch_id, now_ms()))
         .unwrap();
     Worker {

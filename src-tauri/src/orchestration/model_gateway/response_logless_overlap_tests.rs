@@ -62,19 +62,26 @@ fn r2416_a_detached_log_for_this_response_blocks_the_estimate_without_moving_the
 }
 
 fn reserve(f: &Fixture, turn: &str) {
-    f.owner
+    // The fixture provisions an account ceiling. Configuring the run's
+    // turn estimate does not create a second policy for that run.
+    let receipt = f
+        .owner
         .commit(|s| {
             s.reserve_budget_turn(
-                &format!("run:{}", f.state.run),
+                "account:one",
                 &f.state.dispatch,
                 turn,
                 Some(1),
                 false,
                 now_ms(),
-            )?;
-            Ok(())
+            )
         })
         .unwrap();
+    assert_eq!(receipt.scope_key, "account:one");
+    assert_eq!(receipt.dispatch_id, f.state.dispatch);
+    assert_eq!(receipt.turn_id, turn);
+    assert_eq!(receipt.reserved_nano, "1");
+    assert!(!receipt.idempotent_replay);
 }
 
 // The durable table admits both channel counts independently. Insert
