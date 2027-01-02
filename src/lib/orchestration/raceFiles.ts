@@ -21,7 +21,9 @@ function sourcePath(value: string) {
 export function checkedFiles(value: unknown, counts: RaceChanges): RaceFile[] {
   const fail = () => new Error("unverified");
   if (!fitsFileReview(counts) || !Array.isArray(value) || value.length !== counts.added + counts.deleted + counts.modified) throw fail();
-  const paths = new Set<string>();
+  // The input grammar is ASCII. Only identically spelled directories can
+  // recur in a group. A null value reserves the whole path for a file.
+  const paths = new Map<string, string | null>();
   const encoder = new TextEncoder();
   let remaining = 128 * 1024;
   function text(raw: unknown) {
@@ -38,7 +40,13 @@ export function checkedFiles(value: unknown, counts: RaceChanges): RaceFile[] {
   const files: RaceFile[] = [];
   for (const row of value) {
     if (!fields(row, 3) || !sourcePath(row.path) || paths.has(row.path.toLowerCase())) throw fail();
-    paths.add(row.path.toLowerCase());
+    for (let slash = row.path.indexOf("/"); slash >= 0; slash = row.path.indexOf("/", slash + 1)) {
+      const directory = row.path.slice(0, slash);
+      const key = directory.toLowerCase();
+      if (paths.has(key) && paths.get(key) !== directory) throw fail();
+      paths.set(key, directory);
+    }
+    paths.set(row.path.toLowerCase(), null);
     const before = text(row.before);
     const after = text(row.after);
     if (before === after) throw fail();

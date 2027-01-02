@@ -5,7 +5,7 @@ use crate::orchestration::{
     executor::EphemeralSecretFilter,
     search_projection::{restricted, sensitive_name},
 };
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
 const FILES: usize = 8;
@@ -59,6 +59,22 @@ fn allowed_path(path: &str, filter: &EphemeralSecretFilter) -> bool {
         && !restricted(path, filter)
 }
 
+// Check every changed component before reading any content. A shared
+// directory must have exactly one spelling and must never also be a file.
+// allowed_path limits all components to ASCII.
+fn register_path<'a>(paths: &mut BTreeMap<String, Option<&'a str>>, path: &'a str) -> bool {
+    for (end, _) in path.match_indices('/') {
+        let directory = &path[..end];
+        let prior = paths
+            .entry(directory.to_ascii_lowercase())
+            .or_insert(Some(directory));
+        if *prior != Some(directory) {
+            return false;
+        }
+    }
+    paths.insert(path.to_ascii_lowercase(), None).is_none()
+}
+
 pub(super) fn inspect(
     raw: &[u8],
     width: usize,
@@ -66,13 +82,13 @@ pub(super) fn inspect(
     mut read: impl FnMut(&str, usize) -> Result<Vec<u8>>,
 ) -> Result<Vec<FileChange>> {
     let filter = EphemeralSecretFilter::new(epoch, Vec::new());
-    let mut paths = BTreeSet::new();
+    let mut paths = BTreeMap::new();
     let mut plan = Vec::new();
     changes::walk(raw, width, |entry| {
         let path = std::str::from_utf8(entry.path).map_err(|_| changed())?;
         if plan.len() >= FILES
             || !allowed_path(path, &filter)
-            || !paths.insert(path.to_ascii_lowercase())
+            || !register_path(&mut paths, path)
             || [entry.old, entry.new]
                 .into_iter()
                 .flatten()

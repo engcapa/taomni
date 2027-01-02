@@ -129,3 +129,43 @@ fn r2832_enforce_the_combined_budget_at_the_blob_boundary() {
     );
     assert_eq!(caps, [SIDE, SIDE, SIDE, SIDE, 0]);
 }
+
+#[test]
+fn r2866_refuse_ambiguous_components_in_either_order_before_reading_any_blob() {
+    for width in [40, 64] {
+        for (old, new) in [
+            ("src/entry.ts", "src/entry.ts/main.ts"),
+            ("src/head.rs/lib.rs", "src/head.rs"),
+            ("src/out.md", "src/OUT.md/note.txt"),
+            ("src/v1/one.txt", "src/V1/two.txt"),
+            ("source/lib.rs", "Source/readme.md"),
+        ] {
+            let entries = [row(old, "D", width), row(new, "A", width)];
+            for order in [[0, 1], [1, 0]] {
+                let raw = order.map(|index| entries[index].as_str()).concat();
+                let mut reads = 0;
+                let result = inspect(raw.as_bytes(), width, 1, |_, _| {
+                    reads += 1;
+                    Ok(b"text".to_vec())
+                });
+                assert!(result.is_err(), "accepted {old} and {new}");
+                assert_eq!(reads, 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn r2867_exact_shared_directories_and_unrelated_prefixes_remain_reviewable() {
+    let raw = [
+        "src/case.md/one.txt",
+        "src/case.md/two.txt",
+        "src/case.md2/note.txt",
+        "src/case.md2/lib.rs",
+        "other/CASE.md",
+    ]
+    .map(|name| row(name, "A", 40))
+    .concat();
+    let result = inspect(raw.as_bytes(), 40, 1, |_, _| Ok(Vec::new())).unwrap();
+    assert_eq!(result.len(), 5);
+}

@@ -374,4 +374,10 @@ verification:
     reason: Require the original actor, changed-file set, exact parent, destination and dispatch. Reject the entire proposal
       on mismatch. Compare the object store, refs, index, working files, approvals and events before and after. No candidate,
       branch update or merge may result from a preview.
+  - check: Compare a saved change that replaces a text file with a directory of that name, then reverse the change.
+      Repeat with siblings under directories differing only in ASCII case. Test both object formats and both row orders.
+    method: external
+    reason: The owner can review aggregate counts, but no text, partial result or candidate appears. Verify the native
+      reader refuses the group before reading any blob. As a control, two files sharing a consistently spelled directory
+      must remain inspectable. No new permission or update to the repository is permitted.
 ui_standard: *id001
