@@ -785,6 +785,30 @@ verification:
       and C's genuine 15/30 personal settled total; reject an unauthorized future funding grant, returning B
       or a new payer from the historical receipt. Compare ledger, reservation, grant, rollback and audit state
       before/after. Replaying a read or restoring after restart cannot create another debit or consent.
+  - check: After the first actual later C 15 nano-USD charge, independently obtain a separately funded and approved
+      next interval replacing A+C with C alone. Admit the new period only by its own valid authorization, then
+      obtain another signed C 15 charge. In separate copies of the first interval preserve a genuinely valid
+      pre-receipt aggregate-only grant and matching original master audit, not an arbitrarily corrupted audit.
+    method: external
+    reason: On the new valid C-only interval the historical run settled amount is exactly 81/96 respectively,
+      current settled 15, ceiling 100, C personal settled 30/45, A settled 40 and B settled 26 / personal
+      limit 250; B's unused 224 is never transferred. The earlier B-to-C joint replacement proof belongs only
+      to the first A+C interval and must not explain the second period or authorize a future funding grant.
+      A valid legacy aggregate grant remains readable as the original historical allocation; absent individual
+      proof denies later-charge attribution or re-admission, not the existing valid history. Compare independent
+      signed statements, original paired ledger scopes and both later individual approvals.
+  - check: Exercise the largest supported joint replacement with six active contributors and all seven individual
+      review roles (five retained, one departing and one returning), using separately verified original proof and
+      opening values near their supported limits. Independently check the stored parent funding record,
+      bounded individual receipt storage and exact role audit commitments across commit, rejection, replay and restart.
+      Repeat with one missing, malformed or mismatched individual receipt and an excessive consent payload.
+    method: external
+    reason: The existing v34 restricted_funding_json byte bound of 8192 remains in force; a valid maximum group
+      must not fail because a rich receipt exceeds that bound. Persist every exact individual consent within
+      bounded linked proof, atomically with its original funding grant, or roll back the whole operation.
+      Never enlarge the schema limit, omit commitments, downgrade an anchored grant to legacy or backfill missing
+      evidence. Independently confirm no partial receipt/grant, duplicate debit, new payer or altered personal
+      limits. This acceptance scenario requires the production bounded-persistence implementation first.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
