@@ -159,64 +159,67 @@ verification:
     - {step: 36, expectation: 'Fresh storage, one lease and one complete sandboxed process tree back the initial document.'}
     results: [8, 10, 12, 14, 15, 16, 20, 23, 30, 31, 32, 34, 35, 36]
   - id: V-C09-input
-    requirement: Deliver physical click, focus, English, Chinese composition, scrolling and zoom to the second document.
+    requirement: Deliver physical click, focus, English, Chinese composition, scrolling and zoom to the second document; hand focus back to the address bar without retaining IME preedit.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [38, 39, 40, 43, 44, 46]
+    actions: [38, 39, 40, 43, 45, 47, 50]
     checkpoints:
     - {step: 41, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 42, expectation: 'Both live documents share the original storage, host, lease and tree, with distinct painted surfaces.'}
-    - {step: 47, expectation: 'The first page retains its mount and lease after exactly one trusted Chinese commit, a pointer click, scroll and zoom on the second.'}
-    results: [41, 42, 47]
+    - {step: 44, expectation: The actual page input retains focus after physical composition.}
+    - {step: 48, expectation: Clicking the address bar transfers focus away from the composed page.}
+    - {step: 49, expectation: A page that lost focus has no retained active preedit.}
+    - {step: 51, expectation: 'The first page retains its mount and lease after exactly one trusted Chinese commit, a pointer click, scroll and zoom on the second.'}
+    results: [41, 42, 44, 48, 49, 51]
   - id: V-C09-storage
     requirement: Other identities and private tabs receive independent engines without inheriting the first storage marker.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
-    actions: [48, 49, 51, 52, 56, 60, 61, 62, 66, 70, 72, 73, 74]
+    actions: [52, 53, 55, 56, 60, 64, 65, 66, 70, 74, 76, 77, 78]
     checkpoints:
-    - {step: 50, expectation: The second identity has an independent active workbench.}
-    - {step: 53, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 54, expectation: The dialog discloses the independent real-time route.}
-    - {step: 55, expectation: The dialog rules out direct web fallback.}
-    - {step: 57, expectation: Confirmation is consumed before page admission.}
-    - {step: 58, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 59, expectation: Two persistent roots back distinct local storage grants on the same origin.}
-    - {step: 63, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 64, expectation: The dialog discloses the independent real-time route.}
-    - {step: 65, expectation: The dialog rules out direct web fallback.}
-    - {step: 67, expectation: Confirmation is consumed before page admission.}
-    - {step: 68, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 69, expectation: The third engine has a fresh temporary root and no inherited marker. Preferences remain byte-identical.}
-    - {step: 71, expectation: The temporary directory is gone while both persistent leases and the second identity survive.}
-    - {step: 75, expectation: Only the original root and original painted document remain.}
-    results: [50, 53, 54, 55, 57, 58, 59, 63, 64, 65, 67, 68, 69, 71, 75]
+    - {step: 54, expectation: The second identity has an independent active workbench.}
+    - {step: 57, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 58, expectation: The dialog discloses the independent real-time route.}
+    - {step: 59, expectation: The dialog rules out direct web fallback.}
+    - {step: 61, expectation: Confirmation is consumed before page admission.}
+    - {step: 62, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 63, expectation: Two persistent roots back distinct local storage grants on the same origin.}
+    - {step: 67, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 68, expectation: The dialog discloses the independent real-time route.}
+    - {step: 69, expectation: The dialog rules out direct web fallback.}
+    - {step: 71, expectation: Confirmation is consumed before page admission.}
+    - {step: 72, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 73, expectation: The third engine has a fresh temporary root and no inherited marker. Preferences remain byte-identical.}
+    - {step: 75, expectation: The temporary directory is gone while both persistent leases and the second identity survive.}
+    - {step: 79, expectation: Only the original root and original painted document remain.}
+    results: [54, 57, 58, 59, 61, 62, 63, 67, 68, 69, 71, 72, 73, 75, 79]
   - id: V-C09-restart
     requirement: The final close retires both normal engines before cold start. Existing storage survives with a new lease.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [77, 79, 80, 81, 82, 85, 87, 88, 90, 92, 93]
+    actions: [81, 83, 84, 85, 86, 89, 91, 92, 94, 96, 97]
     checkpoints:
-    - {step: 76, expectation: The last page is live at the start of the bounded close interval.}
-    - {step: 78, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
-    - {step: 83, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
-    - {step: 84, expectation: The shell has no unhandled errors or crash boundary.}
-    - {step: 89, expectation: The signed renderer and host pass verification before opening the browser engine.}
-    - {step: 94, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 95, expectation: 'The old desktop and host exited. A new process tree, fresh lock and retained identity produce a new first frame.'}
-    results: [76, 78, 83, 84, 89, 94, 95]
+    - {step: 80, expectation: The last page is live at the start of the bounded close interval.}
+    - {step: 82, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
+    - {step: 87, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
+    - {step: 88, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 93, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 98, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 99, expectation: 'The old desktop and host exited. A new process tree, fresh lock and retained identity produce a new first frame.'}
+    results: [80, 82, 87, 88, 93, 98, 99]
   - id: V-C09-crash
     requirement: Interrupt only the owned host and require explicit recovery without replay.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [96, 99, 101, 102, 106, 108, 109, 110, 111, 113, 114, 116]
+    actions: [100, 103, 105, 106, 110, 112, 113, 114, 115, 117, 118, 120]
     checkpoints:
-    - {step: 98, expectation: The owning page reports loss. The tree and lease retire without replaying the document.}
-    - {step: 100, expectation: Explicit reconnect gives a new host session with no page and unchanged identity preferences.}
-    - {step: 103, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 104, expectation: The second recovery uses new process and lease identities and again reads only its own stored value.}
-    - {step: 105, expectation: The last page is live at the start of the bounded close interval.}
-    - {step: 107, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
-    - {step: 112, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
-    - {step: 115, expectation: The signed module store finishes scanning the installed package before disable.}
-    - {step: 118, expectation: Only after final release does disabling stop the signed host and leave the desktop alive.}
-    - {step: 119, expectation: The shell has no unhandled errors or crash boundary.}
-    results: [98, 100, 103, 104, 105, 107, 112, 115, 118, 119]
+    - {step: 102, expectation: The owning page reports loss. The tree and lease retire without replaying the document.}
+    - {step: 104, expectation: Explicit reconnect gives a new host session with no page and unchanged identity preferences.}
+    - {step: 107, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 108, expectation: The second recovery uses new process and lease identities and again reads only its own stored value.}
+    - {step: 109, expectation: The last page is live at the start of the bounded close interval.}
+    - {step: 111, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
+    - {step: 116, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
+    - {step: 119, expectation: The signed module store finishes scanning the installed package before disable.}
+    - {step: 122, expectation: Only after final release does disabling stop the signed host and leave the desktop alive.}
+    - {step: 123, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [102, 104, 107, 108, 109, 111, 116, 119, 122, 123]
   native:
   - {check: Desktop ownership and process evidence, method: automated, reason: 'Use OS foreground input, trusted IME updates and the exact final controlled value. Match stable painted documents, profile markers, sandbox roles and fresh process identities. Never force a normal close.'}
   visual:

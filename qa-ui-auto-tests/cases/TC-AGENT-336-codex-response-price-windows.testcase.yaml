@@ -459,6 +459,24 @@ verification:
     reason: At each allowed boundary, the account must show the original reference once and preserve the
       current price for new work. Above any applicable limit, reopen the account and verify no original
       reference, no partial estimate and no automatic debit at the latest price. The hold remains unresolved.
+  - check: Start with exactly 20 nano-USD reserved in every applicable budget scope. Confirm the original default-tier
+      request whose independently signed estimate would be 168 nano-USD. In the first isolated history, publish the
+      full 65-window chain before the first JSONL import, then stop the worker. Record the original admitted hold,
+      import the original log twice and reconcile each time; revoke the original signer, refresh twice and reopen.
+    method: external
+    reason: The 65-window import cannot prove the original price. Each applicable reservation scope retains exactly
+      20 nano-USD unresolved throughout import, replay, revocation and refresh. Verify one observed response,
+      no settled debit, no original or current-price substitute and no invoice. The separate provisional estimate
+      is not a previously paid debit and cannot increase the hold.
+  - check: From a new isolated history with the same original 20 nano-USD admission, import that log while there
+      are only 64 valid original windows and verify the real historical settlement of 168 nano-USD in each
+      applicable scope. Then publish window 65, revoke the original signer and refresh the same account repeatedly;
+      replay the original JSONL and reopen the account.
+    method: external
+    reason: A genuine previous settlement, unlike the unpriced first import, remains protected. On invalidation the
+      reference disappears and every unresolved hold covers at least the original settled 168 nano-USD. Replaying
+      and refreshing cannot lower it to the 20 nano-USD admission, reprice the original record, double debit or
+      invent an invoice. Verify the original settlement and later revocation in the signed log and ledger evidence.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
