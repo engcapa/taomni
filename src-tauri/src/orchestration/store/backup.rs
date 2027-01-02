@@ -136,7 +136,7 @@ pub(super) fn suspend_automation(conn: &Connection) -> rusqlite::Result<()> {
          UPDATE pr_watches SET paused=1,pause_reason='backup_restore' WHERE terminated=0;
          UPDATE settings SET value_json=json_set(json_remove(value_json,'$.rotation'),'$.suspended',json('true'))
               WHERE key GLOB 'provider.choice.v1.*';
-         DELETE FROM settings WHERE key GLOB 'race.commit.v1.*';
+         DELETE FROM settings WHERE key GLOB 'race.commit.v1.*' OR key GLOB 'budget.restricted.joint.v1.*';
          DELETE FROM pr_revision_queue;"
     )
 }

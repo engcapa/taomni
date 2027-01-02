@@ -112,44 +112,66 @@ fn r2871_a_later_signed_charge_keeps_the_exact_joint_replacement_departure() {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .unwrap();
-        let mut legacy: Value = serde_json::from_str(&raw).unwrap();
-        let receipt = legacy
-            .as_object_mut()
-            .unwrap()
-            .remove("jointReplacement")
+        let private = format!("budget.restricted.joint.v1.{master}");
+        assert!(raw.len() <= 8192);
+        assert!(
+            serde_json::from_str::<Value>(&raw)
+                .unwrap()
+                .get("jointReplacement")
+                .is_none()
+        );
+        let evidence: String = s
+            .conn
+            .query_row(
+                "SELECT value_json FROM settings WHERE key=?1",
+                [&private],
+                |r| r.get(0),
+            )
             .unwrap();
+        let proof: Value = serde_json::from_str(&evidence).unwrap();
         for malformed in [
             Value::Null,
-            json!({"prior":"a".repeat(64),"priorAt":401,"depth":2,"seats":[]}),
             {
-                let mut x = receipt.clone();
+                let mut x = proof.clone();
                 x["seats"] = json!(vec![x["seats"][0].clone(); 8]);
                 x
             },
             {
-                let mut x = receipt.clone();
-                x["seats"][0]["consent"]["reference"] = json!("a".repeat(40_000));
+                let mut x = proof.clone();
+                x["seats"] = json!([]);
+                x
+            },
+            {
+                let mut x = proof.clone();
+                x["seats"][0]["consent"]["reference"] = json!("0".repeat(40_000));
                 x
             },
         ] {
-            let mut broken = legacy.clone();
-            broken["jointReplacement"] = malformed;
-            assert!(serde_json::from_value::<Funding>(broken).is_err());
+            s.conn.execute_batch("SAVEPOINT malformed").unwrap();
+            assert_eq!(
+                s.conn
+                    .execute(
+                        "UPDATE settings SET value_json=?1 WHERE key=?2",
+                        params![malformed.to_string(), private]
+                    )
+                    .unwrap(),
+                1
+            );
+            assert!(!other().unwrap_or(false));
+            s.conn
+                .execute_batch("ROLLBACK TO malformed; RELEASE malformed")
+                .unwrap();
         }
-        let legacy = legacy.to_string();
         s.conn.execute_batch("SAVEPOINT legacy").unwrap();
         assert_eq!(
             s.conn
-                .execute(
-                    "UPDATE budget_cycle_rollovers SET restricted_funding_json=?3
-            WHERE scope_key=?1 AND next_reset_at_ms=?2",
-                    params![f.d.scope, end, legacy]
-                )
+                .execute("DELETE FROM settings WHERE key=?1", [&private])
                 .unwrap(),
             1
         );
+        assert!(!other().unwrap_or(false)); // Master still requires the missing receipt.
         let audit =
-            json!({"operation":master,"funding":hex::encode(Sha256::digest(legacy.as_bytes()))});
+            json!({"operation":master,"funding":hex::encode(Sha256::digest(raw.as_bytes()))});
         assert_eq!(
             s.conn
                 .execute(

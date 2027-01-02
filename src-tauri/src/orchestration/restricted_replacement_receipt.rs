@@ -5,6 +5,10 @@ use serde_json::Value;
 
 const CONSENT: &str = "budget.restricted.joint-replacement-consent.v1";
 const MAX_BYTES: usize = 32 * 1024;
+const MAX_RECEIPT: usize = 256 * 1024;
+fn private_key(operation: &str) -> String {
+    format!("budget.restricted.joint.v1.{operation}")
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13,7 +17,7 @@ pub(super) struct JointApproval {
     pub(super) prior_at: i64,
     pub(super) depth: usize,
     #[serde(deserialize_with = "bounded_seats")]
-    seats: Vec<JointSeat>,
+    pub(super) seats: Vec<JointSeat>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -24,13 +28,6 @@ pub(super) struct JointSeat {
     pub(super) consent: Value,
 }
 
-// An explicit null is not a legacy grant. Malformed or oversized receipts
-// cannot silently erase the historical restriction.
-pub(super) fn present<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> std::result::Result<Option<JointApproval>, D::Error> {
-    JointApproval::deserialize(d).map(Some)
-}
 fn bounded_consent<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Value, D::Error> {
     let raw = Box::<serde_json::value::RawValue>::deserialize(d)?;
     if raw.get().len() > MAX_BYTES {
@@ -105,7 +102,7 @@ impl JointSeat {
     }
 }
 
-fn valid_digest(s: &str) -> bool {
+pub(super) fn valid_digest(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
@@ -199,15 +196,51 @@ impl Funding {
                 return Err(reset_required());
             }
         }
-        self.joint_replacement = Some(proof);
-        self.joint_seats(s, at)?;
+        let body = json!(&proof).to_string();
+        if body.len() > MAX_RECEIPT
+            || s.conn
+                .execute(
+                    "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3)",
+                    params![private_key(&self.operation), body, at],
+                )
+                .map_err(|_| reset_required())?
+                != 1
+        {
+            return Err(reset_required());
+        }
+        let anchor = hash(&body);
+        self.joint_receipt(s, at, &anchor)?;
+        self.joint_replacement = Some(anchor);
         Ok(())
     }
 
-    pub(super) fn joint_seats(&self, s: &OrchestrationStore, at: i64) -> Result<&[JointSeat]> {
-        let Some(proof) = &self.joint_replacement else {
-            return Ok(&[]);
-        };
+    pub(super) fn joint_receipt(
+        &self,
+        s: &OrchestrationStore,
+        at: i64,
+        anchor: &str,
+    ) -> Result<JointApproval> {
+        let raw: String = s
+            .conn
+            .query_row(
+                "SELECT value_json FROM settings WHERE key=?1 AND updated_at=?2
+             AND length(CAST(value_json AS BLOB)) BETWEEN 2 AND ?3",
+                params![private_key(&self.operation), at, MAX_RECEIPT as i64],
+                |r| r.get(0),
+            )
+            .map_err(|_| reset_required())?;
+        if !valid_digest(anchor) || hash(&raw) != anchor {
+            return Err(reset_required());
+        }
+        let proof: JointApproval = serde_json::from_str(&raw).map_err(|_| reset_required())?;
+        if json!(&proof).to_string() != raw {
+            return Err(reset_required());
+        }
+        self.verify_seats(s, at, &proof)?;
+        Ok(proof)
+    }
+
+    fn verify_seats(&self, s: &OrchestrationStore, at: i64, proof: &JointApproval) -> Result<()> {
         if !valid_digest(&proof.prior)
             || !(2..=MAX_REVIEW_PERIODS).contains(&proof.depth)
             || proof.prior_at >= self.previous
@@ -276,6 +309,6 @@ impl Funding {
         if exits != 1 || restored != 1 {
             return Err(reset_required());
         }
-        Ok(&proof.seats)
+        Ok(())
     }
 }

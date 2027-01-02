@@ -19,7 +19,6 @@ use uuid::Uuid;
 mod funding_audit;
 #[path = "restricted_replacement_receipt.rs"]
 mod replacement_receipt;
-use replacement_receipt::JointApproval;
 
 #[path = "restricted_opening.rs"]
 mod opening;
@@ -131,12 +130,11 @@ pub(in crate::orchestration) struct Funding {
     profile: String,
     authorities: String,
     review: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "replacement_receipt::present"
-    )]
-    joint_replacement: Option<JointApproval>,
+    // The immutable v34 rollover is capped at 8192 bytes, including for a
+    // full roster. The master human audit, not this serialized body, binds
+    // the separate private proof. This value exists only in the writer.
+    #[serde(skip)]
+    joint_replacement: Option<String>,
     scope: String,
     previous: i64,
     next: i64,

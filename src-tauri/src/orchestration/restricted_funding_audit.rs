@@ -2,25 +2,59 @@
 use super::*;
 
 impl Funding {
-    fn audit(&self) -> String {
-        json!({"operation":self.operation,"funding":hash(&json!(self).to_string())}).to_string()
+    fn audit(&self, proof: Option<&str>) -> String {
+        let mut view = json!({"operation":self.operation,"funding":hash(&json!(self).to_string())});
+        if let Some(digest) = proof {
+            view["jointReplacement"] = json!(digest);
+        }
+        view.to_string()
     }
 
-    pub(super) fn verify_master(&self, s: &OrchestrationStore, at: i64) -> Result<()> {
-        let valid:bool=s.conn.query_row(
-            "SELECT count(*)=1 AND count(CASE WHEN actor='desktop:main' AND policy=?2 AND decision='confirmed'
-             AND result=?3 AND created_at=?4 THEN 1 END)=1 FROM audit_log WHERE operation_id=?1",
-            params![self.operation,POLICY,self.audit(),at],|r|r.get(0),
-        ).map_err(|_|reset_required())?;
-        if !valid {
+    // One exact scoped decision; only its opaque commitment is public.
+    // A legacy master is still readable, but cannot authenticate a swap.
+    pub(super) fn verify_master(&self, s: &OrchestrationStore, at: i64) -> Result<Option<String>> {
+        let mut statement = s
+            .conn
+            .prepare(
+                "SELECT CASE WHEN actor='desktop:main' AND policy=?2 AND decision='confirmed'
+             AND created_at=?3 AND length(CAST(result AS BLOB)) BETWEEN 1 AND 512 THEN result END
+             FROM audit_log WHERE operation_id=?1 LIMIT 2",
+            )
+            .map_err(|_| reset_required())?;
+        let rows = statement
+            .query_map(params![self.operation, POLICY, at], |r| {
+                r.get::<_, String>(0)
+            })
+            .map_err(|_| reset_required())?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|_| reset_required())?;
+        let [raw] = rows.as_slice() else {
+            return Err(reset_required());
+        };
+        let value: serde_json::Value = serde_json::from_str(raw).map_err(|_| reset_required())?;
+        let anchor = value
+            .get("jointReplacement")
+            .map(|v| {
+                v.as_str()
+                    .filter(|v| replacement_receipt::valid_digest(v))
+                    .ok_or_else(reset_required)
+            })
+            .transpose()?;
+        if *raw != self.audit(anchor)
+            || self
+                .joint_replacement
+                .as_deref()
+                .is_some_and(|pending| Some(pending) != anchor)
+        {
             return Err(reset_required());
         }
-        Ok(())
+        Ok(anchor.map(str::to_owned))
     }
 
     pub(super) fn verify(&self, s: &OrchestrationStore, at: i64) -> Result<()> {
-        self.verify_master(s, at)?;
-        self.joint_seats(s, at)?;
+        if let Some(anchor) = self.verify_master(s, at)? {
+            self.joint_receipt(s, at, &anchor)?;
+        }
         Ok(())
     }
 
@@ -35,7 +69,12 @@ impl Funding {
                 .execute(
                     "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
              VALUES(?1,'desktop:main',?2,'confirmed',?3,?4)",
-                    params![self.operation, POLICY, self.audit(), at],
+                    params![
+                        self.operation,
+                        POLICY,
+                        self.audit(self.joint_replacement.as_deref()),
+                        at
+                    ],
                 )
                 .map_err(|_| reset_required())?
                 != 1

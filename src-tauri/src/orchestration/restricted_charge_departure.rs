@@ -83,9 +83,10 @@ impl OriginalFunding {
     ) -> Result<bool> {
         let raw = self.reduction(s)?.current;
         let grant: Funding = serde_json::from_str(&raw).map_err(|_| reset_required())?;
-        let Some(proof) = &grant.joint_replacement else {
+        let Some(anchor) = grant.verify_master(s, self.approved)? else {
             return Ok(false);
         };
+        let proof = grant.joint_receipt(s, self.approved, &anchor)?;
         if proof.prior != prior.group_digest
             || proof.prior_at != prior.approved
             || grant.previous != self.previous
@@ -94,8 +95,7 @@ impl OriginalFunding {
         {
             return Ok(false);
         }
-        grant.verify_master(s, self.approved)?;
-        let seats = grant.joint_seats(s, self.approved)?;
+        let seats = &proof.seats;
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
         let keys = seats
             .iter()
