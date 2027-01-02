@@ -4,6 +4,10 @@
 use super::*;
 use packed_index::{Catalog, Entry, INDEX_BYTES, PACK_BYTES};
 
+#[path = "git_retained_ofs_location.rs"]
+mod ofs_location;
+pub(super) use ofs_location::OfsPacked;
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Files {
     name: String,
@@ -224,22 +228,27 @@ fn inspect_absence(
     Ok(fans)
 }
 
-impl Packed {
-    pub(super) fn capture(
+// Read a single exact protected pair, never choose among multiple packs.
+// Classify the validated frame explicitly: an error in a direct reader
+// is not permission to fall back to an OFS reader (or conversely).
+struct Pair {
+    dirs: Directories,
+    root: File,
+    files: Files,
+    bytes: Zeroizing<Vec<u8>>,
+    index: Zeroizing<Vec<u8>>,
+    expected: tree::Oid,
+    fans: BTreeMap<String, Option<Stamp>>,
+}
+
+impl Pair {
+    fn read(
         probe: &Probe,
-        kinds: BTreeMap<tree::Oid, Kind>,
+        kinds: &BTreeMap<tree::Oid, Kind>,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
-        Self::load(probe, kinds, check).map(|(v, _)| v)
-    }
-
-    fn load(
-        probe: &Probe,
-        kinds: BTreeMap<tree::Oid, Kind>,
-        check: &mut impl FnMut() -> bool,
-    ) -> Result<(Self, Zeroizing<Vec<u8>>)> {
         let (dirs, root, pack) = Directories::read(probe)?;
-        let fans = inspect_absence(probe, &root, &kinds, dirs.common.0, check)?;
+        let fans = inspect_absence(probe, &root, kinds, dirs.common.0, check)?;
         let files = names(&pack, dirs.common.0, check)?;
         let bytes = read_member(
             &pack,
@@ -248,7 +257,7 @@ impl Packed {
             PACK_BYTES,
             check,
         )?;
-        let idx = read_member(
+        let index = read_member(
             &pack,
             &format!("{}.idx", files.name),
             files.index,
@@ -259,6 +268,73 @@ impl Packed {
             .map_err(|_| Issue::Identity)?
             .try_into()
             .map_err(|_| Issue::Identity)?;
+        Ok(Self {
+            dirs,
+            root,
+            files,
+            bytes,
+            index,
+            expected,
+            fans,
+        })
+    }
+    fn ofs(&self, check: &mut impl FnMut() -> bool) -> Result<bool> {
+        let rows = packed_index::indexed_rows(&self.bytes, &self.index, &self.expected, check)?;
+        // The chosen parser still independently validates every record
+        // and every CRC; this only determines the exact encoding family.
+        let mut delta = false;
+        for (offset, _, _) in rows {
+            if !check() {
+                return Err(Issue::Interrupted);
+            }
+            match (self.bytes[offset] >> 4) & 7 {
+                1..=3 => {}
+                6 => delta = true,
+                _ => return Err(Issue::Unsupported),
+            }
+        }
+        Ok(delta)
+    }
+}
+
+pub(super) fn capture(
+    probe: &Probe,
+    kinds: BTreeMap<tree::Oid, Kind>,
+    check: &mut impl FnMut() -> bool,
+) -> Result<Storage> {
+    let pair = Pair::read(probe, &kinds, check)?;
+    if pair.ofs(check)? {
+        OfsPacked::from_pair(probe, kinds, pair, check).map(|(v, _)| Storage::PackedOfs(v))
+    } else {
+        Packed::from_pair(probe, kinds, pair, check).map(|(v, _)| Storage::Packed(v))
+    }
+}
+
+impl Packed {
+    fn load(
+        probe: &Probe,
+        kinds: BTreeMap<tree::Oid, Kind>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<(Self, Zeroizing<Vec<u8>>)> {
+        let pair = Pair::read(probe, &kinds, check)?;
+        Self::from_pair(probe, kinds, pair, check)
+    }
+
+    fn from_pair(
+        probe: &Probe,
+        kinds: BTreeMap<tree::Oid, Kind>,
+        pair: Pair,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<(Self, Zeroizing<Vec<u8>>)> {
+        let Pair {
+            dirs,
+            files,
+            fans,
+            bytes,
+            index: idx,
+            expected,
+            ..
+        } = pair;
         let catalog = Catalog::parse(&bytes, &idx, &expected, check)?;
         if catalog.pack_oid != expected {
             return Err(Issue::Identity);
@@ -295,34 +371,13 @@ impl Packed {
     }
 
     pub(super) fn recheck(&self, probe: &Probe) -> Result<()> {
-        let (dirs, root, pack) = Directories::read(probe)?;
-        if !self.dirs.same(&dirs)
-            || regular(&pack, &format!("{}.pack", self.files.name))? != Some(self.files.pack)
-            || regular(&pack, &format!("{}.idx", self.files.name))? != Some(self.files.index)
-        {
-            return Err(Issue::Identity);
-        }
-        // No new enumeration, buffers or inflate under the writer. The
-        // originally checked directory stamps fence added/removed aliases.
-        for item in &self.items {
-            let code = hex::encode(item.oid);
-            let (prefix, name) = code.split_at(2);
-            let found = subdir(&root, prefix)?;
-            let stamp_here = found.as_ref().map(|v| stamp(v, true)).transpose()?;
-            if self.fans.get(prefix) != Some(&stamp_here) {
-                return Err(Issue::Identity);
-            }
-            if let Some(folder) = found {
-                if regular(&folder, name)?.is_some() {
-                    return Err(Issue::Identity);
-                }
-                idle(&folder, &format!("{name}.lock"))?;
-            }
-        }
-        if !self.dirs.same(&Directories::read(probe)?.0) {
-            return Err(Issue::Identity);
-        }
-        Ok(())
+        recheck_locations(
+            probe,
+            &self.dirs,
+            &self.files,
+            &self.fans,
+            self.items.iter().map(|v| v.oid),
+        )
     }
 
     pub(super) fn verify(&self, probe: &Probe, check: &mut impl FnMut() -> bool) -> Result<()> {
@@ -346,6 +401,44 @@ impl Packed {
         }
         self.recheck(probe)
     }
+}
+
+// No new enumeration, buffers or inflate under the writer. The
+// originally checked directory stamps fence added/removed aliases.
+// The caller must supply every member of the exact required closure.
+fn recheck_locations(
+    probe: &Probe,
+    before: &Directories,
+    files: &Files,
+    fans: &BTreeMap<String, Option<Stamp>>,
+    ids: impl IntoIterator<Item = tree::Oid>,
+) -> Result<()> {
+    let (dirs, root, pack) = Directories::read(probe)?;
+    if !before.same(&dirs)
+        || regular(&pack, &format!("{}.pack", files.name))? != Some(files.pack)
+        || regular(&pack, &format!("{}.idx", files.name))? != Some(files.index)
+    {
+        return Err(Issue::Identity);
+    }
+    for id in ids {
+        let code = hex::encode(id);
+        let (prefix, name) = code.split_at(2);
+        let found = subdir(&root, prefix)?;
+        let stamp_here = found.as_ref().map(|v| stamp(v, true)).transpose()?;
+        if fans.get(prefix) != Some(&stamp_here) {
+            return Err(Issue::Identity);
+        }
+        if let Some(folder) = found {
+            if regular(&folder, name)?.is_some() {
+                return Err(Issue::Identity);
+            }
+            idle(&folder, &format!("{name}.lock"))?;
+        }
+    }
+    if !before.same(&Directories::read(probe)?.0) {
+        return Err(Issue::Identity);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

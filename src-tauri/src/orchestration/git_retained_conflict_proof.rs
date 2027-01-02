@@ -22,6 +22,10 @@ pub(super) struct Origin {
     publication: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     packed: bool,
+    // An OFS-origin is never a direct-pack origin. Omit the new field
+    // for every historical loose or direct witness.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    ofs: bool,
     // Keep the original 512-byte canonical settings limit. The two numbers
     // are the redacted path position and the presence mask for stages 1..3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,6 +76,7 @@ impl Origin {
             && (1..=self.records).contains(&self.blobs)
             && self.blobs <= 3 * self.groups
             && self.pending.is_none()
+            && (!self.ofs || self.packed)
             && (!self.packed || self.sides.is_none())
             && self.sides.is_none_or(|(position, mask)| {
                 matches!(mask, 3 | 5 | 6 | 7)
@@ -124,6 +129,10 @@ impl IndexWitness {
         self.conflicts.as_ref().is_some_and(|v| v.packed)
     }
 
+    pub fn ofs_conflicts(&self) -> bool {
+        self.conflicts.as_ref().is_some_and(|v| v.ofs)
+    }
+
     pub fn conflicted(&self) -> bool {
         self.conflicts.is_some()
     }
@@ -140,7 +149,9 @@ impl IndexWitness {
         if let Some(count) = origin.heads {
             scope["heads"] = json!(count);
         }
-        if origin.packed {
+        if origin.ofs {
+            scope["storage"] = json!("packedOfs");
+        } else if origin.packed {
             scope["storage"] = json!("packed");
         }
         Some(scope)
@@ -194,6 +205,7 @@ impl Image {
                 heads: markers.mode.multiple().then(|| markers.commits.len() - 1),
                 publication: None,
                 packed: objects.packed(),
+                ofs: objects.ofs(),
                 sides: None,
                 pending: None,
             }),
@@ -327,6 +339,23 @@ impl Verified {
     }
 }
 
+#[derive(Clone, Copy)]
+enum StorageMode {
+    Loose,
+    DirectPacked,
+    OfsPacked,
+}
+impl StorageMode {
+    fn matches(self, packed: bool, ofs: bool) -> bool {
+        matches!(
+            (self, packed, ofs),
+            (Self::Loose, false, false)
+                | (Self::DirectPacked, true, false)
+                | (Self::OfsPacked, true, true)
+        )
+    }
+}
+
 impl Probe {
     pub fn verify_conflicts(
         &self,
@@ -336,7 +365,7 @@ impl Probe {
         tree: &str,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Verified> {
-        self.verify_conflict_storage(anchor, prior, reference, tree, false, check)
+        self.verify_conflict_storage(anchor, prior, reference, tree, StorageMode::Loose, check)
     }
 
     /// Separate packed-only observation. Callers must independently admit
@@ -349,7 +378,35 @@ impl Probe {
         tree: &str,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Verified> {
-        self.verify_conflict_storage(anchor, prior, reference, tree, true, check)
+        self.verify_conflict_storage(
+            anchor,
+            prior,
+            reference,
+            tree,
+            StorageMode::DirectPacked,
+            check,
+        )
+    }
+
+    // Groundwork only: no command, review basis or capability can call
+    // this method until the independent owner-ticket integration.
+    #[allow(dead_code)]
+    pub fn verify_ofs_conflicts(
+        &self,
+        anchor: &Anchor<'_>,
+        prior: &IndexWitness,
+        reference: &str,
+        tree: &str,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Verified> {
+        self.verify_conflict_storage(
+            anchor,
+            prior,
+            reference,
+            tree,
+            StorageMode::OfsPacked,
+            check,
+        )
     }
 
     fn verify_conflict_storage(
@@ -358,14 +415,17 @@ impl Probe {
         prior: &IndexWitness,
         reference: &str,
         tree: &str,
-        packed: bool,
+        storage: StorageMode,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Verified> {
-        if prior.packed_conflicts() != packed || !prior.conflicted() || !prior.valid(anchor)? {
+        if !storage.matches(prior.packed_conflicts(), prior.ofs_conflicts())
+            || !prior.conflicted()
+            || !prior.valid(anchor)?
+        {
             return Err(Issue::Identity);
         }
         let first = Image::read(self, anchor, check)?;
-        if first.objects.packed() != packed {
+        if !storage.matches(first.objects.packed(), first.objects.ofs()) {
             return Err(Issue::Identity);
         }
         drop(first.bound(self, prior, self.artifact(reference, tree)?, None, check)?);
@@ -385,7 +445,7 @@ impl Probe {
             return Err(Issue::Identity);
         }
         let last = Image::read(&current, anchor, check)?;
-        if last.objects.packed() != packed {
+        if !storage.matches(last.objects.packed(), last.objects.ofs()) {
             return Err(Issue::Identity);
         }
         drop(last.bound(
