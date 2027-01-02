@@ -232,7 +232,12 @@ class Lab:
         html = (Path(__file__).with_name("document.html").read_text(encoding="utf-8")
                 .replace("$PARAMETERS", json.dumps(args, ensure_ascii=True, separators=(",", ":")))
                 .replace("$TOKEN", self.token).replace("$TASK", key).replace("$STAMP", str(self.unique)))
-        headers = {"Cache-Control": "no-store" if key == "no-store" else
+        # The direct-to-IP check tests a *discarded* document. A cacheable
+        # page can remain frozen in Chromium's history with its socket alive.
+        # Keep ordinary history and the other sockets cacheable. Do not close
+        # the socket from here or script, or change browser cache settings.
+        discard = key == "direct" and args.get("observeHistory") and self.case.number in (2, 33)
+        headers = {"Cache-Control": "no-store" if key == "no-store" or discard else
                    "public, max-age=300" if key == "cached" else "no-cache"}
         encoding = "gb18030" if key == "legacy" else "utf-8"
         html = html.replace("$ENCODING", encoding)

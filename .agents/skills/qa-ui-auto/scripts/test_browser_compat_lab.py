@@ -210,6 +210,25 @@ class NavigationSocketTests(unittest.TestCase):
         self.ws.__aiter__.return_value = [SimpleNamespace(data=value) for value in messages]
         asyncio.run(self.peer.exchange(self.ws, self.transport, "direct", "once"))
 
+    def test_only_the_single_use_direct_socket_document_requires_discard(self):
+        from qa_ui_auto.fixtures.browser_compat.lab import Lab
+
+        async def cache(case, task, observe=True):
+            obj = SimpleNamespace(case=SimpleNamespace(number=case), unique=0, token="once", service=None,
+                                  access=SimpleNamespace(secure=True, origin=lambda *a, **k: "https://example.test"),
+                                  options={task: {"observeHistory": observe}})
+            response = await Lab.document(obj, task, None)
+            return response.headers["Cache-Control"]
+
+        for case in (2, 33):
+            self.assertEqual(asyncio.run(cache(case, "direct")), "no-store")
+            self.assertEqual(asyncio.run(cache(case, "direct", False)), "no-cache")
+            for key in ("ipv4", "http", "socks", "repaired"):
+                self.assertEqual(asyncio.run(cache(case, key)), "no-cache")
+        self.assertEqual(asyncio.run(cache(34, "direct")), "no-cache")
+        self.assertEqual(asyncio.run(cache(10, "cached")), "public, max-age=300")
+        self.assertEqual(asyncio.run(cache(10, "no-store")), "no-store")
+
     def test_only_the_live_original_connection_can_report_pagehide_once(self):
         self.peer.page = self.first
         self.exchange("open-once", "cached-once")
