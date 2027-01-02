@@ -477,12 +477,12 @@ fn later_second_log(f: &Fixture, message: &str) {
 }
 
 #[test]
-fn r3108_confirmed_missing_meter_retains_hold_except_exact_later_authoritative_log() {
+fn r3108_confirmed_missing_meter_retains_hold_even_after_exact_priced_log() {
     runtime().block_on(async {
-        for (response, log, covered) in [
-            ("signed-cap-second", "other-response", false),
-            ("signed-cap:second", "signed-cap:second", false),
-            ("signed-cap-second", "signed-cap-second", true),
+        for (response, log) in [
+            ("signed-cap-second", "other-response"),
+            ("signed-cap:second", "signed-cap:second"),
+            ("signed-cap-second", "signed-cap-second"),
         ] {
             let catalog = FlatModelQuote::new();
             let f = funded_fixture(&catalog, true).await;
@@ -491,17 +491,84 @@ fn r3108_confirmed_missing_meter_retains_hold_except_exact_later_authoritative_l
             confirmed_cancellation(&f);
             retained_hold(&f);
             later_second_log(&f, log);
-            if covered {
-                let s = f.owner.store_guard().unwrap();
-                let status = s.query_budget_status(&scope(&f)).unwrap();
-                assert_eq!(
-                    (status.settled_nano.as_str(), status.unknown_nano.as_str()),
-                    ("6", "0")
-                );
-                assert_eq!(status.total_committed_nano, "6");
-            } else {
-                retained_hold(&f);
+            // The exact scanner key and accepted price prove the observed
+            // subtotal. They do not attest terminal counts for the originally
+            // missing response meter.
+            retained_hold(&f);
+            let s = f.owner.store_guard().unwrap();
+            let (records, known): (i64, i64) = s
+                .conn
+                .query_row(
+                    "SELECT count(*),sum(CAST(estimated_cost_nano AS INTEGER)) FROM usage_records
+                 WHERE dispatch_id=?1 AND usage_quality='confirmed' AND price_quality='priced'",
+                    [&f.state.dispatch],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!((records, known), (2, 6));
+        }
+    });
+}
+
+#[test]
+fn r3108_missing_meter_claude_defaulted_or_explicit_zero_needs_full_statement() {
+    runtime().block_on(async {
+        for (input, output, expected) in [
+            (None, None, "0"),
+            (Some(1), None, "1"),
+            (None, Some(1), "2"),
+            (Some(1), Some(0), "1"),
+            (Some(0), Some(1), "2"),
+        ] {
+            let catalog = FlatModelQuote::new();
+            let f = funded_fixture(&catalog, true).await;
+            known_first(&f).await;
+            confirmed_without_meter(&f, "signed-cap-second").await;
+            confirmed_cancellation(&f);
+            retained_hold(&f);
+            let now = now_ms();
+            let mut raw = json!({"sessionId":"signed-cap-session","requestId":"second-request",
+                "message":{"id":"signed-cap-second","model":MODEL,"usage":{
+                    "cache_read_input_tokens":0,"cache_creation_input_tokens":0}}});
+            if let Some(n) = input {
+                raw["message"]["usage"]["input_tokens"] = json!(n);
             }
+            if let Some(n) = output {
+                raw["message"]["usage"]["output_tokens"] = json!(n);
+            }
+            let mut parsed =
+                parse_claude_jsonl_entry(&raw, "review", "signed-cap-fixture", 1, 2, now).unwrap();
+            assert_eq!(parsed.len(), 1);
+            let (log, measurement) = parsed.pop().unwrap();
+            assert_eq!(log.non_cached_input, input.unwrap_or(0));
+            assert_eq!(log.output, output.unwrap_or(0));
+            assert_eq!(log.usage_quality, "confirmed");
+            f.owner
+                .commit(|s| {
+                    s.record_reservation_request_link(
+                        &f.state.dispatch,
+                        "turn-1",
+                        Some("turn-1"),
+                        Some("native"),
+                        Some("second-request"),
+                        now,
+                    )?;
+                    s.upsert_measured_usage(&log, measurement, now)?;
+                    let amount: String = s
+                        .conn
+                        .query_row(
+                            "SELECT estimated_cost_nano FROM usage_records WHERE record_key=?1",
+                            [&log.record_key],
+                            |r| r.get(0),
+                        )
+                        .unwrap();
+                    // Keep the existing accepted reference observation. It
+                    // cannot, by itself, establish complete second metering.
+                    assert_eq!(amount, expected);
+                    Ok(())
+                })
+                .unwrap();
+            retained_hold(&f);
         }
     });
 }
