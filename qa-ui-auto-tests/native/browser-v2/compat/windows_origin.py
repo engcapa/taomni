@@ -40,6 +40,18 @@ def verify_document(lab):
     return "IPv6" if entries[0]["v6"] else "IPv4"
 
 
+def observe_literals(case, result):
+    from qa_ui_auto.fixtures.browser_compat.chrome_preflight_log import CONTROL_NAMES
+    from qa_ui_auto.steps import StepError
+    try:
+        with chrome_reference.opened(case, "chrome-origin-check", "direct"):
+            result["literalPhase"] = "completed"
+    except StepError:
+        result["literalPhase"] = "incomplete"
+    finally:
+        result["literalRequests"] = {key: case.lab.count(key, "direct") for key in CONTROL_NAMES}
+
+
 def exercise(result):
     # This independent lab is retired before the campaign starts. It shares no
     # counters, browser, profile, relay, signed package or socket with the case.
@@ -48,6 +60,8 @@ def exercise(result):
             result["startup"] = data
         if key == TASK + "-network":
             result["network"] = data
+        if key == "chrome-origin-check-network":
+            result["literalNetwork"] = data
 
     with ExitStack() as stack:
         case = SimpleNamespace(number=35, stack=stack, owner=SimpleNamespace(values={}), record=record)
@@ -58,8 +72,13 @@ def exercise(result):
             tls_alias(lab, address)
             result[version] = True
         result["phase"] = "chrome"
-        with chrome_reference.opened(case, TASK, "direct"):
-            result["document"] = verify_document(lab)
+        try:
+            with chrome_reference.opened(case, TASK, "direct"):
+                result["document"] = verify_document(lab)
+        except Exception:
+            if result.get("startup", {}).get("requests") == 0 and hosted() and os.name == "nt":
+                observe_literals(case, result)
+            raise
         result["phase"] = "cleanup"
     result["phase"] = "verified"
 

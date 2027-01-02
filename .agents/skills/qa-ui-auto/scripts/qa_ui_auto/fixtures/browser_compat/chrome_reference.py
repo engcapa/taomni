@@ -146,7 +146,10 @@ def opened(case, name, route):
     import psutil
     check(route in {"http", "socks", "direct"} and name.startswith("chrome-") and case.number in (3, 4, 5, 35),
           "Unexpected Chrome comparison")
-    preflight = name == "chrome-preflight" and case.number == 35 and route == "direct"
+    controls = name == "chrome-origin-check"
+    preflight = (name == "chrome-preflight" or controls) and case.number == 35 and route == "direct"
+    check(not controls or (preflight and platform.system() == "Windows" and hosted()),
+          "Only a failed Windows stock preflight can compare literal addresses")
     browser, receipt, policies = inputs(preflight=preflight)
     case.record(name + "-input", receipt)
     if policies is not None:
@@ -169,6 +172,9 @@ def opened(case, name, route):
                 "--disable-sync", "--disable-component-update",
                 "--proxy-server=" + proxy if proxy else "--no-proxy-server", lab.bind(name)]
         observe = platform.system() == "Windows" and hosted()
+        if controls:
+            from .chrome_preflight_log import control_urls
+            args[-1:] = control_urls(lab)
         capture = scratch / "origin-events.json" if observe and preflight else None
         if capture:
             args.insert(1, "--log-net-log=" + str(capture))
@@ -178,7 +184,12 @@ def opened(case, name, route):
         owner = psutil.Process(proc.pid)
         try:
             try:
-                lab.wait(name, seconds=30)
+                if controls:
+                    from .chrome_preflight_log import CONTROL_NAMES
+                    until(lambda: all(lab.count(key) for key in CONTROL_NAMES),
+                          "Incomplete local address observations", 24)
+                else:
+                    lab.wait(name, seconds=30)
             except Exception:
                 if observe:
                     case.record(name + "-startup", startup.failed(proc, lab, name))

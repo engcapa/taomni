@@ -7,6 +7,21 @@ from .chrome_startup import _ERRORS
 from .lab_access import IP, V6, TLS
 
 
+# These tabs are opened in a new profile only after the real preflight has
+# failed. All addresses are local to this lab. None of the pages can count
+# toward the named TLS document or its readiness signal.
+_CONTROL_ENDPOINTS = {
+    "address-https-v4": (IP, True), "address-https-v6": (V6, True),
+    "address-http-v4": (IP, False), "address-http-v6": (V6, False),
+}
+CONTROL_NAMES = tuple(_CONTROL_ENDPOINTS)
+
+
+def control_urls(lab):
+    return [lab.bind(key, host=address, secure=secure)
+            for key, (address, secure) in _CONTROL_ENDPOINTS.items()]
+
+
 _STAGES = {
     "URL_REQUEST_START_JOB": "request",
     "PROXY_RESOLUTION_SERVICE_RESOLVED_PROXY_LIST": "proxyResolved",

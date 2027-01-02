@@ -100,3 +100,23 @@ class OriginLogTests(unittest.TestCase):
                 path.write_text(broken, encoding="utf-8")
                 self.assertEqual(classify(path, host), {"status": "unavailable"})
                 self.assertFalse(path.exists())
+
+    def test_literal_controls_cannot_satisfy_the_required_named_request(self):
+        from qa_ui_auto.fixtures.browser_compat.chrome_preflight_log import CONTROL_NAMES, control_urls
+        lab = sample()
+        lab.bind = Mock(side_effect=lambda name, **_: name)
+        self.assertEqual(control_urls(lab), list(CONTROL_NAMES))
+        self.assertEqual({(call.kwargs["host"], call.kwargs["secure"])
+                          for call in lab.bind.call_args_list},
+                         {(ip, secure) for ip in (origin.IP, origin.V6) for secure in (True, False)})
+        self.assertNotIn(origin.TASK, CONTROL_NAMES)
+        lab.rows = [dict(lab.rows[0], task=key) for key in CONTROL_NAMES]
+        with self.assertRaises(StepError):
+            origin.verify_document(lab)
+        case = SimpleNamespace(number=35, lab=lab)
+        lab.count = Mock(return_value=1)
+        result = {}
+        with patch.object(origin.chrome_reference, "opened", side_effect=StepError("fixture-only")):
+            origin.observe_literals(case, result)
+        self.assertEqual(result, dict(literalPhase="incomplete",
+                                     literalRequests=dict.fromkeys(CONTROL_NAMES, 1)))
