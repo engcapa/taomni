@@ -642,6 +642,17 @@ verification:
       authority. Preserve active wait, running task, unknown effect and unrelated Run controls. Require
       actual OS exit and Native owner/writer evidence separately; synthetic trusted receipt SQL is not
       proof of a stopped process. This check does not close any independent terminal-task wait residue.
+  - check: Preserve the original history of an older terminal attempt that still has an unresolved question
+      or unused open/allowed approval.
+    method: external
+    reason: On a matching disposable native writer, verify that Run settlement remains refused and archiving
+      reports RunBusy if the old original terminal attempt contains these durable waits. The original wait,
+      history index and searchable original scope, event/audit, Run/task/dispatch state remain unchanged even
+      if the archive error is caught and its enclosing transaction commits. Do not silently close legacy waits,
+      fabricate a consumed approval or answer to release the history gate. Use legal newly confirmed stop as
+      a separate positive control, retaining answered/consumed/denied history and unrelated live attempts.
+      Require actual legacy profile and Native owner/OS exit evidence; pending wake/enqueue and other gates
+      are distinct and must not be treated as resolved by this check.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
