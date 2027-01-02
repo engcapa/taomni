@@ -51,6 +51,18 @@ function cohort(left, right) {
           ["coreRssKb", "descendantRssKb", "totalRssKb", "descendants", "walkUs", "attempts"]),
       ])),
     };
+    if (tree.interval) {
+      const a = tree.interval;
+      const b = right.processTree.interval;
+      for (const interval of [a, b]) {
+        assert.ok(!interval.truncated && interval.missed === 0 && interval.successful > 0,
+          "incomplete interval observations cannot form a paired comparison");
+      }
+      result.processTree.interval = {
+        uncertainty: a.uncertainty,
+        ...differences(a, b, ["successful", "intervalPeakRssKb", "combinedSampledPeakRssKb"]),
+      };
+    }
   }
   return result;
 }
@@ -73,7 +85,8 @@ export function compareMeasurements(pairId, baseline, candidate) {
   }
   assert.ok(a.pairing.endUs < b.pairing.startUs, "overlapping or reversed measurements");
   return {
-    schema: a.version === 6 ? "taomni.orchestration.perf-comparison.v2" : "taomni.orchestration.perf-comparison.v1",
+    schema: a.version === 8 ? "taomni.orchestration.perf-comparison.v3"
+      : a.version === 6 ? "taomni.orchestration.perf-comparison.v2" : "taomni.orchestration.perf-comparison.v1",
     baseline: { context: a, logSha256: digest(baseline.log) },
     candidate: { context: b, logSha256: digest(candidate.log) },
     cohorts: before.metrics.map((entry, index) => cohort(entry, after.metrics[index])),

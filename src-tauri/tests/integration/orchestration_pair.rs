@@ -85,6 +85,7 @@ fn protocol() -> String {
         include_str!("orchestration_disk.rs"),
         include_str!("orchestration_latency.rs"),
         include_str!("orchestration_process_tree.rs"),
+        include_str!("orchestration_process_interval.rs"),
     ] {
         digest.update((source.len() as u64).to_be_bytes());
         digest.update(source.as_bytes());

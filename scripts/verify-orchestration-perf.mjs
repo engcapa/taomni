@@ -182,8 +182,96 @@ function verifyDisk(samples, workers) {
   }
 }
 
-function verifyProcessTree(tree, workers, wallMs, serialMs) {
-  exact(tree, ["samples", "sampledPeakRssKb"]);
+function verifyRssSample(sample) {
+  for (const key of ["attempts", "coreRssKb", "totalRssKb"]) integer(sample[key], key);
+  assert.ok(sample.attempts <= 3);
+  const count = sample.descendants;
+  const rss = sample.descendantRssKb;
+  assert.ok(Number.isSafeInteger(count) && count >= 0 && count < 256);
+  assert.ok(Number.isSafeInteger(rss) && rss >= count && (count === 0) === (rss === 0));
+  assert.equal(sample.totalRssKb, sample.coreRssKb + rss);
+}
+
+const nonnegative = (value, label) => assert.ok(Number.isSafeInteger(value) && value >= 0, label);
+
+function verifyInterval(interval, endpoints, endpointPeak, timing) {
+  exact(interval, [
+    "platform", "source", "clock", "uncertainty", "pollDelayUs", "maxObservations",
+    "startUs", "endUs", "endpointOffsets", "observations", "successful", "missed",
+    "truncated", "intervalPeakRssKb", "combinedSampledPeakRssKb",
+  ]);
+  assert.equal(interval.platform, "Linux");
+  assert.equal(interval.source, "proc_vmrss_stable_tree");
+  assert.equal(interval.clock, "monotonic_elapsed_us");
+  assert.equal(interval.uncertainty, "sampled_nonatomic_shared_rss");
+  assert.equal(interval.pollDelayUs, 100000);
+  assert.equal(interval.maxObservations, 2048);
+  nonnegative(interval.startUs, "interval start");
+  nonnegative(interval.endUs, "interval end");
+  assert.ok(interval.endUs >= interval.startUs);
+  const offsets = interval.endpointOffsets;
+  assert.ok(Array.isArray(offsets) && offsets.length === endpoints.length, "endpoint offsets");
+  let last = 0;
+  for (const [index, point] of offsets.entries()) {
+    exact(point, ["phase", "startUs", "endUs"]);
+    assert.equal(point.phase, endpoints[index].phase);
+    nonnegative(point.startUs, "endpoint start");
+    integer(point.endUs, "endpoint end");
+    assert.ok(point.startUs >= last && point.endUs > point.startUs, "endpoint order");
+    // Duration and elapsed-clock subtraction can differ by one microsecond
+    // through integer rounding. The original synchronous sample is retained.
+    assert.ok(Math.abs(point.endUs - point.startUs - endpoints[index].walkUs) <= 1, "endpoint duration");
+    last = point.endUs;
+  }
+  assert.ok(offsets[0].endUs <= interval.startUs && interval.startUs <= offsets[1].startUs
+    && offsets[2].endUs <= interval.endUs && interval.endUs <= offsets[3].startUs,
+    "interval does not cover the named benchmark phases");
+  // The interval starts before t_total and the settled endpoint starts
+  // after its measurement. totalWallMs is rounded to 0.1ms, so allow
+  // 50us plus 2us for the relative monotonic offset quantization.
+  assert.ok(offsets[2].startUs - interval.startUs + 52 >= timing.totalWallMs * 1000,
+    "interval does not cover the measured supervisor phase");
+  // These measured durations are sequential after the settled endpoint
+  // and before interval stop, including all three actual reopen samples.
+  // They are unrounded milliseconds; only allow the 2us clock granularity.
+  const tailMs = timing.cancelToCleanupMs + timing.questionCohort.wallMs + timing.shutdownMs
+    + timing.questionCohort.reopenSnapshot.samplesMs.reduce((sum, ms) => sum + ms, 0);
+  assert.ok(interval.endUs - offsets[2].endUs + 2 >= tailMs * 1000,
+    "interval does not cover measured cancellation, questions, shutdown and reopen");
+  const values = interval.observations;
+  assert.ok(Array.isArray(values) && values.length <= interval.maxObservations, "observation limit");
+  assert.equal(interval.truncated, values.length === interval.maxObservations, "observation truncation");
+  let peak = null;
+  let successful = 0;
+  last = interval.startUs;
+  for (const sample of values) {
+    const sampled = sample.status === "sampled";
+    assert.ok(sampled || sample.status === "unavailable", "unknown observation");
+    exact(sample, ["startUs", "endUs", "status", ...(sampled
+      ? ["attempts", "descendants", "coreRssKb", "descendantRssKb", "totalRssKb"] : [])]);
+    nonnegative(sample.startUs, "observation start");
+    integer(sample.endUs, "observation end");
+    // A delay is requested between completed walks; scheduling and census
+    // work may take longer. Never assert a continuous or atomic observation.
+    assert.ok(sample.startUs >= last + interval.pollDelayUs - 1
+      && sample.endUs > sample.startUs && sample.endUs <= interval.endUs, "observation order");
+    last = sample.endUs;
+    if (sampled) {
+      verifyRssSample(sample);
+      successful++;
+      peak = Math.max(peak ?? 0, sample.totalRssKb);
+    }
+  }
+  assert.equal(interval.successful, successful);
+  assert.equal(interval.missed, values.length - successful);
+  assert.equal(interval.intervalPeakRssKb, peak, "inconsistent interval peak");
+  assert.equal(interval.combinedSampledPeakRssKb, Math.max(peak ?? 0, endpointPeak), "inconsistent combined peak");
+}
+
+function verifyProcessTree(tree, timing, serialMs, withInterval) {
+  const workers = timing.workers;
+  const wallMs = timing.totalWallMs;
+  exact(tree, ["samples", "sampledPeakRssKb", ...(withInterval ? ["interval"] : [])]);
   const phases = ["baseline", "blocked", "settled", "reopened"];
   assert.ok(Array.isArray(tree.samples) && tree.samples.length === phases.length, "process phases");
   let peak = 0;
@@ -191,25 +279,21 @@ function verifyProcessTree(tree, workers, wallMs, serialMs) {
     exact(sample, ["phase", "workers", "descendants", "coreRssKb", "descendantRssKb", "totalRssKb", "walkUs", "attempts"]);
     assert.equal(sample.phase, phases[i]);
     assert.equal(sample.workers, workers);
-    for (const key of ["attempts", "coreRssKb", "totalRssKb", "walkUs"]) integer(sample[key], key);
-    assert.ok(sample.attempts <= 3);
-    const count = sample.descendants;
-    const rss = sample.descendantRssKb;
-    assert.ok(Number.isSafeInteger(count) && count >= 0 && count < 256);
-    assert.ok(Number.isSafeInteger(rss) && rss >= count && (count === 0) === (rss === 0));
-    assert.equal(sample.totalRssKb, sample.coreRssKb + rss);
+    integer(sample.walkUs, "walkUs");
+    verifyRssSample(sample);
     if (sample.phase === "blocked") {
-      assert.ok(count >= workers, "incomplete process tree at the approval barrier");
+      assert.ok(sample.descendants >= workers, "incomplete process tree at the approval barrier");
       assert.ok(serialMs + sample.walkUs / 1000 <= wallMs + 0.05, "process probe exceeds supervisor phase");
     }
     peak = Math.max(peak, sample.totalRssKb);
   }
   assert.equal(tree.sampledPeakRssKb, peak, "inconsistent process peak");
+  if (withInterval) verifyInterval(tree.interval, tree.samples, peak, timing);
 }
 
 function verifyIdentity(context, source) {
-  assert.ok([3, 4, 5, 6].includes(context.version), "unsupported measurement version");
-  const paired = context.version === 4 || context.version === 6;
+  assert.ok([3, 4, 5, 6, 7, 8].includes(context.version), "unsupported measurement version");
+  const paired = [4, 6, 8].includes(context.version);
   exact(context, [
     "version", "source", "run", "attempt", "job", "platform", "architecture", "cliSha256", "workerSha256", "suiteSha256",
     ...(paired ? ["pairing"] : []),
@@ -271,7 +355,7 @@ export function extractMeasurements(log, source) {
       && row.approvalToSettleMs.at(-1) <= row.totalWallMs, "worker time exceeds supervisor phase");
     verifyQuestionCohort(row.questionCohort, row.workers);
     verifyDisk(row.disk, row.workers);
-    if (context.version >= 5) verifyProcessTree(row.processTree, row.workers, row.totalWallMs, serialMs);
+    if (context.version >= 5) verifyProcessTree(row.processTree, row, serialMs, context.version >= 7);
   }
   if (context.pairing) {
     // These phases run sequentially. Include a rounding allowance for totalWallMs.
@@ -280,6 +364,24 @@ export function extractMeasurements(log, source) {
       + row.cancelToCleanupMs + row.shutdownMs + row.questionCohort.wallMs
       + (row.processTree?.samples.reduce((ms, s) => ms + (s.phase === "blocked" ? 0 : s.walkUs / 1000), 0) ?? 0), 0);
     assert.ok(elapsedMs >= floor, "measurements exceed the paired interval");
+    if (context.version >= 7) {
+      const intervalsMs = metrics.reduce((sum, row) => sum +
+        (row.processTree.interval.endUs - row.processTree.interval.startUs) / 1000, 0);
+      assert.ok(elapsedMs >= intervalsMs, "interval samples exceed the paired interval");
+      // The three complete baseline-to-reopened observation windows
+      // are also sequential within the paired benchmark. Account for
+      // every endpoint walk and gap, not just the interval thread lifetime.
+      // Each relative window can overstate by <2us due to quantization,
+      // and the paired clock may understate by <1us. Allow 8us across three.
+      let windowsUs = 0;
+      for (const row of metrics) {
+        const offsets = row.processTree.interval.endpointOffsets;
+        windowsUs += offsets.at(-1).endUs - offsets[0].startUs;
+        assert.ok(Number.isSafeInteger(windowsUs), "unsafe complete observation windows");
+      }
+      assert.ok(windowsUs - (context.pairing.endUs - context.pairing.startUs) <= 8,
+        "complete process observation windows exceed the paired interval");
+    }
   }
   return { source, context, metrics };
 }
@@ -287,6 +389,7 @@ export function extractMeasurements(log, source) {
 export function verifyRunner(context, env, worker) {
   verifyIdentity(context, env.GITHUB_SHA);
   assert.equal(env.TAOMNI_PERF_PROCESS_TREE, context.version >= 5 ? "1" : undefined, "process probe differs from runner");
+  assert.equal(env.TAOMNI_PERF_PROCESS_TREE_INTERVAL, context.version >= 7 ? "1" : undefined, "interval probe differs from runner");
   assert.equal(context.pairing?.id, env.TAOMNI_PERF_PAIR_ID, "pairing mode differs from the runner");
   for (const [key, variable] of [
     ["source", "GITHUB_SHA"], ["run", "GITHUB_RUN_ID"], ["attempt", "GITHUB_RUN_ATTEMPT"],

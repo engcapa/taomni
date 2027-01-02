@@ -438,3 +438,176 @@ test("compare process peaks and stage samples only with an equivalent complete p
   assert.throws(() => compareMeasurements(pairId, pairedRun(pairedIdentity), after));
   assert.throws(() => compareMeasurements(pairId, before, pairedRun(nextIdentity)));
 });
+
+function intervalFixture() {
+  return treeFixture().map((row) => {
+    const endpointOffsets = row.processTree.samples.map((sample, i) => ({
+      phase: sample.phase, startUs: [0, 120000, 330000, 520000][i],
+      endUs: [0, 120000, 330000, 520000][i] + sample.walkUs,
+    }));
+    const observations = [
+      { startUs: 100100, endUs: 100500, status: "sampled", attempts: 2,
+        descendants: row.workers, coreRssKb: 925, descendantRssKb: 200 * row.workers,
+        totalRssKb: 925 + 200 * row.workers },
+      { startUs: 220000, endUs: 220087, status: "sampled", attempts: 1,
+        descendants: 0, coreRssKb: 910, descendantRssKb: 0, totalRssKb: 910 },
+    ];
+    row.processTree.interval = {
+      platform: "Linux", source: "proc_vmrss_stable_tree", clock: "monotonic_elapsed_us",
+      uncertainty: "sampled_nonatomic_shared_rss", pollDelayUs: 100000, maxObservations: 2048,
+      startUs: 100, endUs: 510000, endpointOffsets, observations, successful: 2, missed: 0,
+      truncated: false, intervalPeakRssKb: observations[0].totalRssKb,
+      combinedSampledPeakRssKb: observations[0].totalRssKb,
+    };
+    return row;
+  });
+}
+
+test("R3039 v7/v8 distinguish interval peaks and retain exact old endpoint protocols", () => {
+  for (const identity of [{ ...context, version: 7 }, { ...pairedIdentity, version: 8 }]) {
+    const data = intervalFixture();
+    const runner = { ...env, TAOMNI_PERF_PROCESS_TREE: "1", TAOMNI_PERF_PROCESS_TREE_INTERVAL: "1",
+      ...(identity.pairing && { TAOMNI_PERF_PAIR_ID: pairId }) };
+    const result = extractMeasurements(log(data, identity), sha);
+    verifyRunner(result.context, runner, worker);
+    for (const row of result.metrics) {
+      assert.ok(row.processTree.interval.intervalPeakRssKb > row.processTree.sampledPeakRssKb);
+    }
+    for (const mode of [undefined, "", "false"]) {
+      assert.throws(() => verifyRunner(result.context, { ...runner, TAOMNI_PERF_PROCESS_TREE_INTERVAL: mode }, worker));
+    }
+    assert.throws(() => verifyRunner(result.context, { ...runner, TAOMNI_PERF_PROCESS_TREE: undefined }, worker));
+    assert.throws(() => extractMeasurements(log(treeFixture(), identity), sha));
+    assert.throws(() => extractMeasurements(log(data, { ...identity, version: identity.version - 2 }), sha));
+  }
+  assert.throws(() => verifyRunner({ ...context, version: 5 },
+    { ...env, TAOMNI_PERF_PROCESS_TREE: "1", TAOMNI_PERF_PROCESS_TREE_INTERVAL: "1" }, worker));
+});
+
+test("R3039 reject inconsistent interval source, bounds, timestamps, RSS totals and claimed completeness", () => {
+  const identity = { ...context, version: 7 };
+  for (const mutate of [
+    (v) => v.source = "ps", (v) => v.platform = "Windows", (v) => v.uncertainty = "continuous",
+    (v) => v.clock = "wall", (v) => v.pollDelayUs = 1, (v) => v.maxObservations++,
+    (v) => v.endUs = 299000, (v) => v.startUs = 0, (v) => v.startUs = 120001,
+    (v) => v.endpointOffsets.reverse(), (v) => v.endpointOffsets[1].endUs += 2,
+    (v) => v.endpointOffsets[1].phase = "reopened", (v) => v.observations.reverse(),
+    (v) => v.observations[0].startUs -= 20, (v) => v.observations[0].endUs = 600000,
+    (v) => v.observations[0].totalRssKb++, (v) => v.observations[0].attempts = 4,
+    (v) => v.observations[0].pid = 12, (v) => v.observations[0].status = "unavailable",
+    (v) => v.observations[0].descendants = 256, (v) => v.intervalPeakRssKb++,
+    (v) => v.combinedSampledPeakRssKb--, (v) => v.successful--, (v) => v.missed++,
+    (v) => v.truncated = true,
+  ]) {
+    const rows = intervalFixture();
+    mutate(rows[2].processTree.interval);
+    assert.throws(() => extractMeasurements(log(rows, identity), sha), mutate.toString());
+  }
+  const partial = intervalFixture();
+  const v = partial[0].processTree.interval;
+  v.observations = v.observations.map(({ startUs, endUs }) => ({ startUs, endUs, status: "unavailable" }));
+  v.intervalPeakRssKb = null;
+  v.combinedSampledPeakRssKb = partial[0].processTree.sampledPeakRssKb;
+  v.successful = 0;
+  v.missed = 2;
+  assert.deepEqual(extractMeasurements(log(partial, identity), sha).metrics[0].processTree.interval, v);
+  v.observations = Array.from({ length: 2048 }, (_, index) => ({
+    startUs: 100100 + index * 100100, endUs: 100200 + index * 100100, status: "unavailable",
+  }));
+  v.endUs = v.observations.at(-1).endUs + 100;
+  v.endpointOffsets[3].startUs = v.endUs + 100;
+  v.endpointOffsets[3].endUs = v.endpointOffsets[3].startUs + 87;
+  v.missed = 2048;
+  v.truncated = true;
+  assert.equal(extractMeasurements(log(partial, identity), sha).metrics[0].processTree.interval.truncated, true);
+  v.observations.push({ ...v.observations.at(-1) });
+  assert.throws(() => extractMeasurements(log(partial, identity), sha));
+});
+
+test("R3040 only compare equivalent nontruncated successful interval observations", async () => {
+  const { compareMeasurements } = await import("./compare-orchestration-perf.mjs");
+  const before = pairedRun({ ...pairedIdentity, version: 8 }, intervalFixture());
+  const rows = intervalFixture();
+  const tree = rows[2].processTree;
+  tree.interval.observations[0].coreRssKb += 20;
+  tree.interval.observations[0].totalRssKb += 20;
+  tree.interval.intervalPeakRssKb += 20;
+  tree.interval.combinedSampledPeakRssKb += 20;
+  const after = pairedRun({ ...nextIdentity, version: 8 }, rows);
+  const report = compareMeasurements(pairId, before, after);
+  assert.equal(report.schema, "taomni.orchestration.perf-comparison.v3");
+  assert.equal(report.cohorts[2].processTree.sampledPeakRssKb.delta, 0);
+  assert.equal(report.cohorts[2].processTree.interval.intervalPeakRssKb.delta, 20);
+  assert.equal(report.cohorts[2].processTree.interval.uncertainty, "sampled_nonatomic_shared_rss");
+  assert.throws(() => compareMeasurements(pairId, pairedRun({ ...pairedIdentity, version: 6 }, treeFixture()), after));
+  const { startUs, endUs } = tree.interval.observations[1];
+  tree.interval.observations[1] = { startUs, endUs, status: "unavailable" };
+  tree.interval.successful--;
+  tree.interval.missed++;
+  assert.throws(() => compareMeasurements(pairId, before, pairedRun({ ...nextIdentity, version: 8 }, rows)), /incomplete interval/);
+});
+
+
+test("R3039 interval timestamps must contain the measured supervisor and sequential tail durations", () => {
+  const identity = { ...context, version: 7 };
+  const atBoundary = (preUs, tailUs) => {
+    const rows = intervalFixture();
+    const interval = rows[0].processTree.interval;
+    const settled = interval.endpointOffsets[2];
+    const reopened = interval.endpointOffsets[3];
+    settled.startUs = interval.startUs + preUs;
+    settled.endUs = settled.startUs + rows[0].processTree.samples[2].walkUs;
+    interval.endUs = settled.endUs + tailUs;
+    reopened.startUs = interval.endUs + 100;
+    reopened.endUs = reopened.startUs + rows[0].processTree.samples[3].walkUs;
+    return rows;
+  };
+  // Original totalWallMs is rounded to 0.1ms; the remainder is unrounded.
+  // Allow only the actual quantization and keep the independent calls separate.
+  extractMeasurements(log(atBoundary(319949, 173999), identity), sha);
+  assert.throws(() => extractMeasurements(log(atBoundary(319947, 180000), identity), sha),
+    /measured supervisor phase/);
+  assert.throws(() => extractMeasurements(log(atBoundary(330000, 173997), identity), sha),
+    /cancellation, questions, shutdown and reopen/);
+  // The previously accepted (physically impossible) fixture fits all
+  // endpoint ordering rules but not the measured duration.
+  assert.throws(() => extractMeasurements(log(atBoundary(299900, 180000), identity), sha),
+    /measured supervisor phase/);
+  assert.throws(() => extractMeasurements(log(atBoundary(330000, 169913), identity), sha),
+    /cancellation, questions, shutdown and reopen/);
+  for (const change of [
+    (row) => row.cancelToCleanupMs += 10,
+    (row) => {
+      row.questionCohort.wallMs += 10;
+      row.questionCohort.processCpuPercent =
+        row.questionCohort.processCpuMs * 100 / row.questionCohort.wallMs;
+    },
+    (row) => row.shutdownMs += 10,
+    (row) => {
+      row.questionCohort.reopenSnapshot.samplesMs[2] += 10;
+      row.questionCohort.reopenSnapshot.p95Ms += 10;
+    },
+  ]) {
+    const rows = atBoundary(330000, 174000);
+    change(rows[0]);
+    assert.throws(() => extractMeasurements(log(rows, identity), sha),
+      /cancellation, questions, shutdown and reopen/, change.toString());
+  }
+});
+
+test("R3040 paired elapsed clock must contain all three complete observation windows", () => {
+  const rows = intervalFixture();
+  const durationUs = rows.reduce((sum, row) => {
+    const offsets = row.processTree.interval.endpointOffsets;
+    return sum + offsets.at(-1).endUs - offsets[0].startUs;
+  }, 0);
+  const identity = (elapsedUs) => ({ ...pairedIdentity, version: 8,
+    pairing: { ...pairedIdentity.pairing, endUs: pairedIdentity.pairing.startUs + elapsedUs } });
+  // The prior floor and thread-only intervals both fit 1.54s. Complete
+  // four-endpoint windows take 1.560261s, so that log cannot be genuine.
+  assert.throws(() => extractMeasurements(log(rows, identity(1540000)), sha),
+    /complete process observation windows/);
+  extractMeasurements(log(rows, identity(durationUs - 7)), sha);
+  assert.throws(() => extractMeasurements(log(rows, identity(durationUs - 9)), sha),
+    /complete process observation windows/);
+});
