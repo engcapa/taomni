@@ -945,6 +945,11 @@ verification:
       during each bounded capture and replacement before spawn/initialize or protected resident
       resume. Reject stale identities before further launch or prompt, deny raw-command detachment
       and reuse of a verify-only mount as a spawn plan, preserve original cleanup/exit/hold rules.
+      Exercise a harmless trusted fixture binary instead of an untrusted worker: dereferenced raw
+      spawn/status/output must deny before executing, guarded spawn alone arms its one-shot permit,
+      and that permit is retired on every parent return; subsequent detached/raw attempts must deny.
+      Require missing production nonresident supervisor admission to deny, with standalone test and
+      nonlaunch resident verification roles kept separate from production launch authority.
       Keep offline/SHA and ordinary PTY controls independent; neither component memfd evidence
       nor a construction-only native test is proof of actual isolation, provider support or live inference.
 ui_standard:
