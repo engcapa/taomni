@@ -247,7 +247,23 @@ fn deny_mixed_later_roster(f: &Joint, paid: bool, end: i64, review: &str) {
         .unwrap();
     let _report = payer.settle_rows_at(d, 15, 6, if paid { 3 } else { 2 }, end + 11);
     let s = d.owner.store_guard().unwrap();
-    assert_eq!(s.query_budget_status(&d.scope).unwrap().settled_nano, "15");
+    let after = s.query_budget_status(&d.scope).unwrap();
+    assert_eq!(
+        after.historical_settled_nano,
+        if paid { "96" } else { "81" }
+    );
+    assert_eq!(after.settled_nano, "15");
+    assert_eq!(after.limit_nano, "100");
+    assert_eq!(
+        s.query_budget_status(&personal).unwrap().settled_nano,
+        if paid { "45" } else { "30" }
+    );
+    assert_eq!(
+        s.query_budget_status(&f.payers[0].scope(&d.run))
+            .unwrap()
+            .settled_nano,
+        "40"
+    );
     let reviewed = f.payers[1].scope(&d.run);
     let key = billing_admission::proof_key(&f.payers[1].identity).unwrap();
     assert!(!other_payer(&s, &reviewed, &key, &d.run, &payer.dispatch).unwrap_or(false));
