@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { PageContextMenu, type Location } from "./PageContextMenu";
+import { bindPageFocus } from "./pageFocus";
 import { isMac, type Hit, type SourceAction, type ToolDispatch, type ToolStatus } from "./pageTools";
 import type { MediaState, Reply } from "./media";
 import { copyPageLink, keyMask, PointerClicks, scrollDistance, type MenuAction, type MenuRequest } from "./pageInput";
@@ -99,6 +100,11 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   const field = useRef<HTMLTextAreaElement>(null);
   const [failed, setFailed] = useState(false);
   const [context, setContext] = useState<Location>();
+  const menuId = useId();
+  const menuClosed = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!context?.menu || !context.hit) menuClosed.current?.();
+  }, [context]);
   const [copyFailed, setCopyFailed] = useState(false);
   const clicks = useRef(new PointerClicks());
   const pressed = useRef(new Set<string>());
@@ -249,38 +255,22 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     const node = canvas.current;
     const target = field.current;
     if (!node || !target || failed) return;
-    // Dialog cleanup can restore focus during a React commit, when React
-    // suppresses delegated events. CEF and its supervisor must see the DOM
-    // transition before any subsequent key or IME command.
-    let focused = false;
-    const focus = () => {
-      if (focused || !visible.current) return;
-      focused = true;
-      if (!source) port.preedit?.(target);
-      port.send({ kind: "focus", focused: true });
-    };
-    const blur = () => {
+    const input = bindPageFocus(target, menuId, port, () => visible.current, !!source, () => {
       pressed.current.clear();
       composing.current = false;
       pendingCommit.current = lastComposition.current = null;
-      if (focused && !source) port.preedit?.(null);
-      delete target.dataset.composing;
-      target.value = "";
-      if (focused && visible.current) port.send({ kind: "focus", focused: false });
-      focused = false;
-    };
-    target.addEventListener("focus", focus);
-    target.addEventListener("blur", blur);
+    });
+    menuClosed.current = input.menuClosed;
     const refresh = () => {
       const { width, height } = node.getBoundingClientRect();
       const scale = Math.min(window.devicePixelRatio || 1, 4096 / Math.max(width, height, 1));
       visible.current = active && !document.hidden && width >= 1 && height >= 1;
       if (!visible.current) {
         target.style.cursor = "";
-        blur();
+        input.blur();
       }
       port.visible(visible.current, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), source);
-      if (target.ownerDocument.activeElement === target) focus();
+      if (target.ownerDocument.activeElement === target) input.focus();
     };
     const resize = new ResizeObserver(refresh);
     resize.observe(node);
@@ -289,10 +279,9 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     refresh();
     if (source && active) field.current?.focus();
     return () => {
-      target.removeEventListener("focus", focus);
-      target.removeEventListener("blur", blur);
+      menuClosed.current = null;
       visible.current = false;
-      blur();
+      input.detach();
       resize.disconnect();
       window.removeEventListener("resize", refresh);
       document.removeEventListener("visibilitychange", refresh);
@@ -347,6 +336,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     }
   }
   function pointer(e: React.PointerEvent<HTMLTextAreaElement>, action: "down" | "up" | "move") {
+    if (context?.menu && action === "move" && !e.buttons) return;
     const coord = point(e);
     if (!coord) return;
     if (e.button > 2) {
@@ -484,7 +474,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     {active && !source && dialog && port.dialog && <WebDialogPrompt key={dialog.request} dialog={dialog}
       t={t} reply={port.dialog} returnFocus={field.current} />}
     {active && copyFailed && <p role="alert">{t("Could not copy the link.", "无法复制链接。")}</p>}
-    {active && context && dispatch && <PageContextMenu location={context} edit={edit} input={field} dispatch={dispatch}
+    {active && context && dispatch && <PageContextMenu location={context} menuId={menuId} edit={edit} input={field} dispatch={dispatch}
       t={t} dismiss={() => setContext(undefined)} />}
   </section>;
 }

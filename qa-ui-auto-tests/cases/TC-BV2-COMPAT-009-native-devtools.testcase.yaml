@@ -128,7 +128,7 @@ verification:
     checkpoints:
     - {step: 36, expectation: 'A measured, zoomed and scrolled point exposes Inspect element.'}
     - {step: 38, expectation: Inspect did not close the real debugger.}
-    - {step: 39, expectation: The same window shows the unique button ID and its ORCHID attribute.}
+    - {step: 39, expectation: The same window shows the unique button ID and its ORCHID attribute. The page menu has closed without an inspect error.}
     - {step: 41, expectation: The OS reports the same window in the foreground after repeated open.}
     - {step: 43, expectation: F12 closes the owner’s debugger.}
     - {step: 44, expectation: The window really disappeared while the original painted page stayed mounted.}

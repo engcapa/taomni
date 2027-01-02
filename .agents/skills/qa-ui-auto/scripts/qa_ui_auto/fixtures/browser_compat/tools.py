@@ -128,6 +128,9 @@ def run(case, ctx, phase):
         check(window == case.tool, "Inspect opened another native tool")
         text(case, "inspecttoola")
         text(case, "orchid")
+        check(not ctx.session.execute(
+            "return !!document.querySelector('[data-testid=bv2-tool-error],[data-testid=bv2-context]')"),
+            "The inspect request left an error or an open page menu")
         return {"panel": "Elements", "afterScroll": True, "afterZoom": True, "checked": no_listener(tree)}
     if phase == "unique":
         window, _ = visible(case)
