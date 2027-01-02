@@ -4,6 +4,9 @@ use super::*;
 use serde_json::Value;
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
+#[path = "race_start_replay.rs"]
+mod replay;
+
 struct Source {
     id: String,
     revision: String,

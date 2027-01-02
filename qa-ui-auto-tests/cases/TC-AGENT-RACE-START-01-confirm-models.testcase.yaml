@@ -292,4 +292,10 @@ verification:
     reason: Claude Code, Codex and ACP Gemini defaults must omit an explicit model. An explicit ID must reach the intended adapter once.
       Check that a same-spelling model cannot replace a default on readback. Reject unapproved ACP v2, personal API and PTY entrants
       before any budget reservation, task, branch or worktree is created. Inspect raw provider requests without retaining secrets.
+  - check: Retry the original creation request against the registered race and its unique creation event.
+    method: external
+    reason: Confirm that both owner and legacy retries return only their original receipt. Substitute a checkout path,
+      roster order, budget, issuing task, event or generation independently. Withhold stale receipts after quarantine
+      or ownership changes. Recheck task, reservation, branch, worktree and event counts independently. A duplicate
+      request must not inspect the filesystem, create a second checkout or release new private fields.
 ui_standard: [UI-A11Y-01, UI-A11Y-02, UI-BTN-01, UI-BTN-03, UI-DLG-01, UI-DLG-04, UI-DLG-07, UI-FOC-02, UI-I18N-01, UI-INP-01, UI-INP-02, UI-INP-06, UI-KEY-01, UI-PAT-06]

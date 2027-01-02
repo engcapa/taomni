@@ -138,6 +138,9 @@ pub(super) fn dispatch_command(
                 return Ok((seq, value, Some("idempotent_replay")));
             }
             IdempotencyCheck::Cached(val) => {
+                if let Some(start) = &race_start {
+                    start.replay(store, principal, &req.request_id, &val)?;
+                }
                 if req.command == "race.select" {
                     super::races::selection::replay(store, &req.params, &val)?;
                 }

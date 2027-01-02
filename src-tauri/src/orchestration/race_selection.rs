@@ -114,14 +114,14 @@ pub(in crate::orchestration) fn retain_registered(store: &OrchestrationStore, ro
     }
 }
 
-fn registered(
+pub(super) fn registered(
     store: &OrchestrationStore,
     race: &str,
     run: &str,
-    winner: &str,
-    dispatch: &str,
+    selected: Option<(&str, &str)>,
     members: &[RaceContestant],
 ) -> Result<()> {
+    let (winner, dispatch) = selected.unzip();
     let prefix = roster_prefix(race, members)?;
     let mut origin = None;
     for (index, member) in members.iter().enumerate() {
@@ -134,6 +134,7 @@ fn registered(
         }
         // The scheduler can complete a claim without adopting the original
         // checkout. Once adopted, only the exact winning dispatch may own it.
+        // Creation replay has no winner and must check every checkout.
         let (root,scope): ((String,String),String) = store.conn.query_row(
             "SELECT w.repo_root,w.base_commit,t.requested_scope_json FROM tasks t
              JOIN worktrees w ON w.task_id=t.id AND w.run_id=t.run_id AND w.branch=t.branch
@@ -147,7 +148,9 @@ fn registered(
                AND json_extract(t.spec_json,'$.budgetLimitNano')=?8
                AND json_extract(t.spec_json,'$.planOnly')=0
                AND w.id=?9 AND w.worktree_path=?10 AND w.repo_root<>'' AND w.base_commit<>''
-               AND (t.id<>?11 OR (w.quarantined=0 AND (w.owner_dispatch_id IS NULL OR w.owner_dispatch_id=?12)))
+               AND ((?11 IS NOT NULL AND t.id<>?11) OR (w.quarantined=0 AND
+                    (w.owner_dispatch_id IS NULL OR w.owner_dispatch_id=?12 OR
+                     (?11 IS NULL AND EXISTS (SELECT 1 FROM dispatches d WHERE d.id=w.owner_dispatch_id AND d.task_id=t.id)))))
                AND NOT EXISTS (SELECT 1 FROM worktrees x WHERE x.id<>w.id AND x.worktree_path=w.worktree_path)",
              params![member.task_id,run,member.branch,member.provider_instance,race,
                  member.model_id,member.budget_scope_key,member.budget_limit_nano,tree,path,winner,dispatch,
@@ -209,7 +212,7 @@ fn verify(
     if !race_scope(&actions) {
         return Err(incomplete());
     }
-    registered(store, race, &run, task, &dispatch, &contestants)?;
+    registered(store, race, &run, Some((task, &dispatch)), &contestants)?;
     let pending: bool = store.conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM effects e LEFT JOIN dispatches d ON d.id=e.dispatch_id
           WHERE (e.task_id=?1 OR d.task_id=?1)
