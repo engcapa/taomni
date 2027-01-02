@@ -181,7 +181,7 @@ impl Fixture {
 }
 
 #[test]
-fn r2945_storage_history_checks_each_of_the_five_existing_actions_without_disclosing_proof() {
+fn r2956_storage_history_checks_each_of_the_five_existing_actions_without_disclosing_proof() {
     let mut f = Fixture::new();
     let mut expected = Vec::new();
     for scope in STORAGE {
@@ -214,7 +214,7 @@ fn r2945_storage_history_checks_each_of_the_five_existing_actions_without_disclo
 }
 
 #[test]
-fn r2946_storage_history_requires_the_complete_original_human_approval_at_all_active_stages() {
+fn r2957_storage_history_requires_the_complete_original_human_approval_at_all_active_stages() {
     for scope in STORAGE {
         for phase in ["reading", "cancelling", "ready"] {
             let mut f = Fixture::new();
@@ -303,7 +303,7 @@ fn r2946_storage_history_requires_the_complete_original_human_approval_at_all_ac
 }
 
 #[test]
-fn r2947_storage_history_respects_real_worker_guards_and_truthful_elapsed_cancellation() {
+fn r2958_storage_history_respects_real_worker_guards_and_truthful_elapsed_cancellation() {
     let mut f = Fixture::new();
     let start = f.started;
     let ready = f.open(Scope::ObjectPaths, "ready", start + 10, start + 100, true);
