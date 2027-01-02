@@ -48,6 +48,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
   const [activity, setActivity] = useState<Activity>();
   const [notice, setNotice] = useState<Notice>();
   const [focus, setFocus] = useState<Focus>();
+  const [firstVisibility, wakeInitialHistory] = useState(0);
   const mounted = useRef(false);
   const held = useRef<R | undefined>(undefined);
   const busy = useRef<Activity | undefined>(undefined);
@@ -104,11 +105,19 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
 
   useLayoutEffect(() => {
     mounted.current = true;
-    let hadOwner = true;
-    let hadLive = props.live;
+    let hadOwner = usable(sequence.current);
+    let hadLive = usable(sequence.current, true);
+    let observedOwner = hadOwner;
     const guard = () => {
       const owner = usable(sequence.current);
       const live = usable(sequence.current, true);
+      if (owner && !observedOwner) {
+        // A detail born hidden has never held a visible review or received
+        // a history receipt. Start its first independent read only on the
+        // first actual visibility, not on each restoration after a loss.
+        observedOwner = true;
+        wakeInitialHistory((n) => n + 1);
+      }
       const ownerLost = hadOwner && !owner;
       const liveLost = hadLive && !live;
       hadOwner = owner;
@@ -161,7 +170,7 @@ export function useWorktreeReview<D extends object, C extends object, R extends 
     const timer = records ? window.setTimeout(() => void read(), 1500) : undefined;
     if (!records) void read();
     return () => { ended = true; window.clearTimeout(timer); };
-  }, [activity, review, records, current, notice]);
+  }, [activity, review, records, current, notice, firstVisibility]);
 
   async function perform(action: Activity) {
     if (busy.current || !usable(renderTicket, action !== "refresh")) return;

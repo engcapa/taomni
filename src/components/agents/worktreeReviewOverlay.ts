@@ -5,24 +5,30 @@ type ReviewOverlay = {
   subscribe(listener: () => void): () => void;
 };
 
-// Automation is local to an Agents view, not the orchestration store. The
-// selected-list and include-graph reviews alone observe this synchronous
-// boundary so a batched modal opening cannot preserve an old decision.
+// Automation and actual compact-detail visibility are local to an Agents
+// view. Only selected-list and include-graph reviews observe this boundary:
+// a hidden detail or overlay cannot retain an old disclosure decision.
 export const WorktreeReviewOverlay = createContext<ReviewOverlay | null>(null);
 
-export function createWorktreeReviewOverlay() {
+export function createWorktreeReviewOverlay(detailHidden: () => boolean = () => false) {
   const listeners = new Set<() => void>();
-  let blocked = false;
+  let automationBlocked = false;
+  function notify() {
+    for (const listener of listeners) listener();
+  }
   return {
-    blocked: () => blocked,
+    blocked: () => automationBlocked || detailHidden(),
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
     setBlocked(next: boolean) {
-      if (blocked === next) return;
-      blocked = next;
-      for (const listener of listeners) listener();
+      if (automationBlocked === next) return;
+      automationBlocked = next;
+      notify();
     },
+    // Store changes already notify each review's owner guard. Media query
+    // changes also need to notify it even if the task itself is unchanged.
+    visibilityChanged: notify,
   };
 }
