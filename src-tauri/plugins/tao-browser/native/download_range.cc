@@ -1,4 +1,5 @@
 #include "download_range.h"
+#include "download_range_owner.h"
 
 #include "include/cef_parser.h"
 #include "web_policy.h"
@@ -10,6 +11,7 @@
 namespace tao_browser {
 
 bool RangeClient::Start(CefRefPtr<CefFrame> frame, std::span<const uint8_t> payload) {
+  if (std::exchange(started_, true) || !release_ || cancelled_) return false;
   auto failed = [this] { Send('F'); return false; };
   if (!frame || !frame->IsValid() || !frame->IsMain() || payload.size() > 32760) return failed();
   auto parsed = CefParseJSON(payload.data(), payload.size(), JSON_PARSER_RFC);
@@ -65,7 +67,7 @@ bool RangeClient::Headers(CefRefPtr<CefURLRequest> request) {
 
 void RangeClient::OnDownloadData(CefRefPtr<CefURLRequest> request, const void* data, size_t length) {
   if (cancelled_ || !release_) return;
-  if (!data || !request_ || request.get() != request_.get() || (!headers_ && !Headers(request))) {
+  if (!data || !OwnsRange(this, request_, request) || (!headers_ && !Headers(request))) {
     Stop(false);
     return;
   }
@@ -82,10 +84,11 @@ void RangeClient::OnDownloadData(CefRefPtr<CefURLRequest> request, const void* d
 }
 
 void RangeClient::OnRequestComplete(CefRefPtr<CefURLRequest> request) {
+  const bool owned = !cancelled_ && release_ && OwnsRange(this, request_, request);
   request_ = nullptr;
   if (!release_) return;
-  if (!headers_ && !cancelled_ && request->GetResponse()) Headers(request);
-  Send(cancelled_ ? 'C' : headers_ && request->GetRequestStatus() == UR_SUCCESS ? 'T' : 'F');
+  if (owned && !headers_ && request->GetResponse()) Headers(request);
+  Send(cancelled_ ? 'C' : owned && headers_ && request->GetRequestStatus() == UR_SUCCESS ? 'T' : 'F');
   auto release = std::move(release_);
   release(id_);
 }

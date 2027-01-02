@@ -29,7 +29,7 @@ class RangeClient final : public CefURLRequestClient {
   std::shared_ptr<const DownloadServices> pipe_;
   OnDone release_;
   CefRefPtr<CefURLRequest> request_;
-  bool headers_ = false, cancelled_ = false;
+  bool started_ = false, headers_ = false, cancelled_ = false;
   IMPLEMENT_REFCOUNTING(RangeClient);
 };
 
