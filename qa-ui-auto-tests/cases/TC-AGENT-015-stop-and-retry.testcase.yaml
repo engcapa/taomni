@@ -186,6 +186,82 @@ steps:
 - assert_not_visible: '[data-testid="fleet-retention-modal"]'
 - assert_focus_on: '[data-testid="fleet-retention-preview"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-retention-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-impact"]'
+    contains: 'Eligible items: 1'
+- select_option:
+    selector: '[data-testid="fleet-retention-mode"]'
+    value: custom
+- assert_visible: '[data-testid="fleet-retention-audit-days"]'
+- assert_visible: '[data-testid="fleet-retention-usage-days"]'
+- assert_visible: '[data-testid="fleet-retention-content-days"]'
+- assert_disabled: '[data-testid="fleet-retention-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-retention-audit-days"]'
+    value: '89'
+- assert_text:
+    selector: '[data-testid="fleet-retention-proposed"]'
+    contains: Enter a whole number of days
+- assert_disabled: '[data-testid="fleet-retention-confirm"]'
+- press:
+    selector: '[data-testid="fleet-retention-audit-days"]'
+    key: Tab
+- assert_focus_on: '[data-testid="fleet-retention-usage-days"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-proposed"]'
+    contains: adjusted to 90 days
+- fill:
+    selector: '[data-testid="fleet-retention-usage-days"]'
+    value: '730'
+- assert_text:
+    selector: '[data-testid="fleet-retention-proposed"]'
+    contains: Audit 90 days, usage 730 days, content 30 days
+- assert_text:
+    selector: '[data-testid="fleet-retention-modal"]'
+    contains: Change retention for the entire profile. No data will be deleted now.
+- click: '[data-testid="fleet-retention-confirm"]'
+- assert_enabled: '[data-testid="fleet-retention-apply"]'
+- fill:
+    selector: '[data-testid="fleet-retention-content-days"]'
+    value: '60'
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- fill:
+    selector: '[data-testid="fleet-retention-content-days"]'
+    value: '30'
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- click: '[data-testid="fleet-retention-confirm"]'
+- click: '[data-testid="fleet-retention-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-status"]'
+    contains: Retention policy saved
+- click: '[data-testid="fleet-retention-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-modal"]'
+    contains: Audit 90 days, usage 730 days, content 30 days
+- assert_text:
+    selector: '[data-testid="fleet-retention-impact"]'
+    contains: 'Eligible items: 1'
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- select_option:
+    selector: '[data-testid="fleet-retention-mode"]'
+    value: custom
+- assert_disabled: '[data-testid="fleet-retention-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-retention-usage-days"]'
+    value: '92'
+- assert_text:
+    selector: '[data-testid="fleet-retention-proposed"]'
+    contains: Shortening a period
+- click: '[data-testid="fleet-retention-cancel"]'
+- assert_not_visible: '[data-testid="fleet-retention-modal"]'
+- assert_focus_on: '[data-testid="fleet-retention-preview"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -355,11 +431,47 @@ verification:
     - {step: 130, expectation: Focus returned to the archived task preview control.}
     - {step: 131, expectation: No uncaught errors occurred.}
     results: [110, 112, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 129, 130, 131]
+  - id: R10
+    requirement: Extend usage retention for the profile and keep the original cleanup batch available for separate review.
+    ui_standard: [UI-INP-01, UI-INP-05, UI-SEL-01, UI-CHK-01, UI-BTN-04, UI-FOC-02, UI-DLG-04, UI-A11Y-01]
+    actions: [132, 134, 136, 137, 139, 144, 147, 150, 153, 155, 157, 159, 160, 162, 166, 168, 170]
+    checkpoints:
+    - {step: 133, expectation: The clean archive example is ready.}
+    - {step: 135, expectation: The archived task is available.}
+    - {step: 138, expectation: The initial preview contains one eligible item.}
+    - {step: 140, expectation: Audit days can be edited.}
+    - {step: 141, expectation: Usage days can be edited.}
+    - {step: 142, expectation: The content period can be edited.}
+    - {step: 143, expectation: The unchanged policy cannot be submitted as a custom edit.}
+    - {step: 145, expectation: A below-minimum audit value shows a range warning.}
+    - {step: 146, expectation: An invalid entry blocks consent.}
+    - {step: 148, expectation: Tab moves to usage.}
+    - {step: 149, expectation: The adjustment to the minimum is announced.}
+    - {step: 151, expectation: Only the usage period will change.}
+    - {step: 152, expectation: The review distinguishes profile scope and deletion.}
+    - {step: 154, expectation: Consent enables saving.}
+    - {step: 156, expectation: Editing content withdraws consent.}
+    - {step: 158, expectation: Restoring the previous value does not restore consent.}
+    - {step: 161, expectation: The policy receipt is confirmed.}
+    - {step: 163, expectation: A new preview shows all three saved periods.}
+    - {step: 164, expectation: The original item remains eligible.}
+    - {step: 165, expectation: Deletion still requires separate consent.}
+    - {step: 167, expectation: The editor starts from the saved values.}
+    - {step: 169, expectation: The review warns about a reduced retention period.}
+    - {step: 171, expectation: Cancelling the shorter period closes the review.}
+    - {step: 172, expectation: Focus returns to the original preview control.}
+    - {step: 173, expectation: No runtime errors occurred.}
+    results: [133, 135, 138, 140, 141, 142, 143, 145, 146, 148, 149, 151, 152, 154, 156, 158, 161, 163, 164, 165, 167, 169, 171, 172, 173]
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: Profile-wide category changes and stale review rejection
+    method: external
+    reason: In a disposable profile with two archived runs, replace a preview on another run and check that the original
+      decision fails. Save a usage-only change with fresh approval. Reopen the app and verify all three periods on both
+      runs, zero deleted rows, the original transcripts, protected worktrees and unchanged backups.
   - check: Review an entirely unverifiable page before a later verified transcript on hosted Linux
     method: external
     reason: Use a disposable profile. Confirm the writer controls the cursor. Record a page cut by the size limit
@@ -398,3 +510,5 @@ ui_standard:
 - UI-I18N-01
 - UI-KEY-01
 - UI-A11Y-01
+- UI-INP-01
+- UI-INP-05

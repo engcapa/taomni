@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { singleResult } from "../../lib/orchestration/singleResult";
@@ -6,7 +6,8 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
 import {
-  annual, defaults, kinds, validPreview, validReceipt, type RetentionPreview as Preview, type RetentionReceipt as Receipt,
+  annual, customPolicy, defaults, kinds, maxRetentionDays, policyChange, retentionDraft, validPreview,
+  validReceipt, validRetentionDays, type RetentionPreview as Preview, type RetentionReceipt as Receipt,
 } from "../../lib/orchestration/runRetention";
 import { useArchivedOwner, type ArchiveOwner } from "./useArchivedOwner";
 
@@ -20,6 +21,13 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
   const t = useT();
   const [view, setView] = useState<Preview>();
   const [mode, setMode] = useState("apply");
+  const [draft, setDraft] = useState(() => retentionDraft(defaults));
+  const [adjusted, setAdjusted] = useState<number>();
+  const proposed = useId();
+  const policy = mode === "annual" ? annual : mode === "default" ? defaults
+    : mode === "custom" ? customPolicy(draft) : undefined;
+  const change = view && policy && policyChange(view.policy, policy);
+  const canConfirm = mode === "apply" ? !!view?.items.length : !!policy && !(mode === "custom" && change === "same");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -48,7 +56,7 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
   }, [view, busy, t]);
 
   async function dispatch(review: boolean) {
-    if (!owned() || pending.current || (review && view && !nextBatch) || (!review && (!view || !confirmed))) return;
+    if (!owned() || pending.current || (review && view && !nextBatch) || (!review && (!view || !confirmed || !canConfirm))) return;
     const token = ++serial.current;
     const active = () => token === serial.current && owned();
     let submitted = false;
@@ -70,13 +78,11 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
         setView(structuredClone(reply.result));
         return;
       }
-      if (!validPreview(view, runId) || !["apply", "annual", "default"].includes(mode)
-        || (mode === "apply" && !view.items.length)) throw new Error();
-      const policy = mode === "annual" ? annual : mode === "default" ? defaults : undefined;
+      if (!validPreview(view, runId) || (mode !== "apply" && !policy)) throw new Error();
       submitted = true;
       const reply = await orchestrationRequest<Receipt>("run.retention", {
-        runId, generation, mode: policy ? "policy" : "apply", previewId: view.previewId, confirm: true,
-        ...(policy ? { policy } : {}),
+        runId, generation, mode: mode === "apply" ? "apply" : "policy", previewId: view.previewId, confirm: true,
+        ...(policy ? { policy: { ...policy } } : {}),
       }, requestId);
       if (!active()) return;
       if (!singleResult(reply, requestId) || !validReceipt(reply.result, view, policy)) throw new Error();
@@ -94,6 +100,29 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
       }
     }
   }
+
+  function dayField(key: keyof typeof defaults) {
+    return {
+      type: "number", min: defaults[key], max: maxRetentionDays, step: 1,
+      inputMode: "numeric" as const, autoComplete: "off", disabled: busy,
+      className: "taomni-input w-full min-w-0", value: draft[key],
+      "aria-invalid": !validRetentionDays(key, draft[key]), "aria-describedby": proposed,
+      onChange(event: ChangeEvent<HTMLInputElement>) {
+        const text = event.currentTarget.value;
+        setAdjusted(undefined);
+        setDraft((previous) => ({ ...previous, [key]: text }));
+        setConfirmed(false);
+      },
+      onBlur() {
+        if (busy || !/^(?:0|-?[1-9][0-9]*)$/.test(draft[key]) || validRetentionDays(key, draft[key])) return;
+        const days = Math.min(maxRetentionDays, Math.max(defaults[key], Number(draft[key])));
+        setDraft((previous) => ({ ...previous, [key]: String(days) }));
+        setAdjusted(days);
+        setConfirmed(false);
+      },
+    };
+  }
+  const range = (min: number) => ({ min, max: maxRetentionDays });
 
   const cancel = () => {
     if (pending.current === "write") return;
@@ -115,7 +144,7 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
         {nextBatch && <Button data-testid="fleet-retention-next" busy={loadingNext} disabled={busy}
           onClick={() => void dispatch(true)}>{t("orchestration.retentionNext")}</Button>}
         <Button data-testid="fleet-retention-apply" variant={mode === "apply" ? "danger" : "primary"} busy={busy && !loadingNext}
-          disabled={busy || !confirmed || (mode === "apply" && !view.items.length)} onClick={() => void dispatch(false)}>
+          disabled={busy || !confirmed || !canConfirm} onClick={() => void dispatch(false)}>
           {t(mode === "apply" ? "orchestration.retentionDelete" : "orchestration.retentionChange")}
         </Button>
       </div>}>
@@ -134,14 +163,45 @@ function Review({ runId, generation, current }: ArchiveOwner & { current: () => 
         {view.more && <p role="status">{t(nextBatch ? "orchestration.retentionSkippedPage" : "orchestration.retentionMore")}</p>}
         <label className="block">{t("orchestration.retentionAction")}
           <select className="taomni-input w-full" data-testid="fleet-retention-mode" disabled={busy}
-            value={mode} onChange={(event) => { setMode(event.target.value); setConfirmed(false); }}>
+            value={mode} onChange={(event) => {
+              setMode(event.target.value);
+              setDraft(retentionDraft(view.policy));
+              setAdjusted(undefined);
+              setConfirmed(false);
+            }}>
             <option value="apply">{t("orchestration.retentionDelete")}</option>
             <option value="annual">{t("orchestration.retentionAnnual")}</option>
             <option value="default">{t("orchestration.retentionDefault")}</option>
+            <option value="custom">{t("orchestration.retentionCustom")}</option>
           </select>
         </label>
+        {mode === "custom" && <div className="grid min-w-0 gap-2 sm:grid-cols-3">
+          <label className="grid min-w-0 gap-1">
+            {t("orchestration.retentionAuditDays", range(defaults.auditDays))}
+            <input data-testid="fleet-retention-audit-days" {...dayField("auditDays")} />
+          </label>
+          <label className="grid min-w-0 gap-1">
+            {t("orchestration.retentionUsageDays", range(defaults.usageDays))}
+            <input data-testid="fleet-retention-usage-days" {...dayField("usageDays")} />
+          </label>
+          <label className="grid min-w-0 gap-1">
+            {t("orchestration.retentionContentDays", range(defaults.contentDays))}
+            <input data-testid="fleet-retention-content-days" {...dayField("contentDays")} />
+          </label>
+        </div>}
+        {mode !== "apply" && <div id={proposed} data-testid="fleet-retention-proposed"
+          role="status" aria-atomic="true" className="space-y-1">
+          {adjusted && <p>{t("orchestration.retentionAdjusted", { days: adjusted })}</p>}
+          {!policy ? <p className="text-[var(--taomni-danger-text)]">{t("orchestration.retentionInvalidDays")}</p>
+            : !canConfirm ? <p>{t("orchestration.retentionUnchanged")}</p>
+            : <>
+              <p>{t("orchestration.retentionProposed")} {t("orchestration.retentionPolicy", { ...policy })}</p>
+              {change === "shorter" && <p className="text-[var(--taomni-warning-text)]">{t("orchestration.retentionShorter")}</p>}
+            </>}
+        </div>}
         <label className="flex min-h-6 items-start gap-2">
-          <input type="checkbox" className="taomni-checkbox" disabled={busy || (mode === "apply" && !view.items.length)}
+          <input type="checkbox" className="taomni-checkbox" disabled={busy || !canConfirm}
+            aria-describedby={mode === "apply" ? undefined : proposed}
             data-testid="fleet-retention-confirm" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
           {t(mode === "apply" ? "orchestration.retentionConsent" : "orchestration.retentionPolicyConsent")}
         </label>

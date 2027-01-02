@@ -2,6 +2,7 @@ import { validId } from "./artifactRetirement";
 import { fields, time, uuid } from "./workerOperation";
 
 type Policy = { auditDays: number; usageDays: number; contentDays: number };
+export type RetentionDraft = Record<keyof Policy, string>;
 export type RetentionPreview = {
   runId: string;
   policy: Policy;
@@ -23,6 +24,7 @@ export type RetentionReceipt = {
 };
 export const defaults = { auditDays: 90, usageDays: 92, contentDays: 30 };
 export const annual = { auditDays: 365, usageDays: 365, contentDays: 365 };
+export const maxRetentionDays = 3650;
 export const kinds = { audit: "retentionAudit", usage: "retentionUsage", message: "retentionMessage",
   snapshot: "retentionSnapshot", history: "retentionHistory" } as const;
 const policyKeys = Object.keys(defaults) as (keyof Policy)[];
@@ -31,7 +33,27 @@ const digest = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v)
 
 function validPolicy(policy: Policy | undefined): policy is Policy {
   return !!policy && fields(policy, 3) && policyKeys.every((key) =>
-    count(policy[key]) && policy[key] >= defaults[key] && policy[key] <= 3650);
+    count(policy[key]) && policy[key] >= defaults[key] && policy[key] <= maxRetentionDays);
+}
+
+export function retentionDraft(policy: Policy): RetentionDraft {
+  return { auditDays: String(policy.auditDays), usageDays: String(policy.usageDays), contentDays: String(policy.contentDays) };
+}
+
+// Validate the full text before conversion. Truncating a paste or accepting
+// an exponent can turn an invalid entry into a different retention decision.
+export function validRetentionDays(key: keyof Policy, text: string) {
+  return /^[1-9][0-9]{0,3}$/.test(text) && Number(text) >= defaults[key] && Number(text) <= maxRetentionDays;
+}
+
+export function customPolicy(draft: RetentionDraft): Policy | undefined {
+  if (!policyKeys.every((key) => validRetentionDays(key, draft[key]))) return;
+  return { auditDays: Number(draft.auditDays), usageDays: Number(draft.usageDays), contentDays: Number(draft.contentDays) };
+}
+
+export function policyChange(before: Policy, after: Policy) {
+  if (policyKeys.some((key) => after[key] < before[key])) return "shorter";
+  return policyKeys.some((key) => after[key] > before[key]) ? "longer" : "same";
 }
 
 function validTree(item: RetentionPreview["protectedWorktrees"][number]) {

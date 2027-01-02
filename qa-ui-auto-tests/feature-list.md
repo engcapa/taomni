@@ -21811,6 +21811,22 @@ controls:
   selector: '[data-testid="fleet-retention-cancel"]'
   kind: interactive
   optional: true
+- id: fleet-retention-audit-days
+  selector: '[data-testid="fleet-retention-audit-days"]'
+  kind: interactive
+  optional: true
+- id: fleet-retention-usage-days
+  selector: '[data-testid="fleet-retention-usage-days"]'
+  kind: interactive
+  optional: true
+- id: fleet-retention-content-days
+  selector: '[data-testid="fleet-retention-content-days"]'
+  kind: interactive
+  optional: true
+- id: fleet-retention-proposed
+  selector: '[data-testid="fleet-retention-proposed"]'
+  kind: display
+  optional: true
 - id: fleet-retention-confirm
   selector: '[data-testid="fleet-retention-confirm"]'
   kind: interactive
@@ -27981,6 +27997,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2711–R2715 的 TC-AGENT-015 增加审计、用量和内容的独立保留期限、取消和重新核对。
 
 R2706–R2710 的 TC-AGENT-RACE-01 补充原请求重试、撤权和目录替换检查。
 

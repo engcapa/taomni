@@ -5218,6 +5218,10 @@
 - `[data-testid="fleet-retention-impact"]` — display [optional] — F-WS-6.fleet-retention-impact
 - `[data-testid="fleet-retention-mode"]` — interactive [optional] — F-WS-6.fleet-retention-mode
 - `[data-testid="fleet-retention-cancel"]` — interactive [optional] — F-WS-6.fleet-retention-cancel
+- `[data-testid="fleet-retention-audit-days"]` — interactive [optional] — F-WS-6.fleet-retention-audit-days
+- `[data-testid="fleet-retention-usage-days"]` — interactive [optional] — F-WS-6.fleet-retention-usage-days
+- `[data-testid="fleet-retention-content-days"]` — interactive [optional] — F-WS-6.fleet-retention-content-days
+- `[data-testid="fleet-retention-proposed"]` — display [optional] — F-WS-6.fleet-retention-proposed
 - `[data-testid="fleet-retention-confirm"]` — interactive [optional] — F-WS-6.fleet-retention-confirm
 - `[data-testid="fleet-retention-next"]` — interactive [optional] — F-WS-6.fleet-retention-next
 - `[data-testid="fleet-retention-apply"]` — interactive [optional] — F-WS-6.fleet-retention-apply
