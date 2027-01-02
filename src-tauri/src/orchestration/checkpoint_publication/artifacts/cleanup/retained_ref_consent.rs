@@ -75,7 +75,7 @@ fn staged<T, U, V>(
     ctx: &Context<'_>,
     write: impl FnOnce(&OrchestrationStore) -> Result<T>,
     fresh: impl FnOnce(&T) -> Result<U>,
-    after: impl FnOnce(T, U, &mut Option<RefReview>) -> V,
+    after: impl FnOnce(T, U, &mut Option<RefReview>) -> Result<V>,
 ) -> Result<V> {
     let sub = ctx.index_owner.ok_or_else(changed)?;
     let service = ctx.service;
@@ -94,7 +94,8 @@ fn staged<T, U, V>(
         Ok((value, pending)) => owner
             .as_mut()
             .ok_or_else(changed)?
-            .with_ref_slot(|slot| after(value, pending, slot)),
+            .with_ref_slot(|slot| after(value, pending, slot))
+            .and_then(|value| value),
         Err(error) => Err(error),
     };
     drop(owner);
@@ -104,15 +105,38 @@ fn staged<T, U, V>(
 
 pub(super) fn commit<T>(
     ctx: &Context<'_>,
-    fresh: impl FnOnce(&T) -> Result<()>,
+    fresh: impl Fn(&T) -> Result<()>,
     write: impl FnOnce(&OrchestrationStore) -> Result<T>,
 ) -> Result<T> {
-    staged(ctx, write, fresh, |value, (), _| value)
+    staged(
+        ctx,
+        write,
+        |value| fresh(value),
+        |value, (), _| {
+            // A durable SQLite COMMIT can cross the original deadline even
+            // after the pre-COMMIT check. The consumed/cleared row stays
+            // committed, but no result is released after observed expiry.
+            // The same exact authority and owner are pinned here too.
+            fresh(&value)?;
+            Ok(value)
+        },
+    )
 }
 
 pub(super) fn issue(
     ctx: &Context<'_>,
     since: Instant,
+    write: impl FnOnce(&OrchestrationStore) -> Result<(Ticket, Value)>,
+) -> Result<Value> {
+    issue_at(ctx, since, now_ms, write)
+}
+
+// Only the private implementation can inject a clock (deterministic
+// actual-transaction regression); the owner route always uses now_ms.
+fn issue_at(
+    ctx: &Context<'_>,
+    since: Instant,
+    clock: impl Fn() -> i64,
     write: impl FnOnce(&OrchestrationStore) -> Result<(Ticket, Value)>,
 ) -> Result<Value> {
     let target = Basis::PackedRefConflicts.target(ctx)?;
@@ -123,11 +147,16 @@ pub(super) fn issue(
             if ticket.target != target {
                 return Err(changed());
             }
-            RefReview::issue(ticket, since, now_ms())
+            RefReview::issue(ticket, since, clock())
         },
         |(_, view), offer, slot| {
+            // COMMIT has succeeded, not necessarily before the deadline.
+            // No ephemeral permission or inspection result if expiry or
+            // rollback was observed during durability. The exact durable
+            // ticket is then dismiss-only.
+            offer.current(clock())?;
             *slot = Some(offer);
-            view
+            Ok(view)
         },
     )
 }
@@ -138,6 +167,15 @@ pub(super) fn consume(
     ctx: &Context<'_>,
     id: &str,
     key: &str,
+) -> Result<(Ticket, Value, RefReview)> {
+    consume_at(ctx, id, key, now_ms)
+}
+
+fn consume_at(
+    ctx: &Context<'_>,
+    id: &str,
+    key: &str,
+    clock: impl Fn() -> i64,
 ) -> Result<(Ticket, Value, RefReview)> {
     let sub = ctx.index_owner.ok_or_else(changed)?;
     let service = ctx.service;
@@ -162,15 +200,22 @@ pub(super) fn consume(
         let original = owner
             .as_mut()
             .ok_or_else(changed)?
-            .with_ref_slot(|slot| RefReview::take(slot, &ticket, now_ms()))??;
+            .with_ref_slot(|slot| RefReview::take(slot, &ticket, clock()))??;
         let marker = json!({"retainedBusy":id,"target":ticket.target});
-        write(s, TICKET, &marker, now_ms())?;
-        original.current(now_ms())?;
+        write(s, TICKET, &marker, clock())?;
+        original.current(clock())?;
+        Ok((ticket, marker, original))
+    });
+    let result = outcome.and_then(|(ticket, marker, original)| {
+        // Do not hand an expired original to private reconstruction if
+        // the actual COMMIT crossed its deadline. The taken latch stays
+        // retired and the committed busy marker is dismiss-only.
+        original.current(clock())?;
         Ok((ticket, marker, original))
     });
     drop(owner);
     drop(authority);
-    outcome
+    result
 }
 
 // Expired or interrupted reviews are dismissible without a live ephemeral
@@ -199,7 +244,7 @@ pub(super) fn dismiss(ctx: &Context<'_>, id: &str) -> Result<Value> {
             {
                 slot.take();
             }
-            json!({"status":"dismissed","review":id})
+            Ok(json!({"status":"dismissed","review":id}))
         },
     )
 }
@@ -207,3 +252,7 @@ pub(super) fn dismiss(ctx: &Context<'_>, id: &str) -> Result<Value> {
 #[cfg(test)]
 #[path = "retained_ref_consent_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "retained_ref_consent_native_tests.rs"]
+mod native_tests;
