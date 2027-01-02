@@ -1,4 +1,12 @@
 name: Native QA Smoke
+run-name: >-
+  ${{ inputs.browser_compat_group && inputs.browser_compat_group != 'none' &&
+  format('Tao Browser · {0} · {1}', inputs.browser_compat_group, inputs.browser_compat_target) ||
+  inputs.browser_windows_compare && 'Tao Browser · Windows runtime comparison' ||
+  inputs.browser_public_preflight && 'Tao Browser · public connectivity' ||
+  inputs.browser_posix_build && 'Tao Browser · POSIX build' ||
+  inputs.browser_posix_blank && 'Tao Browser · POSIX blank session' ||
+  inputs.windows_update_probe && 'Windows updater · Explorer handoff' || 'Native QA Smoke' }}
 
 on:
   workflow_dispatch:

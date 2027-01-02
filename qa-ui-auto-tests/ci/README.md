@@ -18,6 +18,16 @@ The audio playback case verifies the real loopback with the same installed devic
 
 ## Trigger and select
 
+After **each** new manual dispatch, inspect the queued, pending and running
+workflows you started for the current task. Record the new run ID and compare
+the ref, source, build profile, runner, case IDs and authorization group against
+the previous runs. Cancel your obsolete and duplicate runs with
+`gh run cancel RUN_ID`, then recheck the queue until each cancellation is
+confirmed. Retain completed evidence, independent coverage and other people's
+runs. A single workflow can own several matrix jobs. Check the entire matrix
+before cancelling it. Record run IDs and the reason for each cancellation in
+the QA handoff.
+
 For the first modular upgrade, run Release Bundle without a tag, with all
 platforms and the modules in `src-tauri/plugins/legacy-upgrade.json`. It uploads
 the verified packages and `modular-candidate-roster-<run-id>`. Run QA UI Auto
