@@ -60,7 +60,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-identity"]', contains: Atlas}
 - assert_browser_compat: upgraded-b
 - assert_no_runtime_errors: null
-- native_restart_app: null
+- native_restart_app: {expect_exit_confirmation: {title: Exit, message: 'There is 1 open tab. Exit Taomni and close it?', confirm_label: Exit}}
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
@@ -117,7 +117,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-identity"]', contains: Atlas}
 - assert_browser_compat: rolled-back
 - assert_no_runtime_errors: null
-- native_restart_app: null
+- native_restart_app: {expect_exit_confirmation: {title: Exit, message: 'There is 1 open tab. Exit Taomni and close it?', confirm_label: Exit}}
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
@@ -164,7 +164,7 @@ verification:
     - {step: 31, expectation: Both enabled identities are present in the portable preferences of the verified A host.}
     results: [9, 10, 11, 14, 16, 18, 22, 23, 27, 30, 31]
   - id: V-C14-upgrade
-    requirement: A live signed update replaces the actual host, preserves data and survives desktop restart.
+    requirement: A live signed update replaces the actual host, preserves data and survives desktop restart after the exact one-tab exit confirmation.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
     actions: [32, 33, 34, 35, 39, 40, 43, 44, 45, 49, 51, 52, 54, 57, 58, 59]
     checkpoints:
@@ -215,7 +215,7 @@ verification:
     - {step: 110, expectation: The signed renderer and host pass verification before opening the browser engine.}
     - {step: 113, expectation: The running module reports 0.2.0 in its About panel.}
     - {step: 117, expectation: The retained second identity can still be selected.}
-    - {step: 118, expectation: After a second cold start the active code is A and both identities remain unchanged.}
+    - {step: 118, expectation: After confirming exit with only Settings open and a second cold start the active code is A and both identities remain unchanged.}
     results: [93, 99, 103, 104, 105, 110, 113, 117, 118]
   - id: V-C14-uninstall
     requirement: Remove all code and host runtime while explicitly retaining the two browser identities.
