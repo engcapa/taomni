@@ -4,7 +4,7 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
-**R2966–R2970 开发增量**　[原公开 Notes owner 退役](rounds-2966-2970.md)。TC-AGENT-082(B) 原69与原 public empty Vault 先决条件保留，追加43自然 Settings 及外验，实际 mounted/API63/63；匹配 Chromium 回执待，实际 Notes、原 CLI/socket/Native 仍未验。
+**R2966–R2970 开发增量**　[原公开 Notes owner 退役](rounds-2966-2970.md)。TC-AGENT-082(B) 原69与原 public empty Vault 先决条件保留，追加43自然 Settings 及外验，实际 mounted/API63/63；匹配 Chromium fixture112/112 已过，实际 Notes、原 CLI/socket/Native 仍未验。
 
 **R2961–R2965 开发增量**　[原本地问答 owner 退役](rounds-2961-2965.md)。TC-AGENT-104(B) 原 87 步及 native checklist 原样保留，另批 43 步自然 Settings 与 fresh review，63/63 组件/API 和窄独立复核，exact Chromium fixture 130/130 已过；实际 CPU/模型/隔离与原生外验仍未执行。
 
