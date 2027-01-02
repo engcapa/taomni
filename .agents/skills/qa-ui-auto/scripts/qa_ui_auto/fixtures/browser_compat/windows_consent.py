@@ -85,7 +85,35 @@ $controls = @(foreach ($item in $items) {
             enabled=[bool]$c.IsEnabled; x=[int]($b.Left+$b.Width/2); y=[int]($b.Top+$b.Height/2)}
     }
 })
-ConvertTo-Json -InputObject $controls -Compress -Depth 3
+# Some DirectUI dialogs wrap HWNDs with private child IDs. Read the raw UIA
+# path from each such HWND back to the exact dialog. Do not invoke a pattern.
+$walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+$paths = @(foreach ($hwnd in @(__BUTTON_HANDLES__)) {
+    $node = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$hwnd)
+    $path = @()
+    $attached = $false
+    for ($depth=0; $depth -lt 10 -and $null -ne $node; $depth++) {
+        if ([System.Windows.Automation.Automation]::Compare($node, $root)) {
+            $attached = $true
+            break
+        }
+        $c = $node.Current
+        $b = $c.BoundingRectangle
+        $visible = !$c.IsOffscreen -and !$b.IsEmpty -and $b.Width -gt 0 -and $b.Height -gt 0
+        $invoke = $null
+        $action = $node.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,
+                                             [ref]$invoke)
+        $path += [pscustomobject]@{
+            kind=$c.ControlType.ProgrammaticName; class=[string]$c.ClassName; pid=$c.ProcessId
+            native=[int64]$c.NativeWindowHandle; enabled=[bool]$c.IsEnabled; visible=$visible
+            invoke=$action; text=[string]$c.Name; id=[string]$c.AutomationId
+            x=$(if ($visible) {[int]($b.Left+$b.Width/2)}); y=$(if ($visible) {[int]($b.Top+$b.Height/2)})
+        }
+        $node = $walker.GetParent($node)
+    }
+    [pscustomobject]@{hwnd=$hwnd; attached=$attached; path=$path}
+})
+ConvertTo-Json -InputObject @{controls=$controls; paths=$paths} -Compress -Depth 6
 """
 
 FINAL = {"cancel-final", "confirm-off", "expire", "close-parent"}
@@ -109,7 +137,7 @@ def caption(text):
     return text
 
 
-def win32_buttons(dialog):
+def win32_buttons(dialog, *, inspect_wrappers=False):
     """Read actual button HWNDs when the TaskDialog provider exposes them."""
     import win32gui as gui
     import win32process
@@ -119,31 +147,83 @@ def win32_buttons(dialog):
                 and gui.GetAncestor(hwnd, 2) == dialog.handle)
     check(gui.GetForegroundWindow() == dialog.handle and owned(dialog.handle)
           and gui.GetClassName(dialog.handle) == "#32770", "Changed Windows dialog")
-    found = {}
+    found, assigned = {}, set()
 
     def collect(hwnd, _):
         if not gui.IsWindowVisible(hwnd) or gui.GetClassName(hwnd).lower() != "button":
             return True
         check(owned(hwnd) and gui.IsWindowEnabled(hwnd), "Disabled or replaced Windows button")
-        key = str(gui.GetDlgCtrlID(hwnd))
-        check(key in BUTTONS.values() and key not in found, "Unknown or duplicate Windows button")
+        key = gui.GetDlgCtrlID(hwnd)
+        check(type(key) is int and -(2**31) <= key < 2**32, "Invalid Windows control ID")
+        wrapper = str(key) not in BUTTONS.values()
+        if wrapper:
+            parent = gui.GetAncestor(hwnd, 1)
+            check(inspect_wrappers and parent and owned(parent) and gui.IsWindowVisible(parent)
+                  and gui.GetClassName(parent) == "DirectUIHWND",
+                  "Unknown Windows button outside DirectUI (" + control_kind(key) + ")")
+        if key not in (0, -1, 65535, 4294967295):
+            check(key not in assigned, "Duplicate assigned Windows button ID")
+            assigned.add(key)
         # GetWindowText is not a cross-process control text reader. Use a
         # bounded, read-only WM_GETTEXT on this verified native Button.
         buf = ctypes.create_unicode_buffer(128)
         ok, copied = gui.SendMessageTimeout(hwnd, 0x000D, len(buf), ctypes.addressof(buf), 2, 500)
         check(ok and 0 < copied < len(buf) - 1 and copied == len(buf.value), "Unreadable Windows button")
         text = caption(buf.value)
-        check(BUTTONS.get(text) == key, "Wrong native Windows action")
+        check(text in BUTTONS and (wrapper or BUTTONS[text] == str(key)), "Wrong native Windows action")
+        check(BUTTONS[text] not in found, "Duplicate native Windows action")
         left, top, right, bottom = gui.GetWindowRect(hwnd)
         x, y = (left + right) // 2, (top + bottom) // 2
         check(right > left and bottom > top and gui.WindowFromPoint((x, y)) == hwnd and owned(hwnd),
               "Obscured or changed Windows button")
-        found[key] = dict(kind="ControlType.Button", id=key, pid=dialog.pid, text=text, x=x, y=y,
-                          enabled=True, hwnd=hwnd)
+        row = dict(kind="ControlType.Button", id=str(key), pid=dialog.pid, text=text, x=x, y=y,
+                   enabled=True, hwnd=hwnd)
+        if wrapper:
+            row["wrapper"] = True
+        found[BUTTONS[text]] = row
         return True
 
     gui.EnumChildWindows(dialog.handle, collect, None)
     return [found[k] for k in sorted(found)]
+
+
+def control_kind(key):
+    if key == 0:
+        return "zero"
+    if key in (-1, 65535, 4294967295):
+        return "unassigned"
+    return "ordinary" if 0 < key < 65535 else "extended"
+
+
+def bind_wrappers(buttons, paths, pid):
+    """Resolve a DirectUI wrapper only from its own unique, numeric UIA action."""
+    pending = [row for row in buttons if row.get("wrapper")]
+    check(isinstance(paths, list) and len(paths) == len(pending), "Missing Windows button paths")
+    result = [row for row in buttons if not row.get("wrapper")]
+    for button, proof in zip(pending, paths):
+        check(isinstance(proof, dict) and proof.get("attached") is True
+              and proof.get("hwnd") == button["hwnd"], "Detached Windows button path")
+        nodes = proof.get("path")
+        check(isinstance(nodes, list) and 0 < len(nodes) < 10
+              and all(isinstance(node, dict) and node.get("pid") == pid for node in nodes)
+              and nodes[0].get("native") == button["hwnd"], "Wrong Windows button path owner")
+        actions = [node for node in nodes if node.get("id") in BUTTONS.values()]
+        check(actions, "Missing DirectUI button identity (" + control_kind(int(button["id"])) + ")")
+        check(len(actions) == 1, "Ambiguous DirectUI button identity")
+        action, = actions
+        check((action.get("kind") == "ControlType.Button" or
+               action.get("kind") == "ControlType.Custom" and action.get("class") == "CCPushButton")
+              and action.get("native") in (0, button["hwnd"])
+              and action.get("invoke") is True and action.get("visible") is True
+              and action.get("enabled") is True, "Invalid DirectUI action provider")
+        check(type(action.get("text")) is str and caption(action["text"]) == button["text"]
+              and action["id"] == BUTTONS[button["text"]]
+              and all(type(action.get(axis)) is int and abs(action[axis] - button[axis]) <= 1
+                      for axis in ("x", "y")), "Conflicting DirectUI and native actions")
+        row = dict(button, id=action["id"])
+        del row["wrapper"]
+        result.append(row)
+    return result
 
 
 def point(controls, pid, bounds, action, fixed, native=()):
@@ -153,6 +233,7 @@ def point(controls, pid, bounds, action, fixed, native=()):
     for index, item in enumerate([*controls, *native]):
         from_hwnd = index >= len(controls)
         check(isinstance(item, dict) and item.get("pid") == pid and type(item.get("text")) is str
+              and "wrapper" not in item
               and type(item.get("x")) is int and type(item.get("y")) is int
               and item.get("kind") in ("ControlType.Text", "ControlType.Button"),
               "Unexpected Windows question control")
@@ -215,13 +296,22 @@ def locate(device, dialog, action, fixed):
     check(type(dialog.handle) is int and 0 < dialog.handle < 2**63,
           "Invalid Windows question handle")
     device.ensure(dialog)
-    before = win32_buttons(dialog)
+    before = win32_buttons(dialog, inspect_wrappers=True)
+    handles = [row["hwnd"] for row in before if row.get("wrapper")]
+    check(all(type(h) is int and 0 < h < 2**63 for h in handles)
+          and len(set(handles)) == len(handles) <= 3, "Invalid native button handles")
+    script = READ.replace("__HANDLE__", str(dialog.handle)).replace(
+        "__BUTTON_HANDLES__", ",".join(str(h) for h in handles))
     exe = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     result = subprocess.run([str(exe), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-                             READ.replace("__HANDLE__", str(dialog.handle))],
+                             script],
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             creationflags=subprocess.CREATE_NO_WINDOW, timeout=8, check=False)
     check(result.returncode == 0 and 0 < len(result.stdout) <= 65536, "No bounded Windows question evidence")
     device.ensure(dialog)
-    check(win32_buttons(dialog) == before, "Windows question buttons changed during observation")
-    return point(json.loads(result.stdout), dialog.pid, device.port.rect(dialog), action, fixed, before)
+    check(win32_buttons(dialog, inspect_wrappers=True) == before,
+          "Windows question buttons changed during observation")
+    snapshot = json.loads(result.stdout)
+    check(isinstance(snapshot, dict) and set(snapshot) == {"controls", "paths"}, "Invalid Windows button proof")
+    native = bind_wrappers(before, snapshot["paths"], dialog.pid)
+    return point(snapshot["controls"], dialog.pid, device.port.rect(dialog), action, fixed, native)
