@@ -9,6 +9,29 @@
 
 namespace tao_browser {
 namespace {
+#ifndef _WIN32
+// The first POSIX renderer proves its sandbox in about:blank before the
+// supervisor releases the real URL. Chromium can keep that internal entry
+// in history. Inspect the actual list instead of counting loads, since
+// redirects, reload, pushState and history eviction all change it differently.
+class PreviousEntry final : public CefNavigationEntryVisitor {
+ public:
+  bool Visit(CefRefPtr<CefNavigationEntry> entry, bool current, int index, int) override {
+    if (current) {
+      available = index > 0 && previous_;
+      return false;
+    }
+    previous_ = entry && entry->IsValid() && entry->GetURL() != "about:blank";
+    return true;
+  }
+  bool available = false;
+
+ private:
+  bool previous_ = false;
+  IMPLEMENT_REFCOUNTING(PreviousEntry);
+};
+#endif
+
 class Client final : public Page,
                      public CefLifeSpanHandler,
                      public CefRenderHandler,
@@ -176,7 +199,7 @@ class Client final : public Page,
     if (!host) return displaying_ != 0;
     switch (command) {
       case Command::Back:
-        if (!browser_->CanGoBack()) return false;
+        if (!BackAvailable(browser_, browser_->CanGoBack())) return false;
         browser_->GoBack();
         break;
       case Command::Forward:
@@ -404,8 +427,19 @@ class Client final : public Page,
     return OpenLink(browser, frame, url, disposition, user_gesture);
   }
 
-  void OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool back, bool forward) override {
-    if (Current()) services_->navigation(navigation_, "", loading, back, forward);
+  bool BackAvailable(CefRefPtr<CefBrowser> browser, bool back) const {
+#ifndef _WIN32
+    if (back && services_->first_renderer) {
+      CefRefPtr<PreviousEntry> previous = new PreviousEntry();
+      browser->GetHost()->GetNavigationEntries(previous, false);
+      return previous->available;
+    }
+#endif
+    return back;
+  }
+
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override {
+    if (Current()) services_->navigation(navigation_, "", loading, BackAvailable(browser, back), forward);
   }
   void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
@@ -413,7 +447,8 @@ class Client final : public Page,
     if (frame->IsMain() && Current() && !warming_) {
       if (services_->checkpoint) services_->checkpoint(0);
       auto url = frame->GetURL().ToString();
-      services_->navigation(navigation_, url, true, browser->CanGoBack(), browser->CanGoForward());
+      services_->navigation(navigation_, url, true, BackAvailable(browser, browser->CanGoBack()),
+                            browser->CanGoForward());
       if (services_->tool_flags && Allowed(url, "GET", true, true)) {
         if (document_ == INT_MAX) return Close(true);
         ++document_;
