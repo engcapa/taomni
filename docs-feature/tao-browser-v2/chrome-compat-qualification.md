@@ -37,6 +37,8 @@ Core 0.6.16 对应模块 0.2.0，保留 `coreApiVersion=1`、协议 1 和数据�
 
 ## 平台与出口
 
+**截至 `5bdcde116`，三端普通发行配置均为 `restrictedFixture`。** 直连时由认证转发器直达站点。Windows 的 `windows-cef-release` 也使用这条路径。下表描述比较环境，WFP 与受控 UDP 仅能证明对应比较构建的行为。详见[能力限制审查](capability-review.md)及[发行构建入口](../../.github/actions/tao-browser-runtime/action.yml#L48)。
+
 | 平台 | 比较构建的约束 | 不能据此判定的项目 |
 |---|---|---|
 | Windows x64、ARM64 | 固定 bootstrap、标准 AppContainer、D3D11、Job 及签名库存。WFP 对每个运行副本先安装连接规则，再释放目标。受控 UDP 仅按校准的 H3、STUN、TURN 和第二端点准入。ETW 关联 PID 与出生时间。公网组单独使用仅 TCP 的策略 | 缺少 WFP 权限时拒绝启动，事件丢失时不得给出零流量结论。x64 比较不能证明 ARM64，镜像不替代 Windows 10、11 本地与远程桌面。诊断要求非提升交互式身份、BFE 权限、独立双管道、启动前全阻断、角色核验和空白窗口回执。权限不足则禁用，不请求提权 |
