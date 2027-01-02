@@ -247,7 +247,7 @@ it("requests foreground only for a matching live DevTools open receipt", () => {
     fields.setUint32(16, variant === "unverified" ? 0x201 : 0x10201, true);
     fields.setUint32(20, 1, true);
     receive(capabilities);
-    expect(port.tool("showDevTools", 1)).toBe(true);
+    expect(port.tool?.("showDevTools", 1)).toBe(true);
     if (variant === "hidden") port.visible(false, 1, 1);
     if (variant === "stale") port.visible(true, 2, 2);
     const opened = packet(7, 2, 1);
