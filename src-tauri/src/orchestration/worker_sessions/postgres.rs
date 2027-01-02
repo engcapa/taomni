@@ -155,23 +155,31 @@ impl Drop for Driver {
 // Foreign keys and statistics additionally prove their separate grant.
 // Do not use this gate for protocol cancellation or transaction cleanup.
 pub(super) fn current(review: &Review) -> Result<()> {
-    review.check().map_err(|_| Revoked)?;
-    receipt_current(review)
+    let reader = review.gate.lock().map_err(|_| Revoked)?;
+    receipt_current(review, &reader, None)
 }
 
-// Called with the review reader held just before loading a credential, so
-// a wait for that reader cannot silently outlive the previous receipt check.
-fn receipt_current(review: &Review) -> Result<()> {
-    let scope = review.access.scope;
-    if !scope.simple_postgres_catalog()
-        && !matches!(
-            scope,
-            super::Scope::PostgresForeignKey | super::Scope::PostgresStats
-        )
-    {
+pub(super) fn observed(op: &super::Operation) -> Result<()> {
+    let review = &op.approval;
+    let reader = review.gate.lock().map_err(|_| Revoked)?;
+    receipt_current(review, &reader, Some(op))
+}
+
+// The live caller and the durable receipt must be verified against the
+// same store snapshot. Waiting for the review reader or store cannot turn
+// a previously valid worker lease into permission to use its credential.
+pub(super) fn receipt_current(
+    review: &Review,
+    _reader: &std::sync::MutexGuard<'_, ()>,
+    observed: Option<&super::Operation>,
+) -> Result<()> {
+    if !review.access.scope.postgres_catalog() || review.access.scope != review.resource.scope() {
         return Err(Revoked);
     }
+    review.resource.check().map_err(|_| Revoked)?;
     let owner = review.owner.upgrade().ok_or(Revoked)?;
+    let store = owner.store_guard().map_err(|_| Revoked)?;
+    review.verify(&owner, &store).map_err(|_| Revoked)?;
     let active = owner
         .worker_sessions
         .find(&review.access.dispatch)
@@ -180,7 +188,15 @@ fn receipt_current(review: &Review) -> Result<()> {
     if !std::ptr::eq(review, active.approval.as_ref()) {
         return Err(Revoked);
     }
-    let store = owner.store_guard().map_err(|_| Revoked)?;
+    if let Some(op) = observed {
+        if !std::ptr::eq(op, active.as_ref()) {
+            return Err(Revoked);
+        }
+        let data = active.data.lock().map_err(|_| Revoked)?;
+        return active
+            .verify_observed_receipt(&store, data.as_ref())
+            .map_err(|_| Revoked);
+    }
     active
         .verify_bound_receipt(&store, false)
         .map_err(|_| Revoked)
@@ -196,10 +212,9 @@ async fn connect(review: &Review) -> Result<(Client, Driver)> {
         .connect(target)
         .await
         .map_err(|_| Failure::Route)?;
-    review.check().map_err(|_| Revoked)?;
     let config = {
-        let _reader = review.gate.lock().map_err(|_| Revoked)?;
-        receipt_current(review)?;
+        let reader = review.gate.lock().map_err(|_| Revoked)?;
+        receipt_current(review, &reader, None)?;
         let password = review.remote()?.source.credential().map_err(|_| Revoked)?;
         settings(target, &password)
     };

@@ -227,3 +227,60 @@ async fn r2995_postgres_owner_revocation_still_stops_further_reads_without_a_new
         assert_eq!(f.history()[0]["state"], "cancelled");
     }
 }
+
+#[tokio::test]
+async fn r2995_postgres_rechecks_live_authority_after_waiting_for_the_review_reader() {
+    // Simulate loss between a successful precheck and the credential
+    // boundary. Neither the stop token nor either original SQL row changes.
+    for scope in SCOPES {
+        for rotate_lease in [false, true] {
+            let f = fixture(scope);
+            let op = f.operation();
+            let review = &op.approval;
+            review.check().unwrap();
+            if rotate_lease {
+                let lease = &f.lease;
+                f.owner
+                    .leases
+                    .issue(
+                        lease.principal.clone(),
+                        lease.role,
+                        "g",
+                        f.owner.instance_id(),
+                        lease.run_id.clone(),
+                        lease.dispatch_id.clone(),
+                        lease.epoch,
+                        "cli",
+                        now_ms(),
+                    )
+                    .unwrap();
+            } else {
+                f.owner
+                    .store_guard()
+                    .unwrap()
+                    .conn
+                    .execute(
+                        "UPDATE grants SET revoked_at=?1 WHERE dispatch_id=?2",
+                        params![now_ms(), f.dispatch()],
+                    )
+                    .unwrap();
+            }
+            assert!(!op.stop.is_cancelled());
+            {
+                let store = f.owner.store_guard().unwrap();
+                // Prove that the otherwise exact *historical* pair still
+                // passes. It is not a substitute for the current worker.
+                op.verify_bound_receipt(&store, false).unwrap();
+            }
+            {
+                let reader = review.gate.lock().unwrap();
+                assert!(postgres::receipt_current(review, &reader, None).is_err());
+            }
+            assert!(postgres::current(review).is_err());
+            assert!(op.ensure_current().is_err());
+            assert!(op.publish(result(&op)).is_err());
+            observe(&f, &op, None);
+            op.finish("revoked");
+        }
+    }
+}

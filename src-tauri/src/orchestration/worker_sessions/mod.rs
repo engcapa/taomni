@@ -541,12 +541,14 @@ impl Operation {
         if self.stop.is_cancelled() || now_ms() >= self.expires {
             return Err(denied());
         }
-        self.approval.check()?;
         let scope = self.approval.access.scope;
+        if scope.postgres_catalog() {
+            return postgres::observed(self).map_err(|_| denied());
+        }
+        self.approval.check()?;
         if scope.bound_selection()
             || scope.remote_comparison()
             || scope.storage_inspection()
-            || scope.simple_postgres_catalog()
             || matches!(
                 scope,
                 Scope::TunnelHealth

@@ -141,6 +141,11 @@ impl Scope {
         matches!(self, Self::PostgresColumns | Self::PostgresIndexes)
     }
 
+    pub(super) fn postgres_catalog(self) -> bool {
+        self.simple_postgres_catalog()
+            || matches!(self, Self::PostgresForeignKey | Self::PostgresStats)
+    }
+
     pub(super) fn bound_selection(self) -> bool {
         self.reviewed_redis()
             || matches!(
