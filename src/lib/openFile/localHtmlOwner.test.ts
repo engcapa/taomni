@@ -678,7 +678,7 @@ describe("Live local HTML access revocation", () => {
     [], [preview("b", 2)], [restricted, restricted],
     [{ ...allowed, allowNetwork: false }], [{ ...restricted, token: allowed.token, url: allowed.url }],
     [preview("a", 2, "another.html")], [{ ...restricted, allowNetwork: "true" }],
-  ])("leaves the iframe retired on bad, stale or ambiguous revocation snapshots %#", async documents => {
+  ].map((documents) => ({ documents })))("leaves the iframe retired on bad, stale or ambiguous revocation snapshots %#", async ({ documents }) => {
     const { service, transport } = await opened();
     transport.snapshot.mockResolvedValueOnce(documents as LocalHtmlPreview[]);
     await service.refreshAccess(true);
