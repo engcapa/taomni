@@ -404,6 +404,18 @@ verification:
     reason: On macOS, Windows and Linux use OS input with the limit field focused and with IME composition active. Verify
       that Escape dismisses composition first and only the top modal next. Check Space, focus return and absence of duplicate
       activation, including AppKit menu accelerators.
+  - check: Independently verify signed redelivery of both credential-blocked and budget-blocked original Webhook
+      receipts after legitimate authority is restored, using an approved isolated writer and test ingress.
+    method: external
+    reason: Check the actual original received millisecond and signed second against the inclusive freshness
+      bounds for the original and the retry separately. A valid same-byte, same-trigger original remains eligible
+      at both signed plus or minus 300-second boundaries (existing second rounding) and equal writer time.
+      Verify exact one original immutable funding binding, one Run and one Task, original receipt ID/time/digest
+      preserved and duplicate no-write; invalid receipt chronology cannot create them. Keep the old 30-new-ID
+      per-minute cap, valid same-ID retry, overlap terminal and disabled/replaced protections. Separately exercise
+      actual restart, Cron due/overlap/DST and PR babysit 10 progress-reset/8 consecutive-read-failure controls,
+      original login/credential/budget and real signed bill checks; local source HMAC/SQLite and renderer
+      fixtures do not prove the actual ingress, provider, process, endpoint or writer authorization.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-03

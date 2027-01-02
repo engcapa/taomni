@@ -4,6 +4,8 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
+**R3096–R3100 · AC-14 原 blocked Webhook receipt 独立时序核对**。[开发检查点](rounds-3096-3100.md)。精确 `a061cbb7617cb8faf3dc5354693169638ba46461` 独立窄复核通过；原 received_at_ms 整数>0 ≤该次 writer ms，原签名 ±300s inclusive（原秒舍入），当前签名仍须独立 fresh；actual synthetic HMAC/FK SQLite baseline4/9（五实际 CreatedRun 红）→9/9（拒绝零写），独立9/9，原范围16/16（重叠）。原 valid 两 blocked states、30 new-ID、terminal/legacy/digest/disabled/replaced/overlap 及旧 Cron/DST/PR gates保持；原 actual Native HMAC endpoint/restart/provider/实际账单及 AC-14 未验。
+
 **R3091–R3095 · mixed 未公布的原两次捕获与独立 exact target 归档来源**。[开发检查点](rounds-3091-3095.md)。精确 `cc07610de02b77a24fca6e645952bffc0fa46ac2` 独立窄复核通过；only original Anchor+same pair paired Capture、独立 compact marker/site/image，原 exact task/dispatch ref+tree绑定、persisted row 不得代换。实际 disposable Git最大509/512、真实 SQLite 错目标原0/3→3/3且错误路径零写、原恢复 exact row 一 setting+audit；final111/111、独立8/8（原108/5保留、重叠）。旧模式/原 QA 保持，真实完整 Core/Native未跑，mixed owner/capability/UI absent，不新增必交未声明可选能力。
 
 **R3086–R3090 · mixed 未公布的原 Anchor/全闭包位置证明**。[开发检查点](rounds-3086-3090.md)。精确 `8c7ab04970e884403df02f635e78f16f4742da04` 独立窄复核通过；fresh Anchor、原 root/parent/admin/common/checkout、exact protected pair及完整 closure ancestor fanout身份/loose与lock缺失、重开解析/typed私有核验与末尾再次 recheck，actual late ancestor rename拒；不声称未观察到的 FS 原子性。真实 disposable Git/source103/103、独立5/5（重叠）。原旧模式与 QA 不改，生产 classification/capture/owner/capability/UI/Native 未接或未验，无恢复或写分支权限。

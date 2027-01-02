@@ -203,4 +203,18 @@ verification:
   - check: Signed redelivery, owner isolation and no additional effects
     method: external
     reason: With a controlled sender and the original owner, verify that a signed retry updates one saved delivery. Verify that pausing expires blocked receipts and that refresh, Vault lock and credential changes do not replay or expose any payload, digest or delivery ID.
+  - check: In an approved matching native ingress fixture, distinguish genuine original blocked receipt time from
+      later currently fresh signed bytes. Test both original blocked reasons and exact original ID/trigger/digest;
+      in isolated fault copies compare noninteger/nonpositive, future writer millisecond, outside original signed
+      second window, and an otherwise genuine receipt followed by a writer clock earlier than its receipt.
+    method: external
+    reason: Current valid HMAC and freshness alone cannot make an impossible earlier receipt eligible to create
+      a Run. Rejected retry must retain the original saved delivery and blocked reason, no new or changed
+      delivery/Run/Task/funding/event/audit row. Test unchanged valid equality and inclusive original and
+      current signed plus or minus 300-second boundaries, current stale signature, terminal/legacy and mismatch
+      of digest or trigger, pause/replacement/duplicate; keep old rate and overlap policy. A later valid explicit
+      retry does not permanently revive expired/terminal receipts. Ordinary read/refresh does not disclose payload,
+      digest, delivery ID or key, or imply execution. Use only disposable fault copies and authorized synthetic
+      signer; no real user receipt modification. Actual signed ingress, writer restart and native owner checks
+      remain separate from source-isolated HMAC/SQLite tests.
 ui_standard: [UI-SEL-01, UI-BTN-01, UI-KEY-01, UI-A11Y-01, UI-A11Y-02, UI-I18N-01]
