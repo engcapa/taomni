@@ -306,10 +306,33 @@ pub(super) fn parse_codex_jsonl_entry(
     if let Some(kind @ ("session_meta" | "turn_context" | "token_usage_record")) =
         val.get("type").and_then(Value::as_str)
     {
+        let previous_header = if kind == "session_meta" {
+            cur.history
+                .native_header()
+                .map(|(thread, fork)| (thread.to_owned(), fork))
+        } else {
+            None
+        };
         let result = cur.history.ingest(val, account_scope);
-        if kind == "turn_context" && result.is_none() {
-            // A contradictory context cannot bridge a cumulative delta
-            // to a later turn, even if no event arrived during the gap.
+        let interrupted = match kind {
+            // A skipped/copy or legacy context with no turn can be valid
+            // input while leaving no attribution for the following delta.
+            // A later healthy context cannot bridge that gap.
+            "turn_context" => cur.history.bound_context().is_none(),
+            // A copied or invalid header has no active native identity.
+            // An actual change of identity/fork status also cannot bridge
+            // two cumulative samples, even if the old header returns
+            // before another event. A repeated valid header can.
+            "session_meta" => cur.history.native_header().is_none_or(|(thread, fork)| {
+                previous_header
+                    .as_ref()
+                    .map_or(cur.initialized, |(old, old_fork)| {
+                        old != thread || *old_fork != fork
+                    })
+            }),
+            _ => false,
+        };
+        if interrupted {
             cur.interrupted = true;
         }
         return result;

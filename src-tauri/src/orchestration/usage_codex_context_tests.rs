@@ -203,3 +203,165 @@ fn r2954_child_own_context_is_bound_but_parent_copies_and_anonymous_fork_are_not
     assert!(read(&mut cur, response("child", None)).is_none());
     assert!(!cur.initialized);
 }
+
+fn next_context() -> Value {
+    let mut row = context(Some(json!("thread")));
+    row["payload"]["turn_id"] = json!("next");
+    row["payload"]["model"] = json!("claude-opus-4");
+    row
+}
+
+fn increment(total_input: u64) -> Value {
+    let mut row = counter();
+    row["payload"]["info"]["total_token_usage"]["input_tokens"] = json!(total_input);
+    row["payload"]["info"]["last_token_usage"] = json!({"input_tokens":1,"output_tokens":0});
+    row
+}
+
+fn assert_gap_then_resume(mut cur: CodexCumulativeCursor) {
+    // A scan/page boundary must preserve the discontinuity as well as
+    // the previous numeric counter. The new context alone cannot bridge it.
+    cur = serde_json::from_value(serde_json::to_value(&cur).unwrap()).unwrap();
+    assert_eq!(cur.last_input, 12);
+    assert!(cur.initialized);
+    assert!(read(&mut cur, next_context()).unwrap().is_empty());
+    let gap = read(&mut cur, increment(13)).unwrap().remove(0);
+    assert_eq!(gap.usage_quality, "unallocated");
+    assert_eq!(
+        gap.correction_reason.as_deref(),
+        Some("cumulative_baseline")
+    );
+    assert_eq!(
+        (
+            gap.non_cached_input,
+            gap.cache_read,
+            gap.output,
+            gap.reasoning
+        ),
+        (0, 0, 0, 0)
+    );
+    assert!(gap.turn_id.is_none() && gap.request_id.is_none() && gap.dispatch_id.is_none());
+    let new = read(&mut cur, increment(14)).unwrap().remove(0);
+    assert_eq!(
+        (new.usage_quality.as_str(), new.model.as_str()),
+        ("snapshot", "claude-opus-4")
+    );
+    assert_eq!(new.turn_id.as_deref(), Some("next"));
+    assert_eq!(new.non_cached_input, 1);
+    assert!(new.request_id.is_none() && new.dispatch_id.is_none());
+    assert!(read(&mut cur, increment(14)).unwrap().is_empty());
+}
+
+fn copied_context_gap(outer: bool) {
+    let mut cur = prepared();
+    let original = read(&mut cur, counter()).unwrap().remove(0);
+    assert_eq!(original.usage_quality, "snapshot");
+    let mut copied = context(None);
+    if outer {
+        copied["copied_from_fork"] = json!(true);
+    } else {
+        copied["payload"]["copied_from_fork"] = json!(true);
+    }
+    assert!(read(&mut cur, copied).unwrap().is_empty());
+    assert!(cur.history.anonymous().is_none());
+    // A valid response carries independent model/turn evidence even
+    // when its cumulative counter must establish a new baseline.
+    let explicit = read(&mut cur, response("thread", Some(json!("own-model"))))
+        .unwrap()
+        .remove(0);
+    assert_eq!(explicit.model, "own-model");
+    assert_gap_then_resume(cur);
+}
+
+#[test]
+fn r2951_outer_copied_context_never_bridges_the_previous_cumulative_counter() {
+    copied_context_gap(true);
+}
+
+#[test]
+fn r2951_payload_copied_context_never_bridges_the_previous_cumulative_counter() {
+    copied_context_gap(false);
+}
+
+fn header_gap(broken: Value, accepted: bool) {
+    let mut cur = prepared();
+    assert_eq!(
+        read(&mut cur, counter()).unwrap()[0].usage_quality,
+        "snapshot"
+    );
+    let retired = read(&mut cur, broken);
+    assert_eq!(retired.is_some(), accepted);
+    assert!(cur.history.anonymous().is_none());
+    assert!(read(&mut cur, header("thread")).unwrap().is_empty());
+    assert_gap_then_resume(cur);
+}
+
+#[test]
+fn r2951_malformed_header_cannot_be_repaired_by_a_later_healthy_header_alone() {
+    header_gap(header("bad/thread"), false);
+    header_gap(json!({"type":"session_meta","payload":null}), false);
+}
+
+#[test]
+fn r2951_copied_header_cannot_be_repaired_by_a_later_healthy_header_alone() {
+    let mut top_copy = header("thread");
+    top_copy["copied_from_fork"] = json!(true);
+    header_gap(top_copy, true);
+    let mut payload_copy = header("thread");
+    payload_copy["payload"]["copied_from_fork"] = json!(true);
+    header_gap(payload_copy, true);
+}
+
+#[test]
+fn r2951_valid_other_header_then_return_cannot_bridge_old_counter() {
+    header_gap(header("other"), true);
+    let mut fork = header("thread");
+    fork["payload"]["forked_from_id"] = json!("parent");
+    header_gap(fork, true);
+}
+
+#[test]
+fn r2951_repeated_valid_same_header_and_new_bound_context_preserve_a_verified_delta() {
+    let mut cur = prepared();
+    assert_eq!(
+        read(&mut cur, counter()).unwrap()[0].usage_quality,
+        "snapshot"
+    );
+    assert!(read(&mut cur, header("thread")).unwrap().is_empty());
+    assert!(read(&mut cur, next_context()).unwrap().is_empty());
+    let row = read(&mut cur, increment(13)).unwrap().remove(0);
+    assert_eq!(
+        (row.usage_quality.as_str(), row.model.as_str()),
+        ("snapshot", "claude-opus-4")
+    );
+    assert_eq!(row.turn_id.as_deref(), Some("next"));
+    assert_eq!(row.non_cached_input, 1);
+    assert!(read(&mut cur, increment(13)).unwrap().is_empty());
+}
+
+#[test]
+fn r2951_legacy_context_without_turn_is_accepted_but_cannot_bridge_anonymous_counter() {
+    for turn in [None, Some(Value::Null)] {
+        let mut cur = prepared();
+        assert_eq!(
+            read(&mut cur, counter()).unwrap()[0].usage_quality,
+            "snapshot"
+        );
+        let mut legacy = context(None);
+        match turn {
+            None => {
+                legacy["payload"].as_object_mut().unwrap().remove("turn_id");
+            }
+            Some(value) => legacy["payload"]["turn_id"] = value,
+        }
+        // Old logs omit the turn. Continue accepting the row, without
+        // letting the first later valid turn inherit an unowned delta.
+        assert!(read(&mut cur, legacy).unwrap().is_empty());
+        assert!(cur.history.anonymous().is_none());
+        assert_eq!(
+            read(&mut cur, response("thread", Some(json!("own-model")))).unwrap()[0].model,
+            "own-model"
+        );
+        assert_gap_then_resume(cur);
+    }
+}

@@ -542,3 +542,126 @@ fn r2955_incremental_scan_never_prices_a_foreign_or_prebinding_context_and_keeps
     assert_eq!(rows, (2, 2, 0));
     assert_eq!(scan(&mut store).records_upserted, 0);
 }
+
+#[test]
+fn r2955_incremental_context_gaps_survive_cursor_commit_and_never_bridge_anonymous_usage() {
+    use crate::orchestration::pricing_table::BUILTIN_PRICE_EFFECTIVE_MS;
+    use serde_json::json;
+
+    let header = json!({"type":"session_meta","payload":{"id":"thread"}});
+    let context = json!({"type":"turn_context","payload":{"turn_id":"turn","model":"gpt-5-codex"}});
+    let next = json!({"type":"turn_context","payload":{"thread_id":"thread","turn_id":"next",
+        "model":"claude-opus-4"}});
+    let mut outer_copy = context.clone();
+    outer_copy["copied_from_fork"] = json!(true);
+    let mut payload_copy = context.clone();
+    payload_copy["payload"]["copied_from_fork"] = json!(true);
+    let mut copied_header = header.clone();
+    copied_header["copied_from_fork"] = json!(true);
+    let missing_turn = json!({"type":"turn_context","payload":{"model":"gpt-5-codex"}});
+    let invalid_header = json!({"type":"session_meta","payload":{"id":"invalid/thread"}});
+    let event = |total: i64, first: bool| {
+        let accumulated = json!({"input_tokens":total,"cached_input_tokens":2,"output_tokens":4});
+        let last = if first {
+            accumulated.clone()
+        } else {
+            json!({"input_tokens":1,"output_tokens":0})
+        };
+        json!({"timestamp":"2026-12-25T00:00:00.100Z","type":"event_msg","payload":{
+            "type":"token_count","info":{"total_token_usage":accumulated,"last_token_usage":last}}})
+    };
+    for (gap, malformed) in [
+        (outer_copy, 0),
+        (payload_copy, 0),
+        (copied_header, 0),
+        (missing_turn, 0),
+        (invalid_header, 1),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rollout.jsonl");
+        let mut db = OrchestrationStore::open_in_memory("gap").unwrap();
+        let now = BUILTIN_PRICE_EFFECTIVE_MS + 1000;
+        let scan = |s: &mut OrchestrationStore| {
+            scan_authorized_directory(s, dir.path(), "acct", "codex", &AtomicBool::new(false), now)
+                .unwrap()
+        };
+        let append = |rows: &[Value]| {
+            let mut file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .unwrap();
+            for row in rows {
+                writeln!(file, "{row}").unwrap();
+            }
+        };
+        append(&[header.clone(), context.clone(), event(12, true)]);
+        assert_eq!(scan(&mut db).records_upserted, 1);
+        append(&[gap]);
+        let skipped = scan(&mut db);
+        assert_eq!(
+            (skipped.records_upserted, skipped.malformed_lines_skipped),
+            (0, malformed)
+        );
+        let saved: String = db
+            .conn
+            .query_row(
+                "SELECT last_cumulative_json FROM usage_scan_cursors",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let saved: Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(saved["interrupted"], true);
+        assert_eq!(saved["last_input"], 12);
+        assert_eq!(saved["line_no"], 4);
+
+        append(&[
+            header.clone(),
+            next.clone(),
+            event(13, false),
+            event(14, false),
+        ]);
+        assert_eq!(scan(&mut db).records_upserted, 2);
+        let rows=db.conn.prepare(
+            "SELECT usage_quality,turn_id,model,input_tokens,cache_read_tokens,output_tokens,estimated_cost_nano
+             FROM usage_records ORDER BY record_key").unwrap()
+            .query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,String>(2)?,
+                r.get::<_,i64>(3)?,r.get::<_,i64>(4)?,r.get::<_,i64>(5)?,r.get::<_,Option<String>>(6)?)))
+                .unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap();
+        let expected = vec![
+            (
+                "snapshot".to_owned(),
+                Some("turn".to_owned()),
+                "gpt-5-codex".to_owned(),
+                10_i64,
+                2_i64,
+                4_i64,
+                None::<String>,
+            ),
+            (
+                "unallocated".to_owned(),
+                None,
+                "claude-opus-4".to_owned(),
+                0,
+                0,
+                0,
+                None,
+            ),
+            (
+                "snapshot".to_owned(),
+                Some("next".to_owned()),
+                "claude-opus-4".to_owned(),
+                1,
+                0,
+                0,
+                None,
+            ),
+        ];
+        assert_eq!(rows, expected);
+        let summary = db.query_usage_summary(None, None, None, 0, now).unwrap();
+        assert_eq!(summary.total_tokens, 17);
+        assert_eq!(summary.known_estimated_nano_usd, "0");
+        assert_eq!(scan(&mut db).records_upserted, 0);
+    }
+}

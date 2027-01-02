@@ -151,11 +151,15 @@ impl History {
         self.context_thread = None;
     }
 
-    fn bound_context(&self) -> Option<(&str, &str, &str)> {
+    pub(super) fn native_header(&self) -> Option<(&str, bool)> {
         if self.invalid_header {
             return None;
         }
-        let thread = self.thread.as_deref()?;
+        Some((self.thread.as_deref()?, self.fork))
+    }
+
+    pub(super) fn bound_context(&self) -> Option<(&str, &str, &str)> {
+        let (thread, _) = self.native_header()?;
         if self.context_thread.as_deref() != Some(thread) {
             return None;
         }
