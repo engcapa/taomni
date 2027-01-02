@@ -7107,6 +7107,10 @@
             "selector": {
               "$ref": "#/$defs/selector"
             },
+            "activate_windows": {
+              "type": "boolean",
+              "description": "Verify foreground ownership of the Windows QA WebView before a scoped native press that opens a sensitive prompt."
+            },
             "delay_ms": {
               "type": "integer",
               "minimum": 0,
