@@ -23,6 +23,17 @@ mod catalog;
 
 const REQUIRED: [&str; 2] = ["d3d11.dll", "dxgi.dll"];
 const WARP: [&str; 2] = ["d3d10warp.dll", "d3d12warp.dll"];
+pub(super) const WARP_BACKEND: &str = "d3d11-warp-webgl";
+
+fn permits_warp(boundary: &Boundary) -> bool {
+    !cfg!(feature = "windows-cef-local-qualification")
+        && !matches!(boundary, Boundary::Restricted(_))
+}
+
+fn complete(loaded: &BTreeSet<String>, software: bool) -> bool {
+    REQUIRED.iter().all(|&name| loaded.contains(name))
+        && (!software || loaded.contains("d3d10warp.dll"))
+}
 
 fn text(buf: &[u16], count: u32) -> io::Result<String> {
     if count == 0 || count as usize >= buf.len() {
@@ -106,16 +117,29 @@ impl Image {
 #[derive(Default)]
 pub(super) struct Images {
     pinned: BTreeMap<String, Image>,
+    software: Option<bool>,
     invalid: bool,
 }
 
 impl Images {
+    pub(super) fn select(&mut self, software: bool, boundary: &Boundary) -> io::Result<()> {
+        if self.invalid
+            || software && !permits_warp(boundary)
+            || self.software.is_some_and(|selected| selected != software)
+        {
+            self.invalid = true;
+            return Err(failed());
+        }
+        self.software = Some(software);
+        Ok(())
+    }
+
     pub(super) fn check(&mut self, process: &OwnedHandle, boundary: &Boundary) -> io::Result<()> {
         if self.invalid {
             return Err(failed());
         }
-        let allow_warp = !cfg!(feature = "windows-cef-local-qualification")
-            && !matches!(boundary, Boundary::Restricted(_));
+        let software = self.software.ok_or_else(failed)?;
+        let allow_warp = permits_warp(boundary);
         observation::stage("gpu-modules");
         let mut modules = [null_mut(); 512];
         let mut size = 0;
@@ -173,7 +197,9 @@ impl Images {
             self.pinned[&name].check(process, module)?;
             self.invalid = false;
         }
-        if REQUIRED.iter().any(|&name| !loaded.contains(name)) {
+        // D3D12 WARP can be loaded for unrelated WebGPU work. It cannot
+        // substantiate a D3D11 software selection.
+        if !complete(&loaded, software) {
             observation::stage("gpu-missing-d3d11");
             return Err(failed());
         }
@@ -186,6 +212,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn warp_requires_one_allowed_backend_and_its_own_signed_d3d11_driver() {
+        use crate::pages::bootstrap::{Route, desktop::DesktopRoute};
+
+        let mut images = Images::default();
+        assert!(images.select(true, &Boundary::Restricted(3500)).is_err());
+        assert!(images.select(false, &Boundary::Restricted(3500)).is_err());
+        let desktop = Boundary::Desktop(DesktopRoute::new(Route::NativeDirect).unwrap());
+        let mut hardware = Images::default();
+        hardware.select(false, &desktop).unwrap();
+        assert!(hardware.select(true, &desktop).is_err());
+        let mut software = Images::default();
+        if cfg!(feature = "windows-cef-local-qualification") {
+            assert!(software.select(true, &desktop).is_err());
+        } else {
+            software.select(true, &desktop).unwrap();
+            software.select(true, &desktop).unwrap();
+            assert!(software.select(false, &desktop).is_err());
+        }
+        let mut loaded: BTreeSet<_> = REQUIRED.into_iter().map(String::from).collect();
+        assert!(complete(&loaded, false));
+        assert!(!complete(&loaded, true));
+        loaded.insert("d3d12warp.dll".into());
+        assert!(!complete(&loaded, true));
+        loaded.insert("d3d10warp.dll".into());
+        assert!(complete(&loaded, true));
+        for name in REQUIRED {
+            loaded.remove(name);
+            assert!(!complete(&loaded, true));
+            loaded.insert(name.into());
+        }
+    }
+
+    #[test]
     fn system_graphics_images_require_exact_names_and_a_valid_windows_signature() {
         for name in [
             "../d3d11.dll",
@@ -195,7 +254,7 @@ mod tests {
         ] {
             assert!(Image::open(name).is_err());
         }
-        for image in REQUIRED {
+        for image in REQUIRED.into_iter().chain(["d3d10warp.dll"]) {
             let verified = Image::open(image).expect("signed inbox Direct3D image");
             assert!(
                 verified

@@ -20,12 +20,12 @@ def proof(adapter="d3d11", turn=0):
             for i, rgb in enumerate(gl.INK[turn])]
 
 
-def gpu(children):
+def gpu(children, adapter=None):
     tree = SimpleNamespace(children=[SimpleNamespace(cmdline=Mock(return_value=fields), pid=i, create_time=lambda: 1)
                                     for i, fields in enumerate(children, 1)])
     with patch.object(gl.monitor, "alive", return_value=True), patch.object(gl.monitor, "LINUX", False), \
             patch.object(gl.platform, "system", return_value="Windows"):
-        return gl.gpu(tree)
+        return gl.gpu(tree, adapter)
 
 
 class GraphicsProofTests(unittest.TestCase):
@@ -87,6 +87,20 @@ class GraphicsProofTests(unittest.TestCase):
                      "--disable-gpu-sandbox", "--disable-webgl2", "--use-gl=disabled"]:
             with self.subTest(flag=flag), self.assertRaises(StepError):
                 gpu([args + [flag]])
+
+    def test_only_matching_d3d11_software_webgl_may_use_the_warp_selector(self):
+        args = ["--type=gpu-process", "--use-gl=angle", "--use-angle=d3d11-warp-webgl"]
+        self.assertEqual(gpu([args], "warp"), (1, 1))
+        for adapter in ("virtual", "d3d11", "swiftshader", None):
+            with self.subTest(adapter=adapter), self.assertRaises(StepError):
+                gpu([args], adapter)
+        for flag in ("--disable-d3d11-warp", "--disable-software-rasterizer", "--no-sandbox",
+                     "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-angle=d3d11"):
+            with self.subTest(flag=flag), self.assertRaises(StepError):
+                gpu([args + [flag]], "warp")
+        for backend in ("warp", "d3d11-warp", "d3d11-warp-webgl-unsafe", "swiftshader-webgl"):
+            with self.subTest(backend=backend), self.assertRaises(StepError):
+                gpu([args[:-1] + ["--use-angle=" + backend]], "warp")
 
     def test_pixels_use_visible_canvas_readback_separately_from_site_receipts(self):
         ctx = Mock()

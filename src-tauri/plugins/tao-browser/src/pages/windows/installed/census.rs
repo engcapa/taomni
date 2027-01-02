@@ -174,10 +174,13 @@ impl Census {
                 let process = self.process(pid, runtime)?;
                 super::observation::stage("child-command");
                 let args = arguments(&process)?;
+                let software = args
+                    .iter()
+                    .any(|v| v.strip_prefix("--use-angle=") == Some(graphics::WARP_BACKEND));
                 if matches!(boundary, Boundary::Diagnostic { .. }) {
                     let role = diagnostic_role(args, &runtime.startup)?;
                     security::diagnostic(&process)?;
-                    return Ok((process, role, true));
+                    return Ok((process, role, true, software));
                 }
                 let role = role(&args, &runtime.startup)?;
                 boundary.child(role, &args)?;
@@ -187,23 +190,23 @@ impl Census {
                     _ => "child-token",
                 });
                 match security::child(&process, role, runtime, profile) {
-                    Ok(()) => Ok((process, role, true)),
+                    Ok(()) => Ok((process, role, true, software)),
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                         // A previously admitted process cannot return to startup.
                         if role != b'r' || self.observed.contains_key(&pid) {
                             return Err(failed());
                         }
-                        Ok((process, role, false))
+                        Ok((process, role, false, software))
                     }
                     Err(e) => Err(e),
                 }
             };
-            let (process, role) = match identify() {
-                Ok((process, _, false)) => {
+            let (process, role, software) = match identify() {
+                Ok((process, _, false, _)) => {
                     self.lockdown.entry(pid).or_insert(process);
                     continue;
                 }
-                Ok((process, role, true)) => (process, role),
+                Ok((process, role, true, software)) => (process, role, software),
                 Err(error) => {
                     // A tab may close between the Job snapshot and querying
                     // its token. Only tolerate a previously verified renderer
@@ -229,6 +232,7 @@ impl Census {
                 b'n' => singleton(&mut network, self.network, pid)?,
                 b'g' => {
                     singleton(&mut gpu, self.gpu, pid)?;
+                    self.graphics.select(software, boundary)?;
                     if gpu_required {
                         self.graphics.check(&process, boundary)?;
                     }
@@ -392,6 +396,7 @@ fn diagnostic_role(mut args: Vec<String>, startup: &Path) -> io::Result<u8> {
 
 fn role(args: &[String], startup: &Path) -> io::Result<u8> {
     let mut flags = BTreeMap::new();
+    let mut software_disabled = false;
     for arg in args {
         let Some(raw) = arg.strip_prefix("--") else {
             continue;
@@ -413,6 +418,7 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
             | "disable-gpu"
             | "disable-gpu-compositing"
             | "allow-sandbox-debugging" => return Err(failed()),
+            "disable-d3d11-warp" | "disable-software-rasterizer" => software_disabled = true,
             "type"
             | "utility-sub-type"
             | "service-sandbox-type"
@@ -435,7 +441,9 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
         get("service-sandbox-type"),
     ) {
         (Some("gpu-process"), None, None)
-            if get("use-angle") == Some("d3d11") && get("use-gl") == Some("angle") =>
+            if (get("use-angle") == Some("d3d11")
+                || get("use-angle") == Some(graphics::WARP_BACKEND) && !software_disabled)
+                && get("use-gl") == Some("angle") =>
         {
             Ok(b'g')
         }
@@ -509,6 +517,21 @@ mod tests {
             "--use-gl=angle".into(),
         ];
         assert_eq!(role(&flags, startup).unwrap(), b'g');
+        let mut software = flags.clone();
+        software[1] = "--use-angle=d3d11-warp-webgl".into();
+        assert_eq!(role(&software, startup).unwrap(), b'g');
+        for blocked in ["--disable-d3d11-warp", "--disable-software-rasterizer"] {
+            software.push(blocked.into());
+            assert!(role(&software, startup).is_err());
+            software.pop();
+        }
+        software.push("--no-sandbox".into());
+        assert_eq!(diagnostic_role(software.clone(), startup).unwrap(), b'g');
+        assert!(role(&software, startup).is_err());
+        for backend in ["d3d11-warp", "warp", "swiftshader-webgl", "d3d11on12", ""] {
+            software[1] = format!("--use-angle={backend}");
+            assert!(diagnostic_role(software.clone(), startup).is_err());
+        }
         for bad in [
             "--type=renderer",
             "--no-sandbox",
