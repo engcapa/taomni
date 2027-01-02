@@ -15,6 +15,12 @@ child-command network-token gpu-token child-token required-children sockets
 gpu-modules gpu-warp gpu-swiftshader gpu-missing-d3d11
 """.split())
 FIELDS = {"schema", "stage", "diagnostic", "admitted", "elapsedMs", "childMask", "line", "win32", "wfp", "timeout"}
+WATCH_STAGES = frozenset("""
+watch-control verify-boundary job child-image child-command network-token gpu-token
+child-token required-children sockets gpu-modules gpu-warp gpu-swiftshader
+gpu-missing-d3d11 renderer-settle
+""".split())
+WATCH_KINDS = frozenset({"timeout", "closed", "system", "refused"})
 UUID_RECEIPT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json")
 
 
@@ -32,8 +38,26 @@ def project(raw):
     return row
 
 
+def project_watch(raw):
+    row = json.loads(raw)
+    check(isinstance(row, dict) and set(row) == {"schema", "stage", "kind", "line"}
+          and type(row["schema"]) is int and row["schema"] == 1
+          and type(row["stage"]) is str and row["stage"] in WATCH_STAGES
+          and type(row["kind"]) is str and row["kind"] in WATCH_KINDS
+          and type(row["line"]) is int and 0 <= row["line"] < 2**32,
+          "Invalid Windows watch evidence")
+    return row
+
+
 def collect(home: Path):
-    base = home / "data/.qa-browser-metrics"
+    return _collect(home / "data/.qa-browser-metrics", project)
+
+
+def watch_failures(home: Path):
+    return _collect(home / "data/.qa-browser-watch", project_watch)
+
+
+def _collect(base: Path, parse):
     if not os.path.lexists(base):
         return []
     check(base.is_dir() and base.resolve(strict=True) == base, "Unowned Windows admission evidence")
@@ -45,5 +69,5 @@ def collect(home: Path):
         if re.fullmatch(r"\.tmp[A-Za-z0-9]{6}", path.name):
             continue
         check(UUID_RECEIPT.fullmatch(path.name), "Unrecognized Windows admission evidence")
-        records.append(project(read(path, 1024)))
+        records.append(parse(read(path, 1024)))
     return records

@@ -46,6 +46,35 @@ class AdmissionTests(unittest.TestCase):
             with self.assertRaises(StepError):
                 admission.collect(home)
 
+    def test_watch_accepts_only_bounded_failure_codes_and_never_replaces_admission(self):
+        row = dict(schema=1, stage="child-command", line=419, kind="refused")
+        self.assertEqual(admission.project_watch(json.dumps(row)), row)
+        for key, value in (("schema", True), ("schema", 2), ("url", "secret"), ("kind", "path"),
+                           ("line", False), ("line", -1), ("line", 2**32), ("kind", []),
+                           ("stage", "private"), ("stage", "entry"), ("stage", {})):
+            with self.subTest(key=key), self.assertRaises(StepError):
+                admission.project_watch(json.dumps(dict(row, **{key: value})))
+        with self.assertRaises(StepError):
+            admission.project_watch(json.dumps(ok()))
+        with self.assertRaises(StepError):
+            admission.project(json.dumps(row))
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            metrics = home / "data/.qa-browser-metrics"
+            metrics.mkdir(parents=True)
+            (metrics / f"{uuid.uuid4()}.json").write_text(json.dumps(ok()), encoding="utf-8")
+            self.assertEqual(admission.watch_failures(home), [])
+            folder = home / "data/.qa-browser-watch"
+            folder.mkdir()
+            path = folder / f"{uuid.uuid4()}.json"
+            path.write_text(json.dumps(row), encoding="utf-8")
+            (folder / ".tmpRBr0j4").write_text("{", encoding="utf-8")
+            self.assertEqual(admission.collect(home), [ok()])
+            self.assertEqual(admission.watch_failures(home), [row])
+            (folder / f"{uuid.uuid4()}.json").hardlink_to(path)
+            with self.assertRaises(StepError):
+                admission.watch_failures(home)
+
 
 class OwnershipTests(unittest.TestCase):
     def setUp(self):

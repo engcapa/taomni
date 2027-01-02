@@ -6,6 +6,17 @@ use std::{io, path::Path};
     feature = "windows-cef-comparison",
     not(feature = "windows-cef-release")
 ))]
+mod watch;
+#[cfg(all(
+    feature = "windows-cef-comparison",
+    not(feature = "windows-cef-release")
+))]
+pub(super) use output::observe_watch;
+
+#[cfg(all(
+    feature = "windows-cef-comparison",
+    not(feature = "windows-cef-release")
+))]
 mod output {
     use super::*;
     use crate::pages::contexts::directory;
@@ -50,6 +61,21 @@ mod output {
 
     pub(super) fn child(index: usize) {
         note(|s| s.children |= 1 << index);
+    }
+
+    pub(in crate::pages::windows) fn observe_watch(
+        install: &Path,
+        operation: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let previous = SAMPLE.replace(Some(State {
+            stage: "watch-control",
+            ..Default::default()
+        }));
+        let result = operation();
+        if let (Some(sample), Err(error)) = (SAMPLE.replace(previous), &result) {
+            let _ = super::watch::write(install, sample.stage, sample.line, error);
+        }
+        result
     }
 
     fn write(

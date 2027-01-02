@@ -137,6 +137,9 @@ def teardown(owner):
     elif os.name == "nt":
         from . import windows_admission
         instance.record("windows-admission", windows_admission.collect(instance.package.home))
+        failures = windows_admission.watch_failures(instance.package.home)
+        if failures:
+            instance.record("windows-watch-failure", failures)
     instance.record("cleanup", {"completed": len(instance.events), "required": len(instance.plan)})
     check(len(instance.events) == len(instance.plan), "Native comparison did not complete every phase")
 

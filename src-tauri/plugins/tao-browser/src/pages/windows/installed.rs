@@ -226,6 +226,11 @@ fn seed(profile: &Path) -> io::Result<()> {
 }
 
 struct Watch {
+    #[cfg(all(
+        feature = "windows-cef-comparison",
+        not(feature = "windows-cef-release")
+    ))]
+    watch_receipt: Option<PathBuf>,
     census: Census,
     runtime: Option<Arc<Runtime>>,
     profile: PathBuf,
@@ -362,6 +367,20 @@ impl Watch {
         Ok(changed)
     }
     fn audit(&mut self) -> io::Result<()> {
+        #[cfg(all(
+            feature = "windows-cef-comparison",
+            not(feature = "windows-cef-release")
+        ))]
+        if let Some(install) = self.watch_receipt.take() {
+            let result = observation::observe_watch(&install, || self.audit_children());
+            if result.is_ok() {
+                self.watch_receipt = Some(install);
+            }
+            return result;
+        }
+        self.audit_children()
+    }
+    fn audit_children(&mut self) -> io::Result<()> {
         if self.failed {
             return Err(failed());
         }
@@ -391,6 +410,11 @@ impl Watch {
                     _ => {}
                 }
                 if start.elapsed() >= limit {
+                    #[cfg(all(
+                        feature = "windows-cef-comparison",
+                        not(feature = "windows-cef-release")
+                    ))]
+                    observation::stage("renderer-settle");
                     #[cfg(test)]
                     eprintln!(
                         "renderer timeout verified={observed} pending={settling} announced={announced}"
@@ -638,6 +662,11 @@ impl Installed {
         let until = Instant::now() + Duration::from_secs(9);
         wire::exchange(&mut channels.control, &packet, public, until)?;
         let mut watch = Watch {
+            #[cfg(all(
+                feature = "windows-cef-comparison",
+                not(feature = "windows-cef-release")
+            ))]
+            watch_receipt: Some(self.install.clone()),
             census: Census::new(job.observation_handle()?, channels.pid),
             runtime: Some(runtime),
             profile: req.root_cache.to_owned(),
