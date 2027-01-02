@@ -46,6 +46,10 @@ def windows_policies(registry, *, preflight=None):
               and bool(os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE")))
     isolated = (hosted() and os.getenv("RUNNER_OS") == "Windows"
                 and (staged if preflight is None else stock_preflight(preflight)))
+    if os.getenv("QA_GROUP") == "public-h3":
+        from ..browser_public_h3 import allowed
+        isolated = (preflight is None and staged and os.getenv("RUNNER_OS") == "Windows"
+                    and platform.system() == "Windows" and allowed(os.environ))
     views = (("wow32", registry.KEY_WOW64_32KEY), ("wow64", registry.KEY_WOW64_64KEY))
     result = {}
     for label, view in views:

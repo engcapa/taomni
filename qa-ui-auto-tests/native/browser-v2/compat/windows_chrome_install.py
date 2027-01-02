@@ -36,9 +36,12 @@ def ordinary(path, directory):
 def validate_scope(archive, target, env, temp):
     require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and env.get("RUNNER_OS") == "Windows" and env.get("RUNNER_ARCH") == "X64"
-            and env.get("QA_GROUP") in {"stock", "controlled"}
+            and env.get("QA_GROUP") in {"stock", "controlled", "public-h3"}
             and not any(env.get(key) for key in ("TAOMNI_QA_BROWSER_PUBLIC",
                         "TAOMNI_QA_BROWSER_DIAGNOSTIC", "TAOMNI_QA_BROWSER_CHROME")))
+    if env["QA_GROUP"] == "public-h3":
+        require(env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and target.name == "chrome"
+                and not any(v for k, v in env.items() if k.startswith(("TAOMNI_", "QA_BROWSER_RELEASE_"))))
     runner = Path(env["RUNNER_TEMP"])
     require(archive == runner / "tao-verified-sdk" / "chrome-win64.zip")
     scratch = target.parent

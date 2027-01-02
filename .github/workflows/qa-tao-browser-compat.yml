@@ -29,8 +29,10 @@ jobs:
               if selected != "ubuntu-22.04":
                   raise SystemExit("Select the isolated Ubuntu runner explicitly")
               raise SystemExit(0)
-          if group not in ("controlled", "migration", "media", "diagnostic", "public", "rollback", "dock", "relay", "stock", "restricted"):
+          if group not in ("controlled", "migration", "media", "diagnostic", "public", "public-h3", "rollback", "dock", "relay", "stock", "restricted"):
               raise SystemExit("Explicit comparison group missing")
+          if group == "public-h3" and selected == "all":
+              raise SystemExit("Select one public HTTP/3 desktop explicitly")
           if group == "restricted":
               targets = ["windows-2025"]
           if group == "relay":
@@ -332,7 +334,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/tao-verified-sdk
-          key: tao-browser-sdk-158-8127-108-${{ matrix.target }}-${{ (inputs.group == 'controlled' || inputs.group == 'stock') && 'with-reference' || 'cef' }}
+          key: tao-browser-sdk-158-8127-108-${{ matrix.target }}-${{ (inputs.group == 'controlled' || inputs.group == 'stock' || inputs.group == 'public-h3') && 'with-reference' || 'cef' }}
       - name: Verify the Windows HTTPS aliases in a clean Chrome profile
         if: runner.os == 'Windows' && inputs.group == 'stock'
         id: windows-origin
@@ -357,6 +359,7 @@ jobs:
           $authorization = @()
           switch ($env:QA_GROUP) {
             'public' { $authorization += '--authorize-public' }
+            'public-h3' { $authorization += '--authorize-public' }
             'diagnostic' { $authorization += '--authorize-diagnostic' }
           }
           python -B qa-ui-auto-tests/native/browser-v2/compat/campaign.py $env:QA_GROUP @authorization `
@@ -368,6 +371,7 @@ jobs:
           args=()
           case "$QA_GROUP" in
             public) args+=(--authorize-public) ;;
+            public-h3) args+=(--authorize-public) ;;
             diagnostic) args+=(--authorize-diagnostic) ;;
           esac
           python -B qa-ui-auto-tests/native/browser-v2/compat/campaign.py "$QA_GROUP" "${args[@]}" \

@@ -73,6 +73,12 @@ def target():
     return result
 
 
+def stock_desktop(case, runtime):
+    return (case in ("TC-BV2-COMPAT-020", "TC-BV2-COMPAT-033", "TC-BV2-COMPAT-034", "TC-BV2-COMPAT-035")
+            or case == "TC-BV2-COMPAT-010" and runtime == "linux-x86_64"
+            or case == "TC-BV2-PUBLIC-004" and runtime in ("windows-x86_64", "darwin-x86_64", "darwin-aarch64"))
+
+
 def authenticate(file: Path, signature: str, public: str, digest: str, version: str):
     # This independent comparison binds the original inputs. The desktop
     # separately verifies the signed comment against its private snapshot.
@@ -120,9 +126,7 @@ class Package:
                   not record["dock"] and not record.get("failureProbes") and not workbench
                   and not {"stockDesktop", "upgrade", "legacy", "namespaceSdk", "relayDesktop"}.intersection(record)))
               and record.get("relayDesktop", False) is (owner.case_id == "TC-BV2-COMPAT-019")
-              and record.get("stockDesktop", False) is (
-                  owner.case_id in ("TC-BV2-COMPAT-020", "TC-BV2-COMPAT-033", "TC-BV2-COMPAT-034", "TC-BV2-COMPAT-035")
-                  or owner.case_id == "TC-BV2-COMPAT-010" and target() == "linux-x86_64")
+              and record.get("stockDesktop", False) is stock_desktop(owner.case_id, target())
               and (not record.get("stockDesktop") or (
                   not record["dock"] and not record.get("failureProbes") and not workbench
                   and not {"upgrade", "legacy", "namespaceSdk", "relayDesktop"}.intersection(record)))

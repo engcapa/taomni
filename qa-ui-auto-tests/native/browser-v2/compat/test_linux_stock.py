@@ -209,7 +209,8 @@ class LinuxPublicH3Test(unittest.TestCase):
     def test_only_explicit_public_004_without_other_build_options(self):
         self.assertEqual(stock.matrix(PUBLIC), ("public-h3", (CASE,)))
         self.assertEqual(stock.qa.selection("public-h3"), (CASE,))
-        self.assertFalse(any(stock.qa.options("public-h3").values()))
+        with patch.object(stock.qa, "current", return_value="linux-x86_64"):
+            self.assertFalse(any(stock.qa.options("public-h3").values()))
         with patch.dict(os.environ, PUBLIC, clear=True):
             self.assertIn("-DCMAKE_CXX_COMPILER=g++-12", posix_compilers("linux-x86_64", False))
             self.assertIn("-DCMAKE_CXX_COMPILER=clang++", posix_compilers("linux-x86_64", True))

@@ -103,6 +103,19 @@ class WindowsChromeInstallationTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 install.validate_scope(self.archive, invalid, self.env, self.base)
 
+    def test_public_h3_has_a_fresh_installation_and_never_an_origin_probe(self):
+        campaign = self.base / "browser-qa-aabb_ccd" / "chrome"
+        campaign.parent.mkdir()
+        env = dict(self.env, QA_GROUP="public-h3", GITHUB_EVENT_NAME="workflow_dispatch")
+        install.validate_scope(self.archive, campaign, env, self.base)
+        with self.assertRaises(RuntimeError):
+            install.validate_scope(self.archive, self.target, env, self.base)
+        for key in ("GITHUB_EVENT_NAME", "TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_LAB",
+                    "TAOMNI_QA_BROWSER_CHROME", "TAOMNI_QA_BROWSER_DIAGNOSTIC", "TAOMNI_QA_BROWSER_ETW",
+                    "TAOMNI_CEF_WEB_COMPARISON", "TAOMNI_CEF_DATAGRAM_AUTHORITIES"):
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                install.validate_scope(self.archive, campaign, {**env, key: "other"}, self.base)
+
     def test_exact_archive_and_minimum_inherited_read_execute_only(self):
         data = self.archive.read_bytes()
         pin = (len(data), hashlib.sha256(data).hexdigest())

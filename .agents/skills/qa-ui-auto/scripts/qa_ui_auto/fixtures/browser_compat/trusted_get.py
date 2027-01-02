@@ -12,12 +12,15 @@ import tempfile
 import threading
 
 from . import chrome_reference
-from .package import check
+from .monitor import alive, until
+from .package import check, target
 
 URL = "https://cdn.jsdelivr.net/npm/is-number@7.0.0/LICENSE"
 SHA256 = "35bdd8a44339719441900fb50fbefc5e2dca1ca662cbaed7a687de842c8b70f2"
 SIZE = 1091
 ATTEMPTS = 6
+PLATFORMS = {"linux-x86_64": "linux64", "windows-x86_64": "win64",
+             "darwin-x86_64": "mac-x64", "darwin-aarch64": "mac-arm64"}
 
 
 def page(token, nonce, hold):
@@ -158,14 +161,29 @@ class Origin:
         check(not self.thread.is_alive(), "Public comparison listener did not close")
 
 
+def chrome_environment(source, runtime, home):
+    # Preserve OS discovery for the Windows sandbox, never the runner's
+    # credentials, managed browser flags, local lab trust or network overrides.
+    check(runtime in PLATFORMS, "Unknown reference runtime")
+    keys = {"PATH", "LANG", "LC_ALL", "TMPDIR"}
+    if runtime == "windows-x86_64":
+        keys.update({"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA",
+                     "APPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "PROGRAMDATA"})
+    env = {k: v for k, v in source.items() if k.upper() in keys}
+    env["HOME"] = str(home)
+    if runtime.startswith("darwin-"):
+        env["CFFIXED_USER_HOME"] = str(home)
+    return env
+
+
 def reference():
     import psutil
-    browser, proof, _ = chrome_reference.inputs()
-    check(proof["platform"] == "linux64", "Expected Linux Chrome")
+    runtime = target()
+    browser, proof, policies = chrome_reference.inputs()
+    check(proof["platform"] == PLATFORMS[runtime], "Chrome does not match the signed desktop")
     with tempfile.TemporaryDirectory(prefix="trusted-chrome-") as raw:
-        folder = Path(raw)
-        env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR")}
-        env["HOME"] = raw
+        folder = Path(raw).resolve(strict=True)
+        env = chrome_environment(os.environ, runtime, folder)
         origin = Origin(chrome=True)
         try:
             cmd = [str(browser), "--headless", "--dump-dom", "--no-first-run", "--no-default-browser-check",
@@ -178,10 +196,13 @@ def reference():
             try:
                 result = origin.read()
                 chrome_reference.check_running(process, browser)
-                chrome_reference.unmanaged()
+                check(chrome_reference.unmanaged() == policies, "Chrome policy changed during the GET")
+                children = process.children(recursive=True)
                 origin.release.set()
                 check(child.wait(timeout=10) == 0, "Reference Chrome failed to retire")
-                return dict(result, version=proof["version"], executable=proof["executable"])
+                until(lambda: not any(map(alive, children)), "Reference Chrome retained a child", 8)
+                return dict(result, version=proof["version"], executable=proof["executable"],
+                            platform=proof["platform"], retired=True)
             finally:
                 chrome_reference.retire(child, process)
         finally:

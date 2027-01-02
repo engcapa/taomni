@@ -1,11 +1,12 @@
 id: TC-BV2-PUBLIC-004
 title: Verify a credentialless ordinary HTTP/3 GET in signed Tao Browser and Chrome
 description: >-
-  Run independently on a public Ubuntu desktop. A single-use loopback page fetches only
+  Run independently on one isolated public desktop. A single-use loopback page fetches only
   a fixed text license with a pinned digest. Require a network response, resource timing,
-  both directions of QUIC traffic and an orderly browser retirement. Never load remote code.
+  verified process ownership and orderly retirement. On Linux also require bidirectional
+  QUIC packet counters from the isolated TAP. Never load remote code.
 modes: [native]
-native_platforms: [Linux]
+native_platforms: [Windows, Linux, macOS]
 covers: [F-BROWSER-1, F-Modules-1]
 fixtures: [reset_db, browser_public_h3]
 tags: [browser, modules, public-network, browser-trusted-h3]
@@ -65,7 +66,7 @@ verification:
     checkpoints:
     - {step: 29, expectation: Record a single sandboxed page owner and its completed GET observations.}
     - {step: 31, expectation: 'All pages, processes and leases are released after the observed document.'}
-    - {step: 32, expectation: Both browsers received status 200 and the same pinned bytes over h3. The installed engine also has bidirectional QUIC packet evidence.}
+    - {step: 32, expectation: Both browsers received status 200 and the same pinned bytes over h3. Linux also requires bidirectional QUIC packet evidence. Windows and macOS report the absence of that counter separately.}
     - {step: 33, expectation: The workbench survives closing the test page.}
     - {step: 34, expectation: No runtime errors occurred.}
     results: [29, 31, 32, 33, 34]

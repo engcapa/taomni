@@ -343,6 +343,23 @@ class ReferencePolicyTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
                 self.read({self.wow64: [self.image]}, env=dict(self.hosted, **{key: ""}))
 
+    @patch("platform.system", return_value="Windows")
+    def test_public_get_machine_prompt_exception_has_no_lab_or_preflight_authority(self, _):
+        env = dict(self.hosted, QA_GROUP="public-h3", GITHUB_EVENT_NAME="workflow_dispatch",
+                   TAOMNI_QA_BROWSER_PUBLIC="1", TAOMNI_QA_BROWSER_CHROME="chrome.exe")
+        del env["TAOMNI_QA_BROWSER_LAB"]
+        keys = {self.wow64: [self.image]}
+        self.assertEqual(self.read(keys, env=env)["wow64"], "machineDefaultBrowserCheckOff")
+        for key in env:
+            with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read(keys, env=dict(env, **{key: ""}))
+        with self.assertRaisesRegex(StepError, "Managed Chrome"):
+            self.read(keys, env=dict(env, TAOMNI_QA_BROWSER_LAB="disposable-runner"))
+        with self.assertRaisesRegex(StepError, "Managed Chrome"):
+            self.read(keys, env=env, preflight="chrome.exe")
+        with self.assertRaisesRegex(StepError, "Managed Chrome"):
+            self.read({self.wow64: [("QuicAllowed", 1, 4)]}, env=env)
+
     def test_preflight_only_recognizes_the_owning_verified_stock_directory(self):
         with TemporaryDirectory() as raw:
             exe = Path(raw) / "tao-origin-h0_24abc" / "reference" / "chrome-win64" / "chrome.exe"

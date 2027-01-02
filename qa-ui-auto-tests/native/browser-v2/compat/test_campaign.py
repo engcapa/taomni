@@ -307,7 +307,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(choose["default"], "none")
         linux = {"trusted-h3", "linux-contracts", "linux-stock", "linux-controlled", "linux-synthetic", "linux-public-h3"}
         self.assertTrue(linux.isdisjoint(qa.GROUPS))
-        self.assertEqual(set(choose["options"]), (set(qa.GROUPS) - {"public-h3"}) | linux | {"none"})
+        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | linux | {"none"})
         self.assertEqual(set(options["browser_compat_target"]["options"]),
                          {"all", "ubuntu-22.04", "windows-2025", "macos-15", "macos-15-intel"})
         self.assertIn("workflow_dispatch", workflow["jobs"]["browser-compatibility"]["if"])
@@ -358,6 +358,7 @@ class CampaignTest(unittest.TestCase):
         win = launches["runner.os == 'Windows'"]
         self.assertEqual(win["shell"], "pwsh")
         self.assertIn("'public' { $authorization += '--authorize-public' }", win["run"])
+        self.assertIn("'public-h3' { $authorization += '--authorize-public' }", win["run"])
         self.assertIn("'diagnostic' { $authorization += '--authorize-diagnostic' }", win["run"])
         driver = next(s for s in steps if "cargo install tauri-driver" in s.get("run", ""))
         self.assertEqual(driver["shell"], "pwsh")
@@ -367,10 +368,11 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(stage["if"], "runner.os == 'macOS'")
         self.assertLess(steps.index(stage), steps.index(mac))
         for item in launches.values():
-            self.assertEqual(item["run"].count("--authorize-public"), 1)
+            self.assertEqual(item["run"].count("--authorize-public"), 2)
             self.assertEqual(item["run"].count("--authorize-diagnostic"), 1)
         launch = mac["run"]
         self.assertIn("public) args+=(--authorize-public)", launch)
+        self.assertIn("public-h3) args+=(--authorize-public)", launch)
         self.assertIn("diagnostic) args+=(--authorize-diagnostic)", launch)
         self.assertNotIn("TAOMNI_QA_BROWSER_DIAGNOSTIC", sub["jobs"]["native"]["env"])
 
