@@ -774,6 +774,8 @@ verification:
     reason: After a confirmed start, omit a stop from status. Show no values. Stop or withdraw only that operation. After the
       host confirms cancellation, replay an old ready reply and verify no values or repeated stop. Without a start ID, require
       a complete bound status before exposing either action. Confirm an unrelated new series still works.
+      For series status also run the original-master, selected-page and no-mode-inference controls in
+      docs-feature/taomni-agent-platform/rounds-3006-3010.md#native-history on the matching isolated native build.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
