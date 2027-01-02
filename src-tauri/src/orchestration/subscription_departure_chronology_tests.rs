@@ -211,10 +211,20 @@ fn r3064_settled_original_needs_a_real_ordered_terminal_boundary() {
         )
         .unwrap();
     s.conn.execute_batch("SAVEPOINT settled_source").unwrap();
+    // Model an original ordinary terminal row, not a second exit proof.
     assert_eq!(
         s.conn
             .execute(
-                "UPDATE dispatches SET state='settled',settled_at=?1 WHERE id=?2",
+                "DELETE FROM fenced_dispatch_exits WHERE dispatch_id=?1",
+                [dispatch]
+            )
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        s.conn
+            .execute(
+                "UPDATE dispatches SET state='settled',outcome='failed',fenced_at=NULL,settled_at=?1 WHERE id=?2",
                 params![binding, dispatch],
             )
             .unwrap(),
@@ -245,6 +255,44 @@ fn r3064_settled_original_needs_a_real_ordered_terminal_boundary() {
     assert!(check().is_ok());
     s.conn
         .execute_batch("ROLLBACK TO settled_source; RELEASE settled_source")
+        .unwrap();
+    assert!(check().is_ok());
+    drop(s);
+    assert_eq!(status(&f.d), before);
+}
+
+#[test]
+fn r3065_future_exit_does_not_invalidate_readable_allocation_or_grant_new_return() {
+    let f = partial(false, 2);
+    let before = status(&f.d);
+    let closing = before["resetAtMs"].as_i64().unwrap();
+    let now = closing + 1;
+    let original = review_original(&f, now).unwrap();
+    let s = f.d.owner.store_guard().unwrap();
+    let check = || original.readmit(&s, now, Readmission::Remaining(2));
+    let returned = check().unwrap();
+    assert_eq!(returned.len(), 1);
+    assert_eq!(returned[0].0.account_alias, f.payers[2].alias());
+    assert_eq!(returned[0].1.capacity().unwrap(), 250);
+    s.conn
+        .execute_batch("SAVEPOINT late_exit_readable_grant")
+        .unwrap();
+    assert_eq!(
+        s.conn
+            .execute(
+                "UPDATE fenced_dispatch_exits SET confirmed_at_ms=?1 WHERE dispatch_id=?2",
+                params![now + 1, f.payers[2].dispatch],
+            )
+            .unwrap(),
+        1
+    );
+    assert!(s.has_fenced_exit_proof(&f.payers[2].dispatch).unwrap());
+    assert!(check().is_err());
+    // The allocation itself is still a valid historical grant. It does
+    // not create a fresh readmission or justify a later role attribution.
+    assert!(OriginalFunding::load(&s, &f.d.scope, closing, f.review, 2, now,).is_ok());
+    s.conn
+        .execute_batch("ROLLBACK TO late_exit_readable_grant; RELEASE late_exit_readable_grant")
         .unwrap();
     assert!(check().is_ok());
     drop(s);
