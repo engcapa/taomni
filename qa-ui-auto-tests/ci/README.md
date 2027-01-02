@@ -840,13 +840,17 @@ python -m qa_ui_auto.ci plan --scope selected --case-ids TC-012,TC-027
 
 ## Tao Browser comparisons
 
-On disposable GitHub-hosted macOS runners, use noninteractive administrator
-SSL trust in the temporary VM's system keychain. Scope this operation to the
-group's generated roots in the run directory. Require both the good hostname
-and wrong-host rejection before building. Remove each owned trust setting and
-certificate by fingerprint during cleanup and verify absence. The Windows
-runner uses the current user store. Public and diagnostic groups never add
-these roots. Local Linux uses an isolated NSS profile.
+On disposable GitHub-hosted macOS runners, verify the temporary issuer with
+`security verify-cert -L -r`. The valid hostname must fail without that issuer.
+The wrong-host leaf must fail for the target and succeed for its own SAN.
+Leave the system and login keychains untouched. Seed Chromium's constrained
+CA list only in the fresh Chrome reference profile and the current case's
+leased CEF profiles. Limit it to the generated hostname, the negative-control
+SAN and the two exact lab IP addresses. Each private launch uses its own
+temporary root. After shutdown verify removal of the exact authority and
+all private and reference profiles. The Windows runner uses the current user
+store. Public and diagnostic groups never add these roots. Local Linux uses
+an isolated NSS profile.
 
 Use the manually dispatched [Native QA Smoke](../../.github/workflows/qa-native.yml) workflow on the comparison branch. Choose one `browser_compat_group` and a `browser_compat_target` of `all`, `windows-2025`, `macos-15` or `macos-15-intel`. The [comparison workflow](../../.github/workflows/qa-tao-browser-compat.yml) records its actual runner and architecture. The ordinary Platforms selector still covers Browser cases, crash regressions and UI contracts.
 
@@ -857,10 +861,10 @@ gh workflow run qa-native.yml --ref feat/browser-v3 \
 
 | Group | Selection and scope |
 | --- | --- |
-| controlled | DRAFT-002, COMPAT-002–004, 008–011, 014–017, 021–025 and 030. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
+| controlled | DRAFT-002, COMPAT-002–004, 008–009, 011, 014–017, 021–025 and 030. Windows and macOS also run 010. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
 | migration | COMPAT-001. Package pair and backup restore. Windows adds the independent 09d56900f input |
-| media | COMPAT-005, 018 and 026. Require synthetic acquisition, recording, replay, concurrent screen sharing and bidirectional peer media. Report unavailable physical capture separately as ignored |
-| stock | COMPAT-020 and 033–035. Use the ordinary vendor SDK without a namespace kit or an enrolled UDP peer list. Check WebGL readback and compare Chrome and CEF under direct, HTTP and SOCKS5 routes. Record a separate gap if ordinary HTTPS never upgrades to HTTP/3 |
+| media | COMPAT-005, 018, 026 and 027. Require synthetic acquisition, recording, replay and concurrent screen sharing. Compare direct browser-to-browser media in 026 and a TURN relay with separate credentials for each peer in 027. Windows uses the desktop AppContainer QA package with synthetic devices. Report physical capture separately |
+| stock | COMPAT-020 and 033–035. Linux also runs 010 against the vendor CEF build to verify real HTTP cache reuse. Use the ordinary vendor SDK without a namespace kit or an enrolled UDP peer list. Check WebGL readback and compare Chrome and CEF under direct, HTTP and SOCKS5 routes. Record a separate gap if ordinary HTTPS never upgrades to HTTP/3 |
 | relay | COMPAT-019. Exercise the signed Linux or macOS relay control, without diagnostic probes or synthetic devices. This does not qualify direct UDP, QUIC, WebRTC or HTTP/3 |
 | diagnostic | COMPAT-006–007. Requires explicit approval for each campaign and Core confirmation on each unsandboxed launch. Private origins only |
 | public | PUBLIC-001–003 and COMPAT-012. Requires separate approval for the public matrix. Sandboxed release configuration only |

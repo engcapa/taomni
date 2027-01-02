@@ -126,7 +126,7 @@ jobs:
           fi
           python -B -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat
           node --test qa-ui-auto-tests/native/browser-v2/compat/capture_stop.test.mjs qa-ui-auto-tests/native/browser-v2/compat/rtc_pair.test.mjs
-          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab test_browser_compat_operations test_browser_compat_media test_browser_compat_meeting test_browser_compat_stock test_browser_compat_graphics_session test_browser_compat_web_interactions test_browser_compat_relay test_browser_compat_windows test_browser_compat_windows_identity test_browser_public test_browser_compat_chrome_startup test_browser_compat_macos
+          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab test_browser_compat_operations test_browser_compat_media test_browser_compat_meeting test_browser_compat_stock test_browser_compat_graphics_session test_browser_compat_web_interactions test_browser_compat_relay test_browser_compat_windows test_browser_compat_windows_identity test_browser_public test_browser_compat_chrome_startup test_browser_compat_macos test_browser_compat_macos_trust
           cmake --version
           ninja --version
           cargo --version

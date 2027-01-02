@@ -160,6 +160,9 @@ def opened(case, name, route):
         if platform.system() == "Linux":
             nss(scratch, lab.access.cert, lab.access.label)
             env["HOME"] = str(scratch)
+        elif platform.system() == "Darwin":
+            from .macos_trust import reference
+            reference(case, scratch)
         proxy = dict(http=f"http://127.0.0.1:{PROXY}", socks=f"socks5://127.0.0.1:{SOCKS}").get(route)
         args = [str(browser), "--user-data-dir=" + str(scratch / "profile"), "--no-first-run",
                 "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",

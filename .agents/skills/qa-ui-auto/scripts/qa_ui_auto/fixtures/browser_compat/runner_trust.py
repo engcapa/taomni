@@ -100,22 +100,11 @@ def windows_root(der, action):
 
 
 def mac_root(cert, fingerprint, action):
-    # User-domain trust settings can open a SecurityAgent dialog even on an
-    # unlocked CI login keychain. Limit admin trust to this disposable VM.
+    from .macos_trust import store
     root, numbers = location()
     check(SYSTEM_NAME == "Darwin" and cert in {root / str(n) / "test.pem" for n in numbers}
           and cert.resolve(strict=True) == cert, "Unowned runner certificate")
-    store = "/Library/Keychains/System.keychain"
-    admin = ("/usr/bin/sudo", "-n", "/usr/bin/security")
-    if action == "present":
-        return fingerprint in command("/usr/bin/security", "find-certificate", "-a", "-Z", store).upper()
-    if action == "add":
-        command(*admin, "add-trusted-cert", "-d", "-p", "ssl", "-r", "trustRoot", "-k", store, cert)
-        return
-    check(action == "remove", "Unexpected macOS certificate operation")
-    command(*admin, "remove-trusted-cert", "-d", cert)
-    if mac_root(cert, fingerprint, "present"):
-        command(*admin, "delete-certificate", "-Z", fingerprint, store)
+    return store(cert, fingerprint, action, command)
 
 
 def trust(cert, action):
@@ -134,14 +123,24 @@ def verify(folder, name):
             from .tls_probe import probe
             probe(folder, good, name)
         else:
-            try:
-                command("security", "verify-cert", "-L", "-p", "ssl", "-s", name, "-c", cert)
-            except subprocess.CalledProcessError:
-                if good:
-                    raise
-                command("security", "verify-cert", "-L", "-p", "ssl", "-s", "wrong.invalid", "-c", cert)
+            base = ("/usr/bin/security", "verify-cert", "-L", "-p", "ssl", "-s")
+            root = folder / "test.pem"
+            if good:
+                # The system must reject our leaf without the explicit anchor.
+                try:
+                    command(*base, name, "-c", cert)
+                except subprocess.CalledProcessError:
+                    pass
+                else:
+                    check(False, "macOS trusted the disposable issuer outside the comparison")
+                command(*base, name, "-c", cert, "-r", root)
             else:
-                check(good, "macOS accepted the wrong TLS hostname")
+                try:
+                    command(*base, name, "-c", cert, "-r", root)
+                except subprocess.CalledProcessError:
+                    command(*base, "wrong.invalid", "-c", cert, "-r", root)
+                else:
+                    check(False, "macOS accepted the wrong TLS hostname")
 
 
 def digest(folder):
@@ -199,8 +198,11 @@ def cleanup():
         except Exception as error:
             errors.append(error)
         finally:
-            for file in ("key-0.pem", "key-1.pem"):
-                (folder / file).unlink(missing_ok=True)
+            # A substituted parent is not ours, including any leaf keys
+            # with matching names. Preserve that failure for investigation.
+            if folder.resolve() == folder:
+                for file in ("key-0.pem", "key-1.pem"):
+                    (folder / file).unlink(missing_ok=True)
     if errors:
         raise RuntimeError("Failed to remove comparison trust") from errors[0]
     shutil.rmtree(root)

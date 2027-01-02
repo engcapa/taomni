@@ -129,27 +129,41 @@ class RunnerTrustTests(unittest.TestCase):
         for value in (0, 5, -2146885627, 0x80070005):
             self.assertFalse(absent_root(value))
 
-    def test_mac_runner_uses_unattended_ssl_trust_and_removes_the_same_fingerprint(self):
+    def test_mac_runner_retains_only_the_case_root_and_never_writes_a_keychain(self):
+        import hashlib
+        import ssl
         from qa_ui_auto.fixtures.browser_compat import runner_trust as runner
+        from qa_ui_auto.fixtures.browser_compat import macos_trust
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            cert = root / "19/test.pem"
-            cert.parent.mkdir()
-            cert.touch()
-            digest = "A4" * 32
+            folder = root / "19"
+            folder.mkdir()
+            token = "a4" * 8
+            cert, _, _, _ = access.certificates(folder, token + ".bv3.example.org")
+            digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest().upper()
+            (folder / "identity.json").write_text(json.dumps(dict(token=token, files=runner.digest(folder))))
             with patch.object(runner, "location", return_value=(root, (19,))), patch.object(
-                    runner, "SYSTEM_NAME", "Darwin"), patch.object(runner, "command", return_value=digest) as run:
+                    runner, "SYSTEM_NAME", "Darwin"), patch.object(runner, "command", return_value="") as run:
                 with self.assertRaises(StepError):
                     runner.mac_root(root / "other.pem", digest, "add")
                 run.assert_not_called()
+                self.assertFalse(runner.mac_root(cert, digest, "present"))
                 runner.mac_root(cert, digest, "add")
                 self.assertTrue(runner.mac_root(cert, digest, "present"))
+                with self.assertRaises(StepError):
+                    runner.mac_root(cert, "F0" * 32, "remove")
+                run.return_value = "SHA-256 hash: " + digest
+                with self.assertRaises(StepError):
+                    runner.mac_root(cert, digest, "remove")
+                self.assertTrue((folder / macos_trust.FILE).is_file())
+                run.return_value = ""
                 runner.mac_root(cert, digest, "remove")
-                admin = ("/usr/bin/sudo", "-n", "/usr/bin/security")
-                store = "/Library/Keychains/System.keychain"
-                run.assert_any_call(*admin, "add-trusted-cert", "-d", "-p", "ssl", "-r", "trustRoot", "-k", store, cert)
-                run.assert_any_call(*admin, "remove-trusted-cert", "-d", cert)
-                run.assert_any_call(*admin, "delete-certificate", "-Z", digest, store)
+                self.assertFalse((folder / macos_trust.FILE).exists())
+                self.assertFalse(runner.mac_root(cert, digest, "present"))
+                self.assertTrue(run.call_args_list)
+                for call in run.call_args_list:
+                    self.assertEqual(call.args, ("/usr/bin/security", "find-certificate", "-a", "-Z",
+                                                "/Library/Keychains/System.keychain"))
 
     def test_trust_is_limited_to_hosted_https_labs(self):
         from qa_ui_auto.fixtures.browser_compat import runner_trust as runner

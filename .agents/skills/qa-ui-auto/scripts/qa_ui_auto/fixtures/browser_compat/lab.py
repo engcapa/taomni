@@ -10,7 +10,7 @@ import re
 import threading
 import time
 
-from .lab_access import Access, AUTH, HTTP, INVALID, IP, PROXY, SOCKS, SYSTEM, TLS, V6
+from .lab_access import Access, AUTH, HTTP, INVALID, IP, PROXY, SOCKS, SYSTEM, SYSTEM_NAME, TLS, V6
 from .lab_proxy import Proxies
 from .monitor import until
 from .package import check
@@ -55,6 +55,9 @@ class Lab:
         case.stack.callback(self.close)
         self.perform(self.start())
         case.lab = self
+        if secure and SYSTEM_NAME == "Darwin":
+            from .macos_trust import follow
+            follow(case)
         for key in paths:
             self.bind(key)
         values = case.owner.values
