@@ -130,16 +130,20 @@ def setup(owner, name):
 
 def teardown(owner):
     instance = owner.browser_comparison
-    instance.stack.close()
+    try:
+        instance.stack.close()
+    finally:
+        # A failed network trace may itself be the result of an early exit.
+        # Preserve the independent host evidence and propagate the trace error.
+        if os.name == "nt":
+            from . import windows_admission
+            instance.record("windows-admission", windows_admission.collect(instance.package.home))
+            failures = windows_admission.watch_failures(instance.package.home)
+            if failures:
+                instance.record("windows-watch-failure", failures)
     if os.name == "posix":
         from . import posix_metrics
         instance.record("retirements", posix_metrics.collect(instance.package.home))
-    elif os.name == "nt":
-        from . import windows_admission
-        instance.record("windows-admission", windows_admission.collect(instance.package.home))
-        failures = windows_admission.watch_failures(instance.package.home)
-        if failures:
-            instance.record("windows-watch-failure", failures)
     instance.record("cleanup", {"completed": len(instance.events), "required": len(instance.plan)})
     check(len(instance.events) == len(instance.plan), "Native comparison did not complete every phase")
 

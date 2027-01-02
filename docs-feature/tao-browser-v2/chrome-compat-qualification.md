@@ -50,6 +50,8 @@ Core 0.6.16 对应模块 0.2.0，保留 `coreApiVersion=1`、协议 1 和数据�
 
 035 在直连、HTTP 和 SOCKS5 每种出口上对照 Chrome。普通 HTTPS 请求的 Alt-Svc 协商与 WebTransport 的扩展 CONNECT 分开计数。双方普通请求均回落时，保留协商缺口。拒绝代理、传输故障、异常退出或缺失应有的回执不得计作正向通过。
 
+Windows 托管比较须记录两个注册表视图的原始策略分类。[GitHub 镜像的 Chrome 安装脚本](https://github.com/actions/runner-images/blob/e0e698c0069024388ecf0f892e63270d337dc4ca/images/windows/scripts/build/Install-Chrome.ps1#L26-L46)仅设置系统默认浏览器提示时，记录为 `machineDefaultBrowserCheckOff`。该提示在对照命令中已显式关闭。只允许已核验的一次性 Windows runner 上的这一个 DWORD 零值。任意其他设置、子键、每用户策略或运行中变化均终止比较。只读检测，保留两侧实际流量要求。这类结果单列，不计作注册表全空环境的证据。
+
 受控来源的 HTTPS 信任与 QUIC 握手分别取证。Chromium 158 会[单独检查 QUIC 证书根](https://github.com/chromium/chromium/blob/158.0.8127.108/net/quic/crypto/proof_verifier_chromium.cc#L427-L431)。`quicCertificateUnknown` 只计本轮握手完成前收到的 TLS 证书未知告警，不据此认定某个 URL 已发送或断定所有回落均由证书引起。普通 GET 需浏览器实际报告 h3 且服务端收到对应请求。禁止忽略证书错误或强制 QUIC。
 
 比较和运行说明见 [QA 手册](../../qa-ui-auto-tests/ci/README.md#tao-browser-comparisons)。分别报告受控正常浏览、限制对照、诊断和公网。禁止将不同包的通过项拼成同一发行结论，禁止用浏览器模拟、静态检查或 dry-run 补足 Native 回执。

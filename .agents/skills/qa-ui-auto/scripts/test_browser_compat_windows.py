@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import json
+import os
+from contextlib import nullcontext
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 import uuid
 
+from qa_ui_auto.fixtures import browser_compat
+from qa_ui_auto.fixtures.browser_compat import chrome_reference as chrome
 from qa_ui_auto.fixtures.browser_compat import native_consent as native
 from qa_ui_auto.fixtures.browser_compat import windows_admission as admission
 from qa_ui_auto.fixtures.browser_compat import windows_consent as consent
@@ -22,6 +26,18 @@ def ok():
 
 
 class AdmissionTests(unittest.TestCase):
+    def test_process_trace_failure_is_preserved_alongside_windows_child_evidence(self):
+        instance = Mock()
+        instance.stack.close.side_effect = StepError("unmatched process")
+        row = dict(schema=1, stage="child-command", line=419, kind="refused")
+        with patch.object(browser_compat, "os", SimpleNamespace(name="nt")), \
+                patch.object(admission, "collect", return_value=[ok()]), \
+                patch.object(admission, "watch_failures", return_value=[row]), \
+                self.assertRaisesRegex(StepError, "unmatched process"):
+            browser_compat.teardown(SimpleNamespace(browser_comparison=instance))
+        self.assertEqual(instance.record.call_args_list,
+                         [call("windows-admission", [ok()]), call("windows-watch-failure", [row])])
+
     def test_rejects_unknown_fields_free_text_invalid_stages_and_bounds(self):
         self.assertEqual(admission.project(json.dumps(ok())), ok())
         failure = dict(ok(), admitted=False, stage="wfp-rules", wfp=0x80320011)
@@ -74,6 +90,65 @@ class AdmissionTests(unittest.TestCase):
             (folder / f"{uuid.uuid4()}.json").hardlink_to(path)
             with self.assertRaises(StepError):
                 admission.watch_failures(home)
+
+
+class ReferencePolicyTests(unittest.TestCase):
+    hosted = dict(GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted", RUNNER_OS="Windows",
+                  TAOMNI_QA_BROWSER_LAB="disposable-runner", TAOMNI_QA_BROWSER_COMPAT="1",
+                  TAOMNI_QA_BROWSER_COMPAT_STAGE="comparison")
+    image = ("DefaultBrowserSettingEnabled", 0, 4)
+    wow32 = (1, chrome.CHROME_MACHINE, 0, 0x201)
+    wow64 = (1, chrome.CHROME_MACHINE, 0, 0x101)
+
+    def read(self, keys, *, subkeys=0, env=None, changed=False):
+        seen = []
+        registry = SimpleNamespace(HKEY_LOCAL_MACHINE=1, HKEY_CURRENT_USER=2, REG_DWORD=4,
+                                   KEY_WOW64_32KEY=0x200, KEY_WOW64_64KEY=0x100, KEY_READ=1)
+
+        def opened(*key):
+            self.assertIn(key[3], (0x201, 0x101))
+            seen.append(key)
+            if key not in keys:
+                raise FileNotFoundError
+            return nullcontext(keys[key])
+
+        registry.OpenKey = opened
+        registry.QueryInfoKey = lambda rows: (subkeys, len(rows), 123)
+        if changed:
+            registry.QueryInfoKey = Mock(side_effect=[(0, 1, 123), (0, 1, 124)])
+        registry.EnumValue = lambda rows, index: rows[index]
+        with patch.dict(os.environ, self.hosted if env is None else env, clear=True):
+            result = chrome.windows_policies(registry)
+        self.assertEqual(len(set(seen)), 8)
+        return result
+
+    def test_records_both_views_independently_including_absent_or_empty_keys(self):
+        marker = "machineDefaultBrowserCheckOff"
+        self.assertEqual(self.read({self.wow32: []}, env={}), dict(wow32="empty", wow64="empty"))
+        self.assertEqual(self.read({self.wow32: [self.image]}), dict(wow32=marker, wow64="empty"))
+        self.assertEqual(self.read({self.wow64: [self.image]}), dict(wow32="empty", wow64=marker))
+        self.assertEqual(self.read({self.wow32: [self.image], self.wow64: [self.image]}),
+                         dict(wow32=marker, wow64=marker))
+
+    def test_default_prompt_exception_is_exclusive_to_hosted_disposable_comparisons(self):
+        for key in self.hosted:
+            with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow64: [self.image]}, env=dict(self.hosted, **{key: ""}))
+
+    def test_rejects_user_testing_subkeys_wrong_types_other_values_and_changed_keys(self):
+        user = (2, *self.wow64[1:])
+        testing = (1, chrome.CHROME_MACHINE + " for Testing", 0, 0x101)
+        for key in (user, testing):
+            with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow32: [self.image], key: [self.image]})
+        for rows in ([("QuicAllowed", 0, 4)], [("UnknownPolicy", 0, 4)],
+                     [self.image, ("ProxyMode", "direct", 1)], [(self.image[0], 1, 4)],
+                     [(self.image[0], "0", 1)], [(self.image[0], False, 4)], [(self.image[0], 0, 11)]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow32: [self.image], self.wow64: rows})
+        for options in (dict(subkeys=1), dict(changed=True)):
+            with self.subTest(options=options), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read({self.wow32: [self.image]}, **options)
 
 
 class OwnershipTests(unittest.TestCase):

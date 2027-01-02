@@ -8,25 +8,50 @@ import platform
 import subprocess
 import tempfile
 
-from .lab_access import nss, PROXY, SOCKS
+from .lab_access import hosted, nss, PROXY, SOCKS
 from .monitor import PROHIBITED, RESTRICTED, alive, until
 from .package import check, ordinary, obj
 from ...provenance import digest_file
 
 VERSION = "158.0.8127.107"
+CHROME_MACHINE = r"SOFTWARE\Policies\Google\Chrome"
+
+
+def windows_policies(registry):
+    # actions/runner-images e0e698c0069, Install-Chrome.ps1, lines 26–46.
+    # The image disables only the default-browser prompt, already disabled by
+    # our --no-default-browser-check. Never change any registry value.
+    isolated = (hosted() and os.getenv("RUNNER_OS") == "Windows"
+                and os.getenv("TAOMNI_QA_BROWSER_COMPAT") == "1"
+                and bool(os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE")))
+    views = (("wow32", registry.KEY_WOW64_32KEY), ("wow64", registry.KEY_WOW64_64KEY))
+    result = {}
+    for label, view in views:
+        result[label] = "empty"
+        for root in (registry.HKEY_LOCAL_MACHINE, registry.HKEY_CURRENT_USER):
+            for branch in (CHROME_MACHINE, CHROME_MACHINE + " for Testing"):
+                try:
+                    opened = registry.OpenKey(root, branch, 0, registry.KEY_READ | view)
+                except FileNotFoundError:
+                    continue
+                with opened as key:
+                    info = registry.QueryInfoKey(key)
+                    if info[:2] == (0, 0):
+                        continue
+                    check(isolated and root == registry.HKEY_LOCAL_MACHINE and branch == CHROME_MACHINE
+                          and info[:2] == (0, 1), "Managed Chrome policies are present")
+                    name, value, kind = registry.EnumValue(key, 0)
+                    check(name == "DefaultBrowserSettingEnabled" and kind == registry.REG_DWORD
+                          and type(value) is int and value == 0 and registry.QueryInfoKey(key) == info,
+                          "Managed Chrome policies are present")
+                    result[label] = "machineDefaultBrowserCheckOff"
+    return result
 
 
 def unmanaged():
     if os.name == "nt":
         import winreg
-        for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
-            for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
-                for branch in (r"SOFTWARE\Policies\Google\Chrome", r"SOFTWARE\Policies\Google\Chrome for Testing"):
-                    try:
-                        with winreg.OpenKey(root, branch, 0, winreg.KEY_READ | view) as key:
-                            check(winreg.QueryInfoKey(key)[:2] == (0, 0), "Managed Chrome policies are present")
-                    except FileNotFoundError:
-                        continue
+        return windows_policies(winreg)
     elif platform.system() == "Darwin":
         for base in (Path("/Library/Managed Preferences"), Path.home() / "Library/Managed Preferences"):
             check(not list(base.glob("**/com.google.Chrome*.plist")), "Managed Chrome preferences are present")
@@ -46,8 +71,7 @@ def inputs():
     check(proof["version"] == VERSION and proof["executable"] == digest_file(browser)
           and proof["platform"] in {"mac-arm64", "mac-x64", "linux64", "win64"},
           "The comparison browser no longer matches the prepared archive")
-    unmanaged()
-    return browser, proof
+    return browser, proof, unmanaged()
 
 
 def check_running(root, executable):
@@ -92,8 +116,10 @@ def opened(case, name, route):
     import psutil
     check(route in {"http", "socks", "direct"} and name.startswith("chrome-") and case.number in (3, 4, 5, 35),
           "Unexpected Chrome comparison")
-    browser, receipt = inputs()
+    browser, receipt, policies = inputs()
     case.record(name + "-input", receipt)
+    if policies is not None:
+        case.record(name + "-windows-policies", policies)
     lab = case.lab
     with tempfile.TemporaryDirectory(prefix="bv3-chrome-") as folder:
         scratch = Path(folder).resolve()
@@ -116,6 +142,8 @@ def opened(case, name, route):
             check_running(owner, browser)
             yield
             check_running(owner, browser)
+            if policies is not None:
+                check(unmanaged() == policies, "Chrome policy changed during the reference run")
         finally:
             retire(proc, owner)
         until(lambda: not lab.proxies.tunnels, "A reference browser relay failed to retire", 8)
