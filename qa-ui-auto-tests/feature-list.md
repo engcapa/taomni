@@ -13667,12 +13667,22 @@ components:
 - StoragePanel
 - SpaceFiles
 - SpacePicker
-- PairDataset
-- DatasetList
+- LocationPicker
+- ProjectRecovery
+- StorageDetails
+- StorageIndicator
+- StorageTextEditor
 - DatasetHistory
 - MigrationPanel
 - SyncControls
 files:
+- src/components/settings/storage/ProjectBinding.tsx
+- src/components/settings/storage/ProjectRecovery.tsx
+- src/components/settings/storage/LocationPicker.tsx
+- src/components/settings/storage/StorageDetails.tsx
+- src/lib/i18n/locales/storageSetup.ts
+- src/lib/i18n/locales/storageFeedback.ts
+- src-tauri/src/storage/background/scheduler.rs
 - src/components/settings/storage/SecurityPanel.tsx
 - src/components/settings/storage/SecurityDialog.tsx
 - src/components/settings/storage/ManagedCatalog.tsx
@@ -13731,6 +13741,12 @@ files:
 - src-tauri/crates/taomni-sync/src/body.rs
 - src/lib/storageSignals.ts
 - src/components/statusbar/StorageIndicator.tsx
+- src-tauri/src/storage/providers.rs
+- src/lib/storageProviders.ts
+- src/lib/storageSummary.ts
+- src/stores/storageStatusStore.ts
+- src/components/statusbar/useStorageHost.ts
+- src/lib/useStorageModule.ts
 - src-tauri/src/storage/background.rs
 - src-tauri/crates/taomni-storage/src/versions/recovery.rs
 - src/components/settings/storage/StorageTextEditor.tsx
@@ -13752,6 +13768,85 @@ files:
 - src-tauri/crates/taomni-storage/src/versions/links.rs
 - src-tauri/crates/taomni-storage/src/versions/offline.rs
 controls:
+- id: storage-file-projects
+  selector: '[data-testid="storage-file-projects"]'
+  kind: display
+- id: storage-summary
+  selector: '[data-testid="storage-summary"]'
+  kind: display
+- id: storage-recovery-dialog
+  selector: '[data-testid="storage-recovery-dialog"]'
+  kind: display
+  optional: true
+- id: storage-progress
+  selector: '[data-testid="storage-progress"]'
+  kind: display
+  optional: true
+- id: storage-manage-connection
+  selector: '[data-testid="storage-manage-connection"]'
+  kind: interactive
+- id: storage-manage-files
+  selector: '[data-testid="storage-manage-files"]'
+  kind: interactive
+- id: storage-back
+  selector: '[data-testid="storage-back"]'
+  kind: interactive
+- id: storage-join-managed
+  selector: '[data-testid="storage-join-managed"]'
+  kind: interactive
+  optional: true
+- id: storage-status-retry
+  selector: '[data-testid="storage-status-retry"]'
+  kind: interactive
+  optional: true
+- id: storage-provider-type
+  selector: '[data-testid="storage-provider-type"]'
+  kind: interactive
+- id: storage-network-toggle
+  selector: '[data-testid="storage-network-toggle"]'
+  kind: interactive
+- id: storage-independent
+  selector: '[data-testid="storage-independent"]'
+  kind: interactive
+- id: storage-managed
+  selector: '[data-testid="storage-managed"]'
+  kind: interactive
+- id: storage-next
+  selector: '[data-testid="storage-next"]'
+  kind: interactive
+- id: storage-retry-folders
+  selector: '[data-testid="storage-retry-folders"]'
+  kind: interactive
+- id: storage-go-to-binding
+  selector: '[data-testid="storage-go-to-binding"]'
+  kind: interactive
+- id: storage-manage-notes
+  selector: '[data-testid="storage-manage-notes"]'
+  kind: interactive
+- id: storage-manage-totp
+  selector: '[data-testid="storage-manage-totp"]'
+  kind: interactive
+- id: storage-details
+  selector: '[data-testid="storage-details"]'
+  kind: interactive
+- id: storage-details-close
+  selector: '[data-testid="storage-details-close"]'
+  kind: interactive
+- id: storage-open-settings
+  selector: '[data-testid="storage-open-settings"]'
+  kind: interactive
+- id: storage-recovery-mode
+  selector: '[data-testid="storage-recovery-mode"]'
+  kind: display
+- id: storage-details-dialog
+  selector: '[data-testid="storage-details-dialog"]'
+  kind: display
+- id: storage-bubble
+  selector: '[data-testid="storage-bubble"]'
+  kind: display
+- id: storage-announcement
+  selector: '[data-testid="storage-announcement"]'
+  kind: display
 - id: storage-inventory-refresh
   selector: '[data-testid="storage-inventory-refresh"]'
   kind: interactive
@@ -14039,10 +14134,6 @@ controls:
   selector: '[data-testid="storage-dataset-join"]'
   kind: interactive
   optional: true
-- id: storage-dataset-kind
-  selector: '[data-testid="storage-dataset-kind"]'
-  kind: interactive
-  optional: true
 - id: storage-dataset-later
   selector: '[data-testid="storage-dataset-later"]'
   kind: interactive
@@ -14069,10 +14160,6 @@ controls:
   optional: true
 - id: storage-dataset-summary
   selector: '[data-testid="storage-dataset-summary"]'
-  kind: display
-  optional: true
-- id: storage-datasets
-  selector: '[data-testid="storage-datasets"]'
   kind: display
   optional: true
 - id: storage-versions
@@ -14302,6 +14389,7 @@ controls:
   kind: display
 -->
 
+- TC-STORAGE-015 覆盖仅飞书时的固定类型、同名测试连接、迟到的目录结果和跨服务定位。TC-STORAGE-016 在带签名 MFA 模块的隔离原生应用中比较两个独立绑定和两个受管文件空间，重启前后核对作用域与自动同步偏好。TC-STORAGE-017 比较状态栏、相邻控件、设置操作与播报，浏览器注入探测和错误，原生以回环服务统计十分钟请求和各项目完成轮次。真实云盘及另一台设备的恢复仍需独立验证。
 - TC-STORAGE-010 在隔离原生环境中验证旧便签凭据的找回、错误主密码拒绝、取消和重新遮罩。Windows 先确认测试窗口位于前台。TC-STORAGE-011 验证已有存储的申请、取消、重新打开、等待、两屏核对、审批、回执和按项启用。TC-STORAGE-012 验证受管存储创建、拒绝设备、独立口令、备份、解绑与恢复。TC-STORAGE-013 验证旧便签密钥的预览迁移、历史保留和按项添加 MFA 与文件。TC-STORAGE-014 分别重验旧便签、TOTP 和文件的恢复码。011 至 014 使用浏览器隔离数据，相机权限、系统文件和真实飞书多机联调须单独验收。
 - TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。TC-STORAGE-002 通过三平台调试版的本机回环服务检查系统凭据、文件对话框和还原字节。TC-STORAGE-003 覆盖 TOTP 配对、排除 HOTP 和手动确认。TC-STORAGE-004 覆盖本机 Notes 的原生加密迁移与重复预览。TC-STORAGE-005 在三平台安装签名 MFA 模块，验证已有账户配对、暂缓、提交、回读与 HOTP 计数保留。TC-STORAGE-006 和 TC-STORAGE-007 覆盖直接编辑云端文本与查看历史。TC-STORAGE-008 覆盖本机已有数据识别、暂缓和继续迁移、手动同步、恢复前确认。TC-STORAGE-004 和 TC-STORAGE-005 同时检查追加式恢复和旧版本保留。TC-STORAGE-009 通过系统文件选择器检查双向关联、本机编辑、离线草稿、恢复联网和解除关联。实盘授权、跨设备同时续期和真实云盘写入需要另行验证。
 

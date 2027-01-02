@@ -17,16 +17,20 @@ steps:
 - click: '[data-testid="settings-language-en"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-network-toggle"]:enabled'
 - wait_for: '[data-testid="storage-proxy"]:enabled'
 - select_option: {selector: '[data-testid="storage-proxy"]', value: none}
 - wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
-- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- click: '[data-testid="storage-migrate-notes"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- wait_for: {selector: '[role="dialog"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[role="dialog"] [role="alert"]', contains: Cannot reach Feishu}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
-- click: '[data-testid="storage-browse"]:enabled'
-- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-retry-folders"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-dataset-saved"]'
 - assert_disabled: '[data-testid="storage-dataset-bind"]'
 - click: '[data-testid="storage-dataset-saved"]'
@@ -38,6 +42,7 @@ steps:
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Sync completed}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: download_sha256=}
 - click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="storage-manage-notes"]:enabled'
 - click: '[data-testid="storage-dataset-review"]:enabled'
 - wait_for: '[data-testid="storage-dataset-apply"]:enabled'
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Review existing data}
@@ -63,9 +68,11 @@ steps:
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=2, timeout_sec: 75}
 - wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusReady"]', timeout_sec: 30}
 - click: '[data-testid="storage-indicator"]'
+- click: '[data-testid="storage-open-settings"]:enabled'
 - wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
 - click: '[data-testid="storage-auto"]:not([aria-busy="true"])'
 - wait_for: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-manage-notes"]:enabled'
 - click: '[data-testid="storage-dataset-history"]:enabled'
 - wait_for: '[data-testid="storage-dataset-restore"]:enabled'
 - assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
@@ -80,7 +87,7 @@ steps:
 - assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 2}
 - click: '[data-testid="storage-dataset-leave"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
-- wait_for: '[data-testid="storage-dataset-create"]:enabled'
+- wait_for: '[data-testid="storage-migrate-notes"]:enabled'
 - assert_count: {selector: '[data-testid="storage-dataset-review"]', equal: 0}
 - assert_no_runtime_errors: null
 verification:
@@ -97,56 +104,56 @@ verification:
   - id: R1
     ui_standard: [UI-FRM-06]
     requirement: Errors remain actionable and recovery keys require explicit acknowledgement.
-    actions: [8, 10, 12, 17, 18]
+    actions: [8, 11, 13, 14, 15, 16, 21, 22]
     checkpoints:
-    - {step: 14, expectation: Listing error is visible}
-    - {step: 15, expectation: Existing grant refreshed}
-    - {step: 16, expectation: Transient error observed}
-    - {step: 20, expectation: Pairing disabled until confirmation}
-    results: [14, 15, 16, 20]
+    - {step: 18, expectation: Listing error is visible}
+    - {step: 19, expectation: Existing grant refreshed}
+    - {step: 20, expectation: Transient error observed}
+    - {step: 24, expectation: Pairing disabled until confirmation}
+    results: [18, 19, 20, 24]
   - id: R2
     ui_standard: [UI-FRM-01]
     requirement: Only the reviewed snapshot commits and an existing pairing can be opened and detached.
-    actions: [21, 22, 25, 29, 30, 33, 70, 71]
+    actions: [25, 26, 29, 33, 35, 38, 77, 78]
     checkpoints:
-    - {step: 24, expectation: Preview precedes upload}
-    - {step: 27, expectation: First upload completed}
-    - {step: 28, expectation: Server recorded readback}
-    - {step: 32, expectation: Second review works}
-    - {step: 73, expectation: Pairing removed}
-    - {step: 74, expectation: No runtime errors}
-    results: [24, 27, 28, 32, 73, 74]
+    - {step: 28, expectation: Preview precedes upload}
+    - {step: 31, expectation: First upload completed}
+    - {step: 32, expectation: Server recorded readback}
+    - {step: 37, expectation: Second review works}
+    - {step: 80, expectation: Pairing removed}
+    - {step: 81, expectation: No runtime errors}
+    results: [28, 31, 32, 37, 80, 81]
   - id: R3
     requirement: A paired space is visible globally, remains manual after migration and permits opting in and back out.
     ui_standard: [UI-CHK-03, UI-A11Y-03]
-    actions: [33, 36, 56]
+    actions: [38, 41, 62]
     checkpoints:
-    - {step: 34, expectation: The first health check completes in manual mode}
-    - {step: 35, expectation: Manual by default}
-    - {step: 37, expectation: Automatic mode persists}
-    - {step: 57, expectation: Manual mode restored}
-    results: [34, 35, 37, 57]
+    - {step: 39, expectation: The first health check completes in manual mode}
+    - {step: 40, expectation: Manual by default}
+    - {step: 42, expectation: Automatic mode persists}
+    - {step: 63, expectation: Manual mode restored}
+    results: [39, 40, 42, 63]
   - id: R4
     requirement: A saved note stays queued during a Drive outage and a distinct packet is verified without a manual sync.
     ui_standard: [UI-OTH-03]
-    actions: [39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 51, 54]
+    actions: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 56, 59, 60]
     checkpoints:
-    - {step: 38, expectation: Baseline was read back}
-    - {step: 49, expectation: Drive actually received requests during the outage}
-    - {step: 50, expectation: Global status reports the failed connection}
-    - {step: 52, expectation: Drive verifies a second distinct encrypted batch}
-    - {step: 53, expectation: Successful retry clears the waiting state}
-    - {step: 55, expectation: Status opens the still enabled dataset}
-    results: [38, 49, 50, 52, 53, 55]
+    - {step: 43, expectation: Baseline was read back}
+    - {step: 54, expectation: Drive actually received requests during the outage}
+    - {step: 55, expectation: Global status reports the failed connection}
+    - {step: 57, expectation: Drive verifies a second distinct encrypted batch}
+    - {step: 58, expectation: Successful retry clears the waiting state}
+    - {step: 61, expectation: Status opens the still enabled dataset}
+    results: [43, 54, 55, 57, 58, 61]
 
   - id: R5
     requirement: Cancelling a Notes restore leaves the current version intact and confirming it publishes another immutable version.
     ui_standard: [UI-DLG-04]
-    actions: [58, 61, 62, 65, 66]
+    actions: [65, 68, 69, 72, 73]
     checkpoints:
-    - {step: 60, expectation: Initial snapshot available}
-    - {step: 64, expectation: No restore after cancellation}
-    - {step: 67, expectation: Confirmed restore completed}
-    - {step: 68, expectation: Drive verifies a third encrypted snapshot}
-    - {step: 69, expectation: Previous snapshots remain accessible}
-    results: [60, 64, 67, 68, 69]
+    - {step: 67, expectation: Initial snapshot available}
+    - {step: 71, expectation: No restore after cancellation}
+    - {step: 74, expectation: Confirmed restore completed}
+    - {step: 75, expectation: Drive verifies a third encrypted snapshot}
+    - {step: 76, expectation: Previous snapshots remain accessible}
+    results: [67, 71, 74, 75, 76]

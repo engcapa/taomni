@@ -17,15 +17,19 @@ steps:
 - click: '[data-testid="settings-language-en"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-network-toggle"]:enabled'
 - wait_for: '[data-testid="storage-proxy"]:enabled'
 - select_option: {selector: '[data-testid="storage-proxy"]', value: 'none'}
 - wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
-- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: 'Cannot reach Feishu'}
-- assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
-- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-migrate-notes"]:enabled'
 - click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- wait_for: {selector: '[role="dialog"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[role="dialog"] [role="alert"]', contains: 'Cannot reach Feishu'}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
+- click: '[data-testid="storage-retry-folders"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - click: '[data-testid="storage-dataset-saved"]:enabled'
 - click: '[data-testid="storage-dataset-bind"]:enabled'
 - wait_for: '[data-testid="storage-dataset-apply"]:enabled'
@@ -85,30 +89,30 @@ verification:
   - id: R1
     ui_standard: [UI-FRM-06, UI-A11Y-03, UI-CHK-03]
     requirement: 'Retry the synthetic Drive outage and establish an encrypted legacy Notes checkpoint.'
-    actions: [3, 5, 6, 7, 8, 10, 12, 16, 17, 18, 19, 21, 24]
+    actions: [3, 5, 6, 7, 8, 11, 13, 14, 15, 16, 20, 21, 22, 23, 25, 28]
     checkpoints:
-    - {step: 14, expectation: 'The loopback fault is surfaced before retry.'}
-    - {step: 15, expectation: 'The test connection was refreshed.'}
-    - {step: 23, expectation: 'The legacy Notes version was committed.'}
-    - {step: 25, expectation: 'The native service recorded a read-back of the encrypted version.'}
-    results: [14, 15, 23, 25]
+    - {step: 18, expectation: 'The loopback fault is surfaced before retry.'}
+    - {step: 19, expectation: 'The test connection was refreshed.'}
+    - {step: 27, expectation: 'The legacy Notes version was committed.'}
+    - {step: 29, expectation: 'The native service recorded a read-back of the encrypted version.'}
+    results: [18, 19, 27, 29]
   - id: R2
     ui_standard: [UI-DLG-04, UI-INP-04, UI-BTN-03, UI-FRM-01]
     requirement: 'Require local re-verification after cancelling or reopening security settings.'
-    actions: [26, 28, 30, 32, 35, 36, 38, 43, 44, 50, 51, 54, 57, 59]
+    actions: [30, 32, 34, 36, 39, 40, 42, 47, 48, 54, 55, 58, 61, 63]
     checkpoints:
-    - {step: 33, expectation: 'Escape cancels the password prompt.'}
-    - {step: 34, expectation: 'Cancelling discloses no recovery credential.'}
-    - {step: 40, expectation: 'The local master password is masked.'}
-    - {step: 41, expectation: 'Empty credentials cannot reveal the notes code.'}
-    - {step: 46, expectation: 'The verification dialog explicitly rejects the incorrect master password.'}
-    - {step: 47, expectation: 'An incorrect password reveals no recovery field.'}
-    - {step: 48, expectation: 'A failed password has been cleared.'}
-    - {step: 53, expectation: 'The retrieved notes credential starts masked.'}
-    - {step: 55, expectation: 'A deliberate reveal makes the notes code visible.'}
-    - {step: 56, expectation: 'The field contains a nonempty credential instead of the mask.'}
-    - {step: 58, expectation: 'Hiding the code restores the mask.'}
-    - {step: 60, expectation: 'Closing removes the notes code from the DOM.'}
-    - {step: 61, expectation: 'Retrieving a credential preserves the local Notes binding.'}
-    - {step: 62, expectation: 'No uncaught renderer errors occurred.'}
-    results: [33, 34, 40, 41, 46, 47, 48, 53, 55, 56, 58, 60, 61, 62]
+    - {step: 37, expectation: 'Escape cancels the password prompt.'}
+    - {step: 38, expectation: 'Cancelling discloses no recovery credential.'}
+    - {step: 44, expectation: 'The local master password is masked.'}
+    - {step: 45, expectation: 'Empty credentials cannot reveal the notes code.'}
+    - {step: 50, expectation: 'The verification dialog explicitly rejects the incorrect master password.'}
+    - {step: 51, expectation: 'An incorrect password reveals no recovery field.'}
+    - {step: 52, expectation: 'A failed password has been cleared.'}
+    - {step: 57, expectation: 'The retrieved notes credential starts masked.'}
+    - {step: 59, expectation: 'A deliberate reveal makes the notes code visible.'}
+    - {step: 60, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 62, expectation: 'Hiding the code restores the mask.'}
+    - {step: 64, expectation: 'Closing removes the notes code from the DOM.'}
+    - {step: 65, expectation: 'Retrieving a credential preserves the local Notes binding.'}
+    - {step: 66, expectation: 'No uncaught renderer errors occurred.'}
+    results: [37, 38, 44, 45, 50, 51, 52, 57, 59, 60, 62, 64, 65, 66]

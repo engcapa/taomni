@@ -138,7 +138,7 @@ def setup(ctx):
 
 def setup_mfa(ctx):
     signed_cases = {"TC-MODULES-038", "TC-MODULES-039", "TC-MODULES-044", "TC-MODULES-090",
-                    "TC-STORAGE-005", MFA_RESTORE_CASE, MFA_LIFECYCLE_CASE, *SIGNED_BACKUP_STATES}
+                    "TC-STORAGE-005", "TC-STORAGE-016", MFA_RESTORE_CASE, MFA_LIFECYCLE_CASE, *SIGNED_BACKUP_STATES}
     if ctx.case_id not in signed_cases or (ctx.cfg.get("app") or {}).get("mode") != "native":
         raise RuntimeError("Signed MFA input requires its registered native upgrade case")
     raw = os.environ.get("QA_SIGNED_MFA_ROOT")
@@ -161,7 +161,7 @@ def setup_mfa(ctx):
     detached.write_text(signature, encoding="utf-8")
     (owned / "provenance.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     ctx.values.update(mfa_signed_archive=destination.as_posix(), mfa_signed_signature=detached.as_posix(), mfa_signed_signature_text=signature)
-    if ctx.case_id in {"TC-MODULES-090", "TC-STORAGE-005"}:
+    if ctx.case_id in {"TC-MODULES-090", "TC-STORAGE-005", "TC-STORAGE-016"}:
         root = isolated_data_root(ctx) / "plugins" / "mfa"
         ctx.values.update(
             mfa_signed_frontend=(root / "versions" / receipt["version"] / "frontend/index.js").as_posix(),

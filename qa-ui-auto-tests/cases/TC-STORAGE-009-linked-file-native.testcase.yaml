@@ -17,16 +17,19 @@ steps:
 - click: '[data-testid="settings-language-en"]'
 - click: '[data-testid="settings-group-toggle-general"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-network-toggle"]:enabled'
 - wait_for: '[data-testid="storage-proxy"]:enabled'
 - select_option: {selector: '[data-testid="storage-proxy"]', value: none}
 - wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
-- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
-- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- wait_for: {selector: '[role="dialog"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[role="dialog"] [role="alert"]', contains: Cannot reach Feishu}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
-- click: '[data-testid="storage-browse"]:enabled'
-- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-retry-folders"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-code-saved"]'
 - assert_disabled: '[data-testid="storage-bind"]'
 - click: '[data-testid="storage-code-saved"]'
@@ -123,61 +126,61 @@ verification:
   - id: R1
     requirement: Linking a real file requires confirmation. A manual sync sends edits made to the selected file.
     ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
-    actions: [8, 10, 12, 17, 18, 21, 22, 26, 27, 29, 30, 33, 34, 36]
+    actions: [8, 11, 13, 14, 15, 20, 21, 24, 25, 29, 30, 32, 33, 36, 37, 39]
     checkpoints:
-    - {step: 14, expectation: Recoverable listing failure}
-    - {step: 15, expectation: Existing grant refreshed}
-    - {step: 16, expectation: Fixture failure observed}
-    - {step: 20, expectation: Recovery code must be acknowledged}
-    - {step: 24, expectation: Protected space created}
-    - {step: 25, expectation: Automatic linking is off by default}
-    - {step: 28, expectation: Cancelling does not create a link}
-    - {step: 32, expectation: Native file selected}
-    - {step: 38, expectation: Cloud text reflects disk change}
-    results: [14, 15, 16, 20, 24, 25, 28, 32, 38]
+    - {step: 17, expectation: Recoverable listing failure}
+    - {step: 18, expectation: Existing grant refreshed}
+    - {step: 19, expectation: Fixture failure observed}
+    - {step: 23, expectation: Recovery code must be acknowledged}
+    - {step: 27, expectation: Protected space created}
+    - {step: 28, expectation: Automatic linking is off by default}
+    - {step: 31, expectation: Cancelling does not create a link}
+    - {step: 35, expectation: Native file selected}
+    - {step: 41, expectation: Cloud text reflects disk change}
+    results: [17, 18, 19, 23, 27, 28, 31, 35, 41]
   - id: R2
     requirement: An offline save is recoverable and reconnecting updates the selected file with opt-in automatic sync.
     ui_standard: [UI-OTH-03, UI-CHK-03]
-    actions: [39, 40, 41, 45, 48, 51, 53, 54, 57]
+    actions: [42, 43, 44, 48, 51, 54, 56, 57, 60]
     checkpoints:
-    - {step: 43, expectation: Local queue is visible in the editor}
-    - {step: 44, expectation: Real service unavailable}
-    - {step: 46, expectation: Cached view shown}
-    - {step: 47, expectation: File is marked as waiting}
-    - {step: 50, expectation: Draft reopens offline}
-    - {step: 52, expectation: Original file has not changed}
-    - {step: 55, expectation: Automatic mode explicitly enabled}
-    - {step: 56, expectation: Host file contains the reconnected edit}
-    - {step: 58, expectation: Automatic mode disabled again}
-    results: [43, 44, 46, 47, 50, 52, 55, 56, 58]
+    - {step: 46, expectation: Local queue is visible in the editor}
+    - {step: 47, expectation: Real service unavailable}
+    - {step: 49, expectation: Cached view shown}
+    - {step: 50, expectation: File is marked as waiting}
+    - {step: 53, expectation: Draft reopens offline}
+    - {step: 55, expectation: Original file has not changed}
+    - {step: 58, expectation: Automatic mode explicitly enabled}
+    - {step: 59, expectation: Host file contains the reconnected edit}
+    - {step: 61, expectation: Automatic mode disabled again}
+    results: [46, 47, 49, 50, 53, 55, 58, 59, 61]
   - id: R3
     requirement: Unlinking keeps the local copy. Both matching an existing file and downloading to a new path work.
     ui_standard: [UI-DLG-04]
-    actions: [59, 60, 64, 65, 67, 68, 69, 70]
+    actions: [62, 63, 67, 68, 70, 71, 72, 73]
     checkpoints:
-    - {step: 62, expectation: Link removed}
-    - {step: 63, expectation: Original retained}
-    - {step: 66, expectation: Matching local file linked again}
-    - {step: 72, expectation: Newly selected location visible}
-    - {step: 73, expectation: Download matches latest content}
-    results: [62, 63, 66, 72, 73]
+    - {step: 65, expectation: Link removed}
+    - {step: 66, expectation: Original retained}
+    - {step: 69, expectation: Matching local file linked again}
+    - {step: 75, expectation: Newly selected location visible}
+    - {step: 76, expectation: Download matches latest content}
+    results: [65, 66, 69, 75, 76]
 
   - id: R4
     requirement: A fresh head reloads clean text while a peer update between Fi and rst preserves every typed character and the remote original.
     ui_standard: [UI-FRM-06, UI-OTH-03]
-    actions: [74, 76, 79, 82, 84, 87, 89, 92, 93, 94, 99]
+    actions: [77, 79, 82, 85, 87, 90, 92, 95, 96, 97, 102]
     checkpoints:
-    - {step: 78, expectation: Cached text opens intact}
-    - {step: 80, expectation: New clean text loaded from the linked file}
-    - {step: 81, expectation: Clean refresh announced}
-    - {step: 83, expectation: First two characters entered}
-    - {step: 85, expectation: Peer change announced without replacing the draft}
-    - {step: 86, expectation: Intermediate text unchanged}
-    - {step: 88, expectation: All five characters survive deferred rendering}
-    - {step: 90, expectation: Outdated parent rejected}
-    - {step: 91, expectation: All characters remain after rejection}
-    - {step: 96, expectation: New copy saved}
-    - {step: 97, expectation: Full saved text remains visible}
-    - {step: 98, expectation: Independent linked edit retained}
-    - {step: 100, expectation: No runtime errors}
-    results: [78, 80, 81, 83, 85, 86, 88, 90, 91, 96, 97, 98, 100]
+    - {step: 81, expectation: Cached text opens intact}
+    - {step: 83, expectation: New clean text loaded from the linked file}
+    - {step: 84, expectation: Clean refresh announced}
+    - {step: 86, expectation: First two characters entered}
+    - {step: 88, expectation: Peer change announced without replacing the draft}
+    - {step: 89, expectation: Intermediate text unchanged}
+    - {step: 91, expectation: All five characters survive deferred rendering}
+    - {step: 93, expectation: Outdated parent rejected}
+    - {step: 94, expectation: All characters remain after rejection}
+    - {step: 99, expectation: New copy saved}
+    - {step: 100, expectation: Full saved text remains visible}
+    - {step: 101, expectation: Independent linked edit retained}
+    - {step: 103, expectation: No runtime errors}
+    results: [81, 83, 84, 86, 88, 89, 91, 93, 94, 99, 100, 101, 103]

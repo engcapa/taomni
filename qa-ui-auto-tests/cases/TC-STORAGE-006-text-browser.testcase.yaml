@@ -15,8 +15,10 @@ steps:
 - click: '[data-testid="settings-group-toggle-central-storage"]'
 - wait_for: '[data-testid="storage-connect"]:enabled'
 - click: '[data-testid="storage-connect"]'
-- click: '[data-testid="storage-browse"]:enabled'
 - click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - click: '[data-testid="storage-code-saved"]'
 - click: '[data-testid="storage-bind"]:enabled'
 - wait_for: '[data-testid="storage-new-text"]:enabled'
@@ -51,6 +53,7 @@ steps:
 - assert_disabled: '[data-testid="storage-editor-save"]'
 - click: '[data-testid="storage-editor-close"]'
 - click: '[data-testid="storage-indicator"]'
+- click: '[data-testid="storage-open-settings"]:enabled'
 - wait_for: '[data-testid="storage-panel"]'
 - assert_no_runtime_errors: null
 verification:
@@ -67,23 +70,23 @@ verification:
   - id: R1
     requirement: Saves require an explicit action and a cancelled discard retains edits. Both versions remain accessible.
     ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
-    actions: [13, 15, 16, 17, 20, 21, 24, 25, 26, 28, 31, 32]
+    actions: [15, 17, 18, 19, 22, 23, 26, 27, 28, 30, 33, 34]
     checkpoints:
-    - {step: 19, expectation: First version saved}
-    - {step: 23, expectation: Original body loaded from storage}
-    - {step: 27, expectation: Edits survive cancelled discard}
-    - {step: 30, expectation: Next version saved}
-    - {step: 34, expectation: Two historical versions}
-    - {step: 35, expectation: No runtime errors}
-    results: [19, 23, 27, 30, 34, 35]
+    - {step: 21, expectation: First version saved}
+    - {step: 25, expectation: Original body loaded from storage}
+    - {step: 29, expectation: Edits survive cancelled discard}
+    - {step: 32, expectation: Next version saved}
+    - {step: 36, expectation: Two historical versions}
+    - {step: 37, expectation: No runtime errors}
+    results: [21, 25, 29, 32, 36, 37]
   - id: R2
     requirement: Historical text stays read only until copied to a new name. The global status opens storage.
     ui_standard: [UI-BTN-03]
-    actions: [36, 40, 42, 43]
+    actions: [38, 42, 44, 45, 46]
     checkpoints:
-    - {step: 38, expectation: Historical text preserved}
-    - {step: 39, expectation: Saving over history disabled}
-    - {step: 41, expectation: New path required}
-    - {step: 44, expectation: Settings opens from status}
-    - {step: 45, expectation: No errors}
-    results: [38, 39, 41, 44, 45]
+    - {step: 40, expectation: Historical text preserved}
+    - {step: 41, expectation: Saving over history disabled}
+    - {step: 43, expectation: New path required}
+    - {step: 47, expectation: Settings opens from status}
+    - {step: 48, expectation: No errors}
+    results: [40, 41, 43, 47, 48]

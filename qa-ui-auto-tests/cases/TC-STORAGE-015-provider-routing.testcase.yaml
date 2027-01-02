@@ -1,0 +1,85 @@
+id: TC-STORAGE-015
+title: Keep the original Notes binding across two same-name provider accounts
+description: Begin with Feishu alone. Inject a limited test drive, switch before the first folder reply and return to the original project.
+covers: [F-STORAGE-1]
+tags: [storage, settings, p0]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 120
+ui_standard: [UI-BTN-03, UI-CHK-03, UI-DLG-16, UI-FOC-03, UI-FRM-01, UI-FRM-03]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-connect"]:enabled'
+- assert_text: {selector: '[data-testid="storage-provider-type"]', contains: 'Feishu Drive'}
+- assert_count: {selector: 'select[data-testid="storage-provider-type"]', equal: 0}
+- click: '[data-testid="storage-connect"]:enabled'
+- click: '[data-testid="storage-create"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-mode"] input:checked', equal: 0}
+- assert_disabled: '[data-testid="storage-next"]'
+- press: Escape
+- assert_focus_on: '[data-testid="storage-create"]'
+- click: '[data-testid="storage-migrate-notes"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-dataset-saved"]:enabled'
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- wait_for: '[data-testid="storage-reveal-notes"]:enabled'
+- storage_fixture: provider
+- click: '[data-testid="storage-security-open"]:enabled'
+- vault_first_run: qa-storage-disposable
+- click: '[data-testid="storage-browse"]:enabled'
+- select_option: {selector: '[data-testid="storage-provider-type"]', value: test}
+- wait_for: '[data-testid="storage-go-to-binding"]:enabled'
+- wait: 1.2
+- assert_count: {selector: '[data-testid="storage-folder"]', equal: 0}
+- assert_count: {selector: '[data-testid="storage-migrate-notes"]:enabled', equal: 0}
+- click: '[data-testid="storage-go-to-binding"]:enabled'
+- assert_focus_on: '[data-testid="storage-manage-notes"]'
+- assert_count: {selector: '[data-testid="storage-reveal-notes"]', equal: 1}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  visual:
+  - check: Rendered controls and state
+    method: automated
+    reason: Check the visible project controls and result indicators in the active window.
+  native:
+  - check: Native boundary
+    method: external
+    reason: Native provider and identity validation are tested separately. This second adapter exists only in the browser fixture.
+  requirements:
+  - id: R1
+    requirement: Feishu is the only initial service. Creation requires a deliberate scope choice.
+    ui_standard: [UI-FRM-01, UI-FRM-03, UI-CHK-03, UI-DLG-16]
+    actions: [1, 3, 5, 9, 10, 13]
+    checkpoints:
+    - {step: 7, expectation: 'Only Feishu is shown'}
+    - {step: 8, expectation: 'No type chooser for a single service'}
+    - {step: 11, expectation: 'Neither policy is preselected'}
+    - {step: 12, expectation: 'Next requires a selection'}
+    - {step: 14, expectation: 'Escape restores the file opener'}
+    results: [7, 8, 11, 12, 14]
+  - id: R2
+    requirement: Delayed directory results cannot replace another service or enable duplicate Notes bindings.
+    ui_standard: [UI-BTN-03, UI-FOC-03]
+    actions: [15, 16, 17, 18, 19, 20, 21, 23, 26, 28, 29, 30, 31, 32, 37]
+    checkpoints:
+    - {step: 27, expectation: 'The original key is accessible'}
+    - {step: 33, expectation: 'The other account links to the binding'}
+    - {step: 35, expectation: 'The delayed folder list is absent'}
+    - {step: 36, expectation: 'No second Notes setup'}
+    - {step: 39, expectation: 'One original recovery action'}
+    - {step: 38, expectation: 'Focus follows the original project'}
+    - {step: 40, expectation: 'No renderer errors'}
+    results: [27, 33, 35, 36, 39, 38, 40]

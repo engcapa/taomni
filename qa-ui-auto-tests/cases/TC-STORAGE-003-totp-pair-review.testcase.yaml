@@ -14,9 +14,11 @@ steps:
 - wait_for: '[data-testid="settings-panel"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
 - click: '[data-testid="storage-connect"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
-- select_option: {selector: '[data-testid="storage-dataset-kind"]', value: totp}
+- click: '[data-testid="storage-migrate-totp"]:enabled'
 - click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-dataset-password"]'
 - assert_attribute: {selector: '[data-testid="storage-dataset-password"]', name: type, equals: password}
 - click: '[data-testid="storage-dataset-saved"]'
@@ -38,9 +40,10 @@ steps:
 - wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
 - click: '[data-testid="storage-auto"]'
 - wait_for: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-manage-totp"]:enabled'
 - click: '[data-testid="storage-dataset-leave"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
-- wait_for: '[data-testid="storage-dataset-create"]:enabled'
+- wait_for: '[data-testid="storage-migrate-totp"]:enabled'
 - assert_count: {selector: '[data-testid="storage-dataset-review"]', equal: 0}
 - assert_no_runtime_errors: null
 verification:
@@ -57,28 +60,28 @@ verification:
   - id: R1
     requirement: Pairing requires a masked password and shows the HOTP exclusion.
     ui_standard: [UI-FRM-01, UI-BTN-03]
-    actions: [6, 7, 8, 9, 12, 14, 15]
+    actions: [6, 7, 8, 9, 10, 11, 14, 16, 17]
     checkpoints:
-    - {step: 11, expectation: Master password is masked}
-    - {step: 13, expectation: Missing password blocks pairing}
-    - {step: 17, expectation: Preview distinguishes local HOTP}
-    - {step: 18, expectation: Password field removed after pairing}
-    results: [11, 13, 17, 18]
+    - {step: 13, expectation: Master password is masked}
+    - {step: 15, expectation: Missing password blocks pairing}
+    - {step: 19, expectation: Preview distinguishes local HOTP}
+    - {step: 20, expectation: Password field removed after pairing}
+    results: [13, 15, 19, 20]
   - id: R2
     requirement: A postponed preview can be reopened, confirmed and detached.
-    actions: [19, 20, 21, 24, 31, 32]
+    actions: [21, 22, 23, 26, 34, 35]
     checkpoints:
-    - {step: 23, expectation: Sync finished}
-    - {step: 34, expectation: Local pairing gone}
-    - {step: 35, expectation: No runtime errors}
-    results: [23, 34, 35]
+    - {step: 25, expectation: Sync finished}
+    - {step: 37, expectation: Local pairing gone}
+    - {step: 38, expectation: No runtime errors}
+    results: [25, 37, 38]
   - id: R3
     requirement: A paired space is visible globally, remains manual after migration and permits opting in and back out.
     ui_standard: [UI-CHK-03, UI-A11Y-03]
-    actions: [24, 27, 29]
+    actions: [26, 29, 31]
     checkpoints:
-    - {step: 25, expectation: Status bar contains the storage indicator}
-    - {step: 26, expectation: Manual by default}
-    - {step: 28, expectation: Automatic mode persists}
-    - {step: 30, expectation: Manual mode restored}
-    results: [25, 26, 28, 30]
+    - {step: 27, expectation: Status bar contains the storage indicator}
+    - {step: 28, expectation: Manual by default}
+    - {step: 30, expectation: Automatic mode persists}
+    - {step: 32, expectation: Manual mode restored}
+    results: [27, 28, 30, 32]

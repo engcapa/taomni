@@ -15,15 +15,17 @@ steps:
 - click: '[data-testid="settings-group-toggle-central-storage"]'
 - wait_for: '[data-testid="storage-connect"]:enabled'
 - click: '[data-testid="storage-connect"]'
-- click: '[data-testid="storage-browse"]:enabled'
 - click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-space-dialog"]'
 - assert_text: {selector: '[data-testid="storage-space-dialog"]', contains: Names and content are encrypted}
-- assert_attribute: {selector: '[data-testid="storage-code"]', name: aria-required, equals: 'true'}
-- assert_disabled: '[data-testid="storage-bind"]'
 - select_option: {selector: '[data-testid="storage-space-mode"]', value: original}
 - assert_text: {selector: '[data-testid="storage-space-dialog"]', contains: download every original}
 - select_option: {selector: '[data-testid="storage-space-mode"]', value: encrypted}
+- click: '[data-testid="storage-next"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-code"]', name: aria-required, equals: 'true'}
+- assert_disabled: '[data-testid="storage-bind"]'
 - click: '[data-testid="storage-code-saved"]'
 - click: '[data-testid="storage-bind"]:enabled'
 - wait_for: '[data-testid="storage-save-as"]:enabled'
@@ -64,29 +66,29 @@ verification:
   - id: R1
     ui_standard: [UI-FRM-01]
     requirement: Creation identifies the required recovery code and discloses original-file visibility.
-    actions: [5, 7, 8, 9, 14]
+    actions: [5, 7, 8, 9, 10, 13]
     checkpoints:
-    - {step: 11, expectation: Encrypted mode is the default}
-    - {step: 12, expectation: The recovery code is required}
-    - {step: 13, expectation: Confirmation is disabled until the user saves the code}
-    - {step: 15, expectation: The original-file visibility warning is shown}
-    results: [11, 12, 13, 15]
+    - {step: 12, expectation: Encrypted mode is the default}
+    - {step: 17, expectation: The recovery code is required}
+    - {step: 18, expectation: Confirmation is disabled until the user saves the code}
+    - {step: 14, expectation: The original-file visibility warning is shown}
+    results: [12, 14, 17, 18]
   - id: R2
     ui_standard: [UI-DLG-04]
     requirement: Cancelling leaves both versions intact and confirmation appends a third downloadable revision.
-    actions: [16, 17, 18, 20, 21, 22, 23, 26, 27, 30, 31, 33]
+    actions: [15, 19, 20, 22, 23, 24, 25, 28, 29, 32, 33, 35]
     checkpoints:
-    - {step: 25, expectation: Two revisions can be downloaded}
-    - {step: 29, expectation: Escape keeps two revisions}
-    - {step: 35, expectation: All three revisions remain downloadable}
-    - {step: 36, expectation: Only the older two can be restored}
-    - {step: 37, expectation: The original nested name is retained}
-    - {step: 38, expectation: No runtime errors}
-    results: [25, 29, 35, 36, 37, 38]
+    - {step: 27, expectation: Two revisions can be downloaded}
+    - {step: 31, expectation: Escape keeps two revisions}
+    - {step: 37, expectation: All three revisions remain downloadable}
+    - {step: 38, expectation: Only the older two can be restored}
+    - {step: 39, expectation: The original nested name is retained}
+    - {step: 40, expectation: No runtime errors}
+    results: [27, 31, 37, 38, 39, 40]
   - id: R3
     requirement: Clearing the selected space hides file names and version actions.
-    actions: [40]
+    actions: [42]
     checkpoints:
-    - {step: 41, expectation: File controls have unmounted}
-    - {step: 42, expectation: No runtime errors after switching away}
-    results: [41, 42]
+    - {step: 43, expectation: File controls have unmounted}
+    - {step: 44, expectation: No runtime errors after switching away}
+    results: [43, 44]

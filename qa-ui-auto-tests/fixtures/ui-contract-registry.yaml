@@ -796,7 +796,7 @@ dialogs:
     tags: [settings, storage]
     panel: storage-space-dialog
     heading: Create file space
-    first: storage-space-mode
+    first: storage-independent
     last: storage-bind-cancel
     return_to: storage-create
     open:
@@ -807,7 +807,6 @@ dialogs:
       - click: '[data-testid="settings-group-toggle-central-storage"]'
       - wait_for: '[data-testid="storage-connect"]:enabled'
       - click: '[data-testid="storage-connect"]'
-      - click: '[data-testid="storage-browse"]:enabled'
       - click: '[data-testid="storage-create"]:enabled'
   - slug: storage-join-browser
     title: Joining a file space keeps focus in its recovery dialog
@@ -829,9 +828,9 @@ dialogs:
       - click: '[data-testid="settings-group-toggle-central-storage"]'
       - wait_for: '[data-testid="storage-connect"]:enabled'
       - click: '[data-testid="storage-connect"]'
-      - click: '[data-testid="storage-browse"]:enabled'
-      - click: '[data-testid="storage-folder"]:enabled'
       - click: '[data-testid="storage-join"]:enabled'
+      - click: '[data-testid="storage-folder"]:enabled'
+      - click: '[data-testid="storage-next"]:enabled'
 
   - slug: storage-editor-browser
     title: New Drive editor pins focus and returns to the file space
@@ -853,8 +852,10 @@ dialogs:
       - click: '[data-testid="settings-group-toggle-central-storage"]'
       - wait_for: '[data-testid="storage-connect"]:enabled'
       - click: '[data-testid="storage-connect"]'
-      - click: '[data-testid="storage-browse"]:enabled'
       - click: '[data-testid="storage-create"]:enabled'
+      - click: '[data-testid="storage-independent"]:enabled'
+      - click: '[data-testid="storage-next"]:enabled'
+      - click: '[data-testid="storage-next"]:enabled'
       - click: '[data-testid="storage-code-saved"]'
       - click: '[data-testid="storage-bind"]:enabled'
       - wait_for: '[data-testid="storage-new-text"]:enabled'

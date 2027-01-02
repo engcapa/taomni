@@ -64,9 +64,24 @@ function sync(action: SyncAction) {
 const catalog = new Map<string, Revision[]>();
 const connections: StorageStatus["connections"] = [];
 const providers: ProviderDescriptor[] = [feishu];
+let active: StorageStatus["active"] = null;
 // This module is aliased only into the web preview. Never register a test
 // adapter in the desktop registry or on the native IPC boundary.
-if (import.meta.env.DEV && typeof window !== "undefined") {
+if ((import.meta.env.DEV || import.meta.env.MODE === "qa") && typeof window !== "undefined") {
+  window.addEventListener("taomni:qa-storage-check", (event) => {
+    const project = datasets.find((d) => d.kind === "notes");
+    if (!project) return;
+    const state = (event as CustomEvent<string>).detail;
+    const error = state === "auth" ? "AUTH_REQUIRED" : state === "offline" ? "NETWORK" : null;
+    const checkedAt = Date.now();
+    health[project.id] = { pending: 0, conflicts: state === "conflict" ? 1 : 0, heads: [], checkedAt, error };
+    const probe = state === "probe";
+    active = probe || state === "known" || state === "unknown" ? {
+      id: "qa-task", sourceId: project.id, background: true, purpose: probe ? "probe" : "transfer",
+      phase: probe ? "connecting" : "uploading", done: probe ? 0 : 256, total: state === "known" ? 512 : null,
+    } : null;
+    storageActivity(false);
+  });
   window.addEventListener("taomni:qa-storage-provider", () => {
     if (providers.length > 1) return;
     providers.push({ ...feishu, id: "test", labelKey: "centralStorage.testProvider",
@@ -139,7 +154,7 @@ function file(id: string, action: Action): unknown {
 }
 
 export function storageStub(command: string, args: Record<string, unknown>) {
-  if (command === "storage_status") return structuredClone({ providers, connections, proxy, spaces, datasets, stores: previewStores(), health, active: null });
+  if (command === "storage_status") return structuredClone({ providers, connections, proxy, spaces, datasets, stores: previewStores(), health, active });
   if (command === "storage_connect") {
     if (args.providerId && !providers.some((p) => p.id === args.providerId)) throw "PROVIDER_UNAVAILABLE";
     if (!connections.length || args.restart) {
@@ -147,7 +162,13 @@ export function storageStub(command: string, args: Record<string, unknown>) {
     }
     return { id: "preview", phase: "connected", targetId: "storage" };
   }
-  if (command === "storage_cancel") return;
+  if (command === "storage_cancel") {
+    if (active && args.id === active.id) {
+      active = null;
+      storageActivity(false);
+    }
+    return;
+  }
   if (command === "storage_new_code") return "browser-preview-" + crypto.randomUUID();
   const req = args.request as { providerId?: string; kind: string; connection: string; parent: string; proxy: StorageStatus["proxy"]; create: Space["protection"]; code: string; id: string; action: Action; folder: string };
   const owner = connections.find((c) => c.id === req.connection);
@@ -160,6 +181,7 @@ export function storageStub(command: string, args: Record<string, unknown>) {
   if (req.kind === "wake") return;
   if (req.kind === "inventory") return { notes: 2, totp: 2, excluded: 1, error: null };
   if (req.kind === "syncNow") {
+    if (health[req.id]?.error === "NETWORK") throw "NETWORK";
     // One simulated peer edit after the initial migration. An unchanged
     // manual refresh must not create a new historical version.
     if (versions.get(req.id)?.length === 1 && datasets.some((v) => v.id === req.id && v.confirmed)) append(req.id);
