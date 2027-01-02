@@ -1,0 +1,347 @@
+id: TC-AGENT-PTY-MATCH-01
+title: Find individual matches in an approved terminal capture
+description: Use the keyboard to inspect repeated literal text within one page and on an earlier matching page. Verify that
+  closing removes the selection and a blank search still offers all pages.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=pty-follow&viewport=1&capture=valid
+- vault_first_run: qa-agent-pty-match-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-read"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-open"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-query"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-query"]'
+- fill:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    value: o
+- press:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-text"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-position"]'
+    contains: Match 3 of 3
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: Page 2 of 2
+- assert_disabled: '[data-testid="fleet-pty-capture-next-match"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-previous-match"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-position"]'
+    contains: Match 2 of 3
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: Page 2 of 2
+- assert_focus_on: '[data-testid="fleet-pty-capture-previous-match"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-previous-match"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-position"]'
+    contains: Match 1 of 3
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: Page 1 of 2
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    contains: Old heading
+- assert_disabled: '[data-testid="fleet-pty-capture-previous-match"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-text"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-next-match"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-position"]'
+    contains: Match 2 of 3
+- assert_focus_on: '[data-testid="fleet-pty-capture-next-match"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-next-match"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-position"]'
+    contains: Match 3 of 3
+- assert_disabled: '[data-testid="fleet-pty-capture-next-match"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-text"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-position"]'
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-open"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-pty-capture-query"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: Page 3 of 3
+- assert_not_visible: '[data-testid="fleet-pty-capture-previous-match"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-next-match"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-position"]'
+- assert_enabled: '[data-testid="fleet-pty-capture-older"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-older"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    contains: Only the middle page
+- press:
+    selector: '[data-testid="fleet-pty-capture-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-pty-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open a read-only search on the original terminal and select the last literal occurrence.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 13
+    - 14
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 5
+      expectation: The approved demonstration terminal is available.
+    - step: 7
+      expectation: The user can review the original screen.
+    - step: 9
+      expectation: The preset offers a separate capture review.
+    - step: 11
+      expectation: The terminal capture has opened.
+    - step: 12
+      expectation: The literal query is ready for typing.
+    - step: 15
+      expectation: The newest matching page is available.
+    - step: 16
+      expectation: Keyboard focus starts in the filtered output.
+    - step: 17
+      expectation: The newest occurrence is selected.
+    - step: 18
+      expectation: Only pages with a lowercase o participate.
+    - step: 19
+      expectation: There is no later occurrence.
+    - step: 20
+      expectation: Captured text cannot authorize a write.
+    - step: 21
+      expectation: The previous prompt editor has been retired.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 11
+    - 12
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+  - id: R2
+    requirement: Move between individual occurrences, keeping focus while the same direction remains available.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 22
+    - 26
+    - 32
+    - 35
+    checkpoints:
+    - step: 23
+      expectation: The earlier occurrence on this page is selected.
+    - step: 24
+      expectation: A local movement does not skip the page.
+    - step: 25
+      expectation: The earlier control can be used repeatedly.
+    - step: 27
+      expectation: The adjacent matching page has only one occurrence.
+    - step: 28
+      expectation: The page with no match is skipped.
+    - step: 29
+      expectation: The earliest page is visible.
+    - step: 30
+      expectation: Navigation stops at the first occurrence.
+    - step: 31
+      expectation: The output takes focus when the previous control is disabled.
+    - step: 33
+      expectation: Moving forward lands on the first occurrence of the next matching page.
+    - step: 34
+      expectation: The later control retains focus across the page change.
+    - step: 36
+      expectation: The last occurrence on this page is selected.
+    - step: 37
+      expectation: The final match never wraps.
+    - step: 38
+      expectation: The output is ready for a keyboard exit.
+    results:
+    - 23
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 33
+    - 34
+    - 36
+    - 37
+    - 38
+  - id: R3
+    requirement: Close the search and read a fresh screen before browsing all pages without a query.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 39
+    - 43
+    - 45
+    - 47
+    - 53
+    - 55
+    checkpoints:
+    - step: 40
+      expectation: The consumed screen must be read again.
+    - step: 41
+      expectation: The match count is cleared after leaving.
+    - step: 42
+      expectation: Closing never restores an expired draft.
+    - step: 44
+      expectation: A fresh screen offers a new capture review.
+    - step: 46
+      expectation: A fresh review starts with an empty search field.
+    - step: 48
+      expectation: All retained pages participate when there is no query.
+    - step: 49
+      expectation: All-page browsing offers no match navigation.
+    - step: 50
+      expectation: The previous query has been discarded.
+    - step: 51
+      expectation: An empty query has no match index.
+    - step: 52
+      expectation: Ordinary page navigation remains available.
+    - step: 54
+      expectation: The former nonmatching page can still be read.
+    - step: 56
+      expectation: The terminal review is reachable after closing.
+    - step: 57
+      expectation: No renderer exception was observed.
+    results:
+    - 40
+    - 41
+    - 42
+    - 44
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 56
+    - 57
+  visual:
+  - check: Current occurrence and bounded scrolling
+    method: manual
+    reason: Verify both themes, both languages, zoom and font endpoints. The selected occurrence must be visible, distinct
+      without color and inside the output pane. Check keyboard focus and screen reader announcements.
+  native:
+  - check: Isolated Linux capture and cursor ownership
+    method: external
+    reason: Use a host-enabled terminal with public output, a literal crossing a page boundary and split UTF-8. Check local
+      movement without IPC, each authorized page rotation, loss of authority, changing output, expiry, Escape, IME and a late
+      reply. Verify no terminal input, no persisted query and no new screen ticket.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

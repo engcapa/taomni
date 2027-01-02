@@ -51,6 +51,22 @@ export async function capturePageDigest(page: CapturePage) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+// Core starts on the newest matching page. Count back from its known
+// total, skipping unreturned pages (which have no matches). Both ends
+// must reconcile exactly. No extra text or per-hit history is retained.
+export function captureMatchOffset(page: CapturePage, query: string, offset: number, move?: CaptureStep) {
+  if (!query || !page.pages) return 0;
+  const before = !move ? page.matches - page.pageMatches
+    : move.direction === "older" ? offset - page.pageMatches : offset + move.previous.pageMatches;
+  const after = page.matches - before - page.pageMatches;
+  const width = size(query);
+  const possible = (hits: number, pages: number, bytes: number) => hits >= pages
+    && hits <= pages * Math.floor(4096 / width) && hits * width <= bytes;
+  if (possible(before, page.page - 1, page.startByte)
+    && possible(after, page.pages - page.page, page.retainedBytes - page.startByte - size(page.text))) return before;
+  return undefined;
+}
+
 export function validCapturePage(
   page: CapturePage, target: PtyTarget, frame: PtyFrame, query: string, move?: CaptureStep,
 ) {

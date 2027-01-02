@@ -5343,6 +5343,9 @@
 - `[data-testid="fleet-pty-capture-open"]` — interactive [optional] — F-WS-6.fleet-pty-capture-open
 - `[data-testid="fleet-pty-capture-query"]` — interactive [optional] — F-WS-6.fleet-pty-capture-query
 - `[data-testid="fleet-pty-capture-read"]` — interactive [optional] — F-WS-6.fleet-pty-capture-read
+- `[data-testid="fleet-pty-capture-previous-match"]` — interactive [optional] — F-WS-6.fleet-pty-capture-previous-match
+- `[data-testid="fleet-pty-capture-next-match"]` — interactive [optional] — F-WS-6.fleet-pty-capture-next-match
+- `[data-testid="fleet-pty-capture-position"]` — display [optional] — F-WS-6.fleet-pty-capture-position
 - `[data-testid="fleet-pty-capture-invalid"]` — display [optional] — F-WS-6.fleet-pty-capture-invalid
 - `[data-testid="fleet-pty-capture-info"]` — display [optional] — F-WS-6.fleet-pty-capture-info
 - `[data-testid="fleet-pty-capture-text"]` — display [optional] — F-WS-6.fleet-pty-capture-text

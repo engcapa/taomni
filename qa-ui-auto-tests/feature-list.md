@@ -22305,6 +22305,18 @@ controls:
   selector: '[data-testid="fleet-pty-capture-read"]'
   kind: interactive
   optional: true
+- id: fleet-pty-capture-previous-match
+  selector: '[data-testid="fleet-pty-capture-previous-match"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-capture-next-match
+  selector: '[data-testid="fleet-pty-capture-next-match"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-capture-position
+  selector: '[data-testid="fleet-pty-capture-position"]'
+  kind: display
+  optional: true
 - id: fleet-pty-capture-invalid
   selector: '[data-testid="fleet-pty-capture-invalid"]'
   kind: display
@@ -27953,6 +27965,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2686–R2690 的 TC-AGENT-PTY-MATCH-01 逐处定位、跨页回退、边界停下和关闭回焦。
 
 R2681–R2685 的 TC-AGENT-RACE-START-01 逐项核对模型、限额和登记，TC-AGENT-035 保留原工具拒绝路径。
 
