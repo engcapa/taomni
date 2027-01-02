@@ -25,6 +25,10 @@ jobs:
           import json, os
           group, selected = os.environ["CHECK"], os.environ["IMAGE"]
           targets = ["windows-2025", "macos-15", "macos-15-intel"]
+          if group in ("linux-contracts", "trusted-h3"):
+              if selected != "ubuntu-22.04":
+                  raise SystemExit("Select the isolated Ubuntu runner explicitly")
+              raise SystemExit(0)
           if group not in ("controlled", "migration", "media", "diagnostic", "public", "rollback", "dock", "relay", "stock", "restricted"):
               raise SystemExit("Explicit comparison group missing")
           if group == "restricted":
@@ -39,8 +43,77 @@ jobs:
               print("targets=" + json.dumps(targets), file=stream)
           PY
 
+  linux-checks:
+    needs: select
+    if: inputs.group == 'trusted-h3' || inputs.group == 'linux-contracts'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      QA_GROUP: ${{ inputs.group }}
+      PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+      PYTHONDONTWRITEBYTECODE: '1'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: native
+          install_node_deps: ${{ inputs.group == 'linux-contracts' && 'true' || 'false' }}
+      - name: Verify the isolated public Chrome reference
+        if: inputs.group == 'trusted-h3'
+        timeout-minutes: 12
+        run: |
+          python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat -p test_trusted_h3.py
+          python qa-ui-auto-tests/native/browser-v2/compat/trusted_h3.py --authorize-public \
+            --cache "$RUNNER_TEMP/tao-verified-sdk" --output "$RUNNER_TEMP/trusted-h3.json"
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.group == 'trusted-h3'
+        with:
+          name: chrome-http3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/trusted-h3.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: dtolnay/rust-toolchain@stable
+        if: inputs.group == 'linux-contracts'
+      - name: Prepare Linux contract dependencies
+        if: inputs.group == 'linux-contracts'
+        env:
+          QA_OPERATION: contracts
+          QA_LINUX_PROFILE: ubuntu-22.04-x11
+        run: |
+          python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
+          bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
+          sudo apt-get install -y --no-install-recommends libegl-dev libgl-dev
+      - name: Check first-route selection and GPU sandbox prerequisites
+        if: inputs.group == 'linux-contracts'
+        env:
+          TAOMNI_QA_TAP_USERNS: '1'
+        run: |
+          python -m unittest discover -v -s qa-ui-auto-tests/native/browser-v2/compat -p 'test_linux*.py'
+      - uses: Swatinem/rust-cache@v2
+        if: inputs.group == 'linux-contracts'
+        with:
+          shared-key: browser-linux-contracts
+          cache-workspace-crates: false
+          workspaces: src-tauri
+      - name: Recheck Core restart trust and browser contracts
+        if: inputs.group == 'linux-contracts'
+        run: |
+          pnpm build:mobile
+          pnpm exec vite build --mode qa
+          cd src-tauri
+          cargo test --locked -p taomni-plugin-tao-browser -p taomni-browser-routing
+          cargo test --locked --lib plugin::runtime::restart_tests:: | tee "$RUNNER_TEMP/restart-tests.log"
+          grep -Eq 'test result: ok. ([6-9]|[1-9][0-9]+) passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/restart-tests.log"
+        shell: bash
+
   native:
     needs: select
+    if: inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts'
     name: ${{ inputs.group }} on ${{ matrix.target }}
     strategy:
       fail-fast: false

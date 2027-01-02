@@ -861,6 +861,8 @@ gh workflow run qa-native.yml --ref feat/browser-v3 \
 
 | Group | Selection and scope |
 | --- | --- |
+| linux-contracts | Select `ubuntu-22.04` explicitly. Run the Core restart trust, browser unit, EGL worker isolation and private TAP first-route checks. No desktop case is credited |
+| trusted-h3 | Select `ubuntu-22.04` explicitly with public authorization. The pinned, sandboxed Chrome reference fetches three fixed PUBLIC-001 homepages without a temporary CA. Require a verified HTTP/3 GET with status 200 and a nonempty DATA frame on the same session and stream. Retain only the reduced evidence. A WebTransport CONNECT or fallback cannot qualify |
 | controlled | DRAFT-002, COMPAT-002–004, 008–009, 011, 014–017, 021–025 and 030. Windows and macOS also run 010. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
 | migration | COMPAT-001. Package pair and backup restore. Windows adds the independent 09d56900f input |
 | media | COMPAT-005, 018, 026 and 027. Require synthetic acquisition, recording, replay and concurrent screen sharing. Compare direct browser-to-browser media in 026 and a TURN relay with separate credentials for each peer in 027. Windows uses the desktop AppContainer QA package with synthetic devices. Report physical capture separately |

@@ -12,15 +12,15 @@ on:
   workflow_dispatch:
     inputs:
       browser_compat_group:
-        description: Isolated signed Browser comparison. Public HTTPS and unsandboxed diagnostics are independent opt-ins.
+        description: Browser QA. public and trusted-h3 opt in to public HTTPS separately from diagnostic.
         type: choice
         default: none
-        options: [none, controlled, migration, media, diagnostic, public, rollback, dock, relay, stock, restricted]
+        options: [none, controlled, migration, media, diagnostic, public, rollback, dock, relay, stock, restricted, trusted-h3, linux-contracts]
       browser_compat_target:
-        description: Desktop for the selected Browser group. Restricted workbench requires Windows.
+        description: Use ubuntu-22.04 for linux-contracts or trusted-h3. Installed comparisons run on Windows or macOS.
         type: choice
         default: all
-        options: [all, windows-2025, macos-15, macos-15-intel]
+        options: [all, windows-2025, macos-15, macos-15-intel, ubuntu-22.04]
       windows_update_probe:
         description: Exercise the production Explorer handoff on both Windows hosts
         type: boolean
