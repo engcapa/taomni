@@ -15,7 +15,7 @@ constexpr int kScreen = CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE;
 constexpr int kDesktopAudio = CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE;
 constexpr int kDenied = 0, kApproved = 1, kStarted = 2,
               kCancelled = 4, kUnavailable = 5, kStopping = 6,
-              kPrivacyDenied = 8, kPortalUnavailable = 9;
+              kPrivacyDenied = 8, kPortalUnavailable = 9, kSharedVideo = 11;
 
 int Failure(CaptureCheck result) {
   if (result == CaptureCheck::PrivacyDenied) return kPrivacyDenied;
@@ -83,25 +83,51 @@ void MediaAccess::Request(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> fra
   if (!callback) return;
   if (retired_ || !document || !browser || !frame || !frame->IsValid() || !frame->GetBrowser() ||
       !frame->GetBrowser()->IsSame(browser) || !browser->GetMainFrame() ||
-      last_ > INT_MAX - 2 || batch_) return callback->Cancel();
+      last_ > INT_MAX - 2) return callback->Cancel();
   // A screen picker may request desktop sound as well. Never grant it.
   if (mask == (kScreen | kDesktopAudio)) mask = kScreen;
   if (mask != kMic && mask != kCamera && mask != (kMic | kCamera) && mask != kScreen)
     return callback->Cancel();
-  // CEF only reports one "video in use" bit. Never conflate a screen
-  // with a camera, or a second origin with a first stream.
-  if (((mask & kMic) && granted_.contains(kMic)) ||
-      ((mask & (kCamera | kScreen)) && (granted_.contains(kCamera) || granted_.contains(kScreen))))
-    return callback->Cancel();
-  // CEF still owns both indicator bits after the first partial stop. Do
-  // not attribute a new start to the remaining half of the old request.
-  for (const auto& [_, track] : granted_) {
-    if (track.grant && track.grant->combined) return callback->Cancel();
+  // CEF has one video indicator for camera and screen. Each gets a
+  // distinct, single-use decision. A second grant for the same device or
+  // an unrelated frame cannot inherit that aggregate signal.
+  for (const auto& [bit, track] : granted_) {
+    if ((mask & bit) || track.stopping || !Current(track) || track.document != document ||
+        !SameFrame(track.frame, frame)) return callback->Cancel();
+    if (track.grant && track.grant->combined && (mask & (kMic | kCamera)))
+      return callback->Cancel();
   }
   Track first{0, document, 0, frame, Secure(origin), Secure(browser->GetMainFrame()->GetURL())};
   if (first.origin.empty() || first.top.empty() || !Current(first)) return callback->Cancel();
+  // A conferencing site can ask separately for audio and video in
+  // parallel. Serialize the questions and retain each CEF callback, with
+  // at most one outstanding request for each device on this document.
+  if (batch_) {
+    if (batch_->next.document != document || !SameFrame(frame, batch_->next.frame) ||
+        (mask & (batch_->next.bit | batch_->remaining | batch_->grant)) || waiting_.size() >= 2)
+      return callback->Cancel();
+    for (const auto& item : waiting_) {
+      if (mask & item.remaining) return callback->Cancel();
+    }
+    waiting_.push_back(Batch{callback, first, 0, static_cast<int>(mask)});
+    return;
+  }
   batch_.emplace(Batch{callback, first, 0, static_cast<int>(mask)});
   Ask();
+}
+
+void MediaAccess::Next() {
+  while (!batch_ && !waiting_.empty()) {
+    auto item = std::move(waiting_.front());
+    waiting_.pop_front();
+    auto& track = item.next;
+    if (!Current(track)) {
+      item.callback->Cancel();
+      continue;
+    }
+    Request(track.frame->GetBrowser(), track.frame, track.document, track.origin,
+            item.remaining, std::move(item.callback));
+  }
 }
 
 void MediaAccess::Ask() {
@@ -137,6 +163,7 @@ void MediaAccess::Reject(int code, int denied_bit) {
   }
   Announce(failed, code);
   batch.callback->Cancel();
+  Next();
 }
 
 void MediaAccess::Decide(int id, int document, MediaChoice choice, bool interactive) {
@@ -201,11 +228,14 @@ void MediaAccess::CheckSystem(int remaining) {
     if (completed.grant & bit) member.grant = group;
   }
   completed.callback->Continue(completed.grant);
+  // No bit transition is guaranteed when another video source starts.
+  if (video_in_use_ && DualVideo()) MarkShared();
+  Next();
 }
 
 void MediaAccess::Expire(int bit, int request) {
   auto it = granted_.find(bit);
-  if (it == granted_.end() || it->second.request != request || it->second.started) return;
+  if (it == granted_.end() || it->second.request != request || it->second.started || it->second.shared) return;
   // Some OS denials do not produce a stream callback. A late start after
   // retirement would be unowned and must never be displayed as a grant.
   const int failure = Failure(CapturePrivacy(bit));
@@ -232,18 +262,40 @@ bool MediaAccess::Owns(bool video, bool audio) const {
   return (!video || has(kCamera) || has(kScreen)) && (!audio || has(kMic));
 }
 
+bool MediaAccess::DualVideo() const {
+  auto issued = [this](int bit) {
+    auto it = granted_.find(bit);
+    return it != granted_.end() && it->second.grant != nullptr;
+  };
+  return issued(kCamera) && issued(kScreen);
+}
+
+void MediaAccess::MarkShared() {
+  // Do not turn an aggregate signal into a per-device start receipt or
+  // remember it as session permission. Keep both grants visible/revocable.
+  for (int bit : {kCamera, kScreen}) {
+    auto& track = granted_.at(bit);
+    if (track.stopping || track.shared) continue;
+    track.shared = true;
+    Announce(track, kSharedVideo);
+    if (!track.started) Watch(bit, track.request);
+  }
+}
+
 void MediaAccess::Changed(bool video, bool audio) {
   if (retired_) return;
+  video_in_use_ = video;
+  if (video && DualVideo()) MarkShared();
   for (auto it = granted_.begin(); it != granted_.end();) {
     auto& [bit, track] = *it;
     const bool active = bit == kMic ? audio : video;
     if (batch_ && (batch_->grant & bit)) { ++it; continue; }
-    if (active && !track.started && !track.stopping) {
+    if (active && !track.started && !track.shared && !track.stopping) {
       if (!Current(track)) { Stop(bit); ++it; continue; }
       track.started = true;
       Announce(track, kStarted);
       Watch(bit, track.request);
-    } else if (!active && (track.started || track.stopping)) {
+    } else if (!active && (track.started || track.shared || track.stopping)) {
       const int failure = Failure(CapturePrivacy(bit));
       Announce(track, failure ? failure : track.stopped_code);
       it = granted_.erase(it);
@@ -269,9 +321,10 @@ void MediaAccess::Stop(int bit) {
             browser->GetHost()->CloseBrowser(true);
         }
       }), 1500)) return browser->GetHost()->CloseBrowser(true);
-  bool current_main = track.started && Current(track) && track.frame->IsMain();
+  bool current_main = (track.started || track.shared) && Current(track) && track.frame->IsMain();
   std::function<void()> native_stop;
-  if (current_main && track.grant && track.grant->combined && granted_.size() == 2) {
+  if (current_main && track.grant && track.grant->combined && granted_.size() == 2 &&
+      granted_.contains(kCamera) && granted_.contains(kMic)) {
     const auto& other = granted_.at(bit == kMic ? kCamera : kMic);
     current_main = track.grant->Exclusive() && other.grant == track.grant &&
         other.started && !other.stopping && Current(other);
@@ -292,7 +345,11 @@ void MediaAccess::Stop(int bit) {
 }
 
 void MediaAccess::Cancel(CefRefPtr<CefFrame> replacing) {
-  if (batch_ && Includes(replacing, batch_->next.frame)) Reject(kCancelled);
+  if (!batch_ || !Includes(replacing, batch_->next.frame)) return;
+  auto waiting = std::move(waiting_);
+  waiting_.clear();
+  for (auto& item : waiting) item.callback->Cancel();
+  Reject(kCancelled);
 }
 
 void MediaAccess::Navigated(CefRefPtr<CefFrame> frame) {
@@ -304,7 +361,7 @@ void MediaAccess::Navigated(CefRefPtr<CefFrame> frame) {
 
 void MediaAccess::Retire() {
   retired_ = true;
-  Reject(kCancelled);
+  Cancel();
   granted_.clear();
 }
 }  // namespace tao_browser

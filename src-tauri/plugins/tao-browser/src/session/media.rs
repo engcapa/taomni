@@ -28,6 +28,7 @@ struct Prompt {
     document: u32,
     bit: u32,
     answered: bool,
+    approved: bool,
 }
 
 #[derive(Default)]
@@ -60,6 +61,7 @@ impl Requests {
                 document,
                 bit,
                 answered: false,
+                approved: false,
             },
         );
         Ok(())
@@ -98,17 +100,30 @@ impl Requests {
 
     pub(super) fn outcome(&mut self, request: u32, document: u32, code: u32) -> io::Result<()> {
         let prompt = self.prompts.get(&request).ok_or_else(invalid)?;
+        if code == 11
+            && (!prompt.approved
+                || !self.prompts.values().any(|other| {
+                    other.document == document
+                        && other.approved
+                        && matches!((prompt.bit, other.bit), (2, 8) | (8, 2))
+                }))
+        {
+            return Err(invalid());
+        }
         if prompt.document != document
             // 7 is reserved for the host's local rule persistence error.
-            || !matches!(code, 0..=6 | 8 | 9)
+            || !matches!(code, 0..=6 | 8 | 9 | 11)
+            || code == 11 && !matches!(prompt.bit, 2 | 8)
             || code == 9 && prompt.bit != 8
-            || matches!(code, 1..=3 | 6 | 8 | 9) && !prompt.answered
+            || matches!(code, 1..=3 | 6 | 8 | 9 | 11) && !prompt.answered
         {
             return Err(invalid());
         }
         // 1 = approved but not capturing, 2 = native stream started,
-        // 6 = revocation in progress. All other outcomes are terminal.
-        if !matches!(code, 1 | 2 | 6) {
+        // 6 = revoking, 11 = aggregate video, no individual proof of start.
+        if code == 1 {
+            self.prompts.get_mut(&request).unwrap().approved = true;
+        } else if !matches!(code, 2 | 6 | 11) {
             self.prompts.remove(&request);
         }
         Ok(())
@@ -125,6 +140,32 @@ mod tests {
             action,
         }
     }
+    #[test]
+    fn aggregate_video_needs_two_separately_approved_grants_in_one_document() {
+        let mut flow = Requests::default();
+        let text = b"https://a.test\nhttps://b.test";
+        flow.issue(4, 1, 2, text).unwrap();
+        flow.command(answer(Action::AllowOnce), true).unwrap();
+        flow.outcome(1, 4, 1).unwrap();
+        assert!(flow.outcome(1, 4, 11).is_err());
+        flow.issue(4, 2, 8, text).unwrap();
+        assert!(flow.outcome(2, 4, 11).is_err());
+        let screen = |action| Answer {
+            request: 2,
+            ..answer(action)
+        };
+        flow.command(screen(Action::ShareDesktop), true).unwrap();
+        assert!(flow.outcome(1, 4, 11).is_err());
+        flow.outcome(2, 4, 1).unwrap();
+        flow.outcome(1, 4, 11).unwrap();
+        flow.outcome(2, 4, 11).unwrap();
+        flow.command(screen(Action::Revoke), true).unwrap();
+        flow.outcome(2, 4, 6).unwrap();
+        flow.outcome(2, 4, 3).unwrap();
+        assert!(flow.outcome(1, 4, 11).is_err());
+        flow.outcome(1, 4, 3).unwrap();
+    }
+
     #[test]
     fn screen_never_accepts_a_device_grant_and_late_replies_cannot_start_capture() {
         let mut flow = Requests::default();
