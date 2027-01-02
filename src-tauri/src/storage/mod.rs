@@ -5,6 +5,7 @@ mod datasets;
 mod files;
 mod inventory;
 mod jobs;
+mod providers;
 mod security;
 pub(crate) use jobs::StorageJobs;
 
@@ -44,13 +45,14 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
     admit(&app, &window)?;
     let settings = Settings::load(&app)?;
     let config = control::load(&app)?;
+    providers::unique(&settings, &config)?;
     let active = app.state::<StorageJobs>().progress();
     let health = app.state::<StorageJobs>().worker().snapshot();
     let mut connections: Vec<_> = config
         .connections
         .iter()
         .map(|c| {
-            json!({"id": c.id, "label": c.label, "account": c.account_name,
+            json!({"providerId":providers::owner(&settings,&config,&c.id), "id": c.id, "label": c.label, "account": c.account_name,
             "registered": !c.account_id.is_empty()})
         })
         .collect();
@@ -65,7 +67,7 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
             .iter()
             .any(|entry| entry["id"] == space.connection)
         {
-            connections.push(json!({"id":space.connection,"label":"Feishu","account":"",
+            connections.push(json!({"providerId": providers::owner(&settings,&config,&space.connection),"id":space.connection,"label":"Feishu","account":"",
                 "registered":false,"detached":true}));
         }
     }
@@ -101,7 +103,7 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
         })
         .collect();
     Ok(
-        json!({"health":health,"stores":stores,"datasets":datasets,"spaces":spaces,"connections":connections,"proxy":settings.proxy,"active":active}),
+        json!({"providers":providers::descriptors(),"health":health,"stores":stores,"datasets":datasets,"spaces":spaces,"connections":connections,"proxy":settings.proxy,"active":active}),
     )
 }
 
@@ -111,9 +113,19 @@ pub(crate) async fn storage_connect(
     window: WebviewWindow,
     selection: Option<String>,
     restart: bool,
+    provider_id: Option<String>,
 ) -> Result<AuthorizationSession, String> {
     admit(&app, &window)?;
-    auth::start_storage(&app, selection, restart, Settings::load(&app)?.proxy)
+    let settings = Settings::load(&app)?;
+    let config = control::load(&app)?;
+    providers::unique(&settings, &config)?;
+    providers::require(
+        provider_id.as_deref(),
+        selection
+            .as_deref()
+            .map(|id| providers::owner(&settings, &config, id)),
+    )?;
+    auth::start_storage(&app, selection, restart, settings.proxy)
 }
 
 #[tauri::command]
@@ -247,9 +259,13 @@ pub(crate) enum Action {
 pub(crate) async fn storage_run(
     app: AppHandle,
     window: WebviewWindow,
-    request: Request,
+    request: providers::Routed,
 ) -> Result<Value, String> {
     admit(&app, &window)?;
+    let providers::Routed {
+        provider_id,
+        request,
+    } = request;
     if matches!(request, Request::Inventory) {
         return inventory::inventory(&app).await;
     }
@@ -280,6 +296,12 @@ pub(crate) async fn storage_run(
         None
     };
     if let Request::SyncNow { id } = request {
+        providers::validate(
+            &request,
+            provider_id.as_deref(),
+            &Settings::load(&app)?,
+            &control::load(&app)?,
+        )?;
         jobs.worker().sync_now(&app, id).await?;
         return Ok(Value::Null);
     }
@@ -287,6 +309,7 @@ pub(crate) async fn storage_run(
     let ctx = &lease.ctx;
     let mut settings = Settings::load(&app)?;
     let config = control::load(&app)?;
+    providers::validate(&request, provider_id.as_deref(), &settings, &config)?;
     let writer = Uuid::parse_str(&config.device.id).map_err(|_| "INTEGRITY")?;
     let lookup = |id: &str| {
         config
@@ -360,7 +383,7 @@ pub(crate) async fn storage_run(
             let key = SpaceKey::parse(code.trim()).map_err(|e| e.to_string())?;
             let id = key.namespace();
             let conn = lookup(&connection)?;
-            if settings.spaces.iter().any(|s| s.id == id) {
+            if providers::occupied(&settings, id) {
                 return Err("NAME_CONFLICT".into());
             }
             let folder = if create.is_some() {
@@ -405,6 +428,7 @@ pub(crate) async fn storage_run(
             })
             .await?;
             settings.spaces.push(Binding {
+                provider_id: None,
                 id,
                 connection,
                 app_id: conn.app_id.clone(),

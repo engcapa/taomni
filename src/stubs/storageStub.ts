@@ -1,6 +1,8 @@
 // Browser-only renderer fixture. No access to disk, credentials or real Drive.
 import type { EditorQuery, Revision, StorageStatus, Space, FileAction, Dataset, SyncAction, Snapshot, LocalLink, StorageHealth } from "../lib/storage";
 
+import { feishu, type ProviderDescriptor } from "../lib/storageProviders";
+import { storageActivity } from "../lib/storageSignals";
 import { previewStores, securityStub } from "./storageSecurityStub";
 import type { SecurityAction } from "../lib/storageSecurity";
 
@@ -61,6 +63,18 @@ function sync(action: SyncAction) {
 }
 const catalog = new Map<string, Revision[]>();
 const connections: StorageStatus["connections"] = [];
+const providers: ProviderDescriptor[] = [feishu];
+// This module is aliased only into the web preview. Never register a test
+// adapter in the desktop registry or on the native IPC boundary.
+if (import.meta.env.DEV && typeof window !== "undefined") {
+  window.addEventListener("taomni:qa-storage-provider", () => {
+    if (providers.length > 1) return;
+    providers.push({ ...feishu, id: "test", labelKey: "centralStorage.testProvider",
+      capabilities: { browse: true, files: ["independent"], protection: ["encrypted"] } });
+    connections.push({ id: "preview-2", account: "Browser preview", label: "Fixture", providerId: "test", registered: true });
+    storageActivity(false);
+  });
+}
 let proxy: StorageStatus["proxy"] = {
   mode: "app",
   custom: { enabled: false, mode: "manual", host: "", port: 3128, kind: "http", session_id: "", password_ref: "", username: "" },
@@ -125,16 +139,20 @@ function file(id: string, action: Action): unknown {
 }
 
 export function storageStub(command: string, args: Record<string, unknown>) {
-  if (command === "storage_status") return structuredClone({ connections, proxy, spaces, datasets, stores: previewStores(), health, active: null });
+  if (command === "storage_status") return structuredClone({ providers, connections, proxy, spaces, datasets, stores: previewStores(), health, active: null });
   if (command === "storage_connect") {
+    if (args.providerId && !providers.some((p) => p.id === args.providerId)) throw "PROVIDER_UNAVAILABLE";
     if (!connections.length || args.restart) {
-      connections.push({ id: "preview-" + (connections.length + 1), label: "Feishu", account: "Browser preview", registered: true });
+      connections.push({ providerId: String(args.providerId ?? "feishu"), id: "preview-" + (connections.length + 1), label: "Feishu", account: "Browser preview", registered: true });
     }
     return { id: "preview", phase: "connected", targetId: "storage" };
   }
   if (command === "storage_cancel") return;
   if (command === "storage_new_code") return "browser-preview-" + crypto.randomUUID();
-  const req = args.request as { kind: string; connection: string; parent: string; proxy: StorageStatus["proxy"]; create: Space["protection"]; code: string; id: string; action: Action; folder: string };
+  const req = args.request as { providerId?: string; kind: string; connection: string; parent: string; proxy: StorageStatus["proxy"]; create: Space["protection"]; code: string; id: string; action: Action; folder: string };
+  const owner = connections.find((c) => c.id === req.connection);
+  if (req.providerId && owner && req.providerId !== owner.providerId) throw "PROVIDER_MISMATCH";
+  if (owner?.providerId === "test" && (req.kind === "security" || req.create === "original")) throw "CAPABILITY_UNSUPPORTED";
   if (req.kind === "security") {
     const { action } = args.request as { action: SecurityAction };
     return securityStub(req.connection, action, { datasets, spaces, versions, catalog, sync });
@@ -156,6 +174,7 @@ export function storageStub(command: string, args: Record<string, unknown>) {
   }
   if (req.kind === "dataset") return sync((args.request as { action: SyncAction }).action);
   if (req.kind === "proxy") { proxy = req.proxy; return; }
+  if (req.kind === "folders" && providers.length > 1 && req.connection === "preview-1") return new Promise((resolve) => setTimeout(() => resolve([{name:"Delayed", token:"old"}]), 1000));
   if (req.kind === "folders") return req.folder || req.parent ? [] : [{ name: "Example", token: "sample" }];
   if (req.kind === "bind") {
     if (!req.create && req.code !== "browser-fixture") throw "INVALID_INPUT";
