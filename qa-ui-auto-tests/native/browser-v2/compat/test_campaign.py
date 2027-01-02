@@ -269,6 +269,10 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(stock["env"]["QA_GROUP"], "${{ inputs.group }}")
         commands = "\n".join(step.get("run", "") for step in stock["steps"])
         self.assertEqual(commands.count("/linux_stock.py"), 1)
+        for job in (stock, sub["jobs"]["native"]):
+            preflight = "\n".join(s.get("run", "") for s in job["steps"] if "if" not in s)
+            self.assertEqual(preflight.count("discover -s .agents/skills/qa-ui-auto/scripts -p 'test_browser_compat_*.py'"), 1)
+            self.assertEqual(preflight.count("unittest test_browser_public test_browser_fixture_scope"), 1)
         for forbidden in ("--authorize-", "campaign.py", "runner_trust", "--namespace-kit"):
             self.assertNotIn(forbidden, commands)
         checks = sub["jobs"]["linux-checks"]
