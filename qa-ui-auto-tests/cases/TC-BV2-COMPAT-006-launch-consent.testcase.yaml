@@ -274,7 +274,7 @@ verification:
     - {step: 71, expectation: The dialog discloses the independent real-time route.}
     - {step: 72, expectation: The dialog rules out direct web fallback.}
     - {step: 74, expectation: Confirmation is consumed before page admission.}
-    - {step: 76, expectation: 'Cancellation created no process, profile, request, site review or grant. On Windows the foreground owner and each wrapped native action were matched to the same dialog and a unique numeric UI Automation action before input. Any CtrlNotifySink and DirectUIHWND parents retained their handles and dialog thread.'}
+    - {step: 76, expectation: 'Cancellation created no process, profile, request, site review or grant. On Windows the foreground owner and each wrapped native action were matched to the same dialog and a unique numeric UI Automation action before input. Any CtrlNotifySink and DirectUIHWND parents retained their handles and dialog thread. On macOS the attached AppKit sheet showed the full identity and route notice. Cancel remained the same visible button under the Quartz point before Escape.'}
     - {step: 80, expectation: The first-use dialog defaults to cancellation.}
     - {step: 81, expectation: The dialog discloses the independent real-time route.}
     - {step: 82, expectation: The dialog rules out direct web fallback.}
@@ -314,7 +314,7 @@ verification:
     - {step: 138, expectation: The active context is back in the main application.}
     - {step: 139, expectation: External-link and page requests carrying unauthorized launch or confirmation fields are rejected without a process.}
     - {step: 145, expectation: 'Cancellation created no process, profile, request, site review or grant.'}
-    - {step: 151, expectation: 'Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state. On macOS only helpers owned by this temporary diagnostic app carry its exact bundle path.'}
+    - {step: 151, expectation: 'Only the last trusted confirmation admits a separate empty root. A blank diagnostic window has a verified native warning and distinct sandbox state. On macOS the original sheet displayed the complete one-session risk and route warnings, with a unique unobscured confirmation button. Only helpers owned by this temporary diagnostic app carry its exact bundle path.'}
     - {step: 153, expectation: 'An address entered in the native window reached only the controlled origin. The prior cookie and storage were absent, and the warning is still visible.'}
     - {step: 155, expectation: The diagnostic window and all children have exited. Only that temporary directory is removed.}
     results: [138, 139, 145, 151, 153, 155]

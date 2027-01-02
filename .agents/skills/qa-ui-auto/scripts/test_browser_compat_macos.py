@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from pathlib import PurePosixPath
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 import uuid
 
-from qa_ui_auto.fixtures.browser_compat import macos_bundle, native_consent as consent
+from qa_ui_auto.fixtures.browser_compat import macos_bundle, macos_consent, native_consent as consent
 from qa_ui_auto.fixtures.browser_compat.input_macos import Backend
 from qa_ui_auto.steps import StepError
 
@@ -234,3 +235,119 @@ class MacOwnerTests(unittest.TestCase):
             self.elements["module"]["AXChildren"].append("dialog")
             with self.assertRaises(StepError):
                 consent.bind(case, ctx)
+
+    def question(self, *, final=False, identity="Default", fixed=False):
+        self.ordered[:] = [self.dialog, self.detached, self.main]
+        self.elements["module"]["AXChildren"] = ["web", "dialog"]
+        self.elements["dialog"].update(AXChildren=["body"], AXCancelButton="cancel")
+        self.elements["body"] = dict(AXRole="AXGroup", AXParent="dialog",
+                                     AXChildren=["heading", "message", "cancel", "danger"])
+        heading = "Confirm unsandboxed diagnostics" if final else "Start Tao Browser"
+        intro = macos_consent.WARNING if final else f"Identity  \u2068{identity}\u2069\n{macos_consent.NORMAL}"
+        route = "Fixed proxy" if fixed else "Direct"
+        self.elements["heading"] = dict(AXRole="AXStaticText", AXParent="body", AXValue=heading,
+                                        AXPosition=(124, 104), AXSize=(380, 20))
+        self.elements["message"] = dict(AXRole="AXStaticText", AXParent="body",
+                                        AXValue=f"{intro}\n\nWeb route  {route}\n{macos_consent.ROUTE}",
+                                        AXPosition=(124, 126), AXSize=(380, 126))
+        danger = "Disable sandbox for this session" if final else "Start unsandboxed diagnostics"
+        for name, title, x in [("cancel", "Cancel", 120), ("ordinary", "Start with sandbox", 240),
+                               ("danger", danger, 362)]:
+            self.elements[name] = dict(AXRole="AXButton", AXParent="body", AXTitle=title, AXEnabled=True,
+                                       AXPosition=(x, 278), AXSize=(108, 36))
+        if not final:
+            self.elements["body"]["AXChildren"].append("ordinary")
+        device = Mock(port=self.port)
+        self.port.ax.AXUIElementCopyElementAtPosition.side_effect = lambda _, x, y, out: (
+            0, {174: "cancel", 294: "ordinary", 415: "danger", 416: "danger"}[x])
+        return device
+
+    def test_appkit_sheet_requires_exact_identity_route_stage_and_native_button(self):
+        for action, fixed, name, expected in [
+            ("decline", False, "Default", "cancel"), ("cancel-start", False, "Private", "cancel"),
+            ("ordinary", True, "Atlas", "ordinary"), ("choose-off", False, "Default", "danger"),
+            ("cancel-final", False, None, "cancel"), ("expire", False, None, "cancel"),
+            ("confirm-off", False, None, "danger"), ("close-parent", False, None, "cancel"),
+        ]:
+            with self.subTest(action=action):
+                device = self.question(final=name is None, identity=name, fixed=fixed)
+                args = device, self.dialog, self.detached, action, fixed
+                question = macos_consent.locate(*args)
+                self.assertEqual(question.button, expected)
+                self.assertEqual(question.point, ({"cancel": 62, "ordinary": 182, "danger": 304}[expected], 203))
+                macos_consent.confirm(*args, question)
+                self.assertIsNone(macos_consent._observe(device, self.dialog, self.detached, action, not fixed))
+        self.port.ax.AXUIElementPerformAction.assert_not_called()
+
+    def test_appkit_rejects_missing_warning_wrong_owner_and_changed_or_covered_buttons(self):
+        for name, changes in [
+            ("message", {"AXValue": "Disable the Chromium sandbox just this once?"}),
+            ("message", {"AXRole": "AXWebArea"}), ("message", {"AXHidden": True}),
+            ("danger", {"AXParent": "main"}), ("danger", {"AXEnabled": False}),
+            ("danger", {"AXPosition": (710, 300)}), ("danger", {"AXTitle": "Cancel"}),
+            ("dialog", {"AXCancelButton": "danger"}), ("dialog", {"AXChildren": ["body", "body"]}),
+            ("danger", {"AXPosition": (361, 278)}), ("danger", {"AXPosition": (120, 278)}),
+        ]:
+            with self.subTest(changes=changes):
+                device = self.question(final=True)
+                args = device, self.dialog, self.detached, "confirm-off", False
+                question = macos_consent.locate(*args)
+                self.elements[name].update(changes)
+                with self.assertRaises(StepError):
+                    macos_consent.confirm(*args, question)
+        device = self.question(final=True)
+        args = device, self.dialog, self.detached, "confirm-off", False
+        question = macos_consent.locate(*args)
+        self.port.ax.AXUIElementCopyElementAtPosition.side_effect = lambda *_: (0, "cancel")
+        with self.assertRaisesRegex(StepError, "occluded"):
+            macos_consent.confirm(*args, question)
+        self.port.ax.AXUIElementPerformAction.assert_not_called()
+
+    def test_changed_identity_is_rejected_without_disclosing_the_observed_text(self):
+        device = self.question(identity="hidden-example")
+        def expired(read, reason, *_):
+            self.assertIsNone(read())
+            raise StepError(reason)
+        with patch.object(macos_consent, "until", side_effect=expired):
+            with self.assertRaisesRegex(StepError, "identity") as error:
+                macos_consent.locate(device, self.dialog, self.detached, "ordinary", False)
+        self.assertNotIn("hidden-example", str(error.exception))
+
+    @patch.object(consent, "SYSTEM_NAME", "Darwin")
+    def test_physical_action_after_recheck_and_no_input_if_target_changes(self):
+        for action in ["ordinary", "decline", "confirm-off"]:
+            with self.subTest(action=action):
+                device = self.question(final=action == "confirm-off")
+                device.pinned = {self.detached.handle: Mock(pid=101)}
+                case = SimpleNamespace(parent=self.detached, input=device, answers=[], at_start=0, before={},
+                                       lab=Mock(rows=[]), package=Mock())
+                device.button.side_effect = device.key.side_effect = lambda *_: self.ordered.pop(0)
+                with patch.object(consent, "discover", return_value=(Mock(pid=101), Mock())), \
+                        patch.object(consent, "authorized") as authorized, \
+                        patch.object(consent, "runtime_roots", return_value={}):
+                    consent.answer(case, action)
+                authorized.assert_called_once_with(case)
+                if action == "decline":
+                    device.key.assert_called_once_with(self.dialog, "Escape")
+                    device.button.assert_not_called()
+                else:
+                    device.button.assert_called_once_with(self.dialog, 182 if action == "ordinary" else 304, 203)
+                    device.key.assert_not_called()
+                self.assertEqual(case.answers, [action])
+                device.text.assert_not_called()
+        device = self.question(final=True)
+        device.pinned = {self.detached.handle: Mock(pid=101)}
+        case = SimpleNamespace(parent=self.detached, input=device, answers=[], at_start=0, before={},
+                               lab=Mock(rows=[]), package=Mock())
+
+        def replace_control(_):
+            self.elements["danger"]["AXEnabled"] = False
+            return {}
+
+        with patch.object(consent, "discover", return_value=(Mock(pid=101), Mock())), \
+                patch.object(consent, "authorized"), patch.object(consent, "runtime_roots", side_effect=replace_control):
+            with self.assertRaises(StepError):
+                consent.answer(case, "confirm-off")
+        device.button.assert_not_called()
+        device.key.assert_not_called()
+        self.assertEqual(case.answers, [])
