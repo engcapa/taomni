@@ -166,8 +166,17 @@ pub(super) fn compare(
     repo: &Repo,
     entry: &Entry,
     reference: Option<&str>,
+    text_epoch: Option<u64>,
     check: impl Fn() -> Result<()>,
-) -> Result<(changes::Changes, Option<branch::Review>)> {
+) -> Result<(
+    changes::Changes,
+    Option<branch::Review>,
+    Option<Vec<files::FileChange>>,
+)> {
+    if text_epoch.is_some() && reference.is_none() {
+        return Err(invalid());
+    }
+    let mut files = None;
     verify_ref(repo, entry, &check)?;
     if read_object(repo, &["cat-file", "-t", &entry.base], 32, &check)? != b"commit\n" {
         return Err(changed());
@@ -177,6 +186,17 @@ pub(super) fn compare(
     let (counts, winner) = changes::inspect(&raw, width)?;
     let review = if let Some(reference) = reference {
         let tip = head(repo, reference, width, &check)?;
+        if let Some(epoch) = text_epoch {
+            if tip != entry.base {
+                return Err(changed());
+            }
+            files = Some(files::inspect(&raw, width, epoch, |oid, limit| {
+                if read_object(repo, &["cat-file", "-t", oid], 32, &check)? != b"blob\n" {
+                    return Err(changed());
+                }
+                read_object(repo, &["cat-file", "blob", oid], limit, &check)
+            })?);
+        }
         let target = if tip == entry.base {
             Vec::new()
         } else {
@@ -192,7 +212,7 @@ pub(super) fn compare(
         None
     };
     verify_ref(repo, entry, &check)?;
-    Ok((counts, review))
+    Ok((counts, review, files))
 }
 
 #[cfg(test)]

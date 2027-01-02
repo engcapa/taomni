@@ -1,11 +1,12 @@
-//! Compare two immutable trees only. No working files, index, branch,
-//! candidate commit or retirement decision are read or written here.
+//! Compare immutable trees. Checking the registered branch and reading full
+//! text require separate owner requests. No working files or index are read.
 use super::*;
 use crate::orchestration::races::selection::winner_tree;
 use std::time::{Duration, Instant};
 
 mod branch;
 mod changes;
+mod files;
 mod objects;
 
 #[derive(Deserialize)]
@@ -86,7 +87,12 @@ impl Target {
     }
 }
 
-pub(super) fn compare(ctx: &Context<'_>, target: &Target, against: Option<&str>) -> Result<Value> {
+pub(super) fn compare(
+    ctx: &Context<'_>,
+    target: &Target,
+    against: Option<&str>,
+    include_files: bool,
+) -> Result<Value> {
     target.validate()?;
     let branch_ref = against.map(branch::local_ref).transpose()?;
     let started = Instant::now();
@@ -123,7 +129,13 @@ pub(super) fn compare(ctx: &Context<'_>, target: &Target, against: Option<&str>)
         Ok(())
     };
     recheck()?;
-    let (counts, branch) = objects::compare(&repo, entry, branch_ref.as_deref(), check)?;
+    let (counts, branch, files) = objects::compare(
+        &repo,
+        entry,
+        branch_ref.as_deref(),
+        include_files.then_some(ctx.epoch),
+        check,
+    )?;
     recheck()?;
     let mut result = json!({
         "status":"compared","raceId":target.race_id,"taskId":target.task_id,
@@ -133,6 +145,10 @@ pub(super) fn compare(ctx: &Context<'_>, target: &Target, against: Option<&str>)
     if let (Some(expected), Some(outcome)) = (against, branch) {
         result["againstRunBase"] = json!(expected);
         result["branchReview"] = json!(outcome);
+    }
+    if let Some(files) = files {
+        result["status"] = json!("inspected");
+        result["files"] = json!(files);
     }
     Ok(result)
 }

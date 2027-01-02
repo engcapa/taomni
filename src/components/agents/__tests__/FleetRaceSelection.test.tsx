@@ -557,3 +557,64 @@ it("forgets a pending branch check on transient loss of that capability", async 
   absent("branch-report");
   expect(submissions()).toHaveLength(1);
 });
+
+async function textReview() {
+  window.history.replaceState({}, "", "/?fleetFixture=race-select&raceFiles=text");
+  await open();
+  await review("T-202");
+  confirm();
+  await screen.findByTestId("fleet-race-receipt");
+  fireEvent.click(el("tools-close"));
+  await act(async () => fleet.getState().refresh());
+  fireEvent.click(el("run-tools"));
+  await screen.findByTestId("fleet-race-compare");
+  click("compare");
+  await screen.findByTestId("fleet-race-check-branch");
+  absent("files-toggle");
+  click("check-branch");
+  await screen.findByTestId("fleet-race-files-toggle");
+  absent("files");
+}
+
+it.each(["en", "zh-CN"] as const)("only reveals full text on request and removes it on hide and page exit in %s", async (lang) => {
+  setLocale(lang);
+  await textReview();
+  get("files-toggle").focus();
+  click("files-toggle");
+  await screen.findByTestId("fleet-race-files");
+  expect(get("files-toggle")).toHaveFocus();
+  expect(get("files")).toHaveTextContent("src/callback.ts");
+  expect(get("files")).toHaveTextContent("await submit();");
+  expect(get("files")).toHaveTextContent(lang === "en" ? "Empty file" : "空文件");
+  expect(get("files")).toHaveTextContent(lang === "en" ? "File absent" : "文件不存在");
+  expect(JSON.stringify(fleet.getState())).not.toContain("await submit();");
+  click("files-toggle");
+  absent("files");
+  click("files-toggle");
+  await screen.findByTestId("fleet-race-files");
+  fireEvent(window, new Event("pagehide"));
+  absent("files");
+  expect(submissions()).toHaveLength(1);
+});
+
+it("drops a file read after a brief interruption even if the old capability returns", async () => {
+  await textReview();
+  let resume!: () => void;
+  const delayed = new Promise<void>((done) => { resume = done; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = invokeOrchestration(cmd, args);
+    if (cmd === "orchestration_artifact_retirement") await delayed;
+    return reply;
+  });
+  click("files-toggle");
+  expect(get("files-toggle")).toBeDisabled();
+  await act(async () => {
+    const { capabilities } = fleet.getState();
+    fleet.setState({ capabilities: capabilities.filter((v) => v !== "race.inspectFiles") });
+    fleet.setState({ capabilities });
+    resume();
+  });
+  absent("files");
+  absent("files-toggle");
+  absent("branch-report");
+});

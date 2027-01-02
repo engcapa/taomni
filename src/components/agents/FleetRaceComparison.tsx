@@ -1,10 +1,12 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { artifactStatus } from "../../lib/orchestration/raceArtifact";
-import { compareArtifact, eligibleBranch, reviewRaceBranch, type BranchReview, type RaceChanges } from "../../lib/orchestration/raceComparison";
+import { compareArtifact, eligibleBranch, inspectRaceFiles, reviewRaceBranch, type BranchReview, type RaceChanges } from "../../lib/orchestration/raceComparison";
 import { historyForSnapshot, type RaceWinner } from "../../lib/orchestration/raceHistory";
 import { useOrchestrationStore as fleet, type OrchestrationUiState as State } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
+import { fitsFileReview } from "../../lib/orchestration/raceFiles";
+import { FleetRaceFiles } from "./FleetRaceFiles";
 import { useObservedOwner } from "./useObservedOwner";
 
 type Props = {
@@ -41,7 +43,7 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
     if (!current || !winner || !/^[1-9]\d{0,18}$/.test(winner.revision) || current.raceId !== raceId
       || current.dispatchId !== dispatchId || current.eventSeq !== eventSeq
       || artifactStatus(index, current, runId) !== "complete") return null;
-    return JSON.stringify([owner, index.subscriptionId, index.watermark, winner.revision, current, baseFor(state, runId)]);
+    return JSON.stringify([owner, index.subscriptionId, index.watermark, winner.revision, current, baseFor(state, runId), state.capabilities.includes("race.inspectFiles")]);
   }, [principal, runId, winnerTaskId, raceId, dispatchId, eventSeq]);
   const owner = useObservedOwner(taskId, resolve);
   const [notice, setNotice] = useState<Notice>();
@@ -98,6 +100,15 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
       finish();
     }
   }
+  async function inspectText(against: string, prior: RaceChanges) {
+    const state = fleet.getState();
+    const winner = state.tasks.find((row) => row.id === winnerTaskId && row.runId === runId);
+    if (!owner.current() || active.current !== undefined || !winner || !state.generation || !state.subscriptionId
+      || !state.capabilities.includes("race.inspectFiles") || baseFor(state, runId) !== against) throw new Error("unverified");
+    return inspectRaceFiles(state.generation, runId, {
+      subscriptionId: state.subscriptionId, raceId, taskId: winnerTaskId, dispatchId, eventSeq, revision: winner.revision,
+    }, against, prior);
+  }
   return <div className="mt-1 space-y-1">
     <p id={help} className="text-[var(--taomni-text-muted)]">{t("orchestration.raceCompareHelp")}</p>
     <Button data-testid="fleet-race-compare" aria-describedby={help}
@@ -123,6 +134,9 @@ export function FleetRaceComparison({ taskId, runId, record, principal }: Props)
                 overlappingWinnerPaths: branch.overlappingWinnerPaths,
               })}</>}
       </p>}
+      {typeof branch === "object" && branch.atBase && fitsFileReview(result)
+        && fleet.getState().capabilities.includes("race.inspectFiles")
+        && <FleetRaceFiles key={owner.binding} current={owner.current} inspect={() => inspectText(base, result)} />}
     </>}
   </div>;
 }

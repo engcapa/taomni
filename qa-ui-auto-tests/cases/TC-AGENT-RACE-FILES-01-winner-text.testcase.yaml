@@ -1,0 +1,289 @@
+id: TC-AGENT-RACE-FILES-01
+title: Review complete winner text only at the registered starting commit
+description: Use three synthetic file pairs in the isolated renderer. No native Git operation or provider is involved.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=race-select&raceFiles=text
+- vault_setup_from_settings: qa-agent-race-files-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-selection"]'
+- select_option:
+    selector: '[data-testid="fleet-race-candidate"]'
+    value: T-202
+- press:
+    selector: '[data-testid="fleet-race-choose"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-202
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: disp-maple
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-race-receipt"]'
+- click: '[data-testid="fleet-tools-close"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-race-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-artifact"]'
+    contains: Artifact registration · Complete. Local files and merge readiness were not checked.
+- assert_not_visible: '[data-testid="fleet-race-changes"]'
+- press:
+    selector: '[data-testid="fleet-race-compare"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-changes"]'
+    contains: Added 1 · Deleted 1 · Modified 1 · Mode only 0 · Type changed 0
+- assert_not_visible: '[data-testid="fleet-race-files-toggle"]'
+- press:
+    selector: '[data-testid="fleet-race-check-branch"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-branch-report"]'
+    contains: The branch still points to the starting commit.
+- assert_not_visible: '[data-testid="fleet-race-files"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-files-toggle"]'
+    contains: Review saved file text
+- press:
+    selector: '[data-testid="fleet-race-files-toggle"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: 3 files
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: Starting version
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: Winner’s version
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: src/callback.ts
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: await submit();
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: docs/notes.md
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: Empty file
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: src/unused.ts
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: File absent
+- assert_focus_on: '[data-testid="fleet-race-files-toggle"]'
+- press:
+    selector: '[data-testid="fleet-race-files-toggle"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-race-files"]'
+- assert_focus_on: '[data-testid="fleet-race-files-toggle"]'
+- press:
+    selector: '[data-testid="fleet-race-files-toggle"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-files"]'
+    contains: await submit();
+- press:
+    selector: '[data-testid="fleet-race-compare"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-race-files"]'
+- assert_not_visible: '[data-testid="fleet-race-files-toggle"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-changes"]'
+    contains: Modified 1
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Confirm the second contestant, reopen the original run and request aggregate counts.
+    ui_standard: &id001
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-06
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 10
+    - 11
+    - 14
+    - 16
+    - 17
+    - 21
+    results:
+    - 3
+    - 9
+    - 12
+    - 13
+    - 15
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    checkpoints:
+    - step: 3
+      expectation: The home screen opens.
+    - step: 9
+      expectation: The contest is available.
+    - step: 12
+      expectation: The second contestant is selected.
+    - step: 13
+      expectation: The dispatch is identified.
+    - step: 15
+      expectation: The original decision is confirmed.
+    - step: 18
+      expectation: The decision appears in history.
+    - step: 19
+      expectation: Registration is complete.
+    - step: 20
+      expectation: The history does not reveal file changes by itself.
+    - step: 22
+      expectation: Three ordinary files changed.
+    - step: 23
+      expectation: Aggregate counts do not enable a text read.
+  - id: R2
+    requirement: Read the local branch and choose to see both versions only after the original commit is confirmed.
+    ui_standard:
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-A11Y-02
+    actions:
+    - 24
+    - 28
+    results:
+    - 25
+    - 26
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    checkpoints:
+    - step: 25
+      expectation: The local branch is at the original commit.
+    - step: 26
+      expectation: The explicit branch check did not reveal file text.
+    - step: 27
+      expectation: An independent action offers the file review.
+    - step: 29
+      expectation: All three changes appear in a single view.
+    - step: 30
+      expectation: Earlier text is identified.
+    - step: 31
+      expectation: The saved revision is identified.
+    - step: 32
+      expectation: A relative source filename identifies the changed file.
+    - step: 33
+      expectation: The saved change is plain text.
+    - step: 34
+      expectation: The new file is included.
+    - step: 35
+      expectation: The new file is empty.
+    - step: 36
+      expectation: The removed file is included.
+    - step: 37
+      expectation: Missing content is distinct from an empty file.
+    - step: 38
+      expectation: The keyboard user can hide both versions immediately.
+  - id: R3
+    requirement: Dismiss the text, explicitly reopen it and verify a new comparison removes the old versions.
+    ui_standard:
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-A11Y-02
+    actions:
+    - 39
+    - 42
+    - 44
+    results:
+    - 40
+    - 41
+    - 43
+    - 45
+    - 46
+    - 47
+    - 48
+    checkpoints:
+    - step: 40
+      expectation: Dismissal removes the source text.
+    - step: 41
+      expectation: Focus stays on the toggle.
+    - step: 43
+      expectation: A second explicit read succeeds.
+    - step: 45
+      expectation: The previous text no longer appears.
+    - step: 46
+      expectation: The branch needs another explicit check.
+    - step: 47
+      expectation: Only the renewed change counts are available.
+    - step: 48
+      expectation: The renderer recorded no runtime error.
+  visual:
+  - check: Inspect both locales in narrow and wide windows with light and dark themes.
+    method: manual
+    reason: Check wrapping, keyboard scrolling, source order, blank and missing files and return focus. Plain text must
+      not render links or markup.
+  native:
+  - check: In an approved disposable repository use an unchanged local branch with complete saved text, then move it
+      to a later commit with the same tree. Repeat with changed or missing publication evidence.
+    method: external
+    reason: Only the original commit and complete publication may reveal the paired texts. Verify both Git object formats
+      and compare each side to the sealed object. No checkout, ref update, publication, merge, approval, telemetry or
+      remote fetch is allowed.
+  - check: Test one unsupported member at a time, including a link, an executable, hidden credentials, non-UTF-8 bytes
+      and a ninth file. Exceed 32 KiB on one side or 128 KiB overall. Lock the Vault or replace the owner while loading.
+    method: external
+    reason: The whole text group remains withheld, including valid siblings. Neither a late response nor an earlier session
+      can restore it. Verify expiry after a minute, page hiding, reconnect and a detached window. Check that file names
+      and contents are absent from shared snapshots, logs and events.
+ui_standard: *id001

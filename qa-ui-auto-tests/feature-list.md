@@ -19807,6 +19807,14 @@ controls:
   selector: '[data-testid="fleet-race-branch-report"]'
   kind: display
   optional: true
+- id: fleet-race-files-toggle
+  selector: '[data-testid="fleet-race-files-toggle"]'
+  kind: interactive
+  optional: true
+- id: fleet-race-files
+  selector: '[data-testid="fleet-race-files"]'
+  kind: display
+  optional: true
 - id: fleet-race-receipt
   selector: '[data-testid="fleet-race-receipt"]'
   kind: display
@@ -28069,6 +28077,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2831–R2835 的 TC-AGENT-RACE-FILES-01 在 F-WS-6 通过 48 步区分历史、计数、原分支和另行请求的文本核对，含主动隐藏和重新比较。
 
 R2826–R2830 的 TC-AGENT-HANDOFF-OUTCOME-01 在 F-WS-6 增加原派发结算结果，覆盖签收先于结算、收件方重试和权限失效。
 

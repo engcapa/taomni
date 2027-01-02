@@ -396,12 +396,16 @@ impl OrchestrationService {
                 .all(|cap| snapshot.capabilities.iter().any(|v| v == *cap)))
         .then_some(requested);
         let mut snapshot = snapshot;
-        snapshot
-            .capabilities
-            .retain(|cap| !matches!(cap.as_str(), "race.compareArtifact" | "race.reviewBranch"));
+        snapshot.capabilities.retain(|cap| {
+            !matches!(
+                cap.as_str(),
+                "race.compareArtifact" | "race.reviewBranch" | "race.inspectFiles"
+            )
+        });
         if race_review_epoch.is_some() {
             snapshot.capabilities.push("race.compareArtifact".into());
             snapshot.capabilities.push("race.reviewBranch".into());
+            snapshot.capabilities.push("race.inspectFiles".into());
         }
         let handle = SubscriptionHandle {
             subscription_id: snapshot.subscription_id.clone(),

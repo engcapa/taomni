@@ -1,4 +1,13 @@
 export const raceEN = {
+  raceFilesShow: "Review saved file text",
+  raceFilesHide: "Hide file text",
+  raceFilesHelp: "Read both versions of up to eight ordinary text files if the branch is still at the starting commit. Sensitive or unsupported files block the entire view.",
+  raceFilesFailed: "Could not verify all files. Check the branch and the original artifact again.",
+  raceFilesShown: "{count} files · This view closes in one minute. No changes have been applied.",
+  raceFileBefore: "Starting version",
+  raceFileAfter: "Winner’s version",
+  raceFileEmpty: "Empty file",
+  raceFileAbsent: "File absent",
   raceSelection: "Choose a race winner",
   raceHistory: "Recorded winners",
   raceHistoryWinner: "Race {raceId} · Winner {winnerTaskId} · Dispatch {dispatchId}",
@@ -34,6 +43,15 @@ export const raceEN = {
 };
 
 export const raceZHCN: typeof raceEN = {
+  raceFilesShow: "核对已保存的文件文本",
+  raceFilesHide: "隐藏文件文本",
+  raceFilesHelp: "分支仍在起始提交时，可读取最多 8 份普通文本文件的前后版本。含敏感或不支持的文件时，整组不显示。",
+  raceFilesFailed: "无法核实全部文件，请重新检查分支和原制品。",
+  raceFilesShown: "共 {count} 份文件。一分钟后自动隐藏，未应用任何改动。",
+  raceFileBefore: "起始版本",
+  raceFileAfter: "胜者版本",
+  raceFileEmpty: "空文件",
+  raceFileAbsent: "文件不存在",
   raceSelection: "选择竞速胜者",
   raceHistory: "已登记的竞速胜者",
   raceHistoryWinner: "竞速 {raceId} · 胜者 {winnerTaskId} · 派发 {dispatchId}",

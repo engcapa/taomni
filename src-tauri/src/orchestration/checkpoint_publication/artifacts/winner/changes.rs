@@ -1,5 +1,5 @@
-//! Only counts cross the desktop boundary. Paths may be non-UTF-8 or
-//! contain newlines and are used only to reject duplicate entries.
+//! Comparison accepts raw names, including newlines or non-UTF-8 bytes.
+//! The separate text inspection imposes stricter constraints on every path.
 use super::{Result, changed};
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -40,6 +40,20 @@ fn parse(raw: &[u8], width: usize) -> Result<Changes> {
 }
 
 pub(super) fn inspect(raw: &[u8], width: usize) -> Result<(Changes, BTreeSet<&[u8]>)> {
+    walk(raw, width, |_| Ok(()))
+}
+
+pub(super) struct Change<'a> {
+    pub path: &'a [u8],
+    pub old: Option<(&'a str, &'a str)>,
+    pub new: Option<(&'a str, &'a str)>,
+}
+
+pub(super) fn walk<'a>(
+    raw: &'a [u8],
+    width: usize,
+    mut record: impl FnMut(Change<'a>) -> Result<()>,
+) -> Result<(Changes, BTreeSet<&'a [u8]>)> {
     if !matches!(width, 40 | 64) || raw.len() > MAX_BYTES {
         return Err(changed());
     }
@@ -98,6 +112,11 @@ pub(super) fn inspect(raw: &[u8], width: usize) -> Result<(Changes, BTreeSet<&[u
         {
             result.special += 1;
         }
+        record(Change {
+            path,
+            old: (before != "000000").then_some((before, old)),
+            new: (after != "000000").then_some((after, new)),
+        })?;
     }
     Ok((result, names))
 }

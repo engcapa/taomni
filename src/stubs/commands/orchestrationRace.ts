@@ -36,7 +36,7 @@ function contestants(state: StubState): OrchestrationTask[] {
 export function withRaceFixture(state: StubState, snapshot: OrchestrationSubscriptionSnapshot) {
   if (!enabled()) return snapshot;
   return {
-    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select", "race.compareArtifact", "race.reviewBranch"],
+    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select", "race.compareArtifact", "race.reviewBranch", "race.inspectFiles"],
     subscriptionId: "sub-" + (++subscription).toString(16).padStart(32, "0"),
     tasks: [...snapshot.tasks, ...contestants(state)],
   };
@@ -69,6 +69,20 @@ export function compareRaceFixture(state: StubState, args: Record<string, unknow
     || target.dispatchId !== "disp-maple") throw new Error("unverified");
   const base = request.command.againstRunBase;
   if (base !== undefined && base !== "main") throw new Error("unverified");
+  const inspect = request.command.type === "inspectWinnerFiles";
+  if (new URLSearchParams(location.search).get("raceFiles") === "text") {
+    if (inspect && !base) throw new Error("unverified");
+    return { ...target, ...(base && { againstRunBase: base, branchReview: {
+      atBase: true, branchPaths: 0, overlappingWinnerPaths: 0,
+    } }), status: inspect ? "inspected" : "compared", generation: state.generation, runId,
+      changes: { added: 1, deleted: 1, modified: 1, modeOnly: 0, typeChanged: 0, special: 0 },
+      ...(inspect && { files: [
+        { path: "src/callback.ts", before: "submit();", after: "await submit();" },
+        { path: "docs/notes.md", before: null, after: "" },
+        { path: "src/unused.ts", before: "export {};", after: null },
+      ] }) };
+  }
+  if (inspect) throw new Error("unverified");
   return { ...target, ...(base && { againstRunBase: base, branchReview: {
     atBase: false, branchPaths: 4, overlappingWinnerPaths: 2,
   } }), status: "compared", generation: state.generation, runId,

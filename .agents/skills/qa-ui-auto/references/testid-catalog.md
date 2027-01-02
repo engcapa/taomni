@@ -4695,6 +4695,8 @@
 - `[data-testid="fleet-race-changes"]` — display [optional] — F-WS-6.fleet-race-changes
 - `[data-testid="fleet-race-check-branch"]` — interactive [optional] — F-WS-6.fleet-race-check-branch
 - `[data-testid="fleet-race-branch-report"]` — display [optional] — F-WS-6.fleet-race-branch-report
+- `[data-testid="fleet-race-files-toggle"]` — interactive [optional] — F-WS-6.fleet-race-files-toggle
+- `[data-testid="fleet-race-files"]` — display [optional] — F-WS-6.fleet-race-files
 - `[data-testid="fleet-race-receipt"]` — display [optional] — F-WS-6.fleet-race-receipt
 - `[data-testid="fleet-race-models"]` — interactive — F-WS-6.fleet-race-models
 - `[data-testid="fleet-race-limit"]` — interactive [optional] — F-WS-6.fleet-race-limit

@@ -44,6 +44,10 @@ enum Action {
         #[serde(default)]
         against_run_base: Option<String>,
     },
+    InspectWinnerFiles {
+        target: winner::Target,
+        against_run_base: String,
+    },
     Cleanup {
         operation: cleanup::Operation,
     },
@@ -195,7 +199,11 @@ impl Context<'_> {
             Action::CompareWinner {
                 target,
                 against_run_base,
-            } => winner::compare(self, &target, against_run_base.as_deref()),
+            } => winner::compare(self, &target, against_run_base.as_deref(), false),
+            Action::InspectWinnerFiles {
+                target,
+                against_run_base,
+            } => winner::compare(self, &target, Some(&against_run_base), true),
             Action::Cleanup { operation } => cleanup::execute(self, operation),
             Action::List { after } => {
                 let s = service.store_guard()?;
@@ -298,7 +306,9 @@ pub(crate) fn execute(
         }
         _ => None,
     };
-    let winner_owner = if let Action::CompareWinner { target, .. } = &req.command {
+    let winner_owner = if let Action::CompareWinner { target, .. }
+    | Action::InspectWinnerFiles { target, .. } = &req.command
+    {
         if actor.device_id.as_deref() != Some("local-desktop")
             || actor.run_id.is_some()
             || actor.dispatch_id.is_some()

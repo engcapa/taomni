@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { checkedFiles } from "./raceFiles";
 import { fields } from "./workerOperation";
 
 export type RaceComparison = {
@@ -35,14 +36,14 @@ export function eligibleBranch(base: string) {
       && !part.includes("..") && !/(?:\.|\.lock)$/i.test(part));
 }
 
-async function read(generation: string, runId: string, target: RaceComparison, base?: string) {
+async function read(generation: string, runId: string, target: RaceComparison, base?: string, files = false) {
   const branch = base !== undefined;
   if (branch && !eligibleBranch(base)) throw new Error("invalid branch");
-  const command = { type: "compareWinner", target, ...(branch && { againstRunBase: base }) };
+  const command = { type: files ? "inspectWinnerFiles" : "compareWinner", target, ...(branch && { againstRunBase: base }) };
   const response = await invoke<RaceComparison & {
-    generation: string; runId: string; status: string; changes: RaceChanges; againstRunBase?: string; branchReview?: BranchReview;
+    generation: string; runId: string; status: string; changes: RaceChanges; againstRunBase?: string; branchReview?: BranchReview; files?: unknown;
   }>("orchestration_artifact_retirement", { request: { generation, runId, command } });
-  if (!fields(response, branch ? 12 : 10) || response.status !== "compared" || response.runId !== runId || response.generation !== generation
+  if (!fields(response, files ? 13 : branch ? 12 : 10) || response.status !== (files ? "inspected" : "compared") || response.runId !== runId || response.generation !== generation
     || response.subscriptionId !== target.subscriptionId || response.taskId !== target.taskId
     || response.dispatchId !== target.dispatchId || response.raceId !== target.raceId || response.revision !== target.revision
     || response.eventSeq !== target.eventSeq || !fields(response.changes, 6)) throw new Error("unverified");
@@ -60,18 +61,30 @@ async function read(generation: string, runId: string, target: RaceComparison, b
     (n) => Number.isSafeInteger(n) && n >= 0 && n <= 4096,
   ) || overlappingWinnerPaths > total || (branchPaths === 0 && overlappingWinnerPaths !== 0)
     || (atBase && branchPaths !== 0)) throw new Error("invalid branch counts");
-  return { changes, review: { atBase, branchPaths, overlappingWinnerPaths } };
+  return { changes, review: { atBase, branchPaths, overlappingWinnerPaths }, files: response.files };
 }
 
 export async function compareArtifact(generation: string, runId: string, target: RaceComparison): Promise<RaceChanges> {
   return (await read(generation, runId, target)).changes;
 }
 
+function matchCounts(changes: RaceChanges, prior: RaceChanges) {
+  return (Object.keys(changes) as (keyof RaceChanges)[]).every((key) => changes[key] === prior[key]);
+}
+
+export async function inspectRaceFiles(
+  generation: string, runId: string, target: RaceComparison, base: string, prior: RaceChanges,
+) {
+  const { changes, review, files } = await read(generation, runId, target, base, true);
+  if (!review?.atBase || !matchCounts(changes, prior)) throw new Error("unverified");
+  return checkedFiles(files, changes);
+}
+
 export async function reviewRaceBranch(
   generation: string, runId: string, target: RaceComparison, base: string, prior: RaceChanges,
 ): Promise<BranchReview> {
   const { changes, review } = await read(generation, runId, target, base);
-  if (!review || (Object.keys(changes) as (keyof RaceChanges)[]).some((key) => changes[key] !== prior[key])) {
+  if (!review || !matchCounts(changes, prior)) {
     throw new Error("unverified");
   }
   return review;
