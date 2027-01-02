@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import time
 
+from ..browser_public import observe
 from .desktop import painted
 from .desktop_input import CTRL, DEVTOOLS, MAC, Input
 from .lab import Lab
@@ -81,8 +82,30 @@ def inspect(case, ctx):
     # live textarea, current paint and native window before injecting.
     time.sleep(.55)
     info = case.lab.geometry
+    # The pointer move itself can repaint the previously focused control,
+    # and overlay scrollbars fade after the last scroll event. Do not bind
+    # the menu to a transient frame. Never retry or rebase a stale hit.
+    check(info["moved"] and info["zoomed"], "The inspect target moved back")
+    case.input.page(ctx, info["x"], info["y"], button=None)
+    frame = case.base["frame"]
+    since = None
+
+    def settled():
+        nonlocal frame, since
+        row = observe(ctx)
+        check(case.lab.geometry == info and not row["error"] and not row["loading"]
+              and row["lease"] and row["surfaces"] == 1 and row["sandbox"] == "enabled"
+              and redact(row["mount"]) == case.base["mount"]
+              and row["document"] == case.base["document"] and row["frame"] >= frame,
+              "The zoomed inspect target or its owner changed")
+        now = time.monotonic()
+        if frame != row["frame"] or since is None:
+            frame, since = row["frame"], now
+        return frame > case.base["frame"] and now - since >= 1.5
+
+    until(settled, "No stable zoomed frame under the pointer", 5)
     case.input.page(ctx, info["x"], info["y"], button=3)
-    return dict(button="secondary", afterScroll=True, afterZoom=True)
+    return dict(button="secondary", afterScroll=True, afterZoom=True, frame=frame)
 
 
 def run(case, ctx, phase):
@@ -124,6 +147,8 @@ def run(case, ctx, phase):
     if phase == "inspect":
         return inspect(case, ctx)
     if phase == "selected":
+        check(not ctx.session.execute("return !!document.querySelector('[data-testid=bv2-tool-error]')"),
+              "Inspect was rejected before native tool activation")
         window, tree = visible(case)
         check(window == case.tool, "Inspect opened another native tool")
         text(case, "inspecttoola")
