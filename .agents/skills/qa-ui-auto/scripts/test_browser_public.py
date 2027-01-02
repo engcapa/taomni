@@ -78,20 +78,28 @@ class PublicWorkbench(unittest.TestCase):
             result = json.loads((folder / "public-baidumap-close.json").read_bytes())
             self.assertEqual(result["posixRetirements"], [denied])
             self.assertTrue(owner.public_open)
-            owner.public_rows = [{"key": "amap"}]
+            self.assertFalse((folder / "public-baidumap-release.json").exists())
             with patch.object(public, "observe", return_value=blank):
+                owner.public_rows = [{"key": "gov"}]
                 with self.assertRaisesRegex(StepError, "orderly"):
                     public.run(ctx, "closed")
+                self.assertFalse((folder / "public-gov-release.json").exists())
                 self.assertNotIn("released", owner.public_rows[-1])
                 file.write_text(json.dumps(good))
                 public.run(ctx, "closed")
                 self.assertEqual(owner.public_rows[-1]["nativeExit"], good)
                 self.assertTrue(owner.public_rows[-1]["released"])
+                path = folder / "public-gov-release.json"
+                raw = path.read_bytes()
+                self.assertEqual(json.loads(raw), dict(key="gov", released=True, nativeExit=good,
+                                                        seconds=owner.public_rows[-1]["releaseSeconds"]))
                 owner.public_open = True
                 owner.public_rows.append({"key": "bing"})
                 with self.assertRaisesRegex(StepError, "orderly"):
                     public.run(ctx, "closed")
                 self.assertTrue(owner.public_open)
+                self.assertEqual(path.read_bytes(), raw)
+                self.assertFalse((folder / "public-bing-release.json").exists())
                 self.assertNotIn("released", owner.public_rows[-1])
 
     def test_explicit_network_consent_required_before_install(self):

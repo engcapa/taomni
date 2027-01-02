@@ -7,6 +7,7 @@ description: >-
   advertisement, sign in or submit a form.
   For macOS and Linux comparisons, require a new successful native shutdown receipt for each site.
   Keep the supervisor verdict with any failed close, even if the process already exited.
+  Save a separate release receipt before advancing. A clean release alone cannot pass navigation.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 covers: [F-BROWSER-1, F-Modules-1]

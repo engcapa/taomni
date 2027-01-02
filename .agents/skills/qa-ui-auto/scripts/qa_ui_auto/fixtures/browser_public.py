@@ -370,7 +370,8 @@ def run(ctx, phase):
     if owner.public_open:
         if phase != "closed":
             raise StepError("Close the previous document first")
-        until = time.monotonic() + 24
+        started = time.monotonic()
+        until = started + 24
         while True:
             row = observe(ctx)
             if (row["tabs"] == 1 and not row["surfaces"] and not row["lease"]
@@ -382,8 +383,19 @@ def run(ctx, phase):
                 raise StepError(f"Browser did not release the tab and profile after {rows[-1]['key']}")
             time.sleep(0.2)
         check_posix_release(ctx, row)
+        # Preserve each verified close even if a later site prevents the
+        # aggregate report. The receipt does not confer a navigation pass.
+        site = rows[-1]
+        if site["key"] not in sites:
+            raise StepError("Unexpected release target")
+        receipt = dict(key=site["key"], released=True, seconds=round(time.monotonic() - started, 3))
+        if "nativeExit" in site:
+            receipt["nativeExit"] = site["nativeExit"]
+        path = folder / ("public-" + site["key"] + "-release.json")
+        with path.open("x", encoding="utf8") as stream:
+            json.dump(receipt, stream, sort_keys=True)
         owner.public_open = False
-        rows[-1]["released"] = True
+        site.update(released=True, releaseSeconds=receipt["seconds"])
         return "Closed the native surface and released the profile"
     if len(rows) < len(sites):
         if phase != tuple(sites)[len(rows)]:
