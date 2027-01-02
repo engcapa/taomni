@@ -9,6 +9,7 @@ import re
 import subprocess
 
 from ...provenance import digest_file
+from ...steps import StepError
 from .monitor import process_key, redact
 from .package import check, obj, HOST
 
@@ -43,6 +44,43 @@ def parse(raw, known):
         peers.append(dict(owner=redact((pid, target[0])), role=target[1], **dict(zip(METRICS, row))))
         seen.add(pid)
     return dict(summary=summary, peers=peers)
+
+
+def rejected(raw, known):
+    """Aggregate only counters when no live, signed owner could be proved."""
+    result = {"accepted": False, "reason": "invalid"}
+    if not 0 < len(raw) <= 65536:
+        return result
+    try:
+        lines = raw.decode("ascii").splitlines()
+        if not lines or not lines[0].startswith("summary "):
+            return result
+        summary = dict(zip(SUMMARY, values(lines[0][8:], len(SUMMARY))))
+        counters = Counter()
+        reasons = Counter()
+        seen = set()
+        for line in lines[1:]:
+            if not line.startswith("owner "):
+                return result
+            pid, birth, network, *row = values(line[6:], len(METRICS) + 3)
+            target = known.get(pid)
+            if pid in seen:
+                reason = "duplicate"
+            elif not target:
+                reason = "unseen"
+            elif abs((birth / 1e7 - 11644473600) - target[0]) >= .002:
+                reason = "lifetime"
+            elif (target[1], network) not in (("network", 1), ("browser", 0)):
+                reason = "role"
+            else:
+                reason = "matched"
+            seen.add(pid)
+            reasons[reason] += 1
+            counters.update(dict(zip(METRICS, row)))
+    except (UnicodeError, StepError):
+        return result
+    return dict(accepted=False, reason="owners" if seen else "no-owner", summary=summary,
+                ownerChecks=dict(reasons), packetCounts=dict(counters))
 
 
 def verify(proof, number):
@@ -131,7 +169,11 @@ class Observation:
         try:
             output, _ = self.process.communicate(b"Q", timeout=12)
             code = self.process.returncode
-            proof = parse(output, self.owners)
+            try:
+                proof = parse(output, self.owners)
+            except (StepError, UnicodeError):
+                self.case.record("windows-observer-rejected", rejected(output, self.owners))
+                raise
             self.case.record("windows-observer", dict(code=code, **proof))
             verify(proof, self.case.number)
             if self.case.number == 35:

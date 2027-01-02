@@ -17,6 +17,7 @@ from qa_ui_auto.fixtures.browser_compat import chrome_reference as chrome
 from qa_ui_auto.fixtures.browser_compat import native_consent as native
 from qa_ui_auto.fixtures.browser_compat import windows_admission as admission
 from qa_ui_auto.fixtures.browser_compat import windows_consent as consent
+from qa_ui_auto.fixtures.browser_compat import windows_trace as trace
 from qa_ui_auto.steps import StepError
 
 
@@ -26,6 +27,43 @@ def ok():
 
 
 class AdmissionTests(unittest.TestCase):
+    def test_socket_rejections_bind_role_and_family_but_cannot_report_success(self):
+        for stage in ("socket-browser-v4", "socket-browser-v6", "socket-service-v4", "socket-service-v6"):
+            watch = dict(schema=1, stage=stage, kind="refused", line=170)
+            self.assertEqual(admission.project_watch(json.dumps(watch)), watch)
+            blocked = dict(ok(), stage=stage, admitted=False)
+            self.assertEqual(admission.project(json.dumps(blocked)), blocked)
+            with self.assertRaises(StepError):
+                admission.project(json.dumps(dict(blocked, admitted=True)))
+        with self.assertRaises(StepError):
+            admission.project_watch(json.dumps(dict(watch, stage="socket-service-127.0.0.1")))
+
+    def test_failed_kernel_proofs_retain_only_bounded_aggregates_and_still_fail(self):
+        summary = b"summary " + b" ".join([b"0"] * len(trace.SUMMARY)) + b"\n"
+        counts = b" ".join([b"1"] * len(trace.METRICS))
+        line = b"owner 778899 116444737000000000 1 " + counts + b"\n"
+        for known, reason in (({}, "unseen"), ({778899: (99, "network")}, "lifetime"),
+                              ({778899: (100, "renderer")}, "role")):
+            obj = trace.Observation.__new__(trace.Observation)
+            obj.process = Mock()
+            obj.process.communicate.return_value = (summary + line, None)
+            obj.owners, obj.case = known, Mock()
+            with self.assertRaises(StepError):
+                obj.finish()
+            obj.case.record.assert_called_once()
+            name, report = obj.case.record.call_args.args
+            self.assertEqual(name, "windows-observer-rejected")
+            self.assertFalse(report["accepted"])
+            self.assertEqual(report["ownerChecks"], {reason: 1})
+            self.assertEqual(report["packetCounts"]["unknown"], 1)
+            self.assertNotIn("778899", json.dumps(report))
+            self.assertNotIn("116444737000000000", json.dumps(report))
+            obj.process.stdout.close.assert_called_once()
+        self.assertEqual(trace.rejected(summary, {})["reason"], "no-owner")
+        self.assertEqual(trace.rejected(summary + line * 2, {})["ownerChecks"]["duplicate"], 1)
+        for invalid in (b"", b" " * 65537, b"\xff", summary + b"private", summary + line + b"owner name"):
+            self.assertEqual(trace.rejected(invalid, {}), {"accepted": False, "reason": "invalid"})
+
     def test_process_trace_failure_is_preserved_alongside_windows_child_evidence(self):
         instance = Mock()
         instance.stack.close.side_effect = StepError("unmatched process")

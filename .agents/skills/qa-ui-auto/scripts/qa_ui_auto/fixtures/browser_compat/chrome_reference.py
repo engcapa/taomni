@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from .lab_access import hosted, nss, PROXY, SOCKS
+from . import chrome_startup
 from .monitor import PROHIBITED, RESTRICTED, alive, until
 from .package import check, ordinary, obj
 from ...provenance import digest_file
@@ -134,16 +135,26 @@ def opened(case, name, route):
                 "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
                 "--disable-sync", "--disable-component-update",
                 "--proxy-server=" + proxy if proxy else "--no-proxy-server", lab.bind(name)]
-        proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, env=env, cwd=folder)
+        observe = platform.system() == "Windows" and hosted()
+        if observe:
+            lab.access.reference_hello = 0
+        proc, startup = chrome_startup.launch(args, observe=observe, env=env, folder=folder)
         owner = psutil.Process(proc.pid)
         try:
-            lab.wait(name, seconds=30)
+            try:
+                lab.wait(name, seconds=30)
+            except Exception:
+                if observe:
+                    case.record(name + "-startup", startup.failed(proc, lab, name))
+                raise
             check_running(owner, browser)
             yield
             check_running(owner, browser)
             if policies is not None:
                 check(unmanaged() == policies, "Chrome policy changed during the reference run")
         finally:
-            retire(proc, owner)
+            try:
+                retire(proc, owner)
+            finally:
+                startup.finish()
         until(lambda: not lab.proxies.tunnels, "A reference browser relay failed to retire", 8)

@@ -200,6 +200,14 @@ class Access:
                 self.cert, self.label = folder / "test.pem", record["label"]
                 files = [server(folder / f"cert-{k}.pem", folder / f"key-{k}.pem") for k in (1, 0)]
             (self.tls, self.leaf, self.key), (self.invalid, _, _) = files
+            if SYSTEM_NAME == "Windows" and case.number in (3, 4, 5, 35):
+                self.reference_hello = 0
+
+                def client_hello(_channel, hostname, _context):
+                    if hostname == self.name:
+                        self.reference_hello = min(self.reference_hello + 1, 1000)
+
+                self.tls.sni_callback = client_hello
 
     def origin(self, name=None, *, secure=True):
         host = name or self.name

@@ -8,14 +8,15 @@ import re
 
 from .package import check, read
 
-STAGES = frozenset("""
+SOCKET_VETO = frozenset({"socket-browser-v4", "socket-browser-v6", "socket-service-v4", "socket-service-v6"})
+STAGES = SOCKET_VETO | frozenset("""
 entry inventory copy copy-integrity container ownership profile route spawn bootstrap
 wfp-engine wfp-rules wfp-commit intent verify-boundary job gpu-intent child-image
 child-command network-token gpu-token child-token required-children sockets
 gpu-modules gpu-warp gpu-swiftshader gpu-missing-d3d11
 """.split())
 FIELDS = {"schema", "stage", "diagnostic", "admitted", "elapsedMs", "childMask", "line", "win32", "wfp", "timeout"}
-WATCH_STAGES = frozenset("""
+WATCH_STAGES = SOCKET_VETO | frozenset("""
 watch-control verify-boundary job child-image child-command network-token gpu-token
 child-token required-children sockets gpu-modules gpu-warp gpu-swiftshader
 gpu-missing-d3d11 renderer-settle
@@ -37,7 +38,8 @@ def project(raw):
           and row["schema"] == 1 and 0 <= row["elapsedMs"] <= 86_400_000
           and 0 <= row["childMask"] <= 63 and 0 <= row["line"] < 2**32 and 0 <= row["wfp"] < 2**32
           and (row["win32"] is None or type(row["win32"]) is int and -(2**31) <= row["win32"] < 2**31)
-          and (not row["admitted"] or not row["timeout"] and row["win32"] is None),
+          and (not row["admitted"] or row["stage"] not in SOCKET_VETO
+               and not row["timeout"] and row["win32"] is None),
           "Invalid Windows admission evidence")
     return row
 
