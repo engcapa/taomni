@@ -201,6 +201,17 @@ impl Runtime {
         generation: Uuid,
         diagnostic: bool,
     ) -> io::Result<Self> {
+        let runtime = Self::reserve(context, generation)?;
+        if let Err(err) = index.extract(&runtime.base, diagnostic) {
+            if runtime.retire().is_err() {
+                context.quarantine();
+            }
+            return Err(err);
+        }
+        Ok(runtime)
+    }
+
+    fn reserve(context: &Context, generation: Uuid) -> io::Result<Self> {
         let parent = context.root().parent().ok_or_else(failed)?.to_path_buf();
         if !ordinary(&parent) || generation.is_nil() || context.launch.is_nil() {
             return Err(failed());
@@ -231,19 +242,12 @@ impl Runtime {
         lock.try_lock().map_err(|_| failed())?;
         serde_json::to_writer(&mut lock, &proof)?;
         lock.sync_all()?;
-        let runtime = Self {
+        Ok(Self {
             parent,
             base,
             lock,
             proof,
-        };
-        if let Err(err) = index.extract(&runtime.base, diagnostic) {
-            if runtime.retire().is_err() {
-                context.quarantine();
-            }
-            return Err(err);
-        }
-        Ok(runtime)
+        })
     }
 
     pub fn image(&self, diagnostic: bool) -> PathBuf {
@@ -276,7 +280,19 @@ impl Runtime {
         Ok(())
     }
 
-    pub fn retire(self) -> io::Result<()> {
+    // With a failed protocol the owner stays quarantined in this host.
+    // Keep the original descriptor proof and directory inode together so
+    // only recover() can reclaim them after a fresh, independent census.
+    pub fn after_reap(self, keep_proof: bool) -> io::Result<bool> {
+        if keep_proof {
+            self.validate()?;
+            return Ok(false);
+        }
+        self.retire()?;
+        Ok(true)
+    }
+
+    fn retire(self) -> io::Result<()> {
         self.validate()?;
         // Platform reaping precedes removal. remove_dir_all never follows
         // symlinks. Mac framework aliases are verified by the bundle owner.
@@ -294,6 +310,10 @@ fn present(path: &Path) -> io::Result<bool> {
 }
 
 pub(super) fn recover(parent: &Path) -> io::Result<()> {
+    recover_with(parent, system::verify_retired)
+}
+
+fn recover_with(parent: &Path, census: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
     if !ordinary(parent) {
         return Err(failed());
     }
@@ -325,12 +345,22 @@ pub(super) fn recover(parent: &Path) -> io::Result<()> {
         proof,
     };
     runtime.validate()?;
-    system::verify_retired(&runtime.base)?;
+    census(&runtime.base)?;
+    // Keep the locked owner bound to this path across the census. Copying
+    // the same nonce into a replacement file does not transfer its lock.
+    let expected = owner.metadata()?;
+    let current = file(&marker, 36)?.metadata()?;
+    if expected.dev() != current.dev() || expected.ino() != current.ino() {
+        return Err(failed());
+    }
     let generation = runtime.proof.generation;
     runtime.retire()?;
     fs::remove_file(marker)?;
     super::super::temporary::retire_interrupted(parent, generation)
 }
+
+#[cfg(test)]
+mod recovery_tests;
 
 #[cfg(test)]
 mod tests {
