@@ -809,6 +809,18 @@ verification:
       Never enlarge the schema limit, omit commitments, downgrade an anchored grant to legacy or backfill missing
       evidence. Independently confirm no partial receipt/grant, duplicate debit, new payer or altered personal
       limits. This acceptance scenario requires the production bounded-persistence implementation first.
+  - check: In separately authorized two-active and six-active replacement histories, record the original v34
+      funding rollover bytes, all exact original individual openings and the separate local proof body. Inspect
+      persisted raw rollover, budget/status projections and per-role/master audit. Create the approved isolated
+      backup, restore into a new generation and independently re-read historical allocation and later attribution.
+      Repeat with missing or damaged local private body and keep an unrelated neighboring grant and ledger intact.
+    method: external
+    reason: Compact funding rollover must stay within existing 8192-byte limit and retain its original allocation
+      bytes; public status and audit must not export private consent/openings, only the exact bounded commitments
+      and permitted redacted results. Separate local private receipt is not exported or reused on backup/generation
+      change. A missing/damaged body blocks witnessed later-charge attribution and new membership authority;
+      original valid historical grants, master audit and unrelated data remain readable/unchanged. Compare real
+      backup and restore contents, no old consent reuse, partial write, new debit or funding grant.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
