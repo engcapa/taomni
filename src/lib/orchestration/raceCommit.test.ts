@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { checkWinnerCommit, reviewWinnerCommit, saveWinnerCommit } from "./raceCommit";
+import { checkWinnerCommit, confirmWinnerRecovery, reviewWinnerCommit, reviewWinnerRecovery, saveWinnerCommit } from "./raceCommit";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const wire = vi.mocked(invoke);
@@ -54,7 +54,7 @@ it("sends only the bound object for review, then a separate confirmed token exac
   expect(wire).toHaveBeenCalledTimes(2);
 });
 
-it.each(["absent", "uncertain", "saved"])("checks %s independently without resending a preview or authorization", async (status) => {
+it.each(["absent", "uncertain", "saved", "recoveryAvailable"])("checks %s independently without resending a preview or authorization", async (status) => {
   wire.mockResolvedValueOnce({ ...saved, candidate: another, status, branchUse: "unknown" });
   expect(await checkWinnerCommit(scope)).toEqual({ candidate: another, status, branchUse: "unknown" });
   expect(wire).toHaveBeenCalledExactlyOnceWith("orchestration_artifact_retirement", {
@@ -109,4 +109,49 @@ it("does not turn an ambiguous acknowledgement or a different valid object into 
   await expect(saveWinnerCommit(scope, proof)).rejects.toThrow("unverified");
   wire.mockResolvedValueOnce({ ...saved, status: "uncertain" });
   expect(await saveWinnerCommit(scope, proof)).toEqual({ candidate, status: "uncertain", branchUse: "free" });
+});
+
+it("separates read, exact pending-record review and confirmed recovery from any Git save", async () => {
+  wire.mockResolvedValueOnce({ ...saved, status: "recoveryAvailable" });
+  const check = await checkWinnerCommit(scope);
+  expect(check).toEqual({ candidate, status: "recoveryAvailable", branchUse: "free" });
+  wire.mockResolvedValueOnce({ ...ready, status: "recoveryReady" });
+  const proof = await reviewWinnerRecovery(scope, check.candidate);
+  expect(proof).not.toHaveProperty("review");
+  expect(wire).toHaveBeenLastCalledWith("orchestration_artifact_retirement", {
+    request: { ...envelope, command: { type: "reviewWinnerRecovery", ...route, object: candidate.object } },
+  });
+  wire.mockResolvedValueOnce({ ...saved, status: "recoveryClosed" });
+  expect(await confirmWinnerRecovery(scope, proof)).toEqual({ candidate, status: "recoveryClosed", branchUse: "free" });
+  expect(wire).toHaveBeenLastCalledWith("orchestration_artifact_retirement", {
+    request: { ...envelope, command: { type: "confirmWinnerRecovery", ...route, object: candidate.object, review, confirmed: true } },
+  });
+  expect(wire).toHaveBeenCalledTimes(3);
+});
+
+it("rejects ordinary save reviews, stale ownership and mismatched recovery receipts", async () => {
+  for (const patch of [
+    { status: "ready" }, { status: "recoveryAvailable" }, { candidate: another },
+    { subscriptionId: "sub-" + "b".repeat(32) }, { expiresAtMs: now },
+  ]) {
+    wire.mockResolvedValueOnce({ ...ready, status: "recoveryReady", ...patch });
+    await expect(reviewWinnerRecovery(scope, candidate)).rejects.toThrow("unverified");
+  }
+  wire.mockResolvedValueOnce({ ...ready, status: "recoveryReady" });
+  const proof = await reviewWinnerRecovery(scope, candidate);
+  wire.mockClear();
+  await expect(confirmWinnerRecovery({ ...scope, target: { ...target, revision: "20" } }, proof)).rejects.toThrow("unverified");
+  expect(wire).not.toHaveBeenCalled();
+  for (const patch of [{ status: "saved" }, { status: "recoveryAvailable" }, { status: "absent" }, { candidate: another }, { after: "unexpected" }]) {
+    wire.mockResolvedValueOnce({ ...saved, status: "recoveryClosed", ...patch });
+    await expect(confirmWinnerRecovery(scope, proof)).rejects.toThrow("unverified");
+  }
+  wire.mockResolvedValueOnce({ ...saved, status: "recoveryClosed" });
+  await expect(checkWinnerCommit(scope)).rejects.toThrow("unverified");
+  wire.mockResolvedValueOnce({ ...saved, status: "uncertain" });
+  expect(await confirmWinnerRecovery(scope, proof)).toEqual({ candidate, status: "uncertain", branchUse: "free" });
+  wire.mockClear();
+  vi.setSystemTime(proof.expiresAtMs);
+  await expect(confirmWinnerRecovery(scope, proof)).rejects.toThrow("unverified");
+  expect(wire).not.toHaveBeenCalled();
 });
