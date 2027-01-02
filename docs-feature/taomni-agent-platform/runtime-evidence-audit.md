@@ -4,6 +4,8 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
+**R3031–R3035 · 未公布 OFS renderer 草案（待执行）**。[独立用例和证据边界](rounds-3031-3035.md)。明确 opt-in 的合成 fixture、TC-AGENT-OFS-CONFLICT-01(B) 224 步/5 需求只完成结构与行为映射。独立源码终审、精确浏览器、真实 Native 仍待，旧模式不变；未公布 capability。
+
 **R3026–R3030 开发增量**　[Linux 原凭据父目录固定句柄](rounds-3026-3030.md)。原检查后父目录/整个 HOME 替换不再触及异己 leaf，检测变化后不继续 retirement，原 mode/幂等/退出门禁保留。实际可丢弃文件操作2/5→16/16；TC-AGENT-033(N) 只增独立外验，完整 Native/真实退出/namespace 未验。
 
 **R3016–R3020 开发增量**　[原 provider 一次许可防复活](rounds-3016-3020.md)。原 monotonic/wall 界、同 instance 实际观察 loss、事务回滚和其他账户不受影响，源码23/23、独立24/24；TC-AGENT-059(B)、TC-AGENT-237(B)、TC-AGENT-279(B) 仅补真实外验，完整 Native 与真实账户/provider/restart 待。

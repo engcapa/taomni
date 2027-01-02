@@ -35,6 +35,8 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R3031–R3035 · 未公布 OFS renderer 草案（待执行）**。[独立用例和证据边界](rounds-3031-3035.md)。明确 opt-in 的合成 fixture、新 OFS 独立用例 224 步/5 需求只完成结构与行为映射。独立源码终审、精确浏览器、真实 Native 仍待，旧模式不变；未公布 capability。
+
 **R3026–R3030 · Linux 受管 HOME 固定凭据父目录**。[开发检查点](rounds-3026-3030.md)。原核对后替换路径不能改写 fixed leaf 的原 held descriptor，检测变化后停止原清退；实测基线2/5、候选16/16，原退出/归档规则不扩。完整 Native、真实 provider 退出或 mount/其他平台未验。
 
 **R3016–R3020 · 原 provider 五分钟一次复核许可不复活**。[开发检查点](rounds-3016-3020.md)。原 exact scope/许可及单调与观察墙钟、同 instance 失权、事务回滚后拒旧许可；不扩账户、计价或重试。原缺陷 0/3，最终隔离源码 23/23、独立 24/24；Native、真实 provider/账单/重启未验。
