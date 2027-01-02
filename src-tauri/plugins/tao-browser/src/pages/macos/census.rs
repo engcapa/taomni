@@ -1,0 +1,267 @@
+use super::*;
+use std::{
+    collections::BTreeSet,
+    ffi::{CString, c_char, c_int},
+};
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Sample {
+    birth: u64,
+    pid: i32,
+    role: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Binding {
+    port: u16,
+    diagnostic: u16,
+}
+
+impl Binding {
+    fn new(route: Route, diagnostic: bool, restricted: bool) -> io::Result<Self> {
+        use taomni_browser_routing::portable::ProxyKind;
+        let port = match (route, diagnostic, restricted) {
+            (Route::AuthenticatedRelay(port), false, true) if port >= 1024 => port,
+            (Route::NativeProxy(ProxyKind::Http, peer), true, false)
+                if peer.ip() == std::net::Ipv4Addr::LOCALHOST && peer.port() >= 1024 =>
+            {
+                peer.port()
+            }
+            _ => return Err(denied()),
+        };
+        Ok(Self {
+            port,
+            diagnostic: u16::from(diagnostic),
+        })
+    }
+}
+
+unsafe extern "C" {
+    fn tao_mac_diagnostic_supported() -> c_int;
+    fn tao_mac_admit(group: c_int, app: *const c_char) -> c_int;
+    fn tao_mac_sample(
+        group: c_int,
+        app: *const c_char,
+        binding: *const Binding,
+        result: *mut Sample,
+        capacity: c_int,
+    ) -> c_int;
+    fn tao_mac_retired(app: *const c_char) -> c_int;
+}
+
+pub(super) fn supported() -> bool {
+    // SAFETY: reads the caller's own OS sandbox status, without pointers.
+    unsafe { tao_mac_diagnostic_supported() == 1 }
+}
+
+fn bundle(base: &Path) -> io::Result<CString> {
+    CString::new(base.join(APP).as_os_str().as_encoded_bytes()).map_err(|_| denied())
+}
+
+pub(in crate::pages) fn verify_retired(base: &Path) -> io::Result<()> {
+    let apps = [bundle(base)?, bundle(&base.join(MAC_DIAGNOSTIC))?];
+    let until = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < until {
+        // SAFETY: both literal canonical app paths remain NUL terminated
+        // through the check. Never retire one while a sibling survives.
+        if apps
+            .iter()
+            .all(|app| unsafe { tao_mac_retired(app.as_ptr()) == 1 })
+        {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    Err(denied())
+}
+
+pub(in crate::pages) struct Guard {
+    group: i32,
+    app: CString,
+    binding: Binding,
+    intents: BTreeMap<u8, u32>,
+    observed: BTreeMap<(i32, u64), u8>,
+    required: BTreeSet<(i32, u64)>,
+    ready: bool,
+}
+
+impl Guard {
+    pub fn attach(
+        _: &UnixStream,
+        route: Route,
+        pid: u32,
+        base: &Path,
+        diagnostic: bool,
+        restricted: bool,
+    ) -> io::Result<Self> {
+        let binding = Binding::new(route, diagnostic, restricted)?;
+        let group = i32::try_from(pid).map_err(|_| denied())?;
+        let app = if diagnostic {
+            bundle(&base.join(MAC_DIAGNOSTIC))?
+        } else {
+            bundle(base)?
+        };
+        // SAFETY: this is the exact single-use app path verified on install.
+        if group <= 1 || unsafe { tao_mac_admit(group, app.as_ptr()) } != 1 {
+            return Err(denied());
+        }
+        Ok(Self {
+            group,
+            app,
+            binding,
+            intents: BTreeMap::new(),
+            observed: BTreeMap::new(),
+            required: BTreeSet::new(),
+            ready: false,
+        })
+    }
+    pub fn current(&self) -> bool {
+        unsafe { libc::getpgid(self.group) == self.group }
+    }
+    pub fn context(&self) -> io::Result<()> {
+        self.current().then_some(()).ok_or_else(denied)
+    }
+    pub fn intent(&mut self, role: u8) -> io::Result<()> {
+        if !b"gnsrav".contains(&role) || self.binding.diagnostic != 0 && b"av".contains(&role) {
+            return Err(denied());
+        }
+        let count = self.intents.entry(role).or_default();
+        *count = count.checked_add(1).ok_or_else(denied)?;
+        if *count > 512 || *count > 1 && b"gn".contains(&role) {
+            return Err(denied());
+        }
+        Ok(())
+    }
+    pub fn activate(&mut self) -> io::Result<()> {
+        let until = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < until && self.current() {
+            if self.audit().is_ok() {
+                self.ready = true;
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        Err(denied())
+    }
+    pub fn audit(&mut self) -> io::Result<()> {
+        let mut values = [Sample::default(); 256];
+        // SAFETY: layout and capacity match native/macos/census.c. The
+        // native sampler borrows this buffer only for the duration of the call.
+        let n = unsafe {
+            tao_mac_sample(
+                self.group,
+                self.app.as_ptr(),
+                &self.binding,
+                values.as_mut_ptr(),
+                256,
+            )
+        };
+        if !(1..=256).contains(&n) {
+            return Err(denied());
+        }
+        let mut required = BTreeSet::new();
+        let mut roles = BTreeSet::new();
+        for v in &values[..n as usize] {
+            let key = (v.pid, v.birth);
+            let tag = u8::try_from(v.role).map_err(|_| denied())?;
+            if !b"bgnsrav".contains(&tag)
+                || !roles.insert(tag) && b"bgn".contains(&tag)
+                || v.birth == 0
+                || self.observed.insert(key, tag).is_some_and(|r| r != tag)
+            {
+                return Err(denied());
+            }
+            if b"bgn".contains(&tag) {
+                required.insert(key);
+            }
+        }
+        if required.len() != 3
+            || !self.required.is_subset(&required)
+            || !self.ready && !roles.contains(&b'r')
+        {
+            return Err(denied());
+        }
+        self.required = required;
+        Ok(())
+    }
+    pub(super) fn network(&self, port: u16) -> io::Result<(i32, CString, i32, u64)> {
+        if !self.ready
+            || !self.current()
+            || self.binding.diagnostic != 1
+            || self.binding.port != port
+            || self.intents.get(&b'n') != Some(&1)
+        {
+            return Err(denied());
+        }
+        let mut networks = self
+            .required
+            .iter()
+            .filter(|&key| self.observed.get(key) == Some(&b'n'));
+        let &(pid, birth) = networks.next().ok_or_else(denied)?;
+        if networks.next().is_some() {
+            return Err(denied());
+        }
+        Ok((self.group, self.app.clone(), pid, birth))
+    }
+
+    pub fn complete(&self, closed: u32) -> io::Result<()> {
+        if !self.ready || (closed == 0) != (self.binding.diagnostic == 1) {
+            return Err(denied());
+        }
+        for tag in b"gnsrav" {
+            if self.intents.get(tag).copied().unwrap_or_default() as usize
+                != self.observed.values().filter(|v| **v == *tag).count()
+            {
+                return Err(denied());
+            }
+        }
+        Ok(())
+    }
+    pub fn finish(&mut self) -> io::Result<serde_json::Value> {
+        let counts: Vec<_> = b"zgnsrav"
+            .iter()
+            .map(|&tag| {
+                [
+                    self.intents.get(&tag).copied().unwrap_or_default(),
+                    self.observed.values().filter(|v| **v == tag).count() as u32,
+                ]
+            })
+            .collect();
+        Ok(serde_json::json!({"intent":counts}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use taomni_browser_routing::portable::ProxyKind;
+
+    #[test]
+    fn independent_modes_never_borrow_each_others_route() {
+        assert_eq!(std::mem::size_of::<Binding>(), 4);
+        let relay = Route::AuthenticatedRelay(40500);
+        let direct = Route::NativeDirect;
+        let proxy = Route::NativeProxy(ProxyKind::Http, "[::1]:8888".parse().unwrap());
+        for route in [relay, direct, proxy] {
+            assert!(Binding::new(route, true, true).is_err());
+            assert!(Binding::new(route, false, false).is_err());
+        }
+        assert!(Binding::new(relay, true, false).is_err());
+        assert!(Binding::new(direct, false, true).is_err());
+        assert!(Binding::new(proxy, false, true).is_err());
+        let ordinary = Binding::new(relay, false, true).unwrap();
+        assert_eq!((ordinary.port, ordinary.diagnostic), (40500, 0));
+        assert!(Binding::new(direct, true, false).is_err());
+        assert!(Binding::new(proxy, true, false).is_err());
+        let listener = "127.0.0.1:38209".parse().unwrap();
+        let local = Route::NativeProxy(ProxyKind::Http, listener);
+        let diagnostic = Binding::new(local, true, false).unwrap();
+        assert_eq!((diagnostic.port, diagnostic.diagnostic), (38209, 1));
+        assert!(Binding::new(local, false, true).is_err());
+        assert!(
+            Binding::new(Route::NativeProxy(ProxyKind::Socks5, listener), true, false).is_err()
+        );
+    }
+}

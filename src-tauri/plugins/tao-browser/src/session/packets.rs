@@ -8,8 +8,11 @@ use std::io;
 #[derive(Default)]
 pub(super) struct Packets {
     sent: u32,
+    tools: super::tools::Tools,
+    media: super::media::Requests,
     received: u32,
     viewport: u32,
+    source: u32,
     dimensions: Option<(u32, u32)>,
     last_frame: u32,
     pending: Option<u32>,
@@ -28,7 +31,12 @@ struct Command {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum Action {
+    PageTool(super::tools::Command),
+    MediaDecision(super::media::Answer),
+    SourceControl(super::tools::SourceControl),
     Visibility {
+        #[serde(default)]
+        source: u32,
         visible: bool,
         width: u32,
         height: u32,
@@ -37,8 +45,7 @@ enum Action {
         frame: u32,
     },
     Close {
-        #[serde(rename = "force")]
-        _force: bool,
+        force: bool,
     },
     Navigate {
         revision: u64,
@@ -82,36 +89,48 @@ enum Action {
 const LIMIT: u32 = i32::MAX as u32;
 
 impl Packets {
-    pub(super) fn command(&mut self, bytes: &[u8], revision: u64) -> io::Result<()> {
+    pub(super) fn command(&mut self, bytes: &[u8], revision: u64) -> io::Result<bool> {
         let message: Command = serde_json::from_slice(bytes).map_err(|_| invalid())?;
         if self.ended || self.sent >= LIMIT || message.sequence != self.sent + 1 {
             return Err(invalid());
         }
+        let detached = matches!(&message.action, Action::Close { force: true });
         match message.action {
             Action::Visibility {
+                source,
                 visible,
                 width,
                 height,
             } => {
-                if self.viewport >= LIMIT
+                if (source != 0 && (!visible || !self.tools.source_view(source)))
+                    || self.viewport >= LIMIT
                     || message.viewport != self.viewport + 1
                     || !(1..=4096).contains(&width)
                     || !(1..=4096).contains(&height)
                 {
                     return Err(invalid());
                 }
-                self.focused &= visible;
+                self.focused &= visible && source == self.source;
+                self.source = source;
                 self.dimensions = visible.then_some((width, height));
                 self.viewport = message.viewport;
             }
+            Action::PageTool(tool) if message.viewport > 0 && message.viewport <= self.viewport => {
+                self.tools.command(tool, self.last_frame)?;
+            }
             _ if message.viewport != self.viewport => return Err(invalid()),
+            Action::SourceControl(command) => self.tools.source_command(command, self.source)?,
+            Action::MediaDecision(answer) => {
+                self.media
+                    .command(answer, self.source == 0 && self.dimensions.is_some())?;
+            }
             Action::Ack { frame } if self.pending == Some(frame) => self.pending = None,
             Action::Close { .. } => {}
             _ if self.dimensions.is_none() => return Err(invalid()),
             Action::Navigate {
                 revision: current,
                 address,
-            } if revision <= u64::from(LIMIT) && current == revision => {
+            } if self.source == 0 && revision <= u64::from(LIMIT) && current == revision => {
                 web(&address).map_err(|_| invalid())?;
             }
             Action::Focus { focused } => self.focused = focused,
@@ -134,15 +153,28 @@ impl Packets {
                     && dx.unsigned_abs() <= 65536
                     && dy.unsigned_abs() <= 65536 => {}
             Action::Command { action, text } => match (action.as_str(), text) {
-                ("back" | "forward" | "reload" | "stop" | "endFind", None) => {}
-                ("find", Some(query))
+                (
+                    "back" | "forward" | "reload" | "stop" | "zoomIn" | "zoomOut" | "zoomReset",
+                    None,
+                ) if self.source == 0 => {}
+                ("endFind", None) => {}
+                ("find" | "findPrevious", Some(query))
                     if !query.is_empty() && query.encode_utf16().count() <= 1024 => {}
                 _ => return Err(invalid()),
             },
             _ => return Err(invalid()),
         }
         self.sent = message.sequence;
-        Ok(())
+        Ok(detached)
+    }
+
+    pub(super) fn disconnect(&self) -> io::Result<Vec<u8>> {
+        if self.ended || self.sent >= LIMIT {
+            return Err(invalid());
+        }
+        Ok(serde_json::to_vec(&serde_json::json!({
+            "kind":"close", "sequence":self.sent + 1, "viewport":self.viewport, "force":true
+        }))?)
     }
 
     fn inside(&self, x: u32, y: u32) -> bool {
@@ -194,6 +226,26 @@ impl Packets {
                     }
                 }
             }
+            11 if viewport != 0
+                && frame == 0
+                && width <= 32
+                && self.tools.owns_document(height)
+                && payload.is_empty() => {}
+            10 if viewport != 0
+                && frame == 0
+                && width <= 1
+                && self.tools.owns_document(height)
+                && payload.len() <= 8192 =>
+            {
+                let href = std::str::from_utf8(payload).map_err(|_| invalid())?;
+                if href.is_empty() || href.chars().any(char::is_control) || web(href).is_err() {
+                    return Err(invalid());
+                }
+            }
+            6 if payload.is_empty() => self.tools.negotiate(width, height, frame)?,
+            7 if payload.is_empty() => self.tools.receipt(width, height, frame)?,
+            8 if self.tools.devices(height) => self.media.issue(height, frame, width, payload)?,
+            9 if payload.is_empty() => self.media.outcome(frame, height, width)?,
             5 if frame == 0 && height == 0 && width <= 3 && payload.is_empty() => {}
             3 | 4 if frame == 0 && height == 0 && width == 0 && payload.is_empty() => {
                 self.ended = bytes[3] == 3;

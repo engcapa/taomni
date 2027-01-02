@@ -230,3 +230,49 @@ fn shutdown_keeps_the_root_until_core_operations_drain_and_retry_clears_it() {
     assert_eq!(h.services.admission.state(), AdmissionState::Locked);
     assert!(!h.vault.cached_root_is_current().unwrap());
 }
+
+#[test]
+fn lock_retires_even_a_browser_without_vault_keys_and_preserves_other_hosts() {
+    let h = Harness::new();
+    h.initialize();
+    for slug in ["tao-browser", "calculator"] {
+        let runtime = RuntimeHost::stopped_for_test(crate::plugin::placeholder_manifest(slug));
+        h.registry
+            .hosts
+            .lock()
+            .unwrap()
+            .insert(slug.into(), Arc::new(runtime));
+    }
+    h.registry.lock_vault(&h.vault).unwrap();
+    assert!(!h.registry.browser_host_running());
+    assert!(h.registry.hosts.lock().unwrap().contains_key("calculator"));
+    h.registry.unlock_vault(&h.vault, PASSWORD).unwrap();
+    assert!(!h.registry.browser_host_running());
+}
+
+#[test]
+fn an_unconfirmed_browser_shutdown_blocks_vault_lock_until_an_explicit_retry() {
+    let h = Harness::new();
+    h.initialize();
+    let runtime = Arc::new(RuntimeHost::stopped_for_test(
+        crate::plugin::placeholder_manifest("tao-browser"),
+    ));
+    h.registry
+        .hosts
+        .lock()
+        .unwrap()
+        .insert("tao-browser".into(), runtime.clone());
+    let guard = runtime.process.lock().unwrap();
+    assert!(
+        h.registry
+            .lock_vault_until(&h.vault, Instant::now() + Duration::from_millis(25))
+            .is_err()
+    );
+    assert!(h.registry.browser_host_running());
+    assert_eq!(h.services.admission.state(), AdmissionState::Revoking);
+    assert_eq!(h.vault.status().unwrap().state, VaultStateKind::Unlocked);
+    drop(guard);
+    h.registry.lock_vault(&h.vault).unwrap();
+    assert_eq!(h.vault.status().unwrap().state, VaultStateKind::Locked);
+    assert!(!h.registry.browser_host_running());
+}

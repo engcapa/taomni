@@ -2,7 +2,6 @@
 //! plain TCP listeners on 127.0.0.1; the forwarder runs on its own thread, so
 //! these tests need no Tokio runtime and exercise real sockets.
 
-use super::forward::*;
 use super::*;
 use base64::Engine;
 use std::io::{Read, Write};
@@ -606,3 +605,6 @@ fn blocked_forwarder_accepts_and_closes_without_forwarding() {
         }
     }
 }
+
+mod browser_web;
+mod diagnostic;

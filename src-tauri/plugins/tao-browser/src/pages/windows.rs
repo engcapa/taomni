@@ -21,13 +21,15 @@ use url::Url;
 use uuid::Uuid;
 mod installed;
 mod job;
+mod observation;
 pub use installed::serve_installed;
 #[cfg(feature = "windows-cef-candidate")]
 pub(crate) use installed::tls_document;
 pub use job::{Channels, Job};
 
-#[cfg_attr(test, track_caller)]
+#[track_caller]
 fn failed() -> io::Error {
+    observation::failure(std::panic::Location::caller().line());
     #[cfg(test)]
     return io::Error::other(format!(
         "windows-browser-admission at {}",
@@ -40,7 +42,27 @@ fn failed() -> io::Error {
 /// The caller holds the signed installation, route snapshot, profile and
 /// platform approval. Invalidating any of them must invalidate this owner.
 pub trait Supervisor: Send + Sync {
+    fn profile_blocked(&self) -> bool {
+        false
+    }
     fn current(&self, generation: Uuid) -> bool;
+    fn reviewed_launch(&self) -> bool {
+        false
+    }
+    // Test supervisors and the legacy workbench never opt in. The installed
+    // host must independently qualify and monitor a diagnostic process tree.
+    fn diagnostic_blocked(&self) -> Option<&'static str> {
+        Some("appcontainer-bootstrap-required")
+    }
+    fn diagnose(&self, _request: Diagnostic<'_>) -> io::Result<()> {
+        Err(failed())
+    }
+    fn native_network(&self) -> bool {
+        false
+    }
+    fn datagrams(&self) -> bool {
+        false
+    }
     fn application(&self) -> AppPolicy<'_>;
     fn permits(&self, _network: &Network) -> bool {
         true
@@ -54,12 +76,32 @@ pub trait Supervisor: Send + Sync {
     fn launch(&self, job: &mut Job, request: Launch<'_>) -> io::Result<Attached>;
 }
 
+pub(super) fn launch_paths(
+    context: &super::contexts::Context,
+) -> io::Result<(std::path::PathBuf, Option<std::path::PathBuf>)> {
+    Ok((
+        job::local_name(context.root())?,
+        context.cache().map(job::local_name).transpose()?,
+    ))
+}
+
 pub struct Launch<'a> {
     pub owner: &'a Owner,
     pub initial: &'a Url,
     pub root_cache: &'a Path,
     pub identity_cache: Option<&'a Path>,
     pub relay_port: Option<u16>,
+    context: &'a super::contexts::Context,
+    network: &'a Network,
+}
+
+/// Constructed only after the Core has redeemed its one-time proposal.
+/// It cannot describe a page, a persistent cache or a proxy credential.
+pub struct Diagnostic<'a> {
+    owner: &'a Owner,
+    network: &'a Network,
+    context: &'a super::contexts::Context,
+    control: &'a super::diagnostics::Control,
 }
 
 pub struct Attached {
@@ -82,10 +124,13 @@ struct Lease {
     pid: u32,
     control: File,
     observer: Box<dyn Observer>,
-    egress: Egress,
+    egress: Option<Egress>,
 }
 
 impl EngineLease for Lease {
+    fn sandbox_verified(&self) -> bool {
+        self.current()
+    }
     fn current(&self) -> bool {
         self.job.pid() == Some(self.pid) && self.observer.admitted(self.pid)
     }
@@ -99,7 +144,7 @@ impl EngineLease for Lease {
     fn terminate_and_wait(&mut self) -> io::Result<()> {
         self.job.finish()?;
         self.observer.verify_exit(self.job.exit_code()?)?;
-        if matches!(&self.egress, Egress::Relay(proxy) if proxy.denied_origin()) {
+        if matches!(&self.egress, Some(Egress::Relay(proxy)) if proxy.denied_origin()) {
             return Err(io::Error::other("browser-unexpected-egress"));
         }
         Ok(())
@@ -110,7 +155,13 @@ fn approve(control: &mut impl Write, egress: &Egress) -> io::Result<()> {
     let Egress::Relay(proxy) = egress else {
         return control.write_all(b"G");
     };
-    let token = proxy.token();
+    approve_token(control, &proxy.token())
+}
+
+fn approve_token(
+    control: &mut impl Write,
+    token: &taomni_egress_forwarder::ProxyToken,
+) -> io::Result<()> {
     let realm = token
         .realm
         .strip_prefix(RELAY_REALM_PREFIX)
@@ -145,6 +196,70 @@ fn approve(control: &mut impl Write, egress: &Egress) -> io::Result<()> {
 }
 
 impl Platform for Windows {
+    fn profile_blocked(&self) -> bool {
+        self.0.profile_blocked()
+    }
+    fn reviewed_launch(&self) -> bool {
+        self.0.reviewed_launch()
+    }
+    fn transport(&self) -> &'static str {
+        if self.0.native_network() {
+            "chromeDefault"
+        } else {
+            "restrictedFixture"
+        }
+    }
+    fn capabilities(&self) -> serde_json::Value {
+        let mut caps = super::capabilities("awaiting-engine-receipts");
+        let blocked = if self.0.native_network() {
+            serde_json::json!({"state":"unknown","reason":"requires-registered-peer-and-wfp"})
+        } else {
+            serde_json::json!({"state":"unsupported","reason":"requires-packet-filter"})
+        };
+        for name in ["nativeDirect", "webRtc", "webTransport"] {
+            caps[name] = blocked.clone();
+        }
+        if self.0.native_network() && !self.0.datagrams() {
+            caps["nativeDirect"] =
+                serde_json::json!({"state":"unknown","reason":"awaiting-engine-receipts"});
+            for name in ["webRtc", "webTransport"] {
+                caps[name] = serde_json::json!({"state":"unsupported","reason":"requires-registered-peer-and-wfp"});
+            }
+        }
+        caps["sandboxDiagnostic"] = match self.0.diagnostic_blocked() {
+            Some(reason) => serde_json::json!({"state":"unsupported","reason":reason}),
+            None => serde_json::json!({"state":"available","reason":"requires-confirmation"}),
+        };
+        caps
+    }
+    fn diagnostic_blocked(&self, network: &Network) -> Option<&'static str> {
+        self.0
+            .diagnostic_blocked()
+            .or_else(|| self.route(network).is_err().then_some("route-unavailable"))
+    }
+
+    fn diagnose(
+        &self,
+        owner: &Owner,
+        network: &Network,
+        context: &super::contexts::Context,
+        control: &super::diagnostics::Control,
+    ) -> io::Result<()> {
+        if !self.current(owner.generation)
+            || self.diagnostic_blocked(network).is_some()
+            || !context.admits(owner, true)
+            || context.relay.is_some()
+            || !control.current()
+        {
+            return Err(failed());
+        }
+        self.0.diagnose(Diagnostic {
+            owner,
+            network,
+            context,
+            control,
+        })
+    }
     fn current(&self, generation: Uuid) -> bool {
         !generation.is_nil() && self.0.current(generation)
     }
@@ -178,13 +293,22 @@ impl Platform for Windows {
         {
             return Err(failed());
         }
-        let root_cache = job::local_name(root_cache)?;
-        let identity_cache = identity_cache.map(job::local_name).transpose()?;
+        let (root_cache, identity_cache) = launch_paths(context)?;
         let route = egress::resolve(network, || self.0.application()).map_err(|_| failed())?;
-        let egress = self.0.egress(&route, destination)?;
-        let relay_port = match &egress {
-            Egress::Direct => None,
-            Egress::Relay(forwarder) => Some(forwarder.addr().port()),
+        let native = self.0.native_network() && crate::profile::ordinary_page(destination);
+        // A fixed native proxy is not a Direct egress. Both native route
+        // variants are encoded separately in the TAO3 launch record.
+        let egress = (context.relay.is_none() && !native)
+            .then(|| self.0.egress(&route, destination))
+            .transpose()?;
+        let relay_port = match (&egress, &context.relay) {
+            (None, None) if native => None,
+            (Some(Egress::Direct), None) if matches!(route, Route::Direct) => None,
+            (Some(Egress::Relay(forwarder)), None) => Some(forwarder.addr().port()),
+            (None, Some(relay)) if relay.current() && matches!(route, Route::Proxy { .. }) => {
+                Some(relay.port)
+            }
+            _ => return Err(failed()),
         };
         let mut job = Job::new()?;
         job.owner_nonce = Some(context.runtime_nonce()?);
@@ -196,6 +320,8 @@ impl Platform for Windows {
                 root_cache: &root_cache,
                 identity_cache: identity_cache.as_deref(),
                 relay_port,
+                context,
+                network,
             },
         );
         let job = Arc::new(job);
@@ -217,7 +343,16 @@ impl Platform for Windows {
                 return Err(failed());
             }
             let (reader, writer) = job::duplex(&job, channels.session)?;
-            approve(&mut lease.control, &lease.egress)?;
+            if let Some(relay) = &context.relay {
+                approve_token(&mut lease.control, &relay.token)?;
+            } else if native {
+                lease.control.write_all(b"G")?;
+            } else {
+                approve(
+                    &mut lease.control,
+                    lease.egress.as_ref().ok_or_else(failed)?,
+                )?;
+            }
             let driver = Driver::attach(owner.clone(), reader, writer, Instant::now())?;
             Ok((driver, Box::new(lease)))
         })();

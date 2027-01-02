@@ -46,7 +46,7 @@ function Details({ target }: { target: Pending | Invitation }) {
     <p className="break-all">{t("centralStorage.pairApprover")} · <bdi>{target.receiver}</bdi></p>
     <p>{t("centralStorage.pairScope")}</p>
     <p>{t("centralStorage.pairCheck")}</p>
-    <strong data-testid="storage-pair-check" className="taomni-mono block break-all text-sm" dir="ltr">
+    <strong data-testid="storage-pair-check" className="taomni-mono block break-all text-ui-body" dir="ltr">
       {target.check}
     </strong>
   </div>;
@@ -203,7 +203,7 @@ function PairingSession({ store, connection, parent, disabled, refresh, run }: P
   }
 
   const canRequest = !pending || expired;
-  return <div data-testid="storage-pair" className="space-y-2 text-xs" aria-busy={!!busy}>
+  return <div data-testid="storage-pair" className="space-y-2 text-ui-small" aria-busy={!!busy}>
     {!bound && canRequest && status !== "joined" && <div className="space-y-2">
       <label className="block">{t("centralStorage.pairApprover")} *
         <select className="taomni-input w-full" data-testid="storage-pair-receiver"

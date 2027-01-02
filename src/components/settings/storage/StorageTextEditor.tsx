@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { useT } from "../../../lib/i18n";
-import { storage, type Revision, type Space, type StorageStatus, type StorageHealth } from "../../../lib/storage";
+import { storage, type Revision, type Space, type StorageHealth } from "../../../lib/storage";
 import { syncViewDocumentText } from "../../../lib/notepad/cm6/splitSync";
-import { watchStorage } from "../../../lib/storageSignals";
+import { useStorageStatus, useStorageProgress } from "../../../stores/storageStatusStore";
+import { useStorageModule } from "../../../lib/useStorageModule";
+import { taskBytes } from "../../../lib/storageSummary";
 import { openSettingsSection } from "../../../lib/settingsNavigation";
 import { useNotepadPreferences } from "../../../stores/notepadPreferences";
 import { useNotepadStore } from "../../../stores/notepadStore";
@@ -11,7 +13,7 @@ import { NotepadCodeMirrorPane } from "../../notepad/NotepadCodeMirrorPane";
 import "../../notepad/notepad.css";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
-import { backupInput } from "../backup/BackupRangeEditor";
+import { storageInput } from "./storageInput";
 import { decodeText, EDIT_LIMIT, encodeText } from "./editorText";
 
 type Target = { space: Space; version: Revision | null; history?: boolean };
@@ -35,7 +37,10 @@ export function StorageTextEditor({ source, close, health }: {
   const [text, setText] = useState(base.content);
   const [loaded, setLoaded] = useState(!version && !!source.cloud);
   const [task, setTask] = useState("");
-  const [active, setActive] = useState<StorageStatus["active"]>(null);
+  const { status, failed, refresh: refreshStatus } = useStorageStatus();
+  const active = status?.active?.task === task ? status.active : null;
+  const activity = useStorageModule("files", !!space, space?.id);
+  useStorageProgress(!!active);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -46,11 +51,10 @@ export function StorageTextEditor({ source, close, health }: {
   const busy = useRef(false);
   const changed = useRef(false);
   const [remote, setRemote] = useState<"changed" | "loaded" | "multiple" | "deleted" | "">("");
-  const [standalone, setStandalone] = useState<StorageHealth>();
   const changeEpoch = useRef(0);
   const composing = useRef(false);
   const priorHeads = useRef("");
-  const report = health ?? standalone;
+  const report = health ?? (space && status?.health?.[space.id]);
   const generation = report && (!report.error || report.heads.length) ? report.heads.join("/") : "";
   // Re-typing the old bytes once a peer change has arrived is still an
   // intentional edit. Keep the draft pinned until it is saved or discarded.
@@ -80,23 +84,17 @@ export function StorageTextEditor({ source, close, health }: {
     let live = true;
     const id = crypto.randomUUID();
     const target = source.cloud;
-    if (target && !target.version) return;
+    if (!target?.version) return;
+    const initial = target.version;
     const timer = window.setTimeout(() => {
       busy.current = true;
       setTask(id);
-      const work = target && target.version
-        ? storage.readText(target.space.id, target.version, id).then((raw) => {
-          if (!live) return;
-          const decoded = decodeText(raw);
-          setText(decoded.content);
-          setBase(decoded);
-        })
-        : storage.status().then((status) => {
-          if (!live) return;
-          const available = status.spaces.filter((s) => s.available);
-          setSpaces(available);
-          setSpace(available.find((s) => s.protection === "encrypted") ?? available[0]);
-        });
+      const work = storage.readText(target.space.id, initial, id).then((raw) => {
+        if (!live) return;
+        const decoded = decodeText(raw);
+        setText(decoded.content);
+        setBase(decoded);
+      });
       void work.then(() => { if (live) setLoaded(true); }, (e) => {
         if (live) setError(describe(e));
       }).finally(() => {
@@ -106,26 +104,15 @@ export function StorageTextEditor({ source, close, health }: {
     return () => { live = false; window.clearTimeout(timer); };
   }, [source]);
 
+  // Save-as also opens outside Settings. Take one snapshot of available
+  // destinations and never silently retarget the draft on later updates.
   useEffect(() => {
-    if (!task) { setActive(null); return; }
-    let live = true;
-    const update = () => void storage.status().then((s) => {
-      if (live && s.active?.task === task) setActive(s.active);
-    }).catch(() => {});
-    const timer = window.setInterval(update, 500);
-    update();
-    return () => { window.clearInterval(timer); live = false; };
-  }, [task]);
-
-  // Save-as can also open this editor from outside Settings.
-  useEffect(() => {
-    if (source.cloud || !space || !version) return;
-    let live = true;
-    const stop = watchStorage(() => {
-      void storage.status().then((s) => { if (live) setStandalone(s.health?.[space.id]); }).catch(() => {});
-    });
-    return () => { live = false; stop(); };
-  }, [source, space, version]);
+    if (source.cloud || loaded || failed || !status) return;
+    const available = status.spaces.filter((s) => s.available);
+    setSpaces(available);
+    setSpace(available.find((s) => s.protection === "encrypted") ?? available[0]);
+    setLoaded(true);
+  }, [source.cloud, loaded, failed, status]);
 
   useEffect(() => {
     if (!loaded || !version || !space || historical || task || confirm || !generation) return;
@@ -229,7 +216,7 @@ export function StorageTextEditor({ source, close, health }: {
         {t(version ? "centralStorage.next" : "centralStorage.upload")}
       </Button>
     </>}>
-    <div aria-busy={!!task} className="space-y-2 text-ui-small"
+    <div {...activity} aria-busy={!!task} className="space-y-2 text-ui-small"
       onCompositionStartCapture={() => { composing.current = true; changeEpoch.current++; }}
       onCompositionEndCapture={() => { composing.current = false; }}
       onKeyDownCapture={(event) => {
@@ -238,8 +225,11 @@ export function StorageTextEditor({ source, close, health }: {
         event.preventDefault(); event.stopPropagation(); void save();
       }
     }}>
+      {failed && <p role="alert">{t("centralStorage.statusUnavailable")} <Button onClick={() => void refreshStatus()}>
+        {t("centralStorage.refresh")}
+      </Button></p>}
       {!source.cloud && !version && !!spaces.length && <label className="flex items-center gap-2">{t("centralStorage.space")}
-        <select data-testid="storage-editor-space" className={backupInput} value={space?.id} disabled={!!task || confirm}
+        <select data-testid="storage-editor-space" className={storageInput} value={space?.id} disabled={!!task || confirm}
           onChange={(e) => setSpace(spaces.find((s) => s.id === e.target.value))}>
           {spaces.map((s) => <option key={s.id} value={s.id}>{t("centralStorage." + s.protection)} · {s.id.slice(0, 8)}</option>)}
         </select>
@@ -248,10 +238,10 @@ export function StorageTextEditor({ source, close, health }: {
       {space && <p>{t("centralStorage." + space.protection)} · {space.id.slice(0, 8)} {version && " / " + version.id.slice(0, 8)}
         {space.protection === "original" && " · " + t("centralStorage.publicHint")}</p>}
       <label className="flex items-center gap-2">{t("centralStorage.name")}
-        <input data-testid="storage-editor-path" className={backupInput} autoComplete="off" spellCheck={false}
+        <input data-testid="storage-editor-path" className={storageInput} autoComplete="off" spellCheck={false}
           value={path} readOnly={!!version || !!task || confirm} onChange={(e) => setPath(e.target.value)} />
       </label>
-      {loaded && space && <div className="flex h-[46vh] min-h-0 flex-col overflow-hidden border border-theme-border">
+      {loaded && space && <div className="flex h-[46vh] min-h-0 flex-col overflow-hidden border border-[var(--taomni-card-border)]">
         <NotepadCodeMirrorPane testId="storage-editor-pane" paneIndex={0} syntaxPath={path}
           content={text} syncExternalContent={false} savedLines={lines} readOnly={historical || confirm || !!task} wrap={prefs.wrap}
           showLineNumbers={prefs.showLineNumbers} fontSizePx={prefs.fontSize} insertMode={insert}
@@ -265,9 +255,13 @@ export function StorageTextEditor({ source, close, health }: {
         {task ? t("centralStorage.busy") : confirm ? t("centralStorage.unsaved") : historical ? t("centralStorage.oldVersion")
           : !dirty && version?.queued ? t("centralStorage.queuedFile")
           : saved ? t("centralStorage.savedText") : dirty ? t("centralStorage.unsaved") : t("centralStorage.editorHint")}
-        {active?.task === task && ` · ${active.done.toLocaleString()} B` + (active.total ? ` / ${active.total.toLocaleString()} B · ${Math.floor(active.done * 100 / active.total)}%` : "")}
       </p>
-      {remote && <p role="status" data-testid="storage-editor-peer" className={remote === "loaded" ? "text-theme-muted" : "text-ui-warning"}>
+      {active && <div className="flex flex-wrap items-center gap-2">
+        <span>{t("centralStorage." + active.phase)} · {taskBytes(active)}</span>
+        <progress aria-label={t("centralStorage.busy")} max={active.total || 1}
+          value={active.total == null ? undefined : active.total === 0 ? 1 : active.done} />
+      </div>}
+      {remote && <p role="status" data-testid="storage-editor-peer" className={remote === "loaded" ? "text-[var(--taomni-text-muted)]" : "text-ui-warning"}>
         {t("centralStorage.peer_" + remote)}
       </p>}
       {(oversize || error) && <p role="alert" className="select-text text-ui-danger">{oversize ? t("centralStorage.textOnly") : error}</p>}

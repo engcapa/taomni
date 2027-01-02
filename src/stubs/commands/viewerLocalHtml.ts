@@ -5,6 +5,7 @@
 import type { LocalHtmlGrant, LocalHtmlPreview, LocalHtmlReference } from "../../lib/ipc/localHtml";
 import type { LocalHtmlOpenSource } from "../../lib/openFile/localHtml";
 import { parentOf, vfsReadBytes, vfsStat, VFS_ROOT } from "../localVfs";
+import { readLocalHtmlAccessStub } from "../localHtmlAccessStub";
 import { createOfflineHtmlPage } from "../offlineHtmlPage";
 import { sha256Bytes } from "./workspace/encoding";
 
@@ -166,16 +167,21 @@ function existing(entry: Entry, reason: string | null, creating = true) {
 
 async function render(
   authority: Authority, original: string, entry: Entry, reason: string | null,
-  operation: { initial: Pending; check: CheckSelection } | { previous: LocalHtmlPreview }
+  operation: { initial: Pending; check: CheckSelection } | { previous: LocalHtmlPreview; narrow?: boolean }
     | { reopen: LocalHtmlReference; check: CheckSelection },
 ) {
-  // Policy starts with scripts disabled until a committed preference is available.
-  const allowScripts = false;
-  const page = await createOfflineHtmlPage(entry.bytes, entry.root, allowScripts);
+  const access = entry.source === "local" ? readLocalHtmlAccessStub() : undefined;
+  const prior = "previous" in operation && operation.narrow ? operation.previous : undefined;
+  const allowScripts = Boolean(access?.access.scripts && (!prior || prior.allowScripts));
+  const allowNetwork = Boolean(access?.access.network && (!prior || prior.allowNetwork));
+  const allowResources = entry.source === "workspace" ||
+    Boolean(access?.access.resources && (!prior || prior.allowResources));
+  const page = await createOfflineHtmlPage(entry.bytes, allowResources ? entry.root : null, allowScripts, allowNetwork);
   let published = false;
   try {
     const reread = await readEntry(entry.path, entry.source, authority);
     checkInstance(original, authority);
+    if (access && readLocalHtmlAccessStub().revision !== access.revision) reject("preview-policy", "STALE_OWNER");
     if (entry.identity !== reread.identity) reject("source-changed", "SOURCE_CHANGED");
     let id: string;
     if ("reopen" in operation) {
@@ -194,7 +200,7 @@ async function render(
     }
     const preview: LocalHtmlPreview = {
       id, generation: ++generation, path: entry.path, source: entry.source, name: entry.name,
-      readOnlyReason: reason, allowScripts, url: page.url, token: page.token,
+      readOnlyReason: reason, allowScripts, allowNetwork, allowResources, url: page.url, token: page.token,
     };
     const resumed = references.delete(id);
     if (resumed) retireSelection(preview);
@@ -308,6 +314,16 @@ export async function invokeOfflineViewer(input: unknown, authority: Authority):
       });
     }
     case "snapshot":
+      for (const { preview, identity } of [...documents.values()]) {
+        if (preview.source !== "local") continue;
+        const { access } = readLocalHtmlAccessStub();
+        if (!(preview.allowNetwork && !access.network) && !(preview.allowScripts && !access.scripts) &&
+            !(preview.allowResources && !access.resources)) continue;
+        const entry = await readEntry(preview.path, preview.source, authority);
+        checkInstance(original, authority);
+        if (entry.identity !== identity) reject("source-changed", "SOURCE_CHANGED");
+        await render(authority, original, entry, preview.readOnlyReason, { previous: preview, narrow: true });
+      }
       return [...documents.values()].map(({ preview }) => ({ ...preview })).sort((a, b) => a.generation - b.generation);
     case "pending":
       return [...references.values()].map(item => ({ ...item })).sort((a, b) => a.generation - b.generation);

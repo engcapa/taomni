@@ -165,6 +165,7 @@ pub fn load(app: &tauri::AppHandle) -> Result<ControlConfig, String> {
         // The draft's protocol/scopes were never verified: retain its app, not its token.
         super::credentials::put_connection(&config.device.id, &id, &secret)?;
         config.connections.push(FeishuConnection {
+            provider_id: None,
             id: id.clone(),
             app_id: target.app_id.clone(),
             label: target.app_id.clone(),

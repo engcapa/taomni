@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { browserPages } from "./browserPage";
+import { browserDiagnostics, browserPages } from "./browserPage";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -128,6 +128,39 @@ it("rejects a cross-identity or mismatched route response before opening a socke
     vi.mocked(invoke).mockResolvedValue({ ...ticket, owner: { ...ticket.owner, ...item } });
     const signal = new AbortController().signal;
     await expect(browserPages(signal, () => true)(request, signal)).rejects.toThrow();
+  }
+  expect(WebSocket).not.toHaveBeenCalled();
+});
+
+it("revokes only the pending native prompt when a page loses its activation", async () => {
+  vi.stubGlobal("WebSocket", vi.fn());
+  vi.mocked(invoke).mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(undefined);
+  const pending = new AbortController();
+  const page = { ...request, routeRevision: 1, reviewId: crypto.randomUUID() };
+  const result = browserPages(new AbortController().signal, () => true, () => "zh-CN")(page, pending.signal);
+  const { requestId } = (vi.mocked(invoke).mock.calls[0][1] as { request: { requestId: string } }).request;
+  expect(requestId).toMatch(/^[a-f0-9-]{36}$/);
+  expect(invoke).toHaveBeenCalledWith("core_browser_page", { request: { ...page, requestId, language: "zh" } });
+  pending.abort();
+  await expect(result).rejects.toMatchObject({ name: "AbortError" });
+  expect(invoke).toHaveBeenLastCalledWith("core_browser_page", { request: { requestId, intent: "cancel" } });
+  expect(WebSocket).not.toHaveBeenCalled();
+});
+
+it("never passes a suggested destination or an approval to the diagnostic dialog", async () => {
+  vi.stubGlobal("WebSocket", vi.fn());
+  const lifetime = new AbortController();
+  const review = browserDiagnostics(lifetime.signal, () => true, () => "en");
+  const attempt = { ...request, routeRevision: 3, approved: true };
+  for (const status of ["cancelled", "diagnostic"]) {
+    vi.mocked(invoke).mockResolvedValue({ status });
+    expect(await review(attempt, lifetime.signal)).toBe(status === "diagnostic");
+    expect(invoke).toHaveBeenLastCalledWith("core_browser_page", { request: {
+      intent: "diagnostic", hostInstance: request.hostInstance, identityId: request.identityId,
+      language: "en", revision: 12, routeRevision: 3, requestId: expect.any(String),
+    } });
+    const result = browserPages(lifetime.signal, () => true)(attempt, lifetime.signal);
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
   }
   expect(WebSocket).not.toHaveBeenCalled();
 });

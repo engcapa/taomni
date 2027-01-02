@@ -23,19 +23,51 @@ class PublicWorkbench(unittest.TestCase):
             with self.assertRaisesRegex(StepError, "TAOMNI_QA_BROWSER_PUBLIC"):
                 public.setup(owner)
 
+    def reviewed(self, case):
+        steps = case["steps"]
+        if case["id"] in public.REGRESSIONS:
+            self.assertEqual(steps[3], {"assert_browser_public": "installed"})
+            steps = steps[:3] + steps[4:]
+        self.assertEqual(steps[5:12], [
+            {"click": '[data-testid="settings-browser-manage"]'},
+            {"fill": {"selector": '[data-testid="settings-search-input"]', "value": "module store"}},
+            {"wait_for": {"selector": '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', "timeout_sec": 135}},
+            {"click": '[data-testid="module-action-enable-tao-browser"]:enabled'},
+            {"wait_for": {"selector": '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', "timeout_sec": 135}},
+            {"fill": {"selector": '[data-testid="settings-search-input"]', "value": "browser proxy"}},
+            {"wait_for": {"selector": '[data-testid="bv2-control"][data-engine="ready"]', "timeout_sec": 150}},
+        ])
+        steps = steps[:5] + steps[8:9] + steps[12:]
+        self.assertEqual(steps[7:10], [
+            {"wait_for": '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'},
+            {"wait_for": '[data-testid="bv2-effective-route"][data-route="notRunning"]'},
+            {"assert_attribute": {"selector": '[data-testid="bv2-effective-route"]',
+                                  "name": "data-review-required", "equals": "true"}},
+        ])
+        self.assertIn("press", steps[13])
+        self.assertEqual(steps[14], {"assert_focus_on": '[data-testid="bv2-route-cancel"]'})
+        self.assertEqual([item["assert_text"]["contains"] for item in steps[15:18]],
+                         ["outside the web proxy", "never retry directly", "Affected tabs 0"])
+        self.assertEqual(steps[18], {"assert_count": {"selector": '[data-testid="bv2-surface"]', "equal": 0}})
+        self.assertEqual(steps[19], {"click": '[data-testid="bv2-route-accept"]'})
+        self.assertEqual(steps[20], {"assert_not_visible": '[data-testid="bv2-route-review"]'})
+        return steps[:7] + steps[10:14] + steps[21:]
+
     def test_all_sites_use_the_real_address_bar_and_close_before_the_next(self):
         file = next((ROOT / "qa-ui-auto-tests/cases").glob(public.CASE + "-*.testcase.yaml"))
         case = yaml.safe_load(file.read_bytes())
         self.assertEqual(case["modes"], ["native"])
         self.assertEqual(set(case["native_platforms"]), {"macOS", "Windows", "Linux"})
         self.assertEqual(len({urlsplit(url).hostname for url in public.SITES.values()}), 20)
+        checked = self.reviewed(case)
+        self.assertEqual(len(checked), 111)
         for i, (name, url) in enumerate(public.SITES.items()):
             parsed = urlsplit(url)
             self.assertEqual(parsed.scheme, "https")
             self.assertFalse(parsed.username or parsed.password or parsed.query or parsed.fragment)
             self.assertNotIn("google", parsed.hostname)
             start = 9 + 5 * i
-            fill, submit, visit, close, closed = case["steps"][start:start + 5]
+            fill, submit, visit, close, closed = checked[start:start + 5]
             self.assertEqual(fill["fill"], {"selector": '[data-testid="bv2-address"]',
                                             "value": "$" + "{fixture.public_" + name + "}"})
             self.assertEqual(submit["press"], {"selector": fill["fill"]["selector"], "key": "Enter"})
@@ -57,8 +89,9 @@ class PublicWorkbench(unittest.TestCase):
             self.assertIn("crash-regression", case["tags"])
             self.assertEqual(set(case["native_platforms"]), {"macOS", "Windows", "Linux"})
             self.assertEqual(case["steps"][3], {"assert_browser_public": "installed"})
-            self.assertEqual(case["steps"][10]["fill"]["value"], "${fixture.public_" + key + "}")
-            self.assertEqual(case["steps"][12:], [
+            checked = self.reviewed(case)
+            self.assertEqual(checked[9]["fill"]["value"], "${fixture.public_" + key + "}")
+            self.assertEqual(checked[11:], [
                 {"assert_browser_public": key},
                 {"click": '[data-testid="bv2-close-tab"]'},
                 {"assert_browser_public": "closed"},
@@ -140,13 +173,17 @@ class PublicWorkbench(unittest.TestCase):
     def test_requires_destination_document_pixels_and_lease_together(self):
         good = dict(origin="https://cn.bing.com/", tabs=1, surfaces=1, document=1,
                     loading=False, error="", lease=True, frame=4, colors=11, detail=903,
-                    width=1032, height=380)
+                    width=1032, height=380, mount="A", transport="chromeDefault", sandbox="enabled")
+        self.assertTrue(public.continuity("A", good))
+        self.assertFalse(public.continuity("B", good))
+        self.assertFalse(public.continuity("A", dict(good, error="renderer-terminated")))
         self.assertTrue(public.accepted("bing", good))
         self.assertTrue(public.accepted("bing", dict(good, origin="https://www.bing.com")))
         for change in [dict(loading=True), dict(origin="https://cn.bing.com.example.org"),
                        dict(origin="http://cn.bing.com"), dict(document=0), dict(error="certificate"),
                        dict(error="network"), dict(frame=0), dict(colors=1), dict(detail=2),
-                       dict(lease=False), dict(surfaces=2), dict(width=0), dict(tabs=0)]:
+                       dict(lease=False), dict(transport="restrictedFixture"), dict(mount=""),
+                       dict(sandbox="unknown"), dict(surfaces=2), dict(width=0), dict(tabs=0)]:
             self.assertFalse(public.accepted("bing", {**good, **change}), change)
 
     def test_aggregate_retains_a_failed_site_and_missing_release(self):

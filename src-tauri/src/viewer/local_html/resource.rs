@@ -112,10 +112,12 @@ pub(crate) fn read_resource(
             // The pinned root directory is traversed segment-by-segment with
             // no-follow opens, so a renamed root or swapped leaf symlink is
             // still resolved against the pinned inode, never a new path.
-            if !entry && !associated.allows(relative) {
+            if !entry && (!ctx.allow_resources || !associated.allows(relative)) {
                 return Err("permission: This file is not a declared preview asset".into());
             }
-            ctx.associated = Some((associated.clone(), relative.to_owned()));
+            if ctx.allow_resources {
+                ctx.associated = Some((associated.clone(), relative.to_owned()));
+            }
             root.open(relative)?
         }
         PreviewResourceRoot::SingleFile { path, name } => {

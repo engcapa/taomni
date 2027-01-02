@@ -1,3 +1,6 @@
+import { pageCursors } from "./pageCursors";
+import { DeviceAccess } from "./media";
+import { PageTools } from "./pageTools";
 import type { Binding, PagePort } from "./PageSurface";
 
 // Only Core's authenticated, per-owner connector may construct this stream.
@@ -13,12 +16,22 @@ type Listener = Parameters<PagePort["subscribe"]>[0];
 type Body = Omit<Parameters<Listener>[0], "owner" | "sequence">;
 const max = 0x7fffffff;
 
+type Closing = {
+  resolve: (closed: boolean) => void;
+  timer: number;
+  ack?: number;
+  view?: [show: boolean, width: number, height: number, source: number];
+  hidden?: boolean;
+  focus?: boolean;
+  denials: Map<number, object>;
+};
+
 export function pagePort(stream: PageStream): PagePort {
   const owner = Object.freeze({ ...stream.owner });
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let listener: Listener | undefined;
-  let stopping: { resolve: (closed: boolean) => void; timer: number } | undefined;
+  let stopping: Closing | undefined;
   let stopListening: (() => void) | undefined;
   let ended = false;
   let received = 0;
@@ -28,16 +41,31 @@ export function pagePort(stream: PageStream): PagePort {
   let width = 0;
   let height = 0;
   let pending = 0;
+  let documentId = 0;
   let visible = false;
+  let source = 0;
+  let lastPaint = 0;
+  const devices = new DeviceAccess(sendMedia, (media) => emit({ kind: "media", media } as Body));
+  const tools = new PageTools((status) => emit({ kind: "tools", tools: status } as Body));
 
   function emit(body: Body) {
     if (listener) listener({ owner, sequence: ++delivered, ...body } as Parameters<Listener>[0]);
   }
   function finish(closed: boolean) {
     if (!stopping) return;
-    clearTimeout(stopping.timer);
-    stopping.resolve(closed);
+    const deferred = stopping;
     stopping = undefined;
+    clearTimeout(deferred.timer);
+    // A close receipt retires the native handle. A veto keeps the same
+    // handle and sequence, so resume only the outstanding frame and state.
+    if (!closed && !ended) {
+      if (deferred.ack) acknowledge(deferred.ack);
+      for (const denial of deferred.denials.values()) write(denial);
+      if (deferred.hidden && deferred.view?.[0]) setVisible(false, 1, 1);
+      if (deferred.view) setVisible(...deferred.view);
+      if (visible && deferred.focus !== undefined) write({ kind: "focus", focused: deferred.focus });
+    }
+    deferred.resolve(closed);
   }
   function end(crashed: boolean) {
     if (ended) return;
@@ -58,10 +86,41 @@ export function pagePort(stream: PageStream): PagePort {
       end(true);
     }
   }
+  function sendMedia(message: object) {
+    if (!stopping) return write(message);
+    // Only DeviceAccess's automatic denials may survive a veto. A final
+    // outcome can arrive first, in which case the denial is discarded.
+    if (!("request" in message) || typeof message.request !== "number" ||
+        !("action" in message) || message.action !== "deny") return end(true);
+    stopping.denials.set(message.request, message);
+  }
   function acknowledge(frame: number) {
-    if (frame !== pending || !pending) { end(true); return; }
+    if (frame !== pending || !pending || stopping?.ack) { end(true); return; }
+    if (stopping) {
+      stopping.ack = frame;
+      return;
+    }
     pending = 0;
     write({ kind: "ack", frame });
+  }
+
+  function setVisible(show: boolean, w: number, h: number, doc = 0) {
+    if (ended) return;
+    if (stopping) {
+      stopping.view = [show, w, h, doc];
+      if (!show) {
+        stopping.hidden = true;
+        stopping.focus = false;
+      }
+      return;
+    }
+    if (!show || !visible || w !== width || h !== height) lastPaint = 0;
+    visible = show;
+    source = show ? doc : 0;
+    width = w;
+    height = h;
+    viewport++;
+    write({ kind: "visibility", visible: show, width, height, ...(source > 0 && { source }) });
   }
 
   function receive(bytes: Uint8Array) {
@@ -82,10 +141,42 @@ export function pagePort(stream: PageStream): PagePort {
         pending = frame;
         if (!listener || !visible || revision !== viewport) { acknowledge(frame); return; }
         if (w !== width || h !== height) throw Error("dimensions");
+        lastPaint = frame;
         const event = { kind: "paint" as const, width: w, height: h, frame, bgra: bytes.subarray(28) };
         emit(event);
         return;
       }
+      if (bytes[3] === 6 && bytes.length === 28) {
+        tools.capabilities(w, h, frame);
+        documentId = frame;
+        return devices.capabilities(w, frame);
+      }
+      if (bytes[3] === 11) {
+        if (frame || !revision || !h || h !== documentId || w >= pageCursors.length || bytes.length !== 28) {
+          throw Error("cursor");
+        }
+        if (visible && !source && !stopping && revision === viewport) emit({ kind: "cursor", shape: pageCursors[w] } as Body);
+        return;
+      }
+      if (bytes[3] === 10) {
+        if (frame || !revision || !h || h !== documentId || w > 1 || bytes.length > 8220) throw Error("new-tab");
+        const address = decoder.decode(bytes.subarray(28));
+        const url = new URL(address);
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password ||
+          /[\u0000-\u001f\u007f]/.test(address)) throw Error("new-tab-url");
+        if (!visible || source || stopping || revision !== viewport) return;
+        emit({ kind: "newTab", address, background: w === 1, document: h } as Body);
+        return;
+      }
+      if (bytes[3] === 8 && bytes.length <= 1053) {
+        return devices.request(frame, h, w, decoder.decode(bytes.subarray(28)), visible && !source && !stopping);
+      }
+      if (bytes[3] === 9 && bytes.length === 28) {
+        devices.outcome(frame, h, w);
+        stopping?.denials.delete(frame);
+        return;
+      }
+      if (bytes[3] === 7 && bytes.length === 28) return tools.receipt(w, h, frame);
       if (frame || h) throw Error("payload");
       if (bytes[3] === 5 && w <= 3 && bytes.length === 28) {
         const outcome = ([null, "certificate", "proxy", "network"] as const)[w];
@@ -128,19 +219,42 @@ export function pagePort(stream: PageStream): PagePort {
       }
       return () => { if (listener === callback) listener = undefined; };
     },
-    visible(show, w, h) {
-      if (ended) return;
-      visible = show;
-      width = w;
-      height = h;
-      viewport++;
-      write({ kind: "visibility", visible: show, width, height });
+    visible: setVisible,
+    hit(x, y, frame) {
+      if (!ended && !stopping && visible && lastPaint && lastPaint === frame && !pending && (x || y) &&
+          Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height) {
+        return { x, y, frame, viewport };
+      }
     },
-    send(input) { if (visible) write(input); },
+    media(track, action) {
+      if (!ended && !stopping) devices.choose(track, action, visible && !source);
+    },
+    tool(action, doc, hit) {
+      if (source || !visible || stopping || ended) return false;
+      const valid = hit && hit.viewport === viewport && hit.frame === lastPaint && !pending;
+      const message = tools.command(action, doc, valid ? hit : undefined);
+      if (!message) return false;
+      write(message);
+      return !ended;
+    },
+    source(action, doc, dark) {
+      if (ended || stopping || (action !== "close" && (!visible || source !== doc))) return false;
+      const message = tools.source(action, doc, dark);
+      if (!message) return false;
+      write(message);
+      return !ended;
+    },
+    send(input) {
+      if (stopping) {
+        if (input.kind === "focus") stopping.focus = input.focused;
+        return;
+      }
+      if (visible) write(input);
+    },
     acknowledge,
-    command(action, text) { if (visible) write({ kind: "command", action, text }); },
+    command(action, text) { if (visible && !stopping) write({ kind: "command", action, text }); },
     async navigate(address, revision, signal) {
-      if (ended || signal.aborted || !visible || stopping) throw Error("inactive");
+      if (source || ended || signal.aborted || !visible || stopping) throw Error("inactive");
       write({ kind: "navigate", address, revision });
       if (ended) throw Error("disconnected");
     },
@@ -153,7 +267,9 @@ export function pagePort(stream: PageStream): PagePort {
       }
       if (stopping) return false;
       return new Promise<boolean>((resolve) => {
-        stopping = { resolve, timer: window.setTimeout(() => end(true), 10000) };
+        // Until veto or retirement, no ordinary commands may follow close.
+        // Even a paint ACK may otherwise arrive after CEF's OnBeforeClose.
+        stopping = { resolve, denials: new Map(), timer: window.setTimeout(() => end(true), 10000) };
         write({ kind: "close", force });
       });
     },

@@ -1,4 +1,5 @@
 import type { DocumentPreference } from "../lib/openFile/documentPolicy";
+import { localHtmlAccessStub } from "./localHtmlAccessStub";
 import { emitTo } from "./tauri-event";
 
 // A renderer model has no exclusive profile lease. It can exercise a
@@ -25,6 +26,7 @@ function read(): DocumentPreference {
 export function documentPolicyStub(input: unknown) {
   if (!input || typeof input !== "object") throw new Error("DOCUMENT_POLICY_DENIED");
   const args = input as Record<string, unknown>;
+  if (args.op === "readAccess" || args.op === "saveAccess") return localHtmlAccessStub(args);
   if (args.op === "read" && Object.keys(args).length === 1) return { accepted: true, preference: read() };
   if (args.op !== "save" || Object.keys(args).length !== 4 || typeof args.expected !== "string" ||
       typeof args.scripts !== "boolean" || typeof args.confirmed !== "boolean" || (args.scripts && !args.confirmed)) {

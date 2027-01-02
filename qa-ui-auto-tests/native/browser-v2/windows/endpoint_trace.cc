@@ -29,6 +29,9 @@
 #include "endpoint_udp.h"
 #include "endpoint_routes.h"
 #include "endpoint_service.h"
+#ifdef TAO_COMPARISON_ETW
+#include "endpoint_comparison.h"
+#endif
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "dnsapi.lib")
@@ -60,7 +63,11 @@ bool CandidatePath(const std::wstring& file, const std::wstring& image, std::wst
   if (path.filename() != image) return false;
   auto base = path.parent_path();
   if (image == L"taomni_browser.exe") {
+#ifdef TAO_COMPARISON_ETW
+    if (base.filename() != browser_compare::directory) return false;
+#else
     if (base.filename() != L"g-9276dd95368e") return false;
+#endif
     base = base.parent_path();
     std::error_code error;
     const auto temp = fs::temp_directory_path(error);
@@ -70,7 +77,7 @@ bool CandidatePath(const std::wstring& file, const std::wstring& image, std::wst
            name.starts_with(prefix) && name.size() == prefix.size() + 32 &&
            name.find_first_not_of(L"0123456789abcdef", prefix.size()) == name.npos;
   }
-  for (auto segment : {L"0.1.0", L"versions", L"tao-browser", L"plugins",
+  for (auto segment : {L"0.2.0", L"versions", L"tao-browser", L"plugins",
                        L"com.taomni.app.qa", L"native-appdata"}) {
     if (base.filename() != segment) return false;
     base = base.parent_path();
@@ -102,6 +109,10 @@ class Selection {
     entry.dwSize = sizeof(entry);
     if (Process32FirstW(snapshot,&entry)) do {
       if (entry.szExeFile != name || Accept(entry.th32ProcessID)) continue;
+#ifdef TAO_COMPARISON_ETW
+      if (!Accept(entry.th32ParentProcessID) && !browser_compare::Parent(entry.th32ParentProcessID))
+        continue;
+#endif
       if (parent && !parent->Accept(entry.th32ParentProcessID) &&
           !Accept(entry.th32ParentProcessID)) continue;
       HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
@@ -116,6 +127,9 @@ class Selection {
           const bool service = name == L"taomni_browser.exe" && endpoint_service::Network(h, file);
           std::lock_guard lock(mutex_);
           selected_.insert(entry.th32ProcessID);
+#ifdef TAO_COMPARISON_ETW
+          births[entry.th32ProcessID] = browser_compare::Birth(h);
+#endif
           if (service) services_.insert(entry.th32ProcessID);
           handles_.push_back(h);
           kept=true;
@@ -140,6 +154,10 @@ class Selection {
       return WaitForSingleObject(h,0) == WAIT_OBJECT_0;
     });
   }
+#ifdef TAO_COMPARISON_ETW
+  browser_compare::Traffic traffic;
+  std::map<DWORD, uint64_t> births;
+#endif
   Counts sample;
   ~Selection() { for (auto h : handles_) CloseHandle(h); }
  private:
@@ -164,6 +182,9 @@ void KernelEvent(PEVENT_RECORD record, Selection& selection) {
   DWORD owner = 0;
   std::memcpy(&owner, data, sizeof(owner));
   if (!selection.Accept(owner)) return;
+#ifdef TAO_COMPARISON_ETW
+  if (!sample.control && !selection.traffic.Observe(record, owner, id)) ++sample.malformed;
+#endif
   if (id == 42 || id == 58) {
     ++sample.kernel_datagrams;
     ++sample.datagrams;
@@ -271,8 +292,10 @@ void WINAPI Record(PEVENT_RECORD record) {
               sample.route_services.insert(header.ProcessId);
             }
           }
+#ifndef TAO_COMPARISON_ETW
           std::printf("nonloopback pid=%lu family=%hu port=%hu datagramSocket=%u\n",
             header.ProcessId,family,ntohs(port),udp_endpoints.contains(key) ? 1u : 0u);
+#endif
           ++sample.outside;
         }
       }
@@ -298,89 +321,7 @@ void WINAPI Record(PEVENT_RECORD record) {
   }
 }
 
-struct Properties {
-  EVENT_TRACE_PROPERTIES trace{};
-  wchar_t name[128]{};
-  wchar_t file[128]{};
-};
-
-class Session final {
- public:
-  Session(const wchar_t* image, Selection& owner) : selection_(owner), image_(image) {}
-  ~Session() { Stop(); }
-  ULONG Start() {
-    auto& sample = selection_.sample;
-    auto& p = props_.trace;
-    p.Wnode.BufferSize = sizeof(props_);
-    p.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
-    p.Wnode.ClientContext = 1;
-    p.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
-    p.FlushTimer = 1;
-    p.LoggerNameOffset = offsetof(Properties, name);
-    p.LogFileNameOffset = offsetof(Properties, file);
-    auto result = StartTraceW(&trace_, name_.c_str(), &p);
-    if (result) {
-      std::puts("StartTraceW failed");
-      return result;
-    }
-    started_ = true;
-    EVENT_TRACE_LOGFILEW input{};
-    input.LoggerName = name_.data();
-    input.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD;
-    input.EventRecordCallback = Record;
-    input.Context = &selection_;
-    stream_ = OpenTraceW(&input);
-    if (stream_ == INVALID_PROCESSTRACE_HANDLE) {
-      result = GetLastError();
-      std::puts("OpenTraceW failed");
-      return result;
-    }
-    worker_ = std::thread([this] { status_ = ProcessTrace(&stream_, 1, nullptr, nullptr); });
-    EVENT_FILTER_DESCRIPTOR filter{};
-    filter.Type = EVENT_FILTER_TYPE_EXECUTABLE_NAME;
-    filter.Ptr = reinterpret_cast<ULONGLONG>(image_.c_str());
-    filter.Size = static_cast<ULONG>((image_.size()+1) * sizeof(wchar_t));
-    ENABLE_TRACE_PARAMETERS params{};
-    params.Version = ENABLE_TRACE_PARAMETERS_VERSION_2;
-    params.EnableFilterDesc = &filter;
-    params.FilterDescCount = 1;
-    for (const auto& provider : {dns, sockets, afd, net, tcpip}) {
-      result = EnableTraceEx2(trace_, &provider, EVENT_CONTROL_CODE_ENABLE_PROVIDER,
-          TRACE_LEVEL_VERBOSE, ~0ull, 0, 3000, &params);
-      if (result) {
-        std::printf("provider unavailable id=%08lx code=%lu\n", provider.Data1, result);
-        if (!IsEqualGUID(provider,net) && !IsEqualGUID(provider,tcpip)) return result;
-      } else {
-        if (IsEqualGUID(provider,net)) sample.kernel = true;
-        if (IsEqualGUID(provider,tcpip)) sample.transport = true;
-        std::printf("provider enabled id=%08lx\n", provider.Data1);
-      }
-    }
-    return ERROR_SUCCESS;
-  }
-
-  bool Stop() {
-    if (!started_) return true;
-    started_ = false;
-    auto result = ControlTraceW(trace_, nullptr, &props_.trace, EVENT_TRACE_CONTROL_STOP);
-    if (result && stream_ != INVALID_PROCESSTRACE_HANDLE) CloseTrace(stream_);
-    if (worker_.joinable()) worker_.join();
-    if (!result && stream_ != INVALID_PROCESSTRACE_HANDLE) CloseTrace(stream_);
-    return !result && !status_ && !props_.trace.EventsLost &&
-           !props_.trace.RealTimeBuffersLost && !props_.trace.LogBuffersLost;
-  }
-
- private:
-  Selection& selection_;
-  Properties props_;
-  std::wstring image_;
-  std::wstring name_ = L"TaomniCefQa-" + std::to_wstring(GetCurrentProcessId()) +
-                       L"-" + std::to_wstring(GetTickCount64()) + L"-" + image_;
-  TRACEHANDLE trace_{}, stream_ = INVALID_PROCESSTRACE_HANDLE;
-  bool started_ = false;
-  ULONG status_{};
-  std::thread worker_;
-};
+#include "endpoint_session.h"
 
 bool PositiveControls() {
   DNS_RECORDW* records = nullptr;
@@ -449,15 +390,25 @@ int Report(Selection& selection, bool ok, bool control) {
                    : (kernel_traffic && !sample.queries && !sample.datagrams && !sample.udp_messages))) ? 0 : 5;
 }
 
+#ifndef TAO_COMPARISON_ETW
 #include "endpoint_operator.h"
+#else
+#include "endpoint_comparison_result.h"
+#endif
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
-  if (argc == 4 && !wcscmp(argv[1], L"--watch")) return Watch(argv[2], argv[3]);
   const bool control = argc == 1;
+#ifdef TAO_COMPARISON_ETW
+  const bool cef = argc == 4 && !wcscmp(argv[1], L"--compare") &&
+      browser_compare::Configure(argv[2], argv[3]);
+  if (!control && !cef) return 2;
+#else
+  if (argc == 4 && !wcscmp(argv[1], L"--watch")) return Watch(argv[2], argv[3]);
   const bool cef = argc == 2 && !wcscmp(argv[1], L"--cef");
   const bool host = argc == 2 && !wcscmp(argv[1], L"--host");
   if (!control && !cef && !host) return 2;
+#endif
   WSADATA data{};
   if (WSAStartup(MAKEWORD(2,2), &data)) return 3;
   const std::wstring image = control ? L"bv2-endpoint-observer.exe" :
@@ -483,5 +434,8 @@ int wmain(int argc, wchar_t** argv) {
   ok = events.Stop() && ok;
   if (watcher.joinable()) {watcher.request_stop(); watcher.join();}
   WSACleanup();
+#ifdef TAO_COMPARISON_ETW
+  if (!control) return ComparisonResult(selection, ok);
+#endif
   return Report(selection,ok,control);
 }

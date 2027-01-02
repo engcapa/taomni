@@ -2,9 +2,11 @@ import { isTauriRuntime } from "./runtime";
 
 // No note IDs, account names, paths or credentials in these events.
 const STATUS = "taomni:storage-activity";
+export const STORAGE_CONFIGURATION = "taomni:storage-configuration";
 export const MFA_COMMITTED = "taomni:mfa-committed";
 
 export function storageActivity(wake: boolean) {
+  if (wake) window.dispatchEvent(new Event(STORAGE_CONFIGURATION));
   window.dispatchEvent(new CustomEvent(STATUS, { detail: wake }));
 }
 

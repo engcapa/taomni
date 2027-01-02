@@ -1,5 +1,5 @@
 id: TC-STORAGE-013
-title: 'Migrate a legacy Notes key after a review, then add independent MFA and file spaces'
+title: 'Migrate a legacy Notes key after a review, then add managed MFA and file spaces'
 description: 'Review a synthetic legacy version first. Confirm separately, verify history is still accessible and leave TOTP sync pending until reviewed.'
 covers: [F-STORAGE-1]
 tags: [storage, settings, security, p1]
@@ -14,8 +14,11 @@ steps:
 - wait_for: '[data-testid="settings-panel"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
 - click: '[data-testid="storage-connect"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-migrate-notes"]:enabled'
 - click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - click: '[data-testid="storage-dataset-saved"]:enabled'
 - click: '[data-testid="storage-dataset-bind"]:enabled'
 - wait_for: '[data-testid="storage-dataset-apply"]:enabled'
@@ -24,8 +27,11 @@ steps:
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
 - click: '[data-testid="storage-dataset-later"]:enabled'
 - click: '[data-testid="storage-dataset-now"]:enabled'
-- wait_for: '[data-testid="storage-sync-health"]'
-- assert_text: {selector: '[data-testid="storage-sync-health"]', contains: 'Last check'}
+- click: '[data-testid="storage-details"]:enabled'
+- wait_for: '[data-testid="storage-details-dialog"]'
+- assert_text: {selector: '[data-testid="storage-details-dialog"]', contains: 'Last check'}
+- click: '[data-testid="storage-details-close"]:enabled'
+- click: '[data-testid="storage-manage-notes"]:enabled'
 - click: '[data-testid="storage-dataset-history"]:enabled'
 - wait_for: '[data-testid="storage-dataset-restore"]:enabled'
 - assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
@@ -76,7 +82,7 @@ steps:
 - click: '[data-testid="storage-security-submit"]:enabled'
 - wait_for: '[data-testid="storage-security-migrated"]'
 - assert_text: {selector: '[data-testid="storage-security-migrated"]', contains: 'Selected keys migrated'}
-- assert_count: {selector: '[data-testid="storage-reveal-notes"]', equal: 0}
+- assert_text_equals: {selector: '[data-testid="storage-reveal-notes"]', equals: View shared recovery code}
 - assert_count: {selector: '[data-testid="storage-security-item"]', equal: 1}
 - assert_disabled: '[data-testid="storage-security-detach"]'
 - click: '[data-testid="storage-dataset-history"]:enabled'
@@ -117,43 +123,43 @@ verification:
   - id: R1
     ui_standard: [UI-CHK-03, UI-FRM-01, UI-BTN-03]
     requirement: 'Establish a legacy Notes version before creating the managed store.'
-    actions: [3, 5, 6, 7, 8, 9, 10, 12, 15, 16, 19, 22, 23, 25, 27, 28, 30, 31, 32, 36, 38, 40, 41, 43, 44]
+    actions: [3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 18, 19, 25, 28, 29, 31, 33, 34, 36, 37, 38, 42, 44, 46, 47, 49, 50]
     checkpoints:
-    - {step: 14, expectation: 'The legacy Notes version was committed.'}
-    - {step: 18, expectation: 'Checking for a simulated peer edit creates a second Notes version.'}
-    - {step: 21, expectation: 'Exactly one non-current version is restorable before migration.'}
-    - {step: 34, expectation: 'A new recovery code starts masked.'}
-    - {step: 35, expectation: 'Creating the store requires acknowledgement.'}
-    - {step: 37, expectation: 'The explicit reveal changes the field presentation.'}
-    - {step: 39, expectation: 'The code can be hidden before continuing.'}
-    - {step: 46, expectation: 'The recovery field is removed after creation.'}
-    - {step: 47, expectation: 'The new store is bound to this device.'}
-    results: [14, 18, 21, 34, 35, 37, 39, 46, 47]
+    - {step: 17, expectation: 'The legacy Notes version was committed.'}
+    - {step: 22, expectation: 'Checking for a simulated peer edit creates a second Notes version.'}
+    - {step: 27, expectation: 'Exactly one non-current version is restorable before migration.'}
+    - {step: 40, expectation: 'A new recovery code starts masked.'}
+    - {step: 41, expectation: 'Creating the store requires acknowledgement.'}
+    - {step: 43, expectation: 'The explicit reveal changes the field presentation.'}
+    - {step: 45, expectation: 'The code can be hidden before continuing.'}
+    - {step: 52, expectation: 'The recovery field is removed after creation.'}
+    - {step: 53, expectation: 'The new store is bound to this device.'}
+    results: [17, 22, 27, 40, 41, 43, 45, 52, 53]
   - id: R2
     ui_standard: [UI-BTN-03, UI-CHK-03, UI-DLG-04, UI-A11Y-03]
     requirement: 'A migration preview must not switch the binding, and a cancelled confirmation must leave the old credential accessible.'
-    actions: [48, 51, 52, 54, 55, 60, 61, 63, 65, 66, 72, 75, 76]
+    actions: [54, 57, 58, 60, 61, 66, 67, 69, 71, 72, 78, 81, 82]
     checkpoints:
-    - {step: 50, expectation: 'Migration is unavailable until a specific legacy space is selected.'}
-    - {step: 57, expectation: 'The preview covers only the selected item.'}
-    - {step: 58, expectation: 'The preview includes both the original version and the peer edit.'}
-    - {step: 59, expectation: 'The old credential remains accessible after a read-only preview.'}
-    - {step: 62, expectation: 'Cancelling the second confirmation preserves the old binding.'}
-    - {step: 68, expectation: 'The authenticated migration completed.'}
-    - {step: 69, expectation: 'The legacy credential is no longer offered separately.'}
-    - {step: 70, expectation: 'The original Notes space is managed exactly once.'}
-    - {step: 71, expectation: 'A live binding prevents accidental local disconnect.'}
-    - {step: 74, expectation: 'The original history entry is still available for recovery.'}
-    - {step: 78, expectation: 'Restoring after migration appends a version and preserves both previous versions.'}
-    results: [50, 57, 58, 59, 62, 68, 69, 70, 71, 74, 78]
+    - {step: 56, expectation: 'Migration is unavailable until a specific legacy space is selected.'}
+    - {step: 63, expectation: 'The preview covers only the selected item.'}
+    - {step: 64, expectation: 'The preview includes both the original version and the peer edit.'}
+    - {step: 65, expectation: 'The old credential remains accessible after a read-only preview.'}
+    - {step: 68, expectation: 'Cancelling the second confirmation preserves the old binding.'}
+    - {step: 74, expectation: 'The authenticated migration completed.'}
+    - {step: 75, expectation: 'The legacy credential is no longer offered separately.'}
+    - {step: 76, expectation: 'The original Notes space is managed exactly once.'}
+    - {step: 77, expectation: 'A live binding prevents accidental local disconnect.'}
+    - {step: 80, expectation: 'The original history entry is still available for recovery.'}
+    - {step: 84, expectation: 'Restoring after migration appends a version and preserves both previous versions.'}
+    results: [56, 63, 64, 65, 68, 74, 75, 76, 77, 80, 84]
   - id: R3
     ui_standard: [UI-FRM-01, UI-A11Y-03, UI-BTN-03]
     requirement: 'Opt into additional business items separately and preserve the initial review for TOTP.'
-    actions: [79, 81, 82, 85, 88, 90, 91]
+    actions: [85, 87, 88, 91, 94, 96, 97]
     checkpoints:
-    - {step: 84, expectation: 'MFA still requires a separate merge review and excludes HOTP.'}
-    - {step: 87, expectation: 'Postponing the review leaves TOTP automatic sync unavailable.'}
-    - {step: 93, expectation: 'A managed file space opens with encryption enabled.'}
-    - {step: 94, expectation: 'Notes, MFA and file spaces are listed independently.'}
-    - {step: 95, expectation: 'No uncaught renderer errors occurred.'}
-    results: [84, 87, 93, 94, 95]
+    - {step: 90, expectation: 'MFA still requires a separate merge review and excludes HOTP.'}
+    - {step: 93, expectation: 'Postponing the review leaves TOTP automatic sync unavailable.'}
+    - {step: 99, expectation: 'A managed file space opens with encryption enabled.'}
+    - {step: 100, expectation: 'Notes, MFA and file spaces are listed independently.'}
+    - {step: 101, expectation: 'No uncaught renderer errors occurred.'}
+    results: [90, 93, 99, 100, 101]

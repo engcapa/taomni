@@ -129,12 +129,29 @@ impl PluginRegistry {
         kind: Option<&str>,
     ) -> Result<Arc<dyn Send + Sync>, PluginError> {
         self.frontend_activation(slug, kind, false)
+            .map(|(activation, _)| activation)
     }
 
     /// An address typed in the installed browser needs the signed egress
     /// permission. This does not authorize external link handoff.
     pub(crate) fn browser_page_activation(&self) -> Result<Arc<dyn Send + Sync>, PluginError> {
+        self.browser_package().map(|(activation, _)| activation)
+    }
+
+    pub(crate) fn browser_package(&self) -> Result<(Arc<dyn Send + Sync>, String), PluginError> {
         self.frontend_activation("tao-browser", Some("tao-browser"), true)
+    }
+
+    pub(crate) fn browser_host_running(&self) -> bool {
+        self.hosts
+            .lock()
+            .expect("plugin hosts lock poisoned")
+            .contains_key("tao-browser")
+    }
+
+    pub(crate) fn browser_policy_supported(&self) -> bool {
+        self.get("tao-browser")
+            .is_some_and(|item| core_version_at_least(&item.manifest.version, "0.2.0"))
     }
 
     fn frontend_activation(
@@ -142,7 +159,7 @@ impl PluginRegistry {
         slug: &str,
         kind: Option<&str>,
         egress: bool,
-    ) -> Result<Arc<dyn Send + Sync>, PluginError> {
+    ) -> Result<(Arc<dyn Send + Sync>, String), PluginError> {
         let _lifecycle = self
             .lifecycle
             .lock()
@@ -158,8 +175,8 @@ impl PluginRegistry {
             return Err(PluginError::Disabled(slug.to_owned()));
         }
         let active = self.active_package_locked(slug, &record.manifest.version)?;
-        active.verified()?;
-        Ok(active.trust)
+        let package = active.verified()?;
+        Ok((active.trust, package.archive_sha256.clone()))
     }
 
     pub(super) fn has_verified_client_locked(&self, slug: &str, start: &str, test: &str) -> bool {

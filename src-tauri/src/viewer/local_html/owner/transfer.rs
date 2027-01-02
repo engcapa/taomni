@@ -257,7 +257,7 @@ impl Owner {
                     let id = &original.document_id;
                     let mut moved = original.rotate(generation, original.base_root.clone());
                     moved.owner_window.clone_from(&to.label);
-                    moved.allow_scripts = false;
+                    moved.set_permissions(super::Permissions::SINGLE);
                     moved.needs_open = true;
                     state.activations.forget_document(id);
                     profile
@@ -368,7 +368,7 @@ impl Owner {
             return doc.into();
         }
         let mut next = doc.rotate(profile.sessions.next_generation(), doc.base_root.clone());
-        next.allow_scripts = state.scripts_for(doc.source);
+        next.set_permissions(state.permissions_for(doc.source));
         next.needs_open = false;
         state.activations.forget_document(&doc.document_id);
         profile

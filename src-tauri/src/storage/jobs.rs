@@ -1,20 +1,60 @@
+use super::background::signal;
 use super::connection::root;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
-use taomni_storage::Context;
+use taomni_storage::{Activity, Context};
 use tauri::{AppHandle, Manager};
 use tokio::sync::{Mutex as AsyncMutex, MutexGuard};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Purpose {
+    Foreground,
+    Probe,
+    Sync,
+    Transfer,
+}
+
 #[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct Progress {
     id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_id: Option<Uuid>,
+    purpose: Purpose,
     phase: &'static str,
     task: Option<Uuid>,
     background: bool,
     done: u64,
     total: Option<u64>,
+}
+
+impl Progress {
+    fn promote(&mut self, event: Activity) -> bool {
+        let purpose = match event {
+            Activity::Transfer => Purpose::Transfer,
+            Activity::Sync if self.background => Purpose::Sync,
+            _ => return false,
+        };
+        if self.purpose == purpose {
+            return false;
+        }
+        self.purpose = purpose;
+        true
+    }
+
+    fn update(&mut self, phase: &'static str, done: u64, total: Option<u64>) {
+        if self.purpose == Purpose::Probe {
+            return;
+        }
+        self.phase = phase;
+        if phase != "retrying" {
+            self.done = done;
+            self.total = total;
+        }
+    }
 }
 
 struct Active {
@@ -32,6 +72,8 @@ pub(crate) struct StorageJobs(
 
 pub(super) struct Lease {
     jobs: StorageJobs,
+    app: AppHandle,
+    background: bool,
     _lock: std::fs::File,
     pub ctx: Context,
 }
@@ -42,10 +84,17 @@ impl Drop for Lease {
         if let Ok(mut state) = self.jobs.0.lock() {
             *state = None
         }
+        if !self.background {
+            signal(&self.app);
+        }
     }
 }
 
 impl StorageJobs {
+    pub(super) fn running(&self, id: Uuid) -> bool {
+        self.progress()
+            .is_some_and(|p| p.source_id == Some(id) && p.purpose != Purpose::Probe)
+    }
     pub(crate) fn invalidate_prompts(&self) {
         self.3.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
@@ -93,6 +142,7 @@ impl StorageJobs {
     pub(super) fn acquire_for(
         app: &AppHandle,
         task: Option<Uuid>,
+        source_id: Option<Uuid>,
         background: bool,
     ) -> Result<Lease, String> {
         let lock = Self::lock_profile(app)?;
@@ -108,6 +158,12 @@ impl StorageJobs {
                 progress: Progress {
                     id,
                     phase: "connecting",
+                    source_id,
+                    purpose: if background {
+                        Purpose::Probe
+                    } else {
+                        Purpose::Foreground
+                    },
                     task,
                     background,
                     done: 0,
@@ -121,20 +177,38 @@ impl StorageJobs {
             if let Ok(mut slot) = state.0.lock()
                 && let Some(a) = slot.as_mut().filter(|a| a.progress.id == id)
             {
-                a.progress = Progress {
-                    id,
-                    phase,
-                    task,
-                    background,
-                    done,
-                    total,
-                };
+                a.progress.update(phase, done, total);
             }
         });
+        let state = jobs.clone();
+        let handle = app.clone();
+        let ctx = ctx.with_activity(move |event| {
+            let promoted = {
+                let Ok(mut slot) = state.0.lock() else { return };
+                let Some(active) = slot.as_mut().filter(|a| a.progress.id == id) else {
+                    return;
+                };
+                active.progress.promote(event)
+            };
+            if let Some(source) = source_id {
+                state.worker().activity(source, event, background);
+            }
+            if promoted {
+                signal(&handle);
+            }
+        });
+        let ctx = if background {
+            ctx.with_retry_wait_limit(std::time::Duration::from_secs(2))
+        } else {
+            ctx
+        };
+        signal(app);
         Ok(Lease {
             jobs,
-            ctx,
+            app: app.clone(),
+            background,
             _lock: lock,
+            ctx,
         })
     }
 }
@@ -156,4 +230,32 @@ async fn save_waits_for_peer_read_before_taking_the_profile_lease() {
     assert!(jobs.2.try_lock().is_err());
     drop(writing);
     assert!(jobs.2.try_lock().is_ok());
+}
+
+#[test]
+fn metadata_reads_do_not_promote_a_probe_or_hide_a_real_zero_byte_transfer() {
+    let mut job = Progress {
+        id: Uuid::new_v4(),
+        source_id: Some(Uuid::new_v4()),
+        task: None,
+        phase: "connecting",
+        background: true,
+        purpose: Purpose::Probe,
+        done: 0,
+        total: None,
+    };
+    job.update("downloading", 1536, Some(1536));
+    assert_eq!(job.purpose, Purpose::Probe);
+    assert_eq!(job.done, 0);
+    assert!(job.promote(Activity::Sync));
+    assert!(!job.promote(Activity::Sync));
+    assert!(job.promote(Activity::Transfer));
+    job.update("downloading", 0, Some(0));
+    let wire = serde_json::to_value(&job).unwrap();
+    assert_eq!(wire["purpose"], "transfer");
+    assert_eq!(wire["sourceId"], job.source_id.unwrap().to_string());
+    assert_eq!(wire["total"], 0);
+    job.update("uploading", 10, None);
+    job.update("retrying", 0, None);
+    assert_eq!(job.done, 10);
 }

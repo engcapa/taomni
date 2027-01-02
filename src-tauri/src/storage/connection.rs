@@ -21,6 +21,8 @@ use zeroize::Zeroizing;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Binding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<String>,
     pub id: Uuid,
     pub connection: String,
     pub app_id: String,
@@ -34,6 +36,13 @@ pub(super) struct Binding {
 
 impl Binding {
     pub fn check(&self, conn: &FeishuConnection) -> Result<(), String> {
+        super::providers::require(
+            self.provider_id.as_deref(),
+            Some(conn.provider_id.as_deref().unwrap_or("feishu")),
+        )?;
+        if self.managed.is_some() && self.protection == Protection::Original {
+            return Err("CAPABILITY_UNSUPPORTED".into());
+        }
         if self.connection != conn.id
             || self.app_id != conn.app_id
             || self.account_id != conn.account_id
@@ -152,6 +161,7 @@ pub(super) async fn drive(
     conn: &FeishuConnection,
     folder: &str,
 ) -> Result<Arc<Feishu>, String> {
+    super::providers::require(conn.provider_id.as_deref(), None)?;
     let client = network::client(&app.state::<AppState>(), proxy).map_err(|_| "PROXY")?;
     let auth = SharedAuthorization {
         app: app.clone(),
@@ -255,6 +265,7 @@ mod tests {
     #[test]
     fn reauthorization_requires_same_tenant_user_and_application() {
         let conn = FeishuConnection {
+            provider_id: None,
             id: "c".into(),
             app_id: "app".into(),
             label: "".into(),
@@ -267,6 +278,7 @@ mod tests {
             registration_pending: false,
         };
         let b = Binding {
+            provider_id: None,
             id: Uuid::new_v4(),
             connection: "c".into(),
             app_id: "app".into(),

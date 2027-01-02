@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use taomni_browser_routing::{
-    RouteRule, RouteSelector, address_space, normalize,
+    RouteRule, RouteSelector, address_space, browser_web, normalize,
     portable::{
         Bookmark, HtmlNetwork, Identity, LinkTarget, Network, Preferences, Profile, ProxyKind,
     },
@@ -20,6 +20,10 @@ pub(crate) struct Settings {
     pub profile: Profile,
     // Retain an independent proxy when switching to direct/application.
     custom: BTreeMap<String, Network>,
+    // Runtime overlay from the local SDK writer lease. Keep the strict V2
+    // wire format on disk even when an independent proxy is configured.
+    #[serde(skip)]
+    pub(crate) bindings: BTreeMap<String, Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -30,6 +34,20 @@ pub(crate) struct Settings {
     deny_unknown_fields
 )]
 pub(crate) enum Edit {
+    DiscardRecovery {
+        id: Uuid,
+    },
+    ForgetDenial {
+        id: Uuid,
+    },
+    StopDiagnostic {
+        id: uuid::Uuid,
+    },
+    RetryCleanup,
+    SetSandboxPrompt {
+        value: crate::local_policy::SandboxPrompt,
+        policy_revision: u64,
+    },
     Create {
         name: String,
     },
@@ -55,6 +73,9 @@ pub(crate) enum Edit {
         mode: Mode,
     },
     ResetNetwork,
+    BindProxy {
+        binding: Uuid,
+    },
     SaveProxy {
         kind: ProxyKind,
         host: String,
@@ -126,10 +147,14 @@ pub(crate) fn web(raw: &str) -> Result<Url> {
     checked_url(raw, false)
 }
 
-// Only a pinned page session can use the two local TLS fixtures. Neither
-// ordinary URL handoff nor imported bookmarks or search templates inherit it.
+// The signed lab may own two exact loopback TLS destinations. They must
+// use its origin-pinned path even though ordinary localhost is now allowed.
 pub(crate) fn page_web(raw: &str) -> Result<Url> {
     checked_url(raw, true)
+}
+
+pub(crate) fn ordinary_page(url: &Url) -> bool {
+    browser_web::accepts(url) && !controlled_tls(url)
 }
 
 fn checked_url(raw: &str, page: bool) -> Result<Url> {
@@ -141,7 +166,12 @@ fn checked_url(raw: &str, page: bool) -> Result<Url> {
         || !url.has_host()
         || !url.username().is_empty()
         || url.password().is_some()
-        || (address_space::protected(&url) && !(page && controlled_tls(&url)))
+        || !(ordinary_page(&url)
+            || page && controlled_tls(&url)
+            || page
+                && url.scheme() == "http"
+                && url.host_str() == Some("document.taomni.test")
+                && url.port().is_some_and(|p| p >= 1024))
         || taomni_egress_forwarder::is_reserved_address(&url)
     {
         return Err("invalid-url");
@@ -166,6 +196,64 @@ fn controlled_tls(_url: &Url) -> bool {
     {
         false
     }
+}
+
+// Classify the authority before treating text as search terms. Never send
+// localhost:port, a single-label intranet URL or a typed IP to a search engine.
+fn address_input(raw: &str, parse: fn(&str) -> Result<Url>) -> Result<Option<Url>> {
+    if raw.contains("://") {
+        return parse(raw).map(Some);
+    }
+    let authority = raw.split(['/', '?', '#']).next().unwrap_or_default();
+    let has_port = !authority.ends_with(']') && authority.contains(':');
+    if has_port {
+        let (name, digits) = authority.rsplit_once(':').ok_or("invalid-url")?;
+        if name.is_empty()
+            || digits.is_empty()
+            || !digits.bytes().all(|c| c.is_ascii_digit())
+            || matches!(
+                name.to_ascii_lowercase().as_str(),
+                "file"
+                    | "data"
+                    | "javascript"
+                    | "blob"
+                    | "tauri"
+                    | "mailto"
+                    | "about"
+                    | "http"
+                    | "https"
+                    | "ftp"
+            )
+        {
+            return Err("invalid-url");
+        }
+    }
+    if raw.contains(char::is_whitespace) {
+        return if has_port {
+            Err("invalid-url")
+        } else {
+            Ok(None)
+        };
+    }
+    if !(has_port
+        || authority.contains('.')
+        || authority.starts_with('[')
+        || authority.eq_ignore_ascii_case("localhost")
+        || !authority.is_empty() && raw.contains('/')
+        || authority.is_ascii() && authority.contains('-'))
+    {
+        return Ok(None);
+    }
+    let url = parse(&format!("https://{raw}"))?;
+    let local = address_space::protected(&url)
+        || url.host_str().is_some_and(|name| {
+            let name = name.trim_end_matches('.');
+            name.ends_with(".lan") || name.ends_with(".internal") || name.ends_with(".corp")
+        });
+    if url.port() == Some(80) || local && !authority.ends_with(":443") {
+        return parse(&format!("http://{raw}")).map(Some);
+    }
+    Ok(Some(url))
 }
 
 fn search(template: &str, terms: &str) -> Result<Url> {
@@ -200,16 +288,34 @@ impl Default for Settings {
                 history_included: false,
             },
             custom: BTreeMap::new(),
+            bindings: BTreeMap::new(),
         }
     }
 }
 
 impl Settings {
+    pub(super) fn can_bind(&self, id: &str) -> bool {
+        !self.custom.contains_key(id) && self.profile.identities.iter().any(|i| i.id == id)
+    }
+
     pub fn validate(&self) -> Result<()> {
         let p = &self.profile;
         p.validate()?;
         if p.history_included || p.identities.len() > 128 {
             return Err("invalid-profile");
+        }
+        if self.bindings.iter().any(|(id, key)| {
+            key.get_version_num() != 4
+                || self.custom.contains_key(id)
+                || !p.identities.iter().any(|i| i.id == *id)
+        }) || self
+            .bindings
+            .values()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+            != self.bindings.len()
+        {
+            return Err("invalid-proxy-binding");
         }
         for (id, value) in &self.custom {
             let Network::Manual { kind, host, port } = value else {
@@ -241,6 +347,13 @@ impl Settings {
             .find(|i| i.id == id)
             .ok_or("unknown-identity")?;
         match edit {
+            Edit::DiscardRecovery { .. }
+            | Edit::ForgetDenial { .. }
+            | Edit::StopDiagnostic { .. }
+            | Edit::RetryCleanup
+            | Edit::SetSandboxPrompt { .. } => {
+                return Err("local-only");
+            }
             Edit::Create { name } => p.identities.push(identity(name.trim().to_owned())),
             Edit::Rename { name } => i.name = name.trim().to_owned(),
             Edit::Appearance { icon, color } => {
@@ -258,6 +371,7 @@ impl Settings {
                 }
                 p.identities.retain(|item| item.id != id);
                 self.custom.remove(id);
+                self.bindings.remove(id);
                 if p.last_id.as_deref() == Some(id) {
                     p.last_id = None;
                 }
@@ -273,9 +387,18 @@ impl Settings {
             }
             Edit::ResetNetwork => {
                 self.custom.remove(id);
+                self.bindings.remove(id);
                 i.preferences.network = Network::Direct;
             }
+            Edit::BindProxy { binding } => {
+                self.custom.remove(id);
+                self.bindings.insert(id.to_owned(), binding);
+                // No endpoint from a prior machine or missing local key can
+                // become a direct route on restore or a version rollback.
+                i.preferences.network = Network::Reconfigure;
+            }
             Edit::SaveProxy { kind, host, port } => {
+                self.bindings.remove(id);
                 let route = manual(kind, &host, port)?;
                 self.custom.insert(id.into(), route.clone());
                 i.preferences.network = route;
@@ -353,17 +476,9 @@ impl Settings {
         if raw.contains('\\') || raw.starts_with('/') || raw.contains('@') && !raw.contains("://") {
             return Err("invalid-url");
         }
-        let first = raw.split(['/', '?', '#']).next().unwrap_or_default();
-        let url = if raw.contains("://") {
-            parse(raw)?
-        } else if !raw.contains(char::is_whitespace)
-            && (first.contains('.') || first.starts_with('['))
-        {
-            web(&format!("https://{raw}"))?
-        } else if first.contains([':', '@', '\\']) || raw.starts_with('/') {
-            return Err("invalid-url");
-        } else {
-            search(template, raw)?
+        let url = match address_input(raw, parse)? {
+            Some(url) => url,
+            None => search(template, raw)?,
         };
         let id = select(&p.rules, &p.default_id, explicit, &url, module, |id| {
             p.identities.iter().any(|i| i.id == id && i.enabled)

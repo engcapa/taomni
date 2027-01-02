@@ -8,7 +8,7 @@ use crate::plugin::ModuleManifest;
 
 use super::archive::{TreeDigests, validate_path};
 use super::catalog::reject_symlink;
-use super::package::inspect_installed_with;
+use super::package::inspect_installed;
 use super::{TrustError, sha256_hex};
 
 const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
@@ -19,19 +19,15 @@ const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
 /// mutation gap without re-extracting a potentially large archive per GET.
 #[derive(Debug, Clone)]
 pub struct InstalledTrust {
-    archive_sha256: String,
     directory: PathBuf,
+    pub(crate) archive_sha256: String,
     manifest: ModuleManifest,
     checksums: TreeDigests,
 }
 
 impl InstalledTrust {
     pub fn verify(directory: &Path, platform: &str) -> Result<Self, TrustError> {
-        let package = inspect_installed_with(
-            directory,
-            platform,
-            &super::workbench::installed_key(directory)?,
-        )?;
+        let package = inspect_installed(directory, platform)?;
         Ok(Self {
             directory: directory.to_owned(),
             archive_sha256: package.archive_sha256,
@@ -56,6 +52,17 @@ impl InstalledTrust {
         self.directory == other.directory
             && self.manifest == other.manifest
             && self.checksums == other.checksums
+    }
+
+    /// Use the signed archive's digest. The executable may be signed and the
+    /// index regenerated on the macOS signing machine after the host build.
+    pub(crate) fn browser_index_digest(&self) -> Option<String> {
+        if self.manifest.slug != "tao-browser" || self.manifest.id != "taomni-plugin-tao-browser" {
+            return None;
+        }
+        self.checksums
+            .get(taomni_browser_routing::windows_release::INDEX)
+            .cloned()
     }
 
     pub(crate) fn contains_file(&self, relative: &str) -> bool {

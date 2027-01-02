@@ -1,6 +1,6 @@
 [package]
 name = "taomni"
-version = "0.6.15"
+version = "0.6.16"
 description = "AI-native remote workspace for developers"
 authors = ["engcapa"]
 license = "MIT"
@@ -365,6 +365,8 @@ legacy-mail-smtp = ["dep:taomni-mail-engine", "taomni-mail-engine/legacy-smtp"]
 # Dedicated hosted test harness: use the production pinned key on every thread
 # instead of the normal unit-fixture key. Production verification is unchanged.
 qa-release-trust-gates = []
+# Opt in only in the isolated local QA overlay. Never included in a release.
+local-qa-module-trust = []
 asr-whisper = ["taomni-local-voice-engine/asr-whisper"]
 asr-sherpa = ["taomni-local-voice-engine/asr-sherpa"]
 # RDP server sound: WASAPI loopback / virtual-microphone playback through cpal
@@ -413,6 +415,7 @@ windows = { version = "0.62", features = [
   # Screenshot startup: DwmFlush after excluding app windows from capture.
   "Win32_Graphics_Dwm",
   "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Controls",
   "Win32_UI_WindowsAndMessaging",
   # RDP server: built-in Remote Desktop detection (TermService state and
   # administrator/UAC elevation type) and clipboard change sequence numbers.
@@ -450,6 +453,10 @@ objc2-foundation = { version = "0.3.2", features = [
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "NSApplication",
+  "NSAlert",
+  "NSButton",
+  "NSControl",
+  "block2",
   "NSEvent",
   "NSGraphics",
   "NSPasteboard",

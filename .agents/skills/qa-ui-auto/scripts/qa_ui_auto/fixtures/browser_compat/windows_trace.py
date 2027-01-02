@@ -1,0 +1,132 @@
+"""Match Windows packet counts to the signed live engine and its real peers."""
+from __future__ import annotations
+
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from ...provenance import digest_file
+from .monitor import process_key, redact
+from .package import check, obj, HOST
+
+SUMMARY = ("drained retired kernel tcpip processes services malformed dns udpMessages matched conflicts "
+           "connects sends datagrams routeChecks quiet sent pending serviceChecks").split()
+METRICS = ("loopback origin origin6 h3 h3v6 stun stun6 turn turn6 rtc rtc6 unknown "
+           "connects sends datagrams bytes").split()
+
+
+def values(text, size):
+    fields = text.split(" ")
+    check(len(fields) == size and all(re.fullmatch(r"0|[1-9][0-9]{0,19}", field) for field in fields),
+          "Unexpected Windows packet counter")
+    return list(map(int, fields))
+
+
+def parse(raw, known):
+    check(0 < len(raw) <= 65536, "Unbounded observer result")
+    lines = raw.decode("ascii").splitlines()
+    check(len(lines) >= 2 and lines[0].startswith("summary "), "Missing Windows event summary")
+    summary = dict(zip(SUMMARY, values(lines[0][8:], len(SUMMARY))))
+    peers = []
+    seen = set()
+    for text in lines[1:]:
+        check(text.startswith("owner "), "Unrecognized Windows event record")
+        pid, birth, network, *row = values(text[6:], len(METRICS) + 3)
+        target = known.get(pid)
+        check(target and pid not in seen and abs((birth / 1e7 - 11644473600) - target[0]) < .002,
+              "Kernel event does not match a verified engine process lifetime")
+        check((target[1], network) in (("network", 1), ("browser", 0)),
+              "An unexpected sandbox role emitted network traffic")
+        peers.append(dict(owner=redact((pid, target[0])), role=target[1], **dict(zip(METRICS, row))))
+        seen.add(pid)
+    return dict(summary=summary, peers=peers)
+
+
+def verify(proof, number):
+    summary = proof["summary"]
+    check(all(summary[key] == 1 for key in ("drained", "retired", "kernel", "tcpip"))
+          and not any(summary[key] for key in ("malformed", "conflicts", "sent", "pending"))
+          and summary["services"] and summary["processes"] >= len(proof["peers"])
+          and summary["routeChecks"] == summary["quiet"] == summary["serviceChecks"]
+          and summary["udpMessages"] == summary["matched"], "Lost Windows event, owner or route selection")
+    totals = Counter()
+    for row in proof["peers"]:
+        totals.update({k: row[k] for k in METRICS})
+        check(not row["unknown"] and row["connects"] + row["sends"] ==
+              row["loopback"] + row["origin"] + row["origin6"]
+              and row["datagrams"] == sum(row[k] for k in METRICS[3:11]),
+              "Unattributed Windows peer or datagram")
+    check(all(totals[k] == summary[k] for k in ("connects", "sends", "datagrams"))
+          and totals["connects"] and totals["sends"] and totals["bytes"]
+          and any(row["role"] == "network" and row["sends"] for row in proof["peers"]),
+          "Missing kernel sends for the sandboxed network service")
+    if number == 2:
+        check(totals["loopback"] and totals["origin"] and totals["origin6"] and not totals["datagrams"],
+              "Incomplete Windows relay and dual-stack HTTP comparison")
+    if number in (3, 4):
+        check(totals["datagrams"] and summary["matched"], "Missing attributed UDP transmission")
+    if number == 3:
+        check(totals["h3"] and totals["h3v6"] and totals["datagrams"] == totals["h3"] + totals["h3v6"],
+              "Missing dual-stack HTTP/3 endpoint evidence")
+    if number == 4:
+        check(not totals["h3"] and not totals["h3v6"]
+              and all(totals[k] + totals[k + "6"] for k in ("stun", "turn", "rtc")),
+              "Missing ICE, TURN or selected-pair endpoint evidence")
+
+
+class Observation:
+    def __init__(self, case):
+        self.case = case
+        self.owners = {}
+        self.process = None
+        case.stack.callback(self.finish)
+        case.package.trace = self
+        if not os.getenv("TAOMNI_QA_BROWSER_ETW"):
+            return
+        path = Path(os.environ["TAOMNI_QA_BROWSER_ETW"])
+        check(os.name == "nt" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
+              and os.getenv("TAOMNI_QA_BROWSER_LAB") == "disposable-runner"
+              and path.name == "bv2-endpoint-observer.exe" and path.resolve(strict=True) == path
+              and digest_file(path) == os.environ["TAOMNI_QA_BROWSER_ETW_SHA256"],
+              "Missing the calibrated Windows observer")
+        index = obj(case.package.stage / "cef-index.json")
+        folder = "g-" + index["files"]["taomni_browser.exe"]["sha256"][:12]
+        self.process = subprocess.Popen([path, "--compare", folder, case.package.directory("current") / HOST],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        def ready():
+            for _ in range(12):
+                line = self.process.stdout.readline(1024)
+                if not line or line.strip() == b"ready":
+                    return bool(line)
+            return False
+        with ThreadPoolExecutor(1) as pool:
+            try:
+                check(pool.submit(ready).result(timeout=25), "ETW session could not start")
+            except TimeoutError:
+                self.process.kill()
+                raise
+
+    def observe(self, proc, role):
+        pid, birth = process_key(proc)
+        check(self.owners.setdefault(pid, (birth, role)) == (birth, role),
+              "Windows observer saw a reused process ID or inconsistent role")
+
+    def finish(self):
+        if self.process is None:
+            self.case.record("windows-observer", dict(gap="unavailable-or-uncalibrated"))
+            check(False, "Windows kernel observer unavailable. No elevation attempted")
+        try:
+            output, _ = self.process.communicate(b"Q", timeout=12)
+            code = self.process.returncode
+            proof = parse(output, self.owners)
+            self.case.record("windows-observer", dict(code=code, **proof))
+            verify(proof, self.case.number)
+            check(code == 0, "Windows kernel observer failed")
+        finally:
+            if self.process.poll() is None:
+                self.process.kill()
+                self.process.wait(timeout=3)
+            self.process.stdout.close()

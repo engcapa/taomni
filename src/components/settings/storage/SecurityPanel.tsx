@@ -6,6 +6,7 @@ import { requireVaultUnlock, useVaultStore, vaultSessionIsCurrent } from "../../
 import { Button } from "../../ui/Button";
 import { VaultSetupDialog } from "../../vault/VaultSetupDialog";
 import { VaultUnlockDialog } from "../../vault/VaultUnlockDialog";
+import { LocationPicker, useLocation } from "./LocationPicker";
 import type { SyncProps } from "./Datasets";
 import { DevicePairing } from "./DevicePairing";
 import { ManagedCatalog } from "./ManagedCatalog";
@@ -15,8 +16,9 @@ import { SecurityDialog, type Ask, type Challenge, type Credentials } from "./Se
 interface Props extends SyncProps {
   connection: string;
   registered: boolean;
-  parent: string;
-  breadcrumb: string;
+  provider: string;
+  project?: Scope;
+  joining?: boolean;
   spaces: Space[];
   stores: LocalStore[];
   select: (id: string) => void;
@@ -24,7 +26,10 @@ interface Props extends SyncProps {
 
 export function SecurityPanel(props: Props) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!props.project);
+  const place = useLocation(props.connection, props.provider);
+  const parent = place.parent;
+  const breadcrumb = [t("centralStorage.home"), ...place.path.map((f) => f.name), parent].filter(Boolean).join(" / ");
   const [gate, setGate] = useState<"empty" | "locked">();
   const epoch = useVaultStore((s) => s.securityEpoch);
   const unlocked = useVaultStore((s) => s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock);
@@ -47,10 +52,10 @@ export function SecurityPanel(props: Props) {
   }
 
   return <section className="space-y-2" data-testid="storage-security">
-    <Button data-testid="storage-security-open" disabled={props.disabled} aria-expanded={open}
+    {!props.project && <Button data-testid="storage-security-open" disabled={props.disabled} aria-expanded={open}
       onClick={() => open ? setOpen(false) : start()}>
       {t(open ? "centralStorage.closeSecurity" : "centralStorage.security")}
-    </Button>
+    </Button>}
     {gate === "empty" && <VaultSetupDialog onCancel={() => setGate(undefined)}
       onSubmit={async (password) => { await useVaultStore.getState().init(password); ready(); }} />}
     {gate === "locked" && <VaultUnlockDialog reason={t("centralStorage.reverify")} onCancel={() => setGate(undefined)}
@@ -58,11 +63,17 @@ export function SecurityPanel(props: Props) {
     {open && !unlocked && !gate && <Button data-testid="storage-security-unlock" disabled={props.disabled} onClick={start}>
       {t("centralStorage.unlock")}
     </Button>}
-    {open && unlocked && <SecurityArea key={epoch} {...props} epoch={epoch} />}
+    {open && unlocked && <>
+      {props.registered && <Button data-testid="storage-browse" disabled={props.disabled}
+        onClick={() => place.browse(place.requested ? null : [])}>{t(place.requested ? "centralStorage.close" : "centralStorage.folders")}</Button>}
+      <LocationPicker location={place} disabled={props.disabled} />
+      {(!place.requested || place.folders) && <SecurityArea key={JSON.stringify([epoch, parent])}
+        {...props} parent={parent} breadcrumb={breadcrumb} epoch={epoch} />}
+    </>}
   </section>;
 }
 
-function SecurityArea({ connection, registered, parent, breadcrumb, spaces, stores, datasets, select, disabled, run, preview, epoch }: Props & { epoch: number }) {
+function SecurityArea({ project, joining, connection, registered, parent, breadcrumb, spaces, stores, datasets, select, disabled, run, preview, epoch }: Props & { epoch: number; parent: string; breadcrumb: string }) {
   const t = useT();
   const alive = useRef(false);
   const serial = useRef(0);
@@ -217,54 +228,55 @@ function SecurityArea({ connection, registered, parent, breadcrumb, spaces, stor
   ])]
     .filter((id): id is string => !!id && !known.some((store) => store.id === id));
 
-  return <div className="space-y-3 rounded border border-theme-border p-3">
+  return <div className="space-y-3 rounded border border-[var(--taomni-card-border)] p-3">
     <p className="break-all" data-testid="storage-security-path">{breadcrumb}</p>
-    <p className="text-theme-muted">{t("centralStorage.securityHint")}</p>
+    <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.securityHint")}</p>
+    {project && <p>{t("centralStorage.sharedScope")} {t("centralStorage.encrypted")}</p>}
     <div className="flex flex-wrap gap-2">
       {registered && <Button data-testid="storage-security-discover" disabled={disabled} onClick={discover}>
         {t("centralStorage.discoverStores")}
       </Button>}
-      <Button data-testid="storage-security-inspect" disabled={disabled} onClick={(e) => ask({
+      {!project && <Button data-testid="storage-security-inspect" disabled={disabled} onClick={(e) => ask({
         title: t("centralStorage.inspectBackup"), target: e.currentTarget, backup: "open",
         action: async ({ password, passphrase }, valid) => {
           const result = await security(connection, { op: "inspectFile", password, passphrase });
           if (valid()) setMessage([t("centralStorage.validBackup"), result.id, t("centralStorage.generation"), result.generation].join(" · "));
         },
-      })}>{t("centralStorage.inspectBackup")}</Button>
+      })}>{t("centralStorage.inspectBackup")}</Button>}
     </div>
     {error && !prompt && <p role="alert" className="text-ui-danger">{error}</p>}
     {message && <p data-testid="storage-security-result" role="status" className="break-all">{message}</p>}
-    {discovery && !known.length && <Button disabled={disabled} data-testid="storage-security-prepare"
+    {!joining && discovery && !known.length && <Button disabled={disabled} data-testid="storage-security-prepare"
       onClick={(e) => prepare(e.currentTarget)}>{t(discovery.draft ? "centralStorage.resumeStore" : "centralStorage.prepareStore")}</Button>}
     {known.length > 1 && <p className="text-ui-warning">{t("centralStorage.multipleStores")}</p>}
-    {known.map((store) => <section key={store.id + store.bound} className="space-y-2 border-t border-theme-border pt-2" data-testid="storage-security-store">
+    {known.map((store) => <section key={store.id + store.bound} className="space-y-2 border-t border-[var(--taomni-card-border)] pt-2" data-testid="storage-security-store">
       <p className="break-all"><strong>{store.id}</strong> · {store.folder} · {t("centralStorage.generation")} {store.generation}</p>
       <DevicePairing {...{ store, connection, parent, disabled, run }} refresh={discover} />
       {store.bound ? <>
-        <div className="flex flex-wrap gap-2">{reveal(store.id, "store", store.id)}{backup(store.id)}</div>
-        <ManagedCatalog {...{ store, connection, disabled, run, ask, datasets, select, preview, spaces }}
+        {project ? <p>{t("centralStorage.managedDone")}</p> :
+          <div className="flex flex-wrap gap-2">{reveal(store.id, "store", store.id)}{backup(store.id)}</div>}
+        <ManagedCatalog {...{ project, joining, store, connection, disabled, run, ask, datasets, select, preview, spaces }}
           detached={() => {
             setDiscovery(undefined);
             setMessage(t("centralStorage.detachedHere"));
           }} />
       </> : <>
-        <p className="text-theme-muted">{t("centralStorage.noRecovery")}</p>
+        <p className="text-[var(--taomni-text-muted)]">{t("centralStorage.noRecovery")}</p>
         <div className="flex flex-wrap gap-2">
           <Button data-testid="storage-security-recover" disabled={disabled} onClick={(e) => restore(store.id, false, e.currentTarget)}>{t("centralStorage.restoreCode")}</Button>
           <Button data-testid="storage-security-recover-file" disabled={disabled} onClick={(e) => restore(store.id, true, e.currentTarget)}>{t("centralStorage.restoreBackup")}</Button>
         </div>
       </>}
     </section>)}
-    {offline.map((id) => <div key={id} className="flex flex-wrap items-center gap-2">
+    {project && stores.filter((s) => s.bound && offline.includes(s.id)).map((s) =>
+      <div key={s.id} className="space-y-1 break-all">
+        <strong>{t("centralStorage.sharedName")} · {s.folder} · {s.id}</strong>
+        <ManagedCatalog {...{ project, joining, connection, disabled, run, ask, datasets, select, preview, spaces }}
+          store={{ ...s, devices: [] }} detached={() => setDiscovery(undefined)} />
+      </div>)}
+    {!project && offline.map((id) => <div key={id} className="flex flex-wrap items-center gap-2">
       <span className="break-all">{t("centralStorage.localKeys")} · {id}</span>{reveal(id, "store", id)}{backup(id)}
     </div>)}
-    {bindings.some((v) => !v.managed) && <p className="text-theme-muted">{t("centralStorage.legacyKeys")}</p>}
-    {bindings.filter((v) => !v.managed).map(({ id, scope, folder }) => {
-      const label = [t("centralStorage." + scope), folder || t("centralStorage.home"), id].join(" · ");
-      return <div key={id} className="flex flex-wrap items-center gap-2">
-        <span className="break-all">{label}</span>{reveal(id, scope, label)}
-      </div>;
-    })}
     {prompt && <SecurityDialog {...prompt} submitLabel={prompt.submitLabel ?? prompt.title}
       busy={working} error={error} onSubmit={submit} returnFocus={prompt.target}
       onCancel={() => { setPrompt(undefined); setError(""); }} />}

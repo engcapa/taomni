@@ -15,7 +15,7 @@ export function BodyDiff({ original, value }: { original: string; value: string 
   if (end && /[\uDC00-\uDFFF]/.test(original[original.length - end])) end--;
   const removed = original.slice(start, original.length - end);
   const inserted = value.slice(start, value.length - end);
-  return <span data-testid="storage-body-diff" className="mt-1 block select-text border-l-2 border-theme-border pl-2">
+  return <span data-testid="storage-body-diff" className="mt-1 block select-text border-l-2 border-[var(--taomni-card-border)] pl-2">
     {removed && <span className="block"><strong>{t("centralStorage.before")}</strong> <del>{removed}</del></span>}
     {inserted && <span className="block"><strong>{t("centralStorage.after")}</strong> <ins>{inserted}</ins></span>}
   </span>;

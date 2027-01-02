@@ -2,7 +2,7 @@ import { documentCloseEn, documentCloseZhCN } from "./documentClosePrompts";
 
 export const localHtmlEn = {
   openFile: "Open HTML file…",
-  offlineDescription: "Preview a local .html or .htm file and edit its source. Remote resources are blocked.",
+  offlineDescription: "Preview a local .html or .htm file and edit its source. Manage network, script and file access in Settings under Local HTML.",
   openFailed: "Could not open the file. Check that it is readable and try again.",
   exitCheckTitle: "Could not confirm document changes",
   exitCheckMessage: "A window did not confirm its current documents. Check your open windows and try again.",
@@ -87,6 +87,9 @@ export const localHtmlEn = {
   moveGroupHint: "Move all tabs to a detached window",
   readAssociated: "File access: this document and its declared local assets",
   readSingle: "File access: this temporary copy only",
+  readEntry: "File access: this document only",
+  networkOn: "Network requests allowed",
+  accessFailed: "Could not verify updated local file permissions. Retry to refresh this preview.",
   networkBlocked: "Network requests blocked by the native resource loader. Complete WebView network isolation is not verified.",
   scriptsOn: "Scripts run in an isolated sandbox",
   scriptsOff: "Page scripts are disabled",
@@ -146,7 +149,7 @@ export const localHtmlEn = {
 
 export const localHtmlZhCN: typeof localHtmlEn = {
   openFile: "打开 HTML 文件…",
-  offlineDescription: "预览本地 .html 或 .htm 文件并编辑源码。远程资源加载已阻止。",
+  offlineDescription: "预览本地 .html 或 .htm 文件并编辑源码。可在设置的“本地 HTML”中管理网络、脚本和文件访问权限。",
   openFailed: "文件打开失败。请检查文件是否可读后重试。",
   exitCheckTitle: "无法确认文档退出状态",
   exitCheckMessage: "有窗口尚未确认当前文档状态。请检查打开的窗口后重试。",
@@ -231,6 +234,9 @@ export const localHtmlZhCN: typeof localHtmlEn = {
   moveGroupHint: "将整组标签页移至独立窗口",
   readAssociated: "文件范围：本文档及其声明的本地资源",
   readSingle: "文件范围：仅此临时副本",
+  readEntry: "文件范围：仅本文档",
+  networkOn: "已允许网络请求",
+  accessFailed: "无法验证更新后的本地文件权限。请重试以刷新预览。",
   networkBlocked: "原生资源加载器已阻止网络请求。尚未验证整个 WebView 的断网效果。",
   scriptsOn: "脚本在隔离沙盒中运行",
   scriptsOff: "页面脚本已关闭",

@@ -126,7 +126,10 @@ async (names, origin, native) => {
     const request = { tabId: "qa/1", identityId: "private", ephemeral: true,
       hostInstance: "26ed89a3-6170-4c9e-abd7-d299a25875e9", revision: 0,
       address: "https://example.invalid/" };
-    for (const page of [request, { ...request, windowInstance: request.hostInstance }]) {
+    // Validate both a DNS label and an ordinary loopback destination. Neither
+    // can grant a missing module an activation or choose its own window.
+    for (const page of [request, { ...request, address: "http://127.0.0.1:38571/" },
+                         { ...request, windowInstance: request.hostInstance }]) {
       try {
         await send("core_browser_page", { request: page });
         return fail(-1);

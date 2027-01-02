@@ -8,7 +8,9 @@ use std::{
 };
 use uuid::Uuid;
 pub mod driver;
+pub(crate) mod media;
 mod packets;
+mod tools;
 
 const MAX_EVENT: usize = 28 + 4 * 4096 * 4096;
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -19,6 +21,8 @@ pub enum Event {
     Heartbeat,
     Opened(Owner),
     Page(Owner, Vec<u8>),
+    Transfer(Owner, Vec<u8>),
+    Resume(Owner, u32),
     Disconnected(Owner),
     Shutdown,
 }
@@ -143,7 +147,7 @@ impl<W: Write> Session<W> {
 
     /// Only the per-surface data path. Envelopes, control and handles cannot
     /// be chosen by data sent by the WebView.
-    pub fn send(&mut self, owner: &Owner, body: &[u8], now: Instant) -> io::Result<()> {
+    pub fn send(&mut self, owner: &Owner, body: &[u8], now: Instant) -> io::Result<bool> {
         self.check_deadline(now)?;
         if self.phase != Phase::Ready || body.is_empty() || body.len() > 65536 {
             return Err(invalid());
@@ -153,7 +157,35 @@ impl<W: Write> Session<W> {
             .iter_mut()
             .find(|(_, b)| b.opened && &b.owner == owner)
             .ok_or_else(invalid)?;
-        binding.packets.command(body, owner.route_revision)?;
+        let detached = binding.packets.command(body, owner.route_revision)?;
+        self.write(id, body)?;
+        Ok(detached)
+    }
+
+    fn disconnect(&mut self, owner: &Owner, now: Instant) -> io::Result<()> {
+        let close = self
+            .bindings
+            .values()
+            .find(|b| b.opened && &b.owner == owner)
+            .ok_or_else(invalid)?
+            .packets
+            .disconnect()?;
+        self.send(owner, &close, now).map(|_| ())
+    }
+
+    fn transfer(&mut self, owner: &Owner, body: &[u8], now: Instant) -> io::Result<()> {
+        self.check_deadline(now)?;
+        if self.phase != Phase::Ready
+            || body.first() != Some(&b'D')
+            || !(6..=32769).contains(&body.len())
+        {
+            return Err(invalid());
+        }
+        let (&id, _) = self
+            .bindings
+            .iter()
+            .find(|(_, b)| b.opened && &b.owner == owner)
+            .ok_or_else(invalid)?;
         self.write(id, body)
     }
 
@@ -229,6 +261,13 @@ impl<W: Write> Session<W> {
                 b"end" if binding.opened => {
                     self.bindings.remove(&id);
                     Ok(Event::Disconnected(owner))
+                }
+                [b'R', sequence @ ..] if binding.opened && sequence.len() == 4 => {
+                    let sequence = u32::from_le_bytes(sequence.try_into().map_err(|_| invalid())?);
+                    Ok(Event::Resume(owner, sequence))
+                }
+                [b'D', rest @ ..] if binding.opened && (1..=32766).contains(&rest.len()) => {
+                    Ok(Event::Transfer(owner, rest.to_vec()))
                 }
                 // Packets::event owns the protocol version, kind and payload checks.
                 [b'T', b'B', ..] if binding.opened => {

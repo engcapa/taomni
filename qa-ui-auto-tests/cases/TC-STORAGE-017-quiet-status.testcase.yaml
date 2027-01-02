@@ -1,0 +1,94 @@
+id: TC-STORAGE-017
+title: Keep two automatic projects quiet and report a recoverable outage
+description: Measure a stationary view during real native loopback traffic or short and long preview probes. Then fail one project and recover it.
+covers: [F-STORAGE-1]
+tags: [storage, settings, p0]
+modes: [browser, native]
+fixtures: [reset_db, backup_cloud]
+timeout_sec: 920
+ui_standard: [UI-A11Y-03, UI-CHK-03, UI-FBK-04, UI-FBK-09, UI-FRM-01, UI-PNL-05, UI-PNL-07, UI-TIP-03]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-connect"]:enabled'
+- storage_fixture: connection
+- click: '[data-testid="storage-network-toggle"]:enabled'
+- wait_for: '[data-testid="storage-proxy"]:enabled'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: none}
+- wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
+- click: '[data-testid="storage-migrate-notes"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-dataset-saved"]:enabled'
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- click: '[data-testid="storage-dataset-now"]:enabled'
+- click: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-code-saved"]:enabled'
+- click: '[data-testid="storage-bind"]:enabled'
+- wait_for: '[data-testid="storage-save-as"]:enabled'
+- click: '[data-testid="storage-files-now"]:enabled'
+- click: '[data-testid="storage-files-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="storage-files-auto"][aria-checked="true"]:not([aria-busy="true"])'
+- wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusReady"]', timeout_sec: 40}
+- assert_storage_quiet: null
+- storage_fixture: offline
+- click: '[data-testid="storage-dataset-now"]:enabled'
+- wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusOffline"]', timeout_sec: 40}
+- click: '[data-testid="storage-indicator"]:enabled'
+- assert_visible: '[data-testid="storage-bubble"]'
+- click: '[data-testid^="storage-issue-"]:enabled'
+- wait_for: '[data-testid="storage-manage-notes"][aria-expanded="true"]'
+- storage_fixture: online
+- click: '[data-testid="storage-dataset-now"]:enabled'
+- wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusReady"]', timeout_sec: 40}
+- click: '[data-testid="storage-details"]:enabled'
+- assert_text: {selector: '[data-testid="storage-details-dialog"]', contains: 'Last check'}
+- click: '[data-testid="storage-details-close"]:enabled'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  visual:
+  - check: Rendered controls and state
+    method: automated
+    reason: Check the visible project controls and result indicators in the active window.
+  native:
+  - check: Native boundary
+    method: automated
+    reason: The native worker and two real automatic spaces must issue loopback GET requests during a full ten-minute frame sample.
+  requirements:
+  - id: R1
+    requirement: Enable two independent projects explicitly and preserve their stationary Settings and status bar controls.
+    ui_standard: [UI-FRM-01, UI-CHK-03, UI-PNL-05, UI-PNL-07, UI-A11Y-03]
+    actions: [1, 3, 5, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18, 20, 23, 24, 25, 27, 28, 29, 30, 31, 32, 34, 35]
+    checkpoints:
+    - {step: 36, expectation: 'Linked file sync is on'}
+    - {step: 37, expectation: 'Both projects have completed a check'}
+    - {step: 38, expectation: 'No icon or label changes, layout shifts, focus changes or repeated announcements'}
+    results: [36, 37, 38]
+  - id: R2
+    requirement: Failure is visible immediately. The affected project remains reachable and succeeds after retry.
+    ui_standard: [UI-FBK-04, UI-FBK-09, UI-TIP-03]
+    actions: [39, 40, 42, 44, 46, 47, 49, 51]
+    checkpoints:
+    - {step: 41, expectation: 'An outage updates the fixed indicator'}
+    - {step: 43, expectation: 'Status opens an interactive popover'}
+    - {step: 45, expectation: 'The issue links to a project'}
+    - {step: 48, expectation: 'Retry clears the warning'}
+    - {step: 50, expectation: 'Precise timing remains available'}
+    - {step: 52, expectation: 'No runtime errors'}
+    results: [41, 43, 45, 48, 50, 52]

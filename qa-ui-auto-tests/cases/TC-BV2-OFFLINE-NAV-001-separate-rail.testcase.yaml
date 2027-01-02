@@ -7,7 +7,7 @@ description: >-
 modes: [browser, native]
 native_platforms: [Windows, Linux]
 covers: [F-FILEOPEN-1, F-BROWSER-1, F-Confirm-1]
-fixtures: [reset_db, file_open_files]
+fixtures: [reset_db, offline_local_html, file_open_files]
 tags: [p0, regression, local, window, lifecycle]
 ui_standard: [UI-TAB-01, UI-SRF-01, UI-WIN-02, UI-TAB-03, UI-DST-02, UI-TAB-02, UI-TAB-05, UI-DLG-04, UI-DLG-06, UI-DLG-10]
 timeout_sec: 240

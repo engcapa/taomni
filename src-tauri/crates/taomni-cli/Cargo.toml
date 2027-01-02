@@ -1,6 +1,6 @@
 [package]
 name = "taomni-cli"
-version = "0.6.15"
+version = "0.6.16"
 edition = "2024"
 license = "MIT"
 description = "Local orchestration CLI for Taomni Agent Platform"

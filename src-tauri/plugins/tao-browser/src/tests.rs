@@ -43,7 +43,7 @@ fn manifest_and_host_stay_in_sync() {
         ])
     );
     assert_eq!(manifest["status"], "stable");
-    assert_eq!(manifest["minCoreVersion"], "0.6.15");
+    assert_eq!(manifest["minCoreVersion"], "0.6.16");
     assert_eq!(
         manifest["backupPaths"],
         json!(["plugins/tao-browser/data/preferences.json"])
@@ -151,16 +151,37 @@ fn addresses_are_checked_and_never_treated_as_a_commit() {
         "javascript:alert(1)",
         "file:///dir",
         "https://metadata.google.internal",
-        "http://127.1",
-        "http://[::1]",
+        "http://127.1:1980/",
+        "http://[::1]:1980/",
         "http://tauri.localhost",
         "https://u:p@example.test",
-        "https://10.0.0.1",
+        "https://169.254.169.254",
+        "http://localhost:22",
+        "javascript:1",
+        "localhost:70000",
     ] {
         assert!(
             s.settings.resolve(address, None, None).is_err(),
             "{address}"
         );
+    }
+    for (input, expected) in [
+        ("http://127.1", "http://127.0.0.1/"),
+        ("http://[::1]", "http://[::1]/"),
+        ("https://10.0.0.1", "https://10.0.0.1/"),
+        ("localhost:3000/docs", "http://localhost:3000/docs"),
+        ("[::1]:5173/", "http://[::1]:5173/"),
+        ("192.168.1.1:81", "http://192.168.1.1:81/"),
+        ("internal:8080", "http://internal:8080/"),
+        ("nas/", "http://nas/"),
+        ("https://studio.local:8443", "https://studio.local:8443/"),
+        ("www.google.com", "https://www.google.com/"),
+    ] {
+        let (_, url) = s.settings.resolve(input, None, None).unwrap();
+        assert_eq!(url.as_str(), expected);
+        assert!(!taomni_browser_routing::public_web::accepts(&url));
+        let (_, regular) = s.settings.resolve_page(input, None).unwrap();
+        assert_eq!(regular, url);
     }
     let (_, url) = s.settings.resolve("café & tea", None, None).unwrap();
     assert_eq!(url.origin().ascii_serialization(), "https://www.bing.com");
@@ -215,6 +236,22 @@ fn handoff_is_one_shot_bounded_and_does_not_reroute_after_removal() {
         .as_millis() as u64;
     let mut params = json!({"requestId":"first","url":"https://work.test/","source":"terminal",
         "sourceWindow":"main","expiresAtMs":ms+25000});
+    crate::pages::handoff_fixture(&mut s);
+    let before = std::fs::read(s.store.data_path().join("preferences.json")).unwrap();
+    let pending = s.handle("links/open", params.clone(), || Ok(())).unwrap();
+    assert_eq!(
+        pending,
+        json!({"status":"reviewRequired","requestId":"first"})
+    );
+    assert_eq!(
+        before,
+        std::fs::read(s.store.data_path().join("preferences.json")).unwrap()
+    );
+    assert!(!s.store.data_path().join("local-policy-v1.json").exists());
+    let mut review = change(&s, json!({"action":"network","mode":"none"}));
+    review["identityId"] = json!(work);
+    review["review"] = json!({"policyRevision":0,"routeRevision":0,"applicationRevision":"","tabs":0,"downloads":0});
+    s.handle("browser/edit", review, || Ok(())).unwrap();
     let receipt = s.handle("links/open", params.clone(), || Ok(())).unwrap();
     assert!(s.handle("links/open", params.clone(), || Ok(())).is_err());
     let claim = json!({"operationId":receipt["operationId"]});

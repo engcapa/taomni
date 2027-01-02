@@ -19,8 +19,8 @@ class InstalledEvidence(TestCase):
     def setUp(self):
         self.run = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.root = self.run / "native-appdata" / PROFILE / "plugins/tao-browser"
-        self.first = self.root / "versions/0.1.0"
-        self.upgrade = self.root / "versions/0.1.1-qa.1"
+        self.first = self.root / "versions/0.2.0"
+        self.upgrade = self.root / "versions/0.2.1-qa.1"
         self.signer = QaSigner()
         self.content = {f"file-{i}": b"x" for i in range(236)}
         names = digest("\n".join(sorted(self.content)).encode())

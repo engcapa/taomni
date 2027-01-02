@@ -64,10 +64,13 @@ fn isolates_cache_paths_and_requires_confirmed_release() {
     let ticket = reopened.ticket();
     assert!(ticket.available());
     let context = reopened.context(&owner, true).unwrap();
+    assert!(!ticket.quarantined());
     context.quarantine();
+    assert!(ticket.quarantined());
     assert!(!ticket.available());
     assert!(reopened.context(&owner, false).is_err());
     drop((context, reopened));
+    assert!(ticket.quarantined());
     assert!(!ticket.available());
     assert!(data.join(".cef-owner").is_file());
     assert!(contexts::Root::claim(data, &owner).is_err());
@@ -92,6 +95,10 @@ fn rejects_substituted_profile_owner_and_preserves_foreign_marker() {
     drop(root);
     assert!(!ticket.available());
     assert!(marker.exists());
+}
+
+pub(crate) fn handoff_fixture(session: &mut Session) {
+    session.pages.platform = Some(Arc::new(CountStarts(AtomicBool::new(false))));
 }
 
 struct CountStarts(AtomicBool);
@@ -227,4 +234,40 @@ fn private_context_is_unique_and_never_inherits_persistent_identity() {
     assert_ne!(first.owner.identity, second.owner.identity);
     assert!(first.ephemeral && matches!(first.network, Network::Direct));
     assert_eq!(first.owner.generation, s.pages.generation);
+}
+
+#[test]
+fn retiring_on_vault_lock_invalidates_the_original_owner_without_writing_preferences() {
+    let root = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&root.path().canonicalize().unwrap()).unwrap();
+    let owner = session.host_instance.clone();
+    let profile = session.state()["settings"].clone();
+    for invalid in [
+        json!({"intent":"retireVault","identityId":"other"}),
+        json!({"intent":"retireVault","noSandbox":true}),
+    ] {
+        assert!(
+            session
+                .handle("browser/openPage", invalid, || Ok(()))
+                .is_err()
+        );
+        assert_eq!(owner, session.host_instance);
+    }
+    let request = json!({"intent":"retireVault"});
+    assert!(
+        session
+            .handle("browser/openPage", request.clone(), || Err(
+                RpcError::from_code(ErrorCode::InvalidState)
+            ))
+            .is_err()
+    );
+    assert_eq!(owner, session.host_instance);
+    assert_eq!(
+        session
+            .handle("browser/openPage", request, || Ok(()))
+            .unwrap(),
+        json!({"retired":true})
+    );
+    assert!(session.current(&owner, session.revision).is_err());
+    assert_eq!(profile, session.state()["settings"]);
 }

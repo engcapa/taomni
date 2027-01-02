@@ -3,7 +3,7 @@ use super::Action;
 pub(super) use recovery::recover_files;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use taomni_storage::{Change, Context, Error, Mutation, Result, Version, VersionedStore};
+use taomni_storage::{Activity, Change, Context, Error, Mutation, Result, Version, VersionedStore};
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
@@ -87,6 +87,7 @@ async fn destination(
 pub(super) async fn execute(
     app: &AppHandle,
     window: &WebviewWindow,
+    id: Uuid,
     store: &VersionedStore,
     action: Action,
     ctx: &Context,
@@ -94,6 +95,7 @@ pub(super) async fn execute(
     match action {
         Action::Unlink { object } => {
             store.unlink(object)?;
+            update_links(app, id, store);
             return Ok(Value::Null);
         }
         Action::Pending => {
@@ -223,11 +225,13 @@ pub(super) async fn execute(
                 source
             } else {
                 let target = destination(app, window, record, ctx).await?;
+                ctx.activity(Activity::Transfer);
                 store.export(record, &target, ctx).await?;
                 target
             };
             allowed(app, &path, false)?;
             store.link(record, &path, ctx).await?;
+            update_links(app, id, store);
             return Ok(Value::Null);
         }
         Action::List => {
@@ -308,7 +312,7 @@ pub(super) async fn execute(
         }
         _ => return Err(Error::Invalid),
     };
-    stage_and_publish(
+    let result = stage_and_publish(
         store,
         &catalog,
         request,
@@ -317,7 +321,19 @@ pub(super) async fn execute(
         offline,
         import_link,
     )
-    .await
+    .await;
+    if import_link {
+        update_links(app, id, store);
+    }
+    result
+}
+
+fn update_links(app: &AppHandle, id: Uuid, store: &VersionedStore) {
+    if let Ok(links) = store.links() {
+        app.state::<super::StorageJobs>()
+            .worker()
+            .links(id, links.len());
+    }
 }
 
 pub(super) async fn stage_and_publish(
@@ -385,7 +401,11 @@ fn transient(e: &Error) -> bool {
 }
 
 pub(super) async fn publish(store: &VersionedStore, op: Uuid, ctx: &Context) -> Result<Version> {
+    ctx.activity(Activity::Transfer);
     let result = store.publish(op, ctx).await;
+    if result.is_ok() {
+        ctx.activity(Activity::Committed);
+    }
     if let Err(ref e) = result
         && (!transient(e) || ctx.cancel.is_cancelled())
     {
@@ -408,6 +428,7 @@ pub(super) async fn download(
         if parent.canonicalize()? != parent || target.try_exists()? {
             return Err(Error::Permission);
         }
+        ctx.activity(Activity::Transfer);
         store.export(record, target, ctx).await
     }
     .await;

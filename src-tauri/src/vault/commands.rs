@@ -92,7 +92,21 @@ pub async fn vault_lock(app: tauri::AppHandle, state: State<'_, AppState>) -> Re
     .map_err(|error| error.to_string())?;
     // Even a failed durable cleanup must not prevent physical lock; the
     // orchestration service stays fail-closed and reports the failure.
-    transition(&state, |plugins, vault| plugins.lock_vault(vault)).await?;
+    transition(&state, |plugins, vault| {
+        // Drain approved pages and their short-lived profiles while the
+        // local epoch already vetoes new admissions. A failed or absent
+        // reply never substitutes for confirmed shutdown in lock_vault.
+        let _routes = crate::links::page::route_guard().ok();
+        if plugins.browser_host_running() && plugins.browser_policy_supported() {
+            let _ = plugins.invoke(
+                "tao-browser",
+                "browser/openPage",
+                serde_json::json!({"intent":"retireVault"}),
+            );
+        }
+        plugins.lock_vault(vault)
+    })
+    .await?;
     if let Ok(mut auth) = state.legacy.mobile.auth.lock() {
         auth.clear_all_person_verifications();
     }
@@ -131,18 +145,25 @@ pub async fn vault_put(
 
 #[tauri::command]
 pub async fn vault_update(
+    app: tauri::AppHandle,
     id: String,
     plaintext: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let _publication = crate::links::page::before_credential_write(&state, &app, &id)?;
     state.core.vault.update(&id, &plaintext)
 }
 
 #[tauri::command]
-pub async fn vault_delete(id: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn vault_delete(
+    id: String,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     if is_protected_entry(&id) {
         return Err(ERR_VAULT_ENTRY_PROTECTED.to_string());
     }
+    let _publication = crate::links::page::before_credential_write(&state, &app, &id)?;
     state.core.vault.delete(&id)
 }
 

@@ -292,3 +292,28 @@ fn validate_input_before_advancing_the_shared_pipe() {
     send(json!({"kind":"command","action":"unknown"}), 3, false);
     send(json!({"kind":"command","action":"reload"}), 3, true);
 }
+
+#[test]
+fn a_webview_cannot_issue_private_download_controls_or_choose_another_surface() {
+    let now = Instant::now();
+    let owner = owner();
+    let mut session = paired(&owner, now);
+    session.open(owner.clone(), now).unwrap();
+    let command = b"DC\x01\0\0\0";
+    assert!(session.transfer(&owner, command, now).is_err());
+    session.accept(reply(1, b"open"), now).unwrap();
+    session.writer.clear();
+    assert!(session.send(&owner, command, now).is_err());
+    let mut wrong = owner.clone();
+    wrong.window = Uuid::new_v4();
+    assert!(session.transfer(&wrong, command, now).is_err());
+    assert!(session.writer.is_empty());
+    session.transfer(&owner, command, now).unwrap();
+    assert_eq!(&session.writer[8..], command);
+    assert_eq!(
+        session.accept(reply(1, b"D{}"), now).unwrap(),
+        Event::Transfer(owner, b"{}".to_vec())
+    );
+    assert!(session.accept(reply(2, b"D{}"), now).is_err());
+    assert!(session.bindings.is_empty());
+}

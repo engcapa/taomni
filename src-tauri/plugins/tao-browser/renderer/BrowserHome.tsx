@@ -60,6 +60,8 @@ export function BrowserHome({ panel, current, recent, clear, open, focus }: Site
 }) {
   const { t, identity } = panel;
   const { ephemeral, preview } = current;
+  const resume = !ephemeral && identity.enabled
+    ? panel.state.networkStatus?.identities[identity.id]?.resume : undefined;
   return <div className="tb-home taomni-scroll-y" data-testid="bv2-home">
     <div className="tb-start">
       <div className="tb-welcome">
@@ -72,6 +74,16 @@ export function BrowserHome({ panel, current, recent, clear, open, focus }: Site
       </div>
       {!identity.enabled && <p role="status">{t("This identity is disabled. Choose an enabled identity.",
         "此身份已停用，请选择已启用的身份。")}</p>}
+      {resume?.failed && <p role="alert">{t("Could not save or read the previous session. Check local storage.",
+        "无法读写上次会话，请检查本机存储。")}</p>}
+      {resume && !resume.failed && <div className="tb-preview" data-testid="bv2-resume">
+        <Clock3 size={14} aria-hidden="true" />
+        <div><span>{t("Previous session", "上次会话")}</span><bdi dir="ltr">{resume.address}</bdi></div>
+        <Button variant="primary" disabled={panel.busy} data-testid="bv2-resume-open"
+          onClick={() => open(resume.address)}>{t("Reopen", "重新打开")}</Button>
+        <Button disabled={panel.busy} data-testid="bv2-resume-forget" onClick={() =>
+          void panel.save({ action: "discardRecovery", id: resume.id })}>{t("Forget", "移除")}</Button>
+      </div>}
       {preview && <div className="tb-preview" data-testid="bv2-destination">
         <Globe size={14} aria-hidden="true" />
         <div><span>{t("Destination preview", "目标预览")}</span>

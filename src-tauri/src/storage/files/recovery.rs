@@ -18,6 +18,7 @@ pub(in crate::storage) async fn recover_files(
     health.pending = pending.len() + downloads.len();
     let mut problem = None;
     let links = store.links()?;
+    health.linked = Some(links.len());
     let mut blocked = BTreeSet::new();
     for v in store.ordered_pending()? {
         if blocked.contains(&v.object_id) {
@@ -105,6 +106,7 @@ pub(in crate::storage) async fn recover_files(
         health.heads.extend(heads);
     }
     health.heads.sort();
+    health.catalog_read = true;
     for (op, job) in downloads {
         let record = catalog.get(job.object, job.version)?;
         match download(app, store, op, record, &job.destination, ctx).await {
@@ -139,6 +141,7 @@ async fn reconcile(
         LinkChange::Unchanged => Ok(false),
         LinkChange::Downloaded => {
             // Renderer checks only paths already open in this window.
+            ctx.activity(taomni_storage::Activity::Committed);
             let _ = app.emit("taomni://storage-linked", ());
             Ok(false)
         }

@@ -18,7 +18,7 @@ from tauri_webdriver import native_binary
 from ..steps import StepError
 from . import browser_windows_secure as secure
 from .browser_windows_peer import owns_connection
-from .browser_windows_workbench import OBSERVE, install_snapshot
+from .browser_windows_workbench import OBSERVE, install_snapshot, restricted
 
 ROUTES = "TC-BV2-WIN-006"
 TRUST = "TC-BV2-WIN-007"
@@ -424,6 +424,7 @@ def run(ctx, phase):
         if n.failed.is_set():
             raise StepError(f"Unexpected access at {phase}, events={n.events}, violations={n.violations[:3]}")
         if (result and result["surfaces"] == int(not closed) and result["tabs"] == 1
+                and restricted(result, not closed)
                 and marker != closed and result["errors"] == int(bool(issue))
                 and (not issue or (result.get("issue") == issue and result.get("selectable")
                                    and result.get("message") in MESSAGES[issue]))

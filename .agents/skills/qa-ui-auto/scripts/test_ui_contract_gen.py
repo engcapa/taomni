@@ -38,3 +38,15 @@ class DialogRegistryTests(unittest.TestCase):
         entry = yaml.safe_load(REGISTRY.read_text(encoding="utf-8"))["dialogs"][0]
         with self.assertRaisesRegex(ValueError, "Invalid dialog slug"):
             dialog_case({**entry, "slug": "../bad"})
+
+    def test_browser_review_requires_both_focus_targets_and_retains_the_original_editor(self):
+        data = yaml.safe_load(REGISTRY.read_text(encoding="utf-8"))
+        entry = next(item for item in data["dialogs"] if item["slug"] == "bv2-proxy-editor")
+        doc = dialog_case(entry)
+        groups = {item["id"] for item in doc["verification"]["requirements"]}
+        self.assertTrue({"focus-cycle", "nested-review", "nested-write-failure"} <= groups)
+        for key in ["panel", "cancel", "accept", "error"]:
+            contract = dict(entry["route_review"])
+            contract.pop(key)
+            with self.assertRaisesRegex(ValueError, "all four targets"):
+                dialog_case({**entry, "route_review": contract})

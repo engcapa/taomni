@@ -1,4 +1,5 @@
 mod agent_reader;
+mod browser_proxy;
 mod commands;
 mod core_access;
 pub mod crypto;
@@ -46,7 +47,10 @@ pub const MFA_DATA_KEY_ENTRY_ID: &str = "mfa.data-key-v1";
 pub fn is_protected_entry(id: &str) -> bool {
     matches!(
         id,
-        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID | storage_access::KEY_ID
+        MFA_DATA_KEY_ENTRY_ID
+            | document_drafts::PDF_DRAFT_KEY_ID
+            | browser_proxy::KEY_ID
+            | storage_access::KEY_ID
     )
 }
 
@@ -92,11 +96,18 @@ struct VaultInner {
 // wrapping key must also be protected against deletion. Keep the separate
 // protection on delete and share only the generic fixed-access boundary.
 fn private_fixed_entry(id: &str) -> bool {
-    id == storage_access::KEY_ID || agent_reader::reserved(id)
+    matches!(id, storage_access::KEY_ID | browser_proxy::KEY_ID) || agent_reader::reserved(id)
+}
+
+// Proxy revisions are only for ordinary connection credentials. A bound
+// service token is revocable but may never identify a browser route.
+fn proxy_credential_permitted(id: &str) -> bool {
+    !is_protected_entry(id) && !agent_reader::reserved(id)
 }
 
 fn reference_permitted(id: &str, kind: Option<&str>) -> bool {
     id != document_drafts::PDF_DRAFT_KEY_ID
+        && id != browser_proxy::KEY_ID
         && id != storage_access::KEY_ID
         && agent_reader::accepts(id, kind)
 }
@@ -318,6 +329,27 @@ impl Vault {
     /// - other `Err(_)` for missing entries / decryption failures.
     pub fn resolve(&self, value: &str) -> Result<Option<Zeroizing<String>>, String> {
         self.resolve_reference(value, None)
+    }
+
+    /// An opaque, rotation-sensitive revision for binding an approved
+    /// proxy configuration. Neither plaintext nor a digest of it is exposed.
+    pub(crate) fn proxy_revision(&self, reference: &str) -> Result<Vec<u8>, String> {
+        use sha2::{Digest, Sha256};
+        let id = reference
+            .strip_prefix(VAULT_REF_PREFIX)
+            .ok_or(ERR_VAULT_NOT_FOUND)?;
+        self.with_sensitive_data(OperationKind::ReadData, |inner| {
+            if inner.root_key.is_none() {
+                return Err(ERR_VAULT_LOCKED.into());
+            }
+            let entry = db::get_entry(&inner.conn, id)
+                .map_err(|_| ERR_VAULT_NOT_FOUND.to_string())?
+                .filter(|entry| {
+                    entry.nonce.len() == crypto::NONCE_LEN && proxy_credential_permitted(id)
+                })
+                .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
+            Ok(Sha256::digest(entry.nonce).to_vec())
+        })
     }
 
     pub(crate) fn resolve_for_kind(

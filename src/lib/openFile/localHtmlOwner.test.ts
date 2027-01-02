@@ -649,3 +649,54 @@ describe("Core preview lease and generation changes", () => {
     expect(transport.attach).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Live local HTML access revocation", () => {
+  const allowed = { ...preview(), allowNetwork: true, allowScripts: true, allowResources: true };
+  const restricted = { ...preview("a", 2), allowNetwork: false, allowScripts: true, allowResources: false };
+
+  async function opened() {
+    const harness = setup();
+    harness.transport.open.mockResolvedValueOnce({ kind: "opened", preview: allowed });
+    await harness.service.open(request);
+    return harness;
+  }
+
+  it("hides the old frame while native checks the lease and replaces only the originally opened tab", async () => {
+    const { service, transport } = await opened();
+    const pending = deferred<LocalHtmlPreview[]>();
+    transport.snapshot.mockReturnValueOnce(pending.promise);
+    const updating = service.refreshAccess(true);
+    expect(service.getSnapshot().accessRefresh).toBe("checking");
+    pending.resolve([preview("unrelated"), restricted]);
+    await updating;
+    expect(transport.snapshot).toHaveBeenCalledExactlyOnceWith(lease);
+    expect(service.getSnapshot()).toEqual({ activeId: "a", documents: [restricted] });
+    expect(transport.reload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [], [preview("b", 2)], [restricted, restricted],
+    [{ ...allowed, allowNetwork: false }], [{ ...restricted, token: allowed.token, url: allowed.url }],
+    [preview("a", 2, "another.html")], [{ ...restricted, allowNetwork: "true" }],
+  ].map((documents) => ({ documents })))("leaves the iframe retired on bad, stale or ambiguous revocation snapshots %#", async ({ documents }) => {
+    const { service, transport } = await opened();
+    transport.snapshot.mockResolvedValueOnce(documents as LocalHtmlPreview[]);
+    await service.refreshAccess(true);
+    expect(service.getSnapshot()).toEqual({ accessRefresh: "failed", activeId: "a", documents: [allowed] });
+    transport.snapshot.mockResolvedValueOnce([restricted]);
+    await service.refreshAccess();
+    expect(service.getSnapshot()).toEqual({ activeId: "a", documents: [restricted] });
+  });
+
+  it("continues to suppress a revoked frame on read failure until a later focus check succeeds", async () => {
+    const { service, transport } = await opened();
+    transport.snapshot.mockRejectedValueOnce(new Error("missing lease")).mockRejectedValueOnce(new Error("locked"));
+    await service.refreshAccess(true);
+    expect(service.getSnapshot().accessRefresh).toBe("failed");
+    await service.refreshAccess();
+    expect(service.getSnapshot().accessRefresh).toBe("failed");
+    transport.snapshot.mockResolvedValueOnce([restricted]);
+    await service.refreshAccess();
+    expect(service.getSnapshot()).toEqual({ activeId: "a", documents: [restricted] });
+  });
+});

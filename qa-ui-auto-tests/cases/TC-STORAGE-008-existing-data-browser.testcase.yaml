@@ -20,10 +20,13 @@ steps:
 - wait_for: '[data-testid="storage-migrate-notes"]:enabled'
 - assert_text: {selector: '[data-testid="storage-inventory-notes"]', contains: '2'}
 - assert_text: {selector: '[data-testid="storage-inventory-totp"]', contains: HOTP remaining on this device}
-- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-migrate-notes"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - click: '[data-testid="storage-folder"]:enabled'
 - wait_for: '[data-testid="storage-up"]:enabled'
-- click: '[data-testid="storage-migrate-notes"]'
+- click: '[data-testid="storage-next"]:enabled'
 - assert_text: {selector: '[data-testid="storage-dataset-dialog"]', contains: Example}
 - wait_for: '[data-testid="storage-dataset-saved"]'
 - assert_disabled: '[data-testid="storage-dataset-bind"]'
@@ -41,8 +44,11 @@ steps:
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Sync completed}
 - click: '[data-testid="storage-dataset-later"]'
 - click: '[data-testid="storage-dataset-now"]:enabled'
-- assert_text: {selector: '[data-testid="storage-sync-health"]', contains: Last check}
+- click: '[data-testid="storage-details"]:enabled'
+- assert_text: {selector: '[data-testid="storage-details-dialog"]', contains: Last check}
+- click: '[data-testid="storage-details-close"]:enabled'
 - assert_attribute: {selector: '[data-testid="storage-auto"]', name: aria-checked, equals: 'false'}
+- click: '[data-testid="storage-manage-notes"]:enabled'
 - click: '[data-testid="storage-dataset-history"]:enabled'
 - wait_for: '[data-testid="storage-dataset-restore"]:enabled'
 - assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
@@ -55,6 +61,10 @@ steps:
 - wait_for: '[data-testid="storage-dataset-restored"]'
 - assert_count: {selector: '[data-testid="storage-dataset-versions"] [data-testid="storage-dataset-restore"]', equal: 2}
 - click: '[data-testid="storage-migrate-totp"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-independent"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
+- click: '[data-testid="storage-next"]:enabled'
 - wait_for: '[data-testid="storage-dataset-password"]'
 - assert_attribute: {selector: '[data-testid="storage-dataset-password"]', name: type, equals: password}
 - click: '[data-testid="storage-dataset-saved"]'
@@ -80,38 +90,38 @@ verification:
   - id: R1
     requirement: Discovery is local and an interrupted migration reopens its existing review before any automatic sync.
     ui_standard: [UI-BTN-03, UI-CHK-03]
-    actions: [5, 7, 9, 13, 14, 16, 20, 21, 24, 26, 29, 32, 33]
+    actions: [5, 7, 9, 13, 14, 15, 16, 17, 19, 23, 24, 27, 29, 32, 35, 36]
     checkpoints:
     - {step: 8, expectation: A connection is required}
     - {step: 11, expectation: Existing notes are counted}
     - {step: 12, expectation: Excluded accounts are visible}
-    - {step: 17, expectation: Migration names the browsed folder}
-    - {step: 19, expectation: Recovery code acknowledgement is required}
-    - {step: 23, expectation: Review precedes migration}
-    - {step: 25, expectation: Unapproved datasets cannot auto sync}
-    - {step: 28, expectation: Resuming does not create another space}
-    - {step: 31, expectation: Approved merge completed}
-    - {step: 34, expectation: The one-time sync reports a check}
-    - {step: 35, expectation: Manual mode persists}
-    results: [8, 11, 12, 17, 19, 23, 25, 28, 31, 34, 35]
+    - {step: 20, expectation: Migration names the browsed folder}
+    - {step: 22, expectation: Recovery code acknowledgement is required}
+    - {step: 26, expectation: Review precedes migration}
+    - {step: 28, expectation: Unapproved datasets cannot auto sync}
+    - {step: 31, expectation: Resuming does not create another space}
+    - {step: 34, expectation: Approved merge completed}
+    - {step: 38, expectation: The one-time sync reports a check}
+    - {step: 40, expectation: Manual mode persists}
+    results: [8, 11, 12, 20, 22, 26, 28, 31, 34, 38, 40]
   - id: R2
     requirement: Cancelling a restore leaves history unchanged. Confirmation appends a new version.
     ui_standard: [UI-DLG-04, UI-A11Y-03]
-    actions: [36, 39, 40, 43, 44]
+    actions: [42, 45, 46, 49, 50]
     checkpoints:
-    - {step: 38, expectation: One earlier snapshot available}
-    - {step: 42, expectation: No restore on cancel}
-    - {step: 45, expectation: Successful restore announced}
-    - {step: 46, expectation: Both previous snapshots retained}
-    results: [38, 42, 45, 46]
+    - {step: 44, expectation: One earlier snapshot available}
+    - {step: 48, expectation: No restore on cancel}
+    - {step: 51, expectation: Successful restore announced}
+    - {step: 52, expectation: Both previous snapshots retained}
+    results: [44, 48, 51, 52]
   - id: R3
     requirement: Opening TOTP migration from inventory requires a password and explains the HOTP exclusion.
     ui_standard: [UI-FRM-01]
-    actions: [47, 50, 52, 53, 56]
+    actions: [53, 54, 55, 56, 57, 60, 62, 63, 66]
     checkpoints:
-    - {step: 49, expectation: Password masked}
-    - {step: 51, expectation: Missing password blocks migration}
-    - {step: 55, expectation: Local HOTP explicitly excluded}
-    - {step: 57, expectation: Only the approved Notes dataset has an automatic switch}
-    - {step: 58, expectation: No runtime errors}
-    results: [49, 51, 55, 57, 58]
+    - {step: 59, expectation: Password masked}
+    - {step: 61, expectation: Missing password blocks migration}
+    - {step: 65, expectation: Local HOTP explicitly excluded}
+    - {step: 67, expectation: Only the approved Notes dataset has an automatic switch}
+    - {step: 68, expectation: No runtime errors}
+    results: [59, 61, 65, 67, 68]

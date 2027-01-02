@@ -14,7 +14,6 @@ steps:
 - wait_for: '[data-testid="settings-panel"]'
 - click: '[data-testid="settings-group-toggle-central-storage"]'
 - click: '[data-testid="storage-connect"]:enabled'
-- click: '[data-testid="storage-browse"]:enabled'
 - click: '[data-testid="storage-security-open"]:enabled'
 - wait_for: '[data-testid="vault-setup-dialog"]'
 - vault_first_run: qa-storage-disposable
@@ -146,54 +145,54 @@ verification:
   - id: R1
     ui_standard: [UI-CHK-03, UI-FRM-01, UI-BTN-03]
     requirement: 'Require saved-code acknowledgement and explicit credentials before the first managed store is created.'
-    actions: [3, 5, 6, 7, 8, 10, 12, 13, 15, 16, 17, 21, 23, 25, 26, 28, 29, 33, 38, 39, 42, 45, 47]
+    actions: [3, 5, 6, 7, 9, 11, 12, 14, 15, 16, 20, 22, 24, 25, 27, 28, 32, 37, 38, 41, 44, 46]
     checkpoints:
-    - {step: 19, expectation: 'A new recovery code starts masked.'}
-    - {step: 20, expectation: 'Creating the store requires acknowledgement.'}
-    - {step: 22, expectation: 'The explicit reveal changes the field presentation.'}
-    - {step: 24, expectation: 'The code can be hidden before continuing.'}
-    - {step: 31, expectation: 'The recovery field is removed after creation.'}
-    - {step: 32, expectation: 'The new store is bound to this device.'}
-    - {step: 35, expectation: 'The local master password is masked.'}
-    - {step: 36, expectation: 'Empty credentials cannot reveal the store code.'}
-    - {step: 41, expectation: 'The retrieved store credential starts masked.'}
-    - {step: 43, expectation: 'A deliberate reveal makes the store code visible.'}
-    - {step: 44, expectation: 'The field contains a nonempty credential instead of the mask.'}
-    - {step: 46, expectation: 'Hiding the code restores the mask.'}
-    - {step: 48, expectation: 'Closing removes the store code from the DOM.'}
-    results: [19, 20, 22, 24, 31, 32, 35, 36, 41, 43, 44, 46, 48]
+    - {step: 18, expectation: 'A new recovery code starts masked.'}
+    - {step: 19, expectation: 'Creating the store requires acknowledgement.'}
+    - {step: 21, expectation: 'The explicit reveal changes the field presentation.'}
+    - {step: 23, expectation: 'The code can be hidden before continuing.'}
+    - {step: 30, expectation: 'The recovery field is removed after creation.'}
+    - {step: 31, expectation: 'The new store is bound to this device.'}
+    - {step: 34, expectation: 'The local master password is masked.'}
+    - {step: 35, expectation: 'Empty credentials cannot reveal the store code.'}
+    - {step: 40, expectation: 'The retrieved store credential starts masked.'}
+    - {step: 42, expectation: 'A deliberate reveal makes the store code visible.'}
+    - {step: 43, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 45, expectation: 'Hiding the code restores the mask.'}
+    - {step: 47, expectation: 'Closing removes the store code from the DOM.'}
+    results: [18, 19, 21, 23, 30, 31, 34, 35, 40, 42, 43, 45, 47]
   - id: R2
     ui_standard: [UI-A11Y-03, UI-BTN-03]
     requirement: 'Reject an unrecognized applicant without granting access or expecting a receipt.'
-    actions: [49, 52, 54, 55]
+    actions: [48, 51, 53, 54]
     checkpoints:
-    - {step: 51, expectation: 'An unchecked request cannot be approved.'}
-    - {step: 57, expectation: 'A rejection replaces the pending request.'}
-    - {step: 58, expectation: 'A rejected request cannot be approved later.'}
-    results: [51, 57, 58]
+    - {step: 50, expectation: 'An unchecked request cannot be approved.'}
+    - {step: 56, expectation: 'A rejection replaces the pending request.'}
+    - {step: 57, expectation: 'A rejected request cannot be approved later.'}
+    results: [50, 56, 57]
   - id: R3
     ui_standard: [UI-INP-04, UI-DLG-09, UI-FRM-01]
     requirement: 'Guard export with an independent passphrase and verify the saved file before disconnecting.'
-    actions: [59, 63, 64, 65, 66, 70, 71, 72, 73, 76, 78, 79, 80, 84, 85, 86]
+    actions: [58, 62, 63, 64, 65, 69, 70, 71, 72, 75, 77, 78, 79, 83, 84, 85]
     checkpoints:
-    - {step: 61, expectation: 'The file passphrase is masked.'}
-    - {step: 68, expectation: 'Reusing the Vault password prevents export.'}
-    - {step: 75, expectation: 'Export completes only after verification.'}
-    - {step: 82, expectation: 'The file check rejects an incorrect passphrase.'}
-    - {step: 88, expectation: 'A retry verifies the exported backup.'}
-    results: [61, 68, 75, 82, 88]
+    - {step: 60, expectation: 'The file passphrase is masked.'}
+    - {step: 67, expectation: 'Reusing the Vault password prevents export.'}
+    - {step: 74, expectation: 'Export completes only after verification.'}
+    - {step: 81, expectation: 'The file check rejects an incorrect passphrase.'}
+    - {step: 87, expectation: 'A retry verifies the exported backup.'}
+    results: [60, 67, 74, 81, 87]
   - id: R4
     ui_standard: [UI-DLG-04, UI-DLG-09, UI-A11Y-03]
     requirement: 'Cancel a disconnect, then detach this device and recover the same store from a file.'
-    actions: [89, 90, 91, 93, 95, 96, 100, 101, 104, 106, 107, 108, 112, 113, 115, 116, 117, 118, 121]
+    actions: [88, 89, 90, 92, 94, 95, 99, 100, 103, 105, 106, 107, 111, 112, 114, 115, 116, 117, 120]
     checkpoints:
-    - {step: 92, expectation: 'Cancelling the disconnect leaves the managed items available.'}
-    - {step: 98, expectation: 'The user receives a local-only disconnect notice.'}
-    - {step: 99, expectation: 'The local catalog is removed after disconnect.'}
-    - {step: 103, expectation: 'A manually entered recovery code is masked.'}
-    - {step: 110, expectation: 'An invalid code cannot recover the store.'}
-    - {step: 111, expectation: 'Wrong recovery material leaves the device unbound.'}
-    - {step: 120, expectation: 'The matching backup restores access.'}
-    - {step: 123, expectation: 'The restored device is visible in the authorized device list.'}
-    - {step: 124, expectation: 'No uncaught renderer errors occurred.'}
-    results: [92, 98, 99, 103, 110, 111, 120, 123, 124]
+    - {step: 91, expectation: 'Cancelling the disconnect leaves the managed items available.'}
+    - {step: 97, expectation: 'The user receives a local-only disconnect notice.'}
+    - {step: 98, expectation: 'The local catalog is removed after disconnect.'}
+    - {step: 102, expectation: 'A manually entered recovery code is masked.'}
+    - {step: 109, expectation: 'An invalid code cannot recover the store.'}
+    - {step: 110, expectation: 'Wrong recovery material leaves the device unbound.'}
+    - {step: 119, expectation: 'The matching backup restores access.'}
+    - {step: 122, expectation: 'The restored device is visible in the authorized device list.'}
+    - {step: 123, expectation: 'No uncaught renderer errors occurred.'}
+    results: [91, 97, 98, 102, 109, 110, 119, 122, 123]

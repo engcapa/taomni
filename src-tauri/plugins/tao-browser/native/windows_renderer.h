@@ -34,17 +34,23 @@ inline constexpr char kTransportPolicy[] = R"JS((relayChild => {
 
 class WindowsRenderer final : public CefApp, public CefRenderProcessHandler {
  public:
-  enum class Routing { Unspecified, MandatoryRelay };
+  enum class Routing { Unspecified, MandatoryRelay, Installed };
   explicit WindowsRenderer(Routing routing = Routing::Unspecified) : routing_(routing) {}
 
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
 
   void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                         CefRefPtr<CefV8Context> context) override {
+    // Only the authenticated browser process can create a Chrome-default
+    // renderer. No V8 callback touches its globals, including strict child
+    // frames and secure contexts whose bindings are still being installed.
+    auto line = CefCommandLine::GetGlobalCommandLine();
+    if (line && routing_ == Routing::Installed && line->HasSwitch("tao-native-transport")) return;
     // Both sources are constants. No IPC, URL or page string is evaluated.
     static const auto locked = std::string(kTransportPolicy) + "(false)";
     static const auto relay_child = std::string(kTransportPolicy) + "(true)";
-    const bool child = routing_ == Routing::MandatoryRelay && frame && !frame->IsMain();
+    const auto restricted = routing_ == Routing::Installed ? Routing::MandatoryRelay : routing_;
+    const bool child = restricted == Routing::MandatoryRelay && frame && !frame->IsMain();
     const auto& policy = child ? relay_child : locked;
     CefRefPtr<CefV8Value> result;
     CefRefPtr<CefV8Exception> exception;

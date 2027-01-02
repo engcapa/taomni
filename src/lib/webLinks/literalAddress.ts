@@ -1,6 +1,6 @@
 /** WHATWG's URL has already canonically serialized IP literals. No DNS/network lookup. */
 export function literalAddress(hostname: string): { loopback: boolean; invalid: boolean } {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
+  const host = hostname.toLowerCase().replace(/\.+$/, "");
   const none = { loopback: false, invalid: false };
   const v4 = (a: number, b: number, c: number, d: number) => ({
     loopback: a === 127,

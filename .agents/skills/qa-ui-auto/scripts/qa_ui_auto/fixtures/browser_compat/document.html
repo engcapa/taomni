@@ -1,0 +1,210 @@
+<!doctype html>
+<html><head><meta charset="$ENCODING"><title>Fixture $TASK $STAMP</title>
+<style>
+  body{margin:0;background:#f5f0dd;color:#153953;font:18px sans-serif;min-height:210vh}
+  header{background:#153953;color:white;height:42px;display:flex;align-items:center;padding-left:20px}
+  button,input,a{margin:10px 0 0 14px;height:42px;font:inherit;box-sizing:border-box}
+  button{border:1px solid #136550;background:#6de4ab;width:154px}
+  input{width:235px}iframe{display:block;margin:20px;border:1px solid #53789a}
+  iframe[allow]{position:absolute;top:28px;left:0;margin:0;width:min(540px,95%);height:300px;z-index:1}
+  p{margin:13px 20px}main{background:#e9a753;width:100%;height:64px}
+  #send{position:absolute;left:12px;top:260px}
+  #inspect-$TASK{position:absolute;left:36px;top:445px}
+  output{position:fixed;right:20px;bottom:16px;background:#c8749d;padding:14px}
+</style></head>
+<body>
+<header>Tao Browser · $TASK · $STAMP</header>
+<input id="text-$TASK" aria-label="Composition"><button id="press-$TASK">Submit</button>
+<p id="original">SOURCE-A-$TASK-$TOKEN 中文来源</p>
+<main></main>
+<button id="action-$TASK">Run</button><a id="download" href="artifact">Download</a>
+<form method="POST" action="post-target"><button id="send">POST</button></form>
+<button id="inspect-$TASK">Target $TASK</button>
+<output id="badge">Ready</output>
+<script>
+"use strict";
+const p = $PARAMETERS;
+const task = p.task;
+const emit = event => fetch(p.base + "mark", {
+  method: "POST", body: task + "." + event, cache: "no-store", keepalive: true
+});
+if (p.links) {
+  const control = (label, left) => {
+    const item = document.createElement("a");
+    item.textContent = label;
+    item.style.cssText = "position:absolute;z-index:2;height:46px;top:110px;margin:0;" +
+      "width:145px;display:block;background:white;left:" + left + "px";
+    document.body.append(item);
+    return item;
+  };
+  const blank = control("New tab", 20);
+  blank.href = p.links.child;
+  blank.target = "_blank";
+  const scripted = control("User popup", 190);
+  scripted.href = "#";
+  scripted.onclick = event => {
+    event.preventDefault();
+    if (event.isTrusted) window.open(p.links.scripted, "_blank", "noopener");
+  };
+  window.open(p.links.automatic, "_blank");
+}
+const frame = (url, permissions) => {
+  const element = document.createElement("iframe");
+  if (permissions) element.allow = permissions;
+  element.src = url;
+  document.body.append(element);
+};
+const field = document.querySelector("input"), badge = document.querySelector("output");
+const action = document.querySelector("#action-" + task);
+const report = event => { badge.textContent = event; return emit(event); };
+document.getElementById("original").textContent = ["SOURCE", "B", task, p.token].join("-") + " 中文快照";
+document.getElementById("press-" + task).onclick = () => report("click");
+document.getElementById("inspect-" + task).onclick = () => report("network");
+field.onfocus = () => emit("focus");
+field.onblur = () => emit("blur");
+field.oninput = () => {
+  const exact = field.value === "x你好";
+  document.querySelector("main").style.background = exact ? "#6de4ab" : "#e9a753";
+  if (field.value === "x") emit("typing");
+  if (exact) report("exact");
+};
+const initialRatio = devicePixelRatio;
+window.onresize = () => {
+  if (devicePixelRatio !== initialRatio) emit("resized");
+};
+let scrolled = false;
+window.onscroll = () => {
+  if (scrollY > 24 && !scrolled) { scrolled = true; emit("scrolled"); }
+};
+if (!("chrome" in window && window.chrome?.taomni) && !("__TAURI_INTERNALS__" in window)
+    && !("__TAURI__" in window) && !("taomni" in window)) emit("bridge-absent");
+if (task.startsWith("tool-")) {
+  const label = task === "tool-a" ? "ORCHID" : task === "tool-c" ? "SAPPHIRE" : "CINNAMON";
+  const inspect = document.getElementById("inspect-" + task);
+  inspect.textContent = "Select " + label;
+  inspect.setAttribute("data-flower", label);
+  console.log("TAO LOG " + label, p.token);
+  action.onclick = () => fetch(p.base + "bluejay").then(() => report("network"));
+  const placement = () => {
+    const {left,top,width,height} = inspect.getBoundingClientRect();
+    fetch(p.base + "geometry", {method:"POST", body:JSON.stringify({
+      x:Math.round((left+width/2)*devicePixelRatio), y:Math.round((top+height/2)*devicePixelRatio),
+      moved:scrollY > 24, zoomed:devicePixelRatio !== initialRatio
+    })});
+  };
+  addEventListener("resize", placement);
+  addEventListener("scroll", placement);
+}
+if (task === "tool-c") {
+  const control = document.getElementById("press-" + task);
+  const compose = document.createElement("button");
+  compose.textContent = "Compose";
+  compose.addEventListener("click", () => field.focus());
+  control.after(compose);
+  let starts = 0, ends = 0, updates = 0, untrusted = false;
+  field.addEventListener("compositionstart", e => { starts++; untrusted ||= !e.isTrusted; });
+  field.addEventListener("compositionupdate", e => { updates++; untrusted ||= !e.isTrusted; });
+  field.addEventListener("compositionend", e => {
+    ends++;
+    untrusted ||= !e.isTrusted;
+    setTimeout(() => emit(starts === 1 && ends === 1 && updates && !untrusted &&
+      field.value === "x你好" ? "composed" : "composition-error"), 300);
+  });
+  const original = innerWidth;
+  let compact = false;
+  addEventListener("resize", () => {
+    if (!compact && innerWidth < original * .8) {
+      compact = true;
+      emit("compact");
+    } else if (compact && Math.abs(innerWidth - original) < 3) {
+      compact = false;
+      emit("expanded");
+    }
+  });
+}
+if (p.entry) console.log(p.entry);
+if (p.redirect) fetch(p.base + "hold").then(() => location.replace(p.base + "replacement"));
+if (task === "source") frame(p.base + "child-source");
+if (task === "cross-media") frame(p.cross + p.base + "child-camera", "camera; microphone");
+if (p.artifact) document.querySelector("#download").href = p.base + p.artifact;
+if (p.blocked) {
+  const tasks = ["127.0.0.1", "[::1]", "private-" + location.hostname].map(host =>
+    fetch("https://" + host + ":1980" + p.base + "forbidden", {
+      mode:"no-cors", cache:"no-store", signal:AbortSignal.timeout(15000)
+    }).then(() => false, reason => reason.name === "TypeError")
+  );
+  Promise.all(tasks).then(answers => emit(answers.every(Boolean) ? "rejected-addresses" : "unexpected-address"));
+}
+if (p.route) {
+  const worker = new Worker("worker-js");
+  worker.onmessage = e => {
+    if (e.data === "worker-" + p.token) emit("worker");
+    worker.terminate();
+  };
+  const ws = new WebSocket("wss://" + location.host + p.base + "socket");
+  ws.onopen = () => ws.send("open-" + p.token);
+  ws.onmessage = e => { if (e.data === "answer-" + p.token) emit("socket"); };
+}
+if (p.media) {
+  const streams = [];
+  action.onclick = async () => {
+    if (!navigator.userActivation.isActive) return report("no-track");
+    const kind = p.media;
+    try {
+      const stream = await (kind === "display" ?
+        navigator.mediaDevices.getDisplayMedia({video:true, audio:false}) :
+        navigator.mediaDevices.getUserMedia({video: kind === "camera", audio: kind === "microphone"}));
+      streams.push(stream);
+      const tracks = stream.getTracks();
+      if (tracks.length !== 1 || tracks[0].readyState !== "live" ||
+          tracks[0].kind !== (kind === "microphone" ? "audio" : "video"))
+        return report("no-track");
+      if (kind === "display" && !tracks[0].getSettings().displaySurface) return report("no-track");
+      if (!(tracks[0].getSettings()[kind === "microphone" ? "sampleRate" : "width"] > 0))
+        return report("no-track");
+      report("started");
+      const timer = setInterval(() => {
+        if (tracks.every(t => t.readyState === "ended")) { clearInterval(timer); report("stopped"); }
+      }, 120);
+    } catch (error) {
+      report(error.name === "NotAllowedError" ? "denied" : "capture-error");
+    }
+  };
+}
+if (p.checkProfile) {
+  const previous = document.cookie.split("; ").includes("trial=" + p.token);
+  const shared = localStorage.getItem("trial") === p.token;
+  const transient = sessionStorage.getItem("trial") === p.token;
+  if (previous || shared || transient) emit("same");
+  else emit("different");
+  document.cookie = "trial=" + p.token + "; Path=/; SameSite=Strict";
+  localStorage.setItem("trial", p.token);
+  sessionStorage.setItem("trial", p.token);
+  if (document.cookie.split("; ").includes("trial=" + p.token)
+      && localStorage.getItem("trial") === p.token && sessionStorage.getItem("trial") === p.token)
+    emit("loaded");
+}
+if (p.localState) {
+  const same = localStorage.getItem("identity") === p.token;
+  emit(same ? "same" : "different");
+  localStorage.setItem("identity", p.token);
+}
+if (p.gather) {
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: p.gather }] });
+  pc.createDataChannel("comparison");
+  pc.onicecandidate = event => { if (!event.candidate) pc.close(); };
+  pc.createOffer().then(offer => pc.setLocalDescription(offer)).catch(() => emit("rtc-failure"));
+}
+if (task === "restricted") {
+  const script = document.createElement("script");
+  script.src = p.base + "denial-js";
+  document.head.append(script);
+}
+if (p.transport || p.rtc) {
+  const script = document.createElement("script");
+  script.src = p.base + "transport-js";
+  document.body.append(script);
+}
+if (task === "markdown" || task === "opening") emit(navigator.onLine ? "online" : "offline");
+emit("ready");
+</script></body></html>

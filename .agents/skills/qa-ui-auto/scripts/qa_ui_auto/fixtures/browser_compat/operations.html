@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>$TITLE — Field journal</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; color: #182d43; background: #f6f3eb; font: 18px/1.5 system-ui, sans-serif }
+  header { position: fixed; z-index: 2; inset: 0 0 auto; height: 54px; background: $COLOR;
+    color: white; padding: 13px 34px; font-weight: 600 }
+  main { padding: 194px 34px 32px; max-width: 740px }
+  h1 { font-size: 36px; margin: 0 0 15px }
+  a { position: absolute; top: 103px; left: 25px; width: 202px; height: 56px; display: grid;
+    place-items: center; color: #fff; background: #184b7e; border-radius: 7px; cursor: pointer }
+  .note { padding: 16px 22px; border-left: 5px solid #c98240; background: #fffdf6 }
+  section { position: absolute; left: 34px; width: min(560px, 80vw); background: #e1efe7; padding: 16px }
+  section:last-of-type { background: #fbe4ce }
+  #north { top: 175vh }
+  #south { top: 350vh }
+  body[data-page="article"] { min-height: 470vh }
+</style>
+</head>
+<body data-page="$TASK">
+<header>Field journal &nbsp; / &nbsp; $TITLE</header>
+<main>
+  <h1>$TITLE</h1>
+  <p class="note">This entry comes from the local field station. Edition $EDITION.</p>
+  <p>The trail follows the ridge above a valley of birch trees. A footbridge crosses the stream.</p>
+  $CONTENT
+</main>
+<script>
+"use strict";
+const task = document.body.dataset.page;
+function mark(event, key = task) {
+  return fetch("mark", {method: "POST", body: key + "." + event, keepalive: true});
+}
+addEventListener("pageshow", async event => {
+  const type = performance.getEntriesByType("navigation")[0]?.type;
+  if (event.persisted) await mark("same");
+  else if (type === "back_forward") await mark("loaded");
+  else if (type === "reload") await mark("network");
+  else if (type !== "navigate") await mark("failed");
+  if (!("__TAURI_INTERNALS__" in window) && !("__TAURI__" in window)
+      && !("taomni" in window) && !window.chrome?.taomni) await mark("bridge-absent");
+  await mark("ready");
+});
+document.querySelector("a")?.addEventListener("click", event => {
+  if (event.isTrusted && event.button === 0) mark("click");
+});
+if (task === "article") {
+  const baseline = devicePixelRatio;
+  let enlarged = false;
+  addEventListener("resize", () => {
+    if (!enlarged && devicePixelRatio > baseline) {
+      enlarged = true;
+      mark("expanded");
+    } else if (enlarged && devicePixelRatio === baseline) {
+      enlarged = false;
+      mark("compact");
+    }
+  });
+  let visible = "";
+  addEventListener("scroll", () => {
+    const target = [...document.querySelectorAll("section")].find(node => {
+      const bounds = node.getBoundingClientRect();
+      return bounds.top < innerHeight && bounds.bottom > 54;
+    });
+    if (target && target.id !== visible) {
+      visible = target.id;
+      mark("scrolled", visible);
+    }
+  });
+}
+</script>
+</body>
+</html>

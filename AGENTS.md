@@ -35,7 +35,7 @@ Read [UI-STANDARD](docs-feature/ui-standard/UI-STANDARD.md) and [enforcement](do
 
 ## Tests and qa-ui-auto
 
-Use the [qa-ui-auto skill](.agents/skills/qa-ui-auto/SKILL.md) for case design and verification. Limit local validation to unit, contract, static, formatting, dependency and build checks. Run browser/native cases, real installs, upgrades, cross-process, signing and permission checks through [GitHub workflows](qa-ui-auto-tests/ci/README.md).
+Use the [qa-ui-auto skill](.agents/skills/qa-ui-auto/SKILL.md) for case design and verification. Local validation includes unit, contract, static, formatting, dependency and build checks. For **any plugin** needing local QA, follow the [isolated plugin QA procedure](.agents/skills/qa-ui-auto/references/local-plugin-qa.md) for local builds, disposable QA signatures, matching QA Core verification and local native exercises. Keep production profiles, keys and release assets separate. Use [GitHub workflows](qa-ui-auto-tests/ci/README.md) for hosted coverage and release gates. Only the GitHub release workflows may sign and publish production plugins. Never promote, re-sign, upload or catalogue a local QA artifact as a production asset.
 
 ### Scope and focused tests
 
@@ -56,6 +56,7 @@ Use the [qa-ui-auto skill](.agents/skills/qa-ui-auto/SKILL.md) for case design a
 - Run affected cases before product review. Include `ui-contract` for UI changes. For new features, UI refactors and component upgrades, also run the complete [crash-regression suite](qa-ui-auto-tests/ci/crash-regressions.md) in browser and native modes with a matching QA release binary for native. Every reported crash needs a regression asserting content and lifecycle alongside `assert_no_runtime_errors`.
 - [Platforms](.github/workflows/qa-ui-auto-platforms.yml) runs only on manual `workflow_dispatch` and `schedule` (pull-request and push QA triggers are disabled). It adds `crash-regression` and `ui-contract` to `selected`/`impacted` runs by default. On workflow versions that support `exact_cases`, a manual `selected` run with `exact_cases=true`, explicit `case_ids` and empty `features` and `tags` skips adding both tags. Run any required suites separately.
 - Scheduled runs cover the signed module packages themselves; selected and all scopes build the required `signed-*` packages in-run. Native shards wait only for the signed artifacts named by their own capabilities and ignore unrelated cancelled modules.
+- After each manual GitHub Actions dispatch, review your queued, pending and running workflows for this task. Cancel your obsolete or duplicate runs, confirm the outcome and record the IDs. Preserve independent coverage, other contributors’ runs and completed evidence.
 - Download shards as they finish. Check `passed` and gaps in `ci-summary.json` against `selection.json` and each shard’s `summary.json` and `runner_receipt.json`. Verify source SHA, case digest, runner, build, platform and mode. Report passed, failed, skipped and unrun cases and any capability gaps.
 - Plans, audits and dry runs provide no [execution evidence](.agents/skills/qa-ui-auto/references/verification.md). Preserve failures, rerun affected cases after fixes and use the latest matching results. Missing, stale, skipped or failed required checks block completion. Isolate unrelated failures only with baseline evidence.
 

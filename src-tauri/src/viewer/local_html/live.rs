@@ -6,6 +6,7 @@ use super::{
     associated::Associated,
     capability::origin,
     context::PreviewContext,
+    owner::Permissions,
     policy,
     protocol::ResourceSession,
     resource::{self, PreparedResource, PreviewResourceRoot},
@@ -35,6 +36,8 @@ pub(crate) struct Document {
     pub source: LocalSource,
     pub read_only_reason: Option<String>,
     pub allow_scripts: bool,
+    pub allow_network: bool,
+    pub allow_resources: bool,
     /// A moved Core document is a reference until the user opens it again.
     /// No active capability or frame may be obtained while this bit is set.
     pub needs_open: bool,
@@ -48,7 +51,7 @@ impl<S: ManagedSession> Profile<S> {
         &mut self,
         id: &str,
         VerifiedGrant(grant): VerifiedGrant,
-        scripts: bool,
+        access: Permissions,
     ) -> Result<Document, PreviewAccessError> {
         if id.is_empty() || id.len() > 128 || id.chars().any(char::is_control) {
             return Err(policy("invalid-tab"));
@@ -87,13 +90,29 @@ impl<S: ManagedSession> Profile<S> {
             associated: Default::default(),
             source: record.source,
             read_only_reason: record.read_only_reason,
-            allow_scripts: scripts,
+            allow_scripts: access.scripts,
+            allow_network: access.network,
+            allow_resources: access.resources,
             needs_open: false,
         })
     }
 }
 
 impl Document {
+    pub(crate) fn permissions(&self) -> Permissions {
+        Permissions {
+            scripts: self.allow_scripts,
+            network: self.allow_network,
+            resources: self.allow_resources,
+        }
+    }
+
+    pub(crate) fn set_permissions(&mut self, access: Permissions) {
+        self.allow_scripts = access.scripts;
+        self.allow_network = access.network;
+        self.allow_resources = access.resources;
+    }
+
     pub(crate) fn url(&self) -> String {
         format!(
             "{}/{}/{}",
@@ -109,7 +128,8 @@ impl Document {
             &self.entry_name,
             &self.entry_identity,
             &self.associated,
-            PreviewContext::new(&self.token, &self.nonce, self.allow_scripts),
+            PreviewContext::new(&self.token, &self.nonce, self.allow_scripts)
+                .with_access(self.allow_network, self.allow_resources),
             relative,
         )
     }
@@ -132,6 +152,8 @@ impl Document {
             source: self.source,
             read_only_reason: self.read_only_reason.clone(),
             allow_scripts: self.allow_scripts,
+            allow_network: self.allow_network,
+            allow_resources: self.allow_resources,
             needs_open: self.needs_open,
         }
     }

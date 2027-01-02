@@ -63,13 +63,24 @@ class BrowserCaseEntryContracts(unittest.TestCase):
             "selector": selector, "name": "value", "equals": name,
         }]
         saves = [i for i, step in enumerate(steps) if step.get("click") == '[data-testid="feishu-save"]']
-        self.assertEqual(len(edits), 1); self.assertEqual(len(values), 2)
-        self.assertLess(edits[0], values[0]); self.assertLess(values[0], saves[-1])
-        self.assertLess(saves[-1], values[1])
-        self.assertTrue(any(step.get("click") == '[data-testid="ribbon-settings"]'
-                            for step in steps[saves[-1]:values[1]]))
-        for i in values:
-            self.assertEqual(steps[i - 1]["select_option"]["value"], "custom")
+        self.assertEqual(len(edits), 1)
+        self.assertEqual(len(values), 3)
+        self.assertLess(edits[0], values[0])
+        self.assertEqual([s for s in saves if s > edits[0]], saves[-2:])
+        mode = '[data-testid="feishu-proxy-mode"]'
+        for i in values[:2]:
+            self.assertEqual(steps[i - 1]["select_option"], {"selector": mode, "value": "custom"})
+        for before, save, after in zip(values[:2], saves[-2:], values[1:], strict=True):
+            self.assertLess(before, save)
+            self.assertLess(save, after)
+            self.assertEqual(steps[save + 1], {"wait_for": '[data-testid="feishu-saved"]'})
+            self.assertIn({"click": '[data-testid="ribbon-settings"]'}, steps[save:after])
+        self.assertEqual(steps[values[-1] - 1]["assert_items"], {
+            "selector": mode + " option:checked", "attribute": "value", "equals": ["custom"],
+        })
+        self.assertEqual(steps[values[-1] + 1]["assert_items"], {
+            "selector": '[data-testid="feishu-custom-route-port"]', "attribute": "value", "equals": ["7891"],
+        })
 
     def test_decision_is_observed_after_the_real_markdown_anchor_click(self):
         case = load(42)

@@ -11,6 +11,7 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<()> {
       link_target TEXT NOT NULL CHECK(link_target IN ('ask','system','plugin')),
       migration TEXT NOT NULL CHECK(migration IN ('migrated','no-source','conflict','invalid','unreadable')),
       link_warning INTEGER NOT NULL CHECK(link_warning IN(0,1)));")?;
+    super::local_access::init_schema(conn)?;
     super::link_choice::init_schema(conn)?;
     super::script_choice::init_schema(conn)?;
     super::transition::init_schema(conn)

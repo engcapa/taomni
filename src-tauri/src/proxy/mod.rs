@@ -209,7 +209,10 @@ struct SessionOptions {
     password_ref: String,
 }
 
-fn session_proxy_config(db: &rusqlite::Connection, id: &str) -> Result<AppProxyConfig, String> {
+pub(crate) fn session_proxy_config(
+    db: &rusqlite::Connection,
+    id: &str,
+) -> Result<AppProxyConfig, String> {
     let session = crate::session::db::get_session(db, id).map_err(|_| "Proxy session not found")?;
     if session.session_type != crate::session::models::SessionType::Proxy {
         return Err("Invalid proxy session type".into());
@@ -306,13 +309,20 @@ pub async fn save_app_proxy_config(
     // Keep Vault lock and unlock outside the staged publication/rollback.
     let _transition = state.core.vault_transition.lock().await;
     let caller = editor::commands::owner(&app, &window)?;
-    editor::state_db(&state, |db| {
+    use tauri::Emitter;
+    let _routes = crate::links::page::route_guard().map_err(String::from)?;
+    let result = editor::state_db(&state, |db| {
         let application = editor::application::Application::from_state(&state, db);
         let proposal = application.propose(caller, &config)?;
+        if AppProxyConfig::load_strict(&application.path)? != proposal.next {
+            crate::links::page::suspend_application(&state)?;
+        }
         application
             .commit(caller, &config, &proposal)
             .map(|saved| saved.view)
-    })
+    });
+    let _ = app.emit("browser-policy-changed", ());
+    result
 }
 
 /// Legacy display-only endpoint. Authentication is never sent to JS;

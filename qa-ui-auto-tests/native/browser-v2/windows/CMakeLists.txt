@@ -29,8 +29,11 @@ if(TAO_SIGNED_ENGINE)
   set(native "${CMAKE_CURRENT_LIST_DIR}/../../../../src-tauri/plugins/tao-browser/native")
   add_library(tao_signed_page OBJECT
     "${native}/page.cc" "${native}/context.cc" "${native}/channel.cc"
-    "${native}/downloads.cc" "${native}/transport.cc" "${native}/session.cc"
-    "${native}/engine.cc")
+    "${native}/downloads.cc" "${native}/download_range.cc" "${native}/transport.cc" "${native}/session.cc"
+    "${native}/engine.cc" "${native}/devtools.cc" "${native}/views_dock.cc"
+    "${native}/source_capture.cc" "${native}/source_text.cc" "${native}/source_view.cc"
+    "${native}/page_source.cc" "${native}/diagnostic_window.cc" "${native}/web_policy.cc" "${native}/media_access.cc"
+    "${native}/system_capture.cc" "${native}/stop_capture.cc")
   target_include_directories(tao_signed_page PRIVATE "${CEF_ROOT}")
   target_compile_features(tao_signed_page PRIVATE cxx_std_20)
   target_compile_definitions(tao_signed_page PRIVATE CEF_USE_SANDBOX CEF_API_VERSION=15800
@@ -40,7 +43,7 @@ if(TAO_SIGNED_ENGINE)
   target_sources(taomni_cef_qa PRIVATE $<TARGET_OBJECTS:tao_signed_page>)
   target_compile_definitions(taomni_cef_qa PRIVATE TAO_SIGNED_ENGINE)
 endif()
-target_link_libraries(taomni_cef_qa PRIVATE libcef_dll_wrapper "${CEF_LIB_RELEASE}" ${CEF_STANDARD_LIBS})
+target_link_libraries(taomni_cef_qa PRIVATE libcef_dll_wrapper "${CEF_LIB_RELEASE}" ${CEF_STANDARD_LIBS} ws2_32 windowsapp)
 target_link_options(taomni_cef_qa PRIVATE /Brepro /guard:cf /DYNAMICBASE /NXCOMPAT)
 
 # A separate comparison entry owns a second Job and an authenticated local

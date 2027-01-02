@@ -9,9 +9,10 @@ from pathlib import Path
 import yaml
 
 if __package__:
-    from . import browser_dialog_retention
+    from . import browser_dialog_retention, browser_route_dialog
 else:
     import browser_dialog_retention
+    import browser_route_dialog
 
 REGISTRY = Path("qa-ui-auto-tests/fixtures/ui-contract-registry.yaml")
 CASES = Path("qa-ui-auto-tests/cases")
@@ -94,6 +95,7 @@ def dialog_case(entry: dict) -> dict:
                 [(end, "Reverse Tab reaches the last action."), (start, "Forward Tab returns to the first control."),
                  (gone, "The form is closed."), (returned, "The logical opener has focus.")])
     browser_dialog_retention.cancellation_checks(entry, close, step, requirement)
+    browser_route_dialog.check(entry, step, requirement)
     step("assert_no_runtime_errors", None)
     return {
         "id": PREFIX + slug, "title": entry["title"], "covers": entry["covers"],

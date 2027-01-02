@@ -23,7 +23,7 @@ const GROUPS: Array<{ id: string; extensions: string[]; zh: string; en: string; 
   { id: "data", extensions: ["json", "yaml", "toml", "xml"], zh: "结构化文本", en: "Structured text", handler: "notepad" },
   { id: "delimited", extensions: ["csv", "tsv"], zh: "分隔文本", en: "Delimited text", handler: "taomni" },
   { id: "markdown", extensions: ["md", "markdown"], zh: "Markdown 编辑器（实时渲染）", en: "Markdown editor (live rendering)", handler: "taomni" },
-  { id: "html", extensions: ["html", "htm"], zh: "离线 HTML 文档", en: "Offline HTML document", handler: "taomni" },
+  { id: "html", extensions: ["html", "htm"], zh: "本地 HTML 文档", en: "Local HTML document", handler: "taomni" },
   { id: "source", extensions: ["ts", "tsx", "js", "jsx", "rs", "py", "java", "go", "c", "cpp"], zh: "Code editor (Code Workspace)", en: "Code editor (Code Workspace)", handler: "workspace" },
   { id: "binary", extensions: ["pdf", "docx", "xlsx", "pptx", "mpx", "vsdx"], zh: "文档", en: "Documents", handler: "taoffice", officeEligible: true },
 ];

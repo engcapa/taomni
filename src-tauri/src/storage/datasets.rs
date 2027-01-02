@@ -192,10 +192,8 @@ pub(super) async fn execute_checked(
             let code = Zeroizing::new(code);
             let password = Zeroizing::new(password.unwrap_or_default());
             let id = Key::parse(dataset, &code)?.id;
-            if settings
-                .datasets
-                .iter()
-                .any(|d| d.kind == dataset || d.space.id == id)
+            if super::providers::occupied(settings, id)
+                || settings.datasets.iter().any(|d| d.kind == dataset)
             {
                 return Err("NAME_CONFLICT".into());
             }
@@ -245,6 +243,7 @@ pub(super) async fn execute_checked(
             ctx.check().map_err(|e| e.to_string())?;
             authorize()?;
             let space = Binding {
+                provider_id: None,
                 id,
                 connection,
                 app_id: conn.app_id.clone(),

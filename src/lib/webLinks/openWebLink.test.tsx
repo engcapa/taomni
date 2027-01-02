@@ -614,3 +614,22 @@ describe("Mail host routing", () => {
     expect(mocks.dialog).toHaveBeenCalledTimes(1);
   });
 });
+
+it("uses an available signed browser for a Markdown click and honors explicit system and warning decisions", async () => {
+  const href = "https://example.org/markdown#topic";
+  const offer = { href, warning: false, browserReady: true, token: "markdown", target: "ask" };
+  mocks.prepare.mockResolvedValueOnce(offer);
+  tickets.set(offer.token, href);
+  expect(await openWebLink({ href, source: "markdown" })).toMatchObject({ ok: true, target: "plugin" });
+  expect(mocks.decide).toHaveBeenCalledWith(offer.token, "plugin");
+  expect(mocks.dialog).not.toHaveBeenCalled();
+  expect(mocks.receiver).not.toHaveBeenCalled();
+  const explicit = href + "-outside";
+  expect(await openWebLink({ href: explicit, source: "markdown", target: "system" })).toMatchObject({ target: "system" });
+  expect(mocks.receiver).toHaveBeenCalledExactlyOnceWith(explicit);
+  mocks.prepare.mockResolvedValueOnce({ ...offer, token: "warning", warning: true });
+  mocks.dialog.mockResolvedValueOnce("cancel");
+  const result = await openWebLink({ href: href + "-warning", source: "markdown" });
+  expect(result).toMatchObject({ handled: "cancel" });
+  expect(mocks.dialog).toHaveBeenCalledWith(expect.objectContaining({ browserReady: true, warning: true }));
+});

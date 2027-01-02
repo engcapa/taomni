@@ -28,11 +28,7 @@ fn check(
     files: &BTreeMap<String, String>,
 ) -> Result<()> {
     ensure!(
-        windows::manifest_allowed(platform, manifest),
-        "invalid native browser declaration"
-    );
-    ensure!(
-        windows::payload_for_target(platform, files, false),
+        windows::payload_for_manifest(platform, manifest, files, false),
         "unexpected CEF release files or inventory"
     );
     let bytes = fs::read(payload.join("module.json"))?;
@@ -47,14 +43,27 @@ fn check(
         "unexpected browser host size"
     );
     let image = fs::read(host)?;
-    let raw = fs::read(payload.join(windows::INDEX))?;
+    let index_path = payload.join(windows::INDEX);
+    ensure!(
+        fs::metadata(&index_path)?.len() <= 2 * 1024 * 1024,
+        "oversized CEF index"
+    );
+    let raw = fs::read(index_path)?;
     let index: Value = serde_json::from_slice(&raw)?;
     let indexed = index["files"]
         .as_object()
         .ok_or_else(|| anyhow::anyhow!("missing CEF files"))?;
+    let versioned = !platform.starts_with("windows-") && manifest["version"] != "0.1.0";
+    let header = if versioned {
+        index["schema"] == 3
+            && index["platform"] == platform
+            && index["cef"] == "158.0.7+g8900448+chromium-158.0.8127.108"
+            && index.as_object().is_some_and(|obj| obj.len() == 4)
+    } else {
+        index["cef"] == "158.0.7" && index.as_object().is_some_and(|obj| obj.len() == 2)
+    };
     ensure!(
-        index["cef"] == "158.0.7"
-            && index.as_object().is_some_and(|obj| obj.len() == 2)
+        header
             && indexed.len() + 4 == files.len()
             && format!("{:x}", Sha256::digest(&raw)) == files[windows::INDEX],
         "CEF index differs from payload"
@@ -62,8 +71,17 @@ fn check(
     for (path, entry) in indexed {
         let key = format!("runtime/{path}");
         ensure!(
-            files.get(&key).is_some_and(|hash| entry["sha256"] == *hash)
-                && entry["bytes"].as_u64() == Some(fs::metadata(payload.join(&key))?.len()),
+            files.get(&key).is_some_and(|hash| entry["sha256"] == *hash),
+            "unknown or modified CEF resource"
+        );
+        let size = fs::metadata(payload.join(&key))?.len();
+        ensure!(
+            size > 0
+                && entry["bytes"].as_u64() == Some(size)
+                && entry
+                    .as_object()
+                    .is_some_and(|obj| obj.len() == if versioned { 3 } else { 2 })
+                && (!versioned || entry["executable"].as_bool() == Some(windows::executable(path))),
             "CEF resource mismatch"
         );
     }
@@ -117,6 +135,10 @@ pub fn inspect_browser(payload: &Path) -> Result<Value> {
 }
 
 #[cfg(test)]
+#[path = "browser_inventory_tests.rs"]
+mod inventory_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{sha256, signing::ReleaseSigner, write_payload_zip};
@@ -163,7 +185,7 @@ mod tests {
             bad[key].as_array_mut().unwrap().push("unexpected".into());
             assert!(!matches_source(&bad, &bad.to_string()).unwrap());
         }
-        manifest["version"] = "0.1.1-qa.1".into();
+        manifest["version"] = "0.2.1-qa.1".into();
         assert!(!matches_source(&manifest, &manifest.to_string()).unwrap());
     }
 

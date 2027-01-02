@@ -8,6 +8,7 @@ PRIVATE_CASES = frozenset({
     "TC-STORAGE-001", "TC-STORAGE-002", "TC-STORAGE-003", "TC-STORAGE-004", "TC-STORAGE-005",
     "TC-STORAGE-006", "TC-STORAGE-007", "TC-STORAGE-008", "TC-STORAGE-009",
     "TC-STORAGE-010", "TC-STORAGE-011", "TC-STORAGE-012", "TC-STORAGE-013", "TC-STORAGE-014",
+    "TC-STORAGE-015", "TC-STORAGE-016", "TC-STORAGE-017",
     "TC-SYNC-009", "TC-UIC-DLG-storage-join-browser", "TC-UIC-DLG-storage-space-browser",
     "TC-UIC-DLG-storage-editor-browser",
 })

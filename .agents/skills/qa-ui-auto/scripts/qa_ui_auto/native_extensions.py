@@ -133,6 +133,9 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_windows_browser_host")(assert_windows_browser_host)
     from .fixtures.browser_windows_workbench import run as assert_windows_workbench
     register_verb("assert_windows_workbench")(assert_windows_workbench)
+    from .fixtures import browser_compat
+    register_verb("assert_browser_compat")(browser_compat.observe)
+    register_verb("browser_compat_action")(browser_compat.action)
     from .fixtures.browser_public import run as assert_browser_public
     register_verb("assert_browser_public")(assert_browser_public)
     from .fixtures.browser_windows_network import run as assert_windows_network

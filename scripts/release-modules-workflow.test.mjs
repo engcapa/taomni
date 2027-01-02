@@ -21,14 +21,14 @@ test("Tao Browser release planning requires all six reviewed payloads and the pr
   const output = join(root, "outputs");
   const gitDir = spawnSync("git", ["rev-parse", "--absolute-git-dir"], { encoding: "utf8" }).stdout.trim();
   writeFileSync(join(directory, "Cargo.toml"), '[package]\nname="taomni-plugin-tao-browser"\n');
-  const plan = (status, platforms) => {
+  const plan = (status, platforms, macos = "macos-15") => {
     const raw = readFileSync(join(repoRoot, "src-tauri/plugins/tao-browser/module.json"), "utf8");
     writeFileSync(join(directory, "module.json"), JSON.stringify({ ...JSON.parse(raw), status, platforms }));
     writeFileSync(output, "");
     return spawnSync(process.platform === "win32" ? "python" : "python3", ["-"], {
       input: source, encoding: "utf8", cwd: root, env: { ...process.env, GIT_DIR: gitDir,
         GITHUB_OUTPUT: output, MODULE_SLUG: "tao-browser", RELEASE_TAG: "", PACKAGE_ONLY: "true",
-        MACOS_RUNNER: "macos-15", REHEARSAL_BASELINE_RUN: "", BASELINE_TAG: "v0.6.0" },
+        MACOS_RUNNER: macos, REHEARSAL_BASELINE_RUN: "", BASELINE_TAG: "v0.6.0" },
     });
   };
   const platform = ["linux-aarch64", "windows-aarch64", "linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"];
@@ -40,9 +40,19 @@ test("Tao Browser release planning requires all six reviewed payloads and the pr
   assert.match(outputs, /built_frontend=true/);
   const { include } = JSON.parse(outputs.match(/^matrix=(.*)$/m)[1]);
   assert.deepEqual(include.map(({ platform }) => platform), platform);
+  assert.deepEqual(include.map(({ os }) => os), [
+    "ubuntu-22.04-arm", "windows-11-arm", "ubuntu-22.04", "windows-2022", "macos-15", "macos-15-intel",
+  ]);
+  for (const [requested, arm] of [["macos-15-intel", "macos-15"], ["macos-26", "macos-26"]]) {
+    const selected = plan("stable", platform, requested);
+    assert.equal(selected.status, 0, selected.stderr);
+    const matrix = JSON.parse(readFileSync(output, "utf8").match(/^matrix=(.*)$/m)[1]);
+    assert.deepEqual(matrix.include.slice(-2).map(({ os }) => os), [arm, "macos-15-intel"]);
+  }
   const action = readFileSync(join(repoRoot, ".github/actions/tao-browser-runtime/action.yml"), "utf8");
   assert.match(action, /feature=windows-cef-release/);
   assert.match(action, /feature=posix-cef-release/);
+  assert.match(action, /tao-browser-runtime\/install-slirp\.sh/);
   assert.match(action, /tao-browser-runtime\/build\.py --output browser-runtime/);
   assert.match(workflow, /windows\.py --runtime browser-runtime --attach unsigned-module/);
   assert.match(workflow, /portable\.py verify/);

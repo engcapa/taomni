@@ -208,6 +208,38 @@ fn read_owner(marker: &mut File) -> io::Result<Uuid> {
     Ok(owner)
 }
 
+// Older observers sometimes dropped the runtime after a failed Q receipt
+// but retained the writer marker. Absence of the package is not evidence
+// of exit. Pin the locked marker, never clear it or re-open this profile.
+// If a runtime is still present, full recovery below is the only option.
+pub(in crate::pages::windows::installed) fn recover_or_pin(
+    data: &Path,
+    generation: Uuid,
+    index: &Inventory,
+) -> io::Result<Option<File>> {
+    match recover(data, generation, index) {
+        Ok(()) => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound && !generation.is_nil() => {
+            pin_missing(data, &std::env::temp_dir().canonicalize()?).map(Some)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn pin_missing(data: &Path, temp: &Path) -> io::Result<File> {
+    directory(data)?;
+    directory(temp)?;
+    let mut marker = exclusive(&data.join(MARKER))?;
+    marker.try_lock().map_err(|_| failed())?;
+    let owner = read_owner(&mut marker)?;
+    // symlink_metadata distinguishes a truly absent path from a broken
+    // reparse point. An incomplete tree remains subject to the original veto.
+    match fs::symlink_metadata(temp.join(name(owner)?)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(marker),
+        _ => Err(failed()),
+    }
+}
+
 pub(in crate::pages::windows::installed) fn recover(
     data: &Path,
     generation: Uuid,
@@ -282,5 +314,6 @@ pub(in crate::pages::windows::installed) fn recover(
     dispose(proof)?;
     fs::remove_dir(&base)?;
     // Keep the profile quarantined if any cleanup above was incomplete.
-    dispose(marker)
+    dispose(marker)?;
+    crate::pages::temporary::retire_interrupted(data, generation)
 }

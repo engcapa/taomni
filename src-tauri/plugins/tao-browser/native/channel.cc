@@ -1,4 +1,5 @@
 #include "channel.h"
+#include "page_source.h"
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 #include <cstring>
@@ -7,6 +8,34 @@
 
 namespace tao_browser {
 namespace {
+// Preserve the distinction between peer certificate errors, the
+// configured proxy and an ordinary network failure. Fixed routes never
+// retry on another transport after any of these responses.
+constexpr int FailureCategory(int code) {
+  if (code <= -200 && code >= -299) return 1;
+  switch (code) {
+    case ERR_TUNNEL_CONNECTION_FAILED:
+    case ERR_PROXY_AUTH_UNSUPPORTED:
+    case ERR_SOCKS_CONNECTION_FAILED:
+    case ERR_SOCKS_CONNECTION_HOST_UNREACHABLE:
+    case ERR_PROXY_AUTH_REQUESTED:
+    case ERR_PROXY_CONNECTION_FAILED:
+    case ERR_MANDATORY_PROXY_CONFIGURATION_FAILED:
+    case ERR_PROXY_CERTIFICATE_INVALID:
+    case ERR_PROXY_UNABLE_TO_CONNECT_TO_DESTINATION:
+    case ERR_PROXY_AUTH_REQUESTED_WITH_NO_CONNECTION:
+    case ERR_NO_SUPPORTED_PROXIES:
+    case ERR_PROXY_HTTP_1_1_REQUIRED:
+      return 2;
+    default:
+      return 3;
+  }
+}
+static_assert(FailureCategory(ERR_CERT_AUTHORITY_INVALID) == 1);
+static_assert(FailureCategory(ERR_SOCKS_CONNECTION_FAILED) == 2);
+static_assert(FailureCategory(ERR_TUNNEL_CONNECTION_FAILED) == 2);
+static_assert(FailureCategory(ERR_INTERNET_DISCONNECTED) == 3);
+
 void Store(uint8_t* out, uint32_t value) {
   for (int i = 0; i < 4; ++i) out[i] = static_cast<uint8_t>(value >> (8 * i));
 }
@@ -40,6 +69,33 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
   auto channel = std::shared_ptr<Channel>(new Channel(std::move(endpoint)));
   channel->initial_ = std::move(destination);
   std::weak_ptr<Channel> weak = channel;
+  channel->tool_flags_ = services.tool_flags;
+  // Read back the bound CEF context. Byte two is reserved for the
+  // supervisor's independent sandbox attestation on the outbound socket.
+  const int protocol = kToolVersion | (services.chrome_transport ? 0x200 : 0x100);
+  services.tool_capabilities = [weak, protocol](int flags, int document) {
+    if (auto self = weak.lock(); self && !self->closed_ &&
+        !self->Emit(6, document, flags, protocol, nullptr, 0)) self->Shutdown();
+  };
+  services.cursor = [weak](int document, int shape) {
+    if (auto self = weak.lock(); self && self->visible_ && !self->closed_ &&
+        !self->Emit(11, 0, shape, document, nullptr, 0)) self->Shutdown();
+  };
+  services.new_tab = [weak](int document, bool background, const std::string& address) {
+    if (auto self = weak.lock(); self && self->visible_ && !self->closed_ &&
+        !self->Emit(10, 0, background ? 1 : 0, document, address.data(), address.size()))
+      self->Shutdown();
+  };
+  services.media_event = [weak](int kind, int request, int document, int code,
+                                const std::string& origins) {
+    if (auto self = weak.lock(); self && !self->closed_ &&
+        !self->Emit(static_cast<uint8_t>(kind), request, code, document,
+                    origins.data(), origins.size())) self->Shutdown();
+  };
+  services.tool_reply = [weak](ToolState state, int request, int document) {
+    if (auto self = weak.lock(); self && !self->closed_ &&
+        !self->Emit(7, request, static_cast<int>(state), document, nullptr, 0)) self->Shutdown();
+  };
   services.paint = [weak](uint64_t frame, int w, int h, const void* data) {
     if (auto self = weak.lock()) {
       if (!data || w < 1 || h < 1 || w > 4096 || h > 4096 ||
@@ -62,8 +118,7 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
   if (services.load_error) {
     services.load_error = [weak, notify = std::move(services.load_error)](int code) {
       notify(code);
-      const int category = code <= -200 && code >= -299 ? 1 :
-          code == -111 || code == -127 || code == -130 || code == -136 ? 2 : 3;
+      const int category = FailureCategory(code);
       if (auto self = weak.lock(); self && !self->closed_ &&
           !self->Emit(5, 0, category, 0, nullptr, 0)) self->Shutdown();
     };
@@ -119,8 +174,8 @@ bool Channel::Emit(uint8_t kind, uint64_t frame, int w, int h, const void* data,
 void Channel::Reject() {
   if (!Emit(4, 0, 0, 0, nullptr, 0)) Shutdown();
 }
-bool Channel::Download(uint32_t id, Downloads::Action action) {
-  return CefCurrentlyOn(TID_UI) && !closed_ && page_ && page_->Download(id, action);
+bool Channel::Download(std::span<const uint8_t> body) {
+  return CefCurrentlyOn(TID_UI) && !closed_ && page_ && page_->Download(body);
 }
 
 void Channel::Shutdown() {
@@ -150,6 +205,8 @@ bool Channel::Dispatch(Dict d) {
     if (static_cast<uint32_t>(view) != viewport_ + 1 || !Bool(d, "visible")) return false;
     ++viewport_;
     visible_ = d->GetBool("visible");
+    source_ = d->HasKey("source") ? Number(d, "source") : 0;
+    if (source_ < 0 || (source_ && (!visible_ || !(tool_flags_ & kSource)))) return false;
     if (!visible_) {
       focused_ = false;
       page_->Hide();
@@ -157,11 +214,28 @@ bool Channel::Dispatch(Dict d) {
     }
     width_ = Number(d, "width");
     height_ = Number(d, "height");
-    if (!page_->Show(width_, height_, focused_)) return false;
+    if (!page_->Show(width_, height_, focused_, source_)) return false;
     if (!initial_.empty()) return page_->Navigate(std::exchange(initial_, {}));
     return true;
   }
+  if (kind == "pageTool") return DispatchTool(d, view);
   if (static_cast<uint32_t>(view) != viewport_) return false;
+  if (kind == "sourceControl") return DispatchSource(d);
+  if (kind == "mediaDecision") {
+    const int request = Number(d, "request"), document = Number(d, "document");
+    if (!(tool_flags_ & kDevices) || d->GetSize() != 6 || request < 1 || document < 1) return false;
+    const auto action = d->GetString("action");
+    MediaChoice choice;
+    if (action == "deny") choice = MediaChoice::Deny;
+    else if (action == "block") choice = MediaChoice::Block;
+    else if (action == "allowOnce") choice = MediaChoice::AllowOnce;
+    else if (action == "allowSession") choice = MediaChoice::AllowSession;
+    else if (action == "shareDesktop") choice = MediaChoice::ShareDesktop;
+    else if (action == "revoke") choice = MediaChoice::Revoke;
+    else return false;
+    page_->MediaDecision(request, document, choice);
+    return true;
+  }
   if (kind == "ack") {
     const int frame = Number(d, "frame");
     if (frame <= 0) return false;
@@ -187,12 +261,16 @@ bool Channel::Dispatch(Dict d) {
     if (action == "reload") return page_->Execute(C::Reload);
     if (action == "stop") return page_->Execute(C::Stop);
     if (action == "find") return page_->Execute(C::FindNext, d->GetString("text"));
+    if (action == "findPrevious") return page_->Execute(C::FindPrevious, d->GetString("text"));
+    if (action == "zoomIn") return page_->Execute(C::ZoomIn);
+    if (action == "zoomOut") return page_->Execute(C::ZoomOut);
+    if (action == "zoomReset") return page_->Execute(C::ZoomReset);
     if (action == "endFind") return page_->Execute(C::EndFind);
     return false;
   }
   if (kind == "focus" && Bool(d, "focused")) {
     focused_ = d->GetBool("focused");
-    return page_->Show(width_, height_, focused_);
+    return page_->Show(width_, height_, focused_, source_);
   }
   if (kind == "ime" && focused_ && Bool(d, "commit") && d->GetType("text") == VTYPE_STRING) {
     auto text = d->GetString("text");
@@ -228,6 +306,59 @@ bool Channel::Dispatch(Dict d) {
     return false;
   page_->Pointer(mouse, button == 0 ? MBT_LEFT : button == 1 ? MBT_MIDDLE : MBT_RIGHT,
                  action == "up", action == "move" ? 0 : 1);
+  return true;
+}
+
+bool Channel::DispatchSource(Dict d) {
+  auto action = d->GetString("action").ToString();
+  int document = Number(d, "document");
+  if (!(tool_flags_ & kSource) || document <= 0) return false;
+  SourceCommand command{SourceAction::Close, document};
+  if (action == "close" || action == "copy" || action == "selectAll") {
+    if (d->GetSize() != 5) return false;
+    if (action == "copy") command.action = SourceAction::Copy;
+    if (action == "selectAll") command.action = SourceAction::SelectAll;
+  } else {
+    command.request = Number(d, "request");
+    if (d->GetSize() != 7 || !Bool(d, "dark") || last_request_ == INT_MAX ||
+        command.request != last_request_ + 1) return false;
+    last_request_ = command.request;
+    command.dark = d->GetBool("dark");
+    if (action == "original") command.action = SourceAction::Original;
+    else if (action == "snapshot") command.action = SourceAction::Snapshot;
+    else if (action == "wrap") command.action = SourceAction::Wrap;
+    else if (action == "unwrap") command.action = SourceAction::Unwrap;
+    else return false;
+  }
+  page_->SourceControl(command);
+  return true;
+}
+
+bool Channel::DispatchTool(Dict d, int view) {
+  const auto action = d->GetString("action").ToString();
+  const int request = Number(d, "request"), document = Number(d, "document");
+  if (!(tool_flags_ & (action == "viewSource" ? kSource : kDevTools)) ||
+      last_request_ == INT_MAX || request != last_request_ + 1 || document <= 0 ||
+      view <= 0 || static_cast<uint32_t>(view) > viewport_) return false;
+  ToolRequest tool{Tool::Show, request, document, {}};
+  if (action == "inspectElement") {
+    tool.action = Tool::Inspect;
+    tool.point = CefPoint(Number(d, "x"), Number(d, "y"));
+    tool.frame = Number(d, "frame");
+    if (d->GetSize() != 9 || tool.point.x < 0 || tool.point.y < 0 ||
+        tool.point.x >= 4096 || tool.point.y >= 4096 || tool.frame <= 0) return false;
+  } else {
+    if (d->GetSize() != 6) return false;
+    if (action == "toggleDevTools") tool.action = Tool::Toggle;
+    else if (action == "closeDevTools") tool.action = Tool::Close;
+    else if (action == "viewSource") tool.action = Tool::Source;
+    else if (action != "showDevTools") return false;
+  }
+  last_request_ = request;
+  if (!visible_ || static_cast<uint32_t>(view) != viewport_) {
+    return Emit(7, request, static_cast<int>(ToolState::Stale), document, nullptr, 0);
+  }
+  page_->PageTool(tool);
   return true;
 }
 }  // namespace tao_browser

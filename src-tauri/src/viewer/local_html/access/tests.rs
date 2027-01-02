@@ -101,7 +101,15 @@ fn a_reload_completed_during_file_validation_cannot_be_overwritten() {
         .unwrap();
     let original = {
         let mut profile = scope.active().unwrap();
-        let doc = Arc::new(profile.open_document("doc", file, false).unwrap());
+        let doc = Arc::new(
+            profile
+                .open_document(
+                    "doc",
+                    file,
+                    crate::viewer::local_html::owner::Permissions::OFFLINE,
+                )
+                .unwrap(),
+        );
         profile.install("doc", doc.clone());
         doc
     };
@@ -122,7 +130,7 @@ fn a_reload_completed_during_file_validation_cannot_be_overwritten() {
         .unwrap();
     let mut profile = scope.active().unwrap();
     assert!(
-        matches!(profile.open_document("doc", file, false), Err(e) if e.detail == "tab-generation")
+        matches!(profile.open_document("doc", file, crate::viewer::local_html::owner::Permissions::OFFLINE), Err(e) if e.detail == "tab-generation")
     );
     assert_eq!(
         profile
@@ -166,7 +174,15 @@ fn only_the_original_window_can_release_an_unused_grant_across_profile_switches(
     registry.cancel_pending(&current, "main");
     let file = accepted.revalidate("main").unwrap();
     let mut profile = first.active().unwrap();
-    let doc = Arc::new(profile.open_document("doc", file, false).unwrap());
+    let doc = Arc::new(
+        profile
+            .open_document(
+                "doc",
+                file,
+                crate::viewer::local_html::owner::Permissions::OFFLINE,
+            )
+            .unwrap(),
+    );
     profile.install("doc", doc.clone());
     drop(profile);
     registry.cancel_pending(&current, "main");

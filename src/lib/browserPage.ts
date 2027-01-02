@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type BrowserPageRequest = {
   tabId: string;
+  reviewId?: string;
+  routeRevision?: number;
   identityId: string;
   ephemeral: boolean;
   address: string;
@@ -31,11 +33,26 @@ const invalid = (name = "BrowserAdmissionError") =>
   Object.assign(new Error("Browser page channel unavailable"), { name });
 const aborted = () => new DOMException("Browser page closed", "AbortError");
 
-function requestTicket(request: BrowserPageRequest, lifetime: AbortSignal, pending: AbortSignal) {
-  return new Promise<Ticket>((resolve, reject) => {
-    const timer = window.setTimeout(() => finish(invalid()), 10000);
-    function cancel() { finish(aborted()); }
-    function finish(error?: Error, ticket?: Ticket) {
+type Prompt = { status: "cancelled" | "diagnostic" };
+type Diagnostic = Pick<BrowserPageRequest, "hostInstance" | "identityId" | "revision"> & { routeRevision: number };
+
+function admission(request: BrowserPageRequest | (Diagnostic & { intent: "diagnostic" }), lifetime: AbortSignal,
+  pending: AbortSignal, language: string) {
+  const requestId = request.routeRevision === undefined ? undefined : crypto.randomUUID();
+  return new Promise<Ticket | Prompt>((resolve, reject) => {
+    let finished = false;
+    const timer = window.setTimeout(() => abandon(invalid()), requestId ? 120000 : 10000);
+    function abandon(error: Error) {
+      if (finished) return;
+      if (requestId) {
+        void invoke("core_browser_page", { request: { intent: "cancel", requestId } }).catch(() => {});
+      }
+      finish(error);
+    }
+    function cancel() { abandon(aborted()); }
+    function finish(error?: Error, ticket?: Ticket | Prompt) {
+      if (finished) return;
+      finished = true;
       window.clearTimeout(timer);
       lifetime.removeEventListener("abort", cancel);
       pending.removeEventListener("abort", cancel);
@@ -44,14 +61,29 @@ function requestTicket(request: BrowserPageRequest, lifetime: AbortSignal, pendi
     }
     lifetime.addEventListener("abort", cancel, { once: true });
     pending.addEventListener("abort", cancel, { once: true });
-    void invoke<Ticket>("core_browser_page", { request })
+    const payload = requestId ? { ...request, requestId, language: language.startsWith("zh") ? "zh" : "en" } : request;
+    void invoke<Ticket | Prompt>("core_browser_page", { request: payload })
       .then(ticket => finish(undefined, ticket), () => finish(invalid()));
   });
 }
 
+// This API can ask Core to show a native dialog. It has no approval,
+// address, configuration, destination or profile path argument.
+export function browserDiagnostics(lifetime: AbortSignal, current: () => boolean, locale: () => string) {
+  return async (request: Diagnostic, signal: AbortSignal) => {
+    if (lifetime.aborted || signal.aborted || !current()) throw aborted();
+    const { identityId, hostInstance, revision, routeRevision } = request;
+    const result = await admission({ intent: "diagnostic", identityId, hostInstance, revision, routeRevision },
+      lifetime, signal, locale());
+    if (lifetime.aborted || signal.aborted || !current()) throw aborted();
+    if (!("status" in result) || !["cancelled", "diagnostic"].includes(result.status)) throw invalid();
+    return result.status === "diagnostic";
+  };
+}
+
 // Only native Core admits a page. The signed renderer never supplies a peer
 // address, a window instance, a generation or a connection secret.
-export function browserPages(lifetime: AbortSignal, current: () => boolean) {
+export function browserPages(lifetime: AbortSignal, current: () => boolean, locale: () => string = () => "en") {
   return async (request: BrowserPageRequest, signal: AbortSignal): Promise<BrowserPageStream> => {
     const page = { ...request };
     // The workbench cancels its pending navigation in finally. A completed
@@ -59,12 +91,16 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean) {
     let attached = false;
     const live = () => current() && !lifetime.aborted && (attached || !signal.aborted);
     if (!live()) throw aborted();
-    const ticket = await requestTicket(page, lifetime, signal);
+    const ticket = await admission(page, lifetime, signal, locale());
+    if ("status" in ticket) {
+      if (ticket.status === "cancelled" || ticket.status === "diagnostic") throw aborted();
+      throw invalid();
+    }
     if (!live()) throw aborted();
     if (!ticket || !Number.isInteger(ticket.port) || ticket.port < 1024 || ticket.port > 65535
       || !uuid.test(ticket.token) || !uuid.test(ticket.serverProof) || ticket.token === ticket.serverProof
       || ticket.owner?.hostInstance !== page.hostInstance || ticket.owner.identityId !== page.identityId
-      || ticket.owner.routeRevision !== page.revision || !uuid.test(ticket.owner.surfaceId)
+      || ticket.owner.routeRevision !== (page.routeRevision ?? page.revision) || !uuid.test(ticket.owner.surfaceId)
       || !uuid.test(ticket.owner.windowInstance) || !uuid.test(ticket.owner.generation)) throw invalid();
 
     return new Promise<BrowserPageStream>((resolve, reject) => {

@@ -1,3 +1,4 @@
+import { useStorageModule } from "../../lib/useStorageModule";
 import { lazy, Suspense, type ReactNode } from "react";
 import { useT } from "../../lib/i18n";
 import type { MfaRendererInput } from "../../lib/mfa/rendererContract";
@@ -19,6 +20,7 @@ export function MfaSessionPane({ tabId, active, unavailableActions, ...input }: 
   unavailableActions?: ReactNode;
 }) {
   const t = useT();
+  const activity = useStorageModule("totp", active);
   const { records, pending, status } = usePluginFrontendRegistry(SLUG);
   const record = records[SLUG];
   const unlocked = useVaultStore((state) => state.state === "unlocked");
@@ -27,12 +29,12 @@ export function MfaSessionPane({ tabId, active, unavailableActions, ...input }: 
   if (!active && input.view === "manager" && !unlocked) return null;
   if (BundledMfa && status === "ready" && !pending.has(SLUG)
     && (!record || (record.lifecycle === "enabled" && !record.manifest?.entry.frontend))) {
-    return <Suspense fallback={<p role="status">{t("plugins.loading")}</p>}><BundledMfa {...input} /></Suspense>;
+    return <div className="contents" {...activity}><Suspense fallback={<p role="status">{t("plugins.loading")}</p>}><BundledMfa {...input} /></Suspense></div>;
   }
 
-  return <PluginTabPane<MfaRendererInput> tab={{ id: tabId, plugin: { slug: SLUG, kind: input.view } }}
+  return <div className="contents" {...activity}><PluginTabPane<MfaRendererInput> tab={{ id: tabId, plugin: { slug: SLUG, kind: input.view } }}
     active={active} componentProps={input} unavailableActions={unavailableActions}
-    onOpenSettings={() => openSettingsSection("module-store")} />;
+    onOpenSettings={() => openSettingsSection("module-store")} /></div>;
 }
 
 export function MfaFloatingPane({ onExpand }: { onExpand: () => void }) {

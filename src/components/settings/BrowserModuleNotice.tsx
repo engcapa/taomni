@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
-import { openPluginTab } from "../../lib/pluginTabs";
+import { browserModule, openBrowserModule, useBrowserModule } from "../../lib/useBrowserModule";
 import { PluginTabPane } from "../plugins/PluginTabPane";
 import { useT } from "../../lib/i18n";
 import { Button } from "../ui/Button";
@@ -23,12 +22,8 @@ function sectionFor(query: string) {
 
 /** Only the signed renderer owns browser preferences. A collapsed slot doesn't start a host. */
 export function BrowserSettingsSlot({ query, notice }: { query: string; notice?: Props }) {
-  const slug = "tao-browser";
-  const state = usePluginFrontendRegistry(slug);
-  const record = state.records[slug];
-  const available = state.status === "ready" && record?.lifecycle === "enabled"
-    && record.manifest?.id === "taomni-plugin-tao-browser" && Boolean(record.manifest.entry.frontend)
-    && record.manifest.tabs.some((tab) => tab.kind === slug);
+  const { slug } = browserModule;
+  const available = useBrowserModule();
   const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const t = useT();
@@ -38,7 +33,7 @@ export function BrowserSettingsSlot({ query, notice }: { query: string; notice?:
     {notice ? <Button variant="ghost" onClick={notice.dismiss}>{t("webLinks.dismissSettingsNotice")}</Button> :
       <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Tao Browser</Button>}
     <Button data-testid="settings-browser-open" onClick={() => {
-      try { openPluginTab({ slug, kind: slug }); setFailed(false); }
+      try { openBrowserModule(); setFailed(false); }
       catch { setFailed(true); }
     }}>{t("plugins.open", { title: "Tao Browser" })}</Button>
     {failed && <p role="alert">{t("plugins.loadFailed")}</p>}

@@ -163,8 +163,14 @@ test("selectModulesForRelease validates against live repository manifests", () =
     coreTag: "v0.6.1",
     runNumber: "1",
   });
-  assert.equal(result.modules.length, 19);
-  assert.ok(result.modules.includes("calculator"));
-  assert.ok(result.modules.includes("taoffice-word"));
+  // An empty published catalog must select every stable module exactly
+  // once, including the Windows-only browser. Keep the expected slugs
+  // independent from the manifest reader under test.
+  assert.deepEqual(result.modules, [
+    "ai-voice-local", "calculator", "mail", "mfa", "rdp-client", "rdp-server",
+    "screenshot", "servers", "sockscap", "tao-browser", "taoffice-excel",
+    "taoffice-image", "taoffice-pdf", "taoffice-ppt", "taoffice-project",
+    "taoffice-video", "taoffice-visio", "taoffice-word", "vnc-client", "vnc-server",
+  ]);
   assert.equal(result.tag, "v0.6.1-modules.1");
 });

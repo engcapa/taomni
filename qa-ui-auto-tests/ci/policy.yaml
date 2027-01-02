@@ -254,6 +254,22 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  browser_draft_installation:
+    modes: [native]
+    env: [TAOMNI_QA_BROWSER_COMPAT]
+    reason: Native draft transfers require a matching signed comparison package and release shell.
+  browser_compat_installed:
+    env: [TAOMNI_QA_BROWSER_COMPAT]
+    reason: Requires an isolated signed browser installation, matching QA release build and controlled platform probes.
+  browser_compat_release:
+    env: [TAOMNI_QA_BROWSER_COMPAT]
+    reason: Requires an independent verified pair of signed comparison archives for the QA offline installer.
+  browser_compat_interruption:
+    env: [TAOMNI_QA_BROWSER_PUBLIC]
+    reason: Requires a separate authorized public HTTPS session and an interruptible isolated browser host.
+  browser_compat_diagnostic:
+    env: [TAOMNI_QA_BROWSER_DIAGNOSTIC]
+    reason: Requires an isolated session for the interactive diagnostic warning without public browsing.
   browser_public:
     env: [TAOMNI_QA_BROWSER_PUBLIC]
     reason: Requires explicit opt-in for public HTTPS traffic and a verified native browser activation on this platform.
@@ -1473,6 +1489,9 @@ cases:
 - TC-STORAGE-012
 - TC-STORAGE-013
 - TC-STORAGE-014
+- TC-STORAGE-015
+- TC-STORAGE-016
+- TC-STORAGE-017
 - TC-UIC-DLG-storage-editor-browser
 - TC-SYNC-009
 - TC-UIC-DLG-storage-space-browser
@@ -2141,6 +2160,7 @@ cases:
 - TC-BV2-OFFLINE-LOCK-002
 - TC-BV2-OFFLINE-MAIN-001
 - TC-BV2-OFFLINE-NAV-001
+- TC-BV2-ACCESS-001
 - TC-BV2-OFFLINE-PASTE-001
 - TC-BV2-OFFLINE-PICK-001
 - TC-BV2-OFFLINE-PICK-002
@@ -2170,6 +2190,31 @@ cases:
 - TC-BV2-012
 - TC-BV2-018
 - TC-BV2-021
+- TC-BV2-COMPAT-UI-001
+- TC-BV2-COMPAT-UI-002
+- TC-BV2-COMPAT-UI-003
+- TC-BV2-COMPAT-UI-004
+- TC-BV2-COMPAT-UI-005
+- TC-BV2-COMPAT-UI-006
+- TC-BV2-COMPAT-001
+- TC-BV2-COMPAT-002
+- TC-BV2-COMPAT-003
+- TC-BV2-COMPAT-004
+- TC-BV2-COMPAT-005
+- TC-BV2-COMPAT-006
+- TC-BV2-COMPAT-007
+- TC-BV2-COMPAT-008
+- TC-BV2-COMPAT-009
+- TC-BV2-COMPAT-010
+- TC-BV2-COMPAT-011
+- TC-BV2-COMPAT-012
+- TC-BV2-COMPAT-013
+- TC-BV2-COMPAT-014
+- TC-BV2-COMPAT-015
+- TC-BV2-COMPAT-016
+- TC-BV2-COMPAT-017
+- TC-BV2-COMPAT-018
+- TC-BV2-COMPAT-019
 - TC-BV2-SETTINGS-STATE-001
 - TC-BV2-027
 - TC-BV2-AGENT-OFF-001

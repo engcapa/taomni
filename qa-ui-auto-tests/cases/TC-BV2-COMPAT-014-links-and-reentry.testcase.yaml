@@ -1,0 +1,188 @@
+id: TC-BV2-COMPAT-014
+title: Installed sidebar opens ordinary local and public web pages and keeps the owner healthy
+description: >-
+  Use the installed rail, a real loopback listener and an isolated public-format origin. Verify the hand
+  cursor with a native mouse move onto a link, away to an empty area and back again. Click both a
+  target-blank anchor and a user-opened script popup. Reject the unsolicited popup. Re-enter after
+  releasing the entire first tree. Restart the desktop, open the rail before Settings, then verify
+  a fresh signed session, retained site storage and a final sandboxed page with full close receipts.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_desktop]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 720
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-14-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 1}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_opening}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: opening
+- assert_not_visible: '[data-testid="bv2-gate"]'
+- screenshot: rail-loopback.png
+- browser_compat_action: click-link
+- assert_browser_compat: child
+- screenshot: popup-child.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: returned
+- browser_compat_action: click-popup
+- assert_browser_compat: scripted
+- screenshot: popup-scripted.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: restored
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- assert_not_visible: '[data-testid="bv2-gate"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_reentry}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: reentry
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- assert_no_runtime_errors: null
+- native_restart_app: {expect_exit_confirmation: {title: Exit, message: 'There are 2 open tabs. Exit Taomni and close them?', confirm_label: Exit}}
+- wait_for: '[data-testid="status-bar"]'
+- wait_for: {selector: '[data-testid="side-tab-browser"]', timeout_sec: 135}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 1}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="bv2-workbench"]'
+- assert_not_visible: '[data-testid="plugin-tab-error"]'
+- assert_not_visible: '[data-testid="bv2-settings-error"]'
+- assert_not_visible: '[data-testid="bv2-gate"]'
+- assert_browser_compat: blank
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_restart}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- assert_browser_compat: restart
+- screenshot: cold-browser-reentry.png
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-enable-tao-browser"]'
+- assert_browser_compat: stopped
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-NAV-rail
+    requirement: Launch the signed module from its own rail item and navigate to the actual loopback origin.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 18, 20, 21, 25]
+    checkpoints:
+    - {step: 8, expectation: The signed module store finishes scanning the installed package before enable.}
+    - {step: 10, expectation: The store finishes enabling the signed browser.}
+    - {step: 12, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 14, expectation: The installed host admits the Chrome transport policy.}
+    - {step: 15, expectation: The idle identity has no active worker.}
+    - {step: 16, expectation: A fresh identity requires its own first-use review.}
+    - {step: 17, expectation: Only one independent browser icon is installed.}
+    - {step: 22, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 23, expectation: The dialog discloses the independent real-time route.}
+    - {step: 24, expectation: The dialog rules out direct web fallback.}
+    - {step: 26, expectation: Confirmation is consumed before page admission.}
+    - {step: 27, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 28, expectation: One loopback document paints with an authenticated owner and the child sandbox enabled.}
+    - {step: 29, expectation: Browsing is available on this platform.}
+    results: [8, 10, 12, 14, 15, 16, 17, 22, 23, 24, 26, 27, 28, 29]
+  - id: V-NAV-link
+    requirement: A trusted anchor click and a trusted script popup open separate foreground tabs. The original document remains intact.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [31, 34, 36, 39, 42, 44, 45, 46, 47]
+    checkpoints:
+    - {step: 32, expectation: Exactly one new request paints in a second tab in the same profile without an unsolicited popup.}
+    - {step: 35, expectation: Closing the child restores the original mount without requesting the opener again.}
+    - {step: 37, expectation: Exactly one new request paints in a second tab in the same profile without an unsolicited popup.}
+    - {step: 40, expectation: Closing the child restores the original mount without requesting the opener again.}
+    - {step: 41, expectation: The last page is live at the start of the bounded close interval.}
+    - {step: 43, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
+    - {step: 48, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
+    results: [32, 35, 37, 40, 41, 43, 48]
+  - id: V-NAV-return
+    requirement: Re-enter through the rail after the final close and obtain fresh web content with the installed browser.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04]
+    actions: [49, 50, 53, 54, 58, 60, 61, 62, 63]
+    checkpoints:
+    - {step: 52, expectation: The previous teardown has not disabled the device.}
+    - {step: 55, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 56, expectation: The public-format origin paints under the retained host and a fresh isolated browser process.}
+    - {step: 57, expectation: The last page is live at the start of the bounded close interval.}
+    - {step: 59, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
+    - {step: 64, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
+    - {step: 65, expectation: The original desktop has no unhandled errors or crash boundary.}
+    results: [52, 55, 56, 57, 59, 64, 65]
+  - id: V-NAV-cold
+    requirement: Restart Taomni and open the installed browser directly from its rail before opening Settings.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06]
+    actions: [66, 70, 77, 78, 84, 86, 87, 88, 89, 91, 92, 93, 95]
+    checkpoints:
+    - {step: 69, expectation: The cold desktop restores exactly one installed browser entry.}
+    - {step: 71, expectation: The signed module reports a ready engine without visiting its settings first.}
+    - {step: 73, expectation: The module renderer did not enter its error boundary.}
+    - {step: 74, expectation: No browser state or host startup error is present.}
+    - {step: 75, expectation: The browser is not limited to URL preview after restart.}
+    - {step: 76, expectation: The old processes have exited. A new desktop and host retain preferences without restoring URLs or leases.}
+    - {step: 79, expectation: The fresh surface uses an enabled sandbox and Chrome transport.}
+    - {step: 80, expectation: Unchanged direct routing retains its previously confirmed policy.}
+    - {step: 81, expectation: A single explicit navigation paints with the same site storage under a new lease and process tree.}
+    - {step: 83, expectation: The cold page remains active before close.}
+    - {step: 85, expectation: The final page and lease retire within fifteen seconds while the host stays available.}
+    - {step: 90, expectation: The replacement host acknowledges the page close and orderly engine shutdown.}
+    - {step: 94, expectation: The signed module store finishes scanning the installed package before disable.}
+    - {step: 97, expectation: Only after final release does disabling stop the signed host and leave the desktop alive.}
+    - {step: 98, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [69, 71, 73, 74, 75, 76, 79, 80, 81, 83, 85, 90, 94, 97, 98]
+  native:
+  - {check: Desktop ownership and process evidence, method: automated, reason: 'Correlate native foreground clicks with the exact server and page owners, signed installation, process roles, sandbox, complete page close and shutdown receipts.'}
+  visual:
+  - {check: Platform appearance and usability, method: manual, reason: 'Review retained screenshots, including platform decorations and input focus.'}

@@ -40,6 +40,7 @@ impl Access<'_> {
         let c = self.conn()?;
         Ok(Enrollment {
             binding: Binding {
+                provider_id: None,
                 id,
                 connection: self.connection.into(),
                 app_id: c.app_id.clone(),
@@ -69,6 +70,9 @@ impl Access<'_> {
             }
             *old = local.clone();
         } else {
+            if super::super::providers::occupied(settings, local.id()) {
+                return Err("NAME_CONFLICT".into());
+            }
             settings.stores.push(local.clone());
         }
         settings.save(self.app)

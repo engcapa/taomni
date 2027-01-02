@@ -108,16 +108,16 @@ def install_snapshot(owner):
     for path in source.rglob("*"):
         if path.resolve() != path or not (path.is_dir() or path.is_file() and path.stat().st_nlink == 1):
             raise StepError("Indirect installed archive entry")
-    proof = source / "versions/0.1.0/.taomni-trust/package.taomni-plugin"
-    previous = source / "versions/0.1.1-qa.1/.taomni-trust/package.taomni-plugin"
+    proof = source / "versions/0.2.0/.taomni-trust/package.taomni-plugin"
+    previous = source / "versions/0.2.1-qa.1/.taomni-trust/package.taomni-plugin"
     pointer = json.loads((source / "active.json").read_bytes())
     if (digest_file(proof) != package["workbench"]["sha256"]
             or digest_file(previous) != package["upgrade"]["sha256"]
-            or pointer["activeVersion"] != "0.1.0" or pointer["previousVersion"] != "0.1.1-qa.1"
+            or pointer["activeVersion"] != "0.2.0" or pointer["previousVersion"] != "0.2.1-qa.1"
             or os.path.lexists(source / "data")):
         raise StepError("Unexpected installed version or retained archive")
     shutil.copytree(source, destination)
-    image = destination / "versions/0.1.0/taomni-plugin-tao-browser.exe"
+    image = destination / "versions/0.2.0/taomni-plugin-tao-browser.exe"
     if image.resolve(strict=True) != image or not image.is_file():
         raise StepError("Missing installed browser host")
     owner.workbench_host = image
@@ -180,14 +180,22 @@ OBSERVE = """
 const area=document.querySelector('[data-testid=bv2-workbench]');
 if(!area)return null;
 const canvases=[...area.querySelectorAll("canvas")], canvas=canvases.find(n=>n.getClientRects().length);
+const surface = area.querySelector('[data-testid="bv2-surface"]');
 let pixel=null;
 if(canvas && canvas.width>=64 && canvas.height>=96)
  pixel=[...canvas.getContext("2d").getImageData(50,90,1,1).data].slice(0,3)
    .map(n=>n.toString(16).padStart(2,"0")).join("");
-return {pixel, surfaces:canvases.length, tabs:area.querySelectorAll('[role=tab]').length,
+return {pixel, transport:surface?.dataset.transport ?? null,
+  sandbox:surface?.dataset.sandbox ?? null, surfaces:canvases.length, tabs:area.querySelectorAll('[role=tab]').length,
   pageFailure:area.querySelector('[data-page-failure]')?.dataset.pageFailure,
   errors:area.querySelectorAll('[role=alert]').length};
 """
+
+
+def restricted(result, active):
+    if active:
+        return result.get("transport") == "restrictedFixture" and result.get("sandbox") == "enabled"
+    return result.get("transport") is None and result.get("sandbox") is None
 
 
 def verify_active_lease(marker, server, phase):
@@ -227,7 +235,7 @@ def run(ctx, phase):
         if result:
             result["engineLease"] = os.path.lexists(owner.workbench_marker)
         if (server.seen == expected and result and result["surfaces"] == count
-                and result["engineLease"] == bool(count)
+                and restricted(result, count) and result["engineLease"] == bool(count)
                 and result["tabs"] == max(count, 1)
                 and result["pixel"] == PIXELS.get(phase, "345678" if phase == "input" else None)):
             break

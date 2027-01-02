@@ -159,3 +159,138 @@ it("keeps a canceled proxy draft, surfaces save failure and confirms private dir
   view.rerender(<BrowserView active={false} api={api} />);
   expect(screen.queryByTestId("bv2-proxy-editor")).toBeNull();
 });
+
+it("reports a stable local session until the signed host changes, without exposing its UUID", async () => {
+  const original = { ...state(), engine: "ready", reason: undefined, hostInstance: crypto.randomUUID() };
+  const next = { ...original, hostInstance: crypto.randomUUID(), version: "0.2.1" };
+  const invoke = vi.fn().mockResolvedValue(original);
+  render(<BrowserView active api={{ invoke, openPage: vi.fn() }} settingsSection="browser-about" />);
+  const version = await screen.findByTestId("bv2-host-version");
+  expect(version.textContent).toContain(original.version);
+  const root = screen.getByTestId("bv2-control");
+  const session = root.dataset.browserSession;
+  expect(session).toBeTruthy();
+  expect(root.outerHTML).not.toContain(original.hostInstance);
+  fireEvent.click(screen.getByTestId("bv2-settings-reload"));
+  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  expect(root.dataset.browserSession).toBe(session);
+  invoke.mockResolvedValue(next);
+  fireEvent.click(screen.getByTestId("bv2-settings-reload"));
+  await waitFor(() => expect(root.dataset.version).toBe("0.2.1"));
+  expect(root.dataset.browserSession).not.toBe(session);
+  expect(root.outerHTML).not.toContain(next.hostInstance);
+});
+
+it("waits for a retiring identity and rechecks the engine without replaying a URL", async () => {
+  const openPage = vi.fn();
+  const invoke = vi.fn().mockResolvedValueOnce({ ...state(), reason: "browser-profile-retiring" })
+    .mockResolvedValue({ ...state(), engine: "ready", reason: undefined });
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  expect((await screen.findByTestId("bv2-gate")).textContent).toContain("Finishing");
+  expect(screen.getByTestId("bv2-gate").textContent).not.toContain("Preview only");
+  await waitFor(() => expect(screen.getByTestId("bv2-control").dataset.engine).toBe("ready"),
+    { timeout: 2500 });
+  expect(screen.queryByTestId("bv2-gate")).toBeNull();
+  expect(openPage).not.toHaveBeenCalled();
+  expect(invoke.mock.calls.map(([method]) => method)).toEqual(["browser/state", "browser/state"]);
+});
+
+it("keeps an unverified owner blocked on recheck and explains recovery", async () => {
+  const openPage = vi.fn();
+  const invoke = vi.fn().mockResolvedValue({ ...state(), reason: "browser-profile-quarantined" });
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  expect((await screen.findByTestId("bv2-gate")).textContent).toContain("restart Taomni");
+  fireEvent.click(screen.getByTestId("bv2-recheck-owner"));
+  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("bv2-control").dataset.engine).toBe("blocked");
+  expect(openPage).not.toHaveBeenCalled();
+});
+
+function rpc(code: number, message: string) {
+  return Object.assign(new Error(message), { code, name: "PluginRequestError" });
+}
+
+it.each([
+  [-32007, "tao-browser: plugin host request timed out"],
+  [-32008, "tao-browser: plugin host exited unexpectedly"],
+  [-32603, "plugin host is unavailable for tao-browser: plugin host request timed out"],
+] as const)("rechecks a cold host once after transient RPC %s without replaying a page", async (code, message) => {
+  const invoke = vi.fn().mockRejectedValueOnce(rpc(code, message)).mockResolvedValue({
+    ...state(), engine: "ready", reason: undefined,
+  });
+  const openPage = vi.fn();
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  await screen.findByTestId("bv2-address", {}, { timeout: 2000 });
+  expect(screen.queryByTestId("bv2-settings-error")).toBeNull();
+  expect(invoke.mock.calls.map(([method]) => method)).toEqual(["browser/state", "browser/state"]);
+  expect(openPage).not.toHaveBeenCalled();
+});
+
+it("shows a sanitized startup failure after one retry and lets the user reconnect", async () => {
+  const invoke = vi.fn().mockRejectedValue(rpc(-32007, "private-path"));
+  const openPage = vi.fn();
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  const error = await screen.findByTestId("bv2-settings-error", {}, { timeout: 2000 });
+  expect(error.textContent).toContain("timed out");
+  expect(error.textContent).not.toContain("private-path");
+  expect(invoke).toHaveBeenCalledTimes(2);
+  invoke.mockResolvedValue({ ...state(), engine: "ready", reason: undefined });
+  fireEvent.click(screen.getByTestId("bv2-settings-reload"));
+  await screen.findByTestId("bv2-address");
+  expect(invoke).toHaveBeenCalledTimes(3);
+  expect(openPage).not.toHaveBeenCalled();
+});
+
+it("does not retry a signed host permission failure or keep an older activation's address", async () => {
+  const old = { invoke: vi.fn().mockResolvedValue(state()) };
+  const view = render(<BrowserView active api={old} />);
+  const input = await screen.findByTestId("bv2-address");
+  fireEvent.change(input, { target: { value: "https://old.invalid/" } });
+  const invoke = vi.fn().mockRejectedValue(rpc(-32004, "/private/path"));
+  view.rerender(<BrowserView active api={{ invoke }} />);
+  const error = await screen.findByTestId("bv2-settings-error");
+  expect(error.textContent).toContain("permission");
+  expect(error.textContent).not.toContain("/private/path");
+  expect(screen.queryByTestId("bv2-address")).toBeNull();
+  expect(invoke).toHaveBeenCalledOnce();
+});
+
+it("lets slow retirement reads finish instead of cancelling them every half second", async () => {
+  let complete!: (value: unknown) => void;
+  const invoke = vi.fn().mockResolvedValueOnce({ ...state(), reason: "browser-profile-retiring" })
+    .mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
+  const openPage = vi.fn();
+  vi.useFakeTimers();
+  try {
+    await act(async () => { render(<BrowserView active api={{ invoke, openPage }} />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke.mock.calls[1][2].signal.aborted).toBe(false);
+    await act(async () => complete({ ...state(), engine: "ready", reason: undefined }));
+    expect(screen.getByTestId("bv2-control").dataset.engine).toBe("ready");
+    expect(openPage).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it("cancels a pending cold retry on deactivation and does not auto-reconnect an established session", async () => {
+  const invoke = vi.fn().mockRejectedValue(rpc(-32008, "private detail"));
+  const api: Api = { invoke, openPage: vi.fn() };
+  vi.useFakeTimers();
+  try {
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<BrowserView active api={api} />); });
+    view.rerender(<BrowserView active={false} api={api} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(invoke).toHaveBeenCalledOnce();
+    invoke.mockResolvedValueOnce({ ...state(), engine: "ready", reason: undefined });
+    await act(async () => view.rerender(<BrowserView active api={api} />));
+    expect(screen.getByTestId("bv2-address")).toBeTruthy();
+    view.rerender(<BrowserView active={false} api={api} />);
+    await act(async () => view.rerender(<BrowserView active api={api} />));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId("bv2-settings-error").textContent).toContain("browser host");
+    expect(api.openPage).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});

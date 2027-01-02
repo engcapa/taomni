@@ -111,13 +111,30 @@ pub enum WriteGuard {
     RequireAtomic,
 }
 
+/// Explicit business milestones. Even an unchanged catalog probe downloads
+/// metadata, so byte counters alone cannot identify a user-visible transfer.
+#[derive(Clone, Copy, Debug)]
+pub enum Activity {
+    Sync,
+    Transfer,
+    Observed,
+    Committed,
+    Request {
+        retry: bool,
+        header_wait: std::time::Duration,
+    },
+    Throttled(std::time::Duration),
+}
+
 type Progress = dyn Fn(&'static str, u64, Option<u64>) + Send + Sync;
 
 #[derive(Clone)]
 pub struct Context {
     pub cancel: CancellationToken,
     progress: Arc<Progress>,
+    activity: Option<Arc<dyn Fn(Activity) + Send + Sync>>,
     deadline: Option<tokio::time::Instant>,
+    pub(crate) retry_wait_limit: std::time::Duration,
     pub guard: WriteGuard,
 }
 
@@ -135,9 +152,29 @@ impl Context {
         Self {
             cancel,
             progress: Arc::new(report),
+            activity: None,
             deadline: None,
+            retry_wait_limit: std::time::Duration::from_secs(120),
             guard: WriteGuard::default(),
         }
+    }
+
+    pub fn with_activity(mut self, observe: impl Fn(Activity) + Send + Sync + 'static) -> Self {
+        self.activity = Some(Arc::new(observe));
+        self
+    }
+
+    pub fn activity(&self, event: Activity) {
+        if let Some(observer) = &self.activity {
+            observer(event);
+        }
+    }
+
+    /// A serial background worker can release its lease rather than sleep
+    /// through a provider delay. Interactive callers retain cancellable retries.
+    pub fn with_retry_wait_limit(mut self, limit: std::time::Duration) -> Self {
+        self.retry_wait_limit = limit;
+        self
     }
 
     pub fn with_deadline(mut self, deadline: tokio::time::Instant) -> Self {

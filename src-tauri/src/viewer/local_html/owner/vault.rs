@@ -209,7 +209,7 @@ impl Lifecycle {
         let elsewhere = lease.label != reference.owner;
         let intent = elsewhere.then(|| record.as_ref().clone());
         let id = &pending.id;
-        let mut doc = profile.open_document(id, grant, self.scripts)?;
+        let mut doc = profile.open_document(id, grant, self.permissions_for(pending.source))?;
         let result = if let Some(intent) = intent {
             // Opening the same file from main must still use the recipient's
             // one-use focus confirmation. Until it succeeds this remains
@@ -217,7 +217,7 @@ impl Lifecycle {
             doc.owner_window = reference.owner.clone();
             doc.document_generation = pending.generation;
             doc.needs_open = true;
-            doc.allow_scripts = false;
+            doc.set_permissions(super::Permissions::SINGLE);
             self.offer_focus(lease, &doc, intent)?;
             Opened::Elsewhere {
                 document_id: id.clone(),

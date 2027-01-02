@@ -1,0 +1,336 @@
+//! The public CEF 158 SDK uses Chromium's stock zygote. It has neither the
+//! private service listener nor the namespace SDK's challenge ABI. Its only
+//! production transport is the authenticated V2.1 relay, behind a TAP that
+//! admits TCP to that one endpoint. No failure of a challenge selects this
+//! policy. The other launch paths continue to require their own evidence.
+use super::{Role, classify, credentials, field, gap, list, ns, number, refused};
+use std::{collections::BTreeMap, fs, io, path::Path};
+
+#[derive(Clone, Copy)]
+struct Node {
+    role: Role,
+    user: u64,
+    net: u64,
+    pid: u64,
+}
+
+#[derive(Default)]
+pub(super) struct Tree {
+    nodes: BTreeMap<u32, Node>,
+    reaper: Option<u32>,
+    worker: Option<u32>,
+}
+
+const RELAY_DNS: &str = "--host-resolver-rules=EXCLUDE 10.0.2.2, MAP * ~NOTFOUND";
+const RELAY_UDP: &str = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
+
+// Chromium copies some browser switches to service command lines and
+// rewrites argv for display. Recognize the exact restrictions in either
+// representation. No alternate resolver, native-transport opt-in, proxy
+// bypass or duplicate is accepted. Delegate all other checks unchanged.
+fn fixed_switches<'a>(mut fields: &'a [&'a str]) -> io::Result<Vec<&'a str>> {
+    let mut rest = Vec::new();
+    let mut seen = [false; 5];
+    while let Some((&value, next)) = fields.split_first() {
+        let mut width = 1;
+        let split = [
+            "--host-resolver-rules=EXCLUDE",
+            "10.0.2.2,",
+            "MAP",
+            "*",
+            "~NOTFOUND",
+        ];
+        let index = if value == RELAY_DNS {
+            0
+        } else if fields.starts_with(&split) {
+            width = split.len();
+            0
+        } else if value == RELAY_UDP {
+            1
+        } else if value == "--disable-quic" {
+            2
+        } else if value == "--use-gl=disabled" {
+            rest.push(value);
+            3
+        } else if value == "--gpu-sandbox-failures-fatal=yes" {
+            rest.push(value);
+            4
+        } else {
+            if [
+                "--tao-native-transport",
+                "--proxy-",
+                "--no-proxy-server",
+                "--enable-quic",
+                "--use-angle",
+                "--disable-gpu-sandbox",
+                "--gpu-sandbox-failures-fatal",
+                "--use-gl",
+            ]
+            .iter()
+            .any(|key| value.starts_with(key))
+            {
+                return Err(gap("browser-release-switch"));
+            }
+            rest.push(value);
+            fields = next;
+            continue;
+        };
+        if std::mem::replace(&mut seen[index], true) {
+            return Err(gap("browser-release-duplicate-switch"));
+        }
+        fields = &fields[width..];
+    }
+    Ok(rest)
+}
+
+impl Tree {
+    pub fn classify(&self, parent: u32, fields: &[&str]) -> io::Result<Role> {
+        let owner = self.nodes.get(&parent).ok_or_else(refused)?.role;
+        if let Role::Child(tag @ (b'g' | b'n' | b'a' | b'v')) = owner {
+            if fields == ["--type=broker"]
+                || tag == b'g' && fields == ["--type=gpu-process-broker"]
+                || tag != b'g' && fields == ["--type=utility-broker"]
+            {
+                return Ok(Role::Broker(tag));
+            }
+            return Err(gap("browser-release-broker-role"));
+        }
+        let args = fixed_switches(fields)?;
+        let role = classify(&args, false)?;
+        if role == Role::Child(b'g') && !args.contains(&"--use-gl=disabled") {
+            return Err(gap("browser-release-gpu-mode"));
+        }
+        Ok(role)
+    }
+
+    pub fn record(
+        &mut self,
+        entry: &Path,
+        pid: u32,
+        parent: u32,
+        role: Role,
+        pids: &[u32],
+    ) -> io::Result<()> {
+        let node = Node {
+            role,
+            user: ns(entry, "user")?,
+            net: ns(entry, "net")?,
+            pid: ns(entry, "pid")?,
+        };
+        let init = pids.last() == Some(&1);
+        let single = || -> io::Result<bool> { Ok(fs::read_dir(entry.join("task"))?.count() == 1) };
+        let valid = if let Some(owner) = self.nodes.get(&parent) {
+            let same_user = owner.user == node.user;
+            let same_net = owner.net == node.net;
+            let same_pid = owner.pid == node.pid;
+            match (owner.role, role) {
+                (Role::Guard, Role::Init) => same_user && same_net && !same_pid && init,
+                (Role::Init, Role::Browser) => same_user && same_net && same_pid,
+                (Role::Browser, Role::Child(b'z')) => {
+                    !same_user
+                        && !same_net
+                        && !same_pid
+                        && init
+                        && single()?
+                        && self.reaper.replace(pid).is_none()
+                }
+                (Role::Child(b'z'), Role::Child(b'z')) => {
+                    self.reaper == Some(parent)
+                        && same_user
+                        && same_net
+                        && same_pid
+                        && !init
+                        && single()?
+                        && self.worker.replace(pid).is_none()
+                }
+                (Role::Child(b'z'), Role::Child(b'r' | b's' | b'v')) => {
+                    self.worker == Some(parent)
+                        && same_user
+                        && same_net
+                        && !same_pid
+                        && init
+                        && self.nodes.values().all(|n| n.pid != node.pid)
+                }
+                // Stock GPU / NetworkService are direct exec children with
+                // their own syscall policies. Chromium can rebuild the user
+                // namespace in its pre-sandbox hook, never the network or PID
+                // scope containing the one-endpoint packet gate.
+                (Role::Browser, Role::Child(b'n' | b'g' | b'a')) => same_net && same_pid && !init,
+                (Role::Child(tag), Role::Broker(owned)) if tag == owned => {
+                    same_net
+                        && same_pid
+                        && !init
+                        && single()?
+                        && self.nodes.values().all(|n| n.role != role)
+                }
+                _ => false,
+            }
+        } else {
+            self.nodes.is_empty() && role == Role::Guard
+        };
+        if !valid || self.nodes.insert(pid, node).is_some() {
+            return Err(gap("browser-release-process-topology"));
+        }
+        Ok(())
+    }
+
+    pub fn credentials(&self, pid: u32, status: &str, floor: u32) -> io::Result<()> {
+        let node = self.nodes.get(&pid).ok_or_else(refused)?;
+        match node.role {
+            Role::Child(b'z') => zygote(status, floor, self.worker == Some(pid)),
+            // The broker is forked before the service installs its own BPF.
+            // Chromium installs a separate BrokerProcessPolicy in the child.
+            Role::Broker(tag) => credentials(status, Role::Child(tag), false, floor),
+            // The video service also came from the filtered zygote.
+            Role::Child(b'v') => credentials(status, Role::Child(b's'), false, floor),
+            role => credentials(status, role, false, floor),
+        }
+    }
+
+    pub fn complete(&self) -> io::Result<()> {
+        for (role, count) in [
+            (Role::Guard, 1),
+            (Role::Init, 1),
+            (Role::Browser, 1),
+            (Role::Child(b'z'), 2),
+            (Role::Child(b'n'), 1),
+            (Role::Child(b'g'), 1),
+            (Role::Broker(b'n'), 1),
+            (Role::Broker(b'g'), 1),
+        ] {
+            if self.nodes.values().filter(|n| n.role == role).count() != count {
+                return Err(gap("browser-release-incomplete-tree"));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn zygote(status: &str, floor: u32, worker: bool) -> io::Result<()> {
+    // The stock launcher keeps exactly CAP_SYS_ADMIN in its *nested* user
+    // namespace to clone each renderer into a new PID namespace. Only the
+    // single-threaded worker below the private reaper may retain this bit.
+    // The reaper, all rendered code and other children must have zero caps.
+    // Both zygotes inherit our syscall filter blocking mounts, setns, exec,
+    // non-Unix socket creation and arbitrary namespace creation. Never claim
+    // an independent Chromium zygote BPF or a namespace-SDK receipt here.
+    let cap = |name| u64::from_str_radix(field(status, name)?, 16).map_err(|_| refused());
+    let permitted = cap("CapPrm")?;
+    if list(field(status, "Uid")?)? != [unsafe { libc::getuid() }; 4]
+        || list(field(status, "Gid")?)? != [unsafe { libc::getgid() }; 4]
+        || field(status, "NoNewPrivs")? != "1"
+        || cap("CapInh")? != 0
+        || cap("CapAmb")? != 0
+        || cap("CapEff")? != permitted
+        || permitted != 0 && !(worker && permitted == 1 << 21)
+        || field(status, "Seccomp")? != "2"
+        || number(field(status, "Seccomp_filters")?)? != floor + 1
+    {
+        return Err(gap("browser-release-zygote-policy"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn credentials_are_confined_to_the_private_fork_worker() {
+        let uid = unsafe { libc::getuid() };
+        let gid = unsafe { libc::getgid() };
+        let data = format!(
+            "Uid: {uid} {uid} {uid} {uid}\nGid: {gid} {gid} {gid} {gid}\nNoNewPrivs: 1\nCapInh: 0\nCapPrm: 200000\nCapEff: 200000\nCapAmb: 0\nCapBnd: 0\nSeccomp: 2\nSeccomp_filters: 3"
+        );
+        assert!(zygote(&data, 2, true).is_ok());
+        assert!(zygote(&data, 2, false).is_err());
+        assert!(zygote(&data.replace("200000", "0"), 2, false).is_ok());
+        assert!(zygote(&data, 3, true).is_err());
+        assert!(zygote(&data.replace("200000", "200001"), 2, true).is_err());
+        assert!(zygote(&data.replace("NoNewPrivs: 1", "NoNewPrivs: 0"), 2, true).is_err());
+        assert!(credentials(&data, Role::Child(b'r'), false, 0).is_err());
+        assert!(credentials(&data, Role::Child(b'z'), false, 0).is_err());
+    }
+
+    #[test]
+    fn both_services_and_their_sandboxed_brokers_must_be_present_once() {
+        let mut tree = Tree::default();
+        let node = |role| Node {
+            role,
+            user: 1,
+            net: 2,
+            pid: 3,
+        };
+        for (id, role) in [
+            (1, Role::Guard),
+            (2, Role::Init),
+            (3, Role::Browser),
+            (4, Role::Child(b'z')),
+            (5, Role::Child(b'z')),
+            (6, Role::Child(b'g')),
+            (7, Role::Child(b'n')),
+            (8, Role::Broker(b'g')),
+        ] {
+            tree.nodes.insert(id, node(role));
+        }
+        assert!(tree.complete().is_err());
+        let broker = ["--type=broker"];
+        assert!(tree.classify(3, &broker).is_err());
+        assert!(tree.classify(6, &["--type=utility-broker"]).is_err());
+        assert!(tree.classify(7, &["--type=gpu-process-broker"]).is_err());
+        assert!(
+            tree.classify(7, &["--type=broker", "--no-sandbox"])
+                .is_err()
+        );
+        let role = tree.classify(7, &broker).unwrap();
+        assert_eq!(role, Role::Broker(b'n'));
+        tree.nodes.insert(9, node(role));
+        assert!(tree.complete().is_ok());
+        tree.nodes.insert(10, node(role));
+        assert!(tree.complete().is_err());
+        let gpu = [
+            "--type=gpu-process",
+            "--gpu-sandbox-failures-fatal=yes",
+            "--use-gl=disabled",
+        ];
+        assert_eq!(tree.classify(3, &gpu).unwrap(), Role::Child(b'g'));
+        assert!(tree.classify(3, &gpu[..2]).is_err());
+        assert!(tree.classify(3, &[gpu[0], gpu[2]]).is_err());
+    }
+
+    #[test]
+    fn fixed_egress_switches_cannot_authorize_a_native_transport_or_a_second_mapping() {
+        let filtered =
+            |args: &[&str]| -> io::Result<Role> { classify(&fixed_switches(args)?, false) };
+        let process = "--type=renderer";
+        assert_eq!(
+            filtered(&[process, RELAY_DNS, RELAY_UDP, "--disable-quic"]).unwrap(),
+            Role::Child(b'r')
+        );
+        let split = RELAY_DNS
+            .split_ascii_whitespace()
+            .chain([process])
+            .collect::<Vec<_>>();
+        assert_eq!(filtered(&split).unwrap(), Role::Child(b'r'));
+        for duplicated in [
+            "--disable-quic",
+            "--use-gl=disabled",
+            "--gpu-sandbox-failures-fatal=yes",
+            RELAY_UDP,
+        ] {
+            assert!(filtered(&[process, duplicated, duplicated]).is_err());
+        }
+        for extra in [
+            "--no-sandbox",
+            "--tao-native-transport",
+            "--proxy-bypass-list=*",
+            "--host-resolver-rules=MAP * 127.0.0.1",
+            "--disable-gpu-sandbox",
+            "--no-proxy-server",
+            "--force-webrtc-ip-handling-policy=default",
+            RELAY_DNS,
+        ] {
+            assert!(filtered(&[process, RELAY_DNS, extra]).is_err());
+        }
+    }
+}

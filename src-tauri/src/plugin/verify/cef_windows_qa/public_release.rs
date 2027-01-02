@@ -172,22 +172,57 @@ fn public_session(interrupt: bool) {
             assert_eq!(&fs::read(&preferences).unwrap(), saved);
             println!("Prior runtime removed. Preferences and second host handshake confirmed.");
         }
+        use taomni_browser_routing::launch::{Exchange, Grant, Mode, Proposal, Review, VERSION};
+        let identity = state["settings"]["profile"]["defaultId"].as_str().unwrap();
+        let status = &state["networkStatus"]["identities"][identity];
+        assert_eq!(status["actualSandbox"], "notRunning");
+        assert_eq!(status["reviewRequired"], interrupted.is_none());
+        let snapshot = json!({"revision":"a","network":{"mode":"direct"}});
+        let window = uuid::Uuid::new_v4();
         let owner = json!({
-            "hostInstance":state["hostInstance"],"routeRevision":state["revision"],
-            "windowInstance":uuid::Uuid::new_v4(),"surfaceId":uuid::Uuid::new_v4(),
-            "identityId":state["settings"]["profile"]["defaultId"],"generation":generation.as_str()
+            "hostInstance":state["hostInstance"],"routeRevision":status["routeRevision"],
+            "windowInstance":window,"surfaceId":uuid::Uuid::new_v4(),
+            "identityId":identity,"generation":generation.as_str()
         });
         let request = |url: &str| {
-            Some(json!({"owner":owner,"address":url,"tabId":"work/1","ephemeral":false}))
+            json!({"owner":owner,"address":url,"tabId":"work/1","ephemeral":false,
+            "settingsRevision":state["revision"],"appSnapshot":snapshot,
+            "launch":Exchange::ReviewBrowserLaunch(Review {
+                version:VERSION, launch_id:uuid::Uuid::new_v4(), immediate:false,
+                package_digest:package.archive_sha256().to_string()
+            })})
         };
         assert!(
-            host.invoke("browser/openPage", request("https://127.0.0.1:39188/"))
-                .is_err()
+            host.invoke(
+                "browser/openPage",
+                Some(request("https://127.0.0.1:39188/"))
+            )
+            .is_err()
         );
         let start = Instant::now();
-        let ticket = host
-            .invoke("browser/openPage", request("https://cn.bing.com/"))
-            .unwrap();
+        let mut page = request("https://cn.bing.com/");
+        let resolve = json!({
+            "identityId":identity,"hostInstance":state["hostInstance"],
+            "revision":state["revision"],"windowInstance":window,
+            "appSnapshot":snapshot,"input":page["address"]
+        });
+        let route = host.invoke("browser/resolve", Some(resolve)).unwrap();
+        assert_eq!(route["address"], page["address"]);
+        assert_eq!(route["review"]["id"].is_string(), interrupted.is_none());
+        page["reviewId"] = route["review"]["id"].clone();
+        let proposal: Proposal =
+            serde_json::from_value(host.invoke("browser/openPage", Some(page.clone())).unwrap())
+                .unwrap();
+        assert!(proposal.permits(Mode::Normal));
+        assert!(!proposal.ask && !proposal.permits(Mode::Diagnostic));
+        assert_eq!(proposal.review.package_digest, package.archive_sha256());
+        page["launch"] = json!(Exchange::StartBrowser(Grant {
+            proposal,
+            mode: Mode::Normal,
+            relay: None
+        }));
+        let ticket = host.invoke("browser/openPage", Some(page.clone())).unwrap();
+        assert!(host.invoke("browser/openPage", Some(page)).is_err());
         if force_stop {
             observe_public_document(&ticket, start, Some(&mut host));
             let nonce = uuid::Uuid::parse_str(&fs::read_to_string(&marker).unwrap()).unwrap();
@@ -350,6 +385,11 @@ fn observe_public_document(
                 break;
             }
             5 => assert_eq!(field(12), 0, "navigation failed"),
+            6 => assert_eq!(
+                (field(12), field(16), data.len()),
+                (7, 0x10101, 28),
+                "unexpected capabilities"
+            ),
             _ => panic!("unexpected surface event"),
         }
         if painted && loaded && !closing {

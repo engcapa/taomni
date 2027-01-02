@@ -1,4 +1,7 @@
 // DEV preview only. The host, not this model, enforces native routing and storage.
+import type { BrowserPageRequest } from "../lib/browserPage";
+import { acceptPreview, previewResolution, projected, scenario, sessionEdit, switched } from "./browserCompatPreview";
+
 type Item = {
   id: string; name: string; enabled: boolean;
   preferences: { network: Record<string, unknown>; search: string; showCompleted: boolean };
@@ -13,7 +16,8 @@ function identity(name: string): Item {
 function fresh() {
   const first = identity("Default");
   return {
-    revision: 0, hostInstance: crypto.randomUUID(), engine: "blocked", reason: "G-CEF-01", version: "0.1.0",
+    revision: 0, hostInstance: crypto.randomUUID(), engine: "blocked", reason: "G-CEF-01", version: "0.2.0",
+    policyRevision: 0, sandboxPreference: "always", routeRevisions: {} as Record<string, number>,
     settings: {
       profile: { defaultId: first.id, identities: [first], startup: "ask",
         rules: [] as { id: string; selector: unknown; identityId: string }[] },
@@ -22,12 +26,54 @@ function fresh() {
   };
 }
 const initial = fresh();
-export function browserControlPreview(command: string, payload: unknown, values: string[]) {
+function load(values: string[]) {
   const state: ReturnType<typeof fresh> = values[0] ? JSON.parse(values[0]) : structuredClone(initial);
+  state.policyRevision ??= 0;
+  state.sandboxPreference ??= "always";
+  state.routeRevisions ??= {};
+  const update = scenario()?.remotePrompt;
+  if (update && Number.isSafeInteger(update.revision) && update.revision > state.policyRevision &&
+      (update.value === "always" || update.value === "askEachLaunch")) {
+    state.policyRevision = update.revision;
+    state.sandboxPreference = update.value;
+  }
+  return state;
+}
+
+export function openPreview(request: BrowserPageRequest, values: string[]) {
+  const state = load(values);
+  const config = scenario();
+  const item = request.ephemeral ? { ...identity("Private"), id: "private" } :
+    state.settings.profile.identities.find((i) => i.id === request.identityId);
+  if (!config || !item || request.identityId !== item.id) throw Error("browser-stale");
+  acceptPreview(state, item, config, request);
+}
+
+export function browserControlPreview(command: string, payload: unknown, values: string[]) {
+  const state = load(values);
   const profile = state.settings.profile;
-  if (command === "browser/state") return state;
-  const data = payload as { ephemeral?: boolean; identityId: string; hostInstance: string; revision: number; input: string;
-    edit: { action: string; name: string; enabled: boolean; mode: string; url: string; title: string;
+  const config = scenario();
+  function project() {
+    if (config) return { ...state, engine: "ready", reason: undefined,
+      networkStatus: projected(state, profile.identities, config) };
+    const caps = ["nativeDirect", "proxy", "webRtc", "webTransport", "devices", "sandboxDiagnostic", "display", "observation"];
+    return { ...state, networkStatus: {
+      policyRevision: state.policyRevision, sandboxPreference: state.sandboxPreference, diagnosticAvailable: false,
+      applicationRevision: "0", applicationRoute: "direct", repairRequired: false, transportPolicy: "unavailable",
+      capabilities: Object.fromEntries(caps.map((key) => [key, { state: "unknown", reason: "G-CEF-01" }])),
+      identities: Object.fromEntries(profile.identities.map((i) => [i.id, {
+        effectiveRoute: "notRunning", resolvedRoute: "blocked", reviewRequired: true, routeRevision: state.routeRevisions[i.id] ?? 0,
+        tabs: 0, downloads: 0, actualSandbox: "notRunning", reason: "G-CEF-01",
+      }])),
+    } };
+  }
+  if (command === "browser/state") {
+    if (!values.length) values.push(JSON.stringify(state));
+    return project();
+  }
+  const data = payload as { ephemeral?: boolean; activeSurface?: string; identityId: string; hostInstance: string; revision: number; input: string;
+    review?: { policyRevision: number; routeRevision: number; applicationRevision: string };
+    edit: { id?: string; action: string; policyRevision: number; value: string; name: string; enabled: boolean; mode: string; url: string; title: string;
       host: string; port: number; kind: string; template: string; selector: unknown; ruleId: string } };
   const item = command === "browser/resolve" && data.ephemeral
     ? { ...identity("Private"), id: "private" }
@@ -38,11 +84,29 @@ export function browserControlPreview(command: string, payload: unknown, values:
     const url = new URL(input.includes(":") ? input : input.includes(".") ? "https://" + input :
       item.preferences.search.replace("{query}", encodeURIComponent(input)));
     if (!item.enabled || !["http:", "https:"].includes(url.protocol) || url.password || url.username) throw Error("invalid-url");
-    return { identityId: item.id, address: url.href, origin: url.origin, effective: "blocked" };
+    return { identityId: item.id, address: url.href, origin: url.origin, ...(config
+      ? previewResolution(state, item, config, url.href, data.activeSurface) : { effective: "blocked" }) };
   }
   if (command !== "browser/edit") throw Error("denied");
   const edit = data.edit;
+  if (config?.failWrite) throw Error("browser-write-failed");
+  if (config && sessionEdit(state, item, config, edit)) return project();
+  if (data.review && (data.review.policyRevision !== state.policyRevision ||
+      data.review.applicationRevision !== (config?.applicationRevision ?? "0") || data.review.routeRevision !== (state.routeRevisions[item.id] ?? 0))) {
+    throw Error("browser-stale");
+  }
+  const switching = ["network", "saveProxy", "resetNetwork"].includes(edit.action);
+  if (switching) {
+    state.routeRevisions[item.id] = (state.routeRevisions[item.id] ?? 0) + 1;
+  }
   switch (edit.action) {
+    case "setSandboxPrompt":
+      if (!["always", "askEachLaunch"].includes(edit.value) || edit.policyRevision !== state.policyRevision) {
+        throw Error("browser-stale");
+      }
+      state.policyRevision++;
+      state.sandboxPreference = edit.value;
+      break;
     case "create": profile.identities.push(identity(edit.name)); break;
     case "rename": item.name = edit.name; break;
     case "setDefault": profile.defaultId = item.id; break;
@@ -73,7 +137,8 @@ export function browserControlPreview(command: string, payload: unknown, values:
     case "unbookmark": item.bookmarks = item.bookmarks.filter((b) => b.url !== edit.url); break;
     default: throw Error("denied");
   }
-  state.revision++;
+  if (config && switching) switched(state, item, config);
+  if (edit.action !== "setSandboxPrompt") state.revision++;
   values[0] = JSON.stringify(state);
-  return state;
+  return project();
 }

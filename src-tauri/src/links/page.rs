@@ -9,11 +9,52 @@ use super::{
 use crate::{state::AppState, windowing::origin::local_origin_allowed};
 use serde::Deserialize;
 use serde_json::{Value, json};
+mod application;
+mod download;
+mod drafts;
+mod independent;
+pub(crate) use independent::collect as collect_browser_proxies;
+mod launch;
+mod prompt;
+mod proxy_editor;
+mod relay;
+pub(crate) use application::{before_credential_write, before_session_write};
+pub(super) use launch::Launches;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use uuid::Uuid;
 
 const SLUG: &str = "tao-browser";
+
+/// The profile has one application proxy. Hold this barrier across publication
+/// or snapshot + admission, never while waiting for a user decision.
+static ROUTES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(crate) fn route_guard() -> Result<std::sync::MutexGuard<'static, ()>, &'static str> {
+    ROUTES.lock().map_err(|_| STALE)
+}
+
+pub(crate) fn suspend_application(state: &AppState) -> Result<(), String> {
+    suspend_routes(state, true, Some(Vec::new()))
+}
+
+fn suspend_routes(
+    state: &AppState,
+    application: bool,
+    bindings: Option<Vec<Uuid>>,
+) -> Result<(), String> {
+    if state.plugins.browser_host_running() && state.plugins.browser_policy_supported() {
+        state
+            .plugins
+            .invoke(
+                SLUG,
+                "browser/openPage",
+                json!({"intent":"suspendRoutes", "application":application, "bindings":bindings}),
+            )
+            .map_err(|_| "browser-route-busy".to_string())?;
+    }
+    Ok(())
+}
 
 // Forward only a non-secret endpoint to the activated browser host. Never
 // include a password, session identifier or vault reference in page IPC.
@@ -61,14 +102,93 @@ pub(crate) fn route_snapshot(payload: &mut Value, activated: bool) {
     }
 }
 
+pub(super) fn snapshot(state: &AppState, payload: &Value) -> Value {
+    let mut value = application::Snapshot::read(state, payload).value.clone();
+    if let Ok(entries) = independent::projections(state)
+        && entries.as_object().is_some_and(|items| !items.is_empty())
+    {
+        value["independent"] = entries;
+    }
+    value
+}
+
+/// Only the local desktop can supply the native owner. Never forward a
+/// renderer's application route, credential reference or launch authority.
+pub(crate) fn control_payload(
+    window: &WebviewWindow,
+    state: &AppState,
+    command: &str,
+    payload: &mut Value,
+) -> Result<(), taomni_plugin_api::RpcError> {
+    let denied =
+        || taomni_plugin_api::RpcError::from_code(taomni_plugin_api::ErrorCode::PermissionDenied);
+    let app = window.app_handle();
+    if !local_origin_allowed(app, window) {
+        return Err(denied());
+    }
+    let activated = state.plugins.browser_page_activation().is_ok();
+    if payload.is_null() && command == "browser/state" {
+        *payload = json!({});
+    }
+    if command == "browser/edit" && payload["edit"]["action"] == "bindProxy" {
+        return Err(denied());
+    }
+    let args = payload.as_object_mut().ok_or_else(denied)?;
+    if [
+        "appSnapshot",
+        "windowInstance",
+        "applicationRoute",
+        "launch",
+        "noSandbox",
+    ]
+    .iter()
+    .any(|field| args.contains_key(*field))
+    {
+        return Err(denied());
+    }
+    if !state.plugins.browser_policy_supported() {
+        if command == "browser/resolve" {
+            route_snapshot(payload, activated);
+        }
+    } else if activated {
+        let lease = WindowLease::acquire(&mut window.resources_table());
+        live(app, window, state, &lease).map_err(|_| denied())?;
+        if !(window.label() == "main" && lease.tab.is_none()
+            || window.label().starts_with("plugin-plugin-")
+                && lease
+                    .tab
+                    .as_ref()
+                    .is_some_and(|t| t.slug == SLUG && t.kind == SLUG))
+        {
+            return Err(denied());
+        }
+        if command == "browser/resolve" {
+            payload["windowInstance"] = lease
+                .page_window()
+                .map_err(|_| denied())?
+                .to_string()
+                .into();
+        }
+        payload["appSnapshot"] = snapshot(state, payload);
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Request {
+    request_id: Option<Uuid>,
+    #[serde(default)]
+    language: prompt::Language,
+    #[serde(skip)]
+    immediate: bool,
     tab_id: String,
     identity_id: String,
     ephemeral: bool,
     host_instance: String,
     revision: u64,
+    route_revision: Option<u64>,
+    review_id: Option<String>,
     address: String,
 }
 
@@ -79,6 +199,7 @@ fn canonical_uuid(value: &str) -> bool {
 impl Request {
     fn check(&self) -> Result<(), &'static str> {
         if !canonical_uuid(&self.host_instance)
+            || self.request_id.is_some_and(|id| id.get_version_num() != 4)
             || !(if self.ephemeral {
                 self.identity_id == "private"
             } else {
@@ -87,12 +208,21 @@ impl Request {
             || self.tab_id.is_empty()
             || self.tab_id.len() > 160
             || self.tab_id.chars().any(char::is_control)
+            || self
+                .review_id
+                .as_ref()
+                .is_some_and(|id| !canonical_uuid(id))
+            || self.route_revision.is_some_and(|v| v > i32::MAX as u64)
             || self.revision > i32::MAX as u64
             || self.address.len() > 8192
-            || validate_web_url(&self.address)
-                .map_err(|_| DENIED)?
-                .as_str()
-                != self.address
+            || if self.immediate {
+                self.address != "about:blank" || self.ephemeral || self.review_id.is_some()
+            } else {
+                validate_web_url(&self.address)
+                    .map_err(|_| DENIED)?
+                    .as_str()
+                    != self.address
+            }
         {
             return Err(DENIED);
         }
@@ -115,7 +245,9 @@ fn open(
     state: &AppState,
     lease: WindowLease,
     request: Request,
+    pending: launch::Pending,
 ) -> Result<Value, &'static str> {
+    let routes = route_guard()?;
     let epoch = live(app, window, state, &lease)?;
     let source_allowed = match lease.tab.as_deref() {
         None => window.label() == "main",
@@ -124,34 +256,83 @@ fn open(
         }
     };
     if !source_allowed
-        || !(taomni_browser_routing::public_web::accepts(
-            &validate_web_url(&request.address).map_err(|_| DENIED)?,
-        ) || crate::plugin::verify::workbench_site(&request.address))
+        || !(request.immediate
+            || taomni_browser_routing::browser_web::accepts(
+                &validate_web_url(&request.address).map_err(|_| DENIED)?,
+            )
+            || crate::plugin::verify::workbench_site(&request.address))
     {
         return Err(DENIED);
     }
-    let activation = || state.plugins.browser_page_activation().map_err(|_| STALE);
-    let original = activation()?;
+    // An arbitrary caller without an installed, enabled browser has no
+    // authorization to start a page. Only a previously bound activation
+    // can go stale while the native review or the launch is in flight.
+    let (original, digest) = state.plugins.browser_package().map_err(|_| DENIED)?;
+    let current = || {
+        let (active, hash) = state.plugins.browser_package().map_err(|_| STALE)?;
+        if live(app, window, state, &lease)? != epoch
+            || !Arc::ptr_eq(&original, &active)
+            || hash != digest
+            || !pending.current()
+        {
+            return Err(STALE);
+        }
+        Ok(())
+    };
+    let v3 = state.plugins.browser_policy_supported();
+    if v3 != request.route_revision.is_some()
+        || v3 != request.request_id.is_some()
+        || !v3 && (request.review_id.is_some() || request.immediate)
+    {
+        return Err(STALE);
+    }
     let surface_id = Uuid::new_v4().to_string();
     let owner = json!({
         "windowInstance":lease.page_window()?.to_string(),
         "surfaceId":surface_id, "hostInstance":request.host_instance,
-        "identityId":request.identity_id, "routeRevision":request.revision,
+        "identityId":request.identity_id, "routeRevision":request.route_revision.unwrap_or(request.revision),
         "generation":state.core._profile.generation.as_str(),
     });
     let mut params = json!({
         "owner":owner, "address":request.address, "tabId":request.tab_id,
         "ephemeral":request.ephemeral,
     });
-    route_snapshot(&mut params, true);
-    let reply = state
-        .plugins
-        .invoke(SLUG, "browser/openPage", params)
-        .map_err(|_| DENIED)?;
-    // If the activation or window changed, the unclaimed one-shot port
-    // must expire without starting any navigation.
-    if live(app, window, state, &lease)? != epoch || !Arc::ptr_eq(&original, &activation()?) {
-        return Err(STALE);
+    let invoke = |params| {
+        state
+            .plugins
+            .invoke(SLUG, "browser/openPage", params)
+            .map_err(|_| DENIED)
+    };
+    let diagnostic;
+    let reply = if v3 {
+        params["settingsRevision"] = request.revision.into();
+        params["reviewId"] = json!(request.review_id);
+        params["appSnapshot"] = snapshot(state, &params);
+        let review = launch::review(&mut params, digest.clone(), request.immediate);
+        let proposal = launch::validate(invoke(params.clone())?, review, request.route_revision)?;
+        drop(routes);
+        current()?;
+        let Some(mode) = prompt::choose(window, &proposal, request.language, &pending)? else {
+            return Ok(json!({"status":"cancelled"}));
+        };
+        diagnostic = mode == taomni_browser_routing::launch::Mode::Diagnostic;
+        let _routes = route_guard()?;
+        current()?;
+        launch::approve(state, &mut params, proposal, mode)?;
+        current()?;
+        invoke(params)?
+    } else {
+        diagnostic = false;
+        route_snapshot(&mut params, true);
+        invoke(params)?
+    };
+    current()?;
+    if diagnostic {
+        if reply != json!({"status":"diagnostic"}) {
+            return Err(DENIED);
+        }
+        let _ = app.emit("browser-policy-changed", ());
+        return Ok(reply);
     }
     let endpoint: Endpoint = serde_json::from_value(reply).map_err(|_| DENIED)?;
     if endpoint.surface_id != surface_id
@@ -161,6 +342,9 @@ fn open(
         || !canonical_uuid(&endpoint.server_proof)
     {
         return Err(DENIED);
+    }
+    if v3 {
+        let _ = app.emit("browser-policy-changed", ());
     }
     Ok(
         json!({"owner":owner, "port":endpoint.port, "token":endpoint.token,
@@ -177,12 +361,58 @@ pub(crate) async fn core_browser_page(
     if !local_origin_allowed(&app, &window) {
         return Err(DENIED);
     }
-    let request: Request = serde_json::from_value(request).map_err(|_| DENIED)?;
-    request.check()?;
     let lease = WindowLease::acquire(&mut window.resources_table());
+    let request = if request.get("intent").is_some() {
+        match serde_json::from_value(request).map_err(|_| DENIED)? {
+            launch::Intent::IndependentProxy(request) => {
+                return proxy_editor::handle(app, window, lease, request).await;
+            }
+            launch::Intent::DraftChannel { handoff } => {
+                return tauri::async_runtime::spawn_blocking(move || {
+                    drafts::pair(&app, &window, &lease, handoff).map(Value::String)
+                })
+                .await
+                .map_err(|_| DENIED)?;
+            }
+            launch::Intent::Download(request) => {
+                return download::handle(app, window, lease, request).await;
+            }
+            launch::Intent::Cancel { request_id } => {
+                lease.ledger.1.cancel(request_id);
+                return Ok(Value::Null);
+            }
+            launch::Intent::Diagnostic {
+                request_id,
+                language,
+                identity_id,
+                host_instance,
+                revision,
+                route_revision,
+            } => Request {
+                immediate: true,
+                request_id: Some(request_id),
+                language,
+                identity_id,
+                host_instance,
+                revision,
+                route_revision: Some(route_revision),
+                review_id: None,
+                address: "about:blank".into(),
+                ephemeral: false,
+                tab_id: format!("diagnostic/{request_id}"),
+            },
+        }
+    } else {
+        serde_json::from_value(request).map_err(|_| DENIED)?
+    };
+    request.check()?;
+    let pending = lease
+        .ledger
+        .1
+        .begin(request.request_id.unwrap_or_else(Uuid::new_v4))?;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        open(&app, &window, &state, lease, request)
+        open(&app, &window, &state, lease, request, pending)
     })
     .await
     .map_err(|_| DENIED)?

@@ -237,14 +237,18 @@ fn test_verify_master_password_lifecycle() {
 
 #[test]
 fn private_fixed_keys_and_bound_readers_keep_distinct_resolution_and_revocation_rules() {
+    let browser = browser_proxy::KEY_ID;
+    assert!(private_fixed_entry(browser) && is_protected_entry(browser));
     let storage = storage_access::KEY_ID;
     assert!(private_fixed_entry(storage) && is_protected_entry(storage));
     for kind in [
         None,
         Some("storage_device_protection"),
+        Some("browser_proxy_key"),
         Some("ssh-password"),
     ] {
         assert!(!reference_permitted(storage, kind));
+        assert!(!reference_permitted(browser, kind));
         assert!(!reference_permitted(
             document_drafts::PDF_DRAFT_KEY_ID,
             kind
@@ -261,8 +265,19 @@ fn private_fixed_keys_and_bound_readers_keep_distinct_resolution_and_revocation_
         assert!(!reference_permitted(&id, None));
         assert!(!reference_permitted(&id, Some("storage_device_protection")));
         assert!(!reference_permitted(storage, Some(kind)));
+        assert!(!reference_permitted(browser, Some(kind)));
         assert!(reference_permitted(&id, Some(kind)));
+        assert!(!proxy_credential_permitted(&id));
     }
+    for id in [
+        storage,
+        browser,
+        document_drafts::PDF_DRAFT_KEY_ID,
+        MFA_DATA_KEY_ENTRY_ID,
+    ] {
+        assert!(!proxy_credential_permitted(id));
+    }
+    assert!(proxy_credential_permitted("ordinary"));
     assert!(!private_fixed_entry("ordinary"));
     assert!(reference_permitted("ordinary", None));
 }

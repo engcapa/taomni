@@ -1,0 +1,440 @@
+#include "isolation.h"
+#include "fork_policy.h"
+#ifdef TAO_LINUX_RELEASE_RELAY
+#include "retirement.h"
+#endif
+#ifdef TAO_LINUX_NAMESPACE_SDK
+#include "namespace_entry.h"
+#endif
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <linux/capability.h>
+#include <linux/if_tun.h>
+#include <net/if.h>
+#include <net/route.h>
+#ifdef TAO_LINUX_NAMESPACE_SDK
+#include <linux/rtnetlink.h>
+#endif
+#include <poll.h>
+#include <sched.h>
+#include <signal.h>
+#include <sys/ioctl.h>
+#include <sys/mount.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <array>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <string_view>
+
+namespace tao_browser::linux_host {
+namespace {
+bool Put(const char* path, const std::string& text) {
+  int fd = open(path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+  if (fd == -1) return false;
+  auto size = write(fd, text.data(), text.size());
+  return close(fd) == 0 && size == static_cast<ssize_t>(text.size());
+}
+
+// A memfd lives on an internal mount outside the process mount tree.
+// Linux rejects a bind of that descriptor with EINVAL. Create the files
+// on a fresh, private tmpfs, seal the entire filesystem before exposing
+// any of them, then restore the original shared-memory mount.
+constexpr char kStaging[] = "/dev/shm";
+constexpr unsigned long kSafe = MS_NOSUID | MS_NODEV | MS_NOEXEC;
+struct ResolverFile {
+  const char* path;
+  const char* destination;
+  std::string_view content;
+
+  bool Stage() const {
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return false;
+    bool ok = write(fd, content.data(), content.size()) == static_cast<ssize_t>(content.size()) &&
+              fchmod(fd, 0444) == 0;
+    return close(fd) == 0 && ok;
+  }
+
+  bool Bind() const {
+    if (mount(path, destination, nullptr, MS_BIND, nullptr) ||
+        mount(nullptr, destination, nullptr, MS_BIND | MS_REMOUNT | MS_RDONLY | kSafe, nullptr))
+      return false;
+    return Verify();
+  }
+
+  bool Verify() const {
+    // Read back the exact target through its system path. In particular
+    // resolv.conf can itself be a symlink into /run/systemd/resolve/.
+    int fd = open(destination, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return false;
+    struct stat info{};
+    std::array<char, 256> bytes{};
+    bool ok = fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_nlink == 1 &&
+              info.st_size == static_cast<off_t>(content.size()) &&
+              read(fd, bytes.data(), bytes.size()) == info.st_size &&
+              content == std::string_view(bytes.data(), content.size());
+    return close(fd) == 0 && ok;
+  }
+};
+
+constexpr char kResolverRoot[] = "/dev/shm/tao-resolver";
+constexpr ResolverFile kResolverFiles[] = {
+    {"/dev/shm/tao-resolver/resolv.conf", "/etc/resolv.conf",
+     "nameserver 10.0.2.3\noptions ndots:1 attempts:2 timeout:2\n"},
+    {"/dev/shm/tao-resolver/nsswitch.conf", "/etc/nsswitch.conf",
+     "passwd: files\ngroup: files\nhosts: files dns\nservices: files\n"
+     "protocols: files\nnetworks: files\n"},
+    {"/dev/shm/tao-resolver/hosts", "/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n"},
+};
+
+bool PrivateResolver() {
+  // No host nscd/systemd-resolved request socket. Prevent search-suffix
+  // expansion and keep both Chromium and libc resolution on the TAP.
+  if (access("/run/nscd", F_OK) == 0 &&
+      mount("tmpfs", "/run/nscd", "tmpfs", kSafe, "size=4096,mode=000") != 0) return false;
+  if (mount("tmpfs", kStaging, "tmpfs", kSafe, "size=65536,nr_inodes=8,mode=0700") ||
+      mkdir(kResolverRoot, 0700)) return false;
+  for (const auto& file : kResolverFiles) {
+    if (!file.Stage()) return false;
+  }
+  if (mount(nullptr, kStaging, nullptr, MS_REMOUNT | MS_RDONLY | kSafe, nullptr)) return false;
+  for (const auto& file : kResolverFiles) {
+    if (!file.Bind()) return false;
+  }
+  return umount2(kStaging, 0) == 0;
+}
+
+bool PrivateScratch(const std::string& user, const std::string& group) {
+  // ProcessSingleton requires a filesystem socket below TMPDIR. An
+  // application path with two UUIDs exceeds sockaddr_un::sun_path. Only
+  // the engine's private mount namespace can resolve this short name.
+  std::string options = "mode=0700,uid=" + user + ",gid=" + group;
+  constexpr char path[] = "/dev/shm/tao";
+  return !mount("tmpfs", kStaging, "tmpfs", kSafe, options.c_str()) &&
+         !mkdir(path, 0700) && !setenv("TMPDIR", path, 1);
+}
+
+bool Flags(int sock, ifreq& dev) {
+  if (ioctl(sock, SIOCGIFFLAGS, &dev)) return false;
+  dev.ifr_flags |= IFF_UP;
+  return ioctl(sock, SIOCSIFFLAGS, &dev) == 0;
+}
+bool Address(sockaddr& value, const char* text) {
+  auto* address = reinterpret_cast<sockaddr_in*>(&value);
+  address->sin_family = AF_INET;
+  return inet_pton(AF_INET, text, &address->sin_addr) == 1;
+}
+#ifdef TAO_LINUX_NAMESPACE_SDK
+// Chromium monitors links in the browser's namespace, while its actual
+// network service has a different one. A dummy /32 mirrors the service's
+// local address for navigator.onLine. It has no peer, TAP or gateway and
+// cannot carry packets to the host or to the service.
+bool BrowserLink() {
+  constexpr char name[] = "taostate";
+  constexpr char type[] = "dummy";
+  struct {
+    nlmsghdr header;
+    ifinfomsg device;
+    rtattr name_attr;
+    char ifname[RTA_ALIGN(sizeof(name))];
+    rtattr info_attr;
+    rtattr kind_attr;
+    char kind[RTA_ALIGN(sizeof(type))];
+  } request{};
+  request.header.nlmsg_len = sizeof(request);
+  request.header.nlmsg_type = RTM_NEWLINK;
+  request.header.nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL;
+  request.name_attr = {RTA_LENGTH(sizeof(name)), IFLA_IFNAME};
+  request.info_attr = {RTA_LENGTH(RTA_SPACE(sizeof(type))), IFLA_LINKINFO};
+  request.kind_attr = {RTA_LENGTH(sizeof(type)), IFLA_INFO_KIND};
+  std::memcpy(request.ifname, name, sizeof(name));
+  std::memcpy(request.kind, type, sizeof(type));
+
+  const int netlink = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
+  if (netlink < 0) return false;
+  struct {
+    nlmsghdr header;
+    nlmsgerr response;
+    char extra[sizeof(request)];
+  } ack{};
+  pollfd ready{netlink, POLLIN, 0};
+  constexpr auto minimum = static_cast<ssize_t>(NLMSG_LENGTH(sizeof(nlmsgerr)));
+  bool created = send(netlink, &request, sizeof(request), 0) == sizeof(request) &&
+                 poll(&ready, 1, 1000) == 1 && (ready.revents & POLLIN) &&
+                 recv(netlink, &ack, sizeof(ack), 0) >= minimum &&
+                 ack.header.nlmsg_type == NLMSG_ERROR && ack.response.error == 0;
+  if (close(netlink) || !created) return false;
+
+  const int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (sock < 0) return false;
+  ifreq dev{};
+  std::memcpy(dev.ifr_name, name, sizeof(name));
+  const bool up = Address(dev.ifr_addr, "10.0.2.15") && !ioctl(sock, SIOCSIFADDR, &dev) &&
+                  Address(dev.ifr_netmask, "255.255.255.255") &&
+                  !ioctl(sock, SIOCSIFNETMASK, &dev) && Flags(sock, dev);
+  return close(sock) == 0 && up;
+}
+#endif
+
+bool Transfer(int control, int tap, char tag) {
+  struct iovec io{&tag, 1};
+  alignas(cmsghdr) std::array<unsigned char, CMSG_SPACE(sizeof(tap))> buffer{};
+  msghdr message{};
+  message.msg_iov = &io;
+  message.msg_iovlen = 1;
+  message.msg_control = buffer.data();
+  message.msg_controllen = buffer.size();
+  auto* header = CMSG_FIRSTHDR(&message);
+  header->cmsg_level = SOL_SOCKET;
+  header->cmsg_type = SCM_RIGHTS;
+  header->cmsg_len = CMSG_LEN(sizeof(tap));
+  std::memcpy(CMSG_DATA(header), &tap, sizeof(tap));
+  return sendmsg(control, &message, MSG_NOSIGNAL) == 1;
+}
+
+}  // namespace
+
+#ifdef TAO_LINUX_NAMESPACE_SDK
+// The SDK's network broker can read private shared memory, but Landlock
+// denies the inherited /etc bind mounts. Missing even /etc/hosts makes
+// Chromium discard its entire DNS config and try the isolated browser's
+// system resolver instead. Give only the network service a sealed /etc
+// with three fixed symlinks. Their targets live on a separate read-only
+// mount in this service's private scratch. No host files, writable aliases
+// or additional broker privileges are involved.
+bool ConfigureServiceResolver() {
+  constexpr char options[] = "size=65536,nr_inodes=8,mode=0700";
+  if (mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) ||
+      mount("tmpfs", kStaging, "tmpfs", kSafe, "mode=0700") ||
+      mkdir("/dev/shm/tao", 0700) || mkdir(kResolverRoot, 0700) ||
+      mount("tmpfs", kResolverRoot, "tmpfs", kSafe, options) ||
+      mount("tmpfs", "/etc", "tmpfs", kSafe, options)) return false;
+  for (const auto& file : kResolverFiles) {
+    if (!file.Stage() || symlink(file.path, file.destination)) return false;
+  }
+  constexpr auto seal = MS_REMOUNT | MS_RDONLY | kSafe;
+  if (mount(nullptr, kResolverRoot, nullptr, seal, nullptr) ||
+      mount(nullptr, "/etc", nullptr, seal, nullptr)) return false;
+  for (const auto& file : kResolverFiles) {
+    if (!file.Verify()) return false;
+  }
+  return true;
+}
+#endif
+
+#ifdef TAO_LINUX_RELEASE_RELAY
+// The release TAP has exactly one IPv4 peer (the authenticated relay).
+// Late link-local and router-advertised IPv6 addresses otherwise cause
+// Chromium to abort the first navigation with ERR_NETWORK_CHANGED. This
+// fresh private link has no IPv6 peer. The host relay still resolves and
+// connects to IPv6 origins, and direct and diagnostic TAPs are untouched.
+bool FixedRelayLink() {
+  constexpr char mode[] = "/proc/sys/net/ipv6/conf/tao0/addr_gen_mode";
+  if (access(mode, F_OK)) return errno == ENOENT;
+  return Put(mode, "1\n") && Put("/proc/sys/net/ipv6/conf/tao0/accept_ra", "0\n");
+}
+#endif
+
+bool ConfigureNetwork(int control, [[maybe_unused]] bool relay) {
+  int tap = open("/dev/net/tun", O_CLOEXEC | O_RDWR | O_NONBLOCK | O_NOFOLLOW);
+  int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (tap < 0 || sock < 0) return false;
+  ifreq dev{};
+  std::memcpy(dev.ifr_name, "tao0", 5);
+  dev.ifr_flags = IFF_TAP | IFF_NO_PI;
+  ifreq local{};
+  std::memcpy(local.ifr_name, "lo", 3);
+  rtentry route{};
+  route.rt_flags = RTF_UP | RTF_GATEWAY;
+  bool ok = ioctl(tap, TUNSETIFF, &dev) == 0 && Flags(sock, local) &&
+#ifdef TAO_LINUX_RELEASE_RELAY
+      (!relay || FixedRelayLink()) &&
+#endif
+      Address(dev.ifr_addr, "10.0.2.15") && ioctl(sock, SIOCSIFADDR, &dev) == 0 &&
+      Address(dev.ifr_netmask, "255.255.255.0") && ioctl(sock, SIOCSIFNETMASK, &dev) == 0 &&
+      Flags(sock, dev) && Address(route.rt_dst, "0.0.0.0") &&
+      Address(route.rt_genmask, "0.0.0.0") && Address(route.rt_gateway, "10.0.2.2") &&
+      ioctl(sock, SIOCADDRT, &route) == 0 && Transfer(control, tap, 'T');
+  return close(tap) == 0 && close(sock) == 0 && ok;
+}
+
+bool DropPrivileges() {
+  __user_cap_header_struct header{_LINUX_CAPABILITY_VERSION_3, 0};
+  __user_cap_data_struct sets[_LINUX_CAPABILITY_U32S_3]{};
+  // Each new user namespace starts with a new bounding set. Consume
+  // CAP_SETPCAP while it is still available, then clear all active sets.
+  __user_cap_data_struct before[_LINUX_CAPABILITY_U32S_3]{};
+  if (syscall(SYS_capget, &header, before)) return false;
+  if (before[0].effective & (1U << CAP_SETPCAP)) {
+    for (int capability = 0; capability < 64; ++capability) {
+      int bit = prctl(PR_CAPBSET_READ, capability, 0, 0, 0);
+      if (bit == -1 && errno == EINVAL && capability > CAP_SYS_ADMIN) break;
+      if (bit < 0 || (bit && prctl(PR_CAPBSET_DROP, capability, 0, 0, 0))) return false;
+    }
+  }
+  if (syscall(SYS_capset, &header, sets) || syscall(SYS_capget, &header, sets)) return false;
+  for (const auto& set : sets) {
+    if (set.inheritable || set.permitted || set.effective) return false;
+  }
+  return getuid() && getgid() && prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1;
+}
+
+namespace {
+bool NoOrphan(int parent) {
+  pollfd descriptor{parent, POLLIN, 0};
+  return prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && poll(&descriptor, 1, 0) == 0 && !close(parent);
+}
+
+[[noreturn]] void Wait(int control, pid_t child, bool init, int retirement = -1) {
+  if (!DropPrivileges()) _exit(103);
+  close(control);
+  close(STDIN_FILENO);
+  close(STDOUT_FILENO);
+  int status = 0;
+#ifdef TAO_LINUX_RELEASE_RELAY
+  StockRetirement witness(retirement);
+#endif
+  for (;;) {
+    pid_t next = init ? -1 : child;
+#ifdef TAO_LINUX_RELEASE_RELAY
+    if (retirement >= 0) {
+      siginfo_t info{};
+      if (waitid(P_ALL, 0, &info, WEXITED | WNOWAIT)) {
+        if (errno == EINTR) continue;
+        _exit(104);
+      }
+      if (info.si_pid <= 0) _exit(104);
+      next = info.si_pid;
+      // Chromium exits its stock syscall brokers with status 1 at EOF.
+      // No other exit is exempt. Verify the exact task before reaping.
+      if (next != child && witness.Broker(info)) {
+        pid_t result;
+        do {
+          result = waitpid(next, &status, 0);
+        } while (result < 0 && errno == EINTR);
+        if (result != next || !WIFEXITED(status) || WEXITSTATUS(status) != 1) _exit(105);
+        continue;
+      }
+    }
+#endif
+    pid_t result = waitpid(next, &status, 0);
+    if (result == -1 && errno == EINTR) continue;
+    if (result == child) break;
+    if (result == -1) _exit(104);
+    // No unsupervised child with an abnormal status is a clean receipt.
+    if (!WIFEXITED(status) || WEXITSTATUS(status)) _exit(105);
+  }
+  if (WIFEXITED(status)) _exit(WEXITSTATUS(status));
+  _exit(106);
+}
+}  // namespace
+
+bool Enter(int control, bool diagnostic) {
+  // Even the explicit diagnostic keeps the outer non-root, PID, mount
+  // and network boundaries. Its CEF children are direct exec descendants.
+  struct stat record{};
+  if (fstat(203, &record) || !S_ISREG(record.st_mode) || record.st_nlink != 1 ||
+      fcntl(203, F_SETFD, FD_CLOEXEC)) return false;
+  const auto uid = getuid();
+  const auto gid = getgid();
+  const auto owner = getppid();
+  if (!uid || !gid || uid != geteuid() || gid != getegid() || owner <= 1 ||
+      prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || prctl(PR_SET_PDEATHSIG, SIGKILL) ||
+      getppid() != owner) return false;
+  std::string u = std::to_string(uid), g = std::to_string(gid);
+  if (unshare(CLONE_NEWUSER) || !Put("/proc/self/setgroups", "deny") ||
+      !Put("/proc/self/uid_map", u + " " + u + " 1\n") ||
+      !Put("/proc/self/gid_map", g + " " + g + " 1\n") || getuid() != uid || getgid() != gid ||
+      prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner ||
+      unshare(CLONE_NEWNS | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWUTS | CLONE_NEWPID) ||
+      mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) ||
+      !PrivateResolver() || !PrivateScratch(u, g)) return false;
+#ifdef TAO_LINUX_NAMESPACE_SDK
+  if (!diagnostic) {
+    // Only the actual sandboxed NetworkService owns an Internet interface.
+    if (!BrowserLink()) return false;
+    int gate = NamespaceListener();
+    if (gate < 0 || !Transfer(control, gate, 'L') || close(gate)) return false;
+  } else if (!ConfigureNetwork(control)) {
+    return false;
+  }
+#else
+  if (!ConfigureNetwork(control, !diagnostic)) return false;
+#endif
+  int parent = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
+  if (parent < 0) return false;
+  pid_t child = fork();
+  if (child < 0) return false;
+  if (child) Wait(control, child, false);
+  if (!NoOrphan(parent) || getpid() != 1 ||
+      mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, nullptr) ||
+      !DropPrivileges()) _exit(107);
+  // PID 1 reaps adopted children. Exiting this process tears down the
+  // kernel PID namespace, including helpers that have left the group.
+  parent = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
+  if (parent < 0) _exit(108);
+  int retirement = -1;
+#ifdef TAO_LINUX_RELEASE_RELAY
+  if (!diagnostic) {
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, pair) ||
+        !Transfer(control, pair[0], 'P') || close(pair[0])) _exit(110);
+    retirement = pair[1];
+  }
+#endif
+  child = fork();
+  if (child < 0) _exit(109);
+  if (child) Wait(control, child, true, retirement);
+  if (retirement >= 0 && close(retirement)) _exit(111);
+  return close(203) == 0 && NoOrphan(parent) && getppid() == 1 && getpid() == 2 && DropPrivileges();
+}
+
+bool CheckChild(int argc, char** argv) {
+  if (argc < 2 || !DropPrivileges()) return false;
+  // No browser entry is reachable through this branch. The authenticated
+  // parent makes the mode decision and independently audits each process.
+  std::string_view role;
+  bool diagnostic = false, direct_exec = false;
+  for (int i = 1; i < argc; ++i) {
+    const std::string_view option(argv[i]);
+    if (option == "--no-sandbox" && !diagnostic) diagnostic = true;
+    else if (option.starts_with("--no-sandbox")) return false;
+    if (option == "--no-zygote" && !direct_exec) direct_exec = true;
+    else if (option.starts_with("--no-zygote")) return false;
+    if (option.starts_with("--type=")) {
+      if (!role.empty()) return false;
+      role = option.substr(7);
+    }
+    for (const auto* prefix : {"--remote-debugging", "--disable-web-security",
+         "--disable-gpu-sandbox", "--no-zygote-sandbox", "--disable-namespace-sandbox",
+         "--disable-seccomp-filter-sandbox", "--single-process", "--in-process-gpu",
+         "--enable-media-stream", "--ignore-certificate-errors"}) {
+      if (option.starts_with(prefix)) return false;
+    }
+  }
+  if (diagnostic) {
+    return getpid() > 2 && getppid() == 2 &&
+           (role == "gpu-process" || role == "utility" || role == "renderer");
+  }
+  if (direct_exec) return false;
+#ifdef TAO_LINUX_NAMESPACE_SDK
+  if (role == "zygote") return NamespaceZygote() && fork_policy::install();
+  return NamespaceService(argc, argv);
+#else
+  // A sandboxed Linux zygote is init inside its own PID namespace.
+  // Other children must belong to an existing launcher.
+  if (role == "zygote")
+    return getpid() == 1 && getppid() == 0 && fork_policy::install();
+  if (getpid() <= 2 || getppid() <= 1) return false;
+  return role == "gpu-process" || role == "utility" || role == "renderer";
+#endif
+}
+}  // namespace tao_browser::linux_host

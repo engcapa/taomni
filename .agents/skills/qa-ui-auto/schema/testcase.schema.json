@@ -163,6 +163,7 @@
           "compressed_upload",
           "explorer_files",
           "explorer_open_files",
+          "offline_local_html",
           "file_open_files",
           "isolated_html_sftp",
           "html_system_handoff",
@@ -188,6 +189,19 @@
         "browser_cef_windows_engine",
         "browser_windows_host",
         "browser_windows_workbench",
+        "browser_draft_installation",
+        "browser_compat_desktop",
+        "browser_compat_devices",
+        "browser_compat_diagnostic",
+        "browser_compat_h3",
+        "browser_compat_installed",
+        "browser_compat_interruption",
+        "browser_compat_release",
+        "browser_compat_routes",
+        "browser_compat_rtc",
+        "browser_compat_tools",
+        "browser_compat_upgrade",
+        "browser_compat_version_pair",
         "browser_public",
         "browser_windows_network",
         "browser_cef_surface",
@@ -3343,6 +3357,15 @@
           },
           "description": "Native-only: source open/edit, Home/Workspace restoration and ordinary-file open while one real SDK child and actual Tauri requests remain pending. Each action keeps the fixed 1500ms budget; finally releases the fixture and retains all results."
         },
+        "storage_fixture": {
+          "enum": ["provider", "connection", "offline", "online"]
+        },
+        "assert_storage_quiet": {
+          "type": "null"
+        },
+        "assert_storage_scopes": {
+          "enum": ["baseline", "restarted", "first-space", "second-space", "reopened"]
+        },
         "assert_no_runtime_errors": {
           "type": "null",
           "description": "Fail on uncaught errors, unhandled rejections, the React root error boundary or app crash UI. Native checks cover the current document; assert before and after reload. Raw observations are saved even on failure."
@@ -3526,6 +3549,73 @@
         "assert_windows_workbench": {
           "enum": ["first", "second", "restored", "navigation", "input", "closed", "reopened", "finished"],
           "description": "TC-BV2-WIN-005 only. Match installed, pinned CEF pixels and the active desktop workspace."
+        },
+        "assert_browser_compat": {
+          "enum": [
+            "media-ready", "vp8", "vp9", "microphone", "recording",
+            "replayed", "renewed", "camera-revoked", "both-revoked",
+            "child", "markdown", "opening", "reentry", "scripted",
+            "adjacent", "after-lock", "agent", "always", "atlas",
+            "authenticated", "automatic", "automatic-denial", "backup", "base",
+            "baseline", "before-close", "blank", "blocked", "blocked-input",
+            "bound-cancelled", "bound-manual", "bound-reset", "bound-session", "bound-test",
+            "cache-hit", "camera", "cancel-prefix", "cancelled", "changed",
+            "chrome-blocked", "chrome-direct", "chrome-direct-relay", "chrome-http", "chrome-http-relay",
+            "chrome-socks", "chrome-socks-relay", "cleaned", "closed", "cold-cache",
+            "complete", "continued", "cross-media", "delay-started", "denied",
+            "detached", "diagnostic", "direct", "direct-closed", "direct-paused",
+            "direct-prefix", "disabled", "disabled-app", "discarded", "dismissed",
+            "display", "download-page", "elements", "enabled-app", "ended",
+            "explicit", "external", "first", "forbidden", "forgotten",
+            "fresh", "http", "http-complete", "http-paused", "http-prefix",
+            "identity-closed", "initial", "installed-a", "interrupted", "invalidated",
+            "ipv4", "ipv6", "isolated", "joined", "late-discarded",
+            "layout-closed", "layout-result", "layout-retired", "legacy-text", "lilac",
+            "limited", "link-pending", "link-review", "linked-draft", "live",
+            "loaded-cached", "loaded-chunked", "loaded-gzip", "loaded-legacy", "loaded-moving",
+            "loaded-no-store", "loaded-oversize", "loaded-post-target", "loaded-proxy-source", "loaded-source",
+            "locked", "logged", "lost", "lures", "magnolia",
+            "main", "matched", "mic-active", "mic-block", "mismatch",
+            "mutated", "new-version", "no-navigation", "normal", "offline",
+            "original", "original-intact", "original-reader", "orphan-cancelled", "other",
+            "painted", "partner", "post-once", "private", "private-ask",
+            "private-closed", "private-deny", "private-retired", "private-window", "profiles",
+            "proxy", "quarantined", "quiet", "reader-closed", "receipts",
+            "reconnected", "recovered", "refused", "refused-downgrade", "refused-rollback",
+            "released", "reopened", "repainted", "repaired", "repeat",
+            "replaced", "request", "restart", "restarted", "restarted-a",
+            "restarted-b", "restored", "restricted", "restricted-closed", "retained",
+            "retained-a", "retained-uninstall", "retired", "retried", "returned",
+            "reused", "rolled-back", "route-retired", "sandbox-failed", "saved-cleared",
+            "second", "seeded", "selected", "separator", "shared",
+            "signature-refused", "site-cleared", "site-denied", "snapshot", "socks",
+            "still-quarantined", "stopped", "suspended", "switched", "synchronized",
+            "tao-blocked", "tao-direct", "tao-direct-relay", "tao-http", "tao-http-relay",
+            "tao-socks", "tao-socks-relay", "third", "through-proxy", "two-readers",
+            "unauthorized", "unavailable", "uncompressed", "unique", "unlocked",
+            "untouched", "upgraded", "upgraded-b", "wrong"
+          ],
+          "description": "Match an ordered observation to the authenticated signed desktop and this disposable case."
+        },
+        "browser_compat_action": {
+          "enum": [
+            "play-vp8", "play-vp9", "probe-camera", "probe-microphone",
+            "request-denial", "request-recording", "stop-replay", "request-fresh",
+            "click-link", "click-popup",
+            "after-layout", "arm-blocked", "arm-direct", "arm-direct-relay", "arm-http",
+            "arm-http-relay", "arm-restricted", "arm-socks", "arm-socks-relay", "bad-signature",
+            "bind", "bound-stage", "cancel-final", "cancel-start", "choose-custom",
+            "choose-off", "close-parent", "close-window", "composition", "confirm-off",
+            "console", "corrupt", "damage-previous", "decline", "end-window",
+            "expire", "inspect", "interrupt", "interrupt-child", "layout-input",
+            "network", "occupy", "offline", "open-key", "ordinary",
+            "post", "presentation", "proxy-ordinary", "redirect", "refuse",
+            "refuse-sandbox", "release-directory", "repair", "repeat", "request-media",
+            "restore-previous", "restore-signature", "save-custom", "scroll-zoom", "select-text",
+            "source-key", "start-download", "store-secret", "toggle", "visit-local",
+            "wrong-password"
+          ],
+          "description": "Perform an ordered, case-specific native interaction in the owned QA environment."
         },
         "assert_browser_public": {
           "enum": [

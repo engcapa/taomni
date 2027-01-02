@@ -141,6 +141,17 @@ impl Book {
     pub fn revision(&self) -> u64 {
         self.revision
     }
+    /// V3 transport eligibility comes from the verified route. Old origin
+    /// exceptions never establish that proof. Explicit denials still win.
+    pub fn realtime_allowed(&self, d: &Ledger, k: &Key, chrome_verified: bool) -> bool {
+        chrome_verified
+            && k.capability == Capability::Webrtc
+            && k.valid()
+            && d.validate().is_ok()
+            && !self.session.get(k).is_some_and(|r| !r.allow)
+            && !d.rules.iter().any(|r| &r.key == k && !r.allow)
+    }
+
     pub fn decision(&self, d: &Ledger, k: &Key) -> Option<bool> {
         // Origin-only rules cannot prove the native WebRTC route. Never
         // replay a stored exception, including one from an older ledger.

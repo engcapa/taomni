@@ -15,7 +15,7 @@ const listeners: Map<string, Set<EventCallback<unknown>>> = new Map();
 const POLICY_CHANNEL_NAME = "taomni-core-policy-stub-events";
 
 function isPolicyEvent(event: string): boolean {
-  return event === "core://web-link-policy" || event === "core://document-policy";
+  return event === "core://local-html-access" || event === "core://web-link-policy" || event === "core://document-policy";
 }
 
 function deliver(event: string, payload: unknown, windowLabel: string): void {
@@ -88,7 +88,7 @@ export async function emit(event: string, payload?: unknown): Promise<void> {
   deliver(event, payload, "main");
 }
 
-/** Only the two Core preference events share a cross-window channel. */
+/** Only Core preference events share a cross-window channel. */
 export async function emitTo(target: string, event: string, payload?: unknown): Promise<void> {
   if (event === "screenshot://pin-tool" && location.hash === "#screenshot-pin-tools" && !document.querySelector('[data-testid="screenshot-pin-window"]')) {
     const { stubPinToolAction } = await import("./tauri-core");

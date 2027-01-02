@@ -57,6 +57,7 @@ mod tests {
 
     fn candidate() -> (Planned, Secret) {
         let secret = Secret {
+            recipient: None,
             kept: Default::default(),
             id: Uuid::new_v4(),
             token: "synthetic-stage".into(),

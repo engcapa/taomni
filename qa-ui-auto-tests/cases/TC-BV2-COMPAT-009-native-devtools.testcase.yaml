@@ -1,0 +1,166 @@
+id: TC-BV2-COMPAT-009
+title: Check the native debugger owner, panel contents and real inspect point
+description: >-
+  V-C10. Use an ordinary signed browser on three controlled pages. Drive Developer tools and Inspect
+  element using the OS keyboard and pointer plus the visible browser menus. Check the debugger window,
+  selected DOM node, Console, Network and page continuity.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_desktop, browser_compat_tools]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 450
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-9-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tool_a}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: baseline
+- browser_compat_action: open-key
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: elements
+- browser_compat_action: console
+- assert_browser_compat: logged
+- browser_compat_action: network
+- assert_browser_compat: request
+- browser_compat_action: inspect
+- wait_for: '[data-testid="bv2-inspect-element"]'
+- click: '[data-testid="bv2-inspect-element"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: selected
+- browser_compat_action: repeat
+- assert_browser_compat: unique
+- browser_compat_action: toggle
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- assert_browser_compat: dismissed
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tool_b}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: second
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- assert_browser_compat: other
+- browser_compat_action: close-window
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- assert_browser_compat: returned
+- browser_compat_action: presentation
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tool_c}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: third
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- browser_compat_action: layout-input
+- assert_browser_compat: layout-result
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-close-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- browser_compat_action: after-layout
+- assert_browser_compat: layout-closed
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: layout-retired
+- click: '[data-testid="bv2-close-tab"]'
+- click: '[data-testid="bv2-close-tab"]'
+- assert_not_visible: '[data-testid="bv2-surface"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C10-window
+    requirement: A native shortcut should focus exactly one engine-owned debugger for a ready document.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 17, 19, 20, 24, 28]
+    checkpoints:
+    - {step: 8, expectation: The signed module store finishes scanning the installed package before enable.}
+    - {step: 10, expectation: The store finishes enabling the signed browser.}
+    - {step: 12, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 14, expectation: The installed host admits the Chrome transport policy.}
+    - {step: 15, expectation: The idle identity has no active worker.}
+    - {step: 16, expectation: A fresh identity requires its own first-use review.}
+    - {step: 21, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 22, expectation: The dialog discloses the independent real-time route.}
+    - {step: 23, expectation: The dialog rules out direct web fallback.}
+    - {step: 25, expectation: Confirmation is consumed before page admission.}
+    - {step: 26, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 27, expectation: 'Page A has no tool window, business request, application bridge or listener.'}
+    - {step: 29, expectation: Only a visible authenticated tool receipt transitions the UI to open.}
+    - {step: 30, expectation: One foreground window owned by the signed engine displays Elements for this origin.}
+    results: [8, 10, 12, 14, 15, 16, 21, 22, 23, 25, 26, 27, 29, 30]
+  - id: V-C10-panels
+    requirement: Use the actual panel strip and compare visible messages and resources to controlled network receipts.
+    ui_standard: [UI-SRF-04, UI-A11Y-01]
+    actions: [31, 33]
+    checkpoints:
+    - {step: 32, expectation: The signed document logged ORCHID and the controlled resource has not been requested yet.}
+    - {step: 34, expectation: A pointer click generates exactly one fetch and the native Network panel lists bluejay.}
+    results: [32, 34]
+  - id: V-C10-inspect
+    requirement: The shifted hit point, not the previous document coordinate, selects the target. Reopening focuses the existing window.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [35, 37, 40, 42]
+    checkpoints:
+    - {step: 36, expectation: 'A measured, zoomed and scrolled point exposes Inspect element.'}
+    - {step: 38, expectation: Inspect did not close the real debugger.}
+    - {step: 39, expectation: The same window shows the unique button ID and its ORCHID attribute.}
+    - {step: 41, expectation: The OS reports the same window in the foreground after repeated open.}
+    - {step: 43, expectation: F12 closes the owner’s debugger.}
+    - {step: 44, expectation: The window really disappeared while the original painted page stayed mounted.}
+    results: [36, 38, 39, 41, 43, 44]
+  - id: V-C10-switch
+    requirement: The menu on B must target B alone. Native window closure leaves the page interactive.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [45, 46, 47, 50, 51, 54]
+    checkpoints:
+    - {step: 48, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 49, expectation: B has a separate stable mount before its menu opens.}
+    - {step: 52, expectation: The second page acknowledges a visible tool.}
+    - {step: 53, expectation: The signed tool window displays B’s CINNAMON console message without repeating A’s request.}
+    - {step: 55, expectation: The native close event reaches B.}
+    - {step: 56, expectation: B accepts a physical click while the tools and listener counts remain zero.}
+    results: [48, 49, 52, 53, 55, 56]
+  - id: V-C10-layout
+    requirement: Open a third page once. Verify the separately signed Views dock prototype or the retained independent window, then return to the page.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [57, 58, 59, 60, 63, 64, 66, 68, 69, 71, 73, 75, 76]
+    checkpoints:
+    - {step: 61, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 62, expectation: The new browser has one request and no debugger. The dock experiment owns an Alloy window before navigation.}
+    - {step: 65, expectation: A visible developer surface belongs to the third target.}
+    - {step: 67, expectation: 'Console displays SAPPHIRE. The dock build additionally proves the page is on the left, DevTools on the right and one trusted Chinese composition.'}
+    - {step: 70, expectation: The host acknowledged tool closure without losing the document.}
+    - {step: 72, expectation: The original page accepts a physical click and the native viewport regains its width after undocking.}
+    - {step: 74, expectation: 'The additional target disappeared, with no extra listener, debugger or load.'}
+    - {step: 77, expectation: All three inspected documents have closed.}
+    - {step: 78, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [61, 62, 65, 67, 70, 72, 74, 77, 78]
+  native:
+  - {check: Desktop ownership and process evidence, method: automated, reason: 'Use owned native window enumeration, foreground checks and in-memory OCR of controlled panel markers. Check the actual request ledger, process tree and socket state without attaching a debugger.'}
+  visual:
+  - {check: Platform appearance and usability, method: manual, reason: 'Review retained screenshots, including platform decorations and input focus.'}

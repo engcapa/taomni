@@ -86,7 +86,7 @@ describe("settingsSearch groups", () => {
   });
 
   it("finds only active Core entries in English and Chinese", () => {
-    for (const term of ["central storage", "Feishu", "集中存储", "版本历史"]) {
+    for (const term of ["central storage", "Feishu", "集中存储", "版本历史", "普通文件", "便签", "MFA", "恢复码", "同步"]) {
       expect(matchingIds(term, t)).toContain("central-storage");
     }
     expect(matchingIds("web links", t)).toContain("web-links");

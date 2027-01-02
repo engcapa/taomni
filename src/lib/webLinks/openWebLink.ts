@@ -340,8 +340,10 @@ async function executeOpen(args: DispatchArgs): Promise<OpenWebLinkResult> {
     if (!valid()) return changedIntent(args.requestId);
     if (target === "default") cachedLinkTarget = offer.target;
     const ready = offer.browserReady === true && offer.target !== "system";
+    const markdown = target === "default" && args.source === "markdown" && !args.moduleId;
+    const preferBrowser = offer.target === "plugin" || (markdown && offer.target === "ask");
     const action = offer.target === "system" && !offer.warning ? "system" :
-      offer.target === "plugin" && ready && !offer.warning ? "plugin" : await webLinkAppDialog({
+      preferBrowser && ready && !offer.warning ? "plugin" : await webLinkAppDialog({
       href: offer.href, origin: owner.document, pluginUnavailable: offer.target === "plugin" && !ready,
       ...(ready ? { browserReady: true } : {}),
       warning: offer.warning, signal: controller.signal, expires,
@@ -364,6 +366,10 @@ async function executeOpen(args: DispatchArgs): Promise<OpenWebLinkResult> {
   } catch (error) {
     const code = error instanceof Error ? error.message : String(error);
     if (code === "LINK_STALE" || code === "LINK_DENIED") return changedIntent(args.requestId);
+    if (code === "LINK_NETWORK_REVIEW") {
+      return { ok: false, code: "preferences-failed", error: tr("links.routeReview"),
+        retryable: true, requestId: args.requestId, target: "plugin" };
+    }
     const failedSystem = code === "LINK_SYSTEM_FAILED";
     return {
       ok: false, code: failedSystem ? "system-failed" : "preferences-failed",

@@ -1,6 +1,6 @@
 //! Inspect only the processes in this host's unnamed Windows Job. Keep the
 //! process handles live through token and module checks. Never log argv.
-use super::{Runtime, failed, security, sockets};
+use super::{Runtime, failed, filter::Boundary, security, sockets};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsString,
@@ -123,7 +123,38 @@ impl Census {
         &mut self,
         runtime: &Runtime,
         profile: &Path,
-        port: u16,
+        boundary: &Boundary,
+        gpu_required: bool,
+    ) -> io::Result<()> {
+        if matches!(boundary, Boundary::Diagnostic { .. }) {
+            return Err(failed());
+        }
+        self.inspect(runtime, profile, boundary, gpu_required)
+    }
+
+    pub(super) fn diagnostic(
+        &mut self,
+        runtime: &Runtime,
+        profile: &Path,
+        boundary: &Boundary,
+        gpu_required: bool,
+    ) -> io::Result<()> {
+        if !matches!(boundary, Boundary::Diagnostic { .. }) {
+            return Err(failed());
+        }
+        let browser = self.process(self.browser, runtime)?;
+        if !arguments(&browser)?.is_empty() {
+            return Err(failed());
+        }
+        security::diagnostic(&browser)?;
+        self.inspect(runtime, profile, boundary, gpu_required)
+    }
+
+    fn inspect(
+        &mut self,
+        runtime: &Runtime,
+        profile: &Path,
+        boundary: &Boundary,
         gpu_required: bool,
     ) -> io::Result<()> {
         let pids = self.members()?;
@@ -136,8 +167,21 @@ impl Census {
                 continue;
             }
             let identify = || {
+                super::observation::stage("child-image");
                 let process = self.process(pid, runtime)?;
-                let role = role(&arguments(&process)?, &runtime.startup)?;
+                super::observation::stage("child-command");
+                let args = arguments(&process)?;
+                if matches!(boundary, Boundary::Diagnostic { .. }) {
+                    let role = diagnostic_role(args, &runtime.startup)?;
+                    security::diagnostic(&process)?;
+                    return Ok((process, role, true));
+                }
+                let role = role(&args, &runtime.startup)?;
+                super::observation::stage(match role {
+                    b'n' => "network-token",
+                    b'g' => "gpu-token",
+                    _ => "child-token",
+                });
                 match security::child(&process, role, runtime, profile) {
                     Ok(()) => Ok((process, role, true)),
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
@@ -190,13 +234,15 @@ impl Census {
             self.observed.insert(pid, role);
             self.held.entry(pid).or_insert(process);
         }
+        super::observation::stage("required-children");
         let Some(service) = network else {
             return Err(failed());
         };
         if (gpu_required || self.gpu.is_some()) && gpu.is_none() {
             return Err(failed());
         }
-        self.connected |= sockets::check(&pids, [service, self.browser], port)?;
+        super::observation::stage("sockets");
+        self.connected |= sockets::check(&pids, [service, self.browser], boundary)?;
         self.network = network;
         self.gpu = gpu;
         self.samples += 1;
@@ -309,6 +355,37 @@ fn arguments(process: &OwnedHandle) -> io::Result<Vec<String>> {
     }
 }
 
+// Only an independently authenticated diagnostic can expect this exact
+// child command line. A missing, repeated or valued flag is never evidence.
+// Reuse the complete ordinary parser for every remaining restriction.
+fn diagnostic_role(mut args: Vec<String>, startup: &Path) -> io::Result<u8> {
+    let at = args
+        .iter()
+        .position(|s| s == "--no-sandbox")
+        .ok_or_else(failed)?;
+    args.remove(at);
+    for arg in &args {
+        let key = arg.split('=').next().ok_or_else(failed)?;
+        if matches!(
+            key,
+            "--enable-media-stream"
+                | "--use-fake-device-for-media-stream"
+                | "--use-fake-ui-for-media-stream"
+                | "--no-zygote"
+                | "--disable-extensions-except"
+                | "--renderer-cmd-prefix"
+                | "--utility-cmd-prefix"
+                | "--gpu-launcher"
+        ) {
+            return Err(failed());
+        }
+    }
+    match role(&args, startup)? {
+        verified @ (b'g' | b'n' | b's' | b'r') => Ok(verified),
+        _ => Err(failed()),
+    }
+}
+
 fn role(args: &[String], startup: &Path) -> io::Result<u8> {
     let mut flags = BTreeMap::new();
     for arg in args {
@@ -356,6 +433,12 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
             Ok(b'g')
         }
         (Some("renderer"), None, None) => Ok(b'r'),
+        (Some("utility"), Some("audio.mojom.AudioService"), Some("audio")) => Ok(b'a'),
+        (
+            Some("utility"),
+            Some("video_capture.mojom.VideoCaptureService"),
+            Some("video_capture"),
+        ) => Ok(b'v'),
         (Some("utility"), Some("storage.mojom.StorageService"), Some("service")) => Ok(b's'),
         (Some("utility"), Some("network.mojom.NetworkService"), Some("network"))
             if get("user-data-dir").is_some_and(|p| {
@@ -369,6 +452,7 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
 }
 
 fn graphics(process: &OwnedHandle) -> io::Result<()> {
+    super::observation::stage("gpu-modules");
     let mut modules = [null_mut(); 512];
     let mut size = 0;
     // SAFETY: module values are borrowed identifiers within the held GPU
@@ -397,12 +481,16 @@ fn graphics(process: &OwnedHandle) -> io::Result<()> {
         }
         loaded.insert(String::from_utf16_lossy(&text[..count]).to_ascii_lowercase());
     }
-    if !loaded.contains("d3d11.dll")
-        || !loaded.contains("dxgi.dll")
-        || ["d3d10warp.dll", "d3d12warp.dll", "vk_swiftshader.dll"]
-            .iter()
-            .any(|s| loaded.contains(*s))
-    {
+    if loaded.contains("d3d10warp.dll") || loaded.contains("d3d12warp.dll") {
+        super::observation::stage("gpu-warp");
+        return Err(failed());
+    }
+    if loaded.contains("vk_swiftshader.dll") {
+        super::observation::stage("gpu-swiftshader");
+        return Err(failed());
+    }
+    if !loaded.contains("d3d11.dll") || !loaded.contains("dxgi.dll") {
+        super::observation::stage("gpu-missing-d3d11");
         return Err(failed());
     }
     Ok(())
@@ -411,6 +499,45 @@ fn graphics(process: &OwnedHandle) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ordinary_and_diagnostic_role_receipts_are_mutually_exclusive() {
+        let root = Path::new("unused");
+        let ordinary = vec!["--type=renderer".to_owned()];
+        assert_eq!(role(&ordinary, root).unwrap(), b'r');
+        assert!(diagnostic_role(ordinary.clone(), root).is_err());
+        let mut diagnostic = ordinary;
+        diagnostic.push("--no-sandbox".to_owned());
+        assert!(role(&diagnostic, root).is_err());
+        assert_eq!(diagnostic_role(diagnostic.clone(), root).unwrap(), b'r');
+        for invalid in [
+            "--no-sandbox",
+            "--no-sandbox=false",
+            "--disable-web-security",
+            "--ignore-certificate-errors",
+            "--remote-debugging-pipe",
+            "--remote-debugging-port=9222",
+            "--use-fake-device-for-media-stream",
+            "--disable-gpu-sandbox",
+            "--type=utility",
+        ] {
+            let mut failed = diagnostic.clone();
+            failed.push(invalid.to_owned());
+            assert!(diagnostic_role(failed, root).is_err(), "{invalid}");
+        }
+        for (service, sandbox) in [
+            ("audio.mojom.AudioService", "audio"),
+            ("video_capture.mojom.VideoCaptureService", "video_capture"),
+        ] {
+            let args = vec![
+                "--type=utility".into(),
+                format!("--utility-sub-type={service}"),
+                format!("--service-sandbox-type={sandbox}"),
+                "--no-sandbox".into(),
+            ];
+            assert!(diagnostic_role(args, root).is_err());
+        }
+    }
+
     #[test]
     fn require_unique_hardware_and_network_roles() {
         let startup = Path::new("unused");
