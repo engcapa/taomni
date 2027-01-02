@@ -31,7 +31,7 @@ steps:
 - click: '[data-testid="bv2-diagnostic-start"]'
 - assert_text: {selector: '[data-testid="bv2-control"]', contains: diagnostic launch failed}
 - assert_not_visible: '[data-testid="bv2-diagnostic-window"]'
-- assert_focus_on: '[data-testid="bv2-diagnostic-start"]'
+- assert_focus_on: '[data-testid="bv2-diagnostic-start"]:enabled:not([aria-busy=true])'
 - seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"cleanupLocked":true,"saveMs":900}'}
 - click: '[data-testid="bv2-diagnostic-start"]'
 - assert_visible: '[data-testid="bv2-diagnostic-pending"]'
@@ -70,7 +70,7 @@ steps:
 - click: '[data-testid="bv2-cleanup-retry"]'
 - assert_not_visible: '[data-testid="bv2-cleanup-retry"]'
 - assert_not_visible: '[data-testid="bv2-settings-error"]'
-- assert_focus_on: '[data-testid="bv2-diagnostic-start"]'
+- assert_focus_on: '[data-testid="bv2-diagnostic-start"]:enabled:not([aria-busy=true])'
 - wait_for: '[data-testid="bv2-sandbox-actual"][data-state="enabled"]'
 - click: '[data-testid="bv2-pages"]'
 - assert_not_visible: '[data-testid="bv2-diagnostic-warning"]'
@@ -176,7 +176,7 @@ verification:
     - {step: 18, expectation: The normal page has a verified sandbox.}
     - {step: 20, expectation: Failure offers a retry without claiming an active window.}
     - {step: 21, expectation: A rejected attempt did not start diagnostics.}
-    - {step: 22, expectation: The requester gets focus back after failure.}
+    - {step: 22, expectation: The enabled diagnostic opener regains focus after a failed launch clears the pending state.}
     - {step: 25, expectation: Only the desktop can make this decision.}
     - {step: 26, expectation: The same request cannot be repeated while pending.}
     - {step: 27, expectation: The new temporary window is separately labelled.}
@@ -211,7 +211,7 @@ verification:
     - {step: 56, expectation: The pending record survives a failed retry.}
     - {step: 59, expectation: 'After release, cleanup removes the pending record.'}
     - {step: 60, expectation: The warning clears on recovery.}
-    - {step: 61, expectation: Focus returns to the initiating control.}
+    - {step: 61, expectation: Focus returns to the enabled diagnostic opener after cleanup succeeds.}
     - {step: 62, expectation: Cleaning another profile did not stop the original engine.}
     - {step: 64, expectation: There are no unreported remnants.}
     - {step: 65, expectation: Neither tab was lost.}

@@ -96,6 +96,51 @@ it("shows the verified state separately from the next-launch preference", async 
   expect((screen.getByTestId("bv2-diagnostic-start") as HTMLButtonElement).disabled).toBe(true);
 });
 
+it("returns focus to the enabled diagnostic opener even if the next frame precedes the React commit", async () => {
+  const state = initial();
+  state.networkStatus!.diagnosticAvailable = true;
+  state.networkStatus!.capabilities.sandboxDiagnostic = { state: "available" };
+  let reject!: (failure: Error) => void;
+  const requestDiagnostics = vi.fn(() => new Promise<boolean>((_, fail) => { reject = fail; }));
+  render(<BrowserView active settingsSection="browser-about"
+    api={{ invoke: vi.fn().mockResolvedValue(state), requestDiagnostics, openPage: vi.fn() }} />);
+  const button = await screen.findByTestId("bv2-diagnostic-start") as HTMLButtonElement;
+  fireEvent.click(button);
+  expect(button).toBeDisabled();
+  // Chromium blurs a focused form control when it becomes disabled.
+  expect(document.activeElement).toBe(document.body);
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    callback(performance.now());
+    return 1;
+  });
+  try {
+    await act(async () => reject(Error("native window unavailable")));
+    expect(screen.getByRole("alert")).toHaveTextContent("diagnostic launch failed");
+    expect(button).toBeEnabled();
+    expect(button).toHaveFocus();
+    expect(requestDiagnostics).toHaveBeenCalledOnce();
+  } finally {
+    frame.mockRestore();
+  }
+});
+
+it("does not take focus from a later user action when native diagnostics finish", async () => {
+  const state = initial();
+  state.networkStatus!.diagnosticAvailable = true;
+  state.networkStatus!.capabilities.sandboxDiagnostic = { state: "available" };
+  let finish!: (opened: boolean) => void;
+  const requestDiagnostics = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve; }));
+  render(<BrowserView active settingsSection="browser-about"
+    api={{ invoke: vi.fn().mockResolvedValue(state), requestDiagnostics, openPage: vi.fn() }} />);
+  const button = await screen.findByTestId("bv2-diagnostic-start");
+  fireEvent.click(button);
+  const next = screen.getByTestId("bv2-settings-reload");
+  next.focus();
+  await act(async () => finish(false));
+  expect(button).toBeEnabled();
+  expect(next).toHaveFocus();
+});
+
 it("asks Core for a blank diagnostic window, preserves the normal sandbox and can end only the selected diagnostic", async () => {
   const state = initial();
   state.networkStatus!.diagnosticAvailable = true;
@@ -110,6 +155,7 @@ it("asks Core for a blank diagnostic window, preserves the normal sandbox and ca
   const button = await screen.findByTestId("bv2-diagnostic-start") as HTMLButtonElement;
   fireEvent.click(button);
   await waitFor(() => expect(button.disabled).toBe(false));
+  expect(button).toHaveFocus();
   expect(requestDiagnostics.mock.calls[0][0]).toEqual({
     identityId: "one", hostInstance: "original", revision: 7, routeRevision: 3,
   });
@@ -121,6 +167,7 @@ it("asks Core for a blank diagnostic window, preserves the normal sandbox and ca
   expect(screen.getByTestId("bv2-cleanup-retry").textContent).toContain("Retry");
   fireEvent.click(screen.getByTestId("bv2-diagnostic-stop"));
   await waitFor(() => expect(screen.queryByTestId("bv2-diagnostic-window")).toBeNull());
+  expect(button).toHaveFocus();
   expect(invoke.mock.calls[2][1].edit).toEqual({ action: "stopDiagnostic", id: "window-one" });
   expect(openPage).not.toHaveBeenCalled();
 });

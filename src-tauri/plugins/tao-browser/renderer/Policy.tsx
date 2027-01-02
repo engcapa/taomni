@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
@@ -68,9 +68,25 @@ export function RouteDialog({ review, name, t }: {
   </Modal>;
 }
 
+// A frame callback may run while React still has the opener or its fieldset
+// disabled. Restore focus after the local commit, unless the user moved on.
+function useDiagnosticFocus(busy: boolean) {
+  const [request, restore] = useState<{ from: HTMLButtonElement; target: () => HTMLElement | null | undefined }>();
+  useLayoutEffect(() => {
+    if (!request || busy) return;
+    restore(undefined);
+    const doc = request.from.ownerDocument;
+    const target = request.target();
+    if (target?.isConnected && target.ownerDocument === doc && !target.matches(":disabled") &&
+        (doc.activeElement === doc.body || doc.activeElement === request.from)) target.focus();
+  }, [busy, request]);
+  return restore;
+}
+
 // A diagnostic page always belongs to a separate native window. Keep a
 // matching exit control in the ordinary workbench as its pages change.
 export function DiagnosticNotice({ state, busy, t, save, settings }: Panel & { settings: () => void }) {
+  const restoreFocus = useDiagnosticFocus(busy);
   const current = state.networkStatus?.diagnostics;
   if (!current) return null;
   const remaining = current.windows.filter((row) => row.status !== "failed");
@@ -81,9 +97,10 @@ export function DiagnosticNotice({ state, busy, t, save, settings }: Panel & { s
         t("Separate temporary window · Sandbox off", "独立临时窗口 · 沙箱已关闭") :
         t("Verifying the diagnostic process…", "正在核实诊断进程…")}</span>
       <Button data-testid="bv2-diagnostic-stop" disabled={busy} onClick={async (event) => {
-        const parent = event.currentTarget.closest<HTMLElement>(".tb-workspace");
+        const from = event.currentTarget;
+        const parent = from.closest<HTMLElement>(".tb-workspace");
         if (await save({ action: "stopDiagnostic", id: item.id })) {
-          requestAnimationFrame(() => parent?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
+          restoreFocus({ from, target: () => parent?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') });
         }
       }}>{t("End diagnostics", "结束诊断")}</Button>
     </div>)}
@@ -103,6 +120,7 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
   const [failed, setFailed] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useDiagnosticFocus(busy || prompt);
   const canStart = !!requestDiagnostics && !!status && !!route && identity.enabled && !route.diagnosticBlocked &&
     !status.repairRequired && status.diagnosticAvailable && capability?.state === "available";
   useEffect(() => {
@@ -113,7 +131,7 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
       pending.current = null;
     };
   }, [identity.id, state.hostInstance, state.revision, status?.policyRevision, route?.routeRevision, canStart]);
-  async function start() {
+  async function start(from: HTMLButtonElement) {
     if (!requestDiagnostics || !canStart || busy || pending.current || !route) return;
     const request = new AbortController();
     pending.current = request;
@@ -129,13 +147,13 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
       if (pending.current === request) {
         pending.current = null;
         setPrompt(false);
-        requestAnimationFrame(() => button.current?.focus());
+        restoreFocus({ from, target: () => button.current });
       }
     }
   }
-  async function end(edit: { action: "stopDiagnostic"; id: string } | { action: "retryCleanup" }) {
+  async function end(from: HTMLButtonElement, edit: { action: "stopDiagnostic"; id: string } | { action: "retryCleanup" }) {
     if (busy || pending.current) return;
-    if (await save(edit)) requestAnimationFrame(() => button.current?.focus());
+    if (await save(edit)) restoreFocus({ from, target: () => button.current });
   }
   return <>
     <h3>{t("Diagnostics", "诊断")}</h3>
@@ -165,7 +183,7 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
       {t("Waiting for the desktop confirmation…", "等待桌面确认…")}
     </p>}
     <Button ref={button} data-testid="bv2-diagnostic-start" busy={prompt} disabled={busy || !canStart}
-      onClick={() => void start()}>{t("Start diagnostics now", "立即开始诊断")}</Button>
+      onClick={(event) => void start(event.currentTarget)}>{t("Start diagnostics now", "立即开始诊断")}</Button>
     {failed && <p role="alert">{t("The native dialog or diagnostic launch failed. Check the route and retry.",
       "原生确认框或诊断启动失败，请检查出口后重试。")}</p>}
     {diagnostics?.windows.map((item, index) => <div className="tb-row" key={item.id}>
@@ -174,13 +192,14 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
         : item.status === "unsandboxed" ? t("Sandbox off · temporary diagnostics", "沙箱已关闭 · 临时诊断窗口")
           : t("Diagnostics failed. Verify the runtime and retry.", "诊断失败，请检查运行环境后重试。")}</span>
       <Button data-testid="bv2-diagnostic-stop" disabled={busy || prompt}
-        onClick={() => void end({ action: "stopDiagnostic", id: item.id })}>
+        onClick={(event) => void end(event.currentTarget, { action: "stopDiagnostic", id: item.id })}>
         {item.status === "failed" ? t("Dismiss", "关闭提示") : t("End diagnostics", "结束诊断")}
       </Button>
     </div>)}
     {!!diagnostics?.pendingCleanup && <div className="tb-row">
       <span role="alert">{t("Temporary profiles awaiting safe cleanup", "待安全清理的临时资料")} {diagnostics.pendingCleanup}</span>
-      <Button data-testid="bv2-cleanup-retry" disabled={busy || prompt} onClick={() => void end({ action: "retryCleanup" })}>
+      <Button data-testid="bv2-cleanup-retry" disabled={busy || prompt}
+        onClick={(event) => void end(event.currentTarget, { action: "retryCleanup" })}>
         {t("Retry cleanup", "重试清理")}
       </Button>
     </div>}
