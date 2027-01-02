@@ -37,6 +37,8 @@
 
 **R2976–R2980 · 未公布 OFS_DELTA 同 pack 解析器开发基础**。[开发检查点](rounds-2976-2980.md)。原 direct/loose witness 不改，独立 backward exact base/typed 闭包有界，实际 Git source-linked retained48/48、独立 parser 窄审查，未接产品 location/capture/route/cap/UI，不能证明真实归档、Native、恢复或清理。无新动作或 case。
 
+**R2971–R2975 · 普通单文件/显式项目 build/test 原 owner retire**。[开发检查点](rounds-2971-2975.md)。同步失权旧 draft/command ticket 退役、late ACK 独立回查，合法 nonrunnable history/stop 与空 Vault 保持，专用 header/language/rename 不改。窄复核和实际组件/API105/105；原 TC054/114 81/85 步保留，另加自然 Settings draft-only 41/48 步，实际 Chromium 待回执，真工作区/Native/CLI 未验。
+
 **R2966–R2970 · 原公开 Notes title/body owner 退役**。[开发检查点](rounds-2966-2970.md)。原 empty/unlocked public Notes 政策保留，原观察到 owner loss 旧 query/body/consent/ticket 退役、late ACK 仅独立 fresh receipt，original nonrunnable history/revoke 保留。独立复核与组件/API63/63，TC-AGENT-082(B) 原69含 vault_first_run 保留、追加43自然 Settings 及外验，匹配 source/QA 实际 Chromium fixture112/112 已过；真实 Notes/CLI/content/Native 尚未验。
 
 **R2961–R2965 · 原本地问答 owner 与旧 consent 退役**。[开发检查点](rounds-2961-2965.md)。原主窗口观察到任一 owner loss 即永久退役原 review，旧 handler/迟回复不得复活，新模型/问题/确认独立，原 nonrunnable history/withdraw 保留。源码窄审查、组件/API 63/63；TC-AGENT-104(B) 原 87 步保留，新增 43 步自然 Settings 和外验，同源实际 Chromium fixture 130/130 已过，真机 CPU/模型/OS 未验。
