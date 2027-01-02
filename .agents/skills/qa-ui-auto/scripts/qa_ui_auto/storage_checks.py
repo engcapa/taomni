@@ -1,6 +1,7 @@
 """V3 renderer observations. Reports contain only counters and booleans."""
 
 import json
+import platform
 from .deadline import budget_time as time
 
 
@@ -109,7 +110,7 @@ START = r"""() => {
  const indicator = find("indicator"), announce = find("announcement"), panel = find("panel");
  const details = find("details"), neighbor = announce?.nextElementSibling;
  if (!indicator || !panel || !details || !neighbor || !find("auto") || !find("files-auto")) return false;
- details.focus();
+ if (document.activeElement !== details) details.focus();
  const bounds = el => {
    const {x,y,width,height} = el.getBoundingClientRect();
    return [x,y,width,height];
@@ -211,10 +212,55 @@ def browser_quiet(ctx, args):
     dialog.locator('[data-testid="storage-details-close"]').click()
 
 
+def settle_wkwebview_focus(ctx):
+    # AppKit may scroll the Settings viewport on the frame after focus().
+    # Complete the one intentional focus change before measuring any probe.
+    # The subsequent 600s sample must still match a single fixed baseline.
+    require(ctx.session.execute("""
+      const button = document.querySelector('[data-testid="storage-details"]');
+      if (!button) return false;
+      button.focus();
+      if (document.activeElement !== button) return false;
+      const origin = button.getBoundingClientRect(), start = performance.now();
+      let last = origin, stable = 0, frames = 0;
+      window.__qaFocusSettle = null;
+      const observe = () => {
+        const rect = button.getBoundingClientRect(), elapsed = performance.now()-start;
+        frames++;
+        if (document.activeElement !== button || document.hidden || !button.isConnected ||
+            !rect.width || !rect.height || elapsed > 2000) {
+          window.__qaFocusSettle = false;
+          return;
+        }
+        stable = ["x","y","width","height"].every(k => rect[k] === last[k]) ? stable+1 : 0;
+        last = rect;
+        if (stable >= 6 && elapsed >= 250) {
+          window.__qaFocusSettle = [frames, elapsed, rect.x-origin.x, rect.y-origin.y];
+        } else requestAnimationFrame(observe);
+      };
+      requestAnimationFrame(observe);
+      return true;
+    """), "Could not focus Settings details")
+    for _ in range(45):
+        time.sleep(.05)
+        data = ctx.session.execute("return window.__qaFocusSettle")
+        if data is None:
+            continue
+        require(isinstance(data, list) and len(data) == 4 and
+                all(type(n) in (int, float) for n in data), "Unstable Settings focus")
+        (ctx.case_dir / "storage-focus-settle.json").write_text(json.dumps(dict(
+            frames=data[0], elapsedMs=data[1], dx=data[2], dy=data[3],
+        )), encoding="utf-8")
+        return
+    require(False, "Settings focus did not settle")
+
+
 def native_quiet(ctx, args):
     require(ctx.case_dir.name == "TC-STORAGE-017", "Wrong native storage case")
     events = ctx.case_dir / "backup-service-events.txt"
     time.sleep(1)
+    if platform.system() == "Darwin":
+        settle_wkwebview_focus(ctx)
     before = read_status(ctx)["metrics"]
     count = events.read_text(encoding="utf-8").count("storage_get")
     require(ctx.session.execute("return (" + START + ")()"), "Missing status controls")
