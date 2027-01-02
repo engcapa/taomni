@@ -166,7 +166,7 @@ steps:
       x: 200
       y: 107
     macos_point: {x: 160, y: 107}
-    windows_point: {x: 180, y: 124}
+    windows_point: {x: 180, y: 107}
 - wait_for: '[data-testid="html-external-dialog"]'
 - assert_focus_on: '[data-testid="html-external-cancel"]'
 - assert_text:
@@ -187,7 +187,7 @@ steps:
       x: 200
       y: 107
     macos_point: {x: 160, y: 107}
-    windows_point: {x: 180, y: 124}
+    windows_point: {x: 180, y: 107}
 - wait_for: '[data-testid="html-external-dialog"]'
 - eval_readonly: {expression: 'document.querySelector(''.html-external-choice'').textContent.includes(''System browser'') && !document.querySelector(''.html-external-choice input'')', expect_truthy: true}
 - click: '[data-testid="html-external-open"]'

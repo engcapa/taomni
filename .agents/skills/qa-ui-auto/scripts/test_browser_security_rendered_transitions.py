@@ -242,7 +242,7 @@ class RenderedTransitions(unittest.TestCase):
             self.assertEqual(args["point"], {"x": 200, "y": 107})
             self.assertEqual(args["frame"], '[data-testid="html-frame"]')
             self.assertEqual(args["macos_point"], {"x": 160, "y": 107})
-            self.assertEqual(args["windows_point"], {"x": 180, "y": 124})
+            self.assertEqual(args["windows_point"], {"x": 180, "y": 107})
             self.assertEqual(steps[i + 1], {"wait_for": '[data-testid="html-external-dialog"]'})
 
     def test_site_info_waits_for_the_original_committed_origin_before_asserting_it(self):
