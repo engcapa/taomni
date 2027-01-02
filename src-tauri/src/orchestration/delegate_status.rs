@@ -8,6 +8,12 @@ use crate::orchestration::{
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
+#[path = "delegate_retry_status.rs"]
+mod retry;
+#[cfg(test)]
+#[path = "delegate_retry_status_tests.rs"]
+mod retry_tests;
+
 fn hex_id(s: &str, len: usize) -> bool {
     s.len() == len
         && s.bytes()
@@ -155,6 +161,7 @@ struct Attempt {
     fenced: bool,
     settled: Option<i64>,
     unresolved: bool,
+    created: i64,
 }
 
 impl Child {
@@ -164,11 +171,31 @@ impl Child {
         caller: &BoundCaller,
         now: i64,
     ) -> Result<(&'static str, &'static str)> {
+        if self.state == "ready"
+            && self.attempt > 0
+            && !crate::orchestration::grant_lineage::pending_delegation_valid(
+                s,
+                &caller.run_id,
+                &self.id,
+                now,
+            )?
+        {
+            return Err(denied());
+        }
+        self.progress_at(&s.conn, s.generation(), &caller.run_id, now)
+    }
+
+    fn progress_at(
+        &self,
+        db: &rusqlite::Connection,
+        generation: &str,
+        run: &str,
+        now: i64,
+    ) -> Result<(&'static str, &'static str)> {
         if !(0..=i64::from(u32::MAX)).contains(&self.attempt) {
             return Err(denied());
         }
-        let count: i64 = s
-            .conn
+        let count: i64 = db
             .query_row(
                 "SELECT COUNT(*) FROM dispatches WHERE task_id=?1",
                 [&self.id],
@@ -185,9 +212,10 @@ impl Child {
                 _ => Err(denied()),
             };
         }
-        let d=s.conn.query_row(
+        let d=db.query_row(
             "SELECT d.id,d.state,d.outcome,d.slot_held,d.fenced_at IS NOT NULL,d.settled_at,
-               EXISTS(SELECT 1 FROM effects e WHERE e.dispatch_id=d.id AND e.state IN ('prepared','dispatched','unknown'))
+               EXISTS(SELECT 1 FROM effects e WHERE e.dispatch_id=d.id AND e.state IN ('prepared','dispatched','unknown')),
+               d.created_at
              FROM dispatches d JOIN grants g ON g.dispatch_id=d.id AND g.id=d.grant_set_id
              JOIN delegated_tasks t ON t.task_id=d.task_id AND t.grant_id=g.parent_grant_id
              WHERE d.task_id=?1 AND d.attempt_seq=?2 AND d.agent_id=?3 AND d.epoch>=1
@@ -195,9 +223,9 @@ impl Child {
                AND json(g.actions_json)='[\"worktree:read\"]'
                AND NOT EXISTS(SELECT 1 FROM dispatches x WHERE x.task_id=d.task_id AND x.id!=d.id
                   AND (x.attempt_seq>=d.attempt_seq OR x.state!='settled' OR x.slot_held!=0))",
-            params![self.id,self.attempt,self.agent,self.created,now,caller.run_id],
+            params![self.id,self.attempt,self.agent,self.created,now,run],
             |r|Ok(Attempt{id:r.get(0)?,state:r.get(1)?,outcome:r.get(2)?,slot:r.get(3)?,
-                   fenced:r.get(4)?,settled:r.get(5)?,unresolved:r.get(6)?})
+                   fenced:r.get(4)?,settled:r.get(5)?,unresolved:r.get(6)?,created:r.get(7)?})
         ).optional().map_err(|_|denied())?.ok_or_else(denied)?;
         if d.state == "fenced"
             && d.fenced
@@ -233,17 +261,18 @@ impl Child {
         let outcome = match (self.state.as_str(), d.outcome.as_deref()) {
             ("completed", Some("succeeded")) => "succeeded",
             ("failed", Some("failed")) => "failed",
-            ("cancelled", Some("cancelled")) => "cancelled",
-            ("ready", Some("failed")) => return Ok(("queued", "pending")),
+            ("ready" | "cancelled", Some("failed" | "cancelled")) => {
+                return retry::progress(db, generation, run, self, &d, at, now);
+            }
             ("circuit_broken", Some("failed")) => return Ok(("fenced", "unknown")),
             _ => return Err(denied()),
         };
-        let finalized:bool=s.conn.query_row(
+        let finalized:bool=db.query_row(
             "SELECT count(*)=1 AND count(*)=SUM(CASE WHEN revision=2 AND created_at=?4
                 AND json_extract(projection_json,'$.taskId')=?5 AND json_extract(projection_json,'$.dispatchId')=?1
                 AND json_extract(projection_json,'$.taskState')=?6 THEN 1 ELSE 0 END)
              FROM events WHERE entity_id=?1 AND generation=?2 AND run_id=?3 AND event_type='dispatch.settled'",
-            params![d.id,s.generation(),caller.run_id,at,self.id,self.state],|r|r.get(0)).map_err(|_|denied())?;
+            params![d.id,generation,run,at,self.id,self.state],|r|r.get(0)).map_err(|_|denied())?;
         if !finalized {
             return Err(denied());
         }

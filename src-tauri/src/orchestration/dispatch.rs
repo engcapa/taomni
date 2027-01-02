@@ -9,6 +9,32 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+pub(super) fn start_failure_state(reason: &str, next_streak: i64) -> &'static str {
+    let permanent_block = matches!(
+        reason,
+        "orch.error.invalidRepoRoot"
+            | "orch.error.pinnedRepoUnavailable"
+            | "orch.error.pinnedCommitMissing"
+            | "orch.error.unsupportedAgent"
+            | "orch.error.builtInCannotSpawnExternalActor"
+            | "orch.error.upstreamTaskNotCompleted"
+            | "orch.error.upstreamDispatchNotSucceeded"
+            | "orch.error.upstreamArtifactQuarantined"
+            | "orch.error.upstreamArtifactMissing"
+            | "orch.error.upstreamArtifactDispatchMismatch"
+            | "orch.error.upstreamArtifactIncomplete"
+            | "orch.error.upstreamArtifactInvalidRef"
+            | "orch.error.upstreamArtifactRefMismatch"
+    );
+    if permanent_block {
+        "failed"
+    } else if next_streak >= CIRCUIT_BREAKER_STREAK {
+        "circuit_broken"
+    } else {
+        "ready"
+    }
+}
+
 impl OrchestrationStore {
     pub fn active_slot_count(&self) -> Result<usize, OrchestrationError> {
         let count: i64 = self
@@ -422,30 +448,8 @@ impl OrchestrationStore {
                     "orch.error.cannotFailUnobservedOrActive",
                 )
             })?;
-        let permanent_block = matches!(
-            reason,
-            "orch.error.invalidRepoRoot"
-                | "orch.error.pinnedRepoUnavailable"
-                | "orch.error.pinnedCommitMissing"
-                | "orch.error.unsupportedAgent"
-                | "orch.error.builtInCannotSpawnExternalActor"
-                | "orch.error.upstreamTaskNotCompleted"
-                | "orch.error.upstreamDispatchNotSucceeded"
-                | "orch.error.upstreamArtifactQuarantined"
-                | "orch.error.upstreamArtifactMissing"
-                | "orch.error.upstreamArtifactDispatchMismatch"
-                | "orch.error.upstreamArtifactIncomplete"
-                | "orch.error.upstreamArtifactInvalidRef"
-                | "orch.error.upstreamArtifactRefMismatch"
-        );
         let next_streak = streak + 1;
-        let next_task_state = if permanent_block {
-            "failed"
-        } else if next_streak >= CIRCUIT_BREAKER_STREAK {
-            "circuit_broken"
-        } else {
-            "ready"
-        };
+        let next_task_state = start_failure_state(reason, next_streak);
         let ready_seq = if next_task_state == "ready" {
             self.next_ready_seq()?
         } else {

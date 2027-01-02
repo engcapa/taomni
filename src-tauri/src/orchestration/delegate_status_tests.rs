@@ -344,6 +344,80 @@ fn r581_ambiguous_exit_and_stop_requests_do_not_imply_child_success() {
 }
 
 #[test]
+fn r2820_cancelled_child_can_be_rechecked_after_a_personal_retry_until_revocation() {
+    for agent in ["Claude Code", "Codex", "ACP · Gemini"] {
+        let f = Fixture::new(agent);
+        let child = f.claim();
+        f.start(&child);
+        let request = |command: &str| {
+            let result = call(&f.service, "main", command, json!({"taskId":f.child}));
+            assert!(result.ok, "{command} {:?}", result.error);
+        };
+        request("worker.stop");
+        f.assert("stopping", 1, "pending");
+        f.service
+            .commit(|s| s.confirm_stop(&child.dispatch_id, now_ms()))
+            .unwrap();
+        f.assert("finished", 1, "cancelled");
+        request("worker.retry");
+        let reserved = || {
+            f.service
+                .store_guard()
+                .unwrap()
+                .query_budget_status(&format!("run:{}", f.parent.run_id))
+                .unwrap()
+                .reserved_nano
+        };
+        let before = reserved();
+        f.assert("queued", 1, "pending");
+        f.assert("queued", 1, "pending");
+        assert_eq!(reserved(), before);
+        request("worker.stop");
+        f.assert("finished", 1, "cancelled");
+        request("worker.retry");
+        f.assert("queued", 1, "pending");
+        f.mutate("UPDATE grants SET revoked_at=1 WHERE parent_grant_id IS NULL");
+        let result = f.status();
+        assert!(!result.ok && result.result.is_none());
+    }
+}
+
+#[test]
+fn r2820_automatic_and_explicit_failure_retries_need_their_original_evidence() {
+    let f = Fixture::new("Codex");
+    let child = f.claim();
+    let state = f
+        .service
+        .commit(|s| s.record_start_failure(&child.dispatch_id, "temporary", now_ms()))
+        .unwrap();
+    assert_eq!(state, "ready");
+    f.assert("queued", 1, "pending");
+    f.mutate("DELETE FROM events WHERE event_type='task.start_failed'");
+    assert!(!f.status().ok);
+
+    let f = Fixture::new("Codex");
+    let child = f.claim();
+    f.start(&child);
+    f.report(&child, WorkerOutcome::Failed);
+    f.service
+        .commit(|s| s.confirm_stop(&child.dispatch_id, now_ms()))
+        .unwrap();
+    f.assert("finished", 1, "failed");
+    assert!(
+        call(
+            &f.service,
+            "main",
+            "worker.retry",
+            json!({"taskId":f.child})
+        )
+        .ok
+    );
+    f.assert("queued", 1, "pending");
+    f.mutate("DELETE FROM events WHERE event_type='task.retried'");
+    assert!(!f.status().ok);
+}
+
+#[test]
 fn r581_a_different_child_grant_stale_creation_or_changed_scope_cannot_supply_status() {
     for change in [
         "UPDATE idempotency_keys SET expires_at=0 WHERE entity_ref='delegate.task'",

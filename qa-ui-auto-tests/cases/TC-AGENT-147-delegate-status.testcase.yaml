@@ -327,6 +327,19 @@ verification:
     reason: Use a disposable profile. Verify listing, text and structured replies, waiting, cancellation and unknown settlement.
       Check no title, text, failure, lease, login or artifact is returned. Repeat after authority, Vault and credential changes
       and attempt reads from other audiences. A local protocol fixture cannot verify an installed client.
+  - check: Follow the same direct child between cancellation, explicit retry and the next claim
+    method: external
+    reason: In an approved Linux session pause the next claim. With the original coordinator grant, child ID and creation key,
+      check stopping before settlement and finished with cancelled after settlement. Retry from the main window. Fresh status
+      reads must show queued with pending and the previous attempt number. Cancel and retry again before the next claim.
+      Verify that reads create no tasks, reservations or leases. Only a new claim may increase the attempt. Repeat with
+      a failed worker, then revoke the ancestor grant and require the next status read to return no child data.
+  - check: Distinguish temporary start failures from owner retries
+    method: external
+    reason: With a controlled local client, verify that a temporary start failure can requeue a child. The third consecutive
+      failure must trip the circuit breaker. A permanent failure must never count as automatically queued. Require separate
+      owner retry evidence before reporting a new queue position. Check that no stop reason, path or internal event appears
+      in either the text or structured MCP response.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
