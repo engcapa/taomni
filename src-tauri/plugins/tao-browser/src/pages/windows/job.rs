@@ -189,6 +189,19 @@ impl Job {
         Ok(code)
     }
 
+    // A failed diagnostic attestation must not enjoy the ordinary graceful
+    // shutdown interval. This Job has no inherited or named handles.
+    pub(super) fn abort(&self) -> io::Result<()> {
+        // SAFETY: only this supervisor's unique unnamed Job is targeted.
+        if !self.empty()?
+            && unsafe { TerminateJobObject(self.job.as_raw_handle(), 1) } == 0
+            && !self.empty()?
+        {
+            return Err(io::Error::last_os_error());
+        }
+        self.finish()
+    }
+
     pub(super) fn finish(&self) -> io::Result<()> {
         self.drain()?;
         self.runtime.lock().map_err(|_| failed())?.take();

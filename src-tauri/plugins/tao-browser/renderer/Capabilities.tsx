@@ -27,6 +27,7 @@ export function detail(reason: string | undefined, t: Translate) {
     case "identity-disabled": return t("Enable this identity to browse.", "启用此身份后才能浏览。");
     case "user-namespace-unavailable": return t("User namespaces are unavailable.", "用户命名空间不可用。");
     case "private-network-unavailable": return t("An isolated network interface is required.", "缺少隔离的网络接口。");
+    case "requires-interactive-user":
     case "non-root-required": return t("Start the desktop as a regular user.", "请使用普通用户启动桌面应用。");
     case "wayland-unavailable":
     case "display-unavailable":

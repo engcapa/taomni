@@ -16,6 +16,7 @@ use url::Url;
 use uuid::Uuid;
 use windows_sys::Win32::System::Pipes::PeekNamedPipe;
 mod census;
+mod diagnostic;
 mod filter;
 #[cfg(all(test, feature = "windows-cef-local-qualification"))]
 mod qualification;
@@ -467,6 +468,12 @@ impl Observer for Active {
     }
 }
 impl Supervisor for Installed {
+    fn diagnostic_blocked(&self) -> Option<&'static str> {
+        diagnostic::blocked(self)
+    }
+    fn diagnose(&self, request: super::Diagnostic<'_>) -> io::Result<()> {
+        diagnostic::run(self, request)
+    }
     fn reviewed_launch(&self) -> bool {
         true
     }

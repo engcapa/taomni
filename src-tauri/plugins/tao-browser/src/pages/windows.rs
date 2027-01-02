@@ -44,6 +44,14 @@ pub trait Supervisor: Send + Sync {
     fn reviewed_launch(&self) -> bool {
         false
     }
+    // Test supervisors and the legacy workbench never opt in. The installed
+    // host must independently qualify and monitor a diagnostic process tree.
+    fn diagnostic_blocked(&self) -> Option<&'static str> {
+        Some("appcontainer-bootstrap-required")
+    }
+    fn diagnose(&self, _request: Diagnostic<'_>) -> io::Result<()> {
+        Err(failed())
+    }
     fn native_network(&self) -> bool {
         false
     }
@@ -80,6 +88,15 @@ pub struct Launch<'a> {
     pub relay_port: Option<u16>,
     context: &'a super::contexts::Context,
     network: &'a Network,
+}
+
+/// Constructed only after the Core has redeemed its one-time proposal.
+/// It cannot describe a page, a persistent cache or a proxy credential.
+pub struct Diagnostic<'a> {
+    owner: &'a Owner,
+    network: &'a Network,
+    context: &'a super::contexts::Context,
+    control: &'a super::diagnostics::Control,
 }
 
 pub struct Attached {
@@ -201,12 +218,39 @@ impl Platform for Windows {
                 caps[name] = serde_json::json!({"state":"unsupported","reason":"requires-registered-peer-and-wfp"});
             }
         }
-        caps["sandboxDiagnostic"] =
-            serde_json::json!({"state":"unsupported","reason":"appcontainer-bootstrap-required"});
+        caps["sandboxDiagnostic"] = match self.0.diagnostic_blocked() {
+            Some(reason) => serde_json::json!({"state":"unsupported","reason":reason}),
+            None => serde_json::json!({"state":"available","reason":"requires-confirmation"}),
+        };
         caps
     }
-    fn diagnostic_blocked(&self, _: &Network) -> Option<&'static str> {
-        Some("appcontainer-bootstrap-required")
+    fn diagnostic_blocked(&self, network: &Network) -> Option<&'static str> {
+        self.0
+            .diagnostic_blocked()
+            .or_else(|| self.route(network).is_err().then_some("route-unavailable"))
+    }
+
+    fn diagnose(
+        &self,
+        owner: &Owner,
+        network: &Network,
+        context: &super::contexts::Context,
+        control: &super::diagnostics::Control,
+    ) -> io::Result<()> {
+        if !self.current(owner.generation)
+            || self.diagnostic_blocked(network).is_some()
+            || !context.admits(owner, true)
+            || context.relay.is_some()
+            || !control.current()
+        {
+            return Err(failed());
+        }
+        self.0.diagnose(Diagnostic {
+            owner,
+            network,
+            context,
+            control,
+        })
     }
     fn current(&self, generation: Uuid) -> bool {
         !generation.is_nil() && self.0.current(generation)

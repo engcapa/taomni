@@ -346,3 +346,64 @@ pub(super) fn child(
         _ => Err(failed()),
     }
 }
+
+// A diagnostic must actually be unsandboxed, under the same interactive
+// logon as this host. This is never a fallback for child() when lockdown
+// fails. Every member, including the initial browser, is checked repeatedly.
+#[derive(Debug, PartialEq, Eq)]
+struct InteractiveToken {
+    user: String,
+    session: u32,
+    logon: (i32, u32),
+    integrity: String,
+    elevated: bool,
+}
+
+fn interactive(process: HANDLE) -> io::Result<InteractiveToken> {
+    let token = token(process, TOKEN_QUERY)?;
+    let user = info(&token, TokenUser)?;
+    let level = info(&token, TokenIntegrityLevel)?;
+    let stats = info(&token, TokenStatistics)?;
+    // SAFETY: GetTokenInformation(TokenStatistics) returned its fixed struct
+    // into aligned, owned storage. AuthenticationId identifies the logon.
+    let logon = unsafe { &*stats.as_ptr().cast::<TOKEN_STATISTICS>() }.AuthenticationId;
+    let identity = InteractiveToken {
+        user: sid_text(user[0] as PSID)?,
+        session: info(&token, TokenSessionId)?[0] as u32,
+        logon: (logon.HighPart, logon.LowPart),
+        integrity: sid_text(level[0] as PSID)?,
+        elevated: info(&token, TokenElevation)?[0] != 0,
+    };
+    let medium = identity.integrity == "S-1-16-8192" && !identity.elevated;
+    // Only the isolated comparison package can observe an already elevated
+    // disposable runner. No production caller can request or gain elevation.
+    let lab = cfg!(feature = "windows-cef-comparison")
+        && !cfg!(feature = "windows-cef-release")
+        && identity.integrity == "S-1-16-12288"
+        && identity.elevated;
+    if !(medium || lab)
+        || identity.session == 0
+        || identity.logon == (0, 0)
+        || matches!(identity.user.as_str(), "S-1-5-18" | "S-1-5-19" | "S-1-5-20")
+        || info(&token, TokenIsAppContainer)?[0] != 0
+        || info(&token, TokenUIAccess)?[0] != 0
+        // SAFETY: token is an owned, live query handle.
+        || unsafe { IsTokenRestricted(token.as_raw_handle()) } != 0
+    {
+        return Err(failed());
+    }
+    Ok(identity)
+}
+
+pub(super) fn interactive_host() -> bool {
+    // SAFETY: a process pseudo-handle remains valid in this caller.
+    interactive(unsafe { GetCurrentProcess() }).is_ok()
+}
+
+pub(super) fn diagnostic(process: &OwnedHandle) -> io::Result<()> {
+    // SAFETY: compare the live, held child to this process. No impersonation.
+    if interactive(process.as_raw_handle())? != interactive(unsafe { GetCurrentProcess() })? {
+        return Err(failed());
+    }
+    Ok(())
+}

@@ -190,7 +190,14 @@ impl Temporary {
     }
 }
 
-#[cfg(all(unix, feature = "posix-cef-candidate"))]
+#[cfg(any(
+    all(unix, feature = "posix-cef-candidate"),
+    all(
+        windows,
+        any(target_arch = "x86_64", target_arch = "aarch64"),
+        any(test, feature = "windows-cef-candidate")
+    )
+))]
 pub(super) fn retire_interrupted(path: &Path, generation: Uuid) -> io::Result<()> {
     if path.parent().is_some_and(|p| p.ends_with(VOLATILE)) {
         Temporary::verify(path.to_owned(), generation)?.clean()?;

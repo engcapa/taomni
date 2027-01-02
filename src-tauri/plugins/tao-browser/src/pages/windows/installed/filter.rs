@@ -87,19 +87,59 @@ impl Peers {
 pub(super) enum Boundary {
     Restricted(u16),
     Native(Guard),
+    Diagnostic { guard: Guard, stage: Stage },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Stage {
+    Sealed,
+    Visible,
+    Retired,
+}
+
+impl Stage {
+    fn next(self, next: Self) -> io::Result<()> {
+        match (self, next) {
+            (Self::Sealed, Self::Visible) | (Self::Visible, Self::Retired) => Ok(()),
+            _ => Err(failed()),
+        }
+    }
 }
 
 impl Boundary {
+    pub(super) fn sealed(runtime: &Runtime, route: Route) -> io::Result<Self> {
+        let guard = Guard::diagnostic(runtime, route, Stage::Sealed)?;
+        Ok(Self::Diagnostic {
+            guard,
+            stage: Stage::Sealed,
+        })
+    }
+
+    pub(super) fn transition(&mut self, runtime: &Runtime, next: Stage) -> io::Result<()> {
+        let Self::Diagnostic { guard, stage } = self else {
+            return Err(failed());
+        };
+        stage.next(next)?;
+        guard.verify()?;
+        // Open the new dynamic session and read back each filter before
+        // closing the prior session. A block wins over a soft permit in any
+        // other sublayer. Neither direction ever has an unfiltered interval.
+        let replacement = Guard::diagnostic(runtime, guard.route, next)?;
+        *guard = replacement;
+        *stage = next;
+        guard.verify()
+    }
+
     pub(super) fn endpoint(&self) -> Option<SocketAddr> {
         match self {
             Self::Restricted(port) => Some(([127, 0, 0, 1], *port).into()),
-            Self::Native(guard) => guard.route.endpoint(),
+            Self::Native(guard) | Self::Diagnostic { guard, .. } => guard.route.endpoint(),
         }
     }
     pub(super) fn verify(&self) -> io::Result<()> {
         match self {
             Self::Restricted(port) if *port >= 1024 => Ok(()),
-            Self::Native(guard) => guard.verify(),
+            Self::Native(guard) | Self::Diagnostic { guard, .. } => guard.verify(),
             _ => Err(failed()),
         }
     }
@@ -150,7 +190,40 @@ fn same(a: GUID, b: GUID) -> bool {
 
 impl Guard {
     pub(super) fn install(runtime: &Runtime, route: Route, peers: &Peers) -> io::Result<Self> {
-        let exe = job::local_name(&runtime.directory.join("taomni_browser.exe"))?;
+        let plan = Plan::build(route, peers, crate::pages::bootstrap::WebScope::Browser)?;
+        Self::apply(&runtime.directory, route, plan, false, false)
+    }
+
+    fn diagnostic(runtime: &Runtime, route: Route, stage: Stage) -> io::Result<Self> {
+        Self::apply(
+            &runtime.directory,
+            route,
+            Plan::diagnostic(route, stage)?,
+            true,
+            false,
+        )
+    }
+
+    // Exercise the same BFE access checks without ever committing a filter
+    // on the shared installation. The real launch always gets a unique copy.
+    pub(super) fn eligible(install: &std::path::Path) -> bool {
+        static PROBE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *PROBE.get_or_init(|| {
+            let route = Route::NativeDirect;
+            Plan::diagnostic(route, Stage::Sealed)
+                .and_then(|plan| Self::apply(&install.join("runtime"), route, plan, true, true))
+                .is_ok()
+        })
+    }
+
+    fn apply(
+        directory: &std::path::Path,
+        route: Route,
+        plan: Plan,
+        diagnostic: bool,
+        probe: bool,
+    ) -> io::Result<Self> {
+        let exe = job::local_name(&directory.join("taomni_browser.exe"))?;
         let path: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
         let mut app = Block::<FWP_BYTE_BLOB>(null_mut());
         let key = GUID::from_u128(uuid::Uuid::new_v4().as_u128());
@@ -192,9 +265,28 @@ impl Guard {
             required(FwpmTransactionBegin0(raw, 0))?;
             required(FwpmSubLayerAdd0(raw, &layer, null_mut()))?;
         }
-        let plan = Plan::build(route, peers, crate::pages::bootstrap::WebScope::Browser)?;
         for rule in plan.0 {
-            guard.install_rule(display, app.0, rule)?;
+            let layer = if rule.v6 {
+                FWPM_LAYER_ALE_AUTH_CONNECT_V6
+            } else {
+                FWPM_LAYER_ALE_AUTH_CONNECT_V4
+            };
+            guard.install_rule(display, app.0, rule, layer)?;
+        }
+        if diagnostic {
+            for layer in [
+                FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
+                FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
+                FWPM_LAYER_ALE_AUTH_LISTEN_V4,
+                FWPM_LAYER_ALE_AUTH_LISTEN_V6,
+            ] {
+                guard.install_rule(display, app.0, Rule::block(false), layer)?;
+            }
+        }
+        if probe {
+            // SAFETY: exactly this uncommitted private transaction.
+            unsafe { required(FwpmTransactionAbort0(raw))? };
+            return Ok(guard);
         }
         // SAFETY: the session remains owned by this guard.
         unsafe { required(FwpmTransactionCommit0(raw))? };
@@ -207,6 +299,7 @@ impl Guard {
         display: FWPM_DISPLAY_DATA0,
         app: *mut FWP_BYTE_BLOB,
         rule: Rule,
+        layer: GUID,
     ) -> io::Result<()> {
         let mut conditions = vec![FWPM_FILTER_CONDITION0 {
             fieldKey: FWPM_CONDITION_ALE_APP_ID,
@@ -281,11 +374,7 @@ impl Guard {
             filterKey: key,
             subLayerKey: self.key,
             displayData: display,
-            layerKey: if rule.v6 {
-                FWPM_LAYER_ALE_AUTH_CONNECT_V6
-            } else {
-                FWPM_LAYER_ALE_AUTH_CONNECT_V4
-            },
+            layerKey: layer,
             weight: FWP_VALUE0 {
                 r#type: FWP_UINT8,
                 Anonymous: FWP_VALUE0_0 { uint8: rule.weight },
@@ -337,6 +426,19 @@ impl Guard {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_one_window_activation_can_precede_retirement() {
+        use Stage::*;
+        for from in [Sealed, Visible, Retired] {
+            for to in [Sealed, Visible, Retired] {
+                assert_eq!(
+                    from.next(to).is_ok(),
+                    matches!((from, to), (Sealed, Visible) | (Visible, Retired))
+                );
+            }
+        }
+    }
+
     #[test]
     fn only_independent_public_authorities_can_be_enrolled() {
         let valid = "h3@1.1.1.1:443,turn@1.1.1.1:3478,ice@[2606:4700::1]:5349";

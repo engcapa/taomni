@@ -14,7 +14,7 @@ pub(super) struct Rule {
 }
 
 impl Rule {
-    fn block(v6: bool) -> Self {
+    pub(super) fn block(v6: bool) -> Self {
         Self {
             v6,
             permit: false,
@@ -119,6 +119,19 @@ fn browser_tcp(rules: &mut Vec<Rule>) -> io::Result<()> {
 }
 
 impl Plan {
+    // A fresh diagnostic never inherits a registered datagram authority or
+    // an authenticated relay. Before visibility and after revocation it has
+    // no outbound permits, including DNS, localhost and the fixed proxy.
+    pub(super) fn diagnostic(route: Route, stage: Stage) -> io::Result<Self> {
+        if matches!(route, Route::AuthenticatedRelay(_)) {
+            return Err(failed());
+        }
+        if stage != Stage::Visible {
+            return Ok(Self(vec![Rule::block(false), Rule::block(true)]));
+        }
+        Self::build(route, &Peers(BTreeMap::new()), WebScope::PublicControl)
+    }
+
     pub fn build(route: Route, peers: &Peers, scope: WebScope) -> io::Result<Self> {
         let mut rules = vec![Rule::block(false), Rule::block(true)];
         if let Some(endpoint) = route.endpoint() {
@@ -191,6 +204,37 @@ mod tests {
             })
             .max_by_key(|r| r.weight)
             .is_some_and(|r| r.permit)
+    }
+
+    #[test]
+    fn diagnostics_have_no_relay_datagrams_or_early_and_late_connections() {
+        use taomni_browser_routing::portable::ProxyKind;
+        let public = SocketAddr::from(([1, 1, 1, 1], 443));
+        let proxy = SocketAddr::from(([127, 0, 0, 1], 30888));
+        let fixed = Route::NativeProxy(ProxyKind::Http, proxy);
+        for stage in [Stage::Sealed, Stage::Visible, Stage::Retired] {
+            assert!(Plan::diagnostic(Route::AuthenticatedRelay(30888), stage).is_err());
+            for route in [Route::NativeDirect, fixed] {
+                let plan = Plan::diagnostic(route, stage).unwrap();
+                let active = stage == Stage::Visible;
+                assert_eq!(
+                    allows(&plan, public, 6),
+                    active && route == Route::NativeDirect
+                );
+                assert_eq!(allows(&plan, proxy, 6), active && route == fixed);
+                for endpoint in [
+                    public,
+                    proxy,
+                    "[::1]:443".parse().unwrap(),
+                    "[2606:4700::1]:443".parse().unwrap(),
+                ] {
+                    assert!(!allows(&plan, endpoint, 17));
+                    if !active || endpoint.ip().is_loopback() && endpoint != proxy {
+                        assert!(!allows(&plan, endpoint, 6));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

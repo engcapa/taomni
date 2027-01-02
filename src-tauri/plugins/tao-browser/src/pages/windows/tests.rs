@@ -71,3 +71,16 @@ fn approve_only_sends_the_local_ephemeral_ticket_and_never_the_upstream() {
         packet.zeroize();
     }
 }
+
+#[test]
+fn ordinary_supervisors_cannot_admit_diagnostics_or_convert_a_failed_launch() {
+    let host = Windows(Arc::new(NeverLaunch(Uuid::new_v4())));
+    assert_eq!(
+        host.diagnostic_blocked(&Network::Direct),
+        Some("appcontainer-bootstrap-required")
+    );
+    assert_eq!(
+        host.capabilities()["sandboxDiagnostic"]["state"],
+        "unsupported"
+    );
+}

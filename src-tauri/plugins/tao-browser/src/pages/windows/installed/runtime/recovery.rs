@@ -282,5 +282,6 @@ pub(in crate::pages::windows::installed) fn recover(
     dispose(proof)?;
     fs::remove_dir(&base)?;
     // Keep the profile quarantined if any cleanup above was incomplete.
-    dispose(marker)
+    dispose(marker)?;
+    crate::pages::temporary::retire_interrupted(data, generation)
 }

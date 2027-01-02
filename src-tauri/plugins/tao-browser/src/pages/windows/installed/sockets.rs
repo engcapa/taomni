@@ -1,6 +1,9 @@
 //! Windows endpoint snapshots are a veto, not proof of an absence of packets.
 //! Only compare owners in the current private Job. No outside PID is logged.
-use super::{failed, filter::Boundary};
+use super::{
+    failed,
+    filter::{Boundary, Stage},
+};
 use std::{
     collections::BTreeSet,
     io,
@@ -98,6 +101,16 @@ fn inspect(
 }
 
 fn admitted(boundary: &Boundary, peer: SocketAddr) -> bool {
+    if let Boundary::Diagnostic { stage, .. } = boundary {
+        if *stage != Stage::Visible {
+            return false;
+        }
+        if let Some(endpoint) = boundary.endpoint() {
+            return endpoint == peer;
+        }
+        return taomni_browser_routing::public_web::public_ip(peer.ip())
+            && (matches!(peer.port(), 80 | 443) || peer.port() >= 1024);
+    }
     if let Some(endpoint) = boundary.endpoint() {
         return endpoint == peer;
     }
@@ -141,6 +154,9 @@ fn native(
             return Err(failed());
         }
         if !tcp {
+            if matches!(boundary, Boundary::Diagnostic { .. }) {
+                return Err(failed());
+            }
             // IP Helper only exposes the local binding. The still-live WFP
             // policy restricts UDP peers. ETW + server receipts are required
             // for protocol evidence. Never count a binding as a connection.
@@ -184,7 +200,7 @@ pub(super) fn check(
                 Boundary::Restricted(port) => {
                     inspect(&data, family == AF_INET6, tcp, pids, owners, *port)?
                 }
-                Boundary::Native(_) => {
+                Boundary::Native(_) | Boundary::Diagnostic { .. } => {
                     native(&data, family == AF_INET6, tcp, pids, owners, boundary)?
                 }
             };

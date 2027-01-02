@@ -76,12 +76,13 @@ pub(super) fn prepare(
     let mut packet = match boundary {
         Boundary::Restricted(_) => launch.restricted()?,
         Boundary::Native(_) => launch.packet()?,
+        Boundary::Diagnostic { .. } => return Err(failed()),
     };
     append(&mut packet, startup)?;
     Ok((boundary, packet))
 }
 
-fn byte(pipe: &mut File, until: Instant) -> io::Result<u8> {
+pub(super) fn byte(pipe: &mut File, until: Instant) -> io::Result<u8> {
     while Instant::now() < until {
         if let Some(value) = receive(pipe)? {
             return Ok(value);
