@@ -284,7 +284,50 @@ def pending_work(text):
     return result
 
 
-def review_index(review, draft, entries, evidence, catalog, read):
+# An empty list means the domain currently has no independently dispatched
+# Worker action. Desktop tools and connected readers use separate grants.
+WORKER_DOMAINS = {
+    "session": "D01", "terminal": "D02", "ssh": "D02", "fs": "D03", "sftp": "D03",
+    "workspace": "D04", "lsp": "D05", "dap": "D05", "db": "D07",
+    "redis": "D08", "hbase": "D08", "storage": "D10", "archive": "D11", "notes": "D11",
+    "viewer": "D11", "browser": "D13", "tunnel": "D15", "llm": "D17",
+}
+
+
+def domain_index(domains, draft):
+    """Group the already checked action names and include zero-action policies."""
+    result = {}
+    for row in domains:
+        key = row.split()[1]
+        actions = re.findall(r'w`([\w.]+)`', row)
+        for action in actions:
+            expected = WORKER_DOMAINS.get(action.partition(".")[0])
+            if expected != key:
+                raise ValueError(f"{key} 的 Worker 动作 {action} 应核对所属域 {expected}")
+        result[key] = {"workerActions": actions}
+    for key in ("D07", "D08"):
+        result[key]["databasePolicies"] = {}
+    for n, row in enumerate(draft.splitlines(), 1):
+        if not row.startswith("| DB-"):
+            continue
+        engine = row.split()[1].removeprefix("DB-")
+        key = "D08" if engine in ("redis", "hbase") else "D07"
+        result[key]["databasePolicies"][engine] = {
+            "workerActions": [], "line": n, "cases": dict(CASE.findall(row)),
+        }
+    for key in ("D07", "D08"):
+        policies = result[key]["databasePolicies"]
+        for action in result[key]["workerActions"]:
+            engine = action.split(".")[1 if key == "D07" else 0]
+            # These are policy families, not interchangeable protocol implementations.
+            family = {"mariadb": "mysql", "trino": "presto_trino", "presto": "presto_trino"}.get(engine, engine)
+            if family not in policies:
+                raise ValueError(f"{key} 的 Worker 动作 {action} 缺少对应数据库策略")
+            policies[family]["workerActions"].append(action)
+    return result
+
+
+def review_index(review, draft, entries, evidence, catalog, read, by_domain):
     """Keep the two sources distinct. A case reference carries no execution status."""
     review_lines = {line: n for n, line in enumerate(review.splitlines(), 1)}
     evidence_lines = {line: n for n, line in enumerate(draft.splitlines(), 1)}
@@ -301,6 +344,7 @@ def review_index(review, draft, entries, evidence, catalog, read):
             raise ValueError("复核表缺少可定位用例 " + key)
         result.append({
             "id": key,
+            **by_domain.get(key, {}),
             "queue": None if preset else entry.split("|")[5].strip(),
             "review": {"line": review_lines[entry], "cases": dict(case_header(read(p)) for p in paths)},
             "evidence": {"line": evidence_lines[row], "cases": dict(CASE.findall(row))},
@@ -407,6 +451,7 @@ def check(root, document, inspect_plan=None, case_ids=None, index=None):
     compare("引擎策略", sorted(db), sorted(numbered(groups(draft, r"^\| DB-"), "DB-")))
     actions = scope_actions(read)
     compare("Worker 独立动作", sorted(actions), sorted(re.findall(r'w`([\w.]+)`', "\n".join(domains))))
+    by_domain = domain_index(domains, draft)
     scope_source = read(ORCH + "/plan_permissions.rs")
     optional = scope_source.split("fn approve_requested_scope", 1)[0]
     narrow = scope_source.split("fn narrow_plan_scope", 1)[1].split("fn pending_gemini", 1)[0]
@@ -444,7 +489,7 @@ def check(root, document, inspect_plan=None, case_ids=None, index=None):
             errors.append("实际用例缺失或登记不唯一 " + key)
     if index is not None and not errors:
         index.extend(review_index(review, draft, reviewed_items + reviewed,
-                                  task_rows + ac_rows + domains + preset_rows, expected, read))
+                                  task_rows + ac_rows + domains + preset_rows, expected, read, by_domain))
     if case_ids is not None and not errors:
         case_ids.extend(sorted(selected))
     print(f"声明范围：{len(roots)} 主项、{len(tasks)} 子项、{len(ac)} AC、{len(domains)} 域、"

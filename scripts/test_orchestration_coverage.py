@@ -174,6 +174,44 @@ class SelectionContract(unittest.TestCase):
                          {"external": ["SSH 无连接"], "development": ["任务"],
                           "hosted": ["`O/example.rs#case`"]})
 
+    def test_domain_action_swaps_fail_even_when_all_55_actions_are_present(self):
+        draft = (HERE.parent / COVERAGE.DOC / "runtime-evidence-audit.md").read_text(encoding="utf-8")
+        first, second = "w`ssh.verify_tree`", "w`sftp.verify_file`"
+        moved = draft.replace(first, "PENDING_SWAP").replace(second, first).replace("PENDING_SWAP", second)
+        status, payload, errors = self.selection(("runtime-evidence-audit", draft, moved), "--review-index")
+        self.assertEqual(status, 1)
+        self.assertEqual(payload, "")
+        self.assertIn("D02", errors)
+        self.assertIn("sftp.verify_file", errors)
+
+    def test_domain_index_links_each_database_action_to_one_policy_and_its_own_cases(self):
+        status, payload, errors = self.selection(option="--review-index")
+        self.assertEqual(status, 0, errors)
+        records = json.loads(payload)
+        domains = {r["id"]: r for r in records if r["id"].startswith("D")}
+        self.assertEqual(len(domains), 19)
+        self.assertFalse(any("workerActions" in r for r in records if r["id"] not in domains))
+        actions = [a for domain in domains.values() for a in domain["workerActions"]]
+        self.assertEqual(len(actions), 55)
+        self.assertEqual(len(set(actions)), len(actions))
+        self.assertEqual(domains["D06"]["workerActions"], [])
+        self.assertEqual(set(domains["D02"]["workerActions"]), {"ssh.verify_tree", "terminal.run"})
+        policies = {}
+        lines = (HERE.parent / COVERAGE.DOC / "runtime-evidence-audit.md").read_text(encoding="utf-8").splitlines()
+        for key in ["D07", "D08"]:
+            current = domains[key]["databasePolicies"]
+            self.assertCountEqual([a for p in current.values() for a in p["workerActions"]], domains[key]["workerActions"])
+            self.assertFalse(policies.keys() & current.keys())
+            for engine, record in current.items():
+                self.assertTrue(lines[record["line"] - 1].startswith("| DB-" + engine + " | "))
+                self.assertTrue(record["cases"])
+            policies.update(current)
+        self.assertEqual(len(policies), 11)
+        self.assertEqual(policies["sqlite"]["workerActions"], [])
+        self.assertIn("db.mariadb.describe", policies["mysql"]["workerActions"])
+        self.assertCountEqual(policies["presto_trino"]["workerActions"], ["db.presto.describe", "db.trino.describe"])
+        self.assertCountEqual(domains["D08"]["databasePolicies"], ["redis", "hbase"])
+
     def test_broken_catalog_never_prints_a_partial_review_index(self):
         for change in [
             ("policy.yaml", "- TC-AGENT-338", "- TC-AGENT-338x"),
