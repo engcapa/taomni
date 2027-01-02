@@ -19988,6 +19988,14 @@ controls:
   selector: '[data-testid="fleet-race-commit-receipt"]'
   kind: display
   optional: true
+- id: fleet-race-branch-result-check
+  selector: '[data-testid="fleet-race-branch-result-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-race-branch-result
+  selector: '[data-testid="fleet-race-branch-result"]'
+  kind: display
+  optional: true
 - id: fleet-race-branch-use
   selector: '[data-testid="fleet-race-branch-use"]'
   kind: display
@@ -28263,7 +28271,7 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
 
-R2896–R2900 的 TC-AGENT-RACE-FILES-01 保留原 126 步并追加分支移动后的原私有引用只读核对。TC-AGENT-RACE-RECOVERY-01 独立核对中断结果、待处理记录、取消/另行确认恢复及新保存授权；真实 Git、持久操作记录、跨作用域撤权和实际中断另验。
+R2896–R2900 的 TC-AGENT-RACE-FILES-01 保留原 126 步并追加分支移动后的原私有引用只读核对及独立的当前分支提交结果检查，不推断历史合入或写入者。TC-AGENT-RACE-RECOVERY-01 独立核对中断结果、待处理记录、取消/另行确认恢复及新保存授权；真实 Git、持久操作记录、跨作用域撤权和实际中断另验。
 
 R2891–R2895 的 TC-AGENT-RACE-FILES-01 保留原 61 步，扩至 126 步，核对占用提示、取消、保存与独立回查。真实 Git 写入另验。
 

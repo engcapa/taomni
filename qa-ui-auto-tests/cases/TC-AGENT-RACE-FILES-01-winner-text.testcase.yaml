@@ -1,7 +1,8 @@
 id: TC-AGENT-RACE-FILES-01
 title: Review complete winner text only at the registered starting commit
 description: Review three synthetic file pairs, cancel a proposed save, then confirm and independently check the
-  private candidate in the isolated renderer. No native Git operation or provider is involved.
+  private candidate in the isolated renderer. Independently observe its current base-branch tip; do not infer merge attribution.
+  No native Git operation or provider is involved.
 modes:
 - browser
 covers:
@@ -14,7 +15,7 @@ tags:
 - regression
 timeout_sec: 180
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=race-select&raceFiles=text&raceBranch=movesOnRecheck
+- open: ${cfg.app.base_url}/?fleetFixture=race-select&raceFiles=text&raceBranch=movesOnRecheck&raceBranchResult=matches
 - vault_setup_from_settings: qa-agent-race-files-01
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="language-switcher"]'
@@ -319,6 +320,31 @@ steps:
     contains: This worktree report does not grant exclusive access or allow a merge.
 - assert_focus_on: '[data-testid="fleet-race-commit-check"]'
 - assert_not_visible: '[data-testid="confirm-dialog"]'
+- assert_no_runtime_errors: null
+- assert_not_visible: '[data-testid="fleet-race-branch-result"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-branch-result-check"]'
+    equals: Check current base branch tip
+- press:
+    selector: '[data-testid="fleet-race-branch-result-check"]'
+    key: Enter
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-branch-result"]'
+    equals: The base branch currently points to the verified private commit.
+- assert_attribute:
+    selector: '[data-testid="fleet-race-branch-result"]'
+    name: role
+    equals: status
+- assert_enabled: '[data-testid="fleet-race-branch-result-check"]'
+- assert_focus_on: '[data-testid="fleet-race-branch-result-check"]'
+- assert_not_visible: '[data-testid="fleet-race-files"]'
+- assert_not_visible: '[data-testid="fleet-race-draft-check"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
+- assert_not_visible: '[data-testid="confirm-dialog"]'
+- assert_text:
+    selector: '[data-testid="fleet-race-branch-report"]'
+    contains: The branch points to a different commit.
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -789,6 +815,58 @@ verification:
       expectation: Checking the saved result does not open another confirmation.
     - step: 142
       expectation: No runtime errors.
+  - id: R10
+    requirement: Independently observe the current base-branch tip only after verifying the saved private candidate.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-PAT-15
+    actions:
+    - 145
+    results:
+    - 143
+    - 144
+    - 146
+    - 147
+    - 148
+    - 149
+    - 150
+    - 151
+    - 152
+    - 153
+    - 154
+    - 155
+    - 156
+    checkpoints:
+    - step: 143
+      expectation: No current branch-tip result is assumed from the saved candidate alone.
+    - step: 144
+      expectation: Offer a separately named observation of the current base-branch tip.
+    - step: 146
+      expectation: Report only current equality with the verified private commit, not who moved it or a completed merge.
+    - step: 147
+      expectation: Announce the completed observation as a status.
+    - step: 148
+      expectation: The read-only check becomes available again when complete.
+    - step: 149
+      expectation: The keyboard focus stays on the independent observation action.
+    - step: 150
+      expectation: Result observation has not opened file text.
+    - step: 151
+      expectation: It has not opened a preview.
+    - step: 152
+      expectation: It has not offered another save.
+    - step: 153
+      expectation: It has not restored an earlier candidate draft.
+    - step: 154
+      expectation: No merge or save confirmation has appeared.
+    - step: 155
+      expectation: The original moved-branch warning remains intact.
+    - step: 156
+      expectation: No runtime errors.
   visual:
   - check: Inspect both locales in narrow and wide windows with light and dark themes.
     method: manual
@@ -871,6 +949,19 @@ verification:
       The original file text, candidate preview and new save must be unavailable. Unauthorized checks fail
       without revealing the private result. Readback and occupancy do not acquire branch exclusivity, move
       any ref or authorize a later fast-forward.
+  - check: With a witnessed saved candidate in an approved disposable SHA-1 or SHA-256 repository, independently
+      read the direct original branch, private candidate and artifact references, commit bytes, single original
+      parent and winner tree. Make the original branch separately point to the original base, exact private
+      candidate and unrelated commit. Request the separate current-tip result, then re-read the exact refs
+      and repository state independently. Repeat with a missing or symbolic private ref, damaged object, foreign
+      or closed operation witness, overwritten artifact, denied file policy and a competing ref writer.
+    method: external
+    reason: Report only original-base, verified-candidate or other-tip equality at the verified observation.
+      Unstable/missing/mixed evidence yields uncertain; an unauthorized owner is denied. No other tip OID,
+      filenames, worktree paths or private data may leak. An independently moved branch matching a candidate
+      does not prove Taomni performed a merge. Verify no Git-ref/object/index/worktree/HEAD mutation and no
+      operation/audit save or merge attempt. This observation does not confer exclusivity, authorize fast-forward,
+      or recover a historical branch-write result.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
