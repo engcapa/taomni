@@ -16,6 +16,69 @@ from qa_ui_auto.steps import StepError
 
 
 class CraftCanvasTextTests(unittest.TestCase):
+    def test_word_canvas_regions_cover_their_controls_without_adjacent_content(self):
+        root = Path(__file__).resolve().parents[4] / "qa-ui-auto-tests" / "cases"
+
+        def observation(case, name):
+            source = next(root.glob(f"TC-TAOFFICE-{case}-*.testcase.yaml"))
+            steps = yaml.safe_load(source.read_text(encoding="utf-8"))["steps"]
+            return next(step["assert_craft_canvas_text"] for step in steps
+                        if step.get("assert_craft_canvas_text", {}).get("name") == name)
+
+        # In the 1230 x 734 CSS-pixel frame at 70%, the body box spans
+        # (467, 519) to (659, 569) between the table and the separate note.
+        body = observation("071", "word-reopened-body-textbox")
+        self.assertEqual(body["contains"], "正文合同备注")
+        box = body["relative_region"]
+        self.assertTrue(399 < box["y"] * 734 <= 519)
+        self.assertTrue(569 <= (box["y"] + box["height"]) * 734 < 603)
+        self.assertLessEqual(box["x"] * 1230, 467)
+        self.assertGreaterEqual((box["x"] + box["width"]) * 1230, 659)
+
+        # The compact Windows Views button sits higher than the expanded
+        # Linux group's caption. Neither the menu row nor document may match.
+        editing = observation("125", "word-editing-mode")
+        self.assertEqual(editing["pattern"], "Print Layout|Views")
+        ribbon = editing["region"]
+        self.assertTrue(68 <= ribbon["y"] <= 110)
+        self.assertTrue(153 <= ribbon["y"] + ribbon["height"] <= 160)
+        self.assertLessEqual(ribbon["x"], 15)
+        self.assertGreaterEqual(ribbon["x"] + ribbon["width"], 140)
+
+    def test_bordered_field_retries_preserve_the_exact_label_and_click_location(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = MagicMock(case_dir=Path(tmp), dry_run=False)
+            ctx.session.execute.return_value = dict(left=70, top=80, right=730, bottom=560,
+                                                    width=800, height=600)
+            ctx.session.screenshot.side_effect = Image.new("RGB", (1600, 1200), "white").save
+            args = dict(name="comment", contains="Add a comment",
+                        region=dict(x=-270, y=224, width=186, height=102))
+            header = "level\tblock_num\tpar_num\tline_num\tleft\ttop\twidth\theight\ttext\n"
+            # At 2x device scale and 5x OCR scale, (516, 366) includes 16 px
+            # of padding and maps to (50, 35) within the right-anchored crop.
+            words = ("5\t1\t1\t1\t396\t356\t60\t20\tAdd\n"
+                     "5\t1\t1\t1\t465\t356\t20\t20\ta\n"
+                     "5\t1\t1\t1\t496\t356\t140\t20\tcomment\n")
+            wrong = header + words.replace("comment", "comments")
+            duplicate = header + words + words.replace("356", "410").replace("5\t1\t", "5\t2\t")
+            with (patch.object(craft_canvas_text.time, "sleep"),
+                  patch.object(craft_canvas_text.subprocess, "check_output",
+                               side_effect=[wrong, wrong, wrong, header + words]),
+                  patch("qa_ui_auto.craft_canvas_input.point") as click):
+                craft_canvas_text.click(ctx, args)
+                self.assertEqual(ctx.session.screenshot.call_count, 2)
+                click.assert_called_once_with(ctx, {"x": 440, "y": 259})
+            with Image.open(ctx.case_dir / "comment.crop.png") as crop:
+                self.assertEqual(crop.size, (186 * 2 * 5 + 32, 102 * 2 * 5 + 32))
+            ctx.session.screenshot.reset_mock()
+            with (patch.object(craft_canvas_text.time, "sleep"),
+                  patch.object(craft_canvas_text.subprocess, "check_output", return_value=duplicate),
+                  patch("qa_ui_auto.craft_canvas_input.point") as click):
+                with self.assertRaises(StepError):
+                    craft_canvas_text.click(ctx, args)
+                self.assertEqual(ctx.session.screenshot.call_count, 3)
+                click.assert_not_called()
+
     def test_footer_spacing_preserves_glyph_columns_and_only_widens_gaps(self):
         sample = Image.new("L", (6, 3), 255)
         sample.putpixel((1, 1), 0)

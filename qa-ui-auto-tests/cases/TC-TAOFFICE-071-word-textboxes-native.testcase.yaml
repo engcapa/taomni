@@ -94,7 +94,12 @@ steps:
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.zoomOut
 - craft_canvas_keys: {keys: [Enter]}
-- assert_craft_canvas_text: {name: word-reopened-body-textbox, contains: '正文合同备注', language: chi_sim}
+# At 70% zoom the edited box is below the table and above the separate note.
+- assert_craft_canvas_text:
+    name: word-reopened-body-textbox
+    contains: '正文合同备注'
+    language: chi_sim
+    relative_region: {x: 0.33, y: 0.57, width: 0.25, height: 0.23}
 - craft_canvas_keys: {keys: [F10, q]}
 - craft_canvas_paste: view.zoom100
 - craft_canvas_keys: {keys: [Enter]}
