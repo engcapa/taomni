@@ -310,6 +310,52 @@ mod tests {
     use taomni_browser_routing::portable::ProxyKind;
 
     #[test]
+    fn metal_and_renderer_require_their_exact_images_in_the_selected_bundle() {
+        unsafe extern "C" {
+            fn tao_mac_expected_image(
+                app: *const c_char,
+                role: c_int,
+                path: *const c_char,
+            ) -> c_int;
+        }
+        for root in ["/lease", "/lease/diagnostic"] {
+            let app = format!("{root}/taomni_browser.app");
+            let base = CString::new(app.clone()).unwrap();
+            let matches = |role: u8, path: &str| {
+                let path = CString::new(path).unwrap();
+                // SAFETY: both strings live through the synchronous comparison.
+                unsafe { tao_mac_expected_image(base.as_ptr(), role.into(), path.as_ptr()) == 1 }
+            };
+            let helper = |suffix: &str| {
+                let name = format!("taomni_browser Helper{suffix}");
+                format!("{app}/Contents/Frameworks/{name}.app/Contents/MacOS/{name}")
+            };
+            let browser = format!("{app}/Contents/MacOS/taomni_browser");
+            let ordinary = helper("");
+            let renderer = helper(" (Renderer)");
+            assert!(matches(b'b', &browser));
+            assert!(matches(b'r', &renderer));
+            assert!(!matches(b'r', &ordinary));
+            assert!(!matches(b'b', &ordinary));
+            assert!(!matches(b'?', &ordinary));
+            for role in b"gnsav" {
+                assert!(matches(*role, &ordinary));
+                for wrong in [
+                    &browser,
+                    &renderer,
+                    &helper(" (GPU)"),
+                    &helper(" (Plugin)"),
+                    &helper(" (Alerts)"),
+                    &ordinary.replace("/lease/", "/another/"),
+                    &format!("{ordinary}.other"),
+                ] {
+                    assert!(!matches(*role, wrong));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn sampled_apple_peer_cannot_expand_the_context_route() {
         let pinned = Route::NativeProxy(ProxyKind::Http, "127.0.0.1:8080".parse().unwrap());
         let proxy = DesktopRoute::new(pinned).unwrap();

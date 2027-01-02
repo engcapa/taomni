@@ -167,6 +167,27 @@ static int endpoints(pid_t pid, int role, const struct TaoBinding* binding,
   return !source || matches == 1;
 }
 
+// Chromium 158 GpuProcessHost selects CHILD_NORMAL for Metal. CHILD_GPU
+// (the separate signed " (GPU)" helper) is selected only when SwiftShader
+// is allowed, which this owner forbids. Match a single absolute path per
+// role in both bundles. Do not accept the idle variant as a fallback.
+int tao_mac_expected_image(const char* app, int role, const char* path) {
+  if (!app || !path || app[0] != '/') return 0;
+  char expected[PROC_PIDPATHINFO_MAXSIZE];
+  int n;
+  if (role == 'b') {
+    n = snprintf(expected, sizeof(expected), "%s/Contents/MacOS/taomni_browser", app);
+  } else {
+    if (role != 'g' && role != 'r' && role != 'n' && role != 's' && role != 'a' && role != 'v')
+      return 0;
+    const char* suffix = role == 'r' ? " (Renderer)" : "";
+    n = snprintf(expected, sizeof(expected),
+                 "%s/Contents/Frameworks/taomni_browser Helper%s.app/Contents/MacOS/taomni_browser Helper%s",
+                 app, suffix, suffix);
+  }
+  return n > 0 && n < (int)sizeof(expected) && !strcmp(path, expected);
+}
+
 int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
                    const struct TaoNative* native, struct TaoProcess* output, int capacity) {
   if (group <= 1 || !app || !output || capacity <= 0 || capacity > 256 || !binding) return -1;
@@ -181,25 +202,18 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
   for (int i = 0; i < count; ++i) {
     int pid = pids[i];
     struct proc_bsdinfo before, after;
-    char path[PROC_PIDPATHINFO_MAXSIZE], expected[PROC_PIDPATHINFO_MAXSIZE];
+    char path[PROC_PIDPATHINFO_MAXSIZE];
     if (pid <= 1 || proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &before, sizeof(before)) != sizeof(before) ||
         before.pbi_pid != (uint32_t)pid || before.pbi_pgid != (uint32_t)group ||
         before.pbi_ppid != (uint32_t)(pid == group ? getpid() : group) ||
         before.pbi_uid != getuid() || proc_pidpath(pid, path, sizeof(path)) <= 0) return -3;
     int role = pid == group ? 'b' : role_for(pid, binding->diagnostic, native != NULL);
-    int n;
-    if (role == 'b') {
-      n = snprintf(expected, sizeof(expected), "%s/Contents/MacOS/taomni_browser", app);
-    } else {
-      const char* suffix = role == 'g' ? " (GPU)" : role == 'r' ? " (Renderer)" : "";
-      n = snprintf(expected, sizeof(expected),
-                   "%s/Contents/Frameworks/taomni_browser Helper%s.app/Contents/MacOS/taomni_browser Helper%s",
-                   app, suffix, suffix);
+    if (role != 'b') {
       if (!role) return -4;
       if (!binding->diagnostic && check(pid, NULL, 0) != 1) return -8;
       if (!binding->diagnostic && check(pid, "file-write-data", 1, app) != 1) return -9;
     }
-    if (n <= 0 || n >= (int)sizeof(expected) || strcmp(path, expected)) return -5;
+    if (!tao_mac_expected_image(app, role, path)) return -5;
     if (binding->diagnostic && check(pid, NULL, 0) != 0) return -8;
     if (!endpoints(pid, role, binding, native, 0)) return -6;
     if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &after, sizeof(after)) != sizeof(after) ||
