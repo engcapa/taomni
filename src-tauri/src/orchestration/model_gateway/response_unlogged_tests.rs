@@ -392,13 +392,55 @@ fn r1739_late_reconciliation_of_a_long_journal_requires_all_actual_log_rows_and_
 
 #[test]
 fn r2860_delayed_original_jsonl_replaces_a_logless_estimate_once_after_an_adjacent_price_refresh() {
+    delayed_original_jsonl(2, true);
+}
+
+#[test]
+fn r2890_delayed_first_log_still_settles_at_the_original_price_across_64_windows() {
+    delayed_original_jsonl(64, true);
+}
+
+#[test]
+fn r2890_a_65th_window_keeps_the_full_hold_even_when_all_logged_counts_agree() {
+    delayed_original_jsonl(65, false);
+}
+
+async fn delayed_refreshes(f: &Fixture, source: &TestCatalog, observed: i64, windows: i64) -> i64 {
+    use std::time::Duration;
+
+    // Use one fixed timeline after confirmation. Wait for its final
+    // timestamp before publishing, without relying on per-write latency.
+    let last = observed + windows - 1;
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while let Ok(remaining) = u64::try_from(last - now_ms()) {
+            tokio::time::sleep(Duration::from_millis(remaining + 1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    if windows == 2 {
+        return replace_catalog(f, source);
+    }
+    f.owner
+        .commit(|s| {
+            let model = &f.state.manifest.model;
+            source.publish_changed(s, model, observed + 1, 2, 2);
+            for at in observed + 2..last {
+                source.refresh(s, "signed:fixture:2", at);
+            }
+            Ok(source.publish_changed(s, model, last, 3, 3))
+        })
+        .unwrap()
+}
+
+fn delayed_original_jsonl(windows: i64, priced: bool) {
     use crate::orchestration::usage_scanner::{CodexCumulativeCursor, parse_codex_jsonl_entry};
 
     runtime().block_on(async {
         let source = TestCatalog::new();
         let f = prepared(&source).await;
-        // Default service changes from 168 to 251 nano-USD. The second
-        // price must never be used for the delayed first observation.
+        // The default tier costs 168 nano-USD in the first window.
+        // Neither a 251 nor a 334 nano-USD refresh can price this request.
         assert!(deliver_with_tier(&f, FIRST, split(3, 4), Some("default")).await);
         bind(&f);
         // A prompt was accepted but no live usage reached the supervisor.
@@ -408,17 +450,11 @@ fn r2860_delayed_original_jsonl_replaces_a_logless_estimate_once_after_an_adjace
         );
         let original = pin(&f).unwrap();
         let observed = now_ms();
-        tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            while now_ms() <= observed {
-                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-            }
-        })
-        .await
-        .unwrap();
-        let latest = replace_catalog(&f, &source);
+        let latest = delayed_refreshes(&f, &source, observed, windows).await;
         assert_ne!(latest, original);
+        assert_eq!(latest - original + 1, windows);
         stop(&f);
-        positions(&f, "unknown", None);
+        let held = positions(&f, "unknown", None);
         assert_eq!(estimate(&f)["referenceNanoUsd"], "168");
 
         let line = json!({
@@ -436,11 +472,25 @@ fn r2860_delayed_original_jsonl_replaces_a_logless_estimate_once_after_an_adjace
             f.owner.commit(|s| s.upsert_measured_usage(&record, Basis::Total, now)).unwrap();
             refresh(&f);
             assert!(estimate(&f).is_null());
-            assert_eq!(amount(&f), "168");
-            positions(&f, "settled", Some("168"));
+            assert_eq!(comparison(&f)["agree"], 1);
+            if priced {
+                assert_eq!(amount(&f), "168");
+                positions(&f, "settled", Some("168"));
+            } else {
+                assert!(amount(&f).is_null());
+                assert_eq!(positions(&f, "unknown", None), held);
+            }
             assert_eq!(row(&f)["records"], 1);
             assert!(row(&f)["invoice"].is_null());
-            assert_eq!(f.owner.store_guard().unwrap().latest_pricing_snapshot().window_id, Some(latest));
+            let store = f.owner.store_guard().unwrap();
+            assert_eq!(store.latest_pricing_snapshot().window_id, Some(latest));
+            let recorded: i64 = store.conn.query_row(
+                "SELECT pricing_window_id FROM usage_records WHERE record_key=?1
+                 AND observed_at_ms=?2 AND price_quality='missing_price'
+                 AND estimated_cost_nano IS NULL AND reported_cost_nano IS NULL",
+                params![record.record_key, observed], |r| r.get(0),
+            ).unwrap();
+            assert_eq!(recorded, if priced { original } else { latest });
         }
         source.revoke();
         refresh(&f);

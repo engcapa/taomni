@@ -115,7 +115,7 @@ fn r2857_same_edition_refresh_keeps_the_exact_original_id_and_rejects_an_expired
 }
 
 #[test]
-fn r2858_no_backfill_from_missing_confirmation_late_clock_or_a_nonadjacent_or_unverified_receipt() {
+fn r2858_no_backfill_from_missing_confirmation_late_clock_or_an_unverified_receipt() {
     for case in [
         "unconfirmed",
         "unpriced",
@@ -123,7 +123,6 @@ fn r2858_no_backfill_from_missing_confirmation_late_clock_or_a_nonadjacent_or_un
         "missing-time",
         "too-early",
         "at-switch",
-        "skipped",
         "revoked",
         "other-model",
         "different-usage",
@@ -133,7 +132,7 @@ fn r2858_no_backfill_from_missing_confirmation_late_clock_or_a_nonadjacent_or_un
     ] {
         let catalog = TestCatalog::new();
         let (mut store, _) = fixture(&catalog, case != "unpriced");
-        let mut latest = catalog.publish_changed(&mut store, "model", 200, 2, 13);
+        let latest = catalog.publish_changed(&mut store, "model", 200, 2, 13);
         let mut record = log(Some(145), 300);
         match case {
             "unconfirmed" => {
@@ -156,7 +155,6 @@ fn r2858_no_backfill_from_missing_confirmation_late_clock_or_a_nonadjacent_or_un
             "missing-time" => record = log(None, 300),
             "too-early" => record = log(Some(119), 300),
             "at-switch" => record = log(Some(200), 300),
-            "skipped" => latest = catalog.refresh(&mut store, "signed:fixture:2", 275),
             "revoked" => catalog.revoke(),
             "other-model" => record.model = "model-other".into(),
             "different-usage" => record.reasoning = 3,
@@ -234,6 +232,172 @@ fn r2857_delayed_logs_need_the_exact_issuer_handover_and_a_still_verifiable_prev
         assert_eq!(
             imported(&mut store, &log(Some(130), 250), 250),
             if valid { original } else { current }
+        );
+    }
+}
+
+#[test]
+fn r2886_first_import_after_repeated_or_changed_prices_keeps_the_confirmed_window() {
+    for mode in ["same", "skipped", "different"] {
+        let catalog = TestCatalog::new();
+        let (mut store, first) = fixture(&catalog, true);
+        let current = match mode {
+            "same" => {
+                catalog.refresh(&mut store, "signed:fixture:1", 200);
+                catalog.refresh(&mut store, "signed:fixture:1", 275)
+            }
+            // Formerly refused solely because the original was not adjacent.
+            "skipped" => {
+                catalog.publish_changed(&mut store, "model", 200, 2, 13);
+                catalog.refresh(&mut store, "signed:fixture:2", 275)
+            }
+            _ => {
+                catalog.publish_changed(&mut store, "model", 200, 2, 13);
+                catalog.publish_changed(&mut store, "model", 275, 3, 19)
+            }
+        };
+        assert_eq!(current, first + 2);
+        let record = log(Some(145), 300);
+        assert_eq!(imported(&mut store, &record, 300), first, "{mode}");
+        assert_eq!(imported(&mut store, &log(Some(289), 320), 320), first);
+        assert_eq!(store.latest_pricing_snapshot().window_id, Some(current));
+        assert!(store.conn.query_row(
+            "SELECT count(*)=1 AND min(u.observed_at_ms)=145 AND min(u.pricing_version)='signed:fixture:1'
+               AND min(b.state)='reserved' AND min(b.reserved_nano)='7000' AND min(b.settled_nano) IS NULL
+             FROM usage_records u JOIN budget_reservations b ON b.dispatch_id=u.dispatch_id",
+            [], |r|r.get::<_,bool>(0),
+        ).unwrap());
+    }
+}
+
+#[test]
+fn r2887_confirmation_and_observation_must_both_precede_the_first_refresh() {
+    for (confirmed, observed, valid) in [
+        (199, 199, true),
+        (120, 200, false),
+        (120, 225, false),
+        (200, 200, false),
+        (201, 199, false),
+    ] {
+        let catalog = TestCatalog::new();
+        let (mut store, first) = fixture(&catalog, true);
+        store
+            .conn
+            .execute("UPDATE effects SET updated_at=?1", [confirmed])
+            .unwrap();
+        catalog.refresh(&mut store, "signed:fixture:1", 200);
+        let latest = catalog.publish_changed(&mut store, "model", 275, 2, 13);
+        assert_eq!(
+            imported(&mut store, &log(Some(observed), 300), 300),
+            if valid { first } else { latest },
+            "{confirmed}/{observed}"
+        );
+    }
+}
+
+#[test]
+fn r2888_intact_endpoints_cannot_hide_a_missing_invalid_or_reordered_middle() {
+    for damage in [
+        "DELETE FROM usage_pricing_windows WHERE id=?1",
+        "UPDATE usage_pricing_windows SET stale_after_ms=fetched_at_ms WHERE id=?1",
+        "UPDATE usage_pricing_windows SET fetched_at_ms=300 WHERE id=?1",
+        "UPDATE usage_pricing_windows SET fetched_at_ms=301 WHERE id=?1",
+        // Sequence 1 is still signed and valid at 250, but follows sequence 2.
+        "UPDATE usage_pricing_windows SET pricing_version='signed:fixture:1' WHERE id=?1",
+        "DELETE FROM signed_price_receipts WHERE pricing_version=(SELECT pricing_version FROM usage_pricing_windows WHERE id=?1)",
+        "UPDATE signed_price_receipts SET envelope='{}' WHERE pricing_version=(SELECT pricing_version FROM usage_pricing_windows WHERE id=?1)",
+    ] {
+        let catalog = TestCatalog::new();
+        let (mut store, first) = fixture(&catalog, true);
+        catalog.publish_changed(&mut store, "model", 200, 2, 13);
+        let middle = catalog.publish_changed(&mut store, "model", 250, 3, 14);
+        let latest = catalog.publish_changed(&mut store, "model", 300, 4, 15);
+        // Simulate a damaged history in this fixture's private in-memory database.
+        store
+            .conn
+            .execute_batch(
+                "DROP TRIGGER usage_pricing_window_no_update;
+             DROP TRIGGER usage_pricing_window_no_delete;
+             DROP TRIGGER immutable_signed_price_receipts;
+             DROP TRIGGER retain_signed_price_receipts;",
+            )
+            .unwrap();
+        assert_eq!(store.conn.execute(damage, [middle]).unwrap(), 1);
+        assert!(
+            store
+                .pricing_snapshot_for_observation("signed:fixture:1", Some(first))
+                .unwrap()
+                .is_verified()
+        );
+        assert!(store.latest_pricing_snapshot().is_verified());
+        assert_eq!(
+            imported(&mut store, &log(Some(145), 350), 350),
+            latest,
+            "{damage}"
+        );
+    }
+}
+
+#[test]
+fn r2889_each_intermediate_issuer_requires_its_own_exact_handover() {
+    for case in ["valid", "revoked", "wrong-last", "wrong-first"] {
+        let catalog = TestCatalog::new();
+        let (mut store, first) = fixture(&catalog, true);
+        let mut schedule = catalog.schedule();
+        catalog.publish(&mut store, "model", 175, 18);
+        catalog.successor_price(&mut store, "model", 200, 1, 2);
+        catalog
+            .scheduled_price(&mut store, "third", 250, 7, 3)
+            .unwrap();
+        let latest = catalog
+            .scheduled_price(&mut store, "fourth", 300, 5, 4)
+            .unwrap();
+        match case {
+            "valid" => {}
+            "revoked" => schedule["issuers"][1]["revoked"] = json!(true),
+            "wrong-last" => schedule["changes"][1]["previousLastSequence"] = json!(2),
+            _ => schedule["changes"][1]["nextFirstSequence"] = json!(6),
+        }
+        catalog.apply_schedule(&schedule);
+        assert!(store.latest_pricing_snapshot().is_verified());
+        assert_eq!(
+            imported(&mut store, &log(Some(174), 350), 350),
+            if case == "valid" { first } else { latest },
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn r2890_limits_include_both_endpoints_and_count_repeated_envelopes_each_time() {
+    for (windows, editions, padded, valid) in [
+        (64, 3, false, true),
+        (65, 3, false, false),
+        (33, 32, false, true),
+        (33, 33, false, false),
+        (32, 3, true, true),
+        (33, 3, true, false),
+    ] {
+        let catalog = TestCatalog::new();
+        let (mut store, first) = fixture(&catalog, true);
+        for seq in 2..editions {
+            if padded {
+                assert_eq!(seq, 2);
+                catalog.publish_padded(&mut store, 200);
+            } else {
+                catalog.publish_changed(&mut store, "model", 198 + i64::from(seq), seq, 13);
+            }
+        }
+        let repeated = format!("signed:fixture:{}", editions - 1);
+        for offset in 0..windows - editions {
+            catalog.refresh(&mut store, &repeated, 250 + i64::from(offset));
+        }
+        let latest = catalog.publish_changed(&mut store, "model", 350, editions, 19);
+        assert_eq!(latest - first + 1, i64::from(windows));
+        assert_eq!(
+            imported(&mut store, &log(Some(145), 400), 400),
+            if valid { first } else { latest },
+            "{windows}/{editions}/{padded}"
         );
     }
 }

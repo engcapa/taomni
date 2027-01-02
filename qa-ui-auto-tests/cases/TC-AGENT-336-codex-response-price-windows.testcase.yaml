@@ -411,15 +411,54 @@ verification:
     method: external
     reason: Match independent log records and gateway timings in their original account. Repeat across a boundary, after revocation
       and with a late report. Compare the signed invoice separately.
-  - check: Confirm a Codex request under a signed Responses price. Record its actual service, cache lifetimes and
-      native turn. Keep the original transcript out of the import until after one signed refresh with different rates.
-      Stop the supervised worker, check the held estimate, then import the original log twice and reopen the account.
+  - check: Confirm one Codex request under signed Responses price A. Record the model, native turn and
+      actual default tier. Use 100 input tokens including 10 cache reads, 3 writes at 30 minutes and 4 at
+      12 hours, plus 11 output tokens including 4 reasoning tokens. Delay the first import of the original
+      Codex JSONL until after a signed refresh to different rates. Repeat in a fresh profile with several
+      refreshes, including unused windows and a repeat fetch of the same version. Stop the supervised worker,
+      inspect the provisional estimate and hold, then import the original log twice and reopen the active
+      Codex account in Runtime Settings.
     method: external
-    reason: Match the original gateway and transcript counters in the same login and dispatch. Verify one original
-      reference and one settled amount, no invoice or second estimate, and unchanged current rates for new work.
-      Check the original window even when a refresh keeps the same price version. A detached request sharing that
-      response ID on another dispatch, an absent timestamp, a log predating confirmation or a log exactly at the
-      refresh must each prevent recovery of the old amount. Revocation must restore the previous cost floor.
+    reason: Match the original gateway and log counters in the same login, dispatch and reservation. For the
+      test rates yielding USD 0.000000168 at A and USD 0.000000251 at the latest price, verify one record,
+      one signed estimate of USD 0.000000168 and one matching settled budget debit after the first import.
+      The provisional estimate disappears and no invoice appears. Replay and reopening add no second
+      estimate or debit.
+      Verify the exact original window even for a same-version refresh. Unused windows add no subtotals.
+      New work keeps the latest rates. Revoke the original signature and refresh the account. The reference
+      must disappear and the unresolved hold must cover at least the previous debit.
+  - check: In separate first imports, confirm the gateway request at or before the original log observation.
+      Keep both inside A and strictly before the first refresh. Test equal confirmation and observation times,
+      including one millisecond before that refresh. Repeat with either time on or beyond the first refresh
+      but before the last, an absent log timestamp, a log predating confirmation or an observation at A's expiry.
+      Also try a missing dispatch price, conflicting turn links and the same response ID on a different dispatch.
+    method: external
+    reason: A valid observation can recover A even if A expires before import. Each invalid variation must
+      leave the original price unproven. Reopen the original account and verify no automatic settlement at
+      the latest rate, no invented invoice and no transfer of the reference to another account or dispatch.
+      Replaying an already recorded response with an earlier timestamp must not reassign its window.
+  - check: Start each run from an isolated copy before the first import. Verify consecutive window IDs from
+      A through the current window. Check every signature, issuer authority, exact stored rates and validity
+      at fetch time, including every unused intermediate window. Require strictly increasing fetch times,
+      a positive nondecreasing sequence within each issuer and the exact authorized outgoing and incoming
+      issuer and sequence pair at each handover. Include a valid handover and a repeated identical receipt.
+      Keep the current window valid at import.
+    method: external
+    reason: The valid chain yields the same original amount. Separately omit a window, damage a receipt or
+      change its rates at the start, middle and end. Test tied or decreasing fetch times, sequence rollback,
+      an expired current window and a reversed or off-by-one handover. Even with matching counters, a broken
+      chain must leave the signed estimate unavailable and the unbilled turn unresolved. A fallback record
+      at the current price must never trigger automatic settlement.
+  - check: Count at most 64 consecutive signed windows, including both endpoints. Repeat the delayed first
+      import across 32, 33 and 64 windows. Above 32 windows, use at most 32 distinct price versions and
+      at most 4 MiB in total.
+      Count the stored rates and signed envelope bytes for each window, including every repeat fetch.
+      Exercise 64 windows with 32 versions at exactly 4 MiB. In separate runs exceed only one bound with
+      65 windows, 33 versions over 33 windows, or 4 MiB plus one byte over 33 windows.
+    method: external
+    reason: At each allowed boundary, the account must show the original reference once and preserve the
+      current price for new work. Above any applicable limit, reopen the account and verify no original
+      reference, no partial estimate and no automatic debit at the latest price. The hold remains unresolved.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

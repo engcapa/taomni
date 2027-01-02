@@ -151,6 +151,7 @@ mod pr_revision;
 mod preview_server;
 mod pricing_authority;
 mod pricing_fetch;
+mod pricing_journal;
 mod pricing_table;
 #[cfg(test)]
 mod protocol_vectors_tests;

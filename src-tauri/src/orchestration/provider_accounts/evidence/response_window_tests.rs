@@ -1,5 +1,6 @@
 use super::*;
 use crate::orchestration::pricing_authority::tests::responses::TestCatalog;
+use crate::orchestration::pricing_journal::{MAX_WINDOWS, bounded_refreshes};
 
 fn request(key: &str, version: u32, at: i64) -> Request {
     Request {
