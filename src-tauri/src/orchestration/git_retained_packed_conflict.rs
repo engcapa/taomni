@@ -337,6 +337,18 @@ pub(super) fn capture(
     }
 }
 
+pub(super) fn capture_ref(
+    probe: &Probe,
+    kinds: BTreeMap<tree::Oid, Kind>,
+    check: &mut impl FnMut() -> bool,
+) -> Result<Storage> {
+    let pair = Pair::read(probe, &kinds, check)?;
+    if !matches!(pair.family(true, check)?, Family::Ref) {
+        return Err(Issue::Identity);
+    }
+    RefPacked::from_pair(probe, kinds, pair, check).map(|(v, _, _)| Storage::PackedRef(v))
+}
+
 impl Packed {
     fn load(
         probe: &Probe,

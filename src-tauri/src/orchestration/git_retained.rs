@@ -24,7 +24,8 @@ mod index;
 mod staging;
 pub(in crate::orchestration) use index::MAX_INDEX_BYTES;
 pub(in crate::orchestration) use staging::{
-    CheckedOfsOrigin, ConflictSide, Index, IndexWitness, RecoveryBlob, VerifiedConflicts,
+    CheckedOfsOrigin, CheckedRefOrigin, ConflictSide, Index, IndexWitness, RecoveryBlob,
+    VerifiedConflicts,
 };
 #[path = "git_retained_tree.rs"]
 mod tree;

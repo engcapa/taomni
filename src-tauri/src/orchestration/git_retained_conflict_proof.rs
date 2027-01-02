@@ -187,6 +187,13 @@ impl IndexWitness {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ReadPurpose {
+    OriginalPublication,
+    Existing,
+    RefOnly,
+}
+
 struct Image {
     proof: IndexWitness,
     index: Stamp,
@@ -200,7 +207,7 @@ impl Image {
     fn read(
         probe: &Probe,
         anchor: &Anchor<'_>,
-        original_publication: bool,
+        purpose: ReadPurpose,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
         let markers = State::read(probe, anchor, check)?;
@@ -214,16 +221,20 @@ impl Image {
             _ => return Err(Issue::Unsupported),
         };
         let ids = files.objects();
-        let objects = if original_publication {
-            public::Objects::capture_publication(
+        let objects = match purpose {
+            ReadPurpose::OriginalPublication => public::Objects::capture_publication(
                 probe,
                 &ids,
                 &markers.commits,
                 markers.auto,
                 check,
-            )?
-        } else {
-            public::Objects::capture(probe, &ids, &markers.commits, markers.auto, check)?
+            )?,
+            ReadPurpose::Existing => {
+                public::Objects::capture(probe, &ids, &markers.commits, markers.auto, check)?
+            }
+            ReadPurpose::RefOnly => {
+                public::Objects::capture_ref(probe, &ids, &markers.commits, markers.auto, check)?
+            }
         };
         let inventory = probe.inventory(check)?;
         // A marker removal or substitution is not an old provenance.
@@ -321,7 +332,7 @@ pub(super) fn capture(
     check: &mut impl FnMut() -> bool,
     publication: Option<(&str, &str)>,
 ) -> Result<(IndexWitness, Option<String>)> {
-    let mut image = Image::read(probe, anchor, true, check)?;
+    let mut image = Image::read(probe, anchor, ReadPurpose::OriginalPublication, check)?;
     if let Some(origin) = &mut image.proof.conflicts
         && !origin.packed()
     {
@@ -396,6 +407,7 @@ enum StorageMode {
     Loose,
     DirectPacked,
     OfsPacked,
+    RefPacked,
 }
 impl StorageMode {
     fn matches(self, packed: bool, ofs: bool, ref_delta: bool) -> bool {
@@ -404,7 +416,14 @@ impl StorageMode {
             (Self::Loose, false, false, false)
                 | (Self::DirectPacked, true, false, false)
                 | (Self::OfsPacked, true, true, false)
+                | (Self::RefPacked, true, false, true)
         )
+    }
+    fn purpose(self) -> ReadPurpose {
+        match self {
+            Self::RefPacked => ReadPurpose::RefOnly,
+            _ => ReadPurpose::Existing,
+        }
     }
 }
 
@@ -417,7 +436,51 @@ impl CheckedOfsOrigin {
     }
 }
 
+/// Explicit original REF location only, not a decoded comparison receipt.
+pub(in crate::orchestration) struct CheckedRefOrigin(Image);
+impl CheckedRefOrigin {
+    pub fn recheck(&self, probe: &Probe) -> Result<()> {
+        self.0.stable(probe)
+    }
+}
+
 impl Probe {
+    pub fn inspect_ref_origin(
+        &self,
+        anchor: &Anchor<'_>,
+        prior: &IndexWitness,
+        reference: &str,
+        tree: &str,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<CheckedRefOrigin> {
+        if !prior.ref_receipt_ready()
+            || !StorageMode::RefPacked.matches(
+                prior.packed_conflicts(),
+                prior.ofs_conflicts(),
+                prior.ref_conflicts(),
+            )
+            || !prior.valid(anchor)?
+        {
+            return Err(Issue::Identity);
+        }
+        let first = Image::read(self, anchor, ReadPurpose::RefOnly, check)?;
+        if !first.objects.ref_delta() {
+            return Err(Issue::Identity);
+        }
+        // Scope only: bind original immutable location/publication; never
+        // decode any private REF object before positive owner consent.
+        drop(first.bound(self, prior, self.artifact(reference, tree)?, None, check)?);
+        let current = anchor.verify(check)?;
+        if current.stamp != self.stamp || current.inventory(check)? != first.inventory {
+            return Err(Issue::Identity);
+        }
+        first.stable(&current)?;
+        if !check() {
+            return Err(Issue::Interrupted);
+        }
+        Ok(CheckedRefOrigin(first))
+    }
+
     /// A new OFS inspection must itself bind the original publication
     /// and complete location closure. Do not inflate or read stage text
     /// until a separately confirmed, single-use comparison.
@@ -439,7 +502,7 @@ impl Probe {
         {
             return Err(Issue::Identity);
         }
-        let first = Image::read(self, anchor, false, check)?;
+        let first = Image::read(self, anchor, ReadPurpose::Existing, check)?;
         if !first.objects.ofs() {
             return Err(Issue::Identity);
         }
@@ -506,6 +569,29 @@ impl Probe {
         )
     }
 
+    // Called solely by the explicit REF owner comparison after separately
+    // consuming its original exact positive review. No copy/restore right.
+    pub fn verify_ref_conflicts(
+        &self,
+        anchor: &Anchor<'_>,
+        prior: &IndexWitness,
+        reference: &str,
+        tree: &str,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Verified> {
+        if !prior.ref_receipt_ready() {
+            return Err(Issue::Identity);
+        }
+        self.verify_conflict_storage(
+            anchor,
+            prior,
+            reference,
+            tree,
+            StorageMode::RefPacked,
+            check,
+        )
+    }
+
     fn verify_conflict_storage(
         &self,
         anchor: &Anchor<'_>,
@@ -524,7 +610,7 @@ impl Probe {
         {
             return Err(Issue::Identity);
         }
-        let first = Image::read(self, anchor, false, check)?;
+        let first = Image::read(self, anchor, storage.purpose(), check)?;
         if !storage.matches(
             first.objects.packed(),
             first.objects.ofs(),
@@ -535,7 +621,10 @@ impl Probe {
         drop(first.bound(self, prior, self.artifact(reference, tree)?, None, check)?);
         // Only after the complete original publication and both capture
         // boundaries agree can we inflate even one object.
-        first.objects.verify(self, check)?;
+        match storage {
+            StorageMode::RefPacked => first.objects.verify_ref(self, check)?,
+            _ => first.objects.verify(self, check)?,
+        }
         let sample = self.sample_tree(anchor.head, check)?;
         if sample.metadata != first.inventory
             || sample.omitted != 0
@@ -548,7 +637,7 @@ impl Probe {
         if current.stamp != self.stamp {
             return Err(Issue::Identity);
         }
-        let last = Image::read(&current, anchor, false, check)?;
+        let last = Image::read(&current, anchor, storage.purpose(), check)?;
         if !storage.matches(
             last.objects.packed(),
             last.objects.ofs(),
