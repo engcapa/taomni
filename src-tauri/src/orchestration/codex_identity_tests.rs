@@ -407,3 +407,93 @@ fn r2704_close_with_an_active_turn_preserves_the_unfinished_disconnect_signal() 
         "codex stopped"
     ));
 }
+
+fn usage_frame(fields: Value) -> Value {
+    let mut body = json!({"threadId":"thread", "turnId":"current",
+        "tokenUsage":{"last":{"inputTokens":12,"cachedInputTokens":2,"outputTokens":4,
+        "reasoningOutputTokens":3},"total":{"inputTokens":120,"outputTokens":40}}});
+    body.as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    body
+}
+
+#[test]
+fn r2756_usage_rejects_conflicting_response_or_request_aliases_before_sequence() {
+    for fields in [
+        json!({"responseId":"r", "response_id":"other"}),
+        json!({"responseId":"r", "response_id":23}),
+        json!({"responseId":" r", "response_id":"r"}),
+        json!({"requestId":"a", "request_id":"b"}),
+        json!({"requestId":"a", "request_id":null}),
+        json!({"responseId":"r", "requestId":"a", "request_id":"b"}),
+        json!({"responseId":"", "requestId":"a"}),
+        json!({"responseId":" r "}),
+        json!({"request_id":"r\nq"}),
+    ] {
+        let (st, tx, mut rx) = fixture();
+        hold(&st);
+        notify(&st, &tx, "thread/tokenUsage/updated", usage_frame(fields));
+        unchanged(&st, &mut rx);
+    }
+}
+
+#[test]
+fn r2757_usage_rejects_competing_channel_values_even_with_equal_totals() {
+    for other in [
+        json!({"input_tokens":12,"cached_input_tokens":3,"output_tokens":4,"reasoning_output_tokens":3}),
+        json!({"input_tokens":12,"cached_input_tokens":2,"output_tokens":4,"reasoning_output_tokens":1}),
+        json!({"input_tokens":12,"cached_input_tokens":2,"output_tokens":4,"reasoning_output_tokens":3,"total_tokens":17}),
+        json!({"input_tokens":12,"cached_input_tokens":2,"output_tokens":4,"reasoning_output_tokens":3,"inputTokens":4}),
+    ] {
+        let (st, tx, mut rx) = fixture();
+        hold(&st);
+        notify(
+            &st,
+            &tx,
+            "thread/tokenUsage/updated",
+            usage_frame(json!({"responseId":"r","usage":other})),
+        );
+        unchanged(&st, &mut rx);
+    }
+}
+
+#[test]
+fn r2757_matching_usage_aliases_keep_response_precedence_and_ignore_cumulative_counts() {
+    for (fields, expected) in [
+        (
+            json!({"responseId":"r","response_id":"r","requestId":"a","request_id":"a"}),
+            Some("r"),
+        ),
+        (json!({"response_id":"r","requestId":37}), Some("r")),
+        (json!({"requestId":"a","request_id":"a"}), Some("a")),
+        (json!({"responseId":null,"request_id":"a"}), Some("a")),
+        (json!({"request_id":null}), None),
+        (json!({}), None),
+    ] {
+        let (st, tx, mut rx) = fixture();
+        hold(&st);
+        notify(
+            &st,
+            &tx,
+            "thread/tokenUsage/updated",
+            json!({"threadId":"thread","turnId":"current","tokenUsage":{"total":{"inputTokens":120,"outputTokens":40}}}),
+        );
+        unchanged(&st, &mut rx);
+        let mut frame = usage_frame(fields);
+        frame["usage"] = json!({"input_tokens":12,"cached_input_tokens":2,"output_tokens":4,
+            "reasoning_output_tokens":3,"total_tokens":16});
+        for seq in 1..=2 {
+            if seq == 2 {
+                frame.as_object_mut().unwrap().remove("tokenUsage");
+            }
+            notify(&st, &tx, "thread/tokenUsage/updated", frame.clone());
+            let event = rx.try_recv().unwrap();
+            assert_eq!(event.source_seq, seq);
+            assert!(matches!(event.event,AdapterEvent::UsageObserved {
+                input:10, cache_read:2, cache_write:0, output:4, reasoning:3,
+                provider_request_id, native_turn_id, ..
+            } if provider_request_id.as_deref()==expected && native_turn_id.as_deref()==Some("current")));
+        }
+    }
+}

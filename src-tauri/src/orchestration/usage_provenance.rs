@@ -38,6 +38,74 @@ impl CanonicalUsageInput {
     }
 }
 
+// The Codex record key includes a response, but not its turn. Resolve this
+// before merging even when neither observation needs a model repair.
+fn verify_codex_response(
+    store: &OrchestrationStore,
+    input: &CanonicalUsageInput,
+    existing: &UsageExistingRow,
+    source: &str,
+) -> Result<Option<String>, OrchestrationError> {
+    let billable = |origin: &str| matches!(origin, "codex_jsonl" | "realtime_provisional");
+    if input.provider_instance != "codex"
+        || input.category != "primary"
+        || !billable(source)
+        || !billable(&input.source_kind)
+    {
+        return Ok(None);
+    }
+    let Some((prior, request)) = existing.10.as_deref().zip(input.request_id.as_deref()) else {
+        // Legacy turn-only matches still follow the cross-source rules.
+        return Ok(None);
+    };
+    if prior != request || request.is_empty() {
+        return Err(mismatch());
+    }
+    let Some((old, new)) = existing.9.as_deref().zip(input.turn_id.as_deref()) else {
+        return Ok(None);
+    };
+    if old == new {
+        return Ok(None);
+    }
+    if old.is_empty() || new.is_empty() {
+        return Err(mismatch());
+    }
+    let dispatch = existing
+        .8
+        .as_deref()
+        .or(input.dispatch_id.as_deref())
+        .ok_or_else(mismatch)?;
+    // A partial link (native ID alone) can corroborate a complete link, but
+    // two separately observed names cannot establish a pair. Any conflicting
+    // reservation, local or native turn makes the alias ambiguous.
+    let native: Option<String> = store
+        .conn
+        .query_row(
+            "SELECT CASE WHEN count(DISTINCT reservation_turn_id)=1 AND min(reservation_turn_id)!=''
+                AND count(DISTINCT nullif(local_turn_id,''))=1
+                AND count(DISTINCT nullif(native_turn_id,''))=1
+                AND max((local_turn_id=?6 AND native_turn_id=?7)
+                    OR (local_turn_id=?7 AND native_turn_id=?6))
+                THEN max(native_turn_id) END
+             FROM reservation_request_links
+             WHERE dispatch_id=?1 AND provider_request_id=?2
+                AND EXISTS(SELECT 1 FROM sessions WHERE dispatch_id=?1 AND provider=?3
+                    AND profile_ref=?4 AND native_session_ref=?5)",
+            rusqlite::params![
+                dispatch,
+                request,
+                input.provider_instance,
+                input.account_scope,
+                input.session_id,
+                old,
+                new
+            ],
+            |r| r.get(0),
+        )
+        .map_err(|e| store_err("verify Codex response turn", e))?;
+    native.map(Some).ok_or_else(mismatch)
+}
+
 fn reconcile_model(
     input: &CanonicalUsageInput,
     key: &str,
@@ -120,6 +188,7 @@ fn reconcile_model(
 
 pub(super) struct PriorObservation {
     pub model: ModelEvidence,
+    pub verified_native_turn: Option<String>,
     pub version: Option<String>,
     pub observed: i64,
     pub quality: String,
@@ -146,6 +215,7 @@ impl PriorObservation {
                     Profile{tier:r.get(6)?,speed:r.get(7)?,thinking_at:r.get(8)?},
                     r.get(9)?,counter(r,10)?,counter(r,11)?))
             ).map_err(|e| store_err("lookup usage pricing provenance", e))?;
+        let verified_native_turn = verify_codex_response(store, input, existing, &source)?;
         let model = reconcile_model(
             input,
             key,
@@ -159,6 +229,7 @@ impl PriorObservation {
         })?;
         Ok(Self {
             model,
+            verified_native_turn,
             version,
             observed,
             quality,

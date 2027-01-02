@@ -211,3 +211,202 @@ fn r2674_realtime_model_is_only_a_consistency_check_in_both_arrival_orders() {
         assert_eq!(reference(&s).confirmed(&s, "codex_jsonl"), Some(52_750));
     }
 }
+
+fn stored_response(s: &OrchestrationStore) -> (i64, String, String, String, i64) {
+    s.conn.query_row(
+        "SELECT count(*) OVER (),turn_id,request_id,source_kind,output_tokens FROM usage_records",
+        [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
+    ).unwrap()
+}
+
+fn live_response() -> CanonicalUsageInput {
+    let mut row = named("gpt-5-codex");
+    row.record_key = "rt:codex:acct:session:resp".into();
+    row.source_kind = "realtime_provisional".into();
+    row.usage_quality = "provisional".into();
+    row.output = 20;
+    row
+}
+
+#[test]
+fn r2758_known_model_does_not_authorize_another_turn_to_correct_the_response() {
+    let mut s = OrchestrationStore::open_in_memory("confirmed-turn").unwrap();
+    let row = named("gpt-5-codex");
+    add(&mut s, &row, NOW).unwrap();
+    let mut line = legacy();
+    line["model"] = json!("gpt-5-codex");
+    line["turn_id"] = json!("elsewhere");
+    line["usage"]["output_tokens"] = json!(3);
+    let foreign = parse(&line).unwrap();
+    assert_eq!(foreign.record_key, row.record_key);
+    let err = add(&mut s, &foreign, NOW + 1).unwrap_err();
+    assert_eq!(err.message_key, "orch.error.usageAttributionMismatch");
+    assert_eq!(
+        stored_response(&s),
+        (1, "turn".into(), "resp".into(), "codex_jsonl".into(), 4)
+    );
+    let original = reference(&s);
+    assert_eq!(original.observed_at, NOW);
+    assert_eq!(original.version.as_deref(), Some(DEFAULT_PRICING_VERSION));
+    assert_eq!(original.confirmed(&s, "codex_jsonl"), Some(52_750));
+}
+
+#[test]
+fn r2759_live_and_logged_response_cannot_replace_an_unrelated_turn_in_either_order() {
+    let live = live_response();
+    let log = named("gpt-5-codex");
+    for (prior, incoming) in [(&live, &log), (&log, &live), (&live, &live)] {
+        let mut s = OrchestrationStore::open_in_memory("turn-conflict").unwrap();
+        add(&mut s, prior, NOW).unwrap();
+        let before = stored_response(&s);
+        let mut other = incoming.clone();
+        other.turn_id = Some("other".into());
+        assert_eq!(
+            add(&mut s, &other, NOW + 1).unwrap_err().message_key,
+            "orch.error.usageAttributionMismatch"
+        );
+        assert_eq!(stored_response(&s), before);
+        let mut rebound = prior.clone();
+        rebound.request_id = Some("other".into());
+        assert!(add(&mut s, &rebound, NOW + 1).is_err());
+        assert_eq!(stored_response(&s), before);
+    }
+}
+
+fn linked_turns() -> OrchestrationStore {
+    let s = OrchestrationStore::open_in_memory("turn-alias").unwrap();
+    s.conn.execute_batch("INSERT INTO runs(id,project_id,base_ref,objective,coordinator_principal,lead_agent,policy_version,state,created_at)
+        VALUES('r','project','main','test','human','Codex','v1','active',1);
+        INSERT INTO tasks(id,run_id,title,agent_id,branch,spec_json,requested_scope_json,state,created_at,updated_at)
+        VALUES('t','r','one','Codex','branch','{}','[]','running',1,1);
+        INSERT INTO dispatches(id,task_id,attempt_seq,agent_id,environment_id,worktree_id,grant_set_id,state,created_at)
+        VALUES('a','t',1,'Codex','local','wt','g','active',1);
+        INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,workspace_identity,updated_at)
+        VALUES('s','a','codex','1','acct','session','wt',1);
+        INSERT INTO reservation_request_links(dispatch_id,reservation_turn_id,local_turn_id,native_turn_id,provider_request_id,created_at_ms)
+        VALUES('a','turn-1','','turn','resp',1),('a','turn-1','local','turn','resp',1);").unwrap();
+    s
+}
+
+#[test]
+fn r2759_only_a_single_original_dispatch_request_link_can_explain_two_turn_names() {
+    let mut live = live_response();
+    live.turn_id = Some("local".into());
+    live.dispatch_id = Some("a".into());
+    let log = named("gpt-5-codex");
+    for pair in [[&live, &log], [&log, &live]] {
+        let mut s = linked_turns();
+        for row in pair {
+            add(&mut s, row, NOW).unwrap();
+        }
+        assert_eq!(
+            stored_response(&s),
+            (1, "turn".into(), "resp".into(), "codex_jsonl".into(), 4)
+        );
+        let owner: String = s
+            .conn
+            .query_row("SELECT dispatch_id FROM usage_records", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(owner, "a");
+        assert_eq!(reference(&s).confirmed(&s, "codex_jsonl"), Some(52_750));
+    }
+    let mut missing = linked_turns();
+    add(&mut missing, &live, NOW).unwrap();
+    // A missing model still requires the exact turn, even with a proven alias.
+    assert!(add(&mut missing, &parse(&legacy()).unwrap(), NOW + 1).is_err());
+    assert_eq!(stored_response(&missing).1, "local");
+    for sql in [
+        "UPDATE sessions SET native_session_ref='other'",
+        "UPDATE sessions SET profile_ref='other'",
+        "DELETE FROM reservation_request_links",
+        "UPDATE reservation_request_links SET provider_request_id='other' WHERE local_turn_id='local'",
+        "UPDATE reservation_request_links SET local_turn_id='other' WHERE local_turn_id=''",
+        "UPDATE reservation_request_links SET native_turn_id='other' WHERE local_turn_id=''",
+        "UPDATE reservation_request_links SET reservation_turn_id='resume-2' WHERE local_turn_id=''",
+    ] {
+        let mut s = linked_turns();
+        add(&mut s, &live, NOW).unwrap();
+        s.conn.execute_batch(sql).unwrap();
+        assert_eq!(
+            add(&mut s, &log, NOW + 1).unwrap_err().message_key,
+            "orch.error.usageAttributionMismatch",
+            "{sql}"
+        );
+        assert_eq!(
+            stored_response(&s),
+            (
+                1,
+                "local".into(),
+                "resp".into(),
+                "realtime_provisional".into(),
+                20
+            )
+        );
+    }
+}
+
+#[test]
+fn r2760_the_same_response_name_does_not_change_other_providers_turn_rules() {
+    let mut s = OrchestrationStore::open_in_memory("provider-turn").unwrap();
+    add(&mut s, &named("gpt-5-codex"), NOW).unwrap();
+    let mut other = live_response();
+    other.record_key = "rt:claude-code:acct:session:resp".into();
+    other.provider_instance = "claude-code".into();
+    other.model = "claude-sonnet-4".into();
+    other.turn_id = Some("provider-local".into());
+    add(&mut s, &other, NOW + 1).unwrap();
+    other.record_key = "claude:acct:session:resp".into();
+    other.source_kind = "claude_jsonl".into();
+    other.usage_quality = "confirmed".into();
+    other.turn_id = Some("provider-native".into());
+    other.output = 6;
+    add(&mut s, &other, NOW + 2).unwrap();
+    let rows: (i64, i64, i64) = s
+        .conn
+        .query_row(
+            "SELECT count(*),
+            sum(provider_instance='codex' AND turn_id='turn' AND output_tokens=4),
+            sum(provider_instance='claude-code' AND turn_id='provider-native' AND output_tokens=6)
+         FROM usage_records WHERE request_id='resp' AND usage_quality='confirmed'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(rows, (2, 1, 1));
+}
+
+#[test]
+fn r2760_one_response_keeps_same_turn_corrections_duplicates_and_missing_turn_backfill() {
+    let live = live_response();
+    let log = named("gpt-5-codex");
+    for rows in [
+        [&live, &live, &log],
+        [&log, &live, &log],
+        [&log, &log, &live],
+    ] {
+        let mut s = OrchestrationStore::open_in_memory("turn-repeat").unwrap();
+        let mut first = rows[0].clone();
+        first.turn_id = None;
+        add(&mut s, &first, NOW).unwrap();
+        for row in rows {
+            add(&mut s, row, NOW + 1).unwrap();
+        }
+        assert_eq!(
+            stored_response(&s),
+            (1, "turn".into(), "resp".into(), "codex_jsonl".into(), 4)
+        );
+        assert_eq!(reference(&s).confirmed(&s, "codex_jsonl"), Some(52_750));
+        let mut corrected = log.clone();
+        corrected.output = 3;
+        add(&mut s, &corrected, NOW + 2).unwrap();
+        corrected.turn_id = None;
+        add(&mut s, &corrected, NOW + 3).unwrap();
+        assert_eq!(
+            stored_response(&s),
+            (1, "turn".into(), "resp".into(), "codex_jsonl".into(), 3)
+        );
+        let view = s.query_usage_summary(None, None, None, 0, NOW + 4).unwrap();
+        assert_eq!((view.total_tokens, view.estimated_records), (15, 1));
+        assert_eq!(reference(&s).confirmed(&s, "codex_jsonl"), Some(42_750));
+    }
+}

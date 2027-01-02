@@ -545,6 +545,19 @@ verification:
       that each amount stays with its label and the warning and focus outline remain legible. Confirm that the live region is announced
       after a change and does not steal focus.
   native:
+  - check: Keep the original turn and amount when a priced Codex response reappears
+    method: external
+    reason: >-
+      In an isolated authorized profile, import a priced response containing 12 input tokens including
+      two cached and four output including three reasoning. Under the same account, session, response
+      and explicit model replay a second turn with three output. Check the attribution conflict, the
+      original 16 tokens, original price window and amount, and unchanged owner. Repeat with provisional
+      and confirmed observations in both orders. Provide a unique original dispatch link pairing local
+      and native turn names with the same response and reservation. Confirm one charge under the native
+      turn even if the local observation arrives last. Remove that pairing, change session or supply
+      a second reservation and verify rejection. On the original turn, replay the corrected three output
+      twice and verify one estimate for 15 tokens. Check an equal response name from a different
+      provider independently. Retain only redacted count and status evidence.
   - check: Verify unpriced Codex responses with no recorded model
     method: external
     reason: Import an authorized flat response with a stable ID, 12 input tokens including two cached and four output including

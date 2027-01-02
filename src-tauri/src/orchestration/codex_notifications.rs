@@ -1,4 +1,45 @@
 use super::*;
+use crate::orchestration::usage_codex::Channels;
+
+// A response and its request may have different IDs. Check each spelling
+// before preferring the response. Never turn contradictory IDs into an
+// anonymous sequence-based charge.
+fn usage_observation(params: &Value) -> Option<(Channels, Option<String>)> {
+    let mut selected = None;
+    for (camel, snake) in [("responseId", "response_id"), ("requestId", "request_id")] {
+        let (a, b) = (params.get(camel), params.get(snake));
+        if a.zip(b).is_some_and(|(first, second)| first != second) {
+            return None;
+        }
+        selected = selected.or(a.or(b).filter(|id| !id.is_null()));
+    }
+    let id = match selected {
+        Some(value) => {
+            let id = value.as_str()?;
+            if id.is_empty() || id.trim() != id || id.chars().any(char::is_control) {
+                return None;
+            }
+            Some(id.to_owned())
+        }
+        None => None,
+    };
+    // Only last and the legacy usage describe this observation. Total is
+    // cumulative. Compare all normalized channels, not just the grand total.
+    let mut channels = None;
+    for data in [params.pointer("/tokenUsage/last"), params.get("usage")]
+        .into_iter()
+        .flatten()
+    {
+        let sample = Channels::parse(data)?;
+        if channels
+            .replace(sample)
+            .is_some_and(|other| other != sample)
+        {
+            return None;
+        }
+    }
+    Some((channels?, id))
+}
 
 pub(super) fn handle_codex_notification(
     method: &str,
@@ -66,22 +107,7 @@ pub(super) fn handle_codex_notification(
             let _ = events_tx.send(env);
         }
         "thread/tokenUsage/updated" => {
-            if let Some(u) = params
-                .pointer("/tokenUsage/last")
-                .or_else(|| params.get("usage"))
-            {
-                let Some(usage) = crate::orchestration::usage_codex::Channels::parse(u) else {
-                    return;
-                };
-                let provider_request_id = params
-                    .get("responseId")
-                    .or_else(|| params.get("response_id"))
-                    .or_else(|| params.get("requestId"))
-                    .or_else(|| params.get("request_id"))
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned);
+            if let Some((usage, provider_request_id)) = usage_observation(params) {
                 let native_turn_id = st.active_turn_id.clone();
                 let model = params
                     .get("model")

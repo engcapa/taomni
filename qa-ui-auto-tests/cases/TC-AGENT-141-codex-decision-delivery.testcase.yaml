@@ -330,6 +330,19 @@ verification:
       Resolve a typed request without a turn hint on the original thread. Check that a string ID cannot
       clear its numeric counterpart. Stop before a start reply, deliver it late and confirm no new turn.
       Record unfinished disconnect and independent process exit evidence separately.
+  - check: Bind each live Codex charge to one consistent response and one current usage sample
+    method: external
+    reason: >-
+      Use an isolated approved protocol fixture on an active turn with an outstanding approval. Vary
+      responseId versus response_id, then requestId versus request_id. Keep the two names of each ID
+      consistent and change only the cached or reasoning count between tokenUsage.last and usage,
+      keeping input and output totals unchanged. For each conflict verify no usage event, reservation
+      link, charge or sequence advance. The active turn and original approval remain intact.
+      Repeat with matching snake and camel spellings and distinct response and request IDs. Verify
+      the response takes precedence and repeated delivery leaves one charge. With no response ID
+      verify the request fallback. With neither ID verify no fabricated request. Supply a much larger
+      tokenUsage.total alongside last, then only total. Only last contributes to this observation.
+      Keep the protocol fixture and the real provider transcript checks separate and redact all IDs.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

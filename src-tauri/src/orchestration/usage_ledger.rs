@@ -266,7 +266,14 @@ impl OrchestrationStore {
                 .clone()
                 .or(inherited_dispatch_id)
                 .or(edisp);
-            let merged_turn = input.turn_id.clone().or(inherited_turn_id).or(eturn);
+            // A late local alias cannot displace the verified native turn.
+            let merged_turn = prior
+                .verified_native_turn
+                .as_ref()
+                .or(input.turn_id.as_ref())
+                .cloned()
+                .or(inherited_turn_id)
+                .or(eturn);
             let merged_req = input.request_id.clone().or(inherited_request_id).or(ereq);
             (
                 merge(ei, input.non_cached_input),
