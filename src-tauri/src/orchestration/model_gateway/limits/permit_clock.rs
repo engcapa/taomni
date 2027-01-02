@@ -165,3 +165,44 @@ impl Registry {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn r3020_registry_capacity_denies_new_check_without_evicting_live_exact_identity() {
+        let epoch = Arc::new(AtomicU64::new(1));
+        let now = Instant::now();
+        let mut registry = Registry::default();
+        let permit = |revision| Permit {
+            generation: "g".into(),
+            instance: "instance".into(),
+            epoch: 1,
+            revision: format!("revision-{revision}"),
+            credential: "digest".into(),
+            approved: 501,
+            expires: 501 + TTL,
+        };
+        for index in 0..MAX_LIVE {
+            registry
+                .insert("account", &permit(index), &epoch, now, now)
+                .unwrap();
+        }
+        assert_eq!(registry.entries.len(), MAX_LIVE);
+        assert!(
+            registry
+                .insert("other-account", &permit(MAX_LIVE), &epoch, now, now)
+                .is_err()
+        );
+        assert!(registry.current("account", &permit(0), 502, now));
+        assert!(!registry.current("other-account", &permit(0), 502, now));
+        assert!(!registry.current("account", &permit(0), 501 + TTL, now));
+        assert_eq!(registry.entries.len(), MAX_LIVE - 1);
+        registry
+            .insert("other-account", &permit(MAX_LIVE), &epoch, now, now)
+            .unwrap();
+        assert!(registry.current("other-account", &permit(MAX_LIVE), 502, now));
+        assert!(!registry.current("account", &permit(0), 502, now));
+    }
+}

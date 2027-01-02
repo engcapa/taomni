@@ -57,6 +57,29 @@ fn r3016_observed_expired_provider_permit_never_returns_when_wall_clock_rolls_ba
 }
 
 #[test]
+fn r3016_old_exact_stamp_cannot_consume_one_shot_after_expiry_and_clock_return() {
+    let owner = OrchestrationService::open_in_memory("g").unwrap();
+    let scope = Scope::new(&login("codex", "account", 1)).unwrap();
+    let old = owner.commit(|s| armed(&owner, &scope, s)).unwrap();
+    owner
+        .commit(|s| {
+            assert_eq!(scope.project(s, &owner, 501 + TTL)?["phase"], "review");
+            Ok(())
+        })
+        .unwrap();
+    // No scheduler check or second review may conveniently retire the old
+    // stamp first: this is the actual pre-dispatch consumption boundary.
+    owner
+        .commit(|s| {
+            assert!(scope.consume(s, &owner, &old, "stale", 502).is_err());
+            assert!(scope.hold(s)?.unwrap().trial.is_none());
+            assert!(read::<Permit>(s, &scope.permit())?.is_some());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn r3017_a_backward_wall_observation_retires_even_within_permit_or_waiting_hold() {
     for backward in [503, 99] {
         let owner = OrchestrationService::open_in_memory("g").unwrap();

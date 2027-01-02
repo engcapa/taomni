@@ -473,6 +473,9 @@ impl Scope {
         now: i64,
         issued: std::time::Instant,
     ) -> Result<()> {
+        if owner.is_vault_locked() || owner.is_frozen() || owner.generation() != s.generation() {
+            return Err(blocked());
+        }
         let mut h = self
             .hold(s)?
             .filter(|h| !h.expired(now))
