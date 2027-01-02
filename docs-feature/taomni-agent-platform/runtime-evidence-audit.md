@@ -6,7 +6,7 @@
 
 **R3036–R3040 · 原四端点之外的区间 RSS（opt-in）**。[原时序和测量边界](rounds-3036-3040.md)。v7/v8 与原端点分别、严格原 phase duration、独立 paired 完整窗口；实际 Node24/24、独立2/2，真实 leaf 定向但全树9/10因 children 不可读；完整串行基准、Native/同机真实配对未验。
 
-**R3031–R3035 · 未公布 OFS renderer 草案（首跑失败待复测）**。[独立用例和证据边界](rounds-3031-3035.md)。明确 opt-in 的合成 fixture、TC-AGENT-OFS-CONFLICT-01(B) 独立源码窄复核后首次精确浏览器46/224步通过、第47步原第二页选项不可达而失败；保持224步并追加10步分页导航，修订234步待整份复测。真实 Native 未验、旧模式不变；未公布 capability。
+**R3031–R3035 · 未公布 OFS renderer 合成 fixture（完整复测通过）**。[独立用例和证据边界](rounds-3031-3035.md)。明确 opt-in 的合成 fixture、TC-AGENT-OFS-CONFLICT-01(B) 独立源码窄复核后首次精确浏览器46/224步通过、第47步原第二页选项不可达而失败；保持224步并追加10步自然导航，精确Chromium复测234/234、R1–R5全部通过，原失败保留。真实 Native 未验、旧模式不变；未公布 capability。
 
 **R3026–R3030 开发增量**　[Linux 原凭据父目录固定句柄](rounds-3026-3030.md)。原检查后父目录/整个 HOME 替换不再触及异己 leaf，检测变化后不继续 retirement，原 mode/幂等/退出门禁保留。实际可丢弃文件操作2/5→16/16；TC-AGENT-033(N) 只增独立外验，完整 Native/真实退出/namespace 未验。
 
