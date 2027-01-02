@@ -66,6 +66,46 @@ impl Original {
         }
         hex::encode(hash.finalize())
     }
+
+    /// Re-fetching a surviving receipt with an older witnessed cutoff is
+    /// idempotent, including after the one authorized restoration. A second
+    /// loss must never use that restoration audit as a new original witness.
+    fn witnessed(
+        &self,
+        store: &OrchestrationStore,
+        version: &str,
+        raw: &str,
+        surviving: bool,
+        now: i64,
+    ) -> Result<bool, OrchestrationError> {
+        let id = operation(version);
+        let digest = self.commitment(version, raw);
+        let (all, original, restored): (i64, i64, i64) = store
+            .conn
+            .query_row(
+                "SELECT count(*),
+                    count(CASE WHEN a.actor='core' AND a.policy=?2
+                       AND a.decision='verified' AND a.result=?3 AND a.created_at=?4
+                       THEN 1 END),
+                    count(CASE WHEN a.actor='core' AND a.policy=?5
+                       AND a.decision='restored' AND a.created_at>?4 AND a.created_at<=?6
+                       AND a.result<>a.operation_id
+                       AND length(a.result)=70 AND substr(a.result,1,6)='price:'
+                       AND substr(a.result,7) NOT GLOB '*[^0-9a-f]*'
+                       AND (SELECT count(*) FROM (SELECT 1 FROM audit_log p
+                            WHERE p.operation_id=a.result AND p.policy=?2 LIMIT 2))=1
+                       AND EXISTS(SELECT 1 FROM audit_log p
+                            WHERE p.operation_id=a.result AND p.actor='core' AND p.policy=?2
+                              AND p.decision='verified' AND p.created_at<=a.created_at
+                              AND length(p.result)=64 AND p.result NOT GLOB '*[^0-9a-f]*')
+                       THEN 1 END)
+                   FROM (SELECT * FROM audit_log WHERE operation_id=?1 LIMIT 3) a",
+                params![id, ORIGINAL, digest, self.fetched, RESTORED, now],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(|_| invalid())?;
+        Ok(original == 1 && (all == 1 || (surviving && all == 2 && restored == 1)))
+    }
 }
 
 // Only the transaction creating a verified version can record this witness.
@@ -210,11 +250,15 @@ impl Refresh<'_> {
         if existing == Some(false) || original.window <= 0 || original.fetched >= now {
             return Err(invalid());
         }
+        let witnessed = original.witnessed(store, &version, raw, existing.is_some(), now)?;
+        if existing.is_none() && !witnessed {
+            return Err(invalid());
+        }
         // A witness proves local observation only. Verify the old signature
         // under today's revocation policy at the original observation instant.
         let old = self
             .policy
-            .verify_original(raw, original.fetched, original.expiry)?;
+            .verify_original(raw, original.fetched, original.expiry, witnessed)?;
         if old.version() != version
             || serde_json::to_string(&old.rates).map_err(|_| invalid())? != original.rates
         {
@@ -224,20 +268,6 @@ impl Refresh<'_> {
             return Ok(Observation::Local);
         }
         let id = operation(&version);
-        let digest = original.commitment(&version, raw);
-        let recorded: bool = store
-            .conn
-            .query_row(
-                "SELECT count(*)=1 AND count(CASE WHEN actor='core' AND policy=?2
-                    AND decision='verified' AND result=?3 AND created_at=?4 THEN 1 END)=1
-                   FROM audit_log WHERE operation_id=?1",
-                params![id, ORIGINAL, digest, original.fetched],
-                |r| r.get(0),
-            )
-            .map_err(|_| invalid())?;
-        if !recorded {
-            return Err(invalid());
-        }
         let inserted = store
             .conn
             .execute(
