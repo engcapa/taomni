@@ -262,6 +262,7 @@ def main():
     print("Preparing", group, current(), clean_source(), stage, flush=True)
     with tempfile.TemporaryDirectory(dir=temp, prefix="browser-qa-") as work:
         scratch = Path(work)
+        probe_valid = True
         if group == "restricted":
             from restricted import workbench
             workbench(scratch, cache, env, output)
@@ -274,6 +275,9 @@ def main():
                 qualify(stage, upgrade=flags["upgrade"])
             record = pinned_env(env, group, stage, kit)
             record_stage(group, stage, output, record)
+            if sys.platform == "darwin":
+                from macos_metal import capture
+                probe_valid = capture(scratch, output, record)
         if os.name == "nt" and any(case in native(2, 3, 4, 33, 34, 35) for case in ids):
             from windows_trace import observer
             observer(scratch, output, env)
@@ -288,6 +292,8 @@ def main():
             execute(group, ids, output, env, display=args.display, ime=args.ime)
         else:
             hosted(group, ids, output, env)
+        # Neither a failed probe nor missing hardware can skip the desktop.
+        require(probe_valid, "Incomplete macOS Metal control. See macos-metal.json")
 
 
 if __name__ == "__main__":

@@ -2,6 +2,36 @@ use super::*;
 use taomni_browser_routing::portable::ProxyKind;
 
 #[test]
+fn duplicate_bootstrap_intents_are_never_admitted_or_counted_as_observed_children() {
+    for (role, name, index) in [
+        (b'g', "browser-apple-gpu-relaunch", 1),
+        (b'n', "browser-apple-network-relaunch", 2),
+    ] {
+        let mut guard = Guard {
+            group: 0,
+            app: CString::default(),
+            binding: Binding::default(),
+            native: None,
+            intents: BTreeMap::new(),
+            observed: BTreeMap::new(),
+            required: BTreeSet::new(),
+            ready: false,
+        };
+        guard.intent(role).unwrap();
+        assert_eq!(guard.intent(role).unwrap_err().to_string(), name);
+        assert_eq!(
+            guard.finish().unwrap()["intent"][index],
+            serde_json::json!([2, 0])
+        );
+        assert!(guard.complete(1).is_err());
+        assert!(guard.intent(b'?').is_err());
+        guard.binding.diagnostic = 1;
+        assert!(guard.intent(b'a').is_err());
+        assert!(guard.intent(b'v').is_err());
+    }
+}
+
+#[test]
 fn darwin_descriptor_snapshot_separates_unbound_listening_connected_and_stale_sockets() {
     use std::{
         net::{TcpListener, TcpStream, UdpSocket},

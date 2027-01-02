@@ -204,7 +204,16 @@ impl Guard {
         }
         let count = self.intents.entry(role).or_default();
         *count = count.checked_add(1).ok_or_else(denied)?;
-        if *count > 512 || *count > 1 && b"gn".contains(&role) {
+        if *count > 1 && b"gn".contains(&role) {
+            // A second intent is a veto even before the first census. It
+            // proves neither a helper crash nor a missing Metal device.
+            return Err(io::Error::other(if role == b'g' {
+                "browser-apple-gpu-relaunch"
+            } else {
+                "browser-apple-network-relaunch"
+            }));
+        }
+        if *count > 512 {
             return Err(denied());
         }
         Ok(())
