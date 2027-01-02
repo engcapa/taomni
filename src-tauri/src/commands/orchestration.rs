@@ -135,23 +135,13 @@ pub async fn orchestration_subscribe(
                         break;
                     }
                     if event.follows_snapshot(&expected_gen, watermark) {
-                        // The window notification is an invalidation signal only.
-                        // Do not disclose a main-only action type to detached windows.
-                        let event_type = if (window.label() != "main"
-                            || service.is_read_only()
-                            || service.is_vault_locked())
-                            && crate::orchestration::gates::is_main_only_event(&event)
-                        {
-                            "projection.invalidated"
-                        } else {
-                            event.event_type.as_str()
-                        };
-                        let _ = window.emit(
+                        let _ = window.emit_to(
+                            tauri::EventTarget::webview_window(window.label()),
                             "orchestration:event",
                             serde_json::json!({
                                 "generation": event.generation,
                                 "seq": event.seq,
-                                "eventType": event_type
+                                "eventType": event.notification_kind()
                             }),
                         );
                     }
@@ -160,7 +150,8 @@ pub async fn orchestration_subscribe(
                     if !service.has_subscription(&sub_id) {
                         break;
                     }
-                    let _ = window.emit(
+                    let _ = window.emit_to(
+                        tauri::EventTarget::webview_window(window.label()),
                         "orchestration:event",
                         serde_json::json!({
                             "generation": expected_gen,

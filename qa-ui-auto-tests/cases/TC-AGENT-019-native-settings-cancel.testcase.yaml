@@ -194,6 +194,13 @@ verification:
     reason: Match a same-generation commit after the watermark to a single invalidation, including decimal sequences
       above 2^53. Do not replay earlier events or another generation. Verify lag forces resynchronization and
       private actions do not disclose bodies or paths to other windows. Record only counts and redacted cursors.
+  - method: external
+    check: Compare delayed event pages with the notifications delivered to each subscribed desktop window.
+    reason: Queue events.since while locked and unlock before admission. Also lock and unlock while a private page
+      is being read. An obsolete request must keep only the public projection or request a new snapshot without
+      returning the old page or advancing its cursor. Verify an unchanged main owner still receives the full event.
+      With two live windows check scoped notification and lag delivery, including the 80 percent budget warning.
+      No other action type, entity, path, branch, operator or projection belongs in the notification stream.
   - check: Native runtime boundary
     method: automated
     reason: The refreshed snapshot must come from the desktop orchestration service.

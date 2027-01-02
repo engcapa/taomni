@@ -3,6 +3,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { currentWindowLabel } from "../windowLabel";
 import { useAppStore } from "../../stores/appStore";
 
 export const ORCHESTRATION_PROTOCOL_V1 = "taomni.orchestration.contract.v1" as const;
@@ -383,13 +384,16 @@ export async function orchestrationListenEvents(
   onEvent: (payload: { generation?: string; seq?: string; resync?: boolean; eventType?: string }) => void,
 ): Promise<() => void> {
   try {
+    // Tauri's default Any listener also receives other windows' targeted
+    // notices. Bind to this webview when the runtime exposes its label.
+    const label = currentWindowLabel();
     const unlisten = await listen<unknown>("orchestration:event", (ev) => {
       if (typeof ev.payload === "string") {
         onEvent({ seq: ev.payload });
       } else if (ev.payload && typeof ev.payload === "object") {
         onEvent(ev.payload as { generation?: string; seq?: string; resync?: boolean; eventType?: string });
       }
-    });
+    }, label ? { target: label } : undefined);
     return unlisten;
   } catch {
     return () => {};

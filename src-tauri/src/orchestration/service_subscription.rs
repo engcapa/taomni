@@ -374,6 +374,16 @@ impl OrchestrationService {
 }
 
 impl OrchestrationEvent {
+    /// Global Tauri listeners can also observe a targeted notification. The
+    /// authorized delta is the only place to disclose action types and bodies.
+    pub(crate) fn notification_kind(&self) -> &'static str {
+        if self.event_type == "budget.warning_80" {
+            "budget.warning_80"
+        } else {
+            "projection.invalidated"
+        }
+    }
+
     pub(crate) fn follows_snapshot(&self, generation: &str, watermark: u64) -> bool {
         self.generation == generation && self.seq.parse::<u64>().is_ok_and(|seq| seq > watermark)
     }

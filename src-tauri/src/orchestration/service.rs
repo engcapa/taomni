@@ -335,6 +335,10 @@ impl OrchestrationService {
     /// writer. A locked request cannot inherit a later unlocked epoch.
     pub(crate) fn capture_request_epoch(&self, command: &str) -> Result<u64, OrchestrationError> {
         let observed = self.request_authority.load(Ordering::Acquire);
+        // Public deltas remain available. Preserve the lock bit through queuing.
+        if command == "events.since" {
+            return Ok(observed);
+        }
         let epoch = observed & !VAULT_LOCKED_BIT;
         if requires_unlocked_vault(command) && observed & VAULT_LOCKED_BIT != 0 {
             return Err(OrchestrationError::new(

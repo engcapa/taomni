@@ -12,6 +12,8 @@ use orch::dispatch_cmd::{dispatch_command, req_str};
 use orch::store::{OrchestrationStore, now_ms};
 use serde_json::json;
 
+#[path = "event_read.rs"]
+mod event_read;
 #[path = "task_reference_copy.rs"]
 mod task_reference_copy;
 
@@ -118,7 +120,7 @@ impl OrchestrationService {
                 previews: self.previews.clone(),
             };
             let res = self.store_guard().and_then(|mut store| {
-                host_ctx.vault_locked = self.is_vault_locked();
+                host_ctx.vault_locked = request.command == "events.since" || self.is_vault_locked();
                 orch::admission::authorize(&store, principal, &request)?;
                 dispatch_command(&mut store, principal, &request, now_ms(), None, &host_ctx)
             });
@@ -360,7 +362,11 @@ impl OrchestrationService {
             verify_live_mutation(self, authority, request_epoch)?;
             orch::admission::authorize(store, principal, &request)?;
             verify_live_mutation(self, authority, request_epoch)?;
-            host_ctx.vault_locked = self.is_vault_locked();
+            host_ctx.vault_locked = if request.command == "events.since" {
+                !self.can_read_private_events(principal, request_epoch)
+            } else {
+                self.is_vault_locked()
+            };
             host_ctx.diagnostic_read =
                 orch::worker_sessions::diagnosis::lookup(self, store, principal, &request);
             host_ctx.period_approval = period
@@ -433,6 +439,15 @@ impl OrchestrationService {
         });
         match result {
             Ok((seq, result, next)) => {
+                if request.command == "events.since" && !host_ctx.vault_locked {
+                    return self.publish_private_events(
+                        principal,
+                        request_epoch,
+                        request.request_id,
+                        seq,
+                        result,
+                    );
+                }
                 if request.command == "checkpoint.capture" {
                     let finished = orch::checkpoint_publication::finish(
                         self,
