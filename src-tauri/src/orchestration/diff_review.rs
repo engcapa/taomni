@@ -84,7 +84,9 @@ pub fn capture_git_diff_snapshot(
     let base_content = if base_blob.chars().all(|c| c == '0') {
         String::new()
     } else {
-        WorktreeManager::run_safe_git(
+        // Git metadata helpers trim the terminal newline, but this output
+        // is the actual blob text. Preserve its original line coordinates.
+        WorktreeManager::run_safe_git_raw(
             worktree_path,
             &["show", &format!("{base_commit}:{base_lookup}")],
         )

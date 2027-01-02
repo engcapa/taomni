@@ -240,3 +240,194 @@ fn ordinary_real_git_capture_preserves_base_and_modified_annotation_coordinates(
             .all(|r| r["snapshotId"] == next.snapshot_id)
     );
 }
+
+#[test]
+fn ordinary_explicit_side_rejects_sparse_duplicate_and_nonexistent_coordinates() {
+    let mut s = fixture();
+    save(&s, "one", 1, "keep\nold\n", "keep\nnew\n");
+    let invalid = [
+        (
+            "base",
+            json!([
+                {"line":1,"baseLine":1,"kind":"ctx","text":"keep"},
+                {"line":3,"baseLine":3,"kind":"del","text":"old"}
+            ]),
+        ),
+        (
+            "base",
+            json!([
+                {"line":1,"baseLine":1,"kind":"ctx","text":"keep"},
+                {"line":2,"baseLine":1,"kind":"del","text":"old"}
+            ]),
+        ),
+        (
+            "modified",
+            json!([
+                {"line":1,"baseLine":1,"kind":"ctx","text":"keep"},
+                {"line":3,"kind":"add","text":"new"}
+            ]),
+        ),
+        (
+            "modified",
+            json!([
+                {"line":1,"baseLine":1,"kind":"ctx","text":"keep"},
+                {"line":1,"kind":"add","text":"new"}
+            ]),
+        ),
+    ];
+    // Deliberately incomplete historical metadata, not a new writer format.
+    for (side, rows) in invalid {
+        s.conn
+            .execute(
+                "UPDATE review_snapshots SET diff_lines_json=?1 WHERE snapshot_id='one'",
+                [rows.to_string()],
+            )
+            .unwrap();
+        assert!(annotate(&mut s, &note("invalid", Some(json!(side)), 1, 1)).is_err());
+    }
+    let exact = compute_structured_diff_lines("keep\nold\n", "keep\nnew\n");
+    s.conn
+        .execute(
+            "UPDATE review_snapshots SET diff_lines_json=?1 WHERE snapshot_id='one'",
+            [serde_json::to_string(&exact).unwrap()],
+        )
+        .unwrap();
+    for side in ["base", "modified"] {
+        for (start, end) in [(0, 1), (2, 1), (1, 3), (i64::MAX, i64::MAX)] {
+            assert!(annotate(&mut s, &note("invalid", Some(json!(side)), start, end)).is_err());
+        }
+        annotate(&mut s, &note(side, Some(json!(side)), 1, 2)).unwrap();
+    }
+    assert_eq!(rows(&s).as_array().unwrap().len(), 2);
+}
+
+#[cfg(target_os = "linux")]
+fn captured_base_end(base: &[u8], last_line: usize, expected: &str) {
+    use std::process::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let git = |args: &[&str]| {
+        assert!(
+            Command::new("git")
+                .current_dir(repo)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["config", "user.name", "Fixture"]);
+    git(&["config", "user.email", "fixture@example.invalid"]);
+    git(&["config", "core.autocrlf", "false"]);
+    std::fs::write(repo.join("example.txt"), base).unwrap();
+    git(&["add", "example.txt"]);
+    git(&["commit", "-qm", "base"]);
+    let oid = WorktreeManager::run_safe_git(repo, &["rev-parse", "HEAD"]).unwrap();
+    std::fs::write(repo.join("example.txt"), "changed\n").unwrap();
+    let mut s = fixture();
+    let snap =
+        capture_git_diff_snapshot(&mut s, "task", repo, &oid, "example.txt", None, 10).unwrap();
+    let row = snap
+        .lines
+        .iter()
+        .find(|r| r.base_line == Some(last_line))
+        .expect("captured trailing base line");
+    assert_eq!(row.text, expected);
+    let mut p = note(
+        "base-end",
+        Some(json!("base")),
+        last_line as i64,
+        last_line as i64,
+    );
+    p["snapshotId"] = json!(snap.snapshot_id);
+    annotate(&mut s, &p).unwrap();
+    // A second snapshot projects the retained exact old-side text, even empty.
+    std::fs::write(repo.join("example.txt"), "changed again\n").unwrap();
+    capture_git_diff_snapshot(&mut s, "task", repo, &oid, "example.txt", None, 20).unwrap();
+    assert_eq!(rows(&s)[0]["originalSnippet"], expected);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn ordinary_capture_lf_trailing_blank_base_line_is_not_discarded() {
+    captured_base_end(b"first\n\n", 2, "");
+    captured_base_end(b"\n", 1, "");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn ordinary_capture_crlf_trailing_blank_base_line_is_not_a_stray_carriage_return() {
+    captured_base_end(b"first\r\n\r\n", 2, "");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn ordinary_capture_no_final_newline_preserves_the_real_last_line() {
+    captured_base_end(b"first", 1, "first");
+}
+
+#[cfg(target_os = "linux")]
+fn independent_capture_bytes(
+    base: &[u8],
+    modified: &[u8],
+) -> (OrchestrationStore, tempfile::TempDir, CapturedDiffSnapshot) {
+    use std::process::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let git = |args: &[&str]| {
+        assert!(
+            Command::new("git")
+                .current_dir(repo)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["config", "user.name", "Fixture"]);
+    git(&["config", "user.email", "fixture@example.invalid"]);
+    std::fs::write(repo.join("example.txt"), base).unwrap();
+    git(&["add", "example.txt"]);
+    git(&["commit", "-qm", "base"]);
+    let oid = WorktreeManager::run_safe_git(repo, &["rev-parse", "HEAD"]).unwrap();
+    std::fs::write(repo.join("example.txt"), modified).unwrap();
+    let mut s = fixture();
+    let snap =
+        capture_git_diff_snapshot(&mut s, "task", repo, &oid, "example.txt", None, 10).unwrap();
+    (s, dir, snap)
+}
+#[cfg(target_os = "linux")]
+#[test]
+fn independent_real_git_base_trailing_blank_line_has_original_coordinate() {
+    let (mut s, _repo, snap) = independent_capture_bytes(b"first\n\n", b"first\n");
+    let raw = serde_json::to_string(&snap.lines).unwrap();
+    println!("actual base trailing blank deletion: {raw}");
+    let mut p = note("blank", Some(json!("base")), 2, 2);
+    p["snapshotId"] = json!(snap.snapshot_id);
+    let result = annotate(&mut s, &p);
+    println!("actual base line2 annotation: {result:?}");
+    assert_eq!(
+        ranges::Side::Base.lines(&raw),
+        Some(vec!["first".into(), "".into()])
+    );
+    assert!(result.is_ok());
+}
+#[cfg(target_os = "linux")]
+#[test]
+fn independent_real_git_unchanged_crlf_does_not_fabricate_final_line_change() {
+    let (_s, _repo, snap) = independent_capture_bytes(b"one\r\ntwo\r\n", b"one\r\ntwo\r\n");
+    println!(
+        "actual unchanged CRLF original: {}",
+        serde_json::to_string(&snap.lines).unwrap()
+    );
+    assert_eq!(snap.base_blob, snap.reviewed_blob);
+    assert_eq!(snap.lines.len(), 2);
+    assert!(snap.lines.iter().all(|row| row.kind == "ctx"));
+    assert_eq!(snap.lines[1].text, "two");
+}
