@@ -291,7 +291,27 @@ verification:
       18 px text.
     method: manual
     reason: Verify wrapping, contrast, focus visibility and the distinction between a recorded receipt and current access.
+  - check: Inspect both languages while a delayed start is waiting for confirmation on a reopened panel.
+    method: manual
+    reason: The waiting notice should remain readable and announce the read-only state. Keyboard refresh must retain focus.
+      Do not show a collection deadline, selected directory, expected tree, host fingerprint or route during the wait.
   native:
+  - check: Delay the start reply and then the first history reply in separate root and subtree approvals.
+    method: external
+    reason: >-
+      On an approved isolated Linux fixture refresh the platform before the reply arrives. Check one run keeping the
+      subscription and one replacing it. While the start is unconfirmed, use keyboard refresh to read history without
+      launching, stopping or withdrawing. After a matching start, require the original dispatch, operation and deadline.
+      Supply an earlier start, a start at or after review expiry, an extended deadline, another dispatch and an empty
+      first page. Verify no result or control is authorized and no new connection is opened. A start one millisecond before
+      review expiry can remain active under its own deadline. Restore the original row and confirm only the original subscription
+      may stop or withdraw. Repeat after temporary loss of the worker slot. A replacement subscription must retain
+      read-only history even after a late reply. A separately approved operation must follow its own authorization.
+  - check: Drop a start receipt, wait through its last possible collection time, then deliver it late.
+    method: external
+    reason: >-
+      Confirm the task can retry its history query after a failed or timed-out reply. No automatic replay or extension
+      is allowed. Verify the original terminal receipt and one start in the audit ledger. Keep only redacted evidence.
   - check: On an approved Linux fixture, remove only the catalog capability while confirming the host key or reviewed directory.
       Then revoke the original main window or Vault session.
     method: external

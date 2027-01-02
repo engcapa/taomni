@@ -1,14 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import { supportsDatabaseAgent } from "../../lib/orchestration/databaseActions";
 import { remoteHistoryOwner } from "../../stores/remoteSessionOwner";
-import { createCatalogReceipts } from "../../lib/orchestration/catalogReceipts";
+import { checkedCatalogHistory, createCatalogReceipts } from "../../lib/orchestration/catalogReceipts";
 import {
   databaseTask, liveRecord, sshTreeAction, validDatabaseRoute, type DatabaseRecord, type DatabaseRoute,
 } from "../../lib/orchestration/databaseSession";
 import {
-  decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, startTree, type RemoteTarget, type TreeTarget,
+  decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, startTree, type RemoteStart, type RemoteTarget, type TreeTarget,
 } from "../../lib/orchestration/remoteSession";
 import { operationApi } from "../../lib/orchestration/workerOperation";
 import { useOrchestrationStore as fleet, type OrchestrationUiState } from "../../stores/orchestrationStore";
@@ -37,11 +37,29 @@ function treeReceipts(continuity: SshTreeContinuity["history"]) {
   }, request);
   return {
     ...receipts,
-    async start(send: Parameters<typeof receipts.start>[0]) {
+    async start(revision: number, expiry: number, send: Parameters<typeof receipts.start>[0]) {
       expected = undefined;
-      expected = await receipts.start(send);
-      if (continuity.known(expected)) throw new Error();
-      return expected;
+      const opening = continuity.begin(revision, expiry);
+      let timer: number | undefined;
+      let start: RemoteStart | undefined;
+      try {
+        expected = await receipts.start(async (prior) => {
+          // Core requires an unexpired review at creation and caps the
+          // operation at 90 seconds. This bounds the wait, not the grant.
+          const timeout = new Promise<never>((_, reject) => {
+            const wait = Math.max(0, Math.min(150_000, expiry + 90_000 - Date.now()));
+            timer = window.setTimeout(() => reject(new Error()), wait);
+          });
+          start = await Promise.race([send(prior), timeout]);
+          return start;
+        });
+        if (!start || continuity.known(expected) || continuity.waiting() !== opening) throw new Error();
+        continuity.settle(opening, start);
+        return expected;
+      } finally {
+        window.clearTimeout(timer);
+        continuity.settle(opening);
+      }
     },
   };
 }
@@ -80,6 +98,8 @@ function TreePanel(props: Props & { continuity: SshTreeContinuity }) {
   const runnable = fleet((s) => active(s, props)) && permitted;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const [receipts] = useState(() => treeReceipts(source.history));
+  const opening = useSyncExternalStore(source.history.subscribe, source.history.waiting);
+  const [unverified, setUnverified] = useState<DatabaseRecord[]>();
   const [history, setHistory] = useState<DatabaseRecord[]>();
   const [targets, setTargets] = useState<TreeTarget[]>([]);
   const [target, select] = useState<TreeTarget>();
@@ -95,14 +115,15 @@ function TreePanel(props: Props & { continuity: SshTreeContinuity }) {
   const dialog = useRef<AbortController | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
   const review = useRef<HTMLButtonElement>(null);
-  const live = history?.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
+  const display = opening ? unverified ?? history : history;
+  const live = display?.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
   const elapsed = useDeadline(live?.expiresAtMs);
   const known = live && source.history.known(live.operationId);
   const expired = !!live && (elapsed || known?.expired || closed === live.operationId);
-  const authorized = runnable && live && !expired && known?.revision === source.revision
+  const authorized = !opening && runnable && live && !expired && known?.revision === source.revision
     && (!opened || opened.operationId === live.operationId);
-  const previous = history?.some((row) => row.state === "ready" && row !== live);
-  const visible = history?.filter((row) => row.state !== "ready" || row === live);
+  const previous = display?.some((row) => row.state === "ready" && row !== live);
+  const visible = display?.filter((row) => row.state !== "ready" || row === live);
   const mode = route.mode === "custom" ? "manual" : route.mode === "settings" ? "app" : "direct";
 
   function valid(write = false) {
@@ -142,31 +163,45 @@ function TreePanel(props: Props & { continuity: SshTreeContinuity }) {
   }, []);
 
   useLayoutEffect(() => {
-    if (live && elapsed) {
+    if (!opening && live && elapsed) {
       if (known) known.expired = true;
       setClosed(live.operationId);
     }
-  }, [live, known, elapsed]);
+  }, [opening, live, known, elapsed]);
 
   useEffect(() => {
     if (notice === "invalid") return;
     const id = serial.current;
     let stopped = false;
     let timer: number | undefined;
-    const current = () => !stopped && !pending.current && id === serial.current && valid();
+    const current = () => !stopped && !pending.current && id === serial.current && valid()
+      && opening === source.history.waiting();
     async function poll() {
       if (!current()) return;
       try {
+        if (opening) {
+          // A remounted panel may see the row before the original start
+          // reply. Display it read-only and do not commit it as evidence.
+          const rows = await readRemoteHistory(binding);
+          if (!current()) return;
+          checkedCatalogHistory(binding, rows, []);
+          source.history.verify(binding, rows);
+          setUnverified(rows);
+          return;
+        }
         const rows = await receipts.history(binding);
         if (!current()) return;
         if (accept(rows)) timer = window.setTimeout(() => void poll(), 1400);
       } catch {
-        if (current()) uncertain();
+        if (current()) {
+          if (opening) setUnverified(undefined);
+          else uncertain();
+        }
       }
     }
     void poll();
     return () => { stopped = true; window.clearTimeout(timer); };
-  }, [revision]);
+  }, [opening, revision]);
 
   useEffect(() => {
     if (busy || !revision) return;
@@ -214,15 +249,20 @@ function TreePanel(props: Props & { continuity: SshTreeContinuity }) {
     }
     clear();
     setOpened(undefined);
-    const operationId = await receipts.start((prior) => startTree(binding, ticket.review, selected, owner, ticket.hostChanged, prior));
+    setUnverified(undefined);
+    const operationId = await receipts.start(source.revision, ticket.expiresAtMs,
+      (prior) => startTree(binding, ticket.review, selected, owner, ticket.hostChanged, prior));
     if (valid(true)) {
-      source.history.opened(source.revision, operationId);
       setOpened({ operationId, subtree: directory !== undefined });
     }
   }
 
   async function act(kind: Action) {
     if (pending.current || !valid(kind !== "refresh")) return;
+    if (source.history.waiting()) {
+      if (kind === "refresh") setRevision((n) => n + 1);
+      return;
+    }
     if ((kind === "list" || kind === "review") && (!history || live)) return;
     if (kind === "review" && (!target || !validDatabaseRoute(route))) return;
     // Core revalidates the tree approval and deadline even for a read in progress.
@@ -278,7 +318,8 @@ function TreePanel(props: Props & { continuity: SshTreeContinuity }) {
     return opened.subtree ? "orchestration.sshSubtreeReady" : "orchestration.sshTreeReady";
   }
 
-  const message = notice === "invalid" ? "orchestration.sshTreeUnconfirmed" : notice === "dismissed"
+  const message = opening ? "orchestration.sshTreeStarting"
+    : notice === "invalid" ? "orchestration.sshTreeUnconfirmed" : notice === "dismissed"
     ? "orchestration.sshTreeDismissed" : expired ? "orchestration.sshTreeExpired"
     : previous ? "orchestration.dbPriorCollection" : undefined;
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
@@ -288,7 +329,7 @@ function TreePanel(props: Props & { continuity: SshTreeContinuity }) {
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
         onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>
-      {runnable && !live && <Button data-testid="fleet-db-list" disabled={!!busy || !history} busy={busy === "list"}
+      {runnable && !live && <Button data-testid="fleet-db-list" disabled={!!busy || !history || !!opening} busy={busy === "list"}
         onClick={() => void act("list")}>{t("orchestration.remoteList")}</Button>}
       {authorized && live && live.state !== "cancelling" &&
         <Button variant="danger" data-testid="fleet-db-cancel" disabled={!!busy} busy={busy === "cancel"}
@@ -319,7 +360,7 @@ function TreePanel(props: Props & { continuity: SshTreeContinuity }) {
       </>}
     </fieldset>}
     <h5 className="font-medium">{t("orchestration.dbHistory")}</h5>
-    {history?.length === 0 && <p>{t("orchestration.dbEmpty")}</p>}
+    {display?.length === 0 && <p>{t("orchestration.dbEmpty")}</p>}
     <ol className="space-y-2" data-testid="fleet-db-history">
       {visible?.map((row) => <li key={row.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(row.updatedAtMs).toLocaleString(locale)}</span>

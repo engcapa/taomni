@@ -369,3 +369,171 @@ it("closes a tree result while the history poll is still pending", async () => {
   expect(id("db-notice")).toHaveTextContent("deadline has passed");
   expect(calls("cancel")).toHaveLength(0);
 });
+
+async function interruptFirstRead(pause: "start" | "history", subtree: boolean,
+  outcome: "ok" | "lost" | "late" | "boundary" = "ok") {
+  await open(subtree ? "subtree" : "1");
+  const target = treeTarget(subtree);
+  await click("db-list");
+  fireEvent.change(id("db-target"), { target: { value: target.targetRef } });
+  if (outcome === "boundary") vi.useFakeTimers({ toFake: ["Date"] });
+  await click("db-review");
+  await confirm();
+  expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent(subtree ? "docs/guide" : "tree at HEAD");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let reads = 0;
+  const items: DatabaseRecord[] = [];
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd !== endpoint) return invokeOrchestration(cmd, args);
+    const command = args.request.command;
+    if (command.type === "start") {
+      const now = Date.now();
+      items.push({ ...sample(), startedAtMs: now, updatedAtMs: now });
+      if (outcome === "boundary") items[0].expiresAtMs = now + 89_000;
+      const receipt = { ...binding, status: "started", review: command.review, operationId,
+        treeTarget: target.targetRef, expiresAtMs: items[0].expiresAtMs };
+      if (pause === "start") await gate;
+      if (outcome === "lost") throw new Error();
+      return receipt;
+    }
+    if (command.type === "history") {
+      const snapshot = items.map((row) => ({ ...row }));
+      if (++reads === 1 && pause === "history") await gate;
+      return { ...binding, status: "history", items: snapshot };
+    }
+    if (command.type === "cancel") {
+      const item = items.find((row) => row.operationId === command.operationId);
+      if (!item || item.state !== "ready") throw new Error();
+      item.state = "revoked";
+      return { ...binding, status: "revoked", operationId: item.operationId };
+    }
+    throw new Error();
+  });
+  if (outcome === "late") vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  await confirm();
+  expect(calls("start")).toHaveLength(1);
+  expect(reads).toBe(pause === "start" ? 0 : 1);
+  return { items, original: items[0], finish: () => act(async () => { release(); await gate; }) };
+}
+
+async function refreshTreePanel(replace: boolean) {
+  const subscriber = fleet.getState().subscriptionId!;
+  await act(async () => { fleet.setState({ loading: true }); });
+  expect(query("db-session")).toBeNull();
+  await act(async () => { fleet.setState({ loading: false, subscriptionId: replace ? subscriber + "-next" : subscriber }); });
+  expect(id("db-session")).toHaveTextContent("SSH project tree");
+}
+
+it.each(["start", "expiry", "dispatch", "missing"] as const)(
+  "retains first SSH tree receipt evidence when a same-owner refresh interrupts history (%s)", async (fault) => {
+    const { items, original, finish } = await interruptFirstRead("history", fault !== "expiry");
+    items[0] = { ...original, ...(fault === "start" ? { startedAtMs: original.startedAtMs - 1000 }
+      : fault === "expiry" ? { expiresAtMs: original.expiresAtMs + 1 } : { dispatchId: "other-dispatch" }) };
+    if (fault === "missing") items.length = 0;
+    await refreshTreePanel(false);
+    uncertain();
+    await finish();
+    uncertain();
+    items[0] = original;
+    await click("db-refresh");
+    expect(id("db-history")).toHaveTextContent(operationId);
+    expect(id("db-history")).not.toHaveTextContent("comparison is ready");
+    expect(id("db-cancel")).toBeEnabled();
+    await click("db-cancel");
+    expect(calls("cancel")).toEqual([{ type: "cancel", operationId }]);
+    expect(id("db-list")).toBeEnabled();
+  },
+);
+
+it.each(["replace", "same"] as const)(
+  "does not assume ownership of an SSH tree while the start reply is outstanding (%s)", async (mode) => {
+    const { items, original, finish } = await interruptFirstRead("start", mode === "replace");
+    const independent = "97cd8755-df13-4bbd-a45a-3839f8c49287";
+    await refreshTreePanel(mode === "replace");
+    expect(id("db-notice")).toHaveTextContent("Waiting for the original tree comparison receipt");
+    expect(id("db-history")).toHaveTextContent(operationId);
+    expect(query("db-cancel")).toBeNull();
+    expect(id("db-history")).not.toHaveTextContent("Available until");
+    expect(id("db-history")).not.toHaveTextContent("Recorded deadline");
+    await finish();
+    await click("db-refresh");
+    expect(id("db-history")).toHaveTextContent(operationId);
+    expect(id("db-history")).not.toHaveTextContent("comparison is ready");
+    if (mode === "replace") {
+      expect(query("db-cancel")).toBeNull();
+      expect(id("db-history")).toHaveTextContent("cannot confirm current access");
+      items[0] = { ...original, state: "revoked" };
+      items.unshift({ ...original, operationId: independent });
+      await click("db-refresh");
+      expect(id("db-cancel")).toBeEnabled();
+    }
+    await click("db-cancel");
+    expect(calls("cancel")).toEqual([{ type: "cancel", operationId: mode === "replace" ? independent : operationId }]);
+    expect(calls("start")).toHaveLength(1);
+    expect(id("db-list")).toBeEnabled();
+  },
+);
+
+it("checks the original SSH tree deadline after loss and recovery of the worker slot", async () => {
+  const { items, original, finish } = await interruptFirstRead("history", true);
+  items[0] = { ...original, expiresAtMs: original.expiresAtMs + 50 };
+  await act(async () => { setSlot(false); });
+  expect(query("db-cancel")).toBeNull();
+  await act(async () => { setSlot(true); });
+  uncertain();
+  await finish();
+  items[0] = original;
+  await click("db-refresh");
+  expect(id("db-cancel")).toBeEnabled();
+  expect(calls("cancel")).toHaveLength(0);
+});
+
+it.each([0, 1])("limits an SSH tree's first start to the actual review window (expiry + %i ms)", async (offset) => {
+  const { items, original, finish } = await interruptFirstRead("history", false, "boundary");
+  // Date stayed fixed between the 60-second review and start. The
+  // operation can remain active past the review, but cannot start then.
+  const end = original.startedAtMs + 60_000;
+  vi.setSystemTime(end + 1);
+  items[0] = { ...original, startedAtMs: end + offset, updatedAtMs: end + 1 };
+  await refreshTreePanel(false);
+  uncertain();
+  await finish();
+  items[0] = { ...original, startedAtMs: end - 1, updatedAtMs: end + 1 };
+  await click("db-refresh");
+  expect(id("db-cancel")).toBeEnabled();
+  expect(calls("start")).toHaveLength(1);
+  expect(calls("cancel")).toHaveLength(0);
+});
+
+it("keeps an SSH tree history read-only on a replacement subscription when the start reply is lost", async () => {
+  const { items, finish } = await interruptFirstRead("start", true, "lost");
+  await refreshTreePanel(true);
+  await click("db-refresh");
+  expect(id("db-history")).toHaveTextContent(operationId);
+  expect(query("db-cancel")).toBeNull();
+  await finish();
+  await click("db-refresh");
+  expect(id("db-history")).toHaveTextContent("cannot confirm current access");
+  expect(query("db-notice")).toBeNull();
+  expect(query("db-cancel")).toBeNull();
+  items[0].state = "revoked";
+  await click("db-refresh");
+  expect(id("db-list")).toBeEnabled();
+  expect(calls("cancel")).toHaveLength(0);
+});
+
+it("releases a stalled SSH tree start on timeout without replaying a late receipt", async () => {
+  const { items, finish } = await interruptFirstRead("start", false, "late");
+  await act(async () => { await vi.advanceTimersByTimeAsync(150_001); });
+  uncertain();
+  expect(id("db-refresh")).toBeEnabled();
+  items[0].state = "revoked";
+  await click("db-refresh");
+  expect(id("db-list")).toBeEnabled();
+  await finish();
+  expect(id("db-list")).toBeEnabled();
+  expect(id("db-history")).toHaveTextContent("Access ended before release");
+  expect(calls("cancel")).toHaveLength(0);
+  expect(calls("start")).toHaveLength(1);
+});
