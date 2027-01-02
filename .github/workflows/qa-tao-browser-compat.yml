@@ -117,6 +117,7 @@ jobs:
     name: ${{ inputs.group }} on ${{ matrix.target }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         target: ${{ fromJSON(needs.select.outputs.targets) }}
     runs-on: ${{ matrix.target }}

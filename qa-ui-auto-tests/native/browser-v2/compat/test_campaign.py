@@ -252,12 +252,31 @@ class CampaignTest(unittest.TestCase):
         options = workflow.get(True, workflow.get("on"))["workflow_dispatch"]["inputs"]
         choose = options["browser_compat_group"]
         self.assertEqual(choose["default"], "none")
-        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | {"none"})
+        linux = {"trusted-h3", "linux-contracts"}
+        self.assertTrue(linux.isdisjoint(qa.GROUPS))
+        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | linux | {"none"})
+        self.assertEqual(set(options["browser_compat_target"]["options"]),
+                         {"all", "ubuntu-22.04", "windows-2025", "macos-15", "macos-15-intel"})
         self.assertIn("workflow_dispatch", workflow["jobs"]["browser-compatibility"]["if"])
         self.assertIn("browser_compat_group == 'none'", workflow["jobs"]["native"]["if"])
         sub = yaml.safe_load((root / "qa-tao-browser-compat.yml").read_bytes())
         self.assertEqual(list(sub.get(True, sub.get("on"))), ["workflow_call"])
         self.assertEqual(sub["permissions"], {"contents": "read"})
+        checks = sub["jobs"]["linux-checks"]
+        self.assertEqual(checks["needs"], "select")
+        self.assertEqual(checks["runs-on"], "ubuntu-22.04")
+        self.assertEqual(checks["if"], "inputs.group == 'trusted-h3' || inputs.group == 'linux-contracts'")
+        self.assertEqual(sub["jobs"]["native"]["if"],
+                         "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts'")
+        self.assertEqual(sub["jobs"]["native"]["strategy"]["max-parallel"], 1)
+        for step in checks["steps"]:
+            run = step.get("run", "")
+            self.assertNotIn("campaign.py", run)
+            self.assertNotIn("--authorize-diagnostic", run)
+            if "--authorize-public" in run:
+                self.assertEqual(step["if"], "inputs.group == 'trusted-h3'")
+                self.assertIn("trusted_h3.py --authorize-public", run)
+        self.assertEqual(sum("--authorize-public" in s.get("run", "") for s in checks["steps"]), 1)
         steps = sub["jobs"]["native"]["steps"]
         launches = {step["if"]: step for step in steps if "campaign.py" in step.get("run", "")}
         self.assertEqual(set(launches), {"runner.os == 'macOS'", "runner.os == 'Windows'"})
