@@ -66,7 +66,7 @@ fn header(typ: u8, mut size: usize) -> Vec<u8> {
     }
     raw
 }
-fn direct(kind: Kind, body: &[u8]) -> Vec<u8> {
+pub(in super::super) fn direct(kind: Kind, body: &[u8]) -> Vec<u8> {
     let mut raw = header(
         match kind {
             Kind::Commit => 1,
@@ -78,7 +78,7 @@ fn direct(kind: Kind, body: &[u8]) -> Vec<u8> {
     raw.extend(zlib(body));
     raw
 }
-fn delta(base: tree::Oid, instructions: &[u8]) -> Vec<u8> {
+pub(in super::super) fn delta(base: tree::Oid, instructions: &[u8]) -> Vec<u8> {
     let mut raw = header(7, instructions.len());
     raw.extend(base);
     raw.extend(zlib(instructions));
@@ -91,7 +91,7 @@ fn put_size(mut value: usize, data: &mut Vec<u8>) {
     }
     data.push(value as u8);
 }
-fn literal(base_size: usize, target: &[u8]) -> Vec<u8> {
+pub(in super::super) fn literal(base_size: usize, target: &[u8]) -> Vec<u8> {
     let mut program = Vec::new();
     put_size(base_size, &mut program);
     put_size(target.len(), &mut program);
@@ -102,7 +102,9 @@ fn literal(base_size: usize, target: &[u8]) -> Vec<u8> {
     program
 }
 
-fn write_pack(records: &[(tree::Oid, Vec<u8>)]) -> (Vec<u8>, Vec<u8>, tree::Oid) {
+pub(in super::super) fn write_pack(
+    records: &[(tree::Oid, Vec<u8>)],
+) -> (Vec<u8>, Vec<u8>, tree::Oid) {
     let mut pack = b"PACK".to_vec();
     pack.extend(2u32.to_be_bytes());
     pack.extend((records.len() as u32).to_be_bytes());

@@ -8,6 +8,12 @@ use packed_index::{Catalog, Entry, INDEX_BYTES, PACK_BYTES};
 mod ofs_location;
 pub(super) use ofs_location::OfsPacked;
 
+// Unadvertised, explicitly separate REF location groundwork. It is not
+// reachable from the existing packed capture classifier or owner routes.
+#[allow(dead_code)]
+#[path = "git_retained_ref_location.rs"]
+mod ref_location;
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Files {
     name: String,

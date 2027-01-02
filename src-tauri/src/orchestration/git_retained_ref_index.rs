@@ -8,7 +8,7 @@ use delta_decode::{MAX_TOTAL, apply_delta, charge, inflate};
 use packed_index::{INDEX_BYTES, PACK_BYTES, indexed_rows, record_size, verify_decoded};
 
 const MAX_DEPTH: u8 = 4;
-const MAX_MEMBERS: usize = 256;
+pub(super) const MAX_MEMBERS: usize = 256;
 const BASE_BYTES: usize = 20;
 
 #[derive(Clone, Copy)]
@@ -372,4 +372,4 @@ impl Closure {
 
 #[cfg(test)]
 #[path = "git_retained_ref_index_tests.rs"]
-mod tests;
+pub(super) mod tests;
