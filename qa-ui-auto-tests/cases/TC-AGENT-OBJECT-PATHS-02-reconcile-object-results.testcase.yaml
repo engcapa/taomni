@@ -720,6 +720,22 @@ verification:
       Unsubscribe before and after the read. A new owner cannot use an old review or collect any pending values. Check Windows
       and macOS refusal, IME, keyboard and window ownership separately. Retain matching SHA, build, case and runner evidence
       without credentials, object material or version IDs.
+  - check: Require exact original object-path result history approval for factual active history
+    method: external
+    reason: In an authorized disposable native history with original exact separate path policy and same owner selection,
+      original operation and reviewed version/recipient/route; current delivery authorization must be independently verified.
+      Verify genuine reading, cancelling and ready metadata for the original generation/task/dispatch, exactly one original
+      desktop:main confirmed action audit, correct action policy, matching current factual phase, exact integer start time
+      and bounded original deadline. Independently retain a prior genuine terminal result and another valid page item.
+      In controlled isolated histories remove or duplicate the original audit (including a second foreign-policy/actor
+      audit), replace actor/decision/action policy or use another storage action, wrong phase or original start; test impossible
+      update/expiry/rollback or future timestamp in an isolated faulty projection while preserving production immutable
+      guards. Any contradictory selected item must make the page unavailable, not show false active/ready or omit the bad
+      item and claim complete history. Genuine reading with elapsed original deadline, ready result prepared before expiry
+      and factual cancelling after expiry stay historically correct without conferring live delivery, renewal or another
+      request. Preserve terminal and unrelated transport/history and original independent approval, result, stop, version
+      and authorization limits; no new credential, path, target/body, audit proof or endpoint access from history. Require
+      actual authorized native/real endpoint and sanitized current owner evidence independently of fixture SQL.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

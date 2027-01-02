@@ -314,6 +314,22 @@ verification:
       approved leased CLI. Verify existing and custom proxy modes, direct mode, cancellation between pages, loss of authority,
       restart, denial of caller-provided cursors and no retries or partial disclosure. Compare to independently provisioned names
       and byte counts. Retain only redacted receipts.
+  - check: Require exact original prefix list approval for factual active history
+    method: external
+    reason: In an authorized disposable native history with original fixed-prefix list approval; do not expand listing
+      or disclose absolute names/targets. Verify genuine reading, cancelling and ready metadata for the original generation/task/dispatch,
+      exactly one original desktop:main confirmed action audit, correct action policy, matching current factual phase,
+      exact integer start time and bounded original deadline. Independently retain a prior genuine terminal result and
+      another valid page item. In controlled isolated histories remove or duplicate the original audit (including a second
+      foreign-policy/actor audit), replace actor/decision/action policy or use another storage action, wrong phase or original
+      start; test impossible update/expiry/rollback or future timestamp in an isolated faulty projection while preserving
+      production immutable guards. Any contradictory selected item must make the page unavailable, not show false active/ready
+      or omit the bad item and claim complete history. Genuine reading with elapsed original deadline, ready result prepared
+      before expiry and factual cancelling after expiry stay historically correct without conferring live delivery, renewal
+      or another request. Preserve terminal and unrelated transport/history and original independent approval, result,
+      stop, version and authorization limits; no new credential, path, target/body, audit proof or endpoint access from
+      history. Require actual authorized native/real endpoint and sanitized current owner evidence independently of fixture
+      SQL.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
