@@ -4844,6 +4844,8 @@
 - `[data-testid="fleet-race-commit-save"]` — interactive [optional] — F-WS-6.fleet-race-commit-save
 - `[data-testid="fleet-race-commit-result"]` — display [optional] — F-WS-6.fleet-race-commit-result
 - `[data-testid="fleet-race-commit-receipt"]` — display [optional] — F-WS-6.fleet-race-commit-receipt
+- `[data-testid="fleet-race-branch-result-check"]` — interactive [optional] — F-WS-6.fleet-race-branch-result-check
+- `[data-testid="fleet-race-branch-result"]` — display [optional] — F-WS-6.fleet-race-branch-result
 - `[data-testid="fleet-race-branch-use"]` — display [optional] — F-WS-6.fleet-race-branch-use
 - `[data-testid="fleet-race-draft-check"]` — interactive [optional] — F-WS-6.fleet-race-draft-check
 - `[data-testid="fleet-race-draft"]` — display [optional] — F-WS-6.fleet-race-draft
