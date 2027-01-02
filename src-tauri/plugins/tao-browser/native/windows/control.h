@@ -36,6 +36,17 @@ class Pipe final {
                       SetStdHandle(STD_OUTPUT_HANDLE, handle_)));
   }
 
+  // The diagnostic branch checks that both ends of its challenge
+  // belong to this live parent, separately from the ordinary OSR stream.
+  ULONG Owner() const {
+    ULONG pid = 0;
+    return GetNamedPipeServerProcessId(handle_, &pid) && pid == Parent() ? pid : 0;
+  }
+
+  bool Pending(DWORD& size) const {
+    return PeekNamedPipe(handle_, nullptr, 0, nullptr, &size, nullptr) != FALSE;
+  }
+
   bool Live() const {
     DWORD available = 0;
     return PeekNamedPipe(handle_, nullptr, 0, nullptr, &available, nullptr) != FALSE;

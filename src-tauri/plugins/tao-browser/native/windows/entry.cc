@@ -9,6 +9,7 @@
 #include "../windows_relay.h"
 #include "../windows_renderer.h"
 #include "control.h"
+#include "diagnostic.h"
 #include <atomic>
 #include <cstring>
 #include <string_view>
@@ -41,6 +42,8 @@ class Installed final {
     if (!control_.Attach(false) || !session_.Attach(true) || !control_.Signal('B')) return 81;
     EngineLease lease;
     if (!Configure(lease, GetTickCount64() + 5000)) return 82;
+    if (lease.diagnostic)
+      return Diagnostic(control_, session_).Run(args, sandbox, std::move(lease));
     if (!InScope(first_)) return 83;
     lease.tools = true;
     lease.route.ordinary_web = public_web_;
@@ -155,10 +158,17 @@ class Installed final {
           magic = 0;
         }
         return size <= 8192 && control_.Bytes(data, static_cast<DWORD>(size), until);
-      }) || config.diagnostic || !control_.Text(startup, 1024, until) ||
+      }) || !control_.Text(startup, 1024, until) ||
           startup.empty() || startup == config.root ||
           !control_.Attest(config.ids.data(), sizeof(config.ids))) return false;
-      public_web_ = true;
+      if (config.diagnostic) {
+        // No ordinary launch can enter this branch, including an ephemeral
+        // OSR tab. This requires a second, mode-specific exchange.
+        if (!AuthorizeDiagnostic(control_, session_, config, until)) return false;
+        lease.diagnostic = true;
+      } else {
+        public_web_ = true;
+      }
       first_ = config.first;
       revision_ = config.revision;
       relay_port_ = config.relay;
