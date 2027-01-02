@@ -5,6 +5,7 @@ foreground, PID, native owner and class again before physical input.
 """
 from __future__ import annotations
 
+import ctypes
 import json
 from pathlib import Path
 import os
@@ -55,6 +56,16 @@ $controls = @(foreach ($item in $items) {
     $kind = $c.ControlType.ProgrammaticName
     if (!$c.IsOffscreen -and !$b.IsEmpty -and $b.Width -gt 0 -and $b.Height -gt 0) {
         $text = $c.Name
+        # Some DirectUI providers expose a CCPushButton as a Custom
+        # control. Require its dialog ID, class and Invoke pattern. Never
+        # invoke the pattern or identify a control from its text alone.
+        if ($kind -eq 'ControlType.Custom' -and $c.ClassName -eq 'CCPushButton' -and
+            $c.AutomationId -in @('2', '101', '102')) {
+            $invoke = $null
+            if (!$item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,
+                                             [ref]$invoke)) { continue }
+            $kind = 'ControlType.Button'
+        }
         if ($kind -notin @('ControlType.Text', 'ControlType.Button')) {
             # The DirectUI provider can group main instruction and content
             # in one text range. Never treat a container's name or HelpText
@@ -70,8 +81,8 @@ $controls = @(foreach ($item in $items) {
             if (!$text -or $text.Length -gt 4096) { continue }
             $kind = 'ControlType.Text'
         }
-        [pscustomobject]@{kind=$kind; pid=$c.ProcessId; text=$text; id=$c.AutomationId;
-            enabled=$c.IsEnabled; x=[int]($b.Left+$b.Width/2); y=[int]($b.Top+$b.Height/2)}
+        [pscustomobject]@{kind=$kind; pid=$c.ProcessId; text=[string]$text; id=[string]$c.AutomationId;
+            enabled=[bool]$c.IsEnabled; x=[int]($b.Left+$b.Width/2); y=[int]($b.Top+$b.Height/2)}
     }
 })
 ConvertTo-Json -InputObject $controls -Compress -Depth 3
@@ -87,29 +98,95 @@ WARNING = ("Disable the Chromium sandbox just this once? A browser exploit could
 NORMAL = "Choose how to start this engine. Diagnostics always opens a new blank window."
 LABELS = {"ordinary": ("Start with sandbox", "101"), "choose-off": ("Start unsandboxed diagnostics", "102"),
           "confirm-off": ("Disable sandbox for this session", "102")}
+BUTTONS = {"Cancel": "2", **dict(LABELS.values())}
 
 
-def point(controls, pid, bounds, action, fixed):
+def caption(text):
+    # The Win32 caption may contain one mnemonic marker omitted by UIA.
+    text = " ".join(text.split())
+    if text.count("&") == 1:
+        text = re.sub(r"&(?=[a-zA-Z])", "", text)
+    return text
+
+
+def win32_buttons(dialog):
+    """Read actual button HWNDs when the TaskDialog provider exposes them."""
+    import win32gui as gui
+    import win32process
+
+    def owned(hwnd):
+        return (win32process.GetWindowThreadProcessId(hwnd)[1] == dialog.pid
+                and gui.GetAncestor(hwnd, 2) == dialog.handle)
+    check(gui.GetForegroundWindow() == dialog.handle and owned(dialog.handle)
+          and gui.GetClassName(dialog.handle) == "#32770", "Changed Windows dialog")
+    found = {}
+
+    def collect(hwnd, _):
+        if not gui.IsWindowVisible(hwnd) or gui.GetClassName(hwnd).lower() != "button":
+            return True
+        check(owned(hwnd) and gui.IsWindowEnabled(hwnd), "Disabled or replaced Windows button")
+        key = str(gui.GetDlgCtrlID(hwnd))
+        check(key in BUTTONS.values() and key not in found, "Unknown or duplicate Windows button")
+        # GetWindowText is not a cross-process control text reader. Use a
+        # bounded, read-only WM_GETTEXT on this verified native Button.
+        buf = ctypes.create_unicode_buffer(128)
+        ok, copied = gui.SendMessageTimeout(hwnd, 0x000D, len(buf), ctypes.addressof(buf), 2, 500)
+        check(ok and 0 < copied < len(buf) - 1 and copied == len(buf.value), "Unreadable Windows button")
+        text = caption(buf.value)
+        check(BUTTONS.get(text) == key, "Wrong native Windows action")
+        left, top, right, bottom = gui.GetWindowRect(hwnd)
+        x, y = (left + right) // 2, (top + bottom) // 2
+        check(right > left and bottom > top and gui.WindowFromPoint((x, y)) == hwnd and owned(hwnd),
+              "Obscured or changed Windows button")
+        found[key] = dict(kind="ControlType.Button", id=key, pid=dialog.pid, text=text, x=x, y=y,
+                          enabled=True, hwnd=hwnd)
+        return True
+
+    gui.EnumChildWindows(dialog.handle, collect, None)
+    return [found[k] for k in sorted(found)]
+
+
+def point(controls, pid, bounds, action, fixed, native=()):
     check(isinstance(controls, list) and 0 < len(controls) <= 80, "No visible Windows question controls")
     left, top, width, height = bounds
-    texts, buttons = [], {}
-    for item in controls:
+    texts, buttons, observed = [], {}, set()
+    for index, item in enumerate([*controls, *native]):
+        from_hwnd = index >= len(controls)
         check(isinstance(item, dict) and item.get("pid") == pid and type(item.get("text")) is str
               and type(item.get("x")) is int and type(item.get("y")) is int
               and item.get("kind") in ("ControlType.Text", "ControlType.Button"),
               "Unexpected Windows question control")
         x, y = item["x"] - left, item["y"] - top
         if not (0 <= x < width and 0 <= y < height):
+            # Ignore only non-client decorations, never a dialog action.
+            check(not from_hwnd and (item["kind"] != "ControlType.Button" or
+                  (caption(item["text"]) not in BUTTONS and item.get("id") not in BUTTONS.values())),
+                  "Windows button outside its dialog")
             continue
         text = " ".join(item["text"].split())
         if item["kind"] == "ControlType.Text":
             # A heading must occupy an entire UIA line. Preserve the lines
             # for that check, then normalize layout wrapping for the body.
             texts.extend(" ".join(line.split()) for line in item["text"].splitlines() if line.strip())
-        elif item.get("enabled") is True:
-            check(text not in buttons, "Ambiguous Windows question action")
-            buttons[text] = (item.get("id"), x, y)
+        else:
+            text = caption(text)
+            control_id = item.get("id")
+            check(isinstance(control_id, str), "Unexpected Windows action ID")
+            check(text in BUTTONS, "Wrong Windows action label")
+            check(item.get("enabled") is True, "Disabled Windows question action")
+            check(not control_id.isdecimal() or control_id == BUTTONS[text], "Changed Windows action ID")
+            check((from_hwnd, text) not in observed, "Ambiguous Windows question action")
+            observed.add((from_hwnd, text))
+            if text in buttons:
+                _, px, py = buttons[text]
+                check(from_hwnd and abs(px - x) <= 1 and abs(py - y) <= 1, "Conflicting Windows button owners")
+            buttons[text] = (control_id, x, y)
+    check(len({BUTTONS[text] for text in buttons}) == len(buttons), "Duplicate Windows action ID")
+    check(len({(x, y) for _, x, y in buttons.values()}) == len(buttons), "Overlapping Windows actions")
     final = action in FINAL
+    allowed = ({"Cancel", LABELS["confirm-off"][0]} if final else
+               {"Cancel", LABELS["ordinary"][0], LABELS["choose-off"][0]})
+    check(buttons.keys() <= allowed, "Windows question actions from a different prompt")
     heading = "Confirm unsandboxed diagnostics" if final else "Start Tao Browser"
     route = "Web route " + ("Fixed proxy" if fixed else "Direct")
     body = " ".join(texts)
@@ -123,6 +200,8 @@ def point(controls, pid, bounds, action, fixed):
     # Report the failed predicates only. A name, path or screenshot of a
     # live TaskDialog must not be embedded in the test failure message.
     missing = [name for name, present in required.items() if not present]
+    if not buttons:
+        missing.append("no-action-controls")
     check(not missing, "Missing Windows question evidence (" + ",".join(missing) + ")")
     label, expected = LABELS.get(action, ("Cancel", "2"))
     check(label in buttons, "Missing requested Windows question action")
@@ -135,10 +214,14 @@ def point(controls, pid, bounds, action, fixed):
 def locate(device, dialog, action, fixed):
     check(type(dialog.handle) is int and 0 < dialog.handle < 2**63,
           "Invalid Windows question handle")
+    device.ensure(dialog)
+    before = win32_buttons(dialog)
     exe = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     result = subprocess.run([str(exe), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
                              READ.replace("__HANDLE__", str(dialog.handle))],
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             creationflags=subprocess.CREATE_NO_WINDOW, timeout=8, check=False)
     check(result.returncode == 0 and 0 < len(result.stdout) <= 65536, "No bounded Windows question evidence")
-    return point(json.loads(result.stdout), dialog.pid, device.port.rect(dialog), action, fixed)
+    device.ensure(dialog)
+    check(win32_buttons(dialog) == before, "Windows question buttons changed during observation")
+    return point(json.loads(result.stdout), dialog.pid, device.port.rect(dialog), action, fixed, before)

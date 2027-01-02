@@ -1,6 +1,7 @@
 """Windows comparison receipts and foreground diagnostic-owner regressions."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 from contextlib import nullcontext
@@ -80,7 +81,13 @@ class AdmissionTests(unittest.TestCase):
     def test_token_denials_only_describe_fixed_categories_without_user_or_session_ids(self):
         valid = dict(schema=1, reasons=["service", "noninteractive"])
         self.assertEqual(admission.project_token(json.dumps(valid)), valid)
+        for reason in admission.TOKEN_QUERIES:
+            denial = dict(schema=1, reasons=[reason])
+            self.assertEqual(admission.project_token(json.dumps(denial)), denial)
+            with self.assertRaises(StepError):
+                admission.project_token(json.dumps(dict(denial, reasons=[reason, "restricted"])))
         for invalid in ({"schema": True}, {"user": "private"}, {"reasons": []},
+                        {"reasons": ["query-S-1-16-8192"]},
                         {"reasons": ["S-1-16-8192"]}, {"reasons": [["service"]]},
                         {"reasons": ["service", "service"]}, {"reasons": ["service", "query-error"]},
                         {"reasons": ["other-integrity", "elevated-medium"]}):
@@ -275,6 +282,62 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(consent.point(rows, 42, self.bounds, "ordinary", True), (170, 400))
         with self.assertRaises(StepError):
             consent.point(rows, 42, self.bounds, "ordinary", False)
+
+    def test_win32_buttons_can_supply_missing_uia_buttons_but_never_text_or_conflicting_actions(self):
+        rows = self.controls()
+        native_rows = [dict(r, hwnd=idx + 1) for idx, r in enumerate(rows[2:])]
+        self.assertEqual(consent.point(rows[:2], 42, self.bounds, "ordinary", False, native_rows), (170, 400))
+        combined = [*rows[:2], dict(rows[2], text="&Cancel"), dict(rows[3], x=271), rows[4]]
+        self.assertEqual(consent.point(combined, 42, self.bounds, "ordinary", False, native_rows), (170, 400))
+        for controls, native_buttons in (
+            (rows[:1], native_rows),
+            (rows, [*native_rows, native_rows[-1]]),
+            (rows, [dict(native_rows[0], x=400)]),
+            (rows, [dict(native_rows[1], id="102")]),
+            (rows, [dict(native_rows[1], text="Start &unsandboxed diagnostics")]),
+            (rows, [dict(native_rows[1], enabled=False)]),
+            (rows, [dict(native_rows[1], pid=92)]),
+            (rows, [dict(native_rows[1], y=35)]),
+            (rows, [dict(native_rows[1], text="Start &&with sandbox")]),
+            ([*rows, dict(rows[4], text="Disable sandbox for this session", x=320)], []),
+            ([*rows[:4], dict(rows[4], text="Disable sandbox for this session")], []),
+        ):
+            with self.assertRaises(StepError):
+                consent.point(controls, 42, self.bounds, "ordinary", False, native_buttons)
+
+    def test_only_a_visible_enabled_owned_button_with_its_exact_caption_can_supply_a_native_point(self):
+        dialog = native.Window(10, 42, "Tao Browser")
+        def read(**options):
+            gui = Mock()
+            process = Mock()
+            process.GetWindowThreadProcessId.side_effect = lambda hwnd: (
+                2, 42 if hwnd == 10 else options.get("pid", 42))
+            gui.GetAncestor.return_value = options.get("root", 10)
+            gui.GetForegroundWindow.return_value = options.get("foreground", 10)
+            gui.GetClassName.side_effect = lambda hwnd: "#32770" if hwnd == 10 else "Button"
+            gui.IsWindowVisible.return_value = True
+            gui.IsWindowEnabled.return_value = options.get("enabled", True)
+            gui.GetDlgCtrlID.return_value = options.get("control_id", 101)
+            gui.GetWindowRect.return_value = (230, 425, 310, 475)
+            gui.WindowFromPoint.return_value = options.get("hit", 22)
+            gui.EnumChildWindows.side_effect = lambda _, collect, arg: [
+                collect(handle, arg) for handle in options.get("handles", [22])]
+
+            def copy(hwnd, message, size, pointer, flag, timeout):
+                self.assertEqual((hwnd, message, size, flag, timeout), (22, 0xD, 128, 2, 500))
+                label = options.get("label", "Start &with sandbox")
+                (ctypes.c_wchar * size).from_address(pointer).value = label
+                return 1, len(label)
+            gui.SendMessageTimeout.side_effect = copy
+            with patch.dict(sys.modules, win32gui=gui, win32process=process):
+                return consent.win32_buttons(dialog)
+
+        self.assertEqual(read(), [dict(self.controls()[3], hwnd=22)])
+        self.assertEqual(read(handles=[]), [])
+        for values in (dict(pid=77), dict(root=11), dict(foreground=11), dict(enabled=False), dict(hit=53),
+                       dict(label="Other"), dict(control_id=2), dict(handles=[22, 23])):
+            with self.subTest(options=values), self.assertRaises(StepError):
+                read(**values)
 
     def test_untrusted_or_unseen_controls_and_missing_warnings_cannot_authorize(self):
         rows = self.controls(final=True)
