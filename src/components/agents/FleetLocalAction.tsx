@@ -8,10 +8,12 @@ import {
   decideNote, liveNote, noteHistory, noteStates, previewNotes, revokeNote, validNoteQuery,
   type NoteRecord, type NoteReview,
 } from "../../lib/orchestration/noteSession";
-import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
+import { useOrchestrationStore as fleet, type OrchestrationUiState } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+import { active as activeSlot } from "./useDisclosureOwner";
+import { useObservedOwner } from "./useObservedOwner";
 import { FleetSessionDirectory } from "./FleetSessionDirectory";
 import { FleetPublicProfiles } from "./FleetPublicProfiles";
 import { FleetPublicProfile } from "./FleetPublicProfile";
@@ -52,7 +54,39 @@ export function FleetLocalAction({ action, ...props }: Props & { action: LocalAc
 type Intent = "preview" | "dismiss" | "share" | "refresh" | "revoke";
 type Notice = "notesFailed" | "notesTimedOut" | "notesWithdrawn" | "notesDismissed";
 
-function NoteSession({ generation, epoch, task, readOnly, action }: Props & { action: NoteAction }) {
+// Public Notes can be used with an empty Vault on the original Core route.
+// Binding the exact observed state still retires a previous title/body
+// review on any Vault transition or other owner interruption.
+function noteOwner(state: OrchestrationUiState, id: string) {
+  const tasks = state.tasks.filter((row) => row.id === id);
+  const task = tasks[0];
+  const auth = vault.getState();
+  if (!task || tasks.length !== 1 || task.planOnly || state.selectedTaskId !== id || state.windowLabel !== "main"
+    || !state.connected || state.loading || state.error || !state.subscriptionId || !state.generation
+    || state.page !== "feed" || state.settingsOpen || state.newRunOpen || document.hidden
+    || auth.state === "locked" || auth.requiresUnlock || auth.transitionPending) return null;
+  const runs = state.runs.filter((row) => row.id === task.runId);
+  const action = localAction(task.requestedScope);
+  if (runs.length !== 1 || !isNote(action) || task.parentTaskId || task.requestedScope?.length !== 2
+    || !task.requestedScope.includes("worktree:read")
+    || (task.activeDispatchId && state.tasks.some((row) => row.id !== id && row.activeDispatchId === task.activeDispatchId))) return null;
+  const run = runs[0];
+  return JSON.stringify([state.generation, state.subscriptionId, auth.securityEpoch, auth.state, action,
+    canApproveLocal(task, state.capabilities, action), task.runId, run.state, run.createdAtMs, run.projectId, run.baseRef,
+    task.agentId, task.createdAtMs, task.revision, task.activeDispatchId, task.state, task.dispatchState, task.slotHeld, task.operationId]);
+}
+
+function NoteSession(props: Props & { action: NoteAction }) {
+  const owner = useObservedOwner(props.task.id, noteOwner);
+  const runnable = fleet((s) => {
+    const task = s.tasks.find((row) => row.id === props.task.id);
+    return !!task && activeSlot(s, { ...props, task }) && canApproveLocal(task, s.capabilities, props.action);
+  });
+  if (!owner.binding) return null;
+  return <NotePanel key={owner.binding} {...props} readOnly={!runnable} ownerCurrent={owner.current} />;
+}
+
+function NotePanel({ generation, epoch, task, readOnly, action, ownerCurrent }: Props & { action: NoteAction; ownerCurrent(): boolean }) {
   const t = useT();
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const ready = !readOnly && !!binding.dispatchId && task.state === "running" && task.dispatchState === "active";
@@ -65,6 +99,7 @@ function NoteSession({ generation, epoch, task, readOnly, action }: Props & { ac
   const sequence = useRef(0);
   const pending = useRef(false);
   const mounted = useRef(false);
+  const held = useRef<NoteReview | undefined>(undefined);
   const field = useRef<HTMLInputElement>(null);
   const dismiss = useRef<HTMLButtonElement>(null);
   const refresh = useRef<HTMLButtonElement>(null);
@@ -76,7 +111,7 @@ function NoteSession({ generation, epoch, task, readOnly, action }: Props & { ac
     const owner = fleet.getState();
     const secret = vault.getState();
     const actual = owner.tasks.find((item) => item.id === task.id);
-    return mounted.current && ticket === sequence.current && owner.connected && owner.windowLabel === "main"
+    return mounted.current && ticket === sequence.current && ownerCurrent() && owner.connected && owner.windowLabel === "main"
       && owner.generation === generation && secret.securityEpoch === epoch && !secret.requiresUnlock
       && !secret.transitionPending && secret.state !== "locked" && !!actual && !actual.planOnly
       && task.agentId === actual.agentId && task.runId === actual.runId && task.revision === actual.revision
@@ -84,6 +119,19 @@ function NoteSession({ generation, epoch, task, readOnly, action }: Props & { ac
       && (!approval || (ready && canApproveLocal(actual, owner.capabilities, action)
         && actual.state === "running" && actual.dispatchState === "active"
         && owner.runs.some((run) => run.id === task.runId && run.state === "active")));
+  }
+
+  function dismissTicket(review?: NoteReview) {
+    if (!review) return;
+    // The original ticket may already have expired or been revoked. Do
+    // not attempt a new selection, retry or start to recover dismissal.
+    try { void decideNote(binding, review, false).catch(() => {}); } catch { /* expired */ }
+  }
+
+  function retire() {
+    const previous = held.current;
+    held.current = undefined;
+    dismissTicket(previous);
   }
 
   function closeReview(message?: Notice) {
@@ -95,11 +143,11 @@ function NoteSession({ generation, epoch, task, readOnly, action }: Props & { ac
 
   useLayoutEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; sequence.current++; };
+    return () => { mounted.current = false; sequence.current++; retire(); };
   }, []);
 
   useLayoutEffect(() => {
-    if (offer && expired) closeReview("notesTimedOut");
+    if (offer && expired) { retire(); closeReview("notesTimedOut"); }
   }, [offer, expired]);
 
   useLayoutEffect(() => {
@@ -116,6 +164,7 @@ function NoteSession({ generation, epoch, task, readOnly, action }: Props & { ac
     const ticket = sequence.current;
     let stopped = false;
     async function load() {
+      if (stopped || !current(ticket)) return;
       try {
         const history = await noteHistory(binding);
         if (!stopped && current(ticket)) setRows(history);
@@ -144,7 +193,8 @@ function NoteSession({ generation, epoch, task, readOnly, action }: Props & { ac
       let started: string | undefined;
       if (intent === "preview") {
         const value = await previewNotes(binding, action, query);
-        if (!current(ticket, true)) return;
+        if (!current(ticket, true)) { dismissTicket(value); return; }
+        held.current = value;
         setConfirmed(false);
         setOffer(value);
         focus.current = "dismiss";
@@ -152,6 +202,7 @@ function NoteSession({ generation, epoch, task, readOnly, action }: Props & { ac
       }
       if ((intent === "share" || intent === "dismiss") && offer) {
         const share = intent === "share";
+        held.current = undefined;
         closeReview();
         started = await decideNote(binding, offer, share);
         if (!current(ticket, share)) return;
@@ -178,6 +229,7 @@ function NoteSession({ generation, epoch, task, readOnly, action }: Props & { ac
       focus.current = "refresh";
     } catch {
       if (current(ticket)) {
+        retire();
         closeReview("notesFailed");
         setRows(undefined);
         focus.current = "refresh";

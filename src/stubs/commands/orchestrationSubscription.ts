@@ -505,6 +505,8 @@ export function subscriptionFixture(
             acpBackground: task.id === "T-141"
               ? { reported: true, terminals: 2, toolCalls: 3, subagents: 1, other: 1 }
               : { reported: false, terminals: 0, toolCalls: 0, subagents: 0, other: 0 } } : {}),
+      // The Notes read worker is an explicitly active synthetic task.
+      ...(notes && task.id === "T-142" ? { slotHeld: true } : {}),
       review: task.review ?? {
         id: task.id,
         path: "src/payments/callback.ts",

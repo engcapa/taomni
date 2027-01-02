@@ -242,3 +242,169 @@ it("rejects foreign, duplicated and content-bearing operation history rows", asy
     await expect(noteHistory(binding)).rejects.toThrow();
   }
 });
+
+const losses = ["subscription", "vault", "slot", "dispatch", "duplicateDispatch", "capability", "selection", "error",
+  "loading", "settingsOpen", "newRunOpen", "page", "visibility"] as const;
+type OwnerLoss = typeof losses[number];
+function interruptOwner(reason: OwnerLoss, taskId: string) {
+  const state = fleet.getState();
+  const task = state.tasks.find((row) => row.id === taskId)!;
+  const other = taskId === "T-141" ? "T-142" : "T-141";
+  if (reason === "subscription") {
+    fleet.setState({ subscriptionId: "temporary" });
+    fleet.setState({ subscriptionId: state.subscriptionId });
+  } else if (reason === "vault") {
+    const previous = vault.getState().transitionPending;
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: previous });
+  } else if (reason === "slot" || reason === "dispatch" || reason === "duplicateDispatch") {
+    fleet.setState({ tasks: state.tasks.map((row) => reason === "duplicateDispatch" && row.id === other
+      ? { ...row, activeDispatchId: task.activeDispatchId } : row.id === taskId && reason !== "duplicateDispatch"
+        ? { ...row, ...(reason === "slot" ? { slotHeld: false } : { activeDispatchId: "temporary" }) } : row) });
+    fleet.setState({ tasks: state.tasks });
+  } else if (reason === "capability") {
+    fleet.setState({ capabilities: state.capabilities.filter((value) => value !== (taskId === "T-141" ? noteSearch : noteRead)) });
+    fleet.setState({ capabilities: state.capabilities });
+  } else if (reason === "selection") {
+    fleet.setState({ selectedTaskId: other });
+    fleet.setState({ selectedTaskId: state.selectedTaskId });
+  } else if (reason === "error") {
+    fleet.setState({ error: "Unavailable" });
+    fleet.setState({ error: state.error });
+  } else if (reason === "page") {
+    fleet.setState({ page: "usage" });
+    fleet.setState({ page: state.page });
+  } else if (reason === "visibility") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+  } else {
+    fleet.setState({ [reason]: true });
+    fleet.setState({ [reason]: state[reason] });
+  }
+}
+
+// Both the full body and title projection share the private renderer owner.
+// Use the original genuinely slot-holding search worker for the slot probe.
+const transientCases: ReadonlyArray<readonly [OwnerLoss, boolean]> = [
+  ...losses.map((reason) => [reason, reason !== "slot"] as const), ["subscription", false], ["vault", false], ["visibility", false],
+];
+it.each(transientCases)("retires Notes consent after transient %s (full body: %s), even before React renders", async (reason, read) => {
+  await open(read);
+  const taskId = read ? "T-142" : "T-141";
+  await preview(read ? "Atlas release" : "Atlas");
+  click("notes-public");
+  const stale = id("notes-share");
+  expect(stale).toBeEnabled();
+  await act(async () => { interruptOwner(reason, taskId); stale.click(); });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0][1].request).toMatchObject({ generation: binding.generation, taskId, dispatchId: `disp-${taskId.slice(2)}` });
+  expect(screen.queryByTestId("fleet-notes-content")).toBeNull();
+  expect(screen.queryByTestId("fleet-notes-public")).toBeNull();
+  expect(screen.queryByTestId("fleet-notes-share")).toBeNull();
+  await waitFor(() => expect(id("notes-query")).toHaveValue(""));
+  expect(id("notes-preview")).toBeDisabled();
+  await preview(read ? "Atlas release" : "Atlas");
+  expect(id("notes-public")).not.toBeChecked();
+  expect(id("notes-share")).toBeDisabled();
+});
+
+it.each([false, true])("dismisses the exact late Notes preview after owner loss (full body: %s)", async (read) => {
+  await open(read);
+  const taskId = read ? "T-142" : "T-141";
+  let finish!: (reply: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  change("notes-query", read ? "Atlas release" : "Atlas");
+  click("notes-preview");
+  const [name, args] = calls("selectNotes")[0];
+  const value = await invokeOrchestration<{ review: string }>(name, args);
+  await act(async () => { interruptOwner("subscription", taskId); finish(value); });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0][1].request).toMatchObject({ taskId, dispatchId: `disp-${taskId.slice(2)}`, command: { type: "dismiss", review: value.review } });
+  expect(screen.queryByTestId("fleet-notes-content")).toBeNull();
+  await waitFor(() => expect(id("notes-query")).toHaveValue(""));
+});
+
+it("dismisses the original held Notes preview when moving to another task", async () => {
+  await open();
+  await preview();
+  click("notes-public");
+  click("task-item-T-142");
+  await waitFor(() => expect(id("notes-query")).toBeEnabled());
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(calls("dismiss")[0][1].request).toMatchObject(binding);
+  expect(screen.queryByTestId("fleet-notes-content")).toBeNull();
+});
+
+it("keeps the public Notes empty-Vault policy but never transfers approval across an observed Vault state change", async () => {
+  await open(true);
+  expect(vault.getState().state).toBe("empty");
+  await preview("Atlas release");
+  click("notes-public");
+  const stale = id("notes-share");
+  await act(async () => {
+    vault.setState({ state: "unlocked" });
+    vault.setState({ state: "empty" });
+    stale.click();
+  });
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("dismiss")).toHaveLength(1);
+  expect(screen.queryByTestId("fleet-notes-content")).toBeNull();
+  await waitFor(() => expect(id("notes-query")).toHaveValue(""));
+  await preview("Atlas release");
+  expect(id("notes-share")).toBeDisabled();
+});
+
+it("allows independently read Notes history and withdrawal for the valid original task without a new execution slot", async () => {
+  await open(true);
+  await preview("Atlas release");
+  click("notes-public");
+  click("notes-share");
+  await screen.findByText(/Ready for one retrieval/);
+  const previousHistory = calls("history").length;
+  act(() => fleet.setState((s) => ({ tasks: s.tasks.map((row) => row.id === "T-142" ? { ...row, slotHeld: false } : row) })));
+  await screen.findByText(/Ready for one retrieval/);
+  expect(calls("history").length).toBeGreaterThan(previousHistory);
+  expect(screen.queryByTestId("fleet-notes-query")).toBeNull();
+  expect(screen.queryByTestId("fleet-notes-share")).toBeNull();
+  expect(id("notes-revoke")).toBeEnabled();
+  click("notes-revoke");
+  await screen.findByText(/Access withdrawn before collection/);
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("cancel")[0][1].request).toMatchObject({ taskId: "T-142", dispatchId: "disp-142" });
+  expect(calls("start")).toHaveLength(1);
+  expect(screen.queryByTestId("fleet-notes-query")).toBeNull();
+});
+
+it("never uses a late Notes start acknowledgement after owner loss; fresh receipt readback can revoke it separately", async () => {
+  await open(true);
+  await preview("Atlas release");
+  click("notes-public");
+  let finish!: () => void;
+  invoke.mockImplementationOnce(async (name, args) => {
+    const reply = await invokeOrchestration(name, args);
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return reply;
+  });
+  await act(async () => { click("notes-share"); });
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  const previousHistory = calls("history").length;
+  await act(async () => { interruptOwner("subscription", "T-142"); });
+  await screen.findByText(/Ready for one retrieval/);
+  expect(calls("history").length).toBeGreaterThan(previousHistory);
+  const freshHistory = calls("history").length;
+  await act(async () => { finish(); });
+  expect(calls("history")).toHaveLength(freshHistory);
+  expect(calls("start")).toHaveLength(1);
+  expect(calls("cancel")).toHaveLength(0);
+  expect(screen.queryByTestId("fleet-notes-content")).toBeNull();
+  expect(id("notes-history")).not.toHaveTextContent("Atlas release");
+  click("notes-revoke");
+  await screen.findByText(/Access withdrawn before collection/);
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("cancel")[0][1].request).toMatchObject({ taskId: "T-142", dispatchId: "disp-142" });
+});
