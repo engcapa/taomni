@@ -81,12 +81,10 @@ fn proof_at(
     // bounded valid JSON; malformed or unrelated events are not attributed.
     // EXISTS returns one boolean and does not stop at an arbitrary number
     // of unrelated receipts, which could conceal a matching contradiction.
-    let dispatched: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM events WHERE generation=?1
-         AND event_type IN ('dispatch.claimed','dispatch.active')
-         AND (CASE WHEN length(CAST(projection_json AS BLOB)) BETWEEN 1 AND 65536
-               AND json_valid(projection_json) THEN json_extract(projection_json,'$.taskId') END)=?2)",
-        params![generation,task],|r|r.get(0)).map_err(|_|denied())?;
+    let dispatched = crate::orchestration::store::delegate_ready_index::has_dispatch_receipt(
+        db, generation, task,
+    )
+    .map_err(|_| denied())?;
     if dispatched {
         return Err(denied());
     }
