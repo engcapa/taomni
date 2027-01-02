@@ -6,6 +6,8 @@ use crate::orchestration::budget_cycles::restricted::{Readmission, ReplacementHi
 #[path = "restricted_rejoined.rs"]
 mod rejoined;
 use rejoined::Reentries;
+#[path = "restricted_charge_departure.rs"]
+mod charge_departure;
 
 struct Departed {
     member: Member,
@@ -129,57 +131,6 @@ impl OriginalFunding {
             members: grant.members,
         };
         Ok((prior, remaining, added))
-    }
-
-    /// Prove that a different payer's later charge was made after this
-    /// account left. A same-size grant is not an exit. All intermediate
-    /// grants must retain the original identities and payment ancestry.
-    pub(in crate::orchestration::budget_cycles::restricted) fn verified_departure(
-        s: &OrchestrationStore,
-        run_scope: &str,
-        grant: &Funding,
-        approved: i64,
-        account: &str,
-        key: &str,
-    ) -> Result<bool> {
-        let scope = hash(account);
-        if grant
-            .members
-            .iter()
-            .any(|m| m.key == key || m.scope == scope)
-        {
-            return Ok(false);
-        }
-        let mut current = Self {
-            scope: run_scope.to_owned(),
-            previous: grant.previous,
-            closing: grant.next,
-            approved,
-            group_digest: hash(&json!(grant).to_string()),
-            members: grant.members.clone(),
-        };
-        let mut returns = Reentries::new(&current, true);
-        let mut found = false;
-        for steps_back in 1..=MAX_REVIEW_PERIODS {
-            let (prior, removed, added) = current.predecessor(s, true, true)?;
-            for original in returns.observe_charge(added, removed, steps_back, prior.previous)? {
-                if original.key == key || original.scope == scope {
-                    if original.key != key || original.scope != scope || original.end < grant.next {
-                        return Ok(false);
-                    }
-                    if found {
-                        return Ok(false);
-                    }
-                    original.same(s, account)?;
-                    found = true;
-                }
-            }
-            if found && returns.complete() {
-                return Ok(true);
-            }
-            current = prior;
-        }
-        Ok(false)
     }
 
     fn candidates(

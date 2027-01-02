@@ -2,6 +2,11 @@
 //! original payer needs their own decision, keeping all earlier debits.
 use super::*;
 
+#[path = "subscription_joint_storage_tests.rs"]
+mod joint_storage;
+#[path = "subscription_remaining_charge_tests.rs"]
+mod later_charge;
+
 fn partial(paid: bool, active: usize) -> Joint {
     let mut f = if paid {
         let mut initial = with_payers(true, active + 1);
