@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import secrets
 import signal
 import socket
 import struct
@@ -49,9 +50,10 @@ def isolated(env, home):
     return session
 
 
-def owned(stack, output, program, *args, env=None, logname=None):
+def owned(stack, output, program, *args, env=None, logname=None, private_input=None):
     log = stack.enter_context((output / ((logname or program) + ".log")).open("xb"))
-    process = subprocess.Popen([program, *args], stdin=subprocess.DEVNULL,
+    incoming = subprocess.DEVNULL if private_input is None else subprocess.PIPE
+    process = subprocess.Popen([program, *args], stdin=incoming,
                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env)
     def retire():
         if process.poll() is not None:
@@ -63,6 +65,9 @@ def owned(stack, output, program, *args, env=None, logname=None):
             process.kill()
             process.wait(timeout=6)
     stack.callback(retire)
+    if private_input is not None:
+        with process.stdin:
+            process.stdin.write(private_input)
     return process
 
 
@@ -81,6 +86,28 @@ def await_ready(process, test):
             pass
         time.sleep(.15)
     raise RuntimeError(f"Private desktop process {process.args[0]} not ready")
+
+
+def temporary_secrets(stack, output):
+    # A cold GNOME session otherwise blocks Chromium cookie initialization
+    # behind an interactive keyring prompt. Keep encrypted storage enabled.
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    require(runtime == Path.home() / "run" and runtime.resolve(strict=True) == runtime
+            and runtime.stat().st_uid == os.getuid() and runtime.stat().st_mode & 0o077 == 0,
+            "Expected the private QA runtime directory")
+    control = runtime / "keyring"
+    control.mkdir(mode=0o700)
+    bus = ("gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
+           "--object-path", "/org/freedesktop/DBus", "--method")
+    name = "org.freedesktop.secrets"
+    require(query(*bus, "org.freedesktop.DBus.NameHasOwner", name) == "(false,)",
+            "The disposable bus must not already have a credential provider")
+    service = owned(stack, output, "gnome-keyring-daemon", "--foreground", "--unlock",
+                    "--components=secrets", "--control-directory", str(control),
+                    private_input=secrets.token_hex(32).encode("ascii"))
+    await_ready(service, lambda: query(*bus, "org.freedesktop.DBus.GetConnectionUnixProcessID", name)
+                == f"(uint32 {service.pid},)")
+    return service
 
 
 def ibus_keyboard(stack, output):
@@ -177,6 +204,8 @@ def desktop(output, ids):
         "worker": {"parallel": 1}, "report": {"dir": str(output), "keep_runs": 0}
     }), encoding="utf-8")
     with ExitStack() as stack:
+        keyring = (temporary_secrets(stack, output)
+                   if os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE") else None)
         wm = owned(stack, output, "openbox", "--sm-disable")
         await_ready(wm, lambda: "window id" in query("xprop", "-root", "_NET_SUPPORTING_WM_CHECK"))
         query("xset", "s", "off")
@@ -192,6 +221,7 @@ def desktop(output, ids):
                  "server": {"x11": "Xvfb", "xwayland": "Xwayland", "wayland": "Sway"}[backend],
                  "wm": "Sway" if backend == "wayland" else "Openbox",
                  "ime": "ibus-libpinyin" if os.getenv("TAOMNI_QA_BROWSER_IME") == "ibus" else "fcitx5-pinyin",
+                 "privateSecretService": keyring is not None,
                  "fcitxSynchronous": os.getenv("FCITX_ENABLE_SYNC_MODE") == "1",
                  "network": "private" if os.getenv("TAOMNI_QA_BROWSER_LAB") else "public",
                  "runner": "local", "hosted": False, "cases": list(ids)}
@@ -200,6 +230,7 @@ def desktop(output, ids):
                                "--mode", "native", "--config", str(config), "--require-pass",
                                "--filter", ",".join(ids)], cwd=ROOT).returncode
         require(server.is_running() and wm.poll() is None and ime.poll() is None
+                and (keyring is None or keyring.poll() is None)
                 and all(child.poll() is None for child in children),
                 "The owned desktop stopped before the test completed")
         verify_report(output, ids, build, code)

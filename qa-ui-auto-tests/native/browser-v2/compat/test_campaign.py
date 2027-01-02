@@ -136,6 +136,40 @@ class CampaignTest(unittest.TestCase):
                 self.assertEqual(session["FCITX_ENABLE_SYNC_MODE"], "1")
                 self.assertEqual(session["TAOMNI_QA_BROWSER_IME"], "fcitx5")
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux Secret Service")
+    def test_local_keyring_requires_its_own_bus_and_private_runtime(self):
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw).resolve()
+            with patch.dict(os.environ, local_session.isolated({}, home), clear=True), \
+                    patch.object(local_session, "query", return_value="(true,)"), \
+                    patch.object(local_session, "owned") as owned:
+                with self.assertRaisesRegex(RuntimeError, "credential provider"):
+                    local_session.temporary_secrets(None, home)
+                owned.assert_not_called()
+                os.environ["XDG_RUNTIME_DIR"] = str(home)
+                with self.assertRaisesRegex(RuntimeError, "private QA"):
+                    local_session.temporary_secrets(None, home)
+                owned.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux procfs")
+    def test_self_exec_is_only_the_exact_procfs_image_and_an_argv_boundary(self):
+        import psutil
+        from qa_ui_auto.fixtures.browser_compat import posix_metrics
+        from qa_ui_auto.steps import StepError
+        process = psutil.Process()
+        image = process.exe()
+        argv = b"/proc/self/exe\0--type=gpu-process\0"
+        with patch.object(Path, "read_bytes", return_value=argv):
+            self.assertEqual(posix_metrics.arguments(process), [image, "--type=gpu-process"])
+            with patch.object(Path, "samefile", return_value=False):
+                with self.assertRaises(StepError):
+                    posix_metrics.arguments(process)
+        for other in (b"/proc/self/exe --type=renderer", b"/proc/2/exe\0--type=renderer",
+                      b"/proc/self/exe1\0--type=gpu-process", b"/proc/self/exe"):
+            with patch.object(Path, "read_bytes", return_value=other):
+                with self.assertRaises(StepError):
+                    posix_metrics.arguments(process)
+
     def test_related_regressions_remain_separate_from_comparison_packages(self):
         import local_regression as local
         for cid in local.REGISTERED:
