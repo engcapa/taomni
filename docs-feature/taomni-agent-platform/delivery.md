@@ -37,6 +37,8 @@
 
 **R2961–R2965 · 原本地问答 owner 与旧 consent 退役**。[开发检查点](rounds-2961-2965.md)。原主窗口观察到任一 owner loss 即永久退役原 review，旧 handler/迟回复不得复活，新模型/问题/确认独立，原 nonrunnable history/withdraw 保留。源码窄审查、组件/API 63/63；TC-AGENT-104(B) 原 87 步保留，新增 43 步自然 Settings 和外验，同源实际 Chromium fixture 130/130 已过，真机 CPU/模型/OS 未验。
 
+**R2956–R2958 · 原对象存储活动历史的准确 action 审批**。[开发检查点](rounds-2956-2958.md)。Q7/D10 四种 metadata 及另批 ObjectPaths 严格唯一原 audit/phase/start/time，矛盾 selected page 整页不可用，保留真实 elapsed/cancel 和原 terminal，独立双复核及 actual v40 SQL 7/7。七个原浏览器用例保留，添加独立 native/external 检查；无新的路径/endpoint/凭据授权，真实 Core/独立对象服务未验。
+
 **R2941–R2944 · 单份未曾见价署名 enclosure 的确切认证**。[开发检查点](rounds-2941-2944.md)。原 `restoreReceipt` 只接受具名对象和原 release/issuer/key/endpoint/older sequence/floor；有效未见旧报价只发布当前，错 enclosure 原子全拒绝、不得导入历史或改账。独立窄源码审查及 actual signed SQLite 17/17，TC-AGENT-336/346 增独立实际外验；仍未执行完整 Core、真实发行者或账户。
 
 **R2936–R2940 · 原活动 roster 与独立 fenced-exit 反证**。[开发检查点](rounds-2936-2940.md)。原首次 accepted claim/activation 的准确 active fingerprint 绑定 owner 复核与事务内最终回查；任一独立原 run-less 围栏退出事件或持久 exit row 必须否定 active/成功。保留 ready/settled/正常 resume 与 late ineffective stop，不增加预算/授权；独立窄审查、isolated source SQL 双模式各 28/28，TC-AGENT-050/239/147 原动作不变并追加实际外验；完整 Core 与真实 owner/MCP/Provider/账户尚未执行。
