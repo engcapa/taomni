@@ -117,11 +117,18 @@ impl OrchestrationStore {
             .execute_batch("SAVEPOINT webhook_delivery")
             .map_err(|e| store_err("begin webhook delivery", e))?;
         let result = (|| {
-            let old:Option<(String,Option<String>,String)>=self.conn.query_row(
-                "SELECT trigger_id,payload_sha256,state FROM webhook_deliveries WHERE delivery_id=?1",
-                [delivery_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))
-            ).optional().map_err(|e|store_err("query webhook replay",e))?;
-            if let Some((old_trigger, old_digest, state)) = old {
+            let old: Option<(String, Option<String>, String, Option<i64>)> = self
+                .conn
+                .query_row(
+                    "SELECT trigger_id,payload_sha256,state,
+                        CASE WHEN typeof(received_at_ms)='integer' THEN received_at_ms END
+                 FROM webhook_deliveries WHERE delivery_id=?1",
+                    [delivery_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()
+                .map_err(|e| store_err("query webhook replay", e))?;
+            if let Some((old_trigger, old_digest, state, original_received_ms)) = old {
                 // Legacy receipts are terminal; they never become new Runs.
                 if old_trigger != trigger_id || old_digest.as_deref().is_some_and(|v| v != digest) {
                     return Err(denied("orch.error.webhookBindingDenied"));
@@ -129,7 +136,18 @@ impl OrchestrationStore {
                 if !matches!(state.as_str(), "blocked_credentials" | "blocked_budget") {
                     return Ok(TriggerFireOutcome::SkippedDuplicate);
                 }
-                if old_digest.as_deref() != Some(digest.as_str()) {
+                // The current signature proves the bytes, not that the original
+                // receipt was accepted while those bytes were fresh. Validate
+                // the stored integer without coercion. Later authorization clock
+                // refreshes retain at least this writer time.
+                if old_digest.as_deref() != Some(digest.as_str())
+                    || !original_received_ms.is_some_and(|received| {
+                        received > 0
+                            && received <= now_ms
+                            && (received / 1000).abs_diff(sent_at_sec)
+                                <= WEBHOOK_FRESHNESS_WINDOW_SECS as u64
+                    })
+                {
                     return Err(denied("orch.error.webhookBindingDenied"));
                 }
             } else {
@@ -232,3 +250,7 @@ impl OrchestrationStore {
         result
     }
 }
+
+#[cfg(test)]
+#[path = "webhook_delivery_tests.rs"]
+mod tests;
