@@ -9,6 +9,9 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+#[path = "restricted_closed_payments.rs"]
+mod closed_payments;
+
 type Paid = BTreeMap<(String, String), u128>;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -337,31 +340,14 @@ impl Member {
         closing: i64,
         activating: bool,
     ) -> Result<()> {
-        let Some(opening) = &self.opening else {
+        let Some((used, turns)) =
+            self.recheck_historical_opening(s, account, run_scope, closing)?
+        else {
             return Ok(());
         };
-        let closing = opening.settlement_close(closing)?;
-        let (used, turns) = opening.totals()?;
         let limit = amount(&self.limit)?;
-        if used > limit
-            || (!activating && used == limit)
-            || !opening.exact(&self.paid(s, account, run_scope, closing, None)?)
-        {
+        if !activating && used == limit {
             return Err(reset_required());
-        }
-        // Re-read both ledger rows for each prior closing, including on
-        // later dispatch. An unchanged grand total alone cannot authorize it.
-        for entry in &opening.earlier {
-            if entry.closing >= closing {
-                return Err(reset_required());
-            }
-            let old = self.paid(s, account, run_scope, entry.closing, None)?;
-            if old.turns != entry.turns
-                || old.settled != entry.settled
-                || old.digest != entry.digest
-            {
-                return Err(reset_required());
-            }
         }
         if activating {
             self.same(s, account)?;

@@ -432,15 +432,7 @@ impl Offer {
             fresh.returning.recheck(s,original.as_ref(),now)?;
             fresh.returning.include(&mut approved_members,&mut approved_scopes);
             let human = AuthenticatedPrincipal::desktop_human("main", now);
-            let funding = Funding::new(
-                s,
-                fresh.review.clone(),
-                scope,
-                fresh.previous,
-                fresh.terms.reset_at_ms,
-                fresh.terms.limit_nano.clone(),
-                approved_members,
-            );
+            let funding = fresh.approved_funding(s, original.as_ref(), approved_members, now)?;
             funding.check_openings(s, scope, &approved_scopes)?;
             s.renew_funded_cycle(
                 &human,

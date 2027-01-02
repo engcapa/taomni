@@ -148,6 +148,35 @@ impl Consent {
 }
 
 impl Offer {
+    pub(super) fn approved_funding(
+        &self,
+        s: &crate::orchestration::store::OrchestrationStore,
+        original: Option<&crate::orchestration::budget_cycles::restricted::OriginalFunding>,
+        members: Vec<Member>,
+        at: i64,
+    ) -> Result<super::Funding> {
+        let mut grant = super::Funding::new(
+            s,
+            self.review.clone(),
+            &self.intent.scope,
+            self.previous,
+            self.terms.reset_at_ms,
+            self.terms.limit_nano.clone(),
+            members,
+        );
+        if let Some(depth) = self.returning.replacement_remaining_periods() {
+            grant.capture_joint_seats(
+                s,
+                original.ok_or_else(changed)?,
+                depth,
+                &self.members,
+                &serde_json::json!(self.consents),
+                at,
+            )?;
+        }
+        Ok(grant)
+    }
+
     /// This runs only after the original full set has been verified in the
     /// writer. Each exiting participant still needs a reviewed payment row.
     pub(super) fn retained(&self) -> Result<(Vec<Member>, Vec<String>)> {

@@ -103,6 +103,10 @@ impl OriginalFunding {
         })
     }
 
+    pub(super) fn joint_parent(&self) -> (&str, i64) {
+        (&self.group_digest, self.approved)
+    }
+
     fn find(&self, proof: &str) -> Result<&Member> {
         self.members
             .iter()
