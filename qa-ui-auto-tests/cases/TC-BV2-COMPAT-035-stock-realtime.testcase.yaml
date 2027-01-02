@@ -40,7 +40,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-h3
 - click: '[data-testid="bv2-close-tab"]'
 - assert_not_visible: '[data-testid="bv2-surface"]'
@@ -49,7 +49,7 @@ steps:
 - browser_compat_action: arm-ice
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-ice
 - click: '[data-testid="bv2-close-tab"]'
 - assert_not_visible: '[data-testid="bv2-surface"]'
@@ -58,7 +58,7 @@ steps:
 - browser_compat_action: arm-ice-relay
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_relay}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-ice-relay
 - click: '[data-testid="bv2-close-tab"]'
 - assert_not_visible: '[data-testid="bv2-surface"]'
@@ -95,7 +95,7 @@ steps:
 - browser_compat_action: arm-h3-http
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_h3_http}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-h3-http
 - screenshot: h3-http.png
 - click: '[data-testid="bv2-close-tab"]'
@@ -105,7 +105,7 @@ steps:
 - browser_compat_action: arm-ice-http
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_http}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-ice-http
 - screenshot: ice-http.png
 - click: '[data-testid="bv2-close-tab"]'
@@ -115,7 +115,7 @@ steps:
 - browser_compat_action: arm-ice-http-relay
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_http_relay}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-ice-http-relay
 - screenshot: ice-http-relay.png
 - click: '[data-testid="bv2-close-tab"]'
@@ -149,7 +149,7 @@ steps:
 - browser_compat_action: arm-h3-socks
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_h3_socks}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-h3-socks
 - screenshot: h3-socks.png
 - click: '[data-testid="bv2-close-tab"]'
@@ -159,7 +159,7 @@ steps:
 - browser_compat_action: arm-ice-socks
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_socks}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-ice-socks
 - screenshot: ice-socks.png
 - click: '[data-testid="bv2-close-tab"]'
@@ -169,7 +169,7 @@ steps:
 - browser_compat_action: arm-ice-socks-relay
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_ice_socks_relay}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-ice-socks-relay
 - screenshot: ice-socks-relay.png
 - click: '[data-testid="bv2-close-tab"]'

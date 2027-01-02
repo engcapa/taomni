@@ -229,7 +229,7 @@ steps:
 - wait_for: '[data-testid="bv2-workbench"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_automatic}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: automatic
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_compat: released

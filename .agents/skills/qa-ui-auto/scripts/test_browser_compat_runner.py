@@ -84,19 +84,29 @@ class ComparisonTests(unittest.TestCase):
                 self.assertEqual(sent, [("target", key) for key in "xnihao "])
                 self.assertEqual(engine, "keyboard-us")
 
-    def test_tool_pages_wait_for_verified_surface_within_case_deadline(self):
-        selector = '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
-        for number, count, deadline in ((9, 3, 450), (10, 1, 650), (11, 7, 780)):
+    def test_only_cold_engines_get_the_verified_surface_startup_budget(self):
+        # Counts include the ordinary same-engine waits, numbered from one.
+        # Changed routes, identities and confirmed retirements need a new launch.
+        cases = (
+            (1, 4, 1250, ()), (2, 15, 880, (2, 3, 4)), (3, 5, 880, ()), (4, 7, 880, ()),
+            (6, 2, 900, (1,)), (9, 3, 450, (2, 3)), (10, 1, 650, ()), (11, 7, 780, (2, 5)),
+            (33, 5, 780, (2, 3, 4, 5)), (34, 3, 780, ()), (35, 9, 1800, ()),
+        )
+        prefix = '[data-testid="bv2-surface"][data-sandbox="enabled"]'
+        for number, count, deadline, warm in cases:
             with self.subTest(number=number):
                 path, = (ROOT / "qa-ui-auto-tests/cases").glob(f"TC-BV2-COMPAT-{number:03}-*.testcase.yaml")
                 doc = yaml.safe_load(path.read_bytes())
                 self.assertEqual(doc["timeout_sec"], deadline)
-                # Only the signed engine launch needs the same budget as 008.
                 # The runner records actual elapsed time per wait in step_timings.
                 waits = [step["wait_for"] for step in doc["steps"] if "wait_for" in step]
-                verified = [item for item in waits if isinstance(item, dict) and item.get("selector") == selector]
-                self.assertEqual(verified, [{"selector": selector, "timeout_sec": 80}] * count)
-                self.assertNotIn(selector, waits)
+                verified = [item for item in waits
+                            if (item if isinstance(item, str) else item.get("selector", "")).startswith(prefix)]
+                self.assertEqual(len(verified), count)
+                for index, item in enumerate(verified, 1):
+                    policy = "restrictedFixture" if index == 1 and number in (3, 4) else "chromeDefault"
+                    selector = prefix + f'[data-transport="{policy}"]'
+                    self.assertEqual(item, selector if index in warm else {"selector": selector, "timeout_sec": 80})
 
     def test_desktop_retirement_baseline_does_not_replace_the_comparison_clock(self):
         from qa_ui_auto.fixtures.browser_compat import desktop

@@ -59,7 +59,7 @@ steps:
 - click: '[data-testid="bv2-new-tab"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tool_b}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
 - assert_browser_compat: second
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-devtools"]'
@@ -72,7 +72,7 @@ steps:
 - click: '[data-testid="bv2-new-tab"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tool_c}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
 - assert_browser_compat: third
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-devtools"]'
