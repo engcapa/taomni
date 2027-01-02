@@ -132,7 +132,20 @@ class SelectionContract(unittest.TestCase):
                 self.assertLessEqual(set(row["pending"]), {"development", "hosted", "external"})
                 self.assertTrue(all(item.strip() for items in row["pending"].values() for item in items))
         self.assertIn("pty:custom-pty", items["P42"]["independentCheck"])
-        self.assertEqual(set(items["TASK-11"]["pending"]), {"hosted", "external"})
+        self.assertEqual(set(items["TASK-11"]["pending"]), {"development", "hosted", "external"})
+        # A hosted exercise cannot address a missing product path.
+        for key, term in {
+            "TASK-11": "原始凭据",
+            "TASK-14a": "签发",
+            "TASK-21a": "替换",
+            "TASK-21c": "多轮",
+            "AC-03": "隔离",
+            "AC-17": "缺件",
+            "AC-18": "合入",
+        }.items():
+            pending = items[key]["pending"]
+            self.assertTrue(any(term in item for item in pending["development"]), key)
+            self.assertTrue({"hosted", "external"} & set(pending), key)
         self.assertEqual(set(items["TASK-22d"]["pending"]), {"development", "external"})
         self.assertEqual(set(items["AC-16"]["pending"]), {"external"})
         self.assertEqual(set(items["D17"]["pending"]), {"development", "hosted", "external"})
