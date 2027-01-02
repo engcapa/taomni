@@ -238,6 +238,67 @@ steps:
 - assert_not_visible: '[data-testid="fleet-selected-list-names"]'
 - assert_disabled: '[data-testid="fleet-selected-list-inspect"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: "manual"
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: "regular-file"
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: "2"
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- assert_items:
+    selector: '[data-testid="fleet-selected-list-names"] li'
+    equals: ["Alpha.c", "z.txt"]
+- click: '[data-testid="fleet-selected-list-public"]'
+- click: '[data-testid="fleet-selected-list-once"]'
+- assert_enabled: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-modal"]'
+- assert_focus_on: '[data-testid="fleet-automation-close"]'
+- click: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-public"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-selected-list-folder"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- eval_readonly:
+    expression: document.activeElement.value === ""
+    expect_truthy: true
+- assert_disabled: '[data-testid="fleet-selected-list-inspect"]'
+- click: '[data-testid="fleet-selected-list-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: "No deliveries"
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: "manual"
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: "directory"
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: "1"
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- assert_items:
+    selector: '[data-testid="fleet-selected-list-names"] li'
+    equals: ["examples"]
+- wait_for: '[data-testid="fleet-selected-list-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-selected-list-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-selected-list-allow"]'
+- click: '[data-testid="fleet-selected-list-discard"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: "No deliveries"
+- assert_no_runtime_errors: null
 ui_standard:
 - UI-A11Y-03
 - UI-BTN-01
@@ -583,6 +644,33 @@ verification:
     - 139
     - 140
     - 141
+  - id: R6
+    requirement: Opening and closing Automation retires the original disclosure and requires a blank draft and fresh consent.
+    ui_standard: [UI-CHK-01, UI-FOC-02, UI-BTN-03, UI-PAT-06]
+    actions: [142, 143, 144, 146, 147, 148, 149, 151, 152, 154, 157, 163, 167, 169, 170, 171, 172, 177]
+    checkpoints:
+    - {step: 145, expectation: "The original task is ready for a new review."}
+    - {step: 150, expectation: "The original preview contains exactly the two reviewed regular-file names."}
+    - {step: 153, expectation: "Both original choices enable the old decision, but it is not submitted."}
+    - {step: 155, expectation: "The real Automation dialog is open."}
+    - {step: 156, expectation: "The overlay owns focus; the retired review does not take it back."}
+    - {step: 158, expectation: "The dialog closed normally without changing an automation."}
+    - {step: 159, expectation: "The prior disclosure preview is no longer visible."}
+    - {step: 160, expectation: "The old public-information choice is gone."}
+    - {step: 161, expectation: "The old one-use recipient choice is gone."}
+    - {step: 162, expectation: "The former submission is not offered."}
+    - {step: 164, expectation: "The fresh field belongs to this task."}
+    - {step: 165, expectation: "The original draft value was cleared, not just hidden."}
+    - {step: 166, expectation: "An empty draft cannot be inspected."}
+    - {step: 168, expectation: "An independent status read finds no delivery from the abandoned approval."}
+    - {step: 173, expectation: "Only the freshly selected directory name is shown."}
+    - {step: 174, expectation: "The fresh public-information consent is unchecked."}
+    - {step: 175, expectation: "The fresh recipient consent is independently unchecked."}
+    - {step: 176, expectation: "The fresh review cannot send without both new decisions."}
+    - {step: 178, expectation: "The fresh review was discarded without submission."}
+    - {step: 179, expectation: "Neither inspection produced a delivery receipt."}
+    - {step: 180, expectation: "No uncaught renderer error or stale result followed the interruption."}
+    results: [145, 150, 153, 155, 156, 158, 159, 160, 161, 162, 164, 165, 166, 168, 173, 174, 175, 176, 178, 179, 180]
   visual:
   - check: Review keyboard focus and complete names in the existing task card
     method: manual
