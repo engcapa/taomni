@@ -89,6 +89,28 @@ class RunnerTrustTests(unittest.TestCase):
         for value in (0, 5, -2146885627, 0x80070005):
             self.assertFalse(absent_root(value))
 
+    def test_mac_runner_uses_unattended_ssl_trust_and_removes_the_same_fingerprint(self):
+        from qa_ui_auto.fixtures.browser_compat import runner_trust as runner
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            cert = root / "19/test.pem"
+            cert.parent.mkdir()
+            cert.touch()
+            digest = "A4" * 32
+            with patch.object(runner, "location", return_value=(root, (19,))), patch.object(
+                    runner, "SYSTEM_NAME", "Darwin"), patch.object(runner, "command", return_value=digest) as run:
+                with self.assertRaises(StepError):
+                    runner.mac_root(root / "other.pem", digest, "add")
+                run.assert_not_called()
+                runner.mac_root(cert, digest, "add")
+                self.assertTrue(runner.mac_root(cert, digest, "present"))
+                runner.mac_root(cert, digest, "remove")
+                admin = ("/usr/bin/sudo", "-n", "/usr/bin/security")
+                store = "/Library/Keychains/System.keychain"
+                run.assert_any_call(*admin, "add-trusted-cert", "-d", "-p", "ssl", "-r", "trustRoot", "-k", store, cert)
+                run.assert_any_call(*admin, "remove-trusted-cert", "-d", cert)
+                run.assert_any_call(*admin, "delete-certificate", "-Z", digest, store)
+
     def test_trust_is_limited_to_hosted_https_labs(self):
         from qa_ui_auto.fixtures.browser_compat import runner_trust as runner
         for group in ("diagnostic", "public", "rollback", "dock", "restricted"):

@@ -98,25 +98,30 @@ def windows_root(der, action):
         check(api("CertCloseStore", w.BOOL, ptr, w.DWORD)(store, 0), "Temporary root store did not close")
 
 
-def keychain():
-    path = Path(command("security", "default-keychain", "-d", "user").strip().strip('"'))
-    check(path.is_file() and path.resolve().is_relative_to(Path.home().resolve()), "No disposable login keychain")
-    return path
+def mac_root(cert, fingerprint, action):
+    # User-domain trust settings can open a SecurityAgent dialog even on an
+    # unlocked CI login keychain. Limit admin trust to this disposable VM.
+    root, numbers = location()
+    check(SYSTEM_NAME == "Darwin" and cert in {root / str(n) / "test.pem" for n in numbers}
+          and cert.resolve(strict=True) == cert, "Unowned runner certificate")
+    store = "/Library/Keychains/System.keychain"
+    admin = ("/usr/bin/sudo", "-n", "/usr/bin/security")
+    if action == "present":
+        return fingerprint in command("/usr/bin/security", "find-certificate", "-a", "-Z", store).upper()
+    if action == "add":
+        command(*admin, "add-trusted-cert", "-d", "-p", "ssl", "-r", "trustRoot", "-k", store, cert)
+        return
+    check(action == "remove", "Unexpected macOS certificate operation")
+    command(*admin, "remove-trusted-cert", "-d", cert)
+    if mac_root(cert, fingerprint, "present"):
+        command(*admin, "delete-certificate", "-Z", fingerprint, store)
 
 
 def trust(cert, action):
     der = ssl.PEM_cert_to_DER_cert(cert.read_text("ascii"))
     if SYSTEM_NAME == "Windows":
         return windows_root(der, action)
-    store = keychain()
-    if action == "add":
-        command("security", "add-trusted-cert", "-p", "ssl", "-r", "trustRoot", "-k", store, cert)
-    elif action == "remove":
-        command("security", "remove-trusted-cert", cert)
-        command("security", "delete-certificate", "-Z", hashlib.sha256(der).hexdigest(), store)
-    else:
-        return hashlib.sha256(der).hexdigest().upper() in command(
-            "security", "find-certificate", "-a", "-Z", store).upper()
+    return mac_root(cert, hashlib.sha256(der).hexdigest().upper(), action)
 
 
 def verify(folder, name):
