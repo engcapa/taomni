@@ -150,7 +150,7 @@ pub(super) async fn inspect(
     let after = tokio::select! {
         biased;
         _=stop.cancelled()=>return Err(Revoked),
-        value=timeout(Duration::from_secs(4),identity::verify(conn,review))=>value.map_err(|_|Unconfirmed)??,
+        value=timeout(Duration::from_secs(4),identity::verify(conn,review,Phase::Read))=>value.map_err(|_|Unconfirmed)??,
     };
     if identity != &after || stop.is_cancelled() {
         return Err(Revoked);

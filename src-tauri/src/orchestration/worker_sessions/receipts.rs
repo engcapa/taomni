@@ -58,7 +58,7 @@ impl Operation {
                 params![self.id, now, self.approval.receipt_policy()],
             )
             .map_err(|e| store_err("audit independent session", e))?;
-        self.event(s, "reading", now)?;
+        self.opened_mysql(self.event(s, "reading", now)?)?;
         Ok(())
     }
 

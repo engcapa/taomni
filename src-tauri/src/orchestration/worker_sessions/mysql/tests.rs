@@ -70,15 +70,17 @@ fn r133_mysql_binds_only_columns_and_never_serializes_rows_or_private_ca_data() 
     assert!(root_pem(&chain, &hex::encode(Sha256::digest(chain.as_bytes()))).is_err());
 }
 
-pub(super) async fn cancel_on_fixture(review: &Review) {
-    let mut channel = Channel::open(review).await.unwrap();
+pub(super) async fn cancel_on_fixture(
+    review: &Review,
+    stop: CancellationToken,
+    interrupt: impl FnOnce() + Send + 'static,
+) {
+    let mut channel = Channel::open(review, Phase::Read).await.unwrap();
     let identity = begin(&mut channel.conn, review).await.unwrap();
     let marker = uuid::Uuid::new_v4();
-    let stop = CancellationToken::new();
-    let signal = stop.clone();
     let stopper = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;
-        signal.cancel();
+        interrupt();
     });
     let statement = AssertSqlSafe(format!(
         "SELECT 1 WHERE SLEEP(10)=0 AND '{marker}'='{marker}'"

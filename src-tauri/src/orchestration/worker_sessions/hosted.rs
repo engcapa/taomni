@@ -210,18 +210,22 @@ async fn orchestration_native_independent_mysql_tls_projection_cancel_and_reconn
     );
     assert!(!f.invoke(take).ok);
     wait(&f, &first, "consumed").await;
-    let review = f.review().unwrap();
-    let approved = f
-        .owner
-        .worker_sessions
-        .take(
-            f.dispatch(),
-            &f.task,
-            review["review"].as_str().unwrap(),
-            f.owner.vault_epoch(),
-        )
-        .unwrap();
-    mysql::check_cancellation(&approved).await;
+    {
+        // A shown review/token alone cannot authorize a second login.
+        // Keep the original 1317, original statement and latency assertions.
+        let (probe, _) = mysql_server(None, false);
+        let op = probe.operation();
+        let cancel = probe.request(json!({"type":"cancel","operationId":op.id}));
+        let owner = probe.owner.clone();
+        mysql::check_cancellation(&op.approval, op.stop.clone(), move || {
+            assert_eq!(
+                cancel.apply(&owner, owner.vault_epoch()).unwrap()["status"],
+                "cancelling"
+            );
+        })
+        .await;
+        op.finish("cancelled");
+    }
     let second = start(&f).await;
     assert_ne!(first, second);
     wait(&f, &second, "ready").await;

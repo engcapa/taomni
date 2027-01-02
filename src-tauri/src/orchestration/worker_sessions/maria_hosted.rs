@@ -94,7 +94,15 @@ async fn orchestration_native_mariadb_separate_column_authority_identity_and_que
     wait(&f, &id, "consumed").await;
     if case == "columns" {
         let pending = f.operation();
-        mysql::check_maria_cancel(&pending.approval).await;
+        let cancel = f.request(json!({"type":"cancel","operationId":pending.id}));
+        let source = f.owner.clone();
+        mysql::check_maria_cancel(&pending.approval, pending.stop.clone(), move || {
+            assert_eq!(
+                cancel.apply(&source, source.vault_epoch()).unwrap()["status"],
+                "cancelling"
+            );
+        })
+        .await;
         pending.finish("cancelled");
         let (again, _) = grant(&f).await;
         wait(&f, &again, "ready").await;

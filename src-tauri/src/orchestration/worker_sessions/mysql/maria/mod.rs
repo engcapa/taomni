@@ -1,8 +1,8 @@
 //! Only the registered MariaDB 10.11 information schema projection.
 //! No caller can supply SQL, a thread, an endpoint, or a table name.
 use super::{
-    Channel, Failure, MySqlConnection, MySqlRow, Projection, Result, Review, Target, category,
-    query, rollback, watch_query,
+    Channel, Failure, MySqlConnection, MySqlRow, Phase, Projection, Result, Review, Target,
+    category, current, query, rollback, watch_query,
 };
 use crate::orchestration::worker_sessions::mariadb::{Observation, approved};
 use Failure::*;
@@ -51,20 +51,25 @@ const CURRENT: &str = "SELECT CAST(QUERY_ID AS UNSIGNED) FROM information_schema
     AND COMMAND IN ('Query','Execute') AND QUERY_ID>0 AND LOCATE(?,INFO)>0 LIMIT 2";
 
 async fn interrupt(review: &Review, original: &Identity, marker: Uuid) -> Result<()> {
-    let mut control = Channel::open(review).await?;
+    let mut control = Channel::open(review, Phase::Control).await?;
     let proof = begin(&mut control.conn, review, false).await?;
     if !original.control(&proof) {
         return Err(Unconfirmed);
     }
     let target = &review.remote()?.source.target;
-    let rows = query(CURRENT)
-        .bind(original.thread)
-        .bind(&target.principal)
-        .bind(&target.database)
-        .bind(marker.to_string())
-        .fetch_all(&mut control.conn)
-        .await
-        .map_err(|_| Unconfirmed)?;
+    current(review, Phase::Control)?;
+    let rows = super::admission::pending(
+        review,
+        Phase::Control,
+        query(CURRENT)
+            .bind(original.thread)
+            .bind(&target.principal)
+            .bind(&target.database)
+            .bind(marker.to_string())
+            .fetch_all(&mut control.conn),
+    )
+    .await?
+    .map_err(|_| Unconfirmed)?;
     let [one] = rows.as_slice() else {
         return Err(Unconfirmed);
     };
@@ -72,12 +77,16 @@ async fn interrupt(review: &Review, original: &Identity, marker: Uuid) -> Result
     if id == 0 {
         return Err(Unconfirmed);
     }
-    review.check().map_err(|_| Revoked)?;
-    control
-        .conn
-        .execute(AssertSqlSafe(format!("KILL QUERY ID {id}")))
-        .await
-        .map_err(|_| Unconfirmed)?;
+    current(review, Phase::Control)?;
+    super::admission::pending(
+        review,
+        Phase::Control,
+        control
+            .conn
+            .execute(AssertSqlSafe(format!("KILL QUERY ID {id}"))),
+    )
+    .await?
+    .map_err(|_| Unconfirmed)?;
     control.close().await
 }
 
@@ -138,7 +147,7 @@ async fn columns(
     if stop.is_cancelled() {
         return Err(Revoked);
     }
-    review.check().map_err(|_| Revoked)?;
+    current(review, Phase::Read)?;
     decode(
         target,
         rows.into_iter()
@@ -182,7 +191,7 @@ pub(in super::super) async fn read(
     let mut channel = tokio::select! {
         biased;
         _=stop.cancelled()=>return Err(Revoked),
-        result=timeout(Duration::from_secs(8),Channel::open(&review))=>result.map_err(|_|Unconfirmed)??,
+        result=timeout(Duration::from_secs(8),Channel::open(&review, Phase::Read))=>result.map_err(|_|Unconfirmed)??,
     };
     let identity = tokio::select! {
         biased;
@@ -205,13 +214,17 @@ pub(in super::super) async fn read(
         return Err(Revoked);
     }
     let projection = result?;
-    review.check().map_err(|_| Revoked)?;
+    current(&review, Phase::Read)?;
     Ok(Projection::MariaColumns(projection))
 }
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub(in super::super) async fn check_cancel(review: &Review) {
-    tests::cancel_on_fixture(review).await;
+pub(in super::super) async fn check_cancel(
+    review: &Review,
+    stop: CancellationToken,
+    interrupt: impl FnOnce() + Send + 'static,
+) {
+    tests::cancel_on_fixture(review, stop, interrupt).await;
 }

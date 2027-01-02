@@ -73,15 +73,17 @@ fn r1066_maria_drops_incomplete_or_unrepresentable_projections_and_uses_enrollme
     assert!(decode(&target, vec![]).is_err());
 }
 
-pub(super) async fn cancel_on_fixture(review: &Review) {
-    let mut channel = Channel::open(review).await.unwrap();
+pub(super) async fn cancel_on_fixture(
+    review: &Review,
+    stop: CancellationToken,
+    interrupt: impl FnOnce() + Send + 'static,
+) {
+    let mut channel = Channel::open(review, Phase::Read).await.unwrap();
     let identity = begin(&mut channel.conn, review, true).await.unwrap();
     let marker = Uuid::new_v4();
-    let stop = CancellationToken::new();
-    let signal = stop.clone();
     let trigger = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;
-        signal.cancel();
+        interrupt();
     });
     let sql = AssertSqlSafe(format!(
         "SELECT 1 WHERE SLEEP(10)=0 AND '{marker}'='{marker}'"

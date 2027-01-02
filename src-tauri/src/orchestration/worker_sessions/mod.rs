@@ -49,6 +49,7 @@ mod mariadb;
 mod metadata;
 #[cfg(target_os = "linux")]
 mod mysql;
+mod mysql_receipt;
 mod notes;
 mod oracle;
 #[cfg(unix)]
@@ -285,6 +286,7 @@ impl Review {
 }
 
 struct Operation {
+    mysql_witness: mysql_receipt::Witnesses,
     approval: Arc<Review>,
     id: String,
     expires: i64,
@@ -452,6 +454,7 @@ impl Operation {
         }
         Ok(Arc::new(Self {
             approval: review,
+            mysql_witness: Default::default(),
             id: Uuid::new_v4().to_string(),
             expires,
             stop: CancellationToken::new(),
@@ -540,6 +543,9 @@ impl Operation {
     fn ensure_current(&self) -> Result<()> {
         if self.stop.is_cancelled() || now_ms() >= self.expires {
             return Err(denied());
+        }
+        if self.approval.access.scope.mysql_wire() {
+            return self.observe_mysql();
         }
         self.approval.check()?;
         let scope = self.approval.access.scope;

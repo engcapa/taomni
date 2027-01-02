@@ -9,6 +9,9 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
+mod admission;
+use super::mysql_receipt::Phase;
+use admission::current;
 mod identity;
 mod indexes;
 mod maria;
@@ -112,32 +115,45 @@ fn statement(size: usize, marker: uuid::Uuid) -> Result<AssertSqlSafe<String>> {
 async fn cancel(review: &Review, original: &Identity, marker: uuid::Uuid) -> Result<()> {
     // Recheck the exact server, account, column grants and the active marker.
     // If the credentials are already revoked there is no second login.
-    let mut ctl = Channel::open(review).await?;
-    let authoritative = authorize(&mut ctl.conn, review).await?;
+    let mut ctl = Channel::open(review, Phase::Control).await?;
+    let authoritative = authorize(&mut ctl.conn, review, Phase::Control).await?;
     if !original.same_server(&authoritative) {
         return Err(Unconfirmed);
     }
     let target = &review.remote()?.source.target;
-    let current = query(
-        "SELECT CAST(COUNT(*) AS UNSIGNED) FROM information_schema.PROCESSLIST
+    current(review, Phase::Control)?;
+    let current_query = admission::pending(
+        review,
+        Phase::Control,
+        query(
+            "SELECT CAST(COUNT(*) AS UNSIGNED) FROM information_schema.PROCESSLIST
         WHERE ID=? AND USER=? AND DB=? AND COMMAND IN ('Execute','Query') AND LOCATE(?,INFO)>0",
+        )
+        .bind(original.connection)
+        .bind(&target.principal)
+        .bind(&target.database)
+        .bind(marker.to_string())
+        .fetch_one(&mut ctl.conn),
     )
-    .bind(original.connection)
-    .bind(&target.principal)
-    .bind(&target.database)
-    .bind(marker.to_string())
-    .fetch_one(&mut ctl.conn)
-    .await
+    .await?
     .map_err(|_| Unconfirmed)?;
-    if current.try_get::<u64, _>(0).map_err(|_| Unconfirmed)? != 1 {
+    if current_query
+        .try_get::<u64, _>(0)
+        .map_err(|_| Unconfirmed)?
+        != 1
+    {
         return Err(Unconfirmed);
     }
-    review.check().map_err(|_| Revoked)?;
+    current(review, Phase::Control)?;
     // MySQL accepts only a numeric thread identifier for KILL QUERY.
-    ctl.conn
-        .execute(AssertSqlSafe(format!("KILL QUERY {}", original.connection)))
-        .await
-        .map_err(|_| Unconfirmed)?;
+    admission::pending(
+        review,
+        Phase::Control,
+        ctl.conn
+            .execute(AssertSqlSafe(format!("KILL QUERY {}", original.connection))),
+    )
+    .await?
+    .map_err(|_| Unconfirmed)?;
     ctl.close().await
 }
 
@@ -166,7 +182,7 @@ async fn watch_query(
     if stop.is_cancelled() {
         return Err(Revoked);
     }
-    review.check().map_err(|_| Revoked)?;
+    current(review, Phase::Read)?;
     tokio::pin!(future);
     tokio::select! {
         biased;
@@ -174,7 +190,11 @@ async fn watch_query(
         outcome=&mut future=>return outcome.map_err(|_|Failed),
         _=tokio::time::sleep(Duration::from_secs(4))=>{},
     }
-    let sent = matches!(timeout(Duration::from_secs(2), control).await, Ok(Ok(())));
+    // Do not poll the control future for a watchdog timeout, Vault lock
+    // or ordinary token signal. Those are not owner decisions to log in.
+    let sent = stop.is_cancelled()
+        && current(review, Phase::Control).is_ok()
+        && matches!(timeout(Duration::from_secs(2), control).await, Ok(Ok(())));
     match timeout(Duration::from_secs(2), future).await {
         Ok(Err(e))
             if sent
@@ -190,7 +210,8 @@ async fn watch_query(
 }
 
 async fn begin(conn: &mut MySqlConnection, review: &Review) -> Result<Identity> {
-    let identity = authorize(conn, review).await?;
+    let identity = authorize(conn, review, Phase::Read).await?;
+    current(review, Phase::Read)?;
     conn.execute("START TRANSACTION READ ONLY")
         .await
         .map_err(|_| Failed)?;
@@ -212,7 +233,7 @@ pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result
     let mut channel = tokio::select! {
         biased;
         _=stop.cancelled()=>return Err(Revoked),
-        result=timeout(Duration::from_secs(8),Channel::open(&review))=>result.map_err(|_|Unconfirmed)??,
+        result=timeout(Duration::from_secs(8),Channel::open(&review, Phase::Read))=>result.map_err(|_|Unconfirmed)??,
     };
     let identity = tokio::select! {
         biased;
@@ -244,7 +265,7 @@ pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result
     if stop.is_cancelled() {
         return Err(Revoked);
     }
-    review.check().map_err(|_| Revoked)?;
+    current(&review, Phase::Read)?;
     Ok(projected)
 }
 
@@ -256,6 +277,10 @@ pub(super) fn entry() -> serde_json::Value {
 }
 
 #[cfg(test)]
-pub(super) async fn check_cancellation(review: &Review) {
-    tests::cancel_on_fixture(review).await;
+pub(super) async fn check_cancellation(
+    review: &Review,
+    stop: CancellationToken,
+    interrupt: impl FnOnce() + Send + 'static,
+) {
+    tests::cancel_on_fixture(review, stop, interrupt).await;
 }

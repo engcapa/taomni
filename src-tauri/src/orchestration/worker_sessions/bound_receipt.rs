@@ -64,6 +64,9 @@ impl Operation {
         {
             return self.verify_receipt_pair(store, ready);
         }
+        if access.scope.mysql_wire() {
+            return self.mysql_pair(store, if ready { "ready" } else { "reading" });
+        }
         if !access.scope.bound_selection() {
             return Ok(());
         }
@@ -134,7 +137,7 @@ impl Operation {
         self.exact_receipt(store, "consumed")
     }
 
-    fn exact_receipt(&self, store: &OrchestrationStore, state: &str) -> Result<()> {
+    pub(super) fn exact_receipt(&self, store: &OrchestrationStore, state: &str) -> Result<()> {
         let review = &self.approval;
         let access = &review.access;
         let now = now_ms();

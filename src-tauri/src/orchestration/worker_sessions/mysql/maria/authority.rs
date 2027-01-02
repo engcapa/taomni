@@ -109,9 +109,15 @@ pub(super) async fn begin(
     review: &Review,
     transaction: bool,
 ) -> Result<Identity> {
-    review.check().map_err(|_| Revoked)?;
+    let phase = if transaction {
+        super::Phase::Read
+    } else {
+        super::Phase::Control
+    };
+    super::current(review, phase)?;
     conn.execute(SESSION).await.map_err(|_| Failed)?;
     if transaction {
+        super::current(review, phase)?;
         conn.execute("START TRANSACTION READ ONLY")
             .await
             .map_err(|_| Failed)?;
@@ -124,7 +130,12 @@ pub(super) async fn verify(
     review: &Review,
     transaction: bool,
 ) -> Result<Identity> {
-    review.check().map_err(|_| Revoked)?;
+    let phase = if transaction {
+        super::Phase::Read
+    } else {
+        super::Phase::Control
+    };
+    super::current(review, phase)?;
     let t = &review.remote()?.source.target;
     let pin = approved(t)?;
     let row = query(PROOF)
@@ -141,6 +152,7 @@ pub(super) async fn verify(
     if row.len() != 2 || thread == 0 || row.try_get::<u64, _>(1).map_err(|_| Permissions)? != 1 {
         return Err(Permissions);
     }
+    super::current(review, phase)?;
     let mut grants = Grants::default();
     {
         let mut rows = conn.fetch("SHOW GRANTS");
@@ -152,6 +164,7 @@ pub(super) async fn verify(
             grants.record(t, &grant)?;
         }
     }
+    super::current(review, phase)?;
     let public = conn
         .fetch("SHOW GRANTS FOR PUBLIC")
         .try_next()
@@ -159,7 +172,7 @@ pub(super) async fn verify(
         .map_err(|_| Permissions)?
         .is_some();
     grants.complete(public)?;
-    review.check().map_err(|_| Revoked)?;
+    super::current(review, phase)?;
     Ok(Identity {
         thread,
         target: t.digest(),

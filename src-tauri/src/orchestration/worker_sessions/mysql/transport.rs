@@ -1,9 +1,19 @@
 //! Route raw MySQL traffic through the desktop-selected transport. SQLx
 //! verifies the original endpoint, including for explicit direct routing.
 //! The short-lived Unix socket accepts only this Core process.
-use super::{Failure::*, Result, Review};
+use super::super::mysql_receipt::permit;
+use super::{Failure::*, Phase, Result, Review, admission};
 use sqlx_core::connection::{ConnectOptions, Connection};
 use sqlx_mysql::{MySqlConnectOptions, MySqlConnection, MySqlSslMode};
+use std::{
+    future::{Future, poll_fn},
+    pin::pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    task::Poll,
+};
 use std::{os::unix::fs::PermissionsExt, path::Path, time::Duration};
 use tokio::{net::UnixListener, task::JoinHandle, time::timeout};
 
@@ -20,7 +30,7 @@ pub(super) struct Channel {
     relay: Relay,
 }
 
-fn options(review: &Review, path: &Path) -> Result<MySqlConnectOptions> {
+fn options(review: &Review, path: &Path, phase: Phase) -> Result<MySqlConnectOptions> {
     let t = &review.remote()?.source.target;
     let mut opts = MySqlConnectOptions::new()
         .username(&t.principal)
@@ -34,14 +44,17 @@ fn options(review: &Review, path: &Path) -> Result<MySqlConnectOptions> {
     if let Some(ca) = super::trusted_root(t)? {
         opts = opts.ssl_ca_from_pem(ca);
     }
-    let _guard = review.gate.lock().map_err(|_| Revoked)?;
+    // Reading VaultInner inside a route/database publication guard would
+    // invert the locking order. Verify before local acquisition, then
+    // re-admit the same decision under all guards before using the value.
+    admission::current(review, phase)?;
     let password = review.remote()?.source.credential().map_err(|_| Revoked)?;
-    Ok(opts.password(&password))
+    permit(review, phase, || opts.password(&password)).map_err(|_| Revoked)
 }
 
 impl Channel {
-    pub(super) async fn open(review: &Review) -> Result<Self> {
-        review.check().map_err(|_| Revoked)?;
+    pub(super) async fn open(review: &Review, phase: Phase) -> Result<Self> {
+        admission::current(review, phase)?;
         let dir = tempfile::Builder::new()
             .prefix(".taomni-mysql-")
             .permissions(std::fs::Permissions::from_mode(0o700))
@@ -53,14 +66,27 @@ impl Channel {
         let listener = UnixListener::bind(&path).map_err(|_| Failed)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
             .map_err(|_| Failed)?;
-        let mut remote = review
-            .remote()?
-            .route
-            .connect(&review.remote()?.source.target)
-            .await
-            .map_err(|_| Route)?;
-        review.check().map_err(|_| Revoked)?;
-        let opts = options(review, &path)?;
+        let target = review.remote()?;
+        let mut remote =
+            admission::pending(review, phase, target.route.connect(&target.source.target))
+                .await?
+                .map_err(|_| Route)?;
+        let opts = options(review, &path, phase)?;
+        let owner = review.owner.upgrade().ok_or(Revoked)?;
+        let active = owner
+            .worker_sessions
+            .find(&review.access.dispatch)
+            .map_err(|_| Revoked)?
+            .ok_or(Revoked)?;
+        if !std::ptr::eq(review, active.approval.as_ref()) {
+            return Err(Revoked);
+        }
+        // The relay may be scheduled later than the local SQLx handshake.
+        // Guard remote writes too until the server has authenticated the
+        // connection. Ordinary cleanup of an established channel is local
+        // session lifecycle, not permission to log in again.
+        let established = Arc::new(AtomicBool::new(false));
+        let passthrough = established.clone();
         let relay = Relay(tokio::spawn(async move {
             let Ok((mut local, _)) = listener.accept().await else {
                 return false;
@@ -72,12 +98,23 @@ impl Channel {
             {
                 return false;
             }
-            tokio::io::copy_bidirectional(&mut local, &mut remote)
-                .await
-                .is_ok()
+            let mut copy = pin!(tokio::io::copy_bidirectional(&mut local, &mut remote));
+            poll_fn(|cx| {
+                if passthrough.load(Ordering::Acquire) {
+                    return copy.as_mut().poll(cx).map(|r| r.is_ok());
+                }
+                match permit(&active.approval, phase, || copy.as_mut().poll(cx)) {
+                    Ok(p) => p.map(|r| r.is_ok()),
+                    Err(_) => Poll::Ready(false),
+                }
+            })
+            .await
         }));
-        review.check().map_err(|_| Revoked)?;
-        let conn = opts.connect().await.map_err(|_| Failed)?;
+        let conn = admission::pending(review, phase, opts.connect())
+            .await?
+            .map_err(|_| Failed)?;
+        permit(review, phase, || established.store(true, Ordering::Release))
+            .map_err(|_| Revoked)?;
         drop(opts);
         drop(dir);
         Ok(Self { conn, relay })

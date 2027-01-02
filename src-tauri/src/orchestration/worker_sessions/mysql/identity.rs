@@ -1,6 +1,6 @@
 //! MySQL 8 column-only grants. Deliberately reject table-wide SELECT,
 //! proxy privileges, accounts with roles and unfamiliar grant syntax.
-use super::{Failure::*, Result, Review, Target};
+use super::{Failure::*, Phase, Result, Review, Target, current};
 use sqlx_core::{executor::Executor, query::query, row::Row};
 use sqlx_mysql::MySqlConnection;
 use std::collections::BTreeSet;
@@ -62,17 +62,25 @@ fn grants(t: &Target, rows: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn authorize(conn: &mut MySqlConnection, review: &Review) -> Result<Identity> {
-    review.check().map_err(|_| Revoked)?;
+pub(super) async fn authorize(
+    conn: &mut MySqlConnection,
+    review: &Review,
+    phase: Phase,
+) -> Result<Identity> {
+    current(review, phase)?;
     conn.execute("SET SESSION transaction_read_only=1, max_execution_time=3000, lock_wait_timeout=2, innodb_lock_wait_timeout=2")
         .await.map_err(|_|Failed)?;
-    verify(conn, review).await
+    verify(conn, review, phase).await
 }
 
-pub(super) async fn verify(conn: &mut MySqlConnection, review: &Review) -> Result<Identity> {
+pub(super) async fn verify(
+    conn: &mut MySqlConnection,
+    review: &Review,
+    phase: Phase,
+) -> Result<Identity> {
     let t = &review.remote()?.source.target;
     let pin = t.mysql.as_ref().ok_or(Failed)?;
-    review.check().map_err(|_| Revoked)?;
+    current(review, phase)?;
     let row = query(
         "SELECT CAST(CONNECTION_ID() AS UNSIGNED), CURRENT_USER(), DATABASE(),
         @@server_uuid, @@version, CURRENT_ROLE(), CAST(@@session.transaction_read_only AS UNSIGNED),
@@ -99,6 +107,7 @@ pub(super) async fn verify(conn: &mut MySqlConnection, review: &Review) -> Resul
         return Err(Failed);
     }
     // SHOW GRANTS includes mandatory roles. Do not use a privilege cache.
+    current(review, phase)?;
     let rows = conn.fetch_all("SHOW GRANTS").await.map_err(|_| Failed)?;
     if rows.len() != 2 {
         return Err(Permissions);
@@ -108,7 +117,7 @@ pub(super) async fn verify(conn: &mut MySqlConnection, review: &Review) -> Resul
         .map(|row| row.try_get::<String, _>(0).map_err(|_| Failed))
         .collect::<Result<Vec<_>>>()?;
     grants(t, &rules).map_err(|_| Permissions)?;
-    review.check().map_err(|_| Revoked)?;
+    current(review, phase)?;
     Ok(identity)
 }
 

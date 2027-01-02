@@ -719,16 +719,20 @@ impl Request {
                 if op.approval.access.scope == Scope::SshTree {
                     op.ensure_current()?;
                 }
-                let state = owner.commit_admitted(endpoint, vault, |s| {
-                    let state = if op.data.lock().map_err(|_| denied())?.is_some() {
-                        "revoked"
-                    } else {
-                        "cancelling"
-                    };
-                    op.cancel();
-                    op.transition(s, state)?;
-                    Ok(state)
-                })?;
+                let state = if op.approval.access.scope.mysql_wire() {
+                    op.owner_cancel_mysql(owner, endpoint, vault)?
+                } else {
+                    owner.commit_admitted(endpoint, vault, |s| {
+                        let state = if op.data.lock().map_err(|_| denied())?.is_some() {
+                            "revoked"
+                        } else {
+                            "cancelling"
+                        };
+                        op.cancel();
+                        op.transition(s, state)?;
+                        Ok(state)
+                    })?
+                };
                 // An unread result no longer owns any network I/O. After the
                 // revocation commits, let the owner start another review right
                 // away. A late finish only releases its own operation. Pending
