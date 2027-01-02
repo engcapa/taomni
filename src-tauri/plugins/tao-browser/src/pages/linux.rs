@@ -21,6 +21,7 @@ mod census;
 mod gateway;
 pub(super) const NAMESPACE_SDK: bool = cfg!(feature = "linux-namespace-comparison");
 const RELEASE: bool = cfg!(feature = "posix-cef-release");
+const TITLE_RESERVE: &str = "TAOMNI_CEF_TITLE_RESERVE";
 
 #[cfg(target_arch = "x86_64")]
 pub(super) const PLATFORM: &str = "linux-x86_64";
@@ -164,6 +165,11 @@ impl Display {
         for (key, value) in &self.variables {
             command.env(key, value);
         }
+        // Chromium rewrites the zygote's argv + environment storage with
+        // the longer renderer command. A short installation path can leave
+        // its last visible switch truncated to "--". Keep one page of inert
+        // space, without changing argv or trusting any inherited value.
+        command.env(TITLE_RESERVE, "x".repeat(4096));
         command.env(
             "XDG_SESSION_TYPE",
             if self.name == "x11" { "x11" } else { "wayland" },
@@ -393,6 +399,36 @@ pub(super) fn verify_retired(base: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renderer_title_reserve_is_fixed_and_never_modifies_the_command() {
+        for name in ["x11", "xwayland", "wayland"] {
+            let display = Display {
+                name,
+                variables: Vec::new(),
+            };
+            let mut command = Command::new("taomni_browser");
+            let args = [
+                "--type=renderer",
+                "--enable-features=NetworkServiceSandbox",
+                "--lang=en-US",
+            ];
+            command
+                .env_clear()
+                .env(TITLE_RESERVE, "untrusted")
+                .args(args);
+            display.configure(&mut command).unwrap();
+            assert_eq!(command.get_program(), "taomni_browser");
+            assert!(command.get_args().eq(args));
+            let reserved = command
+                .get_envs()
+                .find(|(key, _)| *key == TITLE_RESERVE)
+                .unwrap()
+                .1
+                .unwrap();
+            assert_eq!(reserved.as_encoded_bytes(), &[b'x'; 4096]);
+        }
+    }
 
     #[test]
     fn public_sdk_can_only_admit_pages_through_its_own_authenticated_relay() {

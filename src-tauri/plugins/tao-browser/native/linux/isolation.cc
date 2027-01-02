@@ -230,7 +230,20 @@ bool ConfigureServiceResolver() {
 }
 #endif
 
-bool ConfigureNetwork(int control) {
+#ifdef TAO_LINUX_RELEASE_RELAY
+// The release TAP has exactly one IPv4 peer (the authenticated relay).
+// Late link-local and router-advertised IPv6 addresses otherwise cause
+// Chromium to abort the first navigation with ERR_NETWORK_CHANGED. This
+// fresh private link has no IPv6 peer. The host relay still resolves and
+// connects to IPv6 origins, and direct and diagnostic TAPs are untouched.
+bool FixedRelayLink() {
+  constexpr char mode[] = "/proc/sys/net/ipv6/conf/tao0/addr_gen_mode";
+  if (access(mode, F_OK)) return errno == ENOENT;
+  return Put(mode, "1\n") && Put("/proc/sys/net/ipv6/conf/tao0/accept_ra", "0\n");
+}
+#endif
+
+bool ConfigureNetwork(int control, [[maybe_unused]] bool relay) {
   int tap = open("/dev/net/tun", O_CLOEXEC | O_RDWR | O_NONBLOCK | O_NOFOLLOW);
   int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
   if (tap < 0 || sock < 0) return false;
@@ -242,6 +255,9 @@ bool ConfigureNetwork(int control) {
   rtentry route{};
   route.rt_flags = RTF_UP | RTF_GATEWAY;
   bool ok = ioctl(tap, TUNSETIFF, &dev) == 0 && Flags(sock, local) &&
+#ifdef TAO_LINUX_RELEASE_RELAY
+      (!relay || FixedRelayLink()) &&
+#endif
       Address(dev.ifr_addr, "10.0.2.15") && ioctl(sock, SIOCSIFADDR, &dev) == 0 &&
       Address(dev.ifr_netmask, "255.255.255.0") && ioctl(sock, SIOCSIFNETMASK, &dev) == 0 &&
       Flags(sock, dev) && Address(route.rt_dst, "0.0.0.0") &&
@@ -351,8 +367,7 @@ bool Enter(int control, bool diagnostic) {
     return false;
   }
 #else
-  (void)diagnostic;
-  if (!ConfigureNetwork(control)) return false;
+  if (!ConfigureNetwork(control, !diagnostic)) return false;
 #endif
   int parent = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
   if (parent < 0) return false;

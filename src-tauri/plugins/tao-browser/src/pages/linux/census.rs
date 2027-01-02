@@ -666,6 +666,8 @@ mod tests {
         );
         for row in [
             "cef1 --type=renderer",
+            "cef --type=renderer --enable-features=NetworkServiceSandbox --",
+            "cef --type=renderer --enable-features=NetworkServiceSandbox -",
             "cef --type=zygote --no-zygote-sandbox",
             "cef --type=gpu-process -disable-gpu-sandbox",
             "cef --type=utility\0--service-sandbox-type=network",
