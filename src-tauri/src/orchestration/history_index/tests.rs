@@ -481,3 +481,6 @@ fn r202_index_quota_cannot_evict_another_run_and_rebuild_reuses_only_the_owned_s
         32
     );
 }
+
+#[path = "archive_orphan_tests.rs"]
+mod archive_orphan;
