@@ -106,6 +106,9 @@ fn frames(
     expected: &tree::Oid,
     check: &mut impl FnMut() -> bool,
 ) -> Result<BTreeMap<tree::Oid, Frame>> {
+    if !check() {
+        return Err(Issue::Interrupted);
+    }
     let rows = indexed_rows(pack, index, expected, check)?;
     let end = pack.len() - 20;
     let mut offsets = BTreeMap::new();

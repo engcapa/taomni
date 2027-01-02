@@ -387,6 +387,24 @@ fn r3083_mixed_actual_typed_hash_of_each_selected_intermediate_and_root_not_inde
             .verify(&p, &i, &mut || true)
             .unwrap();
     }
+    // An exact SHA-1 of malformed typed Git data is not a valid tree.
+    // Check both original root and an unselected decoded intermediate.
+    let tree = |n: u8| {
+        let mut value = format!("100644 object-{n}\0").into_bytes();
+        value.extend([n + 1; 20]);
+        value
+    };
+    for invalid_position in [0, 1] {
+        let mut bodies = vec![tree(0), tree(1), tree(2)];
+        bodies[invalid_position] = b"malformed canonical tree body".to_vec();
+        let (rows, tip) = chain(Kind::Tree, &bodies);
+        let (p, i, oid) = write_pack(&rows);
+        let proof = Catalog::parse(&p, &i, &oid, &mut || true)
+            .unwrap()
+            .select(&BTreeMap::from([(tip, Kind::Tree)]), &mut || true)
+            .unwrap();
+        assert!(proof.verify(&p, &i, &mut || true).is_err());
+    }
 }
 
 #[test]
@@ -476,6 +494,7 @@ fn r3084_mixed_total_depth_closure_and_compressed_declared_and_actual_decode_bud
         .collect::<Vec<_>>();
     for bodies in [
         vec![large.clone(), b"middle".to_vec(), b"tip".to_vec()],
+        vec![b"root".to_vec(), large.clone(), b"tip".to_vec()],
         vec![b"root".to_vec(), b"middle".to_vec(), large],
     ] {
         let (rows, tip) = chain(Kind::Blob, &bodies);
@@ -486,6 +505,22 @@ fn r3084_mixed_total_depth_closure_and_compressed_declared_and_actual_decode_bud
                 .is_err()
         );
     }
+    let (rows, _) = small();
+    let (pack, index, id) = write_pack(&rows);
+    assert!(Catalog::parse(&vec![0; PACK_BYTES + 1], &index, &id, &mut || true).is_err());
+    assert!(Catalog::parse(&pack, &vec![0; INDEX_BYTES + 1], &id, &mut || true).is_err());
+    let mut oversized = rows.clone();
+    let body = vec![b'z'; DECODED + 1];
+    oversized.push((blob(&body), direct(Kind::Blob, &body)));
+    reject(&oversized);
+    let selected = (0..=MAX_MEMBERS as u32)
+        .map(|v| (blob(&v.to_be_bytes()), Kind::Blob))
+        .collect::<BTreeMap<_, _>>();
+    let catalog = Catalog::parse(&pack, &index, &id, &mut || true).unwrap();
+    assert!(matches!(
+        catalog.select(&selected, &mut || true),
+        Err(Issue::Limit)
+    ));
 }
 
 #[test]
