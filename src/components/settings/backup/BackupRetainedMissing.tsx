@@ -2,17 +2,10 @@
 // free-form identifier and actual profile path outside this guide.
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
+import { retainedAgentRoles as roles } from "./retainedAgentRoles";
 
 type Group = "0" | "4";
 type Member = { ordinal: number; name: string };
-// committed_layout::roles numbers sorted destinations *before* checking
-// existence. The CLI uses this order for both groups, including all gaps.
-const roles = [
-  ["primary", "orchestration.db"],
-  ["journal", "orchestration.db-journal"],
-  ["shm", "orchestration.db-shm"],
-  ["wal", "orchestration.db-wal"],
-] as const;
 
 function Stop({ message, focus }: { message: string; focus?: boolean }) {
   const notice = useRef<HTMLParagraphElement>(null);

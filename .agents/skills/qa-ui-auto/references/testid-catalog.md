@@ -8347,6 +8347,11 @@
 - `[data-testid="backup-retained-record"]` — display [optional] — F-BACKUP-1.backup-retained-record
 - `[data-testid="backup-retained-record-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-record-result
 - `[data-testid="backup-retained-record-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-record-outcome
+- `[data-testid="backup-retained-copy-evidence"]` — interactive [optional] — F-BACKUP-1.backup-retained-copy-evidence
+- `[data-testid="backup-retained-copy-slot"]` — interactive [optional] — F-BACKUP-1.backup-retained-copy-slot
+- `[data-testid="backup-retained-copy-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-copy-result
+- `[data-testid="backup-retained-copy-command"]` — display [optional] — F-BACKUP-1.backup-retained-copy-command
+- `[data-testid="backup-retained-copy-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-copy-outcome
 - `[data-testid="backup-retained-primary-slot"]` — interactive [optional] — F-BACKUP-1.backup-retained-primary-slot
 - `[data-testid="backup-retained-primary-scene"]` — interactive [optional] — F-BACKUP-1.backup-retained-primary-scene
 - `[data-testid="backup-retained-primary-command"]` — display [optional] — F-BACKUP-1.backup-retained-primary-command

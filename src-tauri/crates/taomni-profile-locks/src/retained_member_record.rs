@@ -6,6 +6,9 @@ use super::{
 };
 use std::io::Read;
 
+#[path = "retained_member_copy.rs"]
+pub(crate) mod copy;
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct RetainedMemberRecord {
     pub id: String,

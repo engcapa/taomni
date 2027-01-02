@@ -208,3 +208,142 @@ it.each(["Escape", "lock", "epoch", "transition", "unlock", "window", "platform"
     missing("primary-slot");
   },
 );
+
+function offlineCopy(slot = "7") {
+  record();
+  pick("member-result", "matched");
+  pick("copy-evidence", "independent");
+  pick("copy-slot", slot);
+}
+
+it("R2749 requires the matched record, preserved independent size and one isolated copy", () => {
+  record();
+  missing("copy-evidence");
+  for (const choice of ["header", "selection", "digest", "journal", "unknown"]) {
+    pick("member-result", choice);
+    missing("copy-evidence");
+  }
+  pick("member-result", "matched");
+  expect(field("copy-evidence")).toHaveAccessibleName("Do you have one separate offline copy and independent evidence of the original size?");
+  expect(field("copy-evidence")).toHaveValue("");
+  missing("copy-slot");
+  expect(field("primary-slot")).toBeInTheDocument();
+  for (const choice of ["derived", "live", "unknown", "invalid"]) {
+    pick("copy-evidence", choice);
+    missing("copy-slot");
+    missing("copy-command");
+    missing("primary-command");
+    expect(field("copy-outcome")).toHaveAttribute("role", "alert");
+  }
+  pick("copy-evidence", "independent");
+  missing("primary-slot");
+  expect(field("copy-slot")).toHaveValue("");
+  for (const slot of ["unknown", "0x4", "07", "8", "gap"]) {
+    pick("copy-slot", slot);
+    missing("copy-command");
+    missing("copy-result");
+    expect(field("copy-outcome")).toHaveTextContent("never use the row number");
+  }
+  expect(guide().querySelector("code, input, textarea, button, a")).toBeNull();
+});
+
+it("R2749 fixes every original ordinal and exact name, keeps binary evidence outside the view and checks the receipt", () => {
+  offlineCopy();
+  expect(guide()).toHaveTextContent("one LF after each of three ASCII lines");
+  expect(guide()).toHaveTextContent("1–65,536");
+  expect(guide()).toHaveTextContent("8,589,934,592");
+  expect(guide()).toHaveTextContent("no separator or trailing bytes");
+  expect(guide()).toHaveTextContent("exit code 0, ok=true, scope=agent-retained-member-copy");
+  expect(guide()).toHaveTextContent("copyLengthMatched=true, copyDigestMatched=true");
+  expect(guide()).toHaveTextContent("sourceVerified=false, profileChecked=false, applied=false and restoreAuthorized=false");
+  for (let slot = 0; slot < 8; slot++) {
+    const name = ["orchestration.db", "orchestration.db-journal", "orchestration.db-shm", "orchestration.db-wal"][slot % 4];
+    pick("copy-slot", String(slot));
+    expect(field("copy-command").textContent).toBe(
+      'taomni-cli orchestration profile-privacy --agent-retained-member-copy --member-copy-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --ordinal '
+      + slot + ' --agent-file "' + name + '" --verified-independent-record --verified-member-record --verified-member-size --json',
+    );
+    expect(guide()).toHaveTextContent("member.ordinal=" + slot + " and member.name=" + name);
+    expect(guide().querySelector("input, textarea, button, a")).toBeNull();
+    expect(guide().querySelectorAll("code")).toHaveLength(1);
+    expect(field("copy-result")).toHaveValue("");
+    pick("copy-result", "matched");
+    missing("copy-command");
+    expect(field("copy-outcome")).toHaveAttribute("role", "status");
+    expect(field("copy-outcome")).toHaveTextContent("cannot establish its origin, access history, current permissions or WAL consistency");
+    expect(field("copy-outcome")).toHaveTextContent("Do not restore, restart, change permissions or clean up");
+    pick("copy-result", "empty");
+    if (slot % 4 === 0) expect(field("copy-outcome")).toHaveAttribute("role", "alert");
+    else expect(field("copy-outcome")).toHaveTextContent("empty companion cannot identify its source");
+  }
+  act(() => setLocale("zh-CN"));
+  expect(guide()).toHaveTextContent("member.ordinal=7、member.name=orchestration.db-wal");
+  expect(field("copy-outcome")).toHaveTextContent("空伴随文件无法证明来源");
+  expect(field("copy-outcome")).toHaveTextContent("不得还原、重启、调整权限或清理");
+});
+
+it("R2749 stops on every negative or conflicting receipt and discards choices when evidence changes", () => {
+  offlineCopy();
+  for (const [value, code] of [
+    ["invalid", "INVALID_INPUT"], ["windows", "WINDOWS_REQUIRED"], ["terminal", "RETAINED_COPY_STREAM_REQUIRED"],
+    ["stream", "RETAINED_COPY_STREAM_INVALID"], ["evidence", "RETAINED_COPY_EVIDENCE_FAILED"],
+    ["content", "RETAINED_COPY_CONTENT_FAILED"], ["unknown", "Other error"], ["extra", "Other error"],
+  ]) {
+    expect(field("copy-result")).toHaveTextContent(code);
+    pick("copy-result", value);
+    expect(field("copy-outcome")).toHaveAttribute("role", "alert");
+    missing("copy-command");
+    missing("primary-slot");
+  }
+  pick("copy-evidence", "derived");
+  pick("copy-evidence", "independent");
+  expect(field("copy-slot")).toHaveValue("");
+  pick("copy-slot", "4");
+  pick("copy-evidence", "");
+  missing("copy-command");
+  expect(field("primary-slot")).toHaveValue("");
+  pick("primary-slot", "4");
+  pick("primary-scene", "missing");
+  expect(field("primary-command")).toBeInTheDocument();
+  pick("copy-evidence", "independent");
+  missing("primary-command");
+  pick("copy-slot", "0");
+  pick("member-result", "digest");
+  missing("copy-command");
+  missing("copy-evidence");
+  pick("member-result", "matched");
+  expect(field("copy-evidence")).toHaveValue("");
+  pick("member-mode", "multiple");
+  missing("copy-evidence");
+});
+
+it.each(["Escape", "epoch", "window", "platform", "transition", "lock"])(
+  "R2750 withdraws the offline copy guide on %s even when the original access returns", (reason) => {
+    offlineCopy();
+    if (reason === "Escape") {
+      fireEvent.keyDown(field("copy-result"), { key: "Escape", isComposing: true });
+      fireEvent.keyDown(field("copy-result"), { key: "Escape", keyCode: 229 });
+      expect(field("copy-command")).toBeInTheDocument();
+      fireEvent.keyDown(field("copy-result"), { key: "Escape" });
+      expect(toggle()).toHaveFocus();
+    } else act(() => {
+      const previous = vault.getState();
+      if (reason === "window") surface.window = "detached-2";
+      if (reason === "platform") surface.platform = "linux";
+      document.dispatchEvent(new Event("visibilitychange"));
+      if (reason === "lock") vault.setState({ state: "locked" });
+      if (reason === "transition") vault.setState({ transitionPending: true });
+      if (reason === "epoch") vault.setState({ securityEpoch: previous.securityEpoch + 1 });
+      surface.window = "main";
+      surface.platform = "windows";
+      vault.setState(previous, true);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    missing("copy-command");
+    missing("copy-evidence");
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+    open();
+    expect(field("controls")).toHaveValue("");
+    missing("copy-slot");
+  },
+);

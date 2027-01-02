@@ -245,3 +245,85 @@ Reuse the binary redirection example above with this argument list. Keep the ind
 Require exit 0 and all of `ok=true`, `scope=agent-retained-published-primary`, `originalMatched=true`, `controlsAbsent=true`, `profileChecked=true`, `numberedPrimaryPresent=false`, `publishedDigestMatched=true`, `applied=false`, and `restoreAuthorized=false`. Compare `member.id`, `member.ordinal` and `member.name` with the original record. A digest match cannot establish the identity of the absent file, a usable database or WAL, or permission to restore, restart, clean up or change access.
 
 For `INVALID_INPUT`, check the arguments. `WINDOWS_REQUIRED` requires the matching Windows build. `RETAINED_MEMBER_STREAM_REQUIRED` requires redirected binary input. On `RETAINED_PRIMARY_CHECK_FAILED` stop and preserve all remaining files and independent records. Do not retry by modifying the profile.
+
+### Compare one separate offline copy by byte content
+
+Use this only after the independent member record check above agreed. A required numbered file was already missing before handling. Keep the profile unchanged. Use one existing isolated offline copy that you are authorized to read, even if its history is uncertain. Never feed live profile files, links, network paths or a database in use. Do not move, delete, recreate or rename anything to qualify. Without the original journal, independent commit and generation, member evidence and independently recorded original byte count, stop. Do not infer the count from the candidate.
+
+`taomni-cli orchestration profile-privacy --agent-retained-member-copy --member-copy-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --ordinal "<original-number>" --agent-file "<agent-name>" --verified-independent-record --verified-member-record --verified-member-size --json`
+
+Use the matching Windows build under the original login after closing all instances. Use a private console without transcripts. Keep paths, the member digest and the byte streams off the command line and out of logs. Only this separate command accepts a copy as binary standard input. Its first three ASCII lines each end with one LF.
+
+1. The same 64 lowercase hexadecimal characters of the independently saved nonzero member SHA-256.
+2. The exact byte length of the original journal, from 1 through 65,536.
+3. The independently recorded original size of this member, up to 8,589,934,592 bytes. Zero is allowed only for an empty companion.
+
+Use decimal lengths without signs, separators, spaces or leading zeros. Immediately follow the last LF with the unchanged journal bytes, the bytes of one copy and EOF. Do not add a separator, newline, byte order mark or second member. Never use a text pipeline. The copy is hashed in blocks of at most 64 KiB.
+
+This Windows PowerShell 5.1 or PowerShell 7 template uses placeholders. Substitute verified local paths and the independent records outside the app. The member digest file may have a single LF or CRLF ending. The journal and candidate are never decoded. Discard partial results on any error.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    function Read-OfflineMemberEvidence([string]$Path, [int]$Limit) {
+        if ($Path -cnotmatch '\A[A-Za-z]:\\') { throw 'Use verified local evidence.' }
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+        try {
+            $bytes = $reader.ReadBytes($Limit + 1)
+            if ($bytes.Length -lt 1 -or $bytes.Length -gt $Limit) { throw 'Unexpected evidence size.' }
+            return ,$bytes
+        } finally {
+            $reader.Dispose()
+        }
+    }
+    try {
+        $header = Read-OfflineMemberEvidence '<independent-member-digest-file>' 66
+        $journal = Read-OfflineMemberEvidence '<separately-retained-original-journal>' 65536
+        $recorded = '<independent-member-byte-count>'
+        $candidate = '<isolated-offline-copy>'
+        if (([Text.Encoding]::ASCII).GetString($header) -cnotmatch '\A(?!0{64})[0-9a-f]{64}(?:\r?\n)?\z' -or
+            $recorded -cnotmatch '\A(?:0|[1-9][0-9]{0,9})\z' -or [int64]$recorded -gt 8589934592 -or
+            $candidate -cnotmatch '\A[A-Za-z]:\\') { throw 'Stop.' }
+        $info = [Diagnostics.ProcessStartInfo]::new()
+        $info.FileName = '<absolute-path-to-verified-taomni-cli.exe>'
+        $info.Arguments = 'orchestration profile-privacy --agent-retained-member-copy --member-copy-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --ordinal "<original-number>" --agent-file "<agent-name>" --verified-independent-record --verified-member-record --verified-member-size --json'
+        $info.UseShellExecute = $false
+        $info.RedirectStandardInput = $true
+        if ($null -ne $info.PSObject.Properties['StandardInputEncoding']) {
+            $info.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
+        } elseif (([Console]::InputEncoding).GetPreamble().Length -ne 0) {
+            throw 'Use an encoding without a preamble.'
+        }
+        $source = [IO.File]::OpenRead($candidate)
+        try {
+            if ($source.Length -ne [int64]$recorded) { throw 'Stop.' }
+            $lengths = [Text.Encoding]::ASCII.GetBytes($journal.Length.ToString([Globalization.CultureInfo]::InvariantCulture) + "`n" + $recorded + "`n")
+            $child = [Diagnostics.Process]::Start($info)
+            try {
+                try {
+                    $pipe = $child.StandardInput.BaseStream
+                    $pipe.Write($header, 0, 64)
+                    $pipe.WriteByte(10)
+                    $pipe.Write($lengths, 0, $lengths.Length)
+                    $pipe.Write($journal, 0, $journal.Length)
+                    $source.CopyTo($pipe, 65536)
+                } finally {
+                    $child.StandardInput.Close()
+                }
+                $child.WaitForExit()
+                if ($child.ExitCode -ne 0) { throw 'Stop.' }
+            } finally {
+                $child.Dispose()
+            }
+        } finally {
+            $source.Dispose()
+        }
+    } catch {
+        throw 'Comparison incomplete. Preserve the original evidence and the separate copy.'
+    }
+}
+```
+
+Require exit code 0, `ok=true`, `scope=agent-retained-member-copy`, `originalMatched=true`, `memberDigestMatched=true`, `copyLengthMatched=true`, `copyDigestMatched=true`, `sourceVerified=false`, `profileChecked=false`, `applied=false` and `restoreAuthorized=false`. Check `member.id`, `member.ordinal` and `member.name` against the same record. Require `member.empty=false` unless the independent record shows an empty companion, in which case require `member.empty=true`. Empty files cannot distinguish sources.
+
+For `INVALID_INPUT` or `RETAINED_COPY_STREAM_REQUIRED` expect exit code 2. For `WINDOWS_REQUIRED`, `RETAINED_COPY_STREAM_INVALID`, `RETAINED_COPY_EVIDENCE_FAILED` or `RETAINED_COPY_CONTENT_FAILED` expect exit code 5. Stop on any failure, missing or conflicting field, or approval token. A successful comparison establishes only the submitted stream's length and digest. It cannot verify source, access history, current permissions, database integrity or WAL consistency. Never use it to restore, restart, change permissions or clean up.

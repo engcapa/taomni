@@ -4,6 +4,10 @@
 use super::{ExitCode, closed_member, failure};
 use crate::profile_privacy::{previous, staged_evidence::AGENT, staged_remainder::count};
 
+#[path = "profile_retained_member_copy.rs"]
+pub(super) mod copy;
+
+const MEMBER_STREAM: &str = "--member-digest-and-journal-stdin";
 pub(super) const MODE: &str = "--agent-retained-member-record";
 pub(super) const PUBLISHED: &str = "--agent-retained-published-primary";
 
@@ -22,10 +26,10 @@ fn option(args: &[String]) -> Option<Selection<'_>> {
     if mode != MODE || json != "--json" {
         return None;
     }
-    selection(fields)
+    selection(fields, MEMBER_STREAM)
 }
 
-fn selection(args: &[String]) -> Option<Selection<'_>> {
+fn selection<'a>(args: &'a [String], required_stream: &str) -> Option<Selection<'a>> {
     let [
         input,
         hash_flag,
@@ -44,7 +48,7 @@ fn selection(args: &[String]) -> Option<Selection<'_>> {
     else {
         return None;
     };
-    if input != "--member-digest-and-journal-stdin"
+    if input != required_stream
         || hash_flag != "--commit-sha256"
         || generation_flag != "--original-generation"
         || id_flag != "--restore-id"
@@ -80,7 +84,7 @@ fn published(args: &[String]) -> Option<(Selection<'_>, &str)> {
     if mode != PUBLISHED || missing != "--numbered-primary-already-missing" {
         return None;
     }
-    let row = selection(fields)?;
+    let row = selection(fields, MEMBER_STREAM)?;
     let (root, approval) = crate::profile_privacy::parse(args.get(args.len() - 3..)?)?;
     (approval.is_none() && row.name == AGENT[0] && matches!(row.ordinal, 0 | 4))
         .then_some((row, root))

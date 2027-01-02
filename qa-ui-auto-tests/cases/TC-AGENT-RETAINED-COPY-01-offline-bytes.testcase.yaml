@@ -1,0 +1,472 @@
+id: TC-AGENT-RETAINED-COPY-01
+title: Check a separate offline copy against the original numbered Agent member evidence
+description: Use synthetic selections in the Windows guide. Supply no file, path, digest or private input. No browser step executes
+  a command.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- vault_setup_from_settings: qa-agent-retained-copy-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: retained
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: present
+- assert_not_visible: '[data-testid="backup-retained-source"]'
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: absent
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: independent
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: writable
+- assert_not_visible: '[data-testid="backup-retained-generation"]'
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: record
+- select_option:
+    selector: '[data-testid="backup-retained-generation"]'
+    value: independent
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: matched
+- select_option:
+    selector: '[data-testid="backup-retained-member-evidence"]'
+    value: independent
+- assert_not_visible: '[data-testid="backup-retained-copy-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: digest
+- assert_not_visible: '[data-testid="backup-retained-copy-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: matched
+- wait_for: '[data-testid="backup-retained-copy-evidence"]'
+- assert_not_visible: '[data-testid="backup-retained-copy-command"]'
+- wait_for: '[data-testid="backup-retained-primary-slot"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-evidence"]'
+    value: derived
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-outcome"]'
+    contains: Do not use the size of the candidate
+- assert_not_visible: '[data-testid="backup-retained-copy-slot"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-evidence"]'
+    value: live
+- assert_not_visible: '[data-testid="backup-retained-copy-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-evidence"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-retained-primary-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-evidence"]'
+    value: independent
+- wait_for: '[data-testid="backup-retained-copy-slot"]'
+- assert_not_visible: '[data-testid="backup-retained-primary-slot"]'
+- assert_not_visible: '[data-testid="backup-retained-copy-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-slot"]'
+    value: gap
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-outcome"]'
+    contains: never use the row number
+- assert_not_visible: '[data-testid="backup-retained-copy-result"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-slot"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-retained-copy-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-slot"]'
+    value: '7'
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-command"]'
+    contains: --agent-retained-member-copy --member-copy-stdin
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-command"]'
+    contains: --ordinal 7 --agent-file "orchestration.db-wal"
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-command"]'
+    contains: --verified-independent-record --verified-member-record --verified-member-size --json
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: one LF after each of three ASCII lines
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: no separator or trailing bytes
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: copyLengthMatched=true, copyDigestMatched=true
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: sourceVerified=false, profileChecked=false, applied=false and restoreAuthorized=false
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: member.ordinal=7 and member.name=orchestration.db-wal
+- select_option:
+    selector: '[data-testid="backup-retained-copy-result"]'
+    value: matched
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-outcome"]'
+    contains: cannot establish its origin, access history, current permissions or WAL consistency
+- assert_not_visible: '[data-testid="backup-retained-copy-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-slot"]'
+    value: '1'
+- assert_not_visible: '[data-testid="backup-retained-copy-outcome"]'
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-command"]'
+    contains: --ordinal 1 --agent-file "orchestration.db-journal"
+- select_option:
+    selector: '[data-testid="backup-retained-copy-result"]'
+    value: empty
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-outcome"]'
+    contains: empty companion cannot identify its source
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-outcome"]'
+    contains: Do not restore, restart, change permissions or clean up
+- select_option:
+    selector: '[data-testid="backup-retained-copy-slot"]'
+    value: '4'
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-command"]'
+    contains: --ordinal 4 --agent-file "orchestration.db"
+- select_option:
+    selector: '[data-testid="backup-retained-copy-result"]'
+    value: stream
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-outcome"]'
+    contains: Check the binary input format
+- assert_not_visible: '[data-testid="backup-retained-copy-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-result"]'
+    value: evidence
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-outcome"]'
+    contains: could not be verified
+- select_option:
+    selector: '[data-testid="backup-retained-copy-result"]'
+    value: content
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-outcome"]'
+    contains: The full copy could not be matched
+- select_option:
+    selector: '[data-testid="backup-retained-copy-result"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-retained-copy-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: digest
+- assert_not_visible: '[data-testid="backup-retained-copy-outcome"]'
+- assert_not_visible: '[data-testid="backup-retained-copy-evidence"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-result"]'
+    value: matched
+- assert_not_visible: '[data-testid="backup-retained-copy-slot"]'
+- select_option:
+    selector: '[data-testid="backup-retained-copy-evidence"]'
+    value: independent
+- select_option:
+    selector: '[data-testid="backup-retained-copy-slot"]'
+    value: '0'
+- assert_text:
+    selector: '[data-testid="backup-retained-copy-command"]'
+    contains: --ordinal 0 --agent-file "orchestration.db"
+- press:
+    selector: '[data-testid="backup-retained-copy-result"]'
+    key: Escape
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Only a matching original journal and independent member record make the offline comparison available.
+    ui_standard:
+    - UI-BTN-01
+    - UI-INP-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 7
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 16
+    - 17
+    - 19
+    - 20
+    - 21
+    - 22
+    - 24
+    - 26
+    checkpoints:
+    - step: 2
+      expectation: The isolated preview starts at home.
+    - step: 6
+      expectation: The original user returns to the home screen.
+    - step: 9
+      expectation: The Windows fixture exposes the offline guide.
+    - step: 11
+      expectation: Keyboard entry starts on the existing phase selector.
+    - step: 14
+      expectation: The presence of any original control blocks further processing.
+    - step: 18
+      expectation: Unverified write history stops the comparison.
+    - step: 23
+      expectation: A matching original journal alone does not establish the missing member.
+    - step: 25
+      expectation: A conflicting independent member digest cannot lead to any field check.
+    - step: 27
+      expectation: A separate evidence decision is available only after matching both records.
+    - step: 28
+      expectation: No copy comparison or numbered member has been preselected.
+    - step: 29
+      expectation: The original published primary check remains independently available.
+    results:
+    - 2
+    - 6
+    - 9
+    - 11
+    - 14
+    - 18
+    - 23
+    - 25
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Require an independent size and one authorized isolated copy before showing an exact original position.
+    ui_standard:
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-INP-06
+    actions:
+    - 30
+    - 33
+    - 35
+    - 37
+    - 41
+    - 44
+    checkpoints:
+    - step: 31
+      expectation: A size inferred from the input cannot verify the stream.
+    - step: 32
+      expectation: Unknown original length leaves no choice of numbered file.
+    - step: 34
+      expectation: No template is offered for a live, remote, linked or unauthorized file.
+    - step: 36
+      expectation: Missing evidence cannot lead to a profile inspection.
+    - step: 38
+      expectation: A single isolated copy can be compared with the exact original record.
+    - step: 39
+      expectation: Keeping the two paths separate prevents confusion with an on-site check.
+    - step: 40
+      expectation: A verified size alone cannot identify the numbered slot.
+    - step: 42
+      expectation: A gap in the original layout must never be reassigned.
+    - step: 43
+      expectation: A gap has no comparison result.
+    - step: 45
+      expectation: An unknown role cannot produce a command.
+    results:
+    - 31
+    - 32
+    - 34
+    - 36
+    - 38
+    - 39
+    - 40
+    - 42
+    - 43
+    - 45
+  - id: R3
+    requirement: Verify one WAL stream after a gapped original layout with Notes, then disclose the limits of agreement.
+    ui_standard:
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-I18N-01
+    - UI-INP-03
+    - UI-PAT-06
+    actions:
+    - 46
+    - 55
+    - 58
+    - 61
+    checkpoints:
+    - step: 47
+      expectation: Only the standalone byte comparison mode is offered.
+    - step: 48
+      expectation: The WAL keeps ordinal seven when the Notes positions came first.
+    - step: 49
+      expectation: All three confirmations are required in order.
+    - step: 50
+      expectation: Specify binary input boundaries before the two payloads.
+    - step: 51
+      expectation: Only one complete candidate may follow the original bytes.
+    - step: 52
+      expectation: A matching digest and exactly matching length are both required.
+    - step: 53
+      expectation: Neither profile verification nor authorization may be inferred.
+    - step: 54
+      expectation: The response has to identify the originally selected companion.
+    - step: 56
+      expectation: Agreement describes only the submitted bytes.
+    - step: 57
+      expectation: An answered template disappears.
+    - step: 59
+      expectation: A different ordinal never inherits the WAL comparison.
+    - step: 60
+      expectation: The rollback journal without Notes uses ordinal one.
+    - step: 62
+      expectation: Even a matching empty stream provides no evidence of origin.
+    - step: 63
+      expectation: No offline result authorizes changing the profile.
+    results:
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 57
+    - 59
+    - 60
+    - 62
+    - 63
+  - id: R4
+    requirement: A mismatched receipt, failed input or changed independent record cannot authorize reuse or repair.
+    ui_standard:
+    - UI-SEL-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 64
+    - 66
+    - 69
+    - 71
+    - 73
+    - 75
+    - 78
+    checkpoints:
+    - step: 65
+      expectation: The primary after Notes keeps its original role.
+    - step: 67
+      expectation: Malformed lengths require an explicit stop.
+    - step: 68
+      expectation: A bad input does not leave an executable retry.
+    - step: 70
+      expectation: The original journal and independent evidence must still agree.
+    - step: 72
+      expectation: Incomplete or different contents give no proof.
+    - step: 74
+      expectation: A conflicting reply cannot grant an approval.
+    - step: 76
+      expectation: Changing a prerequisite clears every downstream result.
+    - step: 77
+      expectation: A mismatched member record disables the comparison.
+    - step: 79
+      expectation: Fresh evidence and an explicit slot are required again.
+    results:
+    - 65
+    - 67
+    - 68
+    - 70
+    - 72
+    - 74
+    - 76
+    - 77
+    - 79
+  - id: R5
+    requirement: Return from a fresh primary review by keyboard without retaining an offline command.
+    ui_standard:
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    actions:
+    - 80
+    - 81
+    - 83
+    checkpoints:
+    - step: 82
+      expectation: A new primary check without Notes cannot inherit the earlier position.
+    - step: 84
+      expectation: Escape dismisses the complete guide.
+    - step: 85
+      expectation: Keyboard focus returns to the original control.
+    - step: 86
+      expectation: The preview raises no uncaught error or rejected promise.
+    results:
+    - 82
+    - 84
+    - 85
+    - 86
+  visual:
+  - check: Inspect wrapping of the complete placeholder and all bilingual selections in narrow light and dark windows.
+    method: manual
+    reason: Long filenames, conditions and labels must stay legible and keyboard focus must remain visible.
+  native:
+  - check: Use authorized synthetic inputs in the matching Windows package under the original login.
+    method: external
+    reason: Compare exact original lengths and binary bytes. Reject short inputs, appended bytes, a second member, mismatched records
+      and an empty primary. Accept an empty companion only with its original empty digest and size. Confirm there are no file writes,
+      recorded paths, digest disclosures, SQLite opens, approvals or claims of origin.
+  - check: Lock the Vault or change owner while reading the guide. Test IME composition before Escape.
+    method: external
+    reason: Templates must disappear on owner loss and a new session cannot inherit answers.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-03
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

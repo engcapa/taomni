@@ -14,6 +14,9 @@ mod copies;
 #[path = "windows_uncommitted_inputs.rs"]
 mod inputs;
 pub use crate::committed_journal::inputs::{InputMember, InputPhase, InputReview, InputSource};
+pub use crate::committed_journal::retained::member::copy::{
+    RetainedCopyError, RetainedMemberCopy, inspect_retained_member_copy,
+};
 pub use crate::committed_journal::retained::member::{MemberRecordError, RetainedMemberRecord};
 pub use crate::committed_journal::retained::{RecordError, RetainedRecord};
 pub use crate::committed_journal::staged_copies::{CopyFamily, CopyMember};
