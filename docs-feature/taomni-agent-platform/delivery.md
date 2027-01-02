@@ -35,6 +35,8 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R2966–R2970 · 原公开 Notes title/body owner 退役**。[开发检查点](rounds-2966-2970.md)。原 empty/unlocked public Notes 政策保留，原观察到 owner loss 旧 query/body/consent/ticket 退役、late ACK 仅独立 fresh receipt，original nonrunnable history/revoke 保留。独立复核与组件/API63/63，TC-AGENT-082(B) 原69含 vault_first_run 保留、追加43自然 Settings 及外验，匹配 Chromium 待回执；真实 Notes/CLI/content/Native 尚未验。
+
 **R2961–R2965 · 原本地问答 owner 与旧 consent 退役**。[开发检查点](rounds-2961-2965.md)。原主窗口观察到任一 owner loss 即永久退役原 review，旧 handler/迟回复不得复活，新模型/问题/确认独立，原 nonrunnable history/withdraw 保留。源码窄审查、组件/API 63/63；TC-AGENT-104(B) 原 87 步保留，新增 43 步自然 Settings 和外验，同源实际 Chromium fixture 130/130 已过，真机 CPU/模型/OS 未验。
 
 **R2956–R2958 · 原对象存储活动历史的准确 action 审批**。[开发检查点](rounds-2956-2958.md)。Q7/D10 四种 metadata 及另批 ObjectPaths 严格唯一原 audit/phase/start/time，矛盾 selected page 整页不可用，保留真实 elapsed/cancel 和原 terminal，独立双复核及 actual v40 SQL 7/7。七个原浏览器用例保留，添加独立 native/external 检查；无新的路径/endpoint/凭据授权，真实 Core/独立对象服务未验。
