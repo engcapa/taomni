@@ -12,42 +12,58 @@ pub(super) struct Pin {
     pub version: String,
     pub(super) worker_sha256: String,
     pub(super) cli_sha256: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_pin_value"
+    )]
     isolation: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_pin_value"
+    )]
     active_resume: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_pin_value"
+    )]
     resident_resume: Option<bool>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "background_opt_in"
+        deserialize_with = "present_pin_value"
     )]
     background_resume: Option<bool>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "background_opt_in"
+        deserialize_with = "present_pin_value"
     )]
     background_history_resume: Option<bool>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "background_opt_in"
+        deserialize_with = "present_pin_value"
     )]
     background_tree_resume: Option<bool>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "background_opt_in"
+        deserialize_with = "present_pin_value"
     )]
     background_tree_history_resume: Option<bool>,
 }
 
-// Absent preserves the old binding. An explicit null must not be
-// silently reinterpreted as a different review scope.
-fn background_opt_in<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<bool>, D::Error> {
-    bool::deserialize(value).map(Some)
+// Only omission preserves the old binding. Every present value must be
+// typed; explicit null must not discard isolation or resume scope.
+fn present_pin_value<'de, D, T>(value: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(value).map(Some)
 }
 
 #[path = "acp_text_plan.rs"]
@@ -84,6 +100,10 @@ fn digest(s: &str) -> bool {
 #[cfg(test)]
 #[path = "acp_workspace_capability_tests.rs"]
 mod workspace_capability_tests;
+
+#[cfg(test)]
+#[path = "acp_peer_pin_value_tests.rs"]
+mod pin_value_tests;
 
 pub(super) fn offline(agent: &str) -> bool {
     requested(agent)
@@ -585,7 +605,7 @@ mod tests {
         let prior = Pin::parse(&old.to_string()).unwrap();
         assert_ne!(prior.binding(), peer.binding());
         assert!(!prior.resident_resume());
-        for wrong in [json!(false), json!(1), json!("true")] {
+        for wrong in [json!(false), json!(1), json!("true"), Value::Null] {
             data["residentResume"] = wrong;
             assert!(Pin::parse(&data.to_string()).is_err());
         }
@@ -622,7 +642,7 @@ mod tests {
             private["isolation"] = json!(mode);
             assert!(Pin::parse(&private.to_string()).is_err());
         }
-        for bad in [json!(false), json!("true"), json!(1)] {
+        for bad in [json!(false), json!("true"), json!(1), Value::Null] {
             with_recovery["activeResume"] = bad;
             assert!(Pin::parse(&with_recovery.to_string()).is_err());
         }
@@ -679,6 +699,7 @@ mod tests {
             ("workerSha256", json!("0".repeat(64))),
             ("isolation", json!("windows")),
             ("isolation", json!(true)),
+            ("isolation", Value::Null),
             ("network", json!("allow")),
         ] {
             let mut invalid = raw.clone();
