@@ -103,10 +103,27 @@ def setup(owner):
         raise StepError("Public browsing requires an explicit TAOMNI_QA_BROWSER_PUBLIC=1 native run")
     if os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC"):
         raise StepError("Run public and diagnostic sessions separately")
+    if os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE") and os.getenv("QA_BROWSER_RELEASE_SHA"):
+        raise StepError("Cannot mix comparison and release package identities")
     if os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
         from .browser_compat.package import Package
         package = Package(owner, release=False)
         owner.public_digest = package.record["current"]["sha256"]
+    elif os.getenv("QA_BROWSER_RELEASE_SHA"):
+        from .module_signed_archive import load_artifact, platform_key
+        identity = verify_identity(native_binary(owner.cfg))
+        if (owner.case_id not in REGRESSIONS or identity["identifier"] != QA_APP_ID
+                or identity["profile"] != "release"):
+            raise StepError("Expected one of the two authorized native release regressions")
+        target = platform_key()
+        run_id = os.environ["QA_FIRST_RELEASE_RUN"]
+        package = (Path(os.environ["QA_FIRST_RELEASE_ROOT"]) / "packages"
+                   / f"module-signed-tao-browser-{target}-{run_id}" / "signed-module")
+        receipt, archive, signature, _ = load_artifact(
+            package, os.environ["QA_BROWSER_RELEASE_SHA"], target, "tao-browser", version=None)
+        owner.public_digest = receipt["sha256"]
+        owner.public_install = {"archivePath": archive.as_posix(), "detachedSignature": signature}
+        owner.workbench_marker = isolated_data_root(owner) / "plugins/tao-browser/data/.cef-owner"
     elif platform.system() == "Windows":
         from .browser_windows_workbench import install_snapshot
         owner.public_digest = install_snapshot(owner)["workbench"]["sha256"]
@@ -229,6 +246,28 @@ def run(ctx, phase):
     if (owner.case_id not in MATRICES or Path(owner.case_dir).resolve() != Path(ctx.case_dir).resolve()
             or ctx.session.execute("return location.origin") != ORIGIN[platform.system()]):
         raise StepError("Wrong native public browser owner")
+    if phase == "installed" and owner.case_id in REGRESSIONS:
+        install = getattr(owner, "public_install", None)
+        if install:
+            # As with the full module profile, only the normal Core installer
+            # can accept the archive and its detached signature. Enable via UI.
+            ctx.session.execute("""
+              window.__qaBrowserInstall = { done: false };
+              window.__TAURI_INTERNALS__.invoke("plugin_install_archive", PACKAGE)
+                .then(() => { window.__qaBrowserInstall = { done: true }; })
+                .catch(e => { window.__qaBrowserInstall = { done: true, error: String(e) }; });
+              return true;
+            """.replace("PACKAGE", json.dumps(install)))
+            while True:
+                ctx.session.deadline.remaining()
+                result = ctx.session.execute("return { result: window.__qaBrowserInstall };")["result"]
+                if result and result.get("done"):
+                    if result.get("error"):
+                        raise StepError(result["error"])
+                    break
+                time.sleep(0.25)
+            del owner.public_install
+        return "Installed browser archive " + owner.public_digest
     rows = owner.public_rows
     sites = MATRICES[owner.case_id]
     folder = Path(ctx.case_dir)

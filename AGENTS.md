@@ -63,6 +63,7 @@ Use the [qa-ui-auto skill](.agents/skills/qa-ui-auto/SKILL.md) for case design a
 
 Use focused Conventional Commits. PRs explain behavior, link issues/designs, list checks and platforms, and include UI screenshots. Resolve applicable CI failures before merge.
 
+- From v0.6.15 every Core release requires native x86_64 and aarch64 bundles for Windows, Linux and macOS. Require all six signed updater targets from the same source before promotion. Publish stable plugins for every supported target, verify native payload architecture and preserve unaffected catalog entries. Never relabel binaries across architectures.
 - For modular releases, run `crash-regression` with both `core-only` and `full` profiles on the same SHA. Supply `first_release_run` for the full native profile.
 - Use [version tooling](scripts/bump-version.mjs). Match each Cargo version to its own manifest (core `package.json` or plugin `module.json`) and sync `src-tauri/Cargo.lock`. Regenerate workflow choices with `node scripts/gen-workflow-choices.mjs` when module eligibility changes.
 - [Release Bundle](.github/workflows/release.yml) carries forward the verified signed catalog for core-only releases. Joint releases build both asset sets in one draft. Keep module packages outside installers. Publish `latest.json` only after updater signature verification.

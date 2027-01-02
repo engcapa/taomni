@@ -71,7 +71,9 @@ impl Installed {
 }
 
 pub fn serve_installed() -> io::Result<()> {
-    #[cfg(feature = "windows-cef-release")]
+    #[cfg(all(feature = "windows-cef-release", target_arch = "aarch64"))]
+    let pin = option_env!("TAOMNI_CEF_ARM_INDEX").ok_or_else(failed)?;
+    #[cfg(all(feature = "windows-cef-release", target_arch = "x86_64"))]
     let pin = taomni_browser_routing::windows_release::INDEX_SHA256;
     #[cfg(not(feature = "windows-cef-release"))]
     let pin = option_env!("TAOMNI_CEF_RUNTIME_SHA256").ok_or_else(failed)?;

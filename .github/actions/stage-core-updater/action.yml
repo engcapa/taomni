@@ -1,5 +1,5 @@
 name: Stage signed core installers
-description: Assemble and verify the four-target updater from this build's core bundles.
+description: Assemble and verify the six-target updater from this build's core bundles.
 inputs:
   version:
     description: Version embedded in the core bundles

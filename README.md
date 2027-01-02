@@ -161,16 +161,11 @@ pnpm tauri build --no-bundle
 
 The application version is maintained in the root `package.json` `version` field. `src-tauri/tauri.conf.json` reads the same version from `../package.json`, so the frontend package and Tauri bundle stay aligned.
 
-The `version` field in `src-tauri/Cargo.toml` is Rust crate metadata. Unless the Rust crate itself is being published or backend code needs `CARGO_PKG_VERSION`, application releases should use the root `package.json` version.
+Keep the Core Cargo version and lockfile in sync with `package.json` using the version workflow. Each stable module has an independent version in its own `module.json`.
 
-Release tags use the `v<version>` format and must match `package.json`. For example, version `0.3.9` maps to:
+Starting with v0.6.15, every Core release must include Windows, Linux and macOS for both x86_64 and ARM64. Each stable module must ship every target in its manifest. Tao Browser requires all six native CEF packages. A module that relies on a platform-specific runtime needs a verified runtime for that architecture before its target list can expand.
 
-```bash
-git tag v0.3.9
-git push origin v0.3.9
-```
-
-GitHub Actions builds desktop bundles when a `v*` tag is pushed, a GitHub Release is published, or the `Release Bundle` workflow is run manually. Release-triggered builds validate that the tag equals `v` plus the `package.json` version. Manual runs without a tag only produce workflow artifacts; manual runs with a tag upload artifacts to the matching Release.
+Run **Release Bundle** without a tag on the chosen source commit. For a joint release, select all changed stable modules, including shared dependency changes. A complete legacy module set also produces the signed first-upgrade roster for native QA. Verify the candidate with **QA Signed Release Candidate**, then promote the exact same source, run and module list through **Release Bundle** with a tag matching `v<version>`. Confirm that the public Latest release contains the six signed updater targets, module packages, signatures and catalog. Users of earlier Core versions should update Core before refreshing the expanded module catalog.
 
 ## Testing
 

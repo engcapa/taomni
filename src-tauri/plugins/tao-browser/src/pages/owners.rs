@@ -32,7 +32,11 @@ fn primary(store: &Store, default_id: &str) -> io::Result<Uuid> {
 #[cfg(any(
     test,
     all(unix, feature = "posix-cef-candidate"),
-    all(windows, target_arch = "x86_64", feature = "windows-cef-candidate")
+    all(
+        windows,
+        any(target_arch = "x86_64", target_arch = "aarch64"),
+        feature = "windows-cef-candidate"
+    )
 ))]
 pub(super) fn recover(
     data: &Path,

@@ -1,9 +1,20 @@
 // Browser-only renderer fixture. No access to disk, credentials or real Drive.
-import type { EditorQuery, Revision, StorageStatus, Space, FileAction, Dataset, SyncAction } from "../lib/storage";
+import type { EditorQuery, Revision, StorageStatus, Space, FileAction, Dataset, SyncAction, Snapshot, LocalLink, StorageHealth } from "../lib/storage";
+
+import { previewStores, securityStub } from "./storageSecurityStub";
+import type { SecurityAction } from "../lib/storageSecurity";
 
 const spaces: Space[] = [];
 const datasets: Dataset[] = [];
 const applied = new Set<string>();
+const versions = new Map<string, Snapshot[]>();
+const linked = new Map<string, LocalLink[]>();
+const health: Record<string, StorageHealth> = {};
+
+function append(id: string) {
+  const old = versions.get(id) ?? [];
+  versions.set(id, [{ version: crypto.randomUUID(), created: Date.now(), current: true }, ...old.map((v) => ({ ...v, current: false }))]);
+}
 
 function sync(action: SyncAction) {
   if (action.op === "code") return "TS1-browser-" + crypto.randomUUID();
@@ -16,7 +27,7 @@ function sync(action: SyncAction) {
   if (action.op === "bind") {
     if (!action.create && action.code !== "browser-fixture") throw "INVALID";
     if (action.dataset === "totp" && !action.password) throw "VAULT_PASSWORD_REQUIRED";
-    datasets.push({ kind: action.dataset, connection: action.connection, available: true, id });
+    datasets.push({ kind: action.dataset, folder: action.folder, connection: action.connection, available: true, id });
   }
   const d = datasets.find((item) => item.id === id);
   if (!d) throw "NOT_FOUND";
@@ -25,9 +36,24 @@ function sync(action: SyncAction) {
     d.automatic = action.enabled;
     return;
   }
+  if (action.op === "history") {
+    const items = versions.get(id) ?? [];
+    return { versions: items.slice(action.offset, action.offset + 30), total: items.length };
+  }
+  if (action.op === "restore") {
+    if (!versions.get(id)?.some((v) => v.version === action.version)) throw "HISTORY_MISSING";
+    const proof = id + "/" + action.version + "/" + versions.get(id)?.length;
+    if (action.proof) {
+      if (action.proof !== proof) throw "STALE_REVIEW";
+      append(id);
+    }
+    return { id, review: { local: 2, excluded: d.kind === "totp" ? 1 : 0, snapshotCount: 2,
+      additions: 0, updates: 1, deletions: 0, removals: 0, uploads: 1, conflicts: [], proof } };
+  }
   const uploads = applied.has(id) ? 0 : 2;
   if (action.op === "review" && action.approval) {
     if (action.approval.proof !== id) throw "STALE_REVIEW";
+    if (!applied.has(id)) append(id);
     applied.add(id);
     d.confirmed = true;
   }
@@ -64,7 +90,17 @@ function file(id: string, action: Action): unknown {
     return next;
   }
   if (action.kind === "pending" || action.kind === "downloads") return [];
-  if (action.kind === "list") return { heads: heads(records), pending: [] };
+  if (action.kind === "list") return { heads: heads(records), pending: [], links: linked.get(id) ?? [] };
+  if (action.kind === "link") {
+    const v = heads(records).find((r) => r.object === action.object && r.id === action.version);
+    if (!v) throw "STALE_BASE";
+    linked.set(id, [...(linked.get(id) ?? []), { object: v.object, version: v.id, path: "/preview/" + v.path }]);
+    return null;
+  }
+  if (action.kind === "unlink") {
+    linked.set(id, linked.get(id)?.filter((l) => l.object !== action.object) ?? []);
+    return null;
+  }
   if (action.kind === "history") return { versions: records.filter((v) => v.object === action.object).reverse().slice(action.offset), more: false };
   if (action.kind === "probe") return { sameFile: true, distinctVersions: false, historicalBytes: false, currentUnchanged: true };
   if (action.kind === "leave") {
@@ -82,11 +118,14 @@ function file(id: string, action: Action): unknown {
   if ("from" in change && text.has(change.from)) text.set(revision.id, text.get(change.from)!);
   if (change.kind === "move" && text.has(action.parents[0])) text.set(revision.id, text.get(action.parents[0])!);
   records.push(revision);
+  if (action.kind === "import" && action.link) {
+    linked.set(id, [...(linked.get(id) ?? []), { object, version: revision.id, path: "/preview/" + revision.path }]);
+  }
   return revision;
 }
 
 export function storageStub(command: string, args: Record<string, unknown>) {
-  if (command === "storage_status") return structuredClone({ connections, proxy, spaces, datasets, active: null });
+  if (command === "storage_status") return structuredClone({ connections, proxy, spaces, datasets, stores: previewStores(), health, active: null });
   if (command === "storage_connect") {
     if (!connections.length || args.restart) {
       connections.push({ id: "preview-" + (connections.length + 1), label: "Feishu", account: "Browser preview", registered: true });
@@ -96,7 +135,25 @@ export function storageStub(command: string, args: Record<string, unknown>) {
   if (command === "storage_cancel") return;
   if (command === "storage_new_code") return "browser-preview-" + crypto.randomUUID();
   const req = args.request as { kind: string; connection: string; parent: string; proxy: StorageStatus["proxy"]; create: Space["protection"]; code: string; id: string; action: Action; folder: string };
+  if (req.kind === "security") {
+    const { action } = args.request as { action: SecurityAction };
+    return securityStub(req.connection, action, { datasets, spaces, versions, catalog, sync });
+  }
   if (req.kind === "wake") return;
+  if (req.kind === "inventory") return { notes: 2, totp: 2, excluded: 1, error: null };
+  if (req.kind === "syncNow") {
+    // One simulated peer edit after the initial migration. An unchanged
+    // manual refresh must not create a new historical version.
+    if (versions.get(req.id)?.length === 1 && datasets.some((v) => v.id === req.id && v.confirmed)) append(req.id);
+    health[req.id] = { checkedAt: Date.now(), heads: heads(catalog.get(req.id) ?? []).map((v) => v.id), pending: 0, conflicts: 0, error: null };
+    return;
+  }
+  if (req.kind === "automaticFiles") {
+    const space = spaces.find((s) => s.id === req.id);
+    if (!space) throw "NOT_FOUND";
+    space.automatic = (args.request as { enabled: boolean }).enabled;
+    return;
+  }
   if (req.kind === "dataset") return sync((args.request as { action: SyncAction }).action);
   if (req.kind === "proxy") { proxy = req.proxy; return; }
   if (req.kind === "folders") return req.folder || req.parent ? [] : [{ name: "Example", token: "sample" }];

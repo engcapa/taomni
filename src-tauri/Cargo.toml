@@ -127,6 +127,7 @@ taomni-plugin-services = { path = "crates/taomni-plugin-services" }
 taomni-plugin-stream = { path = "crates/taomni-plugin-stream" }
 taomni-profile-locks = { path = "crates/taomni-profile-locks" }
 taomni-storage = { path = "crates/taomni-storage" }
+semver = "1"
 taomni-sync = { path = "crates/taomni-sync" }
 taomni-redirector = { path = "crates/taomni-redirector" }
 taomni-sqlite-snapshot = { path = "crates/taomni-sqlite-snapshot" }
@@ -319,6 +320,8 @@ scopeguard = "1.2"
 trash = "5"
 
 [patch.crates-io]
+# Windows ARM64 needs ring 0.17 and portable sha2 instead of x86 MASM.
+opengauss-protocol = { path = "vendor/opengauss-protocol" }
 # libspa 0.9.2 assumes the latest spa_video_info_raw layout even though its
 # -sys crate generates bindings from older distro headers. Keep Ubuntu 22.04's
 # PipeWire 0.3.48 ABI buildable while retaining newer-header support.

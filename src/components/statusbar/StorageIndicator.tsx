@@ -4,6 +4,8 @@ import { useT } from "../../lib/i18n";
 import { storage, type DatasetKind, type StorageStatus } from "../../lib/storage";
 import { MFA_COMMITTED, watchStorage } from "../../lib/storageSignals";
 import { subscribeNotesChanges } from "../../lib/notes/notesChanges";
+import { observeLinkedDocuments } from "../../lib/storageLinkedDocuments";
+import { useVaultStore } from "../../stores/vaultStore";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 
 export function summarize(status: StorageStatus, offline: boolean) {
@@ -15,7 +17,7 @@ export function summarize(status: StorageStatus, offline: boolean) {
     const local = "kind" in s && s.recovering;
     pending += Math.max(health[i]?.pending ?? 0, local ? 1 : 0);
   });
-  const manual = status.datasets?.some((d) => !d.automatic);
+  const manual = status.datasets?.some((d) => !d.automatic) || status.spaces.some((s) => s.automatic === false);
   let label = manual ? "statusManual" : "statusReady";
   if (health.some((h) => !h)) label = "statusChecking";
   if (pending) label = "statusWaiting";
@@ -25,7 +27,7 @@ export function summarize(status: StorageStatus, offline: boolean) {
   if (errors.some((e) => e === "VAULT_LOCKED" || e === "KEY_REQUIRED")) label = "statusLocked";
   if (offline || errors.some((e) => e === "NETWORK" || e === "TIMEOUT" || e === "PROXY")) label = "statusOffline";
   if (health.some((h) => h?.conflicts) ||
-    errors.some((e) => e === "CONFLICT" || e === "MULTIPLE_HEADS" || e === "STALE_BASE")) label = "statusConflict";
+    errors.some((e) => e === "CONFLICT" || e === "LINK_DIVERGED" || e === "MULTIPLE_HEADS" || e === "STALE_BASE")) label = "statusConflict";
   if (errors.includes("AUTH_REQUIRED") || sources.some((s) => !s.available)) label = "statusAuth";
   return { label, pending };
 }
@@ -53,10 +55,16 @@ export function StorageIndicator() {
       if (!current?.datasets?.some((d) => d.kind === kind && d.automatic)) return;
       void storage.wake(kind).catch(() => {});
     };
+    const releaseFiles = observeLinkedDocuments(() => {
+      if (current?.spaces.some((s) => s.automatic)) wake();
+    });
     const mfa = () => changed("totp");
     const online = () => { setOffline(false); void refresh(true); };
     const disconnected = () => setOffline(true);
     const unwatch = watchStorage((early) => void refresh(early));
+    const releaseVault = useVaultStore.subscribe((next, prior) => {
+      if (next.state === "unlocked" && prior.state !== "unlocked") void refresh(true);
+    });
     const unsubscribe = subscribeNotesChanges(() => changed("notes"));
     window.addEventListener(MFA_COMMITTED, mfa);
     window.addEventListener("online", online);
@@ -65,6 +73,8 @@ export function StorageIndicator() {
     return () => {
       disposed = true;
       unwatch();
+      releaseFiles();
+      releaseVault();
       unsubscribe();
       window.removeEventListener(MFA_COMMITTED, mfa);
       window.removeEventListener("online", online);

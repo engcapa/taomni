@@ -3,11 +3,11 @@
   "slug": "mail",
   "name": "Mail",
   "description": "Read migrated mail and local POP3 messages, search IMAP mail, send mail over SMTP and manage account folders, drafts and contacts.",
-  "version": "0.1.61",
+  "version": "0.1.62",
   "coreApiVersion": "1",
   "kind": "collaboration",
   "status": "stable",
-  "platforms": ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"],
+  "platforms": ["windows-x86_64", "windows-aarch64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64", "linux-aarch64"],
   "entry": { "host": "taomni-plugin-mail", "frontend": "frontend/index.js", "protocol": 1 },
   "tabs": [],
   "commands": [

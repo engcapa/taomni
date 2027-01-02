@@ -57,8 +57,15 @@ fn shell_launch(exe: &Path, directory: &Path, args: BSTR) -> windows::core::Resu
             SWC_DESKTOP,
             &mut hwnd,
             SWFO_NEEDDISPATCH,
-        )?;
-        let services: IServiceProvider = desktop.cast()?;
+        );
+        #[cfg(test)]
+        if desktop.as_ref().is_err_and(|error| error.code().0 == 0)
+            && hwnd == 0
+            && windows.Count().is_ok_and(|count| count == 0)
+        {
+            eprintln!("TAOMNI_QA_DESKTOP_DISPATCH_UNAVAILABLE");
+        }
+        let services: IServiceProvider = desktop?.cast()?;
         let browser: IShellBrowser = services.QueryService(&SID_STopLevelBrowser)?;
         let view = browser.QueryActiveShellView()?;
         let background: IDispatch = view.GetItemObject(SVGIO_BACKGROUND)?;
@@ -131,6 +138,7 @@ mod tests {
         if handoff_to_desktop() {
             return;
         }
+        assert!(std::env::var_os(INSTALLER_PID).is_none());
         let receipt = serde_json::json!({
             "parent": parent_pid(),
             "privateEnv": std::env::var_os("TAOMNI_TEST_INSTALLER_ONLY").is_some(),
@@ -151,6 +159,7 @@ mod tests {
         let path = dir.path().join("relaunch receipt.json");
         let args = [
             "--ignored",
+            "--nocapture",
             "--exact",
             "windows_update_relaunch::tests::record_relaunch",
             "space 中文",
@@ -172,8 +181,11 @@ mod tests {
         }
         let receipt: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(receipt["args"], serde_json::json!(args));
+        if receipt["parent"] == std::process::id() && receipt["privateEnv"] == true {
+            eprintln!("TAOMNI_QA_INSTALLER_FALLBACK_VERIFIED");
+        }
         assert_eq!(receipt["parent"], shell_pid);
         assert_eq!(receipt["privateEnv"], false);
-        assert_eq!(receipt["args"], serde_json::json!(args));
     }
 }

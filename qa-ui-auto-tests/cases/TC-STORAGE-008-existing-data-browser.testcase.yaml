@@ -1,0 +1,117 @@
+id: TC-STORAGE-008
+title: Resume a first migration and preview an earlier version before restoring it
+description: Local discovery, approval, manual sync and history controls with synthetic Notes and TOTP fixtures.
+covers: [F-STORAGE-1, F-TAO-1, F-MFA-1]
+ui_standard: [UI-DLG-04, UI-BTN-03, UI-CHK-03, UI-FRM-01, UI-A11Y-03]
+tags: [storage, settings, notes, mfa, p0]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-migration"]'
+- click: '[data-testid="storage-inventory-refresh"]:enabled'
+- assert_disabled: '[data-testid="storage-migrate-notes"]'
+- click: '[data-testid="storage-connect"]:enabled'
+- wait_for: '[data-testid="storage-migrate-notes"]:enabled'
+- assert_text: {selector: '[data-testid="storage-inventory-notes"]', contains: '2'}
+- assert_text: {selector: '[data-testid="storage-inventory-totp"]', contains: HOTP remaining on this device}
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-folder"]:enabled'
+- wait_for: '[data-testid="storage-up"]:enabled'
+- click: '[data-testid="storage-migrate-notes"]'
+- assert_text: {selector: '[data-testid="storage-dataset-dialog"]', contains: Example}
+- wait_for: '[data-testid="storage-dataset-saved"]'
+- assert_disabled: '[data-testid="storage-dataset-bind"]'
+- click: '[data-testid="storage-dataset-saved"]'
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Review existing data}
+- click: '[data-testid="storage-dataset-later"]'
+- assert_count: {selector: '[data-testid="storage-auto"]', equal: 0}
+- click: '[data-testid="storage-migrate-notes"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-saved"]', equal: 0}
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Sync completed}
+- click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="storage-dataset-now"]:enabled'
+- assert_text: {selector: '[data-testid="storage-sync-health"]', contains: Last check}
+- assert_attribute: {selector: '[data-testid="storage-auto"]', name: aria-checked, equals: 'false'}
+- click: '[data-testid="storage-dataset-history"]:enabled'
+- wait_for: '[data-testid="storage-dataset-restore"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
+- click: '[data-testid="storage-dataset-restore"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- wait_for: '[data-testid="storage-dataset-restore"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-restored"]', equal: 0}
+- click: '[data-testid="storage-dataset-restore"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="storage-dataset-restored"]'
+- assert_count: {selector: '[data-testid="storage-dataset-versions"] [data-testid="storage-dataset-restore"]', equal: 2}
+- click: '[data-testid="storage-migrate-totp"]:enabled'
+- wait_for: '[data-testid="storage-dataset-password"]'
+- assert_attribute: {selector: '[data-testid="storage-dataset-password"]', name: type, equals: password}
+- click: '[data-testid="storage-dataset-saved"]'
+- assert_disabled: '[data-testid="storage-dataset-bind"]'
+- fill: {selector: '[data-testid="storage-dataset-password"]', value: qa-fixture-only}
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-review-dialog"]', contains: HOTP remaining on this device}
+- click: '[data-testid="storage-dataset-later"]'
+- assert_count: {selector: '[data-testid="storage-auto"]', equal: 1}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Durable data and installed MFA host
+    method: automated
+    reason: TC-STORAGE-004 and TC-STORAGE-005 verify native checkpoints and restored records.
+  visual:
+  - check: Migration and version preview
+    method: automated
+    reason: Assert local counts, password masking, review outcomes and version counts.
+  requirements:
+  - id: R1
+    requirement: Discovery is local and an interrupted migration reopens its existing review before any automatic sync.
+    ui_standard: [UI-BTN-03, UI-CHK-03]
+    actions: [5, 7, 9, 13, 14, 16, 20, 21, 24, 26, 29, 32, 33]
+    checkpoints:
+    - {step: 8, expectation: A connection is required}
+    - {step: 11, expectation: Existing notes are counted}
+    - {step: 12, expectation: Excluded accounts are visible}
+    - {step: 17, expectation: Migration names the browsed folder}
+    - {step: 19, expectation: Recovery code acknowledgement is required}
+    - {step: 23, expectation: Review precedes migration}
+    - {step: 25, expectation: Unapproved datasets cannot auto sync}
+    - {step: 28, expectation: Resuming does not create another space}
+    - {step: 31, expectation: Approved merge completed}
+    - {step: 34, expectation: The one-time sync reports a check}
+    - {step: 35, expectation: Manual mode persists}
+    results: [8, 11, 12, 17, 19, 23, 25, 28, 31, 34, 35]
+  - id: R2
+    requirement: Cancelling a restore leaves history unchanged. Confirmation appends a new version.
+    ui_standard: [UI-DLG-04, UI-A11Y-03]
+    actions: [36, 39, 40, 43, 44]
+    checkpoints:
+    - {step: 38, expectation: One earlier snapshot available}
+    - {step: 42, expectation: No restore on cancel}
+    - {step: 45, expectation: Successful restore announced}
+    - {step: 46, expectation: Both previous snapshots retained}
+    results: [38, 42, 45, 46]
+  - id: R3
+    requirement: Opening TOTP migration from inventory requires a password and explains the HOTP exclusion.
+    ui_standard: [UI-FRM-01]
+    actions: [47, 50, 52, 53, 56]
+    checkpoints:
+    - {step: 49, expectation: Password masked}
+    - {step: 51, expectation: Missing password blocks migration}
+    - {step: 55, expectation: Local HOTP explicitly excluded}
+    - {step: 57, expectation: Only the approved Notes dataset has an automatic switch}
+    - {step: 58, expectation: No runtime errors}
+    results: [49, 51, 55, 57, 58]

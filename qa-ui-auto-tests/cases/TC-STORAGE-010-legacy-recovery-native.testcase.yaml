@@ -1,0 +1,114 @@
+id: TC-STORAGE-010
+title: 'Recover a legacy Notes credential locally after a native Drive migration'
+description: 'Use a disposable loopback Drive and Vault. Inspect only controls and presence predicates, without recording the recovery code.'
+covers: [F-STORAGE-1]
+tags: [storage, settings, security, p0]
+modes: [native]
+native_platforms: [Linux, Windows, macOS]
+fixtures: [reset_db, backup_cloud]
+timeout_sec: 325
+ui_standard: [UI-A11Y-03, UI-BTN-03, UI-CHK-03, UI-DLG-04, UI-FRM-01, UI-FRM-06, UI-INP-04]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- click: '[data-testid="settings-language-en"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-proxy"]:enabled'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: 'none'}
+- wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: 'Cannot reach Feishu'}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-dataset-saved"]:enabled'
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: download_sha256=}
+- click: '[data-testid="storage-security-open"]:enabled'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-storage-disposable
+- wait_for: '[data-testid="storage-security-discover"]:enabled'
+- click: '[data-testid="storage-reveal-notes"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- press: Escape
+- assert_count: {selector: '[data-testid="storage-security-dialog"]', equal: 0}
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- click: '[data-testid="storage-security-open"]:enabled'
+- click: '[data-testid="storage-security-open"]:enabled'
+- wait_for: '[data-testid="storage-reveal-notes"]:enabled'
+- click: '[data-testid="storage-reveal-notes"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- assert_attribute: {selector: '[data-testid="storage-security-password"]', name: type, equals: 'password'}
+- assert_disabled: '[data-testid="storage-security-submit"]'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'incorrect-qa-value'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-dialog"] [role="alert"]'
+- assert_text: {selector: '[data-testid="storage-security-dialog"] [role="alert"]', contains: 'Incorrect master password'}
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- assert_disabled: '[data-testid="storage-security-submit"]'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'text'}
+- assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-close"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- assert_visible: '[data-testid="storage-sync-notes"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Native Vault and OS credential store
+    method: automated
+    reason: 'The isolated native build binds Notes using the loopback Drive, then retrieves its original OS credential only after Vault authentication.'
+  visual:
+  - check: Visible controls and state changes
+    method: automated
+    reason: 'Action state, masking and completion are asserted through the rendered controls.'
+  requirements:
+  - id: R1
+    ui_standard: [UI-FRM-06, UI-A11Y-03, UI-CHK-03]
+    requirement: 'Retry the synthetic Drive outage and establish an encrypted legacy Notes checkpoint.'
+    actions: [3, 5, 6, 7, 8, 10, 12, 16, 17, 18, 19, 21, 24]
+    checkpoints:
+    - {step: 14, expectation: 'The loopback fault is surfaced before retry.'}
+    - {step: 15, expectation: 'The test connection was refreshed.'}
+    - {step: 23, expectation: 'The legacy Notes version was committed.'}
+    - {step: 25, expectation: 'The native service recorded a read-back of the encrypted version.'}
+    results: [14, 15, 23, 25]
+  - id: R2
+    ui_standard: [UI-DLG-04, UI-INP-04, UI-BTN-03, UI-FRM-01]
+    requirement: 'Require local re-verification after cancelling or reopening security settings.'
+    actions: [26, 28, 30, 32, 35, 36, 38, 43, 44, 50, 51, 54, 57, 59]
+    checkpoints:
+    - {step: 33, expectation: 'Escape cancels the password prompt.'}
+    - {step: 34, expectation: 'Cancelling discloses no recovery credential.'}
+    - {step: 40, expectation: 'The local master password is masked.'}
+    - {step: 41, expectation: 'Empty credentials cannot reveal the notes code.'}
+    - {step: 46, expectation: 'A wrong password keeps the user in the verification dialog.'}
+    - {step: 47, expectation: 'An incorrect password reveals no recovery field.'}
+    - {step: 48, expectation: 'A failed password has been cleared.'}
+    - {step: 53, expectation: 'The retrieved notes credential starts masked.'}
+    - {step: 55, expectation: 'A deliberate reveal makes the notes code visible.'}
+    - {step: 56, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 58, expectation: 'Hiding the code restores the mask.'}
+    - {step: 60, expectation: 'Closing removes the notes code from the DOM.'}
+    - {step: 61, expectation: 'Retrieving a credential preserves the local Notes binding.'}
+    - {step: 62, expectation: 'No uncaught renderer errors occurred.'}
+    results: [33, 34, 40, 41, 46, 47, 48, 53, 55, 56, 58, 60, 61, 62]

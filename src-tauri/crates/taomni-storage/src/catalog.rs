@@ -60,6 +60,9 @@ pub struct Version {
 }
 
 impl Version {
+    pub fn fingerprint(&self) -> Result<Fingerprint> {
+        self.content.as_ref().map(|c| c.clear).ok_or(Error::Missing)
+    }
     pub fn size(&self) -> Option<u64> {
         self.content.as_ref().map(|c| c.clear.length)
     }
@@ -76,6 +79,9 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    pub(crate) fn records(&self) -> impl Iterator<Item = &Version> {
+        self.versions.values()
+    }
     pub(crate) fn build(records: Vec<Version>) -> Result<Self> {
         let mut index = Self::default();
         for r in records {

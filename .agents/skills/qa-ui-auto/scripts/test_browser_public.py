@@ -25,6 +25,19 @@ class PublicWorkbench(unittest.TestCase):
 
     def reviewed(self, case):
         steps = case["steps"]
+        if case["id"] in public.REGRESSIONS:
+            self.assertEqual(steps[3], {"assert_browser_public": "installed"})
+            steps = steps[:3] + steps[4:]
+        self.assertEqual(steps[5:12], [
+            {"click": '[data-testid="settings-browser-manage"]'},
+            {"fill": {"selector": '[data-testid="settings-search-input"]', "value": "module store"}},
+            {"wait_for": {"selector": '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', "timeout_sec": 135}},
+            {"click": '[data-testid="module-action-enable-tao-browser"]:enabled'},
+            {"wait_for": {"selector": '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', "timeout_sec": 135}},
+            {"fill": {"selector": '[data-testid="settings-search-input"]', "value": "browser proxy"}},
+            {"wait_for": {"selector": '[data-testid="bv2-control"][data-engine="ready"]', "timeout_sec": 150}},
+        ])
+        steps = steps[:5] + steps[8:9] + steps[12:]
         self.assertEqual(steps[7:10], [
             {"wait_for": '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'},
             {"wait_for": '[data-testid="bv2-effective-route"][data-route="notRunning"]'},
@@ -75,6 +88,7 @@ class PublicWorkbench(unittest.TestCase):
             self.assertEqual(case["modes"], ["native"])
             self.assertIn("crash-regression", case["tags"])
             self.assertEqual(set(case["native_platforms"]), {"macOS", "Windows", "Linux"})
+            self.assertEqual(case["steps"][3], {"assert_browser_public": "installed"})
             checked = self.reviewed(case)
             self.assertEqual(checked[9]["fill"]["value"], "${fixture.public_" + key + "}")
             self.assertEqual(checked[11:], [
@@ -82,6 +96,7 @@ class PublicWorkbench(unittest.TestCase):
                 {"click": '[data-testid="bv2-close-tab"]'},
                 {"assert_browser_public": "closed"},
                 {"assert_browser_public": "complete"},
+                {"assert_visible": '[data-testid="bv2-workbench"]'},
                 {"assert_no_runtime_errors": None},
             ])
             with TemporaryDirectory() as root:

@@ -13,7 +13,7 @@
 #include <cstring>
 #include <string_view>
 
-#if !defined(CEF_USE_BOOTSTRAP) || !defined(_M_X64) || CEF_API_VERSION != 15800
+#if !defined(CEF_USE_BOOTSTRAP) || (!defined(_M_X64) && !defined(_M_ARM64)) || CEF_API_VERSION != 15800
 #error "The Windows candidate requires the pinned CEF 158 x64 sandbox bootstrap."
 #endif
 

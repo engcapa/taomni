@@ -72,6 +72,28 @@ def extract(cache: Path, sdk: Path, runtime: Path) -> None:
     shutil.copyfile(runtime / "LICENSE.txt", sdk / "LICENSE.txt")
 
 
+def compile_client(native: Path, sdk: Path, runtime: Path, objects: Path) -> None:
+    subprocess.run([
+        "cmake", "-G", "Ninja", "-S", str(native), "-B", str(objects),
+        f"-DCEF_ROOT={sdk}", "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON",
+        "-DUSE_INSTALLER=OFF", "-DUSE_ATL=OFF", "-DCMAKE_CXX_COMPILER=cl.exe",
+        "-DCMAKE_C_COMPILER=cl.exe", "-DTAO_WINDOWS_CANDIDATE=ON",
+    ], check=True)
+    # The wrapper logs __FILE__. Keep disposable SDK roots and runner
+    # checkout paths out of the PE and of the reviewed inventory.
+    env = os.environ.copy()
+    env["_CL_"] = (
+        rf'/experimental:deterministic "/pathmap:{sdk}=X:\cef" '
+        rf'"/pathmap:{native}=X:\tao-browser" '
+        rf'"/pathmap:{objects}=X:\build"'
+    )
+    subprocess.run(["cmake", "--build", str(objects), "--parallel", "8"],
+                   env=env, check=True)
+    client = runtime / "taomni_browser.dll"
+    shutil.copyfile(objects / client.name, client)
+    print(f"Windows CEF client SHA-256 {digest(client)}", flush=True)
+
+
 def build(cache: Path | None, output: Path) -> None:
     require(not output.exists() and not output.is_symlink(), "output must be fresh")
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
@@ -80,25 +102,7 @@ def build(cache: Path | None, output: Path) -> None:
             download(root)
         sdk, runtime, objects = root / "sdk", root / "runtime", root / "objects"
         extract(cache or root, sdk, runtime)
-        subprocess.run([
-            "cmake", "-G", "Ninja", "-S", str(PLUGIN / "native"), "-B", str(objects),
-            f"-DCEF_ROOT={sdk}", "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON",
-            "-DUSE_INSTALLER=OFF", "-DUSE_ATL=OFF", "-DCMAKE_CXX_COMPILER=cl.exe",
-            "-DCMAKE_C_COMPILER=cl.exe", "-DTAO_WINDOWS_CANDIDATE=ON",
-        ], check=True)
-        # The wrapper logs __FILE__. Keep disposable SDK roots and runner
-        # checkout paths out of the PE and of the reviewed inventory.
-        env = os.environ.copy()
-        env["_CL_"] = (
-            rf'/experimental:deterministic "/pathmap:{sdk}=X:\cef" '
-            rf'"/pathmap:{PLUGIN / "native"}=X:\tao-browser" '
-            rf'"/pathmap:{objects}=X:\build"'
-        )
-        subprocess.run(["cmake", "--build", str(objects), "--parallel", "8"],
-                       env=env, check=True)
-        client = runtime / "taomni_browser.dll"
-        shutil.copyfile(objects / client.name, client)
-        print(f"Windows CEF client SHA-256 {digest(client)}", flush=True)
+        compile_client(PLUGIN / "native", sdk, runtime, objects)
         index = public_index(runtime)
         print(f"Windows CEF inventory SHA-256 {hashlib.sha256(index).hexdigest()}", flush=True)
         runtime.rename(output)

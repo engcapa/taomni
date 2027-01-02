@@ -14,7 +14,7 @@ MODULE = Path(__file__).resolve().parents[1]
 ROOT = MODULE.parents[2]
 HOST = "taomni-plugin-tao-browser.exe"
 PLATFORM = "windows-x86_64"
-INDEX = "180d8efaa44d1a5444f90273ad894acb74c1667952a4627e293c2a1803cecf71"
+INDEX = "6c343ba765cffa9d2c50b443d56f0016650f6f3e66788e5795072203c053f1e1"
 
 
 def require(value: bool, message: str) -> None:
@@ -64,7 +64,7 @@ def public_manifest(rehearsal: bool) -> dict:
         data.update(status="stable", platforms=[PLATFORM], minCoreVersion="0.6.16",
                     description="Browse public websites with isolated identities, bookmarks and proxy settings.")
         data["permissions"].append("network.egress")
-    require(data["status"] == "stable" and data["platforms"] == [PLATFORM]
+    require(data["status"] == "stable" and (data["platforms"] == ["linux-aarch64", "windows-aarch64", "linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"] or (rehearsal and data["platforms"] == [PLATFORM]))
             and data["permissions"] == ["fs.dataDir", "network.egress"],
             "Windows release declaration is still provisional")
     data["entry"]["host"] = HOST

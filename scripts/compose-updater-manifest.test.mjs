@@ -29,6 +29,8 @@ function fixture(t) {
   add("taomni-0.4.29-ubuntu-22.04", "Taomni-0.4.29-1.x86_64.rpm", "rpm bytes");
   add("taomni-0.4.29-windows-latest", "Taomni_0.4.29_x64_en-US.msi", "msi bytes");
   add("taomni-0.4.29-windows-latest", "Taomni_0.4.29_x64-setup.exe", "nsis bytes");
+  add("taomni-0.4.29-ubuntu-22.04-arm", "Taomni_0.4.29_aarch64.AppImage", "arm image");
+  add("taomni-0.4.29-windows-11-arm", "Taomni_0.4.29_arm64-setup.exe", "arm nsis");
   return { root, artifactsDir, outputDir, options, add };
 }
 
@@ -58,6 +60,8 @@ test("same-named macOS bundles keep distinct URLs, exact signed bytes and paired
 test("retains Linux installer targets and prefers NSIS over MSI regardless of file ordering", (t) => {
   const f = fixture(t);
   const { platforms } = composeUpdaterManifest(f.options).manifest;
+  assert.match(platforms["windows-aarch64"].url, /arm64-setup.exe$/);
+  assert.match(platforms["linux-aarch64"].url, /aarch64.AppImage$/);
   assert.match(platforms["windows-x86_64"].url, /-setup\.exe$/);
   assert.deepEqual(platforms["windows-x86_64"], platforms["windows-x86_64-nsis"]);
   assert.match(platforms["windows-x86_64-msi"].url, /\.msi$/);
@@ -81,6 +85,9 @@ test("supports a selected macOS-only QA fixture without weakening the release de
   rmSync(join(f.artifactsDir, "taomni-0.4.29-ubuntu-22.04"), { recursive: true });
   assert.throws(() => composeUpdaterManifest(f.options), /missing required platform/);
   assert(!readdirSync(f.root).includes("staged"));
+  for (const target of ["ubuntu-22.04-arm", "windows-11-arm"]) {
+    rmSync(join(f.artifactsDir, "taomni-0.4.29-" + target), { recursive: true });
+  }
   const result = composeUpdaterManifest({ ...f.options, requiredPlatforms: ["darwin-aarch64", "darwin-x86_64"] });
   assert.equal(Object.keys(result.manifest.platforms).length, 4);
 });

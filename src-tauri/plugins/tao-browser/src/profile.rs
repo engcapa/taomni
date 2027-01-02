@@ -171,11 +171,19 @@ fn checked_url(raw: &str, page: bool) -> Result<Url> {
 }
 
 fn controlled_tls(_url: &Url) -> bool {
-    #[cfg(all(windows, target_arch = "x86_64", feature = "windows-cef-candidate"))]
+    #[cfg(all(
+        windows,
+        any(target_arch = "x86_64", target_arch = "aarch64"),
+        feature = "windows-cef-candidate"
+    ))]
     {
         crate::windows::tls_document(_url)
     }
-    #[cfg(not(all(windows, target_arch = "x86_64", feature = "windows-cef-candidate")))]
+    #[cfg(not(all(
+        windows,
+        any(target_arch = "x86_64", target_arch = "aarch64"),
+        feature = "windows-cef-candidate"
+    )))]
     {
         false
     }

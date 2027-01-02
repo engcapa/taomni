@@ -3,11 +3,11 @@
   "slug": "mfa",
   "name": "MFA Authenticator",
   "description": "Manage two-factor authentication accounts and generate time-based and counter-based one-time codes.",
-  "version": "0.1.4",
+  "version": "0.1.6",
   "coreApiVersion": "1",
   "kind": "auth",
   "status": "stable",
-  "platforms": ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"],
+  "platforms": ["windows-x86_64", "windows-aarch64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64", "linux-aarch64"],
   "entry": { "host": "taomni-plugin-mfa", "frontend": "frontend/index.js", "protocol": 1 },
   "tabs": [],
   "commands": [

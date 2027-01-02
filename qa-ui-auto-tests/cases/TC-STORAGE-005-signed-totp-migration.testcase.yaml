@@ -5,12 +5,12 @@ description: >-
   postpone and then complete pairing against a loopback Drive. Reopen the manager to
   check both accounts and the advanced local HOTP counter.
 covers: [F-STORAGE-1, F-MFA-1, F-Modules-1, F-BACKUP-2]
-ui_standard: [UI-FRM-01, UI-BTN-03, UI-CHK-03, UI-OTH-03]
+ui_standard: [UI-FRM-01, UI-BTN-03, UI-CHK-03, UI-OTH-03, UI-DLG-04]
 tags: [storage, mfa, modules, native-boundary, p0]
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 fixtures: [reset_db, module_signed_mfa_archive, backup_cloud]
-timeout_sec: 360
+timeout_sec: 430
 steps:
 - open: ${cfg.app.base_url}
 - wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
@@ -88,6 +88,24 @@ steps:
 - wait_for: '[data-testid="mfa-account-row"][data-issuer="Existing TOTP"][data-pinned="true"]'
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=2, timeout_sec: 35}
 - wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusReady"]', timeout_sec: 30}
+- click: '[data-testid="storage-indicator"]'
+- wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-auto"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-dataset-history"]:enabled'
+- wait_for: '[data-testid="storage-dataset-restore"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 1}
+- click: '[data-testid="storage-dataset-restore"]:enabled'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: {selector: '[data-testid="storage-dataset-restored"]', timeout_sec: 50}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=3}
+- assert_count: {selector: '[data-testid="storage-dataset-restore"]', equal: 2}
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-mfa"]'
+- wait_for: '[data-testid="mfa-account-row"][data-issuer="Existing TOTP"][data-pinned="false"]'
+- assert_count: {selector: '[data-testid="mfa-account-row"]', equal: 2}
+- assert_text_equals: {selector: '[data-testid="mfa-account-row"][data-issuer="Signed Module HOTP"] [data-testid="mfa-account-code"]', equals: 287 082}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -126,11 +144,11 @@ verification:
     - {step: 62, expectation: Drive observed download for verification}
     - {step: 71, expectation: Both accounts retained}
     - {step: 72, expectation: HOTP counter unchanged}
-    - {step: 77, expectation: No runtime errors}
-    results: [42, 43, 44, 49, 51, 55, 56, 61, 62, 71, 72, 77]
+    - {step: 95, expectation: No runtime errors}
+    results: [42, 43, 44, 49, 51, 55, 56, 61, 62, 71, 72, 95]
   - id: R3
     requirement: Enabling automatic sync sends a later TOTP pin change without reopening settings.
-    ui_standard: [UI-CHK-03, UI-OTH-03]
+    ui_standard: [UI-CHK-03, UI-OTH-03, UI-DLG-04]
     actions: [65, 73]
     checkpoints:
     - {step: 64, expectation: One distinct initial batch}
@@ -139,3 +157,18 @@ verification:
     - {step: 75, expectation: Drive verifies a second distinct encrypted batch}
     - {step: 76, expectation: Global status returns to ready}
     results: [64, 66, 74, 75, 76]
+
+  - id: R4
+    requirement: Restoring a TOTP snapshot in the signed host reverses the pin change and preserves the local HOTP counter.
+    ui_standard: [UI-DLG-04, UI-CHK-03]
+    actions: [77, 79, 81, 84, 85, 89, 90, 91]
+    checkpoints:
+    - {step: 80, expectation: Automatic sync off}
+    - {step: 83, expectation: Unpinned snapshot available}
+    - {step: 86, expectation: Confirmed restore completed}
+    - {step: 87, expectation: Third encrypted version verified by Drive}
+    - {step: 88, expectation: Both earlier snapshots remain}
+    - {step: 92, expectation: TOTP pin cleared}
+    - {step: 93, expectation: Both accounts retained}
+    - {step: 94, expectation: HOTP still at its advanced counter}
+    results: [80, 83, 86, 87, 88, 92, 93, 94]

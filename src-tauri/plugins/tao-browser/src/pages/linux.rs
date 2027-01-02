@@ -1,4 +1,4 @@
-//! Linux x86-64 signed engine. Network namespace ownership is independent
+//! Linux signed engine. Network namespace ownership is independent
 //! of the display backend and survives the initiating tab closing.
 use super::{bootstrap::Route, posix::inventory::Entry};
 use sha2::{Digest, Sha256};
@@ -21,7 +21,10 @@ mod census;
 mod gateway;
 pub(super) const NAMESPACE_SDK: bool = cfg!(feature = "linux-namespace-comparison");
 
+#[cfg(target_arch = "x86_64")]
 pub(super) const PLATFORM: &str = "linux-x86_64";
+#[cfg(target_arch = "aarch64")]
+pub(super) const PLATFORM: &str = "linux-aarch64";
 pub(super) const IMAGE: &str = "taomni_browser";
 const NAMES: &str = "5ddc2f912f5b8635b8301eb3987f1aade0df75455a55508d6bd128f9ab4adafc";
 

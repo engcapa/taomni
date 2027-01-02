@@ -9,6 +9,7 @@ publish = false
 posix-cef-candidate = []
 # Pairs the host with a separately built and pinned Linux namespace client.
 linux-namespace-comparison = ["posix-cef-candidate"]
+posix-cef-release = ["posix-cef-candidate"]
 windows-cef-candidate = []
 # A public-origin comparison must never activate the loopback workbench.
 windows-cef-comparison = ["windows-cef-candidate"]

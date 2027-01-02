@@ -32,7 +32,8 @@ def supports(requirement):
     return bool(version and tuple(map(int, version[1].split("."))) <= BASELINE)
 
 
-def inspect_payload(manifest_file):
+def inspect_payload(manifest_file, platform="linux-x86_64"):
+    machine = {"linux-x86_64": b"\x3e\x00", "linux-aarch64": b"\xb7\x00"}[platform]
     root = manifest_file.parent
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     host = manifest["entry"].get("host")
@@ -51,8 +52,8 @@ def inspect_payload(manifest_file):
             digest = hashlib.sha256(header)
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(block)
-        if header[4:6] != b"\x02\x01" or header[18:20] != b"\x3e\x00":
-            errors.append(f"{name} is not a little-endian x86-64 ELF binary")
+        if header[4:6] != b"\x02\x01" or header[18:20] != machine:
+            errors.append(f"{name} is not a little-endian {platform} ELF binary")
             continue
         result = subprocess.run(
             ["readelf", "--version-info", "--wide", path],
@@ -62,7 +63,7 @@ def inspect_payload(manifest_file):
         binaries.append({"path": name, "sha256": digest.hexdigest(), "requires": requires})
         errors.extend(f"{name} requires {symbol}" for symbol in requires if not supports(symbol))
     if host and not any(item["path"] == host for item in binaries):
-        errors.append(f"missing x86-64 host {host}")
+        errors.append(f"missing {platform} host {host}")
     return {"payload": root.name, "module": manifest["id"], "version": manifest["version"],
             "binaries": binaries, "errors": errors}
 
@@ -70,11 +71,12 @@ def inspect_payload(manifest_file):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
+    parser.add_argument("--platform", choices=("linux-x86_64", "linux-aarch64"), default="linux-x86_64")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("manifests", nargs="+", type=Path)
     args = parser.parse_args()
-    payloads = [inspect_payload(path) for path in args.manifests]
-    receipt = {"sourceSha": args.source, "platform": "linux-x86_64", "maximumGlibc": "2.35",
+    payloads = [inspect_payload(path, args.platform) for path in args.manifests]
+    receipt = {"sourceSha": args.source, "platform": args.platform, "maximumGlibc": "2.35",
                "runnerImage": os.environ.get("ImageVersion"), "payloads": payloads}
     args.output.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     for item in payloads:

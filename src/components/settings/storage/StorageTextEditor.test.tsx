@@ -62,3 +62,42 @@ it("keeps history read only and never saves over the current version", async () 
   expect(screen.getByTestId("storage-editor-save")).toBeDisabled();
   expect(save).not.toHaveBeenCalled();
 });
+
+const health = { heads: ["peer"], conflicts: 0, error: null, pending: 0 };
+const peer = { ...version, id: "peer", path: "renamed.txt", parents: [version.id] };
+
+it("adopts a newer Drive head only when the open document is still clean", async () => {
+  setLocale("en");
+  vi.spyOn(storage, "status").mockResolvedValue({ active: null } as never);
+  vi.spyOn(storage, "list").mockResolvedValue({ heads: [peer], pending: [] });
+  vi.spyOn(storage, "readText").mockResolvedValueOnce("before").mockResolvedValueOnce("peer edit");
+  const save = vi.spyOn(storage, "saveText").mockResolvedValue({ ...peer, id: "draft", queued: true });
+  const source = { target, path: version.path, cloud: { space, version } };
+  render(<StorageTextEditor source={source} health={health} close={vi.fn()} />);
+  const field = await screen.findByTestId("test-text");
+  await waitFor(() => expect(field).toHaveValue("peer edit"));
+  expect(screen.getByTestId("storage-editor-path")).toHaveValue("renamed.txt");
+  fireEvent.change(field, { target: { value: "new local text" } });
+  fireEvent.click(screen.getByTestId("storage-editor-save"));
+  await waitFor(() => expect(screen.getByTestId("storage-editor-status")).toHaveTextContent("Waiting to upload"));
+  expect(save).toHaveBeenCalledWith(space.id, peer.path, "new local text", peer, expect.any(String));
+});
+
+it("a slow peer read cannot erase text entered while Drive was downloading", async () => {
+  setLocale("en");
+  vi.spyOn(storage, "status").mockResolvedValue({ active: null } as never);
+  vi.spyOn(storage, "list").mockResolvedValue({ heads: [peer], pending: [] });
+  let finish!: (s: string) => void;
+  const read = vi.spyOn(storage, "readText").mockResolvedValueOnce("before")
+    .mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+  const source = { target, path: version.path, cloud: { space, version } };
+  render(<StorageTextEditor source={source} health={health} close={vi.fn()} />);
+  const field = await screen.findByTestId("test-text");
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  fireEvent.change(field, { target: { value: "typing during download" } });
+  finish("late remote text");
+  await waitFor(() => expect(screen.getByTestId("storage-editor-peer")).toHaveTextContent("Your edits are preserved"));
+  expect(field).toHaveValue("typing during download");
+  expect(screen.getByTestId("storage-editor-path")).toHaveValue(version.path);
+  expect(read).toHaveBeenCalledTimes(2);
+});

@@ -1,0 +1,31 @@
+name: Check Windows update handoff
+description: Run desktop relaunch assertions and retain unavailable Windows 11 ARM desktop evidence
+inputs:
+  manifest:
+    required: true
+    description: Cargo manifest for the Core or isolated probe
+  binary:
+    required: true
+    description: Target containing the real updater handoff
+runs:
+  using: composite
+  steps:
+    - id: desktop
+      shell: bash
+      continue-on-error: ${{ runner.arch == 'ARM64' }}
+      env:
+        MANIFEST: ${{ inputs.manifest }}
+        BINARY: ${{ inputs.binary }}
+      run: |
+        set -eo pipefail
+        cargo test --locked --release --manifest-path "$MANIFEST" --bin "$BINARY" -- --ignored --exact windows_update_relaunch::tests::desktop_environment_after_update --nocapture 2>&1 | tee windows-update-relaunch.log
+        grep -F "1 passed; 0 failed" windows-update-relaunch.log
+    - if: always() && steps.desktop.outcome == 'failure'
+      uses: actions/upload-artifact@v4
+      with:
+        name: desktop-relaunch-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: windows-update-relaunch.log
+        if-no-files-found: error
+    - if: always() && steps.desktop.outcome == 'failure'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/classify.sh" windows-update-relaunch.log

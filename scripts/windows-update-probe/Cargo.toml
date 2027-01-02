@@ -1,0 +1,18 @@
+[package]
+name = "taomni-windows-update-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "taomni-windows-update-probe"
+path = "main.rs"
+
+[target.'cfg(windows)'.dev-dependencies]
+winapi = { version = "0.3", features = ["handleapi", "processenv", "tlhelp32"] }
+windows = { version = "0.62", features = [
+  "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant",
+  "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+tempfile = "3"
+serde_json = "1"

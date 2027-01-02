@@ -257,7 +257,7 @@ impl Context {
         all(unix, feature = "posix-cef-candidate"),
         all(
             windows,
-            target_arch = "x86_64",
+            any(target_arch = "x86_64", target_arch = "aarch64"),
             any(test, feature = "windows-cef-candidate")
         )
     ))]

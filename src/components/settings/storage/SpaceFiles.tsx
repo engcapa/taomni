@@ -47,7 +47,7 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
   // A background report can arrive while a foreground task owns the lock.
   // Defer it until the task ends. A failed probe must not discard open history.
   const handled = useRef<{ request: string; generation: string } | null>(null);
-  const generation = health && !health.error ? [health.pending, ...health.heads].join("/") : "";
+  const generation = health && (!health.error || health.heads.length) ? [health.pending, ...health.heads].join("/") : "";
   const displayed = files
     ? [drafts.length + downloads.length, ...files.heads.map((v) => v.id).sort()].join("/")
     : "";
@@ -67,8 +67,8 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
       setFeedback("");
       const copyOnly = action.kind === "export" || action.kind === "exportPending";
       try {
-        await storage.file(id, action);
-        setFeedback(t("centralStorage.done"));
+        const result = await storage.file(id, action);
+        setFeedback(t(result?.queued ? "centralStorage.queuedFile" : "centralStorage.done"));
         if (action.kind === "import") setName("");
       } catch (error) {
         // A failed transfer can still have an encrypted local revision.
@@ -77,7 +77,7 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
         throw error;
       }
       if (action.kind === "stopDownload") setDownloads(await storage.downloads(id));
-      else if (action.kind === "discard") setDrafts(await storage.pending(id));
+      else if (action.kind === "discard" && !space.available) setDrafts(await storage.pending(id));
       else if (!copyOnly) await refresh();
     });
   }
@@ -102,6 +102,7 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
   const groups = new Map<string, Revision[]>();
   for (const v of space.available ? files?.heads ?? [] : []) groups.set(v.object, [...groups.get(v.object) ?? [], v]);
   function copy(v: Revision) {
+    if (v.queued) return null;
     return <Button data-testid="storage-copy" disabled={disabled} onClick={() => execute({ kind: "export", object: v.object, version: v.id })}>{t("centralStorage.copy")}</Button>;
   }
 
@@ -124,16 +125,21 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
 
   return <div className="space-y-3" data-testid="storage-files">
     <p>{t(space.protection === "encrypted" ? "centralStorage.privateHint" : "centralStorage.publicHint")}</p>
+    {files?.offline && <p role="status" data-testid="storage-offline" className="text-ui-warning">{t("centralStorage.cachedFiles")}</p>}
     {space.available && <><label className="grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2">{t("centralStorage.name")}
       <input data-testid="storage-name" value={name} className={backupInput} disabled={disabled} placeholder={t("centralStorage.originalName")} onChange={(e) => setName(e.target.value)} />
     </label>
-    <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button></>}
+    <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button>
+    <Button data-testid="storage-import-link" disabled={disabled || !files} onClick={() => execute(
+      { kind: "import", link: true, object: null, path: name, parents: [] }, t("centralStorage.importLinkHint"))}>
+      {t("centralStorage.importLink")}
+    </Button></>}
     {space.available && <Button data-testid="storage-new-text" disabled={disabled || !files}
       onClick={(e) => setEditor({ target: e.currentTarget, path: name, cloud: { space, version: null } })}>
       {t("centralStorage.newText")}
     </Button>}
     {editor && <Suspense fallback={<p role="status">{t("centralStorage.busy")}</p>}>
-      <Editor source={editor} close={(changed) => {
+      <Editor source={editor} health={health} close={(changed) => {
         setEditor(undefined);
         if (changed) { setName(""); void run(refresh); }
       }} />
@@ -158,10 +164,13 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
       const parents = heads.map((v) => v.id);
       const current = heads[0];
       const conflict = heads.length > 1;
+      const link = files?.links?.find((item) => item.object === object);
+      const issue = health?.linkErrors?.[object];
       return <div key={object} data-testid="storage-file" className="space-y-2 rounded-md border border-theme-border p-3">
         {conflict && <p role="alert" data-testid="storage-conflict">{t("centralStorage.conflict")}</p>}
         {heads.map((v) => <div key={v.id} className="space-y-2">
           <strong className="break-all">{v.path}</strong>
+          {v.queued && <p data-testid="storage-file-queued">{t("centralStorage.queuedFile")}</p>}
           <p className="text-theme-muted">{v.deleted ? t("centralStorage.deleted") : (v.size ?? 0).toLocaleString() + " B"} · {stamp(v)}</p>
           <div className="flex flex-wrap gap-2">
             {!v.deleted && copy(v)}
@@ -173,6 +182,18 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
             {conflict && !v.deleted && <Button data-testid="storage-resolve" disabled={disabled} onClick={() => execute({ kind: "update", object, parents, path: v.path, change: { kind: "resolve", from: v.id } }, v.path + " · " + stamp(v) + "\n" + t("centralStorage.resolveNote"))}>{t("centralStorage.resolve")}</Button>}
           </div>
         </div>)}
+        {link ? <div className="space-y-1">
+          <p data-testid="storage-linked" className="select-text break-all">{t("centralStorage.linked")} · {link.path}</p>
+          {issue && <p role="alert" className="text-ui-warning">{t("centralStorage." + issue)}</p>}
+          <Button data-testid="storage-unlink" disabled={disabled} onClick={() => execute({ kind: "unlink", object }, t("centralStorage.unlinkHint"))}>
+            {t("centralStorage.unlink")}
+          </Button>
+        </div> : !conflict && !current.queued && !current.deleted && <div className="flex flex-wrap gap-2">
+          <Button data-testid="storage-link" disabled={disabled} onClick={() => execute(
+            { kind: "link", object, version: current.id, existing: true }, t("centralStorage.linkHint"))}>{t("centralStorage.link")}</Button>
+          <Button data-testid="storage-download-link" disabled={disabled || files?.offline} onClick={() => execute(
+            { kind: "link", object, version: current.id, existing: false }, t("centralStorage.downloadLinkHint"))}>{t("centralStorage.downloadLink")}</Button>
+        </div>}
         <div className="flex flex-wrap gap-2">
           <Button data-testid="storage-history" disabled={disabled} onClick={() => history?.object === object ? setHistory(undefined) : loadHistory(object)}>{t(history?.object === object ? "centralStorage.close" : "centralStorage.history")}</Button>
           {(!current.deleted || conflict) && <Button data-testid="storage-delete" disabled={disabled} onClick={() => execute({ kind: "update", object, path: current.path, parents, change: { kind: "remove" } }, current.path + "\n" + t("centralStorage.deleteNote"))}>{t("centralStorage.remove")}</Button>}

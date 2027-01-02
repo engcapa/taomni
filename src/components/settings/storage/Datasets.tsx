@@ -1,10 +1,10 @@
 import { useState, useRef } from "react";
-import { storage, type Dataset, type DatasetKind, type SyncPlan } from "../../../lib/storage";
+import { storage, type Dataset, type DatasetKind, type Folder, type SyncPlan, type StorageHealth } from "../../../lib/storage";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog } from "../../../lib/appDialogs";
-import { CloudSync } from "lucide-react";
-import { SettingsSwitch } from "../../ui/SettingsSwitch";
+import { DatasetHistory, SyncControls } from "./SyncControls";
 import { Button } from "../../ui/Button";
+import { LegacyRecoveryField } from "./RecoveryDialog";
 import { BodyDiff } from "./BodyDiff";
 import { Modal } from "../../ui/Modal";
 import { backupInput } from "../backup/BackupRangeEditor";
@@ -17,15 +17,14 @@ export interface SyncProps {
   preview: (kind: DatasetKind, target: HTMLElement | null, result: SyncPlan) => void;
 }
 
-export function PairDataset({ connection, parent, disabled, run, datasets, preview }: SyncProps & { connection: string; parent: string }) {
-  const t = useT();
+export function usePairing({ connection, folder, disabled, run, preview }: Pick<SyncProps, "disabled" | "run" | "preview"> & { connection: string; folder?: Folder }) {
   const [kind, setKind] = useState<DatasetKind>("notes");
   const [create, setCreate] = useState<boolean>();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [saved, setSaved] = useState(false);
   const trigger = useRef<HTMLElement | null>(null);
-  const bound = datasets.some((d) => d.kind === kind);
+
   const totp = kind === "totp";
   function close() {
     setCreate(undefined);
@@ -35,44 +34,39 @@ export function PairDataset({ connection, parent, disabled, run, datasets, previ
   }
   function pair() {
     if (create === undefined) return;
-    const options = { dataset: kind, create, connection, folder: parent, code: code.trim(), password: totp ? password : null };
+    const options = { dataset: kind, create, connection, folder: folder?.token ?? "", code: code.trim(), password: totp ? password : null };
     close();
     void run(async () => {
       const result = await storage.pair({ op: "bind", ...options });
       preview(kind, trigger.current, result);
     });
   }
-  return <div className="space-y-2 border-t border-theme-border pt-3" data-testid="storage-datasets">
-    <label className="flex items-center gap-2">{t("centralStorage.dataset")}
-      <select className={backupInput} data-testid="storage-dataset-kind" disabled={disabled}
-        value={kind} onChange={(e) => setKind(e.target.value as DatasetKind)}>
-        <option value="notes">{t("centralStorage.notes")}</option>
-        <option value="totp">{t("centralStorage.totp")}</option>
-      </select>
-    </label>
-    <p className="text-theme-muted">{t(bound ? "centralStorage.alreadyPaired" : "centralStorage.pairHint")}</p>
-    <div className="flex flex-wrap gap-2">
-      <Button data-testid="storage-dataset-create" disabled={disabled || bound} onClick={(e) => {
-        trigger.current = e.currentTarget;
-        void run(async () => { setCode(await storage.syncCode(kind)); setCreate(true); });
-      }}>{t("centralStorage.createDataset")}</Button>
-      {parent && <Button data-testid="storage-dataset-join" disabled={disabled || bound} onClick={(e) => {
-        trigger.current = e.currentTarget;
-        setCreate(false);
-      }}>{t("centralStorage.joinDataset")}</Button>}
-    </div>
-    {create !== undefined && <Modal title={t("centralStorage." + kind)} testId="storage-dataset-dialog"
+  function start(next: DatasetKind, target: HTMLElement, fresh: boolean) {
+    trigger.current = target;
+    setKind(next);
+    if (!fresh) { setCreate(false); return; }
+    void run(async () => {
+      setCode(await storage.syncCode(next));
+      setCreate(true);
+    });
+  }
+  const t = useT();
+  const dialog = create !== undefined && <Modal title={t("centralStorage." + kind)} testId="storage-dataset-dialog"
       initialFocus="input" returnFocus={trigger.current} onCancel={close} footer={<>
         <Button data-testid="storage-dataset-cancel" onClick={close}>{t("centralStorage.cancel")}</Button>
         <Button variant="primary" data-testid="storage-dataset-bind" disabled={disabled || !code.trim() || (create && !saved) || (totp && !password.trim())}
           onClick={pair}>{t("centralStorage.previewPair")}</Button>
       </>}>
       <div className="space-y-3 text-sm">
+        <p className="break-all">{t("centralStorage.folder")} · {t("centralStorage.home")}
+          {folder && <span> / {folder.name} · {folder.token.slice(-6)}</span>}
+        </p>
+        {create && !folder && <p>{t("centralStorage.createAtRoot")}</p>}
         <p>{t(totp ? "centralStorage.totpHint" : "centralStorage.notesHint")}</p>
-        <label className="block">{t("centralStorage.code")} *
-          <input className={backupInput} data-testid="storage-dataset-code" value={code} type={create ? "text" : "password"}
-            required autoComplete="off" readOnly={create} spellCheck={false} onChange={(e) => setCode(e.target.value)} />
-        </label>
+        {create ? <LegacyRecoveryField code={code} testId="storage-dataset-code" /> : <label className="block">{t("centralStorage.code")} *
+          <input className={backupInput} data-testid="storage-dataset-code" value={code} type="password"
+            required autoComplete="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
+        </label>}
         {create && <>
           <p>{t("centralStorage.codeHint")}</p>
           <label className="flex items-center gap-2"><input type="checkbox" data-testid="storage-dataset-saved" checked={saved}
@@ -83,21 +77,43 @@ export function PairDataset({ connection, parent, disabled, run, datasets, previ
             autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>}
       </div>
-    </Modal>}
+    </Modal>;
+  return { start, dialog };
+}
+
+export function PairDataset({ connection, folder, disabled, run, datasets, preview }: SyncProps & { connection: string; folder?: Folder }) {
+  const t = useT();
+  const [kind, setKind] = useState<DatasetKind>("notes");
+  const bound = datasets.some((d) => d.kind === kind);
+  const pairing = usePairing({ connection, folder, disabled, run, preview });
+  return <div className="space-y-2 border-t border-theme-border pt-3" data-testid="storage-datasets">
+    <label className="flex items-center gap-2">{t("centralStorage.dataset")}
+      <select className={backupInput} data-testid="storage-dataset-kind" disabled={disabled}
+        value={kind} onChange={(e) => setKind(e.target.value as DatasetKind)}>
+        <option value="notes">{t("centralStorage.notes")}</option>
+        <option value="totp">{t("centralStorage.totp")}</option>
+      </select>
+    </label>
+    <p className="text-theme-muted">{t(bound ? "centralStorage.alreadyPaired" : "centralStorage.pairHint")}</p>
+    <div className="flex flex-wrap gap-2">
+      <Button data-testid="storage-dataset-create" disabled={disabled || bound} onClick={(e) => pairing.start(kind, e.currentTarget, true)}>{t("centralStorage.createDataset")}</Button>
+      {folder && <Button data-testid="storage-dataset-join" disabled={disabled || bound} onClick={(e) => pairing.start(kind, e.currentTarget, false)}>{t("centralStorage.joinDataset")}</Button>}
+    </div>
+    {pairing.dialog}
+
   </div>;
 }
 
-export function DatasetList({ datasets, disabled, run, preview }: SyncProps) {
+export function DatasetList({ datasets, disabled, run, preview, health }: SyncProps & { health?: Record<string, StorageHealth> }) {
   const t = useT();
-  return <>{datasets.map((d) => <div key={d.id} className="space-y-2 rounded-md border border-theme-border p-3">
+  return <>{datasets.map((d) => <div key={d.id} data-testid={"storage-sync-" + d.kind} className="space-y-2 rounded-md border border-theme-border p-3">
     <strong>{t("centralStorage." + d.kind)} · {d.id.slice(0, 8)}</strong>
     {!d.available && <p role="alert">{t("centralStorage.IDENTITY_CHANGED")}</p>}
     {!d.automatic && <p className="text-theme-muted">{t("centralStorage.manual")}</p>}
-    {d.confirmed && d.available
-      ? <SettingsSwitch data-testid="storage-auto" icon={<CloudSync size={16} />} checked={!!d.automatic}
-        label={t("centralStorage.automatic")} description={t("centralStorage.autoHint")} saving={disabled}
-        onToggle={() => run(async () => { await storage.automatic(d.id, !d.automatic); })} />
+    {d.confirmed
+      ? <SyncControls source={d} health={health?.[d.id]} disabled={disabled} run={run} />
       : <p>{t("centralStorage.FIRST_REVIEW")}</p>}
+    {d.confirmed && d.available && <DatasetHistory dataset={d} disabled={disabled} run={run} />}
     <div className="flex flex-wrap gap-2">
       <Button data-testid="storage-dataset-review" disabled={disabled || !d.available} onClick={(e) => {
         const target = e.currentTarget;
@@ -127,7 +143,7 @@ export function useReview(run: Task, disabled: boolean) {
   if (!plan) return { open, dialog: null };
   const { review, kind, id, target } = plan;
   const metrics = ["local", ...(kind === "totp" ? ["excluded" as const] : []), "uploads", "removals", "additions", "updates", "deletions"] as const;
-  const ready = review.conflicts.every((_, i) => choices[i] !== undefined);
+  const ready = !review.tagConflict && review.conflicts.every((_, i) => choices[i] !== undefined);
   function apply() {
     close();
     void run(async () => {
@@ -157,6 +173,7 @@ export function useReview(run: Task, disabled: boolean) {
         {metrics.map((key) => <div key={key} className="contents"><dt>{t("centralStorage.sync_" + key)}</dt><dd>{review[key]}</dd></div>)}
       </dl>
       {!!review.mergedBodies && <p>{t("centralStorage.mergedBodies")} · {review.mergedBodies}</p>}
+      {review.tagConflict && <p role="alert">{t("centralStorage.TAG_CONFLICT")}</p>}
       {!success && <p>{t("centralStorage.deletionHint")}</p>}
       {!success && review.conflicts.map((c, i) => <fieldset key={i} className="space-y-2 rounded-md border border-theme-border p-2">
         <legend className="break-all">{c.label} · {t("centralStorage.conflict_" + c.field)}</legend>

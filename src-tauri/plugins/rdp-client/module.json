@@ -3,11 +3,11 @@
   "slug": "rdp-client",
   "name": "RDP Client",
   "description": "Connect to remote desktops with RDP, including RD Gateway, clipboard, audio and drive redirection.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "coreApiVersion": "1",
   "kind": "remote-client",
   "status": "stable",
-  "platforms": ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"],
+  "platforms": ["windows-x86_64", "windows-aarch64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64", "linux-aarch64"],
   "entry": { "host": "taomni-plugin-rdp-client", "frontend": "frontend/index.js", "protocol": 1 },
   "tabs": [],
   "commands": [

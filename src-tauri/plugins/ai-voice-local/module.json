@@ -3,7 +3,7 @@
   "slug": "ai-voice-local",
   "name": "Local Voice",
   "description": "Recognize speech on this device using Whisper, SenseVoice, or Zipformer.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "coreApiVersion": "1",
   "kind": "media",
   "status": "stable",

@@ -213,6 +213,25 @@ fn signed_mfa_sync_requires_native_consent_and_reseals_totp() {
     let first = enroll(&a);
     let second = enroll(&b);
     assert_ne!(first, second);
+    let recover = json!({"type":"recover","id":id,"wrapped":first});
+    let registry = &a.state.registry;
+    assert!(
+        registry
+            .invoke("mfa", "sync/replicate", recover.clone())
+            .is_err()
+    );
+    for password in [None, Some("incorrect")] {
+        assert!(
+            registry
+                .replicate_mfa(recover.clone(), password, deadline())
+                .is_err()
+        );
+    }
+    let recovered = registry
+        .replicate_mfa(recover, Some(test_services::PASSWORD), deadline())
+        .unwrap();
+    // Deliberately do not include either credential in assertion output.
+    assert!(recovered.as_str() == Some(code.as_str()));
     let run = |h: &InstalledMfa, wrapped: &serde_json::Value, action: serde_json::Value| {
         let response = h
             .state

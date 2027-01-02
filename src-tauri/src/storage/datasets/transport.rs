@@ -33,6 +33,7 @@ async fn publish(
     };
     // append reconciles every same-name candidate and checks the acknowledged
     // locator before returning. Lost responses replay the identical bytes.
+    owner.check()?;
     objects
         .append(&name(op), &upload, ctx)
         .await
@@ -41,7 +42,7 @@ async fn publish(
     Ok(())
 }
 
-async fn list(objects: &ObjectStore, ctx: &Context) -> Result<BTreeSet<Uuid>> {
+pub(super) async fn list(objects: &ObjectStore, ctx: &Context) -> Result<BTreeSet<Uuid>> {
     objects
         .list(PREFIX, ctx)
         .await
@@ -55,6 +56,120 @@ async fn list(objects: &ObjectStore, ctx: &Context) -> Result<BTreeSet<Uuid>> {
             Ok(id)
         })
         .collect()
+}
+
+async fn packet(
+    objects: &ObjectStore,
+    owner: &Owner<'_>,
+    op: Uuid,
+    ctx: &Context,
+) -> Result<Packet> {
+    let (path, _) = objects
+        .read(&name(op), owner.kind.limit() as u64, ctx)
+        .await
+        .map_err(|e| e.to_string())?;
+    let data = tokio::fs::read_to_string(&path)
+        .await
+        .map_err(|_| "INTEGRITY")?;
+    ctx.check().map_err(|e| e.to_string())?;
+    Ok(Packet { op, data })
+}
+
+/// A migration preview must never call sync(), which drains an approved outbox
+/// and imports heads. The owner authenticates samples without changing either.
+pub(in crate::storage) async fn inspect(
+    app: &tauri::AppHandle,
+    profile: Uuid,
+    dataset: &super::Dataset,
+    objects: &ObjectStore,
+    ctx: &Context,
+    session: Uuid,
+) -> Result<(usize, usize, String)> {
+    use taomni_storage::managed::digest;
+    let owner = Owner {
+        app,
+        id: dataset.space.id,
+        kind: dataset.kind,
+        session: Some(session),
+        grant: super::secrets::load(app, profile, &dataset.space, false).await?,
+    };
+    let listed = list(objects, ctx).await?;
+    let status = owner.run(Action::Status).await?;
+    let pending = status.pending.as_ref().map(|p| p.op);
+    if listed.is_empty() && !dataset.creating && pending.is_none()
+        || status
+            .known
+            .iter()
+            .any(|op| !listed.contains(op) && Some(*op) != pending)
+    {
+        return Err("HISTORY_MISSING".into());
+    }
+    let mut samples = Vec::new();
+    let ends: BTreeSet<_> = [listed.first(), listed.last()]
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+    for op in ends {
+        let packet = packet(objects, &owner, op, ctx).await?;
+        samples.push(digest(packet.data.as_bytes()));
+        let sample = owner.run(Action::Verify { packet }).await?;
+        if !sample.known.contains(&op) || !sample.known.is_subset(&listed) {
+            return Err("HISTORY_MISSING".into());
+        }
+    }
+    let changes = owner.run(Action::LocalChanges).await?.local_changes;
+    let basis = serde_json::to_vec(&(
+        &listed,
+        samples,
+        status.current,
+        status.known,
+        pending,
+        changes,
+        dataset.confirmed,
+        dataset.creating,
+        dataset.recovering,
+        dataset.automatic,
+    ))
+    .map_err(|_| "INTEGRITY")?;
+    Ok((listed.len(), changes, digest(&basis)))
+}
+
+pub(super) async fn restore(
+    owner: &Owner<'_>,
+    objects: &ObjectStore,
+    version: Uuid,
+    proof: Option<String>,
+    ctx: &Context,
+) -> Result<Review> {
+    let listed = list(objects, ctx).await?;
+    if !listed.contains(&version) {
+        return Err("HISTORY_MISSING".into());
+    }
+    let packet = packet(objects, owner, version, ctx).await?;
+    let committing = proof.is_some();
+    finish(
+        owner,
+        objects,
+        Action::Restore {
+            listed,
+            packet,
+            proof,
+        },
+        committing,
+        ctx,
+    )
+    .await
+}
+
+pub(super) async fn advance(
+    owner: &Owner<'_>,
+    objects: &ObjectStore,
+    proof: String,
+    ctx: &Context,
+) -> Result<Review> {
+    let listed = list(objects, ctx).await?;
+    finish(owner, objects, Action::Advance { listed, proof }, true, ctx).await
 }
 
 pub(super) async fn sync(
@@ -92,24 +207,31 @@ pub(super) async fn sync(
         if known.contains(op) {
             continue;
         }
-        let (path, _) = objects
-            .read(&name(*op), owner.kind.limit() as u64, ctx)
-            .await
-            .map_err(|e| e.to_string())?;
-        let data = tokio::fs::read_to_string(&path)
-            .await
-            .map_err(|_| "INTEGRITY")?;
-        ctx.check().map_err(|e| e.to_string())?;
-        let outcome = owner
-            .run(Action::Receive {
-                packet: Packet { op: *op, data },
-            })
-            .await?;
+        let packet = packet(objects, owner, *op, ctx).await?;
+        let outcome = owner.run(Action::Receive { packet }).await?;
         known.extend(outcome.known);
     }
     ctx.check().map_err(|e| e.to_string())?;
     let committing = approval.is_some();
-    let result = owner.run(Action::Plan { listed, approval }).await?;
+    finish(
+        owner,
+        objects,
+        Action::Plan { listed, approval },
+        committing,
+        ctx,
+    )
+    .await
+}
+
+async fn finish(
+    owner: &Owner<'_>,
+    objects: &ObjectStore,
+    action: Action,
+    committing: bool,
+    ctx: &Context,
+) -> Result<Review> {
+    ctx.check().map_err(|e| e.to_string())?;
+    let result = owner.run(action).await?;
     if let Some(packet) = result.pending {
         publish(owner, objects, packet, ctx)
             .await

@@ -764,22 +764,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_RUN: ${{ inputs.first_release_run }}
+          PUBLIC_RELEASE_CASES: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.module_profile == 'full' && github.event.inputs.case_ids == 'TC-RDPS-PERF-01-performance-budget,TC-BV2-PUBLIC-002,TC-BV2-PUBLIC-003' && inputs.head == github.sha && '1' || '' }}
         run: |
           [[ "$RELEASE_RUN" =~ ^[1-9][0-9]*$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN" > release-producer.json
-          python - <<'PY'
-          import json, os, subprocess
-          from pathlib import Path
-          run = json.loads(Path('release-producer.json').read_bytes())
-          source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-          if (str(run['id']) != os.environ['RELEASE_RUN'] or run['head_sha'] != source
-                  or run['path'] != '.github/workflows/release.yml' or run['event'] != 'workflow_dispatch'
-                  or any(run[key]['full_name'] != os.environ['GITHUB_REPOSITORY'] for key in ('repository', 'head_repository'))):
-              raise SystemExit('Release producer does not match the current native QA source')
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as stream:
-              print('QA_FIRST_RELEASE_RUN=' + os.environ['RELEASE_RUN'], file=stream)
-              print('QA_FIRST_RELEASE_ROOT=' + str(Path('first-release-input').resolve()), file=stream)
-          PY
+          python -m qa_ui_auto.verify_release_producer
       - name: Download the verified first-release catalog
         if: steps.first_release.outcome == 'success'
         uses: actions/download-artifact@v4

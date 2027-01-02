@@ -10,10 +10,15 @@ const DECLARATION: &str = include_str!("../../../src-tauri/plugins/tao-browser/m
 
 fn matches_source(manifest: &Value, declaration: &str) -> Result<bool> {
     let mut trusted: Value = serde_json::from_str(declaration)?;
-    if trusted["entry"]["host"] == "taomni-plugin-tao-browser" {
+    if manifest["entry"]["host"] == windows::HOST
+        && trusted["entry"]["host"] == "taomni-plugin-tao-browser"
+    {
         trusted["entry"]["host"] = windows::HOST.into();
     }
-    Ok(windows::manifest_allowed(windows::PLATFORM, &trusted) && trusted == *manifest)
+    Ok(windows::TARGETS
+        .iter()
+        .any(|platform| windows::manifest_allowed(platform, &trusted))
+        && trusted == *manifest)
 }
 
 fn check(
@@ -24,10 +29,10 @@ fn check(
 ) -> Result<()> {
     ensure!(
         windows::manifest_allowed(platform, manifest),
-        "invalid Windows browser declaration"
+        "invalid native browser declaration"
     );
     ensure!(
-        windows::payload_allowed(files, false),
+        windows::payload_for_target(platform, files, false),
         "unexpected CEF release files or inventory"
     );
     let bytes = fs::read(payload.join("module.json"))?;
@@ -36,20 +41,43 @@ fn check(
             && serde_json::from_slice::<Value>(&bytes)? == *manifest,
         "browser manifest changed during validation"
     );
-    let host = payload.join(windows::HOST);
+    let host = payload.join(windows::host(platform));
     ensure!(
         fs::metadata(&host)?.len() <= 128 * 1024 * 1024,
         "unexpected browser host size"
     );
     let image = fs::read(host)?;
+    let raw = fs::read(payload.join(windows::INDEX))?;
+    let index: Value = serde_json::from_slice(&raw)?;
+    let indexed = index["files"]
+        .as_object()
+        .ok_or_else(|| anyhow::anyhow!("missing CEF files"))?;
     ensure!(
-        image.starts_with(b"MZ")
-            && image
-                .windows(windows::INDEX_SHA256.len())
-                .any(|s| s == windows::INDEX_SHA256.as_bytes())
-            && format!("{:x}", Sha256::digest(&image)) == files[windows::HOST],
-        "browser host is not bound to the public CEF inventory"
+        index["cef"] == "158.0.7"
+            && index.as_object().is_some_and(|obj| obj.len() == 2)
+            && indexed.len() + 4 == files.len()
+            && format!("{:x}", Sha256::digest(&raw)) == files[windows::INDEX],
+        "CEF index differs from payload"
     );
+    for (path, entry) in indexed {
+        let key = format!("runtime/{path}");
+        ensure!(
+            files.get(&key).is_some_and(|hash| entry["sha256"] == *hash)
+                && entry["bytes"].as_u64() == Some(fs::metadata(payload.join(&key))?.len()),
+            "CEF resource mismatch"
+        );
+    }
+    ensure!(
+        format!("{:x}", Sha256::digest(&image)) == files[windows::host(platform)],
+        "changed host"
+    );
+    if platform.starts_with("windows-") {
+        let pin = &files[windows::INDEX];
+        ensure!(
+            image.starts_with(b"MZ") && image.windows(pin.len()).any(|s| s == pin.as_bytes()),
+            "browser host is not bound to the public CEF inventory"
+        );
+    }
     ensure!(
         fs::metadata(payload.join(windows::FRONTEND))?.len() > 0,
         "empty browser renderer"
@@ -65,7 +93,7 @@ pub(super) fn authorize(
 ) -> Result<()> {
     ensure!(
         matches_source(manifest, DECLARATION)?,
-        "browser payload does not match the trusted stable Windows declaration"
+        "browser payload does not match the trusted stable browser declaration"
     );
     check(payload, platform, manifest, files)
 }
@@ -97,10 +125,27 @@ mod tests {
     fn example() -> Value {
         let mut value: Value = serde_json::from_str(DECLARATION).unwrap();
         value["status"] = "stable".into();
-        value["platforms"] = json!([windows::PLATFORM]);
+        value["platforms"] = json!(windows::TARGETS);
         value["entry"]["host"] = windows::HOST.into();
         value["permissions"] = json!(["fs.dataDir", "network.egress"]);
         value
+    }
+
+    #[test]
+    fn browser_native_hosts_match_their_target() {
+        for target in windows::TARGETS {
+            let mut manifest = example();
+            manifest["entry"]["host"] = windows::host(target).into();
+            assert!(windows::manifest_allowed(target, &manifest));
+            assert!(matches_source(&manifest, DECLARATION).unwrap());
+            assert!(!windows::payload_for_target(
+                target,
+                &BTreeMap::new(),
+                false
+            ));
+            manifest["platforms"] = json!(["linux-aarch64"]);
+            assert!(!windows::manifest_allowed(target, &manifest));
+        }
     }
 
     #[test]
