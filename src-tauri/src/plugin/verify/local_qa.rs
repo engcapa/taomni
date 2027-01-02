@@ -41,7 +41,7 @@ fn invalid() -> TrustError {
     TrustError::Package("invalid local QA module authorization".into())
 }
 
-pub(super) fn mixed() -> bool {
+fn mixed() -> bool {
     COMPILED.is_some()
         && crate::qa_profile_active()
         && [

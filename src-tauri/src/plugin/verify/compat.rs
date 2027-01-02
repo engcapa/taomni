@@ -204,14 +204,26 @@ fn with_migration(mut pins: Vec<Pin>, legacy: Option<&str>) -> Result<Vec<Pin>, 
     Ok(pins)
 }
 
+// The legacy workbench and the signed CEF comparison share this gate.
+// Local package QA and the production-key release harness are separate
+// builds, even when their runtime profile also uses the QA identifier.
+pub(super) fn browser_profile(qa: bool) -> bool {
+    cfg!(all(
+        debug_assertions,
+        not(feature = "qa-release-trust-gates"),
+        not(feature = "local-qa-module-trust")
+    )) && qa
+        && option_env!("TAOMNI_LOCAL_QA_MODULE_PINS").is_none()
+}
+
 fn compiled() -> Result<Vec<Pin>, TrustError> {
-    if !cfg!(debug_assertions) || !crate::qa_profile_active() {
+    if !browser_profile(crate::qa_profile_active()) {
         return Ok(Vec::new());
     }
     let Some(raw) = option_env!("TAOMNI_CEF_COMPAT_PIN") else {
         return Ok(Vec::new());
     };
-    if option_env!("TAOMNI_CEF_WORKBENCH_PIN").is_some() || super::local_qa::mixed() {
+    if option_env!("TAOMNI_CEF_WORKBENCH_PIN").is_some() {
         return Err(invalid());
     }
     with_migration(
@@ -273,6 +285,21 @@ pub(super) fn offline(detached: &str) -> Result<SignatureVerifier, TrustError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn browser_qa_keys_require_an_exclusive_debug_desktop() {
+        assert!(!browser_profile(false));
+        let isolated = cfg!(debug_assertions)
+            && !cfg!(feature = "qa-release-trust-gates")
+            && !cfg!(feature = "local-qa-module-trust")
+            && option_env!("TAOMNI_LOCAL_QA_MODULE_PINS").is_none();
+        assert_eq!(browser_profile(true), isolated);
+        if !isolated {
+            assert!(compiled().unwrap().is_empty());
+            assert_eq!(super::super::workbench::workbench_proxy(), None);
+            assert!(!comparison_handoff(&"a".repeat(64)));
+        }
+    }
+
     #[test]
     fn offline_rehearsal_requires_an_exact_pair_before_signature_verification() {
         let entry = |version: &str, sha: &str| {

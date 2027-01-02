@@ -52,9 +52,8 @@ impl<'a> Pin<'a> {
 }
 
 fn pin() -> Option<Pin<'static>> {
-    if !cfg!(all(windows, target_arch = "x86_64", debug_assertions))
-        || !crate::qa_profile_active()
-        || super::local_qa::mixed()
+    if !cfg!(all(windows, target_arch = "x86_64"))
+        || !super::compat::browser_profile(crate::qa_profile_active())
     {
         return None;
     }
