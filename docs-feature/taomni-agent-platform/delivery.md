@@ -35,6 +35,8 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R2928–R2935 · 原闭合协调员及托管 ACP 双原始执行映像**。[开发检查点](rounds-2928-2935.md)。第 6 组以完整原成功 lifecycle 与原 grant/charge 规范化 v2 审核 fingerprint，旧确认失效和事务内回滚，窄源码独立复核及隔离 SQLite 双模式各 22/22；第 4 组 Linux 托管 ACP v2 双映像封存、原 pin/source/path 和 guarded launch/reuse，独立复核及实际源码命令构造/无害进程 guard 4/4。TC-AGENT-050/239/119/121/131/270 原浏览器步骤不变，增独立外验清单。基线完整 Core 编译与固定候选 metadata-only check 都在非测试主 lib SIGKILL，未进入实际用例。完整 Core/真实进程、namespace、安装对端/MCP 和外部账户仍待；raw-command 脱附保护窄范围独立审查通过，原开发缺口不关闭。
+
 **R2921–R2927 · 原直属子任务成功的确切派发证据**。[开发检查点](rounds-2921-2927.md)。原 claim、accepted report、settlement、连续恢复 epoch 与准确晋升 receipts 才能证明 latest attempt；早报告及接受成功后无效 stop 保留。局部源码实际 SQLite 19/19，完整 Core/真实 MCP、Provider 与账户授权仍待，原只读权限不扩。
 
 **R2916–R2920 · 原打包冲突独立只读核对**。[开发检查点](rounds-2916-2920.md)。后端/前端窄复核通过、相同原 packed 证据的独立 owner review/一次授权与 redacted result，原 loose/recovery/copy 不变；新增 TC-AGENT-PACKED-CONFLICT-01(B)，匹配提交真实 Chromium 123/123 全过（合成 IPC）。生产 capability 未公布，真实 Git/原生、无 Keep/恢复/清理或 ref 写仍验。

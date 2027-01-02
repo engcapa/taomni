@@ -1,4 +1,4 @@
-# P0–P2 源码核查与未签收清单（R30 基线、R31–R2927 局部开发增量）
+# P0–P2 源码核查与未签收清单（R30 基线、R31–R2935 局部开发增量）
 
 基线：`91be7244e`（R22），分轮提交、实际验证与缺口见 [R23–R30 台账](rounds-23-30.md)。
 依据 [总体方案](../taomni-agent-platform-design.md) §5.2–5.4、§6–11、§14.0–14.3、附录 C；
@@ -32,6 +32,8 @@
 **本批回归记录**。[R1531–R1590 提交、失败与复测](verification-1531-1590.md)列出各次变更和检查范围。Linux Core 选跑 216 项全部通过，真实环境验收仍缺回执。
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
+
+**R2928–R2935 · 原闭合协调员及托管 ACP 双原始执行映像**。[开发检查点](rounds-2928-2935.md)。第 6 组以完整原成功 lifecycle 与原 grant/charge 规范化 v2 审核 fingerprint，旧确认失效和事务内回滚，窄源码独立复核及隔离 SQLite 双模式各 22/22；第 4 组 Linux 托管 ACP v2 双映像封存、原 pin/source/path 和 guarded launch/reuse，独立复核及实际源码命令构造/无害进程 guard 4/4。TC-AGENT-050/239/119/121/131/270 原浏览器步骤不变，增独立外验清单。基线完整 Core 编译与固定候选 metadata-only check 都在非测试主 lib SIGKILL，未进入实际用例。完整 Core/真实进程、namespace、安装对端/MCP 和外部账户仍待；raw-command 脱附保护窄范围独立审查通过，原开发缺口不关闭。
 
 **R2921–R2927 · 原直属子任务成功的确切派发证据**。[开发检查点](rounds-2921-2927.md)。原 claim、accepted report、settlement、连续恢复 epoch 与准确晋升 receipts 才能证明 latest attempt；早报告及接受成功后无效 stop 保留。局部源码实际 SQLite 19/19，完整 Core/真实 MCP、Provider 与账户授权仍待，原只读权限不扩。
 
