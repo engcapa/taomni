@@ -22,6 +22,7 @@ class Proxies:
         self.routes = {}
         self.tunnels = {}
         self.listeners = []
+        self.closing = False
         self.allow_draft = False
         self.refuse = False
         self.offline = False
@@ -38,12 +39,18 @@ class Proxies:
             self.listeners.append(server)
 
     async def close(self):
+        # Python 3.12 waits for accepted connections in wait_closed(). Stop
+        # all listeners and retire both ends before waiting on any of them.
+        self.closing = True
         for server in self.listeners:
             server.close()
-            await server.wait_closed()
+        if self.tunnels:
+            self.lab.errors.append("Proxy tunnel survived until teardown")
         for streams in list(self.tunnels.values()):
             for stream in streams:
                 stream.close()
+        for server in self.listeners:
+            await server.wait_closed()
 
     async def connect(self, reader, writer, kind):
         header = await reader.readuntil(b"\r\n\r\n")
@@ -91,6 +98,8 @@ class Proxies:
         known = None
         pending = []
         try:
+            if self.closing:
+                return
             if kind == "system":
                 # Ignore unrelated background checks. Never forward or log
                 # any request line or proxy credential.
@@ -128,6 +137,8 @@ class Proxies:
                     return
                 address = V6 if name == V6 else IP
                 inbound, upstream = await asyncio.open_connection(address, port)
+                if self.closing:
+                    return
                 known = upstream.get_extra_info("sockname")[:2]
                 check(known not in self.routes, "Ambiguous comparison tunnel")
                 self.routes[known] = kind

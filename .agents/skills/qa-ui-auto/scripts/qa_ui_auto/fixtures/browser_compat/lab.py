@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import collections
+from contextlib import AsyncExitStack
 import gzip
 import json
 from pathlib import Path
@@ -31,7 +32,9 @@ EVENTS = {"online", "offline", "ready", "click", "scrolled", "exact", "typing", 
 class Lab:
     def __init__(self, case, *, secure=True, routes=False, paths=(), service=None):
         self.case = case
+        case.preparation = "lab-access"
         self.access = Access(case, secure=secure)
+        case.preparation = "lab-origin"
         self.token = self.access.token
         self.paths = set(paths)
         self.service = service
@@ -54,6 +57,7 @@ class Lab:
         self.owner.start()
         case.stack.callback(self.close)
         self.perform(self.start())
+        case.preparation = "scenario"
         case.lab = self
         if secure and SYSTEM_NAME == "Darwin":
             from .macos_trust import follow
@@ -110,18 +114,26 @@ class Lab:
                 await web.TCPSite(runner, address, TLS, ssl_context=self.access.tls).start()
                 await web.TCPSite(runner, address, INVALID, ssl_context=self.access.invalid).start()
         if self.enabled:
+            self.case.preparation = "lab-proxies"
             await self.proxies.start()
         if self.service:
+            self.case.preparation = "lab-service"
             await self.service.start(self)
 
     async def stop(self):
-        if self.service:
-            await self.service.stop()
-        for ws in list(self.channels):
-            await ws.close()
-        await self.proxies.close()
-        for runner in self.runners:
-            await runner.cleanup()
+        # Retain the service veto even when setup failed. A partially started
+        # service must not prevent the other listeners from being released.
+        async with AsyncExitStack() as cleanup:
+            cleanup.push_async_callback(self._stop_tasks)
+            for runner in reversed(self.runners):
+                cleanup.push_async_callback(runner.cleanup)
+            cleanup.push_async_callback(self.proxies.close)
+            for ws in list(self.channels):
+                cleanup.push_async_callback(ws.close)
+            if self.service:
+                cleanup.push_async_callback(self.service.stop)
+
+    async def _stop_tasks(self):
         other = [t for t in asyncio.all_tasks(self.loop) if t is not asyncio.current_task()]
         for task in other:
             task.cancel()

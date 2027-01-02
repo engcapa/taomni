@@ -1,16 +1,21 @@
 """Proof contracts for the stock, sandboxed, unprivileged network comparison."""
 from __future__ import annotations
 
+import asyncio
+import errno
+import json
 from pathlib import Path
 import os
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import yaml
 
 from native_build import ROOT
+from qa_ui_auto.fixtures import browser_compat as fixtures
+from qa_ui_auto.fixtures.browser_compat import h3_lab, lab_proxy
 from qa_ui_auto.fixtures.browser_compat import monitor, required, routes, stock_network as stock, windows_trace as trace
 from qa_ui_auto.steps import StepError
 from test_browser_compat_endpoints import row
@@ -18,6 +23,109 @@ from test_browser_compat_endpoints import row
 
 def packet(*classes):
     return [int(key in classes) for key in stock.TRAFFIC]
+
+
+class PreparationTests(unittest.TestCase):
+    def test_setup_failure_survives_etw_and_other_cleanup_failures(self):
+        calls = []
+
+        def observer(case):
+            def finish():
+                calls.append("observer")
+                case.record("windows-observer-rejected", {"reason": "no-owner"})
+                raise StepError("sensitive observer output")
+            case.stack.callback(finish)
+
+        def prepare(case):
+            def close():
+                calls.append("listeners")
+                raise TimeoutError("sensitive cleanup")
+            case.stack.callback(close)
+            case.stack.callback(calls.append, "service")
+            case.preparation = "lab-proxies"
+            raise OSError(errno.EADDRINUSE, "sensitive address")
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(fixtures, "os", SimpleNamespace(name="nt")),
+              patch.object(fixtures, "Package", return_value=SimpleNamespace(descriptor={})),
+              patch.object(trace, "Observation", observer), patch.object(stock, "prepare", prepare)):
+            owner = SimpleNamespace(case_id="TC-BV2-COMPAT-035", case_dir=tmp)
+            with self.assertRaisesRegex(StepError, "lab-proxies .*OSError.*StepError, TimeoutError") as raised:
+                fixtures.Comparison(owner, 35)
+            raw = (Path(tmp) / "browser-comparison.jsonl").read_text(encoding="utf-8")
+            self.assertIsNone(raised.exception.__context__)
+            self.assertNotIn("sensitive", raw + str(raised.exception))
+            self.assertEqual(calls, ["service", "listeners", "observer"])
+            rows = [json.loads(line) for line in raw.splitlines()]
+            self.assertEqual([r["phase"] for r in rows], ["inputs", "windows-observer-rejected", "prepare-failed"])
+            self.assertEqual(rows[-1]["result"], dict(stage="lab-proxies", failed="OSError",
+                                                      reason="address-in-use", cleanup=["StepError", "TimeoutError"]))
+
+    def test_untrusted_names_and_messages_do_not_enter_the_setup_receipt(self):
+        def prepare(case):
+            case.preparation = "private-stage"
+            raise type("private-class", (Exception,), {})("private-text")
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(fixtures, "Package", return_value=SimpleNamespace(descriptor={})),
+              patch.object(trace, "Observation"), patch.object(stock, "prepare", prepare)):
+            owner = SimpleNamespace(case_id="TC-BV2-COMPAT-035", case_dir=tmp)
+            with self.assertRaisesRegex(StepError, "scenario .*Exception") as raised:
+                fixtures.Comparison(owner, 35)
+            raw = (Path(tmp) / "browser-comparison.jsonl").read_text(encoding="utf-8")
+            self.assertNotIn("private", raw + str(raised.exception))
+            self.assertEqual(json.loads(raw.splitlines()[-1])["result"],
+                             dict(stage="scenario", failed="Exception", cleanup=[]))
+
+    def test_partial_origin_bind_does_not_require_a_started_h3_service_to_clean_up(self):
+        asyncio.run(h3_lab.H3().stop())
+
+    def test_service_failure_still_releases_every_listener_and_task(self):
+        lab = stock.Lab.__new__(stock.Lab)
+        lab.service = SimpleNamespace(stop=AsyncMock(side_effect=StepError("service veto")))
+        channel = SimpleNamespace(close=AsyncMock())
+        lab.channels = [channel]
+        lab.proxies = SimpleNamespace(close=AsyncMock())
+        lab.runners = [SimpleNamespace(cleanup=AsyncMock())]
+        lab._stop_tasks = AsyncMock()
+        with self.assertRaisesRegex(StepError, "service veto"):
+            asyncio.run(lab.stop())
+        for close in (lab.service.stop, channel.close, lab.proxies.close, lab.runners[0].cleanup, lab._stop_tasks):
+            close.assert_awaited_once_with()
+
+    def test_live_proxy_is_reported_but_cannot_hold_the_next_listener_open(self):
+        async def run():
+            lab = SimpleNamespace(errors=[], access=SimpleNamespace(name="lab.invalid", secure=True))
+            proxy = lab_proxy.Proxies(lab)
+            accepted = []
+            origin = await asyncio.start_server(lambda _, writer: accepted.append(writer), "127.0.0.1", 0)
+            port = origin.sockets[0].getsockname()[1]
+            client = None
+            try:
+                for _ in range(2):
+                    proxy.listeners.append(await asyncio.start_server(
+                        lambda r, w: proxy.handle(r, w, "http"), "127.0.0.1", 0))
+                with patch.object(lab_proxy, "IP", "127.0.0.1"), patch.object(lab_proxy, "TLS", port):
+                    reader, client = await asyncio.open_connection(*proxy.listeners[0].sockets[0].getsockname())
+                    client.write(f"CONNECT lab.invalid:{port} HTTP/1.1\r\n\r\n".encode())
+                    await client.drain()
+                    self.assertIn(b"200 Connection Established", await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 3))
+                    self.assertEqual(len(proxy.tunnels), 1)
+                    self.assertFalse(lab.errors)
+                    await asyncio.wait_for(proxy.close(), 3)
+                self.assertTrue(all(not server.is_serving() for server in proxy.listeners))
+                self.assertEqual(await asyncio.wait_for(reader.read(), 3), b"")
+                self.assertEqual(lab.errors, ["Proxy tunnel survived until teardown"])
+            finally:
+                for server in [*proxy.listeners, origin]:
+                    server.close()
+                for writer in accepted + ([client] if client else []):
+                    writer.close()
+                    await writer.wait_closed()
+                for server in [*proxy.listeners, origin]:
+                    await asyncio.wait_for(server.wait_closed(), 3)
+
+        asyncio.run(run())
 
 
 class StockNetworkTests(unittest.TestCase):

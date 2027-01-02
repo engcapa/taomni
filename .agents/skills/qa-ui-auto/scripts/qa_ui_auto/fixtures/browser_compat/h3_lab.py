@@ -155,13 +155,16 @@ def endpoint(service, config, family):
 
 
 class H3:
+    def __init__(self):
+        # Lab registers cleanup before binding any listener or importing QUIC.
+        self.servers = []
+
     async def start(self, lab):
         from aioquic.quic.configuration import QuicConfiguration
         from cryptography import x509
         from cryptography.hazmat.primitives import hashes
         self.lab = lab
         self.current = None
-        self.servers = []
         self.calibrate = ("test/" + lab.token).encode()
         cert = x509.load_pem_x509_certificate(lab.access.leaf.read_bytes())
         self.pin = list(cert.fingerprint(hashes.SHA256()))
