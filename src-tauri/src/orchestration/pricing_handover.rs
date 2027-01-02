@@ -217,6 +217,7 @@ impl Policy {
         raw: &str,
         fetched: i64,
         expiry: i64,
+        witnessed_cutoff: bool,
     ) -> Result<Manifest, OrchestrationError> {
         let pin = self.pin(fetched);
         let m = self.verify_edition(raw, &pin.endpoint, fetched)?;
@@ -228,7 +229,14 @@ impl Policy {
             .map_or(m.valid_until_ms, |end| {
                 m.valid_until_ms.min(end.switch_at_ms)
             });
-        if expiry != m.valid_until_ms && expiry != capped {
+        // A deployed schedule can also change after this edition was first
+        // saved. Only an exact original local witness can account for that
+        // different stored cutoff. It cannot extend the signed lifetime,
+        // move the original acquisition instant or undo today's revocation.
+        if expiry != m.valid_until_ms
+            && expiry != capped
+            && !(witnessed_cutoff && fetched < expiry && expiry < m.valid_until_ms)
+        {
             return Err(invalid());
         }
         Ok(m)

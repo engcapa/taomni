@@ -66,6 +66,52 @@ impl Original {
         }
         hex::encode(hash.finalize())
     }
+
+    /// Re-fetching a surviving receipt with an older witnessed cutoff is
+    /// idempotent, including after the one authorized restoration. A second
+    /// loss must never use that restoration audit as a new original witness.
+    fn witnessed(
+        &self,
+        store: &OrchestrationStore,
+        version: &str,
+        raw: &str,
+        carrier: Option<(&str, i64)>,
+        now: i64,
+    ) -> Result<bool, OrchestrationError> {
+        let id = operation(version);
+        let digest = self.commitment(version, raw);
+        let (carrier_id, carrier_fetched) = match carrier {
+            Some((id, at)) => (Some(id), Some(at)),
+            None => (None, None),
+        };
+        let (all, original, restored): (i64, i64, i64) = store
+            .conn
+            .query_row(
+                "SELECT count(*),
+                    count(CASE WHEN a.actor='core' AND a.policy=?2
+                       AND a.decision='verified' AND a.result=?3 AND a.created_at=?4
+                       THEN 1 END),
+                    count(CASE WHEN a.actor='core' AND a.policy=?5
+                       AND a.decision='restored' AND a.created_at>?4 AND a.created_at<=?6
+                       AND a.result<>a.operation_id
+                       AND a.result=?7 AND a.created_at>=?8
+                       THEN 1 END)
+                   FROM (SELECT * FROM audit_log WHERE operation_id=?1 LIMIT 3) a",
+                params![
+                    id,
+                    ORIGINAL,
+                    digest,
+                    self.fetched,
+                    RESTORED,
+                    now,
+                    carrier_id,
+                    carrier_fetched
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(|_| invalid())?;
+        Ok(original == 1 && (all == 1 || (carrier.is_some() && all == 2 && restored == 1)))
+    }
 }
 
 // Only the transaction creating a verified version can record this witness.
@@ -126,6 +172,7 @@ pub(super) fn restore(
     store: &OrchestrationStore,
     policy: &Policy,
     current: &Manifest,
+    current_raw: &str,
     now: i64,
 ) -> Result<(), OrchestrationError> {
     if current.restore_receipt.is_none() && current.restore_receipts.is_empty() {
@@ -136,6 +183,9 @@ pub(super) fn restore(
         policy,
         now,
         publication: operation(&current.version()),
+        carrier: current,
+        carrier_raw: current_raw,
+        carrier_origin: None,
         remaining: 2 * MAX_PRICING_BYTES,
     };
     if let Some(candidate) = &current.restore_receipt {
@@ -159,6 +209,9 @@ struct Refresh<'a> {
     policy: &'a Policy,
     now: i64,
     publication: String,
+    carrier: &'a Manifest,
+    carrier_raw: &'a str,
+    carrier_origin: Option<Option<i64>>,
     remaining: usize,
 }
 
@@ -168,6 +221,49 @@ enum Observation {
 }
 
 impl Refresh<'_> {
+    // The current carrier was authenticated before entering this transaction.
+    // For a surviving already-restored archive, prove that this is also
+    // precisely the originally observed carrier. Only a matching receipt,
+    // original window/rates and first-verification commitment can justify
+    // replaying that carrier's restore audit; unrelated genuine editions
+    // must not substitute for it. Check the bounded carrier once per refresh.
+    fn carrier_fetched(&mut self) -> Result<Option<i64>, OrchestrationError> {
+        if let Some(cached) = self.carrier_origin {
+            return Ok(cached);
+        }
+        let version = self.carrier.version();
+        let store = self.store;
+        let exact: Option<bool> = store
+            .conn
+            .query_row(
+                "SELECT issuer=?2 AND sequence=?3 AND envelope=?4
+                   FROM signed_price_receipts WHERE pricing_version=?1",
+                params![
+                    version,
+                    self.carrier.issuer,
+                    self.carrier.sequence,
+                    self.carrier_raw
+                ],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|_| invalid())?;
+        let found = if exact == Some(true) {
+            if let Some(original) = Original::load(store, &version, MAX_PRICING_BYTES)? {
+                (original.window > 0
+                    && original.fetched <= self.now
+                    && original.witnessed(store, &version, self.carrier_raw, None, self.now)?)
+                .then_some(original.fetched)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        self.carrier_origin = Some(found);
+        Ok(found)
+    }
+
     fn recover(
         &mut self,
         issuer: &str,
@@ -212,9 +308,32 @@ impl Refresh<'_> {
         }
         // A witness proves local observation only. Verify the old signature
         // under today's revocation policy at the original observation instant.
-        let old = self
+        let strict = self
             .policy
-            .verify_original(raw, original.fetched, original.expiry)?;
+            .verify_original(raw, original.fetched, original.expiry, false);
+        let old = match (existing.is_some(), strict) {
+            // The existing exact receipt never needs the historical
+            // workaround if its original interval verifies normally.
+            (true, Ok(old)) => old,
+            (surviving, strict) => {
+                let carrier = if surviving {
+                    self.carrier_fetched()?
+                        .map(|at| (self.publication.as_str(), at))
+                } else {
+                    None
+                };
+                if !original.witnessed(store, &version, raw, carrier, now)? {
+                    return Err(invalid());
+                }
+                match strict {
+                    Ok(old) => old,
+                    Err(_) => {
+                        self.policy
+                            .verify_original(raw, original.fetched, original.expiry, true)?
+                    }
+                }
+            }
+        };
         if old.version() != version
             || serde_json::to_string(&old.rates).map_err(|_| invalid())? != original.rates
         {
@@ -224,20 +343,6 @@ impl Refresh<'_> {
             return Ok(Observation::Local);
         }
         let id = operation(&version);
-        let digest = original.commitment(&version, raw);
-        let recorded: bool = store
-            .conn
-            .query_row(
-                "SELECT count(*)=1 AND count(CASE WHEN actor='core' AND policy=?2
-                    AND decision='verified' AND result=?3 AND created_at=?4 THEN 1 END)=1
-                   FROM audit_log WHERE operation_id=?1",
-                params![id, ORIGINAL, digest, original.fetched],
-                |r| r.get(0),
-            )
-            .map_err(|_| invalid())?;
-        if !recorded {
-            return Err(invalid());
-        }
         let inserted = store
             .conn
             .execute(

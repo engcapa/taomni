@@ -429,3 +429,6 @@ fn r2549_retained_signed_fallback_estimates_need_their_own_evidence_even_when_st
         (0, 2)
     );
 }
+
+#[path = "pricing_receipt_cutover_tests.rs"]
+mod cutover;
