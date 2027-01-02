@@ -89,14 +89,25 @@ impl Objects {
         Self::capture_with(probe, blobs, commits, auto, true, check)
     }
 
-    fn capture_with(
+    // An explicitly matched original REF observation may reopen only
+    // its unique REF pack family, never try loose/direct/OFS as fallback.
+    pub(in super::super) fn capture_ref(
         probe: &Probe,
         blobs: &BTreeSet<tree::Oid>,
         commits: &[tree::Oid],
         auto: Option<tree::Oid>,
-        original_publication: bool,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
+        let kinds = Self::kinds(blobs, commits, auto)?;
+        let storage = packed::capture_ref(probe, kinds, check)?;
+        Ok(Self { storage })
+    }
+
+    fn kinds(
+        blobs: &BTreeSet<tree::Oid>,
+        commits: &[tree::Oid],
+        auto: Option<tree::Oid>,
+    ) -> Result<BTreeMap<tree::Oid, Kind>> {
         if blobs.is_empty()
             || blobs.len() > MAX_ENTRIES
             || commits.len() > 1 + super::super::conflicts::MAX_INCOMING
@@ -117,6 +128,18 @@ impl Objects {
         {
             return Err(Issue::Conflict);
         }
+        Ok(kinds)
+    }
+
+    fn capture_with(
+        probe: &Probe,
+        blobs: &BTreeSet<tree::Oid>,
+        commits: &[tree::Oid],
+        auto: Option<tree::Oid>,
+        original_publication: bool,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Self> {
+        let kinds = Self::kinds(blobs, commits, auto)?;
         let storage = match Loose::capture(probe, kinds.clone(), check) {
             Ok(loose) => Storage::Loose(loose),
             Err(Issue::Missing) => packed::capture(probe, kinds, original_publication, check)?,
@@ -164,6 +187,17 @@ impl Objects {
             // No REF owner compare route in this slice. Original evidence
             // is only a location capture and never a decoded permission.
             Storage::PackedRef(_) => Err(Issue::Unsupported),
+        }
+    }
+
+    pub(in super::super) fn verify_ref(
+        &self,
+        probe: &Probe,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
+        match &self.storage {
+            Storage::PackedRef(value) => value.verify(probe, check),
+            _ => Err(Issue::Identity),
         }
     }
 }

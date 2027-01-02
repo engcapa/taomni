@@ -62,15 +62,19 @@ impl Evidence {
     ) -> Result<Self> {
         let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
         let prior = staging::load(s, artifact)?;
-        // A freshly captured REF publication can preserve the hold, but
-        // there is no REF observation authority or route. Do not project,
-        // reclassify, consume a legacy ticket or fall through as direct.
-        if prior.as_ref().is_some_and(IndexWitness::ref_conflicts) {
+        // Explicit mode is required even for a valid canonical new REF
+        // receipt. Old scopes and missing/older proof cannot fall through.
+        if prior.as_ref().is_some_and(IndexWitness::ref_conflicts)
+            != (basis == Basis::PackedRefConflicts)
+        {
             return Err(changed());
         }
         if matches!(
             basis,
-            Basis::Conflicts | Basis::PackedConflicts | Basis::PackedOfsConflicts
+            Basis::Conflicts
+                | Basis::PackedConflicts
+                | Basis::PackedOfsConflicts
+                | Basis::PackedRefConflicts
         ) {
             let proof = prior
                 .as_ref()
@@ -80,6 +84,9 @@ impl Evidence {
                             Basis::Conflicts => !p.packed_conflicts() && !p.ofs_conflicts(),
                             Basis::PackedConflicts => p.packed_conflicts() && !p.ofs_conflicts(),
                             Basis::PackedOfsConflicts => p.packed_conflicts() && p.ofs_conflicts(),
+                            Basis::PackedRefConflicts => {
+                                p.ref_receipt_ready() && p.packed_conflicts() && !p.ofs_conflicts()
+                            }
                             _ => false,
                         }
                 })
@@ -121,7 +128,9 @@ impl Evidence {
     }
 
     pub(super) fn basis(&self) -> Basis {
-        if self.prior.as_ref().is_some_and(IndexWitness::ofs_conflicts) {
+        if self.prior.as_ref().is_some_and(IndexWitness::ref_conflicts) {
+            Basis::PackedRefConflicts
+        } else if self.prior.as_ref().is_some_and(IndexWitness::ofs_conflicts) {
             Basis::PackedOfsConflicts
         } else if self
             .prior
@@ -268,6 +277,78 @@ pub(super) fn inspect_ofs_origin(
         &artifact.tree,
         check,
     )
+}
+
+pub(super) fn inspect_ref_origin(
+    candidate: &Candidate,
+    probe: &Probe,
+    check: &mut impl FnMut() -> bool,
+) -> std::result::Result<crate::orchestration::git_branch_read::retained::CheckedRefOrigin, Issue> {
+    let origin = candidate.index.as_ref().ok_or(Issue::Identity)?;
+    let prior = origin.prior.as_ref().ok_or(Issue::Identity)?;
+    let artifact = candidate.artifact.as_ref().ok_or(Issue::Identity)?;
+    if origin.basis() != Basis::PackedRefConflicts || !prior.ref_receipt_ready() {
+        return Err(Issue::Identity);
+    }
+    probe.inspect_ref_origin(
+        &candidate.anchor(),
+        prior,
+        &artifact.reference,
+        &artifact.tree,
+        check,
+    )
+}
+
+// Explicit new REF owner scope only. Old compare_conflicts never accepts
+// REF, even if a caller could forge an old mode or generic ticket shape.
+pub(super) fn compare_ref(
+    candidate: &Candidate,
+    anchor: &Anchor<'_>,
+    probe: &Probe,
+    claim: &Claim<'_, '_>,
+    ticket: &Ticket,
+) -> Result<Value> {
+    let evidence = candidate.index.as_ref().ok_or_else(changed)?;
+    let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
+    let prior = evidence.prior.as_ref().ok_or_else(changed)?;
+    let ctx = claim.context;
+    if claim.basis != Basis::PackedRefConflicts
+        || evidence.basis() != Basis::PackedRefConflicts
+        || !prior.ref_receipt_ready()
+        || ticket.sample.is_some()
+        || ticket.worktree != candidate.item.key
+        || ticket.target != Basis::PackedRefConflicts.target(ctx)?
+    {
+        return Err(changed());
+    }
+    let measured = match probe.verify_ref_conflicts(
+        anchor,
+        prior,
+        &artifact.reference,
+        &artifact.tree,
+        &mut || claim.live(),
+    ) {
+        Ok(v) => v,
+        Err(issue) => return claim.reject(candidate, issue),
+    };
+    claim.commit(|s| {
+        let now = claim.check(s)?;
+        candidate.current(s, ctx.run, now, probe, &ticket.stamp)?;
+        measured.recheck(probe).map_err(|_| changed())?;
+        let finished = claim.check(s)?;
+        let sample = &measured.sample;
+        let response = candidate.project(json!({
+            "status":"conflictsReport","worktreeId":ticket.worktree,
+            "inspection":ticket.id,"review":Value::Null,"expiresAtMs":ticket.created+TTL,
+            "comparedAtMs":finished,"files":sample.files,"bytes":sample.bytes,"gitLocked":probe.locked,
+            "previousAtMs":Value::Null,"quarantined":true,"entries":measured.details
+        }),Some(0));
+        // The dedicated commit helper pins the exact owner and epoch
+        // through SQLite COMMIT, and rechecks this original monotonic
+        // lifetime at the final guard boundary. No body or paths projected.
+        clear(s)?;
+        Ok(response)
+    })
 }
 
 // Current comparison only. The independent capture is mandatory and

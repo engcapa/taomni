@@ -108,6 +108,9 @@ pub(in super::super) fn commit_basis<T>(
     fresh: impl FnOnce(&T) -> Result<()>,
     write: impl FnOnce(&OrchestrationStore) -> Result<T>,
 ) -> Result<T> {
+    if basis == Basis::PackedRefConflicts {
+        return Err(changed());
+    }
     if basis != Basis::PackedOfsConflicts {
         return ctx
             .service

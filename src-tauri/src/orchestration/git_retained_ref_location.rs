@@ -162,7 +162,11 @@ impl RefPacked {
         Ok(())
     }
 
-    pub(super) fn verify(&self, probe: &Probe, check: &mut impl FnMut() -> bool) -> Result<()> {
+    pub(in super::super) fn verify(
+        &self,
+        probe: &Probe,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
         if !check() {
             return Err(Issue::Interrupted);
         }

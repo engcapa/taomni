@@ -321,3 +321,6 @@ fn r3059_ref_actual_maximum_dirc4_multi_merge_auto_receipt_fits_canonical_limit(
     assert_eq!(origin["ref"], true);
     assert_eq!(value.to_string().len(), 507);
 }
+
+#[path = "git_retained_ref_observation_tests.rs"]
+mod observation;

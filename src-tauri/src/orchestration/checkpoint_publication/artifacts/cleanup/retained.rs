@@ -9,6 +9,12 @@ use std::{cell::Cell, time::Instant};
 mod ofs_consent;
 pub(in crate::orchestration) use ofs_consent::OfsReview;
 pub(super) use ofs_consent::commit_basis;
+#[path = "retained_ref_consent.rs"]
+mod ref_consent;
+pub(in crate::orchestration) use ref_consent::RefReview;
+#[path = "retained_ref_observation.rs"]
+mod ref_observation;
+pub(super) use ref_observation::execute_ref;
 
 #[path = "retained_index.rs"]
 mod index;
@@ -203,7 +209,8 @@ impl Candidate {
             | Basis::IndexV4
             | Basis::Conflicts
             | Basis::PackedConflicts
-            | Basis::PackedOfsConflicts => {
+            | Basis::PackedOfsConflicts
+            | Basis::PackedRefConflicts => {
                 Some(tree::original(s, run, &mut item, &raw.fingerprint)?)
             }
         };
@@ -329,7 +336,11 @@ impl<'a, 'b> Claim<'a, 'b> {
     fn timely_at(&self, now: i64) -> Result<()> {
         let elapsed = !(self.start..self.start.saturating_add(TTL)).contains(&now)
             || self.since.elapsed().as_millis() >= TTL as u128;
-        if self.basis == Basis::PackedOfsConflicts && (elapsed || self.expired.get()) {
+        if matches!(
+            self.basis,
+            Basis::PackedOfsConflicts | Basis::PackedRefConflicts
+        ) && (elapsed || self.expired.get())
+        {
             self.expired.set(true);
             return Err(changed());
         }
@@ -344,6 +355,9 @@ impl<'a, 'b> Claim<'a, 'b> {
     }
 
     fn commit<T>(&self, write: impl FnOnce(&OrchestrationStore) -> Result<T>) -> Result<T> {
+        if self.basis == Basis::PackedRefConflicts {
+            return ref_consent::commit(self.context, |_| self.timely(), write);
+        }
         commit_basis(self.context, self.basis, |_| self.timely(), write)
     }
 
@@ -406,6 +420,9 @@ fn clear(s: &OrchestrationStore) -> Result<()> {
 }
 
 fn inspect(ctx: &Context<'_>, key: &str, basis: Basis) -> Result<Value> {
+    if basis == Basis::PackedRefConflicts {
+        return Err(invalid());
+    }
     let claim = Claim::new(ctx, Uuid::new_v4().to_string(), now_ms(), basis)?;
     let initial = claim.commit(|s| {
         owned(s, ctx.run, claim.start)?;
@@ -488,6 +505,9 @@ fn consume(
     key: &str,
     basis: Basis,
 ) -> Result<(Ticket, Value, Option<OfsReview>)> {
+    if basis == Basis::PackedRefConflicts {
+        return Err(invalid());
+    }
     if basis == Basis::PackedOfsConflicts {
         let (ticket, marker, original) = ofs_consent::consume(ctx, id, key)?;
         return Ok((ticket, marker, Some(original)));
@@ -524,6 +544,9 @@ fn sample(
     basis: Basis,
     reviewed: Option<&[ReviewedEntry]>,
 ) -> Result<Value> {
+    if basis == Basis::PackedRefConflicts {
+        return Err(invalid());
+    }
     let (ticket, marker, original) = consume(ctx, id, key, basis)?;
     if !confirmed
         || ticket.worktree != key
@@ -563,6 +586,7 @@ fn sample(
         Basis::Index | Basis::IndexV3 | Basis::IndexV4 => {
             return index::compare(&candidate, &source, &probe, &claim, &ticket, reviewed);
         }
+        Basis::PackedRefConflicts => return Err(invalid()),
     };
     let sample = match measured {
         Ok(sample) => sample,
@@ -633,6 +657,9 @@ fn sample(
 }
 
 fn dismiss(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<Value> {
+    if basis == Basis::PackedRefConflicts {
+        return Err(invalid());
+    }
     if basis == Basis::PackedOfsConflicts {
         return ofs_consent::dismiss(ctx, id);
     }
@@ -680,6 +707,11 @@ pub(super) fn compressed(
 }
 
 pub(super) fn execute(ctx: &Context<'_>, action: Action, basis: Basis) -> Result<Value> {
+    if basis == Basis::PackedRefConflicts {
+        // REF uses its dedicated strict action, original monotonic latch
+        // and owner gate. No generic compare, Keep or dismiss fallback.
+        return Err(invalid());
+    }
     match action {
         Action::Inspect { worktree_id } if refs::segment(&worktree_id) => {
             inspect(ctx, &worktree_id, basis)

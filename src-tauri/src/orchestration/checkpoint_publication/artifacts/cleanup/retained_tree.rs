@@ -13,6 +13,7 @@ pub(in super::super) enum Basis {
     Conflicts,
     PackedConflicts,
     PackedOfsConflicts,
+    PackedRefConflicts,
 }
 
 impl Basis {
@@ -25,6 +26,7 @@ impl Basis {
                 | Self::Conflicts
                 | Self::PackedConflicts
                 | Self::PackedOfsConflicts
+                | Self::PackedRefConflicts
         )
     }
     pub(super) fn target(self, ctx: &Context<'_>) -> Result<String> {
@@ -36,7 +38,8 @@ impl Basis {
             | Self::IndexV4
             | Self::Conflicts
             | Self::PackedConflicts
-            | Self::PackedOfsConflicts => {
+            | Self::PackedOfsConflicts
+            | Self::PackedRefConflicts => {
                 let sub = ctx.index_owner.ok_or_else(changed)?;
                 ctx.service.with_owner_subscription(sub, || Ok(()))?;
                 let scope = if self == Self::Conflicts {
@@ -45,6 +48,8 @@ impl Basis {
                     "retained.conflict.pack.compare.v1"
                 } else if self == Self::PackedOfsConflicts {
                     "retained.conflict.ofs-pack.compare.v1"
+                } else if self == Self::PackedRefConflicts {
+                    "retained.conflict.ref-pack.compare.v1"
                 } else if self == Self::IndexV4 {
                     "retained.index.v4"
                 } else {

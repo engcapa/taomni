@@ -8,7 +8,9 @@ use zeroize::Zeroizing;
 mod conflicts;
 #[path = "git_retained_public.rs"]
 mod public;
-pub(in crate::orchestration) use conflicts::{CheckedOfsOrigin, Verified as VerifiedConflicts};
+pub(in crate::orchestration) use conflicts::{
+    CheckedOfsOrigin, CheckedRefOrigin, Verified as VerifiedConflicts,
+};
 pub(in crate::orchestration) use public::{ConflictSide, RecoveryBlob};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]

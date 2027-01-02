@@ -11,13 +11,15 @@ pub(super) struct Active {
     winner_review: Option<crate::orchestration::artifact_retirement::WinnerReview>,
     #[cfg(unix)]
     ofs_review: Option<crate::orchestration::artifact_retirement::OfsReview>,
+    #[cfg(unix)]
+    ref_review: Option<crate::orchestration::artifact_retirement::RefReview>,
     activation: crate::orchestration::plugin_activation::Pending,
     serial: crate::orchestration::serial_inventory::Pending,
     interface: crate::orchestration::interface_inventory::Pending,
 }
 
 /// The exact main handle is pinned until the caller's SQLite transaction
-/// has ended. This only exposes the independently scoped OFS review slot.
+/// has ended. OFS and REF expose distinct, independently scoped slots.
 #[cfg(unix)]
 pub(in crate::orchestration) struct OfsSubscriptionGuard<'a> {
     records: std::sync::MutexGuard<'a, HashMap<String, Active>>,
@@ -34,6 +36,17 @@ impl OfsSubscriptionGuard<'_> {
             .get_mut(&self.id)
             .ok_or_else(owner_subscription_lost)?;
         Ok(action(&mut record.ofs_review))
+    }
+
+    pub(in crate::orchestration) fn with_ref_slot<T>(
+        &mut self,
+        action: impl FnOnce(&mut Option<crate::orchestration::artifact_retirement::RefReview>) -> T,
+    ) -> Result<T, OrchestrationError> {
+        let record = self
+            .records
+            .get_mut(&self.id)
+            .ok_or_else(owner_subscription_lost)?;
+        Ok(action(&mut record.ref_review))
     }
 }
 
@@ -523,6 +536,8 @@ impl OrchestrationService {
                 winner_review: None,
                 #[cfg(unix)]
                 ofs_review: None,
+                #[cfg(unix)]
+                ref_review: None,
                 activation: Default::default(),
                 serial: Default::default(),
                 interface: Default::default(),
