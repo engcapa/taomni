@@ -298,3 +298,146 @@ fn r2862_copies_are_streamed_in_bounded_blocks_across_short_reads() {
         Err(RetainedCopyError::Content)
     );
 }
+
+fn linked(sample: &Frame, input: impl Read) -> Result<RetainedMemberCopy, RetainedCopyError> {
+    let (ordinal, name) = sample.selection[0];
+    inspect_retained_linked_copy(input, sample.commit, GENERATION, ID, ordinal, name)
+}
+
+#[test]
+fn r2911_linked_single_verifies_each_original_slot_without_opening_a_profile() {
+    for families in 1..=3 {
+        for (offset, bytes) in [
+            (0, b"db\0\r\xff".as_slice()),
+            (1, b"".as_slice()),
+            (2, b"shm".as_slice()),
+            (3, b"wal".as_slice()),
+        ] {
+            let sample = Frame::sample(families, &[(offset, bytes)]);
+            let report = linked(&sample, sample.input().as_slice()).unwrap();
+            assert_eq!(report.member.id, ID);
+            assert_eq!(
+                (report.member.ordinal, report.member.name),
+                sample.selection[0]
+            );
+            assert_eq!(report.empty, bytes.is_empty());
+            // Do not turn the original set mode into a one-member path.
+            assert_eq!(
+                sample.check(sample.input().as_slice()),
+                Err(RetainedCopyError::Evidence)
+            );
+        }
+    }
+}
+
+#[test]
+fn r2911_equal_member_bytes_from_another_commit_cannot_authorize_the_linked_copy() {
+    let original = Frame::sample(3, &[(3, b"same")]);
+    let other = Frame::sample(3, &[(0, b"other primary"), (3, b"same")]);
+    assert_ne!(original.commit, other.commit);
+    assert_eq!(original.selection[0], other.selection[1]);
+    assert_eq!(original.bodies[0], other.bodies[1]);
+
+    let mut swapped = Frame::sample(3, &[(3, b"same")]);
+    swapped.headers[0] = other.headers[1].clone();
+    let input = swapped.input();
+    let mut cursor = Cursor::new(&input);
+    assert_eq!(
+        linked(&original, &mut cursor),
+        Err(RetainedCopyError::Evidence)
+    );
+    assert!(cursor.position() <= swapped.header().len() as u64);
+
+    let mut renamed = Frame::sample(3, &[(3, b"same")]);
+    renamed.headers[0][0] = b'4';
+    let raw = renamed.input();
+    let mut cursor = Cursor::new(&raw);
+    assert_eq!(
+        linked(&original, &mut cursor),
+        Err(RetainedCopyError::Evidence)
+    );
+    assert!(cursor.position() <= renamed.header().len() as u64);
+
+    let (ordinal, name) = original.selection[0];
+    for (commit, generation, id, n, role) in [
+        ([0; 32], GENERATION, ID, ordinal, name),
+        (other.commit, GENERATION, ID, ordinal, name),
+        (original.commit, ID, GENERATION, ordinal, name),
+        (original.commit, GENERATION, GENERATION, ordinal, name),
+        (original.commit, GENERATION, ID, 4, name),
+        (original.commit, GENERATION, ID, ordinal, "orchestration.db"),
+    ] {
+        let input = original.input();
+        let mut cursor = Cursor::new(&input);
+        assert_eq!(
+            inspect_retained_linked_copy(&mut cursor, commit, generation, id, n, role),
+            Err(RetainedCopyError::Evidence)
+        );
+        assert!(cursor.position() <= original.header().len() as u64);
+    }
+}
+
+#[test]
+fn r2912_linked_single_requires_the_exact_original_and_exact_candidate_eof() {
+    let sample = Frame::sample(1, &[(0, b"binary\0\xff")]);
+    for prefix in ["0\n", "65537\n", "01\n", "2\r\n", "+1\n"] {
+        assert_eq!(
+            linked(&sample, prefix.as_bytes()),
+            Err(RetainedCopyError::Stream)
+        );
+    }
+    // A shorter/longer or equal-looking reserialized journal does not
+    // qualify as the originally witnessed byte stream.
+    let mut edited = Frame::sample(1, &[(0, b"binary\0\xff")]);
+    *edited.journal.last_mut().unwrap() = b' ';
+    let raw = edited.input();
+    let mut cursor = Cursor::new(&raw);
+    assert_eq!(
+        linked(&sample, &mut cursor),
+        Err(RetainedCopyError::Evidence)
+    );
+    assert!(cursor.position() <= edited.header().len() as u64);
+    let raw = sample.input();
+    for end in [sample.header().len(), raw.len() - 1] {
+        assert_eq!(
+            linked(&sample, &raw[..end]),
+            Err(RetainedCopyError::Content)
+        );
+    }
+    let trailing = [raw.clone(), vec![1]].concat();
+    assert_eq!(
+        linked(&sample, trailing.as_slice()),
+        Err(RetainedCopyError::Content)
+    );
+    let mut wrong = raw.clone();
+    *wrong.last_mut().unwrap() ^= 1;
+    assert_eq!(
+        linked(&sample, wrong.as_slice()),
+        Err(RetainedCopyError::Content)
+    );
+    let empty_main = Frame::sample(1, &[(0, b"")]);
+    assert_eq!(
+        linked(&empty_main, empty_main.input().as_slice()),
+        Err(RetainedCopyError::Stream)
+    );
+}
+
+#[test]
+fn r2912_linked_single_verifies_a_disposable_binary_stream_without_changing_it() {
+    use std::io::{Seek, SeekFrom, Write};
+
+    let content = vec![0xa5; 128 * 1024 + 3];
+    let sample = Frame::sample(3, &[(3, content.as_slice())]);
+    let original = sample.input();
+    let mut file = tempfile::tempfile().unwrap();
+    file.write_all(&original).unwrap();
+    file.flush().unwrap();
+    file.seek(SeekFrom::Start(0)).unwrap();
+    let copy = linked(&sample, &mut file).unwrap();
+    assert_eq!((copy.member.ordinal, copy.member.name), sample.selection[0]);
+    assert!(!copy.empty);
+    file.seek(SeekFrom::Start(0)).unwrap();
+    let mut retained = Vec::new();
+    file.read_to_end(&mut retained).unwrap();
+    assert_eq!(retained, original);
+}
