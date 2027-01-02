@@ -1,7 +1,7 @@
-//! A zygote can wait until the browser releases the final barrier
-//! before reaping a renderer. Pin it while it is alive. Only an exited,
-//! unreaped leaf with the very same kernel identity may be left out of
-//! the final live topology. It never satisfies an outstanding launch.
+//! A zygote can defer reaping an old document's renderer through navigation
+//! or the final barrier. Pin it while it is alive. Only an exited, unreaped
+//! leaf with the very same kernel identity may be left out of the live
+//! topology. It never satisfies an outstanding launch.
 use super::{field, gap, list, number, start};
 use std::{
     fs, io,
@@ -171,6 +171,9 @@ mod tests {
         assert!(owner.confirm(&entry, pid, born, parent).is_err());
         drop(child.stdin.take());
         assert_eq!(owner.poll(3000).unwrap(), libc::POLLIN);
+        // Successive live audits and the final barrier must independently verify
+        // the same unreaped task. Another identity must never inherit its proof.
+        owner.confirm(&entry, pid, born, parent).unwrap();
         owner.confirm(&entry, pid, born, parent).unwrap();
         assert!(owner.confirm(&entry, pid, born + 1, parent).is_err());
         assert!(owner.confirm(&entry, pid + 1, born, parent).is_err());

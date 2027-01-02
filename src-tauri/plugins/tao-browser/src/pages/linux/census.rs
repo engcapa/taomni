@@ -401,7 +401,10 @@ impl Census {
                 return Err(gap("browser-process-ownership"));
             }
             if field(&status, "State")?.starts_with(['Z', 'X']) {
-                if retiring
+                // A document swap may leave a reaped-later renderer under
+                // its zygote even while other pages are running. Only the
+                // original pidfd and a clean, threadless exit can prove it.
+                if (retiring || self.ready)
                     && self.pin_renderers()
                     && field(&status, "State")?.starts_with('Z')
                     && self.observed.get(&(pid, stamp)) == Some(&Role::Child(b'r'))
