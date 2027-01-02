@@ -41,6 +41,7 @@ impl Funding {
             })
             .transpose()?;
         if *raw != self.audit(anchor)
+            || (anchor.is_none() && self.has_joint_fragments(s)?)
             || self
                 .joint_replacement
                 .as_deref()

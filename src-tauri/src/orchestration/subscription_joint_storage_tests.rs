@@ -53,7 +53,9 @@ fn r2871_two_and_six_seat_rollovers_export_neither_private_openings_nor_authorit
             assert!(!public.contains("sourceReview"));
         }
         let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("redacted.db");
+        let output = folder.path().canonicalize().unwrap().join("backup");
+        Directory::create(&output).unwrap();
+        let file = output.join("redacted.db");
         let s = d.owner.store_guard().unwrap();
         // Unrelated setting and all factual grant/consent audit records survive.
         s.conn.execute("INSERT INTO settings(key,value_json,updated_at) VALUES('budget.restricted.other.v1.keep','true',1)",[]).unwrap();
@@ -90,6 +92,7 @@ fn r2871_two_and_six_seat_rollovers_export_neither_private_openings_nor_authorit
             assert_eq!(c.query_row("SELECT restricted_funding_json FROM budget_cycle_rollovers WHERE scope_key=?1 AND next_reset_at_ms=?2",params![scope,end],|r|r.get::<_,String>(0)).unwrap(),encoded);
         };
         assert_scrubbed(&backup);
+        drop(backup);
         assert!(
             !std::fs::read(&file)
                 .unwrap()

@@ -76,7 +76,6 @@ fn r2871_a_later_signed_charge_keeps_the_exact_joint_replacement_departure() {
             "DELETE FROM audit_log WHERE id=(SELECT id FROM audit_log WHERE policy='budget.restricted.joint-replacement-consent.v1' ORDER BY id LIMIT 1 OFFSET 1)",
             "DELETE FROM audit_log WHERE id=(SELECT max(id) FROM audit_log WHERE policy='budget.restricted.joint-replacement-consent.v1')",
             "UPDATE audit_log SET result=(SELECT result FROM audit_log WHERE policy='budget.restricted.joint-replacement-consent.v1' ORDER BY id DESC LIMIT 1) WHERE id=(SELECT min(id) FROM audit_log WHERE policy='budget.restricted.joint-replacement-consent.v1')",
-            "DELETE FROM budget_cycle_rollovers WHERE previous_reset_at_ms=300",
             "DELETE FROM audit_log WHERE policy='budget.restricted.renewal.v1' AND created_at=301",
             "DELETE FROM dispatch_billing_pins WHERE dispatch_id='dispatch-b'",
         ] {
@@ -90,6 +89,30 @@ fn r2871_a_later_signed_charge_keeps_the_exact_joint_replacement_departure() {
                 .unwrap();
             assert!(other().unwrap());
         }
+        // Persisted periods are immutable. Prove the trigger still rejects
+        // the write; exercise a damaged projection on a temporary copy used
+        // only by the read path, without changing the production trigger.
+        let error=s.conn.execute(
+            "DELETE FROM main.budget_cycle_rollovers WHERE scope_key=?1 AND previous_reset_at_ms=300",
+            [&f.d.scope]).unwrap_err();
+        assert_eq!(error.to_string(), "immutable budget period");
+        assert!(other().unwrap());
+        s.conn
+            .execute_batch(
+                "SAVEPOINT missing_period;
+            CREATE TEMP TABLE budget_cycle_rollovers AS SELECT * FROM main.budget_cycle_rollovers;",
+            )
+            .unwrap();
+        assert!(
+            other().unwrap(),
+            "intact projected history must remain valid"
+        );
+        assert_eq!(s.conn.execute("DELETE FROM temp.budget_cycle_rollovers WHERE scope_key=?1 AND previous_reset_at_ms=300",[&f.d.scope]).unwrap(),1);
+        assert!(!other().unwrap_or(false));
+        s.conn
+            .execute_batch("ROLLBACK TO missing_period; RELEASE missing_period")
+            .unwrap();
+        assert!(other().unwrap());
         assert!(
             !other_payer(
                 &s,
@@ -162,36 +185,65 @@ fn r2871_a_later_signed_charge_keeps_the_exact_joint_replacement_departure() {
                 .execute_batch("ROLLBACK TO malformed; RELEASE malformed")
                 .unwrap();
         }
-        s.conn.execute_batch("SAVEPOINT legacy").unwrap();
+        let reviewed_grant = after["restrictedFunding"]["review"].as_str().unwrap();
+        let loads =
+            || OriginalFunding::load(&s, &f.d.scope, end, reviewed_grant, 2, end + 1).is_ok();
+        let legacy_audit =
+            json!({"operation":master,"funding":hex::encode(Sha256::digest(raw.as_bytes()))})
+                .to_string();
+        s.conn.execute_batch("SAVEPOINT stripped_anchor").unwrap();
+        assert_eq!(
+            s.conn
+                .execute(
+                    "UPDATE audit_log SET result=?1 WHERE operation_id=?2",
+                    params![legacy_audit, master]
+                )
+                .unwrap(),
+            1
+        );
+        assert!(!loads() && !other().unwrap_or(false));
+        // Leaving just the private body or just the independent consent
+        // receipts is never the same as an actual older grant.
+        s.conn.execute_batch("SAVEPOINT only_audit").unwrap();
         assert_eq!(
             s.conn
                 .execute("DELETE FROM settings WHERE key=?1", [&private])
                 .unwrap(),
             1
         );
-        assert!(!other().unwrap_or(false)); // Master still requires the missing receipt.
-        let audit =
-            json!({"operation":master,"funding":hex::encode(Sha256::digest(raw.as_bytes()))});
+        assert!(!loads() && !other().unwrap_or(false));
+        s.conn
+            .execute_batch("ROLLBACK TO only_audit; RELEASE only_audit")
+            .unwrap();
         assert_eq!(
             s.conn
-                .execute(
-                    "UPDATE audit_log SET result=?1 WHERE operation_id=?2",
-                    params![audit.to_string(), master]
-                )
-                .unwrap(),
-            1
-        );
-        assert_eq!(
-            s.conn
-                .execute("DELETE FROM audit_log WHERE operation_id=?1", [operation])
+                .execute("DELETE FROM audit_log WHERE operation_id=?1", [&operation])
                 .unwrap(),
             3
         );
-        let reviewed_grant = after["restrictedFunding"]["review"].as_str().unwrap();
-        assert!(OriginalFunding::load(&s, &f.d.scope, end, reviewed_grant, 2, end + 1).is_ok());
+        assert!(!loads() && !other().unwrap_or(false));
+        assert_eq!(
+            s.conn
+                .execute("DELETE FROM settings WHERE key=?1", [&private])
+                .unwrap(),
+            1
+        );
+        assert!(loads(), "valid legacy aggregate remains readable");
         assert!(!other().unwrap_or(false));
         s.conn
-            .execute_batch("ROLLBACK TO legacy; RELEASE legacy")
+            .execute_batch("ROLLBACK TO stripped_anchor; RELEASE stripped_anchor")
+            .unwrap();
+        assert!(loads() && other().unwrap());
+        s.conn.execute_batch("SAVEPOINT private_missing").unwrap();
+        assert_eq!(
+            s.conn
+                .execute("DELETE FROM settings WHERE key=?1", [&private])
+                .unwrap(),
+            1
+        );
+        assert!(!loads() && !other().unwrap_or(false));
+        s.conn
+            .execute_batch("ROLLBACK TO private_missing; RELEASE private_missing")
             .unwrap();
         assert!(other().unwrap());
         drop(s);

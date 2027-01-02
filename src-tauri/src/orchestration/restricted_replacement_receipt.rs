@@ -109,6 +109,22 @@ pub(super) fn valid_digest(s: &str) -> bool {
 }
 
 impl Funding {
+    // A legacy decision predates both kinds of consent evidence. Removing
+    // only the master field cannot disable a proven joint restriction.
+    pub(super) fn has_joint_fragments(&self, s: &OrchestrationStore) -> Result<bool> {
+        s.conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1)
+                OR EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?2)",
+                params![
+                    private_key(&self.operation),
+                    format!("joint-replacement:{}", self.operation)
+                ],
+                |r| r.get(0),
+            )
+            .map_err(|_| reset_required())
+    }
+
     fn seat_digest(&self, proof: &JointApproval, index: usize, at: i64) -> Result<String> {
         let seat = proof.seats.get(index).ok_or_else(reset_required)?;
         let body = json!(seat).to_string();
