@@ -6,7 +6,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
-import { interruptions } from "./worktreeReviewOwnerLoss";
+import { interruptions, worktreeViewport } from "./worktreeReviewOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -46,10 +46,12 @@ afterEach(() => {
 
 const entries = "main.cpp\nsrc/check.cpp";
 
-async function open(extra = "") {
+async function open(extra = "", hiddenBeforeFirstOpen = false) {
   window.history.replaceState({}, "", path + extra);
   render(<AgentsPlatformView />);
-  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  const originalTask = await screen.findByTestId("fleet-task-item-T-141");
+  if (hiddenBeforeFirstOpen) expect(requests("history")).toHaveLength(0);
+  fireEvent.click(originalTask);
   await waitFor(() => expect(id("entries")).toBeEnabled());
   expect(id("inspect")).toBeDisabled();
   expect(requests("begin")).toHaveLength(0);
@@ -472,4 +474,96 @@ it.each(["open and close", "same-paint opening"])("retires the exact disclosure 
   expect(id("public")).not.toBeChecked();
   expect(id("once")).not.toBeChecked();
   expect(id("allow")).toBeDisabled();
+});
+
+it("retires reviewed disclosure after actual narrow Back and reopening the same task", async () => {
+  worktreeViewport(700);
+  await open("", true);
+  expect(requests("history")).toHaveLength(1);
+  await complete();
+  click("public");
+  click("once");
+  expect(id("allow")).toBeEnabled();
+  fireEvent.click(other("back-to-list"));
+  expect(fleet.getState().compactDetail).toBe(false);
+  fireEvent.click(other("task-item-T-141"));
+  expect(fleet.getState().compactDetail).toBe(true);
+  const still = absent("allow");
+  if (still) fireEvent.click(still);
+  expect(requests("start")).toHaveLength(0);
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(absent("files")).toBeNull();
+  expect(id("entries")).toHaveValue("");
+  await complete();
+  expect(id("public")).not.toBeChecked();
+  expect(id("once")).not.toBeChecked();
+  expect(id("allow")).toBeDisabled();
+});
+
+it("cannot reuse consent across a single-paint narrow Back and same-task return", async () => {
+  worktreeViewport(680);
+  await open("", true);
+  expect(requests("history")).toHaveLength(1);
+  await complete();
+  click("public");
+  click("once");
+  const stale = id("allow");
+  const back = other("back-to-list");
+  const original = other("task-item-T-141");
+  act(() => {
+    back.click();
+    original.click();
+    stale.click();
+  });
+  expect(requests("start")).toHaveLength(0);
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(absent("files")).toBeNull();
+  expect(absent("once")).toBeNull();
+});
+
+it("uses the exact 701px CSS boundary and retires review only when the detail becomes hidden", async () => {
+  const viewport = worktreeViewport(701);
+  await open();
+  await complete();
+  click("public");
+  click("once");
+  expect(id("allow")).toBeEnabled();
+  act(() => fleet.setState({ compactDetail: false }));
+  expect(id("files")).toBeVisible();
+  expect(id("allow")).toBeEnabled();
+  expect(requests("dismiss")).toHaveLength(0);
+  const stale = id("allow");
+  act(() => {
+    viewport.resize(700.5);
+    viewport.resize(701);
+    stale.click();
+  });
+  expect(requests("start")).toHaveLength(0);
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(absent("files")).toBeNull();
+  expect(absent("once")).toBeNull();
+  await complete();
+  expect(id("allow")).toBeDisabled();
+});
+
+it("preserves a visible original review across narrow selected detail and wide Back state", async () => {
+  const viewport = worktreeViewport(1024);
+  await open();
+  await complete();
+  click("public");
+  click("once");
+  act(() => viewport.resize(680));
+  expect(fleet.getState().compactDetail).toBe(true);
+  expect(id("allow")).toBeEnabled();
+  act(() => {
+    viewport.resize(1024);
+    fleet.setState({ compactDetail: false });
+  });
+  expect(id("files")).toBeVisible();
+  expect(id("allow")).toBeEnabled();
+  expect(requests("dismiss")).toHaveLength(0);
+  click("allow");
+  await waitFor(() => expect(id("history")).toHaveTextContent("Waiting for the original Worker"));
+  expect(requests("start")).toHaveLength(1);
+  expect(requests("dismiss")).toHaveLength(0);
 });

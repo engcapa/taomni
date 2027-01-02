@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 
@@ -51,3 +52,31 @@ export const interruptions = [
     fleet.setState({ subscriptionId });
   }],
 ] as const;
+
+// The actual pinned Tailwind utility is @media (width < 701px). jsdom
+// has no layout viewport; this test doubles only the browser media event,
+// not the renderer/store ownership logic or its click handlers.
+export function worktreeViewport(initialWidth: number) {
+  let width = initialWidth;
+  const query = "(width < 701px)";
+  const createMedia = (name: string) => {
+    const media = new EventTarget() as MediaQueryList;
+    Object.defineProperties(media, {
+      media: { value: name },
+      matches: { get: () => name === query && width < 701 },
+      onchange: { value: null, writable: true },
+    });
+    media.addListener = () => undefined;
+    media.removeListener = () => undefined;
+    return media;
+  };
+  const compact = createMedia(query);
+  vi.stubGlobal("matchMedia", vi.fn((name: string) => name === query ? compact : createMedia(name)));
+  return {
+    resize(next: number) {
+      const wasCompact = compact.matches;
+      width = next;
+      if (compact.matches !== wasCompact) compact.dispatchEvent(new Event("change"));
+    },
+  };
+}

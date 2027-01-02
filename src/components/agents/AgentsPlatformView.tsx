@@ -8,7 +8,7 @@ import { FleetPersonalMail } from "./FleetPersonalMail";
 import { FleetTransfers } from "./FleetTransfers";
 import { FleetCalculatorRates } from "./FleetCalculatorRates";
 import { FleetModuleActivation } from "./FleetModuleActivation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Bot, Coins, ListChecks, Plus, Radio, RefreshCw, Settings } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { orchestrationListenEvents } from "../../lib/orchestration/ipc";
@@ -34,7 +34,23 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
   useFeedLifetime();
   const showDetail = store.compactDetail;
   const [automationOpen, setAutomationOpen] = useState(false);
-  const [worktreeOverlay] = useState(createWorktreeReviewOverlay);
+  // Match the actual Tailwind max-[701px]:hidden breakpoint. Wide detail
+  // remains visible when compactDetail is false; do not revoke its review.
+  const [compactReviewMedia] = useState(() => typeof window.matchMedia === "function"
+    ? window.matchMedia("(width < 701px)") : null);
+  const [worktreeOverlay] = useState(() => createWorktreeReviewOverlay(() =>
+    (compactReviewMedia?.matches ?? window.innerWidth < 701) && !useOrchestrationStore.getState().compactDetail));
+  useLayoutEffect(() => {
+    const observe = worktreeOverlay.visibilityChanged;
+    if (compactReviewMedia) compactReviewMedia.addEventListener("change", observe);
+    else window.addEventListener("resize", observe);
+    observe();
+    return () => {
+      if (compactReviewMedia) compactReviewMedia.removeEventListener("change", observe);
+      else window.removeEventListener("resize", observe);
+    };
+  }, [compactReviewMedia, worktreeOverlay]);
+
   function changeAutomationOpen(open: boolean) {
     worktreeOverlay.setBlocked(open);
     setAutomationOpen(open);
