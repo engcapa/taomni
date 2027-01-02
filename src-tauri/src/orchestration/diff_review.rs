@@ -15,6 +15,9 @@ use uuid::Uuid;
 
 #[path = "review_ranges.rs"]
 pub(super) mod ranges;
+#[cfg(test)]
+#[path = "review_side_tests.rs"]
+mod side_tests;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -81,7 +84,9 @@ pub fn capture_git_diff_snapshot(
     let base_content = if base_blob.chars().all(|c| c == '0') {
         String::new()
     } else {
-        WorktreeManager::run_safe_git(
+        // Git metadata helpers trim the terminal newline, but this output
+        // is the actual blob text. Preserve its original line coordinates.
+        WorktreeManager::run_safe_git_raw(
             worktree_path,
             &["show", &format!("{base_commit}:{base_lookup}")],
         )
@@ -228,7 +233,7 @@ impl OrchestrationStore {
         let load_lines = |conn: &rusqlite::Connection,
                           sid: &str|
          -> Result<
-            (String, Option<String>, String, String, Vec<String>),
+            (String, Option<String>, String, String, String),
             OrchestrationError,
         > {
             let row: (String, Option<String>, String, String, String) = conn
@@ -239,16 +244,24 @@ impl OrchestrationStore {
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .map_err(|e| store_err("load review snapshot", e))?;
-            let modified_lines = ranges::modified(&row.4).unwrap_or_default();
-            Ok((row.0, row.1, row.2, row.3, modified_lines))
+            Ok(row)
         };
 
-        let (old_path_str, _, old_base, old_blob, old_lines) =
+        let (old_path_str, _, old_base, old_blob, old_raw) =
             load_lines(&self.conn, old_snapshot_id)?;
-        let (new_path_str, _, new_base_blob, new_rev_blob, new_lines) =
+        let (new_path_str, _, new_base_blob, new_rev_blob, new_raw) =
             load_lines(&self.conn, new_snapshot_id)?;
 
         let path_matches = ranges::same_file(self, task_id, old_snapshot_id, new_snapshot_id)?;
+        let old_modified = ranges::modified(&old_raw).unwrap_or_default();
+        let new_modified = ranges::modified(&new_raw).unwrap_or_default();
+        let old_base_lines = ranges::Side::Base.lines(&old_raw);
+        let new_base_lines = ranges::Side::Base.lines(&new_raw);
+        // A base annotation is comparable only when both snapshots carry
+        // the complete same base-side coordinates and original blob.
+        let base_lines = old_base_lines
+            .as_ref()
+            .filter(|lines| old_base == new_base_blob && Some(*lines) == new_base_lines.as_ref());
 
         let mut stmt = self
             .conn
@@ -276,13 +289,18 @@ impl OrchestrationStore {
                 "file" => DiffSide::File,
                 _ => DiffSide::Modified,
             };
+            let lines = match side_str.as_str() {
+                "file" | "modified" => Some((&old_modified, &new_modified)),
+                "base" => base_lines.map(|lines| (lines, lines)),
+                _ => None,
+            };
             if !path_matches
                 || !original
+                || lines.is_none()
                 || (side_str != "file"
-                    && (side_str != "modified"
-                        || start_line < 1
+                    && (start_line < 1
                         || end_line < start_line
-                        || end_line > old_lines.len() as i64))
+                        || end_line > lines.map_or(0, |(old, _)| old.len() as i64)))
             {
                 self.conn
                     .execute(
@@ -293,6 +311,7 @@ impl OrchestrationStore {
                 outdated_ids.push(id);
                 continue;
             }
+            let (old_lines, new_lines) = lines.expect("validated annotation side");
             let s_idx = (start_line as usize).saturating_sub(1);
             let e_idx = (end_line as usize).min(old_lines.len());
             let anchored = if s_idx < e_idx {
@@ -311,7 +330,7 @@ impl OrchestrationStore {
                 end_line: end_line as usize,
                 anchored_lines: anchored,
             };
-            match remap_review_anchor(&anchor, &old_lines, &new_lines) {
+            match remap_review_anchor(&anchor, old_lines, new_lines) {
                 RemapOutcome::Remapped {
                     start_line: ns,
                     end_line: ne,

@@ -33,16 +33,72 @@ pub(in crate::orchestration) fn modified(raw: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
-pub(in crate::orchestration) fn snippet(raw: &str, start: i64, end: i64) -> Option<String> {
-    if start < 1 || end < start {
-        return None;
+// A missing side remains the original modified-side wire. Do not accept
+// null, file-wide, or arbitrary strings as line-selection modes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::orchestration) enum Side {
+    Base,
+    #[default]
+    Modified,
+}
+
+impl Side {
+    pub(in crate::orchestration) fn read(raw: &str) -> Option<Self> {
+        match raw {
+            "base" => Some(Self::Base),
+            "modified" => Some(Self::Modified),
+            _ => None,
+        }
     }
-    let lines = modified(raw)?;
-    Some(
-        lines
-            .get(usize::try_from(start - 1).ok()?..usize::try_from(end).ok()?)?
-            .join("\n"),
-    )
+
+    pub(in crate::orchestration) fn name(self) -> &'static str {
+        match self {
+            Self::Base => "base",
+            Self::Modified => "modified",
+        }
+    }
+
+    pub(in crate::orchestration) fn lines(self, raw: &str) -> Option<Vec<String>> {
+        match self {
+            Self::Modified => modified(raw),
+            Self::Base => {
+                let entries: Vec<DiffLineEntry> = serde_json::from_str(raw).ok()?;
+                let mut out = Vec::new();
+                for entry in entries {
+                    match entry.kind.as_str() {
+                        "add" if entry.base_line.is_none() => continue,
+                        "ctx" | "del" if entry.base_line == Some(out.len() + 1) => {
+                            out.push(entry.text);
+                        }
+                        _ => return None,
+                    }
+                }
+                Some(out)
+            }
+        }
+    }
+
+    pub(in crate::orchestration) fn snippet(
+        self,
+        raw: &str,
+        start: i64,
+        end: i64,
+    ) -> Option<String> {
+        if start < 1 || end < start {
+            return None;
+        }
+        let lines = self.lines(raw)?;
+        Some(
+            lines
+                .get(usize::try_from(start - 1).ok()?..usize::try_from(end).ok()?)?
+                .join("\n"),
+        )
+    }
+}
+
+pub(in crate::orchestration) fn snippet(raw: &str, start: i64, end: i64) -> Option<String> {
+    Side::Modified.snippet(raw, start, end)
 }
 
 pub(in crate::orchestration) fn same_file(
