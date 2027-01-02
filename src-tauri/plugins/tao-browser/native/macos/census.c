@@ -216,25 +216,34 @@ static int endpoints(pid_t pid, int role, const struct TaoBinding* binding,
   return FD_CHANGED;
 }
 
-// Chromium 158 GpuProcessHost selects CHILD_NORMAL for Metal. CHILD_GPU
-// (the separate signed " (GPU)" helper) is selected only when SwiftShader
-// is allowed, which this owner forbids. Match a single absolute path per
-// role in both bundles. Do not accept the idle variant as a fallback.
-int tao_mac_expected_image(const char* app, int role, const char* path) {
-  if (!app || !path || app[0] != '/') return 0;
+static int helper_matches(const char* app, const char* path, const char* suffix) {
   char expected[PROC_PIDPATHINFO_MAXSIZE];
-  int n;
-  if (role == 'b') {
-    n = snprintf(expected, sizeof(expected), "%s/Contents/MacOS/taomni_browser", app);
-  } else {
-    if (role != 'g' && role != 'r' && role != 'n' && role != 's' && role != 'a' && role != 'v')
-      return 0;
-    const char* suffix = role == 'r' ? " (Renderer)" : "";
-    n = snprintf(expected, sizeof(expected),
-                 "%s/Contents/Frameworks/taomni_browser Helper%s.app/Contents/MacOS/taomni_browser Helper%s",
-                 app, suffix, suffix);
-  }
+  int n = snprintf(expected, sizeof(expected),
+                   "%s/Contents/Frameworks/taomni_browser Helper%s.app/Contents/MacOS/taomni_browser Helper%s",
+                   app, suffix, suffix);
   return n > 0 && n < (int)sizeof(expected) && !strcmp(path, expected);
+}
+
+// Chromium 158 GpuProcessHost selects CHILD_NORMAL for Metal. An unexpected
+// signed variant is still a rejection. Keep it distinct from an unrelated
+// image without passing the path or command line to the host receipt.
+int tao_mac_image_status(const char* app, int role, const char* path) {
+  if (!app || !path || app[0] != '/') return -5;
+  if (role == 'b') {
+    char expected[PROC_PIDPATHINFO_MAXSIZE];
+    int n = snprintf(expected, sizeof(expected), "%s/Contents/MacOS/taomni_browser", app);
+    return n > 0 && n < (int)sizeof(expected) && !strcmp(path, expected) ? 1 : -21;
+  }
+  if (role == 'r') {
+    if (helper_matches(app, path, " (Renderer)")) return 1;
+    return helper_matches(app, path, "") ? -22 : -23;
+  }
+  if (role != 'g' && role != 'n' && role != 's' && role != 'a' && role != 'v') return -5;
+  if (helper_matches(app, path, "")) return 1;
+  if (role == 'g') return helper_matches(app, path, " (GPU)") ? -24 : -25;
+  if (role == 'n') return -26;
+  if (role == 's') return -27;
+  return -28;
 }
 
 int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
@@ -262,7 +271,8 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
       if (!binding->diagnostic && check(pid, NULL, 0) != 1) return -8;
       if (!binding->diagnostic && check(pid, "file-write-data", 1, app) != 1) return -9;
     }
-    if (!tao_mac_expected_image(app, role, path)) return -5;
+    int image = tao_mac_image_status(app, role, path);
+    if (image != 1) return image;
     if (binding->diagnostic && check(pid, NULL, 0) != 0) return -8;
     int status = endpoints(pid, role, binding, native, 0);
     if (status != 1) return status < 0 ? status : -6;
