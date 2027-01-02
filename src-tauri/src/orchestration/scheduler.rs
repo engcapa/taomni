@@ -186,6 +186,12 @@ impl OrchestrationStore {
     }
 
     pub fn archive_run(&mut self, run_id: &str, now: i64) -> Result<u64, OrchestrationError> {
+        // A direct store caller needs the same transaction as the writer:
+        // the eligibility read, archived state, history erase and event
+        // must never be separated by another writer.
+        if self.conn.is_autocommit() {
+            return self.atomic(|store| store.archive_run(run_id, now));
+        }
         let active_tasks: i64 = self
             .conn
             .query_row(
@@ -202,7 +208,28 @@ impl OrchestrationStore {
                 |row| row.get(0),
             )
             .map_err(|e| store_err("archive check effects failed", e))?;
-        if active_tasks > 0 || unknown_effects > 0 {
+        // Abandon deliberately marks the task failed while retaining the
+        // old attempt pointer and any occupied slot. Failed Task state is
+        // not proof that its process has stopped. Only ordinary settled
+        // attempts or the original, actually verified fenced-exit receipt
+        // can pass this archive boundary. The latter stays fenced and
+        // quarantined; archival is not reclamation or recovery authority.
+        let unresolved_dispatches: bool = self
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM dispatches d JOIN tasks t ON t.id=d.task_id
+                     WHERE t.run_id=?1 AND (d.slot_held!=0 OR
+                         (NOT (d.state='settled' AND d.settled_at IS NOT NULL)
+                          AND NOT EXISTS(SELECT 1 FROM fenced_dispatch_exits f
+                              WHERE {} AND f.confirmed_at_ms<=?2))))",
+                    super::budget_actor_recovery::FENCED_EXIT
+                ),
+                params![run_id, now],
+                |row| row.get(0),
+            )
+            .map_err(|e| store_err("archive check unresolved actors failed", e))?;
+        if active_tasks > 0 || unknown_effects > 0 || unresolved_dispatches {
             return Err(OrchestrationError::new(
                 ErrorCode::RunBusy,
                 false,
