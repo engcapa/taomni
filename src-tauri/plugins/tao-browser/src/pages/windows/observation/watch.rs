@@ -24,6 +24,14 @@ const STAGES: &[&str] = &[
     "gpu-swiftshader",
     "gpu-missing-d3d11",
     "renderer-settle",
+    "exit-code",
+    "exit-ack",
+    "exit-census",
+    "exit-intents",
+    "exit-ownership",
+    "exit-dictionaries",
+    "exit-container",
+    "exit-files",
 ];
 
 pub(super) fn write(install: &Path, stage: &str, line: u32, error: &io::Error) -> io::Result<()> {

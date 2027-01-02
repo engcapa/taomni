@@ -269,6 +269,22 @@ def visit(ctx, key, *, repeat=False):
                 **row)
 
 
+def save_close_failure(ctx, key, row):
+    # Report only the remaining ownership categories. Never persist a mount
+    # identifier, exception string, site content or address from the DOM.
+    if key not in ALL_SITES:
+        raise StepError("Unexpected public site receipt")
+    evidence = {field: bool(row.get(field)) for field in
+                ("surfaces", "lease", "mount", "error", "transport", "sandbox")}
+    evidence.update(singleTab=row.get("tabs") == 1, empty=row.get("empty") is True)
+    if platform.system() == "Windows" and os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
+        from .browser_compat import windows_admission
+        home = ctx.fixture_context.workbench_marker.parent.parent
+        evidence["windowsWatchFailures"] = windows_admission.watch_failures(home)
+    with (Path(ctx.case_dir) / ("public-" + key + "-close.json")).open("x", encoding="utf8") as out:
+        json.dump(evidence, out, sort_keys=True)
+
+
 def run(ctx, phase):
     owner = ctx.fixture_context
     if (owner.case_id not in MATRICES or Path(owner.case_dir).resolve() != Path(ctx.case_dir).resolve()
@@ -310,6 +326,7 @@ def run(ctx, phase):
                     and not row.get("transport") and not row.get("sandbox")):
                 break
             if time.monotonic() > until:
+                save_close_failure(ctx, rows[-1]["key"], row)
                 raise StepError(f"Browser did not release the tab and profile after {rows[-1]['key']}")
             time.sleep(0.2)
         owner.public_open = False

@@ -4,7 +4,8 @@ description: >-
   Use a disposable QA profile and explicit public network opt-in. Open the signed platform module from
   Settings. Each address starts with an empty tab and no retained page owner. Record all site outcomes
   before checking the complete set. Never enter personal data, click an advertisement, sign in or
-  submit a form.
+  submit a form. On release timeout, record which ownership checks remain outstanding and any
+  verified Windows exit stage. Stop before the next site if the previous profile is still leased.
 modes: [native]
 native_platforms: [Windows, Linux, macOS]
 covers: [F-BROWSER-1, F-Modules-1]

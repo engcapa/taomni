@@ -1,7 +1,7 @@
 //! The module signature authenticates the host, the archive and its index.
 //! This second check binds the executable copy to that exact host build.
 //! No configuration file, command-line argument or page can select a key.
-use super::{failed, security};
+use super::{failed, observation, security};
 use crate::{
     pages::contexts::same,
     store::{redirected, unique},
@@ -273,6 +273,7 @@ impl Runtime {
         self.locked.get(EXECUTABLE).ok_or_else(failed)
     }
     pub(super) fn retire(self) -> io::Result<()> {
+        observation::stage("exit-dictionaries");
         let dictionaries = self.startup.join("Dictionaries");
         directory(&self.startup)?;
         directory(&dictionaries)?;
@@ -281,8 +282,10 @@ impl Runtime {
         {
             return Err(failed());
         }
+        observation::stage("exit-container");
         self.sid.retire()?;
         drop(self.locked);
+        observation::stage("exit-files");
         self.temp.close()
     }
 }

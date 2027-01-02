@@ -16,6 +16,41 @@ from qa_ui_auto.steps import StepError
 
 
 class PublicWorkbench(unittest.TestCase):
+    def test_close_timeout_keeps_the_lease_failure_and_only_records_bounded_categories(self):
+        from qa_ui_auto.fixtures.browser_compat import windows_admission
+        with TemporaryDirectory() as directory, patch.object(public.platform, "system", return_value="Windows"), \
+                patch.dict(os.environ, TAOMNI_QA_BROWSER_COMPAT_STAGE="qa"):
+            folder = Path(directory).resolve()
+            owner = SimpleNamespace(case_id=public.CASE, case_dir=folder, public_open=True,
+                                    workbench_marker=folder / "data/profile.lock", public_rows=[{"key": "ithome"}])
+            ctx = SimpleNamespace(fixture_context=owner, case_dir=folder, session=Mock())
+            ctx.session.execute.return_value = public.ORIGIN["Windows"]
+            watch = folder / "data/.qa-browser-watch"
+            watch.mkdir(parents=True)
+            file = watch / "11111111-2222-4333-8444-555555555555.json"
+            denied = dict(schema=1, stage="exit-census", line=817, kind="refused")
+            file.write_text(json.dumps(denied))
+            row = dict(tabs=1, surfaces=0, empty=True, lease=True, error="private detail",
+                       mount="private token", sandbox="", transport="", origin="private site")
+            with patch.object(public, "observe", return_value=row), \
+                    patch.object(public.time, "monotonic", side_effect=[0, 25]), \
+                    self.assertRaisesRegex(StepError, "did not release.*ithome"):
+                public.run(ctx, "closed")
+            self.assertTrue(owner.public_open)
+            self.assertNotIn("released", owner.public_rows[-1])
+            result = json.loads((folder / "public-ithome-close.json").read_bytes())
+            self.assertEqual(result, dict(lease=True, mount=True, error=True, singleTab=True,
+                                          empty=True, surfaces=False, transport=False, sandbox=False,
+                                          windowsWatchFailures=[denied]))
+            for stage in ("exit-code", "exit-ack", "exit-census", "exit-intents", "exit-ownership",
+                          "exit-dictionaries", "exit-container", "exit-files"):
+                valid = dict(denied, stage=stage)
+                self.assertEqual(windows_admission.project_watch(json.dumps(valid)), valid)
+            with self.assertRaises(StepError):
+                windows_admission.project_watch(json.dumps(dict(denied, stage="exit-path/private")))
+            with self.assertRaises(StepError):
+                public.save_close_failure(ctx, "../private", row)
+
     def test_explicit_network_consent_required_before_install(self):
         owner = SimpleNamespace(case_id=public.CASE, fixtures=("reset_db", "browser_public"),
                                 cfg={"app": {"mode": "native"}})

@@ -498,6 +498,26 @@ impl Observer for Active {
         Ok(())
     }
     fn verify_exit(&mut self, code: u32) -> io::Result<()> {
+        #[cfg(all(
+            feature = "windows-cef-comparison",
+            not(feature = "windows-cef-release")
+        ))]
+        if let Some(install) = self
+            .watch
+            .get_mut()
+            .map_err(|_| failed())?
+            .watch_receipt
+            .take()
+        {
+            return observation::observe_watch(&install, || self.finish_exit(code));
+        }
+        self.finish_exit(code)
+    }
+}
+
+impl Active {
+    fn finish_exit(&mut self, code: u32) -> io::Result<()> {
+        observation::stage("exit-code");
         let watch = self.watch.get_mut().map_err(|_| failed())?;
         #[cfg(test)]
         eprintln!(
@@ -509,6 +529,7 @@ impl Observer for Active {
             watch.census.trace_exits();
             return Err(failed());
         }
+        observation::stage("exit-ack");
         loop {
             match receive(&mut watch.pipe)? {
                 Some(b'C') => watch.closed += 1,
@@ -516,6 +537,7 @@ impl Observer for Active {
                 _ => return Err(failed()),
             }
         }
+        observation::stage("exit-census");
         watch.census.complete()?;
         #[cfg(all(test, feature = "windows-cef-local-qualification"))]
         if !watch.census.connected {
@@ -528,6 +550,7 @@ impl Observer for Active {
             watch.census.samples,
             watch.census.connected
         );
+        observation::stage("exit-intents");
         for (i, role) in b"gnsrav".iter().enumerate() {
             if watch.reports[i] as usize
                 != watch
@@ -540,6 +563,7 @@ impl Observer for Active {
                 return Err(failed());
             }
         }
+        observation::stage("exit-ownership");
         Arc::try_unwrap(watch.runtime.take().ok_or_else(failed)?)
             .map_err(|_| failed())?
             .retire()
