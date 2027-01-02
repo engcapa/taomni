@@ -278,6 +278,15 @@ impl Drop for Root {
             }
             self.released.store(true, Ordering::Release);
         } else {
+            // Do not release a failed lease. Under the original writer lock,
+            // preserve independent OS retirement evidence for a later boot.
+            #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+            if self.uncertain.load(Ordering::Acquire)
+                && self.intact()
+                && let (Some(temporary), Some(file)) = (&self.temporary, &self.file)
+            {
+                let _ = temporary.seal_exit(file);
+            }
             self.uncertain.store(true, Ordering::Release);
         }
     }
@@ -303,6 +312,21 @@ impl Context {
     ))]
     pub(super) fn runtime_nonce(&self) -> io::Result<Uuid> {
         Uuid::parse_str(&self.root.nonce).map_err(|_| denied())
+    }
+
+    #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+    pub(super) fn prepare_private_exit(&self, nonce: Uuid) -> io::Result<()> {
+        if let Some(temp) = &self.root.temporary {
+            temp.prepare_exit(self.launch, nonce)?;
+        }
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+    pub(super) fn private_engine_reaped(&self) {
+        if let Some(temp) = &self.root.temporary {
+            temp.reaped(self.launch);
+        }
     }
 
     pub(super) fn root(&self) -> &Path {

@@ -349,6 +349,13 @@ impl Prepared {
             self.context.quarantine();
         } else {
             retired = true;
+            // Record only an observed child exit, independently checked
+            // process census and successful authenticated runtime removal.
+            // This is never a successful shutdown or a lease release.
+            #[cfg(target_os = "linux")]
+            if exit.as_ref().is_ok_and(Option::is_some) {
+                self.context.private_engine_reaped();
+            }
         }
         let evidence = boundary.as_ref().ok().cloned().flatten();
         // 78 records a failed CEF teardown, never a successful session.

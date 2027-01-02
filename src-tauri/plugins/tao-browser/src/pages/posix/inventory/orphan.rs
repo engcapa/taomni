@@ -2,6 +2,7 @@
 //! also finish retiring its verified execution directory just before the
 //! SDK exits. Neither case authorizes taking over a live or unknown owner.
 use super::{LOCK, MARKER, RUNTIME, failed, file, ordinary, present};
+use crate::pages::temporary::{self, linux_exit::Receipt};
 use std::{
     fs,
     io::{self, Read},
@@ -94,39 +95,55 @@ fn no_runtime(parent: &Path) -> io::Result<()> {
 }
 
 fn recover_with(parent: &Path, census: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
-    // Never infer the generation needed to remove an interrupted private
-    // directory. Only the recorded-runtime path has that authority.
-    if parent
+    let private = parent
         .parent()
-        .is_some_and(|p| p.ends_with(crate::pages::temporary::VOLATILE))
-    {
-        return Err(failed());
-    }
+        .is_some_and(|p| p.ends_with(temporary::VOLATILE));
+    let limit = if private { 1024 } else { 36 };
     let marker = parent.join(MARKER);
-    let mut owner = file(&marker, 36)?;
+    let mut owner = file(&marker, limit)?;
     owner.try_lock().map_err(|_| failed())?;
     let before = owner.metadata()?;
-    let mut token = String::new();
-    (&mut owner).take(37).read_to_string(&mut token)?;
-    let nonce = Uuid::parse_str(&token).map_err(|_| failed())?;
+    let mut contents = Vec::new();
+    (&mut owner).take(limit + 1).read_to_end(&mut contents)?;
+    let (token, sealed) = contents.split_at_checked(36).ok_or_else(failed)?;
+    let nonce = Uuid::try_parse_ascii(token).map_err(|_| failed())?;
     if nonce.get_version() != Some(uuid::Version::Random)
         || nonce.get_variant() != uuid::Variant::RFC4122
-        || nonce.to_string() != token
+        || nonce.to_string().as_bytes() != token
         || before.uid() != unsafe { libc::getuid() }
+        || (private && sealed.is_empty())
+        || contents.len() as u64 > limit
     {
         return Err(failed());
     }
-    no_runtime(parent)?;
+    let verify = || {
+        no_runtime(parent)?;
+        private
+            .then(|| Receipt::verify(parent, &owner, nonce, sealed))
+            .transpose()
+    };
+    let receipt = verify()?;
     census()?;
-    no_runtime(parent)?;
-    let mut recheck = file(&marker, 36)?;
-    let after = recheck.metadata()?;
-    let mut data = String::new();
-    (&mut recheck).take(37).read_to_string(&mut data)?;
-    if before.dev() != after.dev() || before.ino() != after.ino() || data != token {
+    if receipt != verify()? {
         return Err(failed());
     }
-    fs::remove_file(marker)
+    let mut recheck = file(&marker, limit)?;
+    let after = recheck.metadata()?;
+    let mut bytes = Vec::new();
+    (&mut recheck).take(limit + 1).read_to_end(&mut bytes)?;
+    if before.dev() != after.dev()
+        || before.ino() != after.ino()
+        || before.uid() != after.uid()
+        || before.mode() != after.mode()
+        || bytes != contents
+    {
+        return Err(failed());
+    }
+    fs::remove_file(marker)?;
+    if let Some(receipt) = receipt {
+        receipt.clean(parent)?;
+    }
+    Ok(())
 }
 
 pub(super) fn recover(parent: &Path) -> io::Result<()> {
@@ -191,3 +208,6 @@ mod tests {
         assert!(inactive(tmp.path()).is_err());
     }
 }
+
+#[cfg(test)]
+mod private_tests;
