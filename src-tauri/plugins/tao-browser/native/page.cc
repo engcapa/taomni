@@ -71,6 +71,53 @@ class Client final : public Page,
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+
+  bool OnCursorChange(CefRefPtr<CefBrowser> browser, CefCursorHandle,
+                      cef_cursor_type_t type, const CefCursorInfo&) override {
+    if (!Interactive() || !browser || !browser_->IsSame(browser) || !document_ ||
+        warming_ || navigating_ || displaying_ || !services_->cursor) return false;
+    // Use stable protocol values, independent of the CEF enum numbering.
+    int shape = 0;
+    switch (type) {
+      case CT_POINTER: shape = 0; break;
+      case CT_HAND: shape = 1; break;
+      case CT_IBEAM: shape = 2; break;
+      case CT_CROSS: shape = 3; break;
+      case CT_HELP: shape = 4; break;
+      case CT_WAIT: shape = 5; break;
+      case CT_PROGRESS: shape = 6; break;
+      case CT_GRAB: shape = 7; break;
+      case CT_GRABBING: shape = 8; break;
+      case CT_MOVE: shape = 9; break;
+      case CT_NOTALLOWED: shape = 10; break;
+      case CT_NODROP: shape = 11; break;
+      case CT_COPY: shape = 12; break;
+      case CT_ALIAS: shape = 13; break;
+      case CT_CELL: shape = 14; break;
+      case CT_VERTICALTEXT: shape = 15; break;
+      case CT_ZOOMIN: shape = 16; break;
+      case CT_ZOOMOUT: shape = 17; break;
+      case CT_CONTEXTMENU: shape = 18; break;
+      case CT_EASTRESIZE: shape = 19; break;
+      case CT_WESTRESIZE: shape = 20; break;
+      case CT_NORTHRESIZE: shape = 21; break;
+      case CT_SOUTHRESIZE: shape = 22; break;
+      case CT_NORTHEASTRESIZE: shape = 23; break;
+      case CT_NORTHWESTRESIZE: shape = 24; break;
+      case CT_SOUTHEASTRESIZE: shape = 25; break;
+      case CT_SOUTHWESTRESIZE: shape = 26; break;
+      case CT_NORTHSOUTHRESIZE: shape = 27; break;
+      case CT_EASTWESTRESIZE: shape = 28; break;
+      case CT_NORTHEASTSOUTHWESTRESIZE: shape = 29; break;
+      case CT_NORTHWESTSOUTHEASTRESIZE: shape = 30; break;
+      case CT_COLUMNRESIZE: shape = 31; break;
+      case CT_ROWRESIZE: shape = 32; break;
+      default: break;
+    }
+    services_->cursor(document_, shape);
+    return true;
+  }
+
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
   CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }

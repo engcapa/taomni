@@ -77,6 +77,10 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
     if (auto self = weak.lock(); self && !self->closed_ &&
         !self->Emit(6, document, flags, protocol, nullptr, 0)) self->Shutdown();
   };
+  services.cursor = [weak](int document, int shape) {
+    if (auto self = weak.lock(); self && self->visible_ && !self->closed_ &&
+        !self->Emit(11, 0, shape, document, nullptr, 0)) self->Shutdown();
+  };
   services.new_tab = [weak](int document, bool background, const std::string& address) {
     if (auto self = weak.lock(); self && self->visible_ && !self->closed_ &&
         !self->Emit(10, 0, background ? 1 : 0, document, address.data(), address.size()))

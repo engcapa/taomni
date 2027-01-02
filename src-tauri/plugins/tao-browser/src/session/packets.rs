@@ -226,6 +226,11 @@ impl Packets {
                     }
                 }
             }
+            11 if viewport != 0
+                && frame == 0
+                && width <= 32
+                && self.tools.owns_document(height)
+                && payload.is_empty() => {}
             10 if viewport != 0
                 && frame == 0
                 && width <= 1
