@@ -59,6 +59,9 @@ def workspace(root: str) -> str:
 
 
 def setup(ctx: Any) -> None:
+    from . import local_html_access
+    if ctx.case_id in local_html_access.FROZEN_OFFLINE:
+        local_html_access.setup_offline(ctx)
     platform_workspace_root.setup(ctx)
     native = (ctx.cfg.get("app") or {}).get("mode") == "native"
     root = ctx.values["platform_workspace_root"] + "/file-open-" + uuid4().hex[:10]
@@ -95,8 +98,7 @@ def setup(ctx: Any) -> None:
         ctx.values["file_open_zip_sha"] = hashlib.sha256(archive.getvalue()).hexdigest()
         ctx.values["file_open_zip_member_sha"] = hashlib.sha256(report).hexdigest()
     if ctx.case_id == "TC-BV2-ACCESS-001":
-        from .local_html_access import add_report
-        add_report(ctx, files)
+        local_html_access.add_report(ctx, files)
     browser_origin = ctx.values.get("browser_site_origin") if isinstance(ctx.values, dict) else None
     if isinstance(browser_origin, str) and browser_origin.startswith("http://127.0.0.1:"):
         files["browser-link.md"] = (

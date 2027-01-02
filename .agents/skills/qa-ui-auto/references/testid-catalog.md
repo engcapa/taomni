@@ -612,6 +612,24 @@
 - `[data-testid="browser-history-search"]` — interactive — F-BROWSER-1.browser-history-search
 - `[data-testid="browser-home"]` — display — F-BROWSER-1.browser-home
 - `[data-search-id="file-open-local-html"]` — display — F-BROWSER-1.local-document-anchor
+- `[data-testid="local-html-access-network"]` — interactive — F-BROWSER-1.local-html-access-network
+  ↳ `[data-testid="local-html-access-network"][aria-checked="false"]:not([aria-busy="true"])` — alias
+  ↳ `[data-testid="local-html-access-network"][aria-checked="true"]:not([aria-busy="true"])` — alias
+- `[data-testid="local-html-access-scripts"]` — interactive — F-BROWSER-1.local-html-access-scripts
+  ↳ `[data-testid="local-html-access-scripts"][aria-checked="false"]:not([aria-busy="true"])` — alias
+  ↳ `[data-testid="local-html-access-scripts"][aria-checked="true"]:not([aria-busy="true"])` — alias
+  ↳ `[data-testid="local-html-access-scripts"][aria-checked="false"]` — alias
+- `[data-testid="local-html-access-resources"]` — interactive — F-BROWSER-1.local-html-access-resources
+  ↳ `[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])` — alias
+  ↳ `[data-testid="local-html-access-resources"][aria-checked="true"]:not([aria-busy="true"])` — alias
+- `[data-testid="local-html-access-offline"]` — interactive — F-BROWSER-1.local-html-access-offline
+  ↳ `[data-testid="local-html-access-offline"]:disabled` — alias
+- `[data-testid="html-network-access"]` — display — F-BROWSER-1.html-network-access
+  ↳ `[data-testid="html-network-access"][data-allowed="false"]` — alias
+  ↳ `[data-testid="html-network-access"][data-allowed="true"]` — alias
+- `[data-testid="html-script-access"]` — display — F-BROWSER-1.html-script-access
+  ↳ `[data-testid="html-script-access"][data-allowed="false"]` — alias
+  ↳ `[data-testid="html-script-access"][data-allowed="true"]` — alias
 - `[data-testid="local-document-scripts"]` — interactive — F-BROWSER-1.local-document-scripts
   ↳ `[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]` — alias
   ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]` — alias

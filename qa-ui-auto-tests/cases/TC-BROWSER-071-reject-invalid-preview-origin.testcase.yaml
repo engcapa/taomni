@@ -13,7 +13,6 @@ tags:
 - security
 fixtures:
 - reset_db
-- offline_local_html
 - browser_site
 - file_open_files
 ui_standard: [UI-TAB-03, UI-SRF-01, UI-FBK-04, UI-FRM-07, UI-DST-02, UI-DLG-04, UI-DLG-10]

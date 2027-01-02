@@ -11,10 +11,22 @@ from .backup_policy import isolated_data_root
 from .platform_workspace_root import browser_eval
 
 
+# These workflows have byte-for-byte frozen case files or fixture arrays in
+# scripts/browser-v2/{document_retention,mixed_document_core}. Their existing
+# file_open_files setup owns the explicit offline configuration. Importantly,
+# this does not apply to new cases or to Mail, temporary and remote sources.
+FROZEN_OFFLINE = frozenset({
+    "TC-BROWSER-002", "TC-BROWSER-004", "TC-BROWSER-008", "TC-BROWSER-011",
+    "TC-BROWSER-017", "TC-BROWSER-070", "TC-BROWSER-071",
+    "TC-BV2-OFFLINE-CLOSE-001", "TC-BV2-OFFLINE-RETURN-001",
+})
+
+
 def setup_offline(ctx):
     """Seed the same persisted switches written by Settings, without a product test hook."""
     names = ctx.fixtures
-    if names.count("offline_local_html") != 1 or "reset_db" not in names[:names.index("offline_local_html")]:
+    fixture = "file_open_files" if ctx.case_id in FROZEN_OFFLINE else "offline_local_html"
+    if names.count(fixture) != 1 or "reset_db" not in names[:names.index(fixture)]:
         raise RuntimeError("Offline HTML is restricted to a reset, isolated QA profile")
     if ctx.cfg["app"]["mode"] == "browser":
         ctx.page.goto(ctx.cfg["app"]["base_url"], wait_until="domcontentloaded")

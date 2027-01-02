@@ -73,9 +73,10 @@ describe("global file-opening settings", () => {
     expect(screen.queryByTestId("html-preview-proxy-mode")).toBeNull();
     expect(screen.queryByTestId("feature-custom-proxy-host")).toBeNull();
     expect(screen.getByTestId("file-open-association-html")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /Offline HTML document/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Local HTML document/ })).toBeInTheDocument();
     expect(await screen.findByTestId("local-document-scripts")).toHaveAttribute("aria-checked", "false");
     expect(screen.getByTestId("file-open-local-html-settings")).toHaveTextContent("Remote images");
+    expect(screen.getByTestId("local-html-access")).toHaveTextContent("Mail attachments and temporary copies stay offline");
     expect(screen.queryByTestId("browser-local-html-proxy-mode")).toBeNull();
     expect(consumePendingSettingsSection()).toBeNull();
     expect(localStorage.getItem("taomni.appProxy")).toBe("unchanged");
@@ -90,6 +91,7 @@ describe("global file-opening settings", () => {
     expect(screen.getByTestId("file-open-alternative-hint")).not.toHaveTextContent("Ctrl/⌘");
     expect(screen.getByRole("heading", { name: "本地 HTML" })).toBeInTheDocument();
     expect(screen.getByTestId("file-open-local-html-settings")).toHaveTextContent("本地 HTML 在独立文档中离线打开");
-    expect(screen.getByRole("option", { name: /离线 HTML 文档/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /本地 HTML 文档/ })).toBeInTheDocument();
+    expect(screen.getByTestId("local-html-access")).toHaveTextContent("邮件附件和临时副本始终离线，禁止执行脚本");
   });
 });
