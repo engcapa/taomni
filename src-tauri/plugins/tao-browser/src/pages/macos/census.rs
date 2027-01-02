@@ -282,6 +282,12 @@ impl Guard {
                 UDP_MULTICAST => "browser-apple-udp-multicast",
                 UDP_RESERVED => "browser-apple-udp-reserved-address",
                 UDP_LOOPBACK => "browser-apple-udp-loopback-control",
+                -34 => "browser-apple-relay-udp-no-peer",
+                -35 => "browser-apple-relay-udp-peer",
+                -36 => "browser-apple-relay-family",
+                -37 => "browser-apple-relay-tcp-no-peer",
+                -38 => "browser-apple-relay-tcp-address",
+                -39 => "browser-apple-relay-tcp-port",
                 _ => "browser-apple-process-count",
             }));
         }

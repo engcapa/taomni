@@ -57,24 +57,27 @@ fn darwin_descriptor_snapshot_separates_unbound_listening_connected_and_stale_so
     // SAFETY: the previous call returned the sole descriptor owner.
     let inert = unsafe { OwnedFd::from_raw_fd(raw) };
     assert_eq!(sample(inert.as_raw_fd(), b'n', 0, true), (1, 0));
-    assert_eq!(sample(inert.as_raw_fd(), b'n', 0, false), (-18, 0));
+    assert_eq!(sample(inert.as_raw_fd(), b'n', 0, false), (-37, 0));
     assert_eq!(sample(inert.as_raw_fd(), b'r', 0, true), (-13, 0));
     assert_eq!(sample(listener.as_raw_fd(), b'n', 0, true), (-14, 0));
+    assert_eq!(sample(listener.as_raw_fd(), b'n', 0, false), (-14, 0));
     let client = TcpStream::connect(peer).unwrap();
     let (server, source) = listener.accept().unwrap();
     let client_fd = client.as_raw_fd();
     assert_eq!(sample(client_fd, b'n', 0, true), (1, 0));
     assert_eq!(sample(client_fd, b'b', 0, true), (-13, 0));
     assert_eq!(sample(server.as_raw_fd(), b'n', 0, true), (-16, 0));
+    assert_eq!(sample(server.as_raw_fd(), b'n', 0, false), (-39, 0));
     assert_eq!(sample(client_fd, b'n', source.port(), false), (1, 1));
     assert_eq!(sample(client_fd, b'n', source.port(), true), (-18, 0));
     for host in ["127.0.0.1", "::1"] {
         let udp = UdpSocket::bind((host, 0)).unwrap();
         assert_eq!(sample(udp.as_raw_fd(), b'n', 0, true), (1, 0));
+        assert_eq!(sample(udp.as_raw_fd(), b'n', 0, false), (-34, 0));
         // No payload. Check the actual Darwin PCB, including byte order.
         udp.connect((host, 1980)).unwrap();
         assert_eq!(sample(udp.as_raw_fd(), b'n', 0, true), (UDP_LOOPBACK, 0));
-        assert_eq!(sample(udp.as_raw_fd(), b'n', 0, false), (-18, 0));
+        assert_eq!(sample(udp.as_raw_fd(), b'n', 0, false), (-35, 0));
         let dns_port = UdpSocket::bind((host, 0)).unwrap();
         dns_port.connect((host, 53)).unwrap();
         assert_eq!(

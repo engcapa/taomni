@@ -36,12 +36,13 @@ static void check(int family) {
   int matches = 0;
   calls = 0;
   assert(tao_mac_socket(getpid(), fd, 'n', NULL, &native, 0, &matches) == 1);
+  assert(tao_mac_socket(getpid(), fd, 'n', &relay, NULL, 0, &matches) == RELAY_UDP_NO_PEER);
   assert(!calls);
   // UDP connect records the tuple. Do not send any payload.
   assert(connect(fd, ipv4 ? (const struct sockaddr*)&v4 : (const struct sockaddr*)&v6,
                  ipv4 ? sizeof(v4) : sizeof(v6)) == 0);
   assert(tao_mac_socket(getpid(), fd, 'r', NULL, &native, 0, &matches) == WRONG_ROLE);
-  assert(tao_mac_socket(getpid(), fd, 'n', &relay, NULL, 0, &matches) == RELAY_PEER);
+  assert(tao_mac_socket(getpid(), fd, 'n', &relay, NULL, 0, &matches) == RELAY_UDP_PEER);
   assert(!calls);
   const int outcomes[][2] = {{1, 1}, {0, UDP_PEER}, {2, UDP_PEER}, {-28, UDP_PEER},
                              {-29, -29}, {-30, -30}, {-31, -31}, {-32, -32}, {-33, -33},
@@ -54,8 +55,38 @@ static void check(int family) {
   assert(close(fd) == 0);
 }
 
+static void relay_tcp(void) {
+  for (uint16_t diagnostic = 0; diagnostic <= 1; ++diagnostic) {
+    const struct TaoBinding relay = {.port = 1980, .diagnostic = diagnostic};
+    struct socket_info s = {.soi_family = AF_INET, .soi_type = SOCK_STREAM,
+                            .soi_kind = SOCKINFO_TCP, .soi_protocol = IPPROTO_TCP};
+    struct in_sockinfo* peer = &s.soi_proto.pri_tcp.tcpsi_ini;
+    assert(relay_peer(&s, &relay) == RELAY_TCP_NO_PEER);
+    peer->insi_fport = htons(relay.port);
+    assert(relay_peer(&s, &relay) == RELAY_TCP_ADDRESS);
+    peer->insi_faddr.ina_46.i46a_addr4.s_addr = htonl(INADDR_LOOPBACK);
+    assert(relay_peer(&s, &relay) == 1);
+    assert(relay_peer(&s, NULL) == RELAY_PEER);
+    peer->insi_fport = htons(relay.port + 1);
+    assert(relay_peer(&s, &relay) == RELAY_TCP_PORT);
+    peer->insi_fport = htons(relay.port);
+    s.soi_family = AF_INET6;
+    assert(relay_peer(&s, &relay) == RELAY_FAMILY);
+    s.soi_family = AF_INET;
+    s.soi_protocol = 0;
+    assert(relay_peer(&s, &relay) == SOCKET_KIND);
+    s.soi_protocol = IPPROTO_TCP;
+    s.soi_options = SO_ACCEPTCONN;
+    assert(relay_peer(&s, &relay) == TCP_LISTENER);
+    s.soi_options = 0;
+    s.soi_proto.pri_tcp.tcpsi_state = TSI_S_LISTEN;
+    assert(relay_peer(&s, &relay) == TCP_LISTENER);
+  }
+}
+
 int main(void) {
   check(AF_INET);
   check(AF_INET6);
+  relay_tcp();
   return 0;
 }
