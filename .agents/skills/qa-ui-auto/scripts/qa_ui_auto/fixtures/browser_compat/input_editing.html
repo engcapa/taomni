@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Editing on a real page</title>
+<style>
+  body { margin: 0; color: #143552; background: #e6f1eb; font: 18px sans-serif; }
+  header { padding-left: 14px; background: #124468; color: white; line-height: 36px; }
+  input, a { display: block; margin: 8px 14px; width: 300px; height: 48px; box-sizing: border-box;
+    padding: 0 10px; line-height: 44px; font: 20px monospace; }
+  a { padding-top: 10px; background: #86d6bc; }
+  p { margin: 14px; }
+</style>
+<header>Protected browser input checks</header>
+<input id="one" aria-label="Source" spellcheck="false" autocomplete="off">
+<input id="two" aria-label="Destination" spellcheck="false" autocomplete="off">
+<a href="destination">Open a new document</a>
+<p>The source and destination fields belong to a sandboxed web page.</p>
+<script>
+"use strict";
+const token = location.pathname.split("/")[1];
+const mark = name => fetch("mark", {method:"POST", body:"editing." + name, cache:"no-store"});
+const one = document.querySelector("#one"), two = document.querySelector("#two");
+one.value = token;
+let stage = 0;
+function watch(element, event, index, valid) {
+  element.addEventListener(event, e => {
+    if (index !== stage || !e.isTrusted || !valid(e)) return void mark("failed");
+    ++stage;
+    if (stage === 6) void mark("exact");
+  }, {once: true});
+}
+watch(one, "dblclick", 0, () => document.activeElement === one &&
+  one.selectionStart === 0 && one.selectionEnd === token.length);
+watch(one, "copy", 1, () => one.value === token);
+watch(two, "focus", 2, () => !two.value);
+watch(two, "paste", 3, e => e.clipboardData.getData("text/plain") === token);
+watch(two, "cut", 4, () => two.selectionStart === 0 && two.selectionEnd === token.length);
+watch(two, "input", 5, e => e.inputType === "deleteByCut" && two.value === "");
+// The paste's insertFromPaste input precedes the final deleteByCut.
+function guard(e) {
+  if (e.inputType === "insertFromPaste") {
+    if (!e.isTrusted || two.value !== token || stage !== 4) void mark("failed");
+    e.stopImmediatePropagation();
+  }
+}
+two.addEventListener("input", guard, true);
+if ("__TAURI_INTERNALS__" in window || "__TAURI__" in window || "taomni" in window ||
+    window.chrome?.taomni) void mark("failed");
+else void mark("bridge-absent").then(() => mark("ready"));
+</script>
+</html>

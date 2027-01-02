@@ -248,6 +248,21 @@ def click(case, ctx, phase):
     return {"gesture": "native", "action": phase}
 
 
+def indicators(ctx, expected):
+    # A page can observe end-of-track before Chromium closes the source.
+    # Wait for native retirement independently. Never accept "stopping" or
+    # an empty crashed workbench as a completed device revocation.
+    def matches():
+        state = ctx.session.execute("""
+            const e = document.querySelector('[data-testid=bv2-surface] canvas');
+            if (!e?.dataset.frame || !e.getClientRects().length) return null;
+            return [...document.querySelectorAll('[data-testid=bv2-media-indicator]')]
+              .map(n => [n.dataset.device,n.dataset.phase]);
+        """)
+        return state is not None and len(state) == len(expected) and dict(state) == expected
+    until(matches, "Native capture indicators disagreed with the live media tracks", 6)
+
+
 def observe(case, ctx, phase):
     media = case.media
     fields = media.confirm_frames(ctx, phase) if phase in VIDEO else None
@@ -267,6 +282,8 @@ def observe(case, ctx, phase):
               "Live recording lost its original process or identity")
         case.active = current
         return dict(data, process=current.proof(), liveTracks=2)
+    if phase in ("replayed", "both-revoked", "camera-revoked"):
+        indicators(ctx, {"microphone": "active"} if phase == "camera-revoked" else {})
     if phase == "replayed":
         return dict(data, recordingRetained=False, tracksEnded=2, blobReleased=True)
     return {"event": phase, "liveTracks": int(phase == "camera-revoked")}

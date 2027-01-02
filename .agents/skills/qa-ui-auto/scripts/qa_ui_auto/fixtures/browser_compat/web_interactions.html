@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Station desk</title>
+<style>
+  body { margin:0; color:#193956; background:#f3f7ed; font:18px/1.5 sans-serif }
+  header { padding:15px 28px; font-size:24px; background:#184b7e; color:white }
+  main { height:72vh; padding:192px 28px 20px; background:linear-gradient(120deg,#fcf1df,#dae9ec) }
+  button, input { position:absolute; top:90px; left:24px; height:50px; width:282px;
+    background:#176753; color:white; border:none; border-radius:6px; font:18px sans-serif }
+  #later { top:154px; background:#9b3750 }
+  output { display:block; width:70%; padding:14px; background:white; border-left:6px solid #c98240 }
+</style>
+<header>Field stations &nbsp; / &nbsp; Survey desk</header>
+<main>
+  <h1>Survey notes</h1>
+  <p>Follow the north trail to the lake. Record the water level and check the footbridge.</p>
+  <output id="result">Open observation log</output>
+  <button id="act" type="button">Review notes</button>
+  <button id="later" type="button" hidden>Open a second map</button>
+  <input id="pick" type="file" accept=".txt" hidden>
+</main>
+<script>
+"use strict";
+const task = "$TASK";
+const act = document.getElementById("act");
+const pick = document.getElementById("pick");
+const later = document.getElementById("later");
+const result = document.getElementById("result");
+const mark = event => fetch("mark", {method:"POST",body:task+"."+event,keepalive:true});
+if (task === "upload") {
+  act.hidden = true;
+  pick.hidden = false;
+  pick.addEventListener("cancel", () => mark(!pick.files.length ? "denied" : "failed"));
+  pick.addEventListener("change", async () => {
+    const file = pick.files[0];
+    if (pick.files.length !== 1 || file.name !== "survey.txt" || file.webkitRelativePath ||
+        !["survey.txt","C:\\fakepath\\survey.txt"].includes(pick.value)) return mark("failed");
+    const response = await fetch("submission", {method:"POST",body:file});
+    await mark(response.ok ? "exact" : "failed");
+  });
+}
+if (task === "address") {
+  act.textContent = "Update map location";
+  later.hidden = false;
+  window.open("unsolicited", "_blank");
+  later.onclick = event => {
+    if (!event.isTrusted) return mark("failed");
+    const pending = window.open("", "_blank");
+    if (!pending) return mark("failed");
+    setTimeout(() => { pending.location.href = "map?station=west#lake"; }, 160);
+    mark("click");
+  };
+}
+if (task === "auth") act.textContent = "Sign in to the station";
+act.onclick = event => {
+  if (!event.isTrusted) return mark("failed");
+  if (task === "dialogs") {
+    alert("Lake level");
+    if (confirm("Discard field notes?")) return mark("failed");
+    const value = prompt("Station name", "North pier");
+    if (value !== "Lakeview") return mark("failed");
+    result.value = value;
+    window.onbeforeunload = event => { event.preventDefault(); event.returnValue = true; };
+    mark("exact");
+  } else if (task === "auth") {
+    location.href = "restricted";
+  } else if (task === "address") {
+    history.pushState({}, "", "address?station=east#bridge");
+    mark("exact");
+  }
+};
+if (task === "map" && window.opener !== null) mark("failed");
+if (!("__TAURI_INTERNALS__" in window) && !("__TAURI__" in window)
+    && !("taomni" in window) && !window.chrome?.taomni) mark("bridge-absent");
+mark("ready");
+</script>
+</html>

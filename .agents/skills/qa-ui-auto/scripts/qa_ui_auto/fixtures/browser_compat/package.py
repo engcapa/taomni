@@ -113,8 +113,13 @@ class Package:
               and identity["source_sha256"] == source_identity(ROOT)
               and record["schema"] == 3 and record["platform"] == target()
               and record["source"] == head and not env.get("TAOMNI_CEF_WORKBENCH_PIN")
-              and record.get("mediaSource", False) is (owner.case_id in ("TC-BV2-COMPAT-005", "TC-BV2-COMPAT-018"))
+              and record.get("mediaSource", False) is (owner.case_id in ("TC-BV2-COMPAT-005", "TC-BV2-COMPAT-018", "TC-BV2-COMPAT-026"))
               and record.get("relayDesktop", False) is (owner.case_id == "TC-BV2-COMPAT-019")
+              and record.get("stockDesktop", False) is (owner.case_id in (
+                  "TC-BV2-COMPAT-020", "TC-BV2-COMPAT-033", "TC-BV2-COMPAT-034", "TC-BV2-COMPAT-035"))
+              and (not record.get("stockDesktop") or (
+                  not record["dock"] and not record.get("failureProbes") and not workbench
+                  and not {"upgrade", "legacy", "namespaceSdk", "relayDesktop"}.intersection(record)))
               and (not record.get("relayDesktop") or (
                   target().startswith(("linux-", "darwin-")) and not record["dock"]
                   and not record.get("failureProbes") and not workbench
@@ -125,6 +130,7 @@ class Package:
         self.descriptor = dict(source=head, platform=target(), coreSha256=identity["binary_sha256"],
                                coreVersion=json.loads((ROOT / "package.json").read_bytes())["version"],
                                relayDesktop=record.get("relayDesktop", False),
+                               stockDesktop=record.get("stockDesktop", False),
                                mediaSource=record.get("mediaSource", False),
                                dock=record["dock"], failureProbes=record.get("failureProbes", False), input="archive" if release else "installed",
                                namespaceSdk=record.get("namespaceSdk"),

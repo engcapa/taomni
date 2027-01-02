@@ -29,9 +29,10 @@ def native(*numbers):
 
 
 GROUPS = {
-    "controlled": (DRAFT, *native(2, 3, 4, 8, 9, 10, 11, 14, 15, 16, 17)),
+    "controlled": (DRAFT, *native(2, 3, 4, 8, 9, 10, 11, 14, 15, 16, 17, 21, 22, 23, 24, 25, 30)),
     "migration": native(1),
-    "media": native(5, 18),
+    "media": native(5, 18, 26),
+    "stock": native(20, 33, 34, 35),
     "diagnostic": native(6, 7),
     "public": (*PUBLIC, *native(12)),
     "rollback": native(13),
@@ -68,7 +69,7 @@ def check_scope(group, *, public=False, diagnostic=False, env=None):
 
 
 def options(group):
-    return dict(relay=group == "relay", dock=group == "dock", upgrade=group in ("public", "migration", "diagnostic", "rollback"),
+    return dict(stock=group == "stock", relay=group == "relay", dock=group == "dock", upgrade=group in ("public", "migration", "diagnostic", "rollback"),
                 media=group == "media", probe=group in ("controlled", "diagnostic"),
                 legacy=group == "migration" and current() == "windows-x86_64")
 
@@ -92,7 +93,7 @@ def base_env(group):
 
 
 def enroll_windows(group):
-    if os.name == "nt" and group not in ("restricted", "public", "rollback"):
+    if os.name == "nt" and group not in ("restricted", "public", "rollback", "stock"):
         return PEERS
     return None
 
@@ -131,6 +132,7 @@ def pinned_env(env, group, stage, kit=None):
     require(all(record[entry] is flags[key] for entry, key in
                 (("mediaSource", "media"), ("dock", "dock"), ("failureProbes", "probe")))
             and ("legacy" in record) == flags["legacy"] and ("upgrade" in record) == flags["upgrade"]
+            and record.get("stockDesktop", False) is flags["stock"]
             and record.get("relayDesktop", False) is flags["relay"]
             and record.get("namespaceSdk") == (kit.identity if kit else None)
             and "ports" not in record, "Group does not match the comparison binaries")
@@ -189,6 +191,7 @@ def record_stage(group, stage, output, record):
              "dock": record["dock"], "mediaSource": record["mediaSource"],
              "failureProbes": record["failureProbes"], "trust": "disposable comparison key",
              "relayDesktop": record.get("relayDesktop", False),
+             "stockDesktop": record.get("stockDesktop", False),
              "namespaceSdk": record.get("namespaceSdk"),
              "versions": {k: {name: v for name, v in record[k].items() if name != "pin"}
                           for k in PINS if k in record}}
@@ -233,7 +236,7 @@ def main():
             "Alternate local displays require a controlled native group")
     kit = None
     if args.namespace_kit or args.kit_sha256 or args.iris:
-        require(args.namespace_kit and args.kit_sha256 and args.local and group not in {"restricted", "relay"},
+        require(args.namespace_kit and args.kit_sha256 and args.local and group not in {"restricted", "relay", "stock"},
                 "The Linux namespace launcher requires a local signed comparison")
         from linux_sdk import Kit
         kit = Kit(args.namespace_kit, args.kit_sha256, iris=args.iris)
@@ -259,10 +262,10 @@ def main():
                 qualify(stage, upgrade=flags["upgrade"])
             record = pinned_env(env, group, stage, kit)
             record_stage(group, stage, output, record)
-        if os.name == "nt" and any(case in native(2, 3, 4) for case in ids):
+        if os.name == "nt" and any(case in native(2, 3, 4, 33, 34, 35) for case in ids):
             from windows_trace import observer
             observer(scratch, output, env)
-        if any(case in native(3, 4) for case in ids):
+        if any(case in native(3, 4, 35) for case in ids):
             browser = args.reference or provision(cache, scratch / "chrome")
             env["TAOMNI_QA_BROWSER_CHROME"] = str(browser.resolve(strict=True))
         # Complete the verified build before starting temporary trust, OS

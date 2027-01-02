@@ -1,0 +1,108 @@
+id: TC-BV2-COMPAT-020
+title: Draw and read back two WebGL layers in the signed stock browser
+description: >-
+  Load an original controlled page. Compare two GPU shader draws against the actual visible application
+  canvas, send a native wheel gesture and verify new colours on the same graphics process. Keep the
+  observed adapter class separate from hardware qualification. Require an orderly signed shutdown.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_desktop]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 540
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-20-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 1}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_graphics}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: graphics-ready
+- assert_not_visible: '[data-testid="bv2-gate"]'
+- screenshot: graphics-before.png
+- browser_compat_action: graphics-scroll
+- assert_browser_compat: graphics-repainted
+- screenshot: graphics-after.png
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-enable-tao-browser"]'
+- assert_browser_compat: stopped
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-GL-launch
+    requirement: Enable the signed browser from the module store and explicitly approve the first navigation.
+    ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 18, 20, 21, 25]
+    checkpoints:
+    - {step: 3, expectation: 'The fresh QA desktop displays its status bar.'}
+    - {step: 8, expectation: 'The store finishes scanning the signed browser.'}
+    - {step: 10, expectation: 'The module can be disabled after enablement.'}
+    - {step: 12, expectation: 'The verified host reports readiness.'}
+    - {step: 13, expectation: 'The browser launcher is visible.'}
+    - {step: 14, expectation: 'The active policy uses Chrome transport defaults.'}
+    - {step: 15, expectation: 'There is no active identity process.'}
+    - {step: 16, expectation: 'Initial route consent has not been granted.'}
+    - {step: 17, expectation: 'Exactly one browser rail entry exists.'}
+    - {step: 19, expectation: 'The browser workbench is open.'}
+    - {step: 22, expectation: 'The initial review focuses the cancellation button.'}
+    - {step: 23, expectation: 'Route review reports real-time traffic separately.'}
+    - {step: 24, expectation: 'The dialog explicitly rules out direct fallback.'}
+    - {step: 26, expectation: 'Positive confirmation closes the review.'}
+    - {step: 27, expectation: 'The live surface reports the normal sandbox and Chrome transport.'}
+    results: [3, 8, 10, 12, 13, 14, 15, 16, 17, 19, 22, 23, 24, 26, 27]
+  - id: V-GL-draw
+    requirement: Verify a WebGL 1 and WebGL 2 draw before and after native scrolling.
+    ui_standard: [UI-BTN-04, UI-A11Y-01, UI-FBK-04, UI-SRF-04]
+    actions: [31]
+    checkpoints:
+    - {step: 28, expectation: 'The signed sandboxed GPU owns the approved ANGLE backend. Both shaders draw their expected center and corner colours, and both are visible in the workbench.'}
+    - {step: 29, expectation: 'No preview gate is visible.'}
+    - {step: 32, expectation: 'A trusted wheel scroll repaints both layers with different expected values. The document, canvas and supervised GPU identities remain unchanged.'}
+    results: [28, 29, 32]
+  - id: V-GL-shutdown
+    requirement: Close the final page and verify the original host and its unique engine retire in order.
+    ui_standard: [UI-BTN-04, UI-A11Y-01, UI-FBK-04, UI-SRF-04]
+    actions: [35, 37, 38, 39, 40, 42, 43, 45]
+    checkpoints:
+    - {step: 34, expectation: 'The installed host and engine are live before the close request.'}
+    - {step: 36, expectation: 'The canvas and engine disappear within the release deadline. The original host stays alive.'}
+    - {step: 41, expectation: 'The normal close count excludes renderer loss. The engine proves an orderly exit.'}
+    - {step: 44, expectation: 'The matching module can be disabled.'}
+    - {step: 46, expectation: 'The store returns to the disabled state.'}
+    - {step: 47, expectation: 'The original host and its entire engine tree are gone. The desktop stays alive.'}
+    - {step: 48, expectation: 'The desktop reported no runtime errors.'}
+    results: [34, 36, 41, 44, 46, 47, 48]

@@ -91,20 +91,32 @@ def workspace(scratch: Path) -> Path:
     return staged
 
 
-def compile_host(core: Path, target: Path, pin: str, *, workbench: bool, namespace=False, relay=False) -> Path:
+def compile_host(core: Path, target: Path, pin: str, *, workbench: bool, namespace=False, relay=False,
+                 stock=False) -> Path:
     env = dict(os.environ, TAOMNI_CEF_RUNTIME_SHA256=pin, CARGO_TARGET_DIR=str(target))
     require(not any(env.get(key) for key in ("TAOMNI_CEF_WORKBENCH_PIN", "TAOMNI_CEF_COMPAT_PIN",
                                                 "TAOMNI_CEF_COMPAT_UPGRADE_PIN", "TAOMNI_CEF_COMPAT_LEGACY_PIN")),
             "do not reuse a desktop pin while constructing a new host")
+    if stock:
+        require(not (workbench or namespace or relay) and not any(
+            env.get(key) for key in ("TAOMNI_CEF_DATAGRAM_AUTHORITIES",
+                                     "TAOMNI_CEF_WEB_COMPARISON", "TAOMNI_CEF_COMPARISON_CONTROLS")),
+            "The desktop route cannot inherit a controlled transport or a WFP enrollment")
     if os.name == "nt":
         feature = "windows-cef-candidate" if workbench else "windows-cef-comparison"
+        if stock:
+            feature = "windows-cef-stock-comparison"
         if workbench:
             env.pop("TAOMNI_CEF_DATAGRAM_AUTHORITIES", None)
     else:
         require(not workbench, "the loopback workbench requires Windows")
         feature = "linux-namespace-comparison" if namespace else "posix-cef-candidate"
-    if relay and sys.platform == "linux":
-        feature = "posix-cef-release"
+    if relay:
+        require(not workbench and not namespace and sys.platform in ("darwin", "linux"),
+                "Only an isolated POSIX comparison may use the relay host")
+        feature = "posix-cef-relay-control"
+    elif sys.platform == "linux" and not namespace:
+        feature = "linux-stock-comparison"
     subprocess.run(["cargo", "build", "--release", "--locked", "-p", NAME,
                     "--features", feature], cwd=core, env=env, check=True)
     result = target / "release" / HOST
@@ -295,7 +307,7 @@ def run_fixture(stage: Path, upgrade: bool) -> None:
 
 def build(stage: Path, scratch: Path, cache: Path, target: Path,
           *, dock: bool, upgrade: bool, ports: dict | None, assemble_only: bool, probe: bool = False,
-          media: bool = False, legacy: bool = False, kit=None, relay: bool = False) -> None:
+          media: bool = False, legacy: bool = False, kit=None, relay: bool = False, stock: bool = False) -> None:
     require(stage.name.startswith("bv3-") and len(stage.name) == 36 and not stage.exists()
             and stage.resolve() == stage and not scratch.exists(), "expected new isolated directories")
     source = clean_source()
@@ -308,17 +320,21 @@ def build(stage: Path, scratch: Path, cache: Path, target: Path,
     require(not relay or (not (ports or probe or dock or upgrade or kit or legacy or media)
                           and current().startswith(("darwin-", "linux-"))),
             "Only stock POSIX comparisons can qualify the relay")
+    require(not stock or not (ports or probe or dock or upgrade or kit or legacy or media or relay),
+            "The ordinary desktop package has no failure probes, private SDK or synthetic source")
     raw, files = prepare(cache, scratch / "engine", dock, probe, media, kit, relay=relay)
     raw, pin = inventory(raw, files, ports)
     (stage / "cef-index.json").write_bytes(raw)
     subprocess.run(["pnpm.cmd" if os.name == "nt" else "pnpm", "exec", "vite", "build",
                     "--config", "src-tauri/plugins/tao-browser/vite.config.ts"], cwd=ROOT, check=True)
-    host = compile_host(CORE, target, pin, workbench=ports is not None, namespace=bool(kit), relay=relay)
+    host = compile_host(CORE, target, pin, workbench=ports is not None, namespace=bool(kit), relay=relay, stock=stock)
     signer = Signer()
     record = {"schema": 3, "platform": current(), "source": source, "dock": dock, "failureProbes": probe, "mediaSource": media,
               "current": package(stage / "current", signer, host, raw, files, BASE)}
     if relay:
         record["relayDesktop"] = True
+    if stock:
+        record["stockDesktop"] = True
     if kit:
         record["namespaceSdk"] = kit.identity
     if upgrade:

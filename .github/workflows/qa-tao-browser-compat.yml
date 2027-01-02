@@ -25,7 +25,7 @@ jobs:
           import json, os
           group, selected = os.environ["CHECK"], os.environ["IMAGE"]
           targets = ["windows-2025", "macos-15", "macos-15-intel"]
-          if group not in ("controlled", "migration", "media", "diagnostic", "public", "rollback", "dock", "relay", "restricted"):
+          if group not in ("controlled", "migration", "media", "diagnostic", "public", "rollback", "dock", "relay", "stock", "restricted"):
               raise SystemExit("Explicit comparison group missing")
           if group == "restricted":
               targets = ["windows-2025"]
@@ -126,13 +126,13 @@ jobs:
           fi
           python -B -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat
           node --test qa-ui-auto-tests/native/browser-v2/compat/capture_stop.test.mjs
-          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab test_browser_compat_operations test_browser_compat_media test_browser_compat_relay test_browser_compat_windows
+          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab test_browser_compat_operations test_browser_compat_media test_browser_compat_meeting test_browser_compat_stock test_browser_compat_web_interactions test_browser_compat_relay test_browser_compat_windows
           cmake --version
           ninja --version
           cargo --version
           df -h
       - name: Prepare and verify temporary comparison HTTPS trust
-        if: (inputs.group == 'controlled' || inputs.group == 'migration' || inputs.group == 'media' || inputs.group == 'relay')
+        if: (inputs.group == 'controlled' || inputs.group == 'migration' || inputs.group == 'media' || inputs.group == 'relay' || inputs.group == 'stock')
         timeout-minutes: 3
         env:
           TAOMNI_QA_BROWSER_LAB: disposable-runner
@@ -162,7 +162,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/tao-verified-sdk
-          key: tao-browser-sdk-158-8127-108-${{ matrix.target }}-${{ inputs.group == 'controlled' && 'with-reference' || 'cef' }}
+          key: tao-browser-sdk-158-8127-108-${{ matrix.target }}-${{ (inputs.group == 'controlled' || inputs.group == 'stock') && 'with-reference' || 'cef' }}
       - name: Install, qualify and run the selected Windows comparison
         if: runner.os == 'Windows'
         shell: pwsh
@@ -187,7 +187,7 @@ jobs:
             --cache "$RUNNER_TEMP/tao-verified-sdk" --target src-tauri/target/browser-host \
             --output qa-ui-auto-report/comparison
       - name: Remove temporary comparison HTTPS trust
-        if: always() && (inputs.group == 'controlled' || inputs.group == 'migration' || inputs.group == 'media' || inputs.group == 'relay')
+        if: always() && (inputs.group == 'controlled' || inputs.group == 'migration' || inputs.group == 'media' || inputs.group == 'relay' || inputs.group == 'stock')
         timeout-minutes: 3
         env:
           TAOMNI_QA_BROWSER_LAB: disposable-runner

@@ -152,8 +152,10 @@ def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: boo
     args = ["-DTAO_POSIX_CANDIDATE=ON", "-DCMAKE_CXX_COMPILER=clang++", "-DCMAKE_C_COMPILER=clang"]
     if target.startswith("darwin"):
         args.append("-DCMAKE_OSX_ARCHITECTURES=" + platform.machine())
-    if relay and target == "linux-x86_64":
-        args.append("-DTAO_POSIX_RELEASE=ON")
+    if relay:
+        args.append("-DTAO_QA_RELAY_ONLY=ON")
+    elif target == "linux-x86_64" and not kit:
+        args.append("-DTAO_LINUX_STOCK_COMPARISON=ON")
     if kit:
         args.extend(kit.assemble(sdk))
     compile_client(sdk, objects, args, dock, os.environ.copy(), probe, media)

@@ -3572,8 +3572,13 @@
         },
         "assert_browser_compat": {
           "enum": [
+            "graphics-ready", "graphics-repainted", "history-ready", "history-finished",
+            "renderer-lost", "renderer-reopened", "neighbours-live", "owner-retained",
+            "dialog-results", "challenge", "uploaded", "full-address", "bookmarked", "unbookmarked",
             "media-ready", "vp8", "vp9", "microphone", "recording",
             "replayed", "renewed", "camera-revoked", "both-revoked",
+            "editing-ready", "editing-result", "link-copied", "link-opened", "editing-restored",
+            "meeting-ready", "peers-live", "share-declined", "share-live", "peer-ended",
             "child", "markdown", "opening", "reentry", "scripted",
             "adjacent", "after-lock", "agent", "always", "atlas",
             "authenticated", "automatic", "automatic-denial", "backup", "base",
@@ -3581,6 +3586,7 @@
             "bound-cancelled", "bound-manual", "bound-reset", "bound-session", "bound-test",
             "cache-hit", "camera", "cancel-prefix", "cancelled", "changed",
             "chrome-blocked", "chrome-direct", "chrome-direct-relay", "chrome-http", "chrome-http-relay",
+            "chrome-h3", "chrome-ice", "chrome-ice-relay", "local-http", "local-name",
             "chrome-socks", "chrome-socks-relay", "cleaned", "closed", "cold-cache",
             "complete", "continued", "cross-media", "delay-started", "denied",
             "detached", "diagnostic", "direct", "direct-closed", "direct-paused",
@@ -3611,6 +3617,7 @@
             "signature-refused", "site-cleared", "site-denied", "snapshot", "socks",
             "still-quarantined", "stopped", "suspended", "switched", "synchronized",
             "tao-blocked", "tao-direct", "tao-direct-relay", "tao-http", "tao-http-relay",
+            "tao-h3", "tao-ice", "tao-ice-relay",
             "tao-socks", "tao-socks-relay", "third", "through-proxy", "two-readers",
             "unauthorized", "unavailable", "uncompressed", "unique", "unlocked",
             "untouched", "upgraded", "upgraded-b", "wrong"
@@ -3619,10 +3626,14 @@
         },
         "browser_compat_action": {
           "enum": [
+            "graphics-scroll", "double-back", "double-forward", "end-renderer",
+            "cancel-upload", "choose-upload",
             "play-vp8", "play-vp9", "probe-camera", "probe-microphone",
             "request-denial", "request-recording", "stop-replay", "request-fresh",
+            "edit-clipboard", "link-menu", "join-meeting", "share-request", "end-meeting",
             "click-link", "click-popup",
             "after-layout", "arm-blocked", "arm-direct", "arm-direct-relay", "arm-http",
+            "arm-h3", "arm-ice", "arm-ice-relay",
             "arm-http-relay", "arm-restricted", "arm-socks", "arm-socks-relay", "bad-signature",
             "bind", "bound-stage", "cancel-final", "cancel-start", "choose-custom",
             "choose-off", "close-parent", "close-window", "composition", "confirm-off",

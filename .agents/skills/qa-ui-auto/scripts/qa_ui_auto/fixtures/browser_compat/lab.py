@@ -99,7 +99,7 @@ class Lab:
         runner = web.AppRunner(app, access_log=None, shutdown_timeout=1, handle_signals=False)
         await runner.setup()
         self.runners.append(runner)
-        if self.case.number == 14:
+        if self.case.number in (14, 30, 33):
             await web.TCPSite(runner, "127.0.0.1", HTTP).start()
         for address in (IP, V6):
             await web.TCPSite(runner, address, HTTP).start()

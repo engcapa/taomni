@@ -66,7 +66,7 @@ def verify(proof, number):
     if number == 2:
         check(totals["loopback"] and totals["origin"] and totals["origin6"] and not totals["datagrams"],
               "Incomplete Windows relay and dual-stack HTTP comparison")
-    if number in (3, 4):
+    if number in (3, 4, 35):
         check(totals["datagrams"] and summary["matched"], "Missing attributed UDP transmission")
     if number == 3:
         check(totals["h3"] and totals["h3v6"] and totals["datagrams"] == totals["h3"] + totals["h3v6"],
@@ -75,6 +75,16 @@ def verify(proof, number):
         check(not totals["h3"] and not totals["h3v6"]
               and all(totals[k] + totals[k + "6"] for k in ("stun", "turn", "rtc")),
               "Missing ICE, TURN or selected-pair endpoint evidence")
+    if number == 33:
+        check(all(totals[k] for k in ("loopback", "origin", "origin6")) and not totals["datagrams"],
+              "The ordinary desktop route did not reach both families and the local web server")
+    if number == 34:
+        check(totals["loopback"] and not any(totals[k] for k in ("origin", "origin6", "datagrams")),
+              "An ordinary desktop web socket escaped its fixed proxy")
+    if number == 35:
+        check(totals["h3"] and totals["h3v6"]
+              and all(totals[k] + totals[k + "6"] for k in ("stun", "turn", "rtc")),
+              "The ordinary desktop route lacks HTTP/3, STUN, TURN or selected-pair datagrams")
 
 
 class Observation:
