@@ -87,7 +87,8 @@ jobs:
         run: |
           python .agents/skills/qa-ui-auto/scripts/ci_setup_protoc.py
           bash .agents/skills/qa-ui-auto/scripts/ci_linux_setup.sh
-          sudo apt-get install -y --no-install-recommends libegl-dev libgl-dev
+          sudo apt-get install -y --no-install-recommends libegl-dev libgl-dev meson pkg-config libglib2.0-dev ninja-build
+          bash .github/actions/tao-browser-runtime/install-slirp.sh
       - name: Check first-route selection and GPU sandbox prerequisites
         if: inputs.group == 'linux-contracts'
         env:
@@ -107,6 +108,11 @@ jobs:
           pnpm exec vite build --mode qa
           cd src-tauri
           cargo test --locked -p taomni-plugin-tao-browser -p taomni-browser-routing
+          test -r "/proc/$$/task/$$/children"
+          cargo test --locked -p taomni-plugin-tao-browser --features linux-stock-comparison --lib \
+            | tee "$RUNNER_TEMP/stock-tests.log"
+          grep -F 'only_the_pinned_dead_leaf_can_retire_before_its_parent_reaps_it ... ok' "$RUNNER_TEMP/stock-tests.log"
+          grep -F 'even_a_pinned_leaf_cannot_retire_after_a_failure_or_signal ... ok' "$RUNNER_TEMP/stock-tests.log"
           cargo test --locked --lib plugin::runtime::restart_tests:: | tee "$RUNNER_TEMP/restart-tests.log"
           grep -Eq 'test result: ok. ([6-9]|[1-9][0-9]+) passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/restart-tests.log"
         shell: bash

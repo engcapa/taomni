@@ -279,6 +279,12 @@ class CampaignTest(unittest.TestCase):
                          "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' "
                          "&& inputs.group != 'linux-controlled'")
         self.assertEqual(sub["jobs"]["native"]["strategy"]["max-parallel"], 1)
+        contracts = "\n".join(s.get("run", "") for s in checks["steps"] if s.get("if") == "inputs.group == 'linux-contracts'")
+        self.assertIn("bash .github/actions/tao-browser-runtime/install-slirp.sh", contracts)
+        self.assertIn("cargo test --locked -p taomni-plugin-tao-browser --features linux-stock-comparison --lib", contracts)
+        self.assertIn('test -r "/proc/$$/task/$$/children"', contracts)
+        self.assertIn("only_the_pinned_dead_leaf_can_retire_before_its_parent_reaps_it ... ok", contracts)
+        self.assertIn("even_a_pinned_leaf_cannot_retire_after_a_failure_or_signal ... ok", contracts)
         for step in checks["steps"]:
             run = step.get("run", "")
             self.assertNotIn("campaign.py", run)
