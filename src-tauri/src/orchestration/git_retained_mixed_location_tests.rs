@@ -8,6 +8,20 @@ use crate::orchestration::git_branch_read::retained::staging::public::conflicts:
 use mixed_location::MixedPacked;
 use std::os::unix::fs::{PermissionsExt, symlink};
 
+fn capture(
+    f: &Fixture,
+    selected: BTreeMap<tree::Oid, Kind>,
+    check: &mut impl FnMut() -> bool,
+) -> Result<MixedPacked> {
+    f.with_anchor(|anchor| MixedPacked::capture(anchor, selected, check))
+}
+fn verify(f: &Fixture, proof: &MixedPacked, check: &mut impl FnMut() -> bool) -> Result<()> {
+    f.with_anchor(|anchor| proof.verify(anchor, check))
+}
+fn recheck(f: &Fixture, proof: &MixedPacked) -> Result<()> {
+    f.with_anchor(|anchor| proof.recheck(anchor, &mut || true))
+}
+
 fn loose_path(f: &Fixture, oid: tree::Oid) -> PathBuf {
     let text = hex::encode(oid);
     f.common().join("objects").join(&text[..2]).join(&text[2..])
@@ -150,7 +164,7 @@ impl LinkedMixed {
         }
     }
     fn capture(&self) -> Result<MixedPacked> {
-        MixedPacked::capture(&self.f.probe(), self.f.kind.clone(), &mut || true)
+        capture(&self.f, self.f.kind.clone(), &mut || true)
     }
     fn pure(&self, mode: &str) -> (Vec<u8>, Vec<u8>, tree::Oid) {
         let tmp = tempfile::tempdir().unwrap();
@@ -202,8 +216,8 @@ fn r3086_mixed_original_real_git_linked_conflict_and_complete_unselected_closure
     assert_ne!(mark, n.previous.fingerprint().unwrap());
     assert!(n.previous.verify(&probe, &mut || true).is_err());
     assert!(n.previous_index.conflicted() && !n.previous_index.packed_conflicts());
-    original.recheck(&probe).unwrap();
-    original.verify(&probe, &mut || true).unwrap();
+    recheck(&n.f, &original).unwrap();
+    verify(&n.f, &original, &mut || true).unwrap();
 
     let files = pair_paths(&n.f, n.id);
     let index = n.f.common().join("worktrees/checkout/index");
@@ -225,10 +239,10 @@ fn r3086_mixed_original_real_git_linked_conflict_and_complete_unselected_closure
     assert!(
         IndexWitness::capture_for(&n.f.repo, &n.f.checkout, BRANCH, &mut || true, None).is_err()
     );
-    assert!(MixedPacked::capture(&probe, BTreeMap::from([(b, Kind::Blob)]), &mut || true).is_err());
-    assert!(MixedPacked::capture(&probe, BTreeMap::from([(d, Kind::Blob)]), &mut || true).is_err());
-    assert!(MixedPacked::capture(&probe, BTreeMap::from([(c, Kind::Tree)]), &mut || true).is_err());
-    original.verify(&n.f.probe(), &mut || true).unwrap();
+    assert!(capture(&n.f, BTreeMap::from([(b, Kind::Blob)]), &mut || true).is_err());
+    assert!(capture(&n.f, BTreeMap::from([(d, Kind::Blob)]), &mut || true).is_err());
+    assert!(capture(&n.f, BTreeMap::from([(c, Kind::Tree)]), &mut || true).is_err());
+    verify(&n.f, &original, &mut || true).unwrap();
     for (path, data) in paths.into_iter().zip(before) {
         assert_eq!(fs::read(path).unwrap(), data);
     }
@@ -243,7 +257,7 @@ fn r3087_mixed_original_immutable_pair_and_directory_replacements_are_not_origin
         let outside = n.f._dir.path().join("outside-file");
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
         assert!(n.capture().is_err());
-        assert!(original.recheck(&n.f.probe()).is_err());
+        assert!(recheck(&n.f, &original).is_err());
         fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
         fs::hard_link(&path, &outside).unwrap();
         assert!(n.capture().is_err());
@@ -251,7 +265,7 @@ fn r3087_mixed_original_immutable_pair_and_directory_replacements_are_not_origin
         fs::rename(&path, &outside).unwrap();
         symlink(&outside, &path).unwrap();
         assert!(n.capture().is_err());
-        assert!(original.verify(&n.f.probe(), &mut || true).is_err());
+        assert!(verify(&n.f, &original, &mut || true).is_err());
         fs::remove_file(&path).unwrap();
         immutable(&path, &bytes);
         fs::remove_file(&outside).unwrap();
@@ -260,8 +274,8 @@ fn r3087_mixed_original_immutable_pair_and_directory_replacements_are_not_origin
             original.fingerprint().unwrap(),
             replacement.fingerprint().unwrap()
         );
-        assert!(original.verify(&n.f.probe(), &mut || true).is_err());
-        replacement.verify(&n.f.probe(), &mut || true).unwrap();
+        assert!(verify(&n.f, &original, &mut || true).is_err());
+        verify(&n.f, &replacement, &mut || true).unwrap();
         original = replacement;
     }
     // Replace individual protected directories with same-byte children.
@@ -271,29 +285,57 @@ fn r3087_mixed_original_immutable_pair_and_directory_replacements_are_not_origin
         n.f.common().join("objects/info"),
         n.f.common().join("objects"),
         n.f.common(),
+        n.f.repo.clone(),
         n.f.checkout.clone(),
     ] {
-        let probe = n.f.probe();
         let outside = n.f._dir.path().join("outside-dir");
-        fs::rename(&dir, &outside).unwrap();
-        symlink(&outside, &dir).unwrap();
-        assert!(original.verify(&probe, &mut || true).is_err());
-        fs::remove_file(&dir).unwrap();
-        fs::create_dir(&dir).unwrap();
-        for entry in fs::read_dir(&outside).unwrap() {
-            let e = entry.unwrap();
-            fs::rename(e.path(), dir.join(e.file_name())).unwrap();
-        }
-        fs::remove_dir(&outside).unwrap();
+        n.f.with_anchor(|anchor| {
+            fs::rename(&dir, &outside).unwrap();
+            // In the repository-ancestor case the old Probe's common
+            // descriptor still names the original inode; it is NOT
+            // evidence that the registered original path is current.
+            assert!(original.verify(anchor, &mut || true).is_err());
+            symlink(&outside, &dir).unwrap();
+            assert!(original.verify(anchor, &mut || true).is_err());
+            fs::remove_file(&dir).unwrap();
+            fs::create_dir(&dir).unwrap();
+            for entry in fs::read_dir(&outside).unwrap() {
+                let e = entry.unwrap();
+                fs::rename(e.path(), dir.join(e.file_name())).unwrap();
+            }
+            fs::remove_dir(&outside).unwrap();
+            assert!(original.verify(anchor, &mut || true).is_err());
+        });
         let current = n.capture().unwrap();
         assert_ne!(
             original.fingerprint().unwrap(),
             current.fingerprint().unwrap()
         );
-        assert!(original.verify(&n.f.probe(), &mut || true).is_err());
-        current.verify(&n.f.probe(), &mut || true).unwrap();
+        assert!(verify(&n.f, &original, &mut || true).is_err());
+        verify(&n.f, &current, &mut || true).unwrap();
         original = current;
     }
+    let parent = n.f.checkout.parent().unwrap();
+    let outside = parent.with_extension("moved-parent");
+    assert!(!outside.exists());
+    n.f.with_anchor(|anchor| {
+        fs::rename(parent, &outside).unwrap();
+        assert!(original.verify(anchor, &mut || true).is_err());
+        fs::create_dir(parent).unwrap();
+        for entry in fs::read_dir(&outside).unwrap() {
+            let e = entry.unwrap();
+            fs::rename(e.path(), parent.join(e.file_name())).unwrap();
+        }
+        fs::remove_dir(&outside).unwrap();
+        assert!(original.verify(anchor, &mut || true).is_err());
+    });
+    let current = n.capture().unwrap();
+    assert_ne!(
+        original.fingerprint().unwrap(),
+        current.fingerprint().unwrap()
+    );
+    assert!(verify(&n.f, &original, &mut || true).is_err());
+    verify(&n.f, &current, &mut || true).unwrap();
 }
 
 #[test]
@@ -305,7 +347,7 @@ fn r3088_mixed_original_every_selected_root_and_both_unselected_base_locations_r
         let lock = path.with_extension("lock");
         fs::write(&lock, b"pending").unwrap();
         assert!(n.capture().is_err());
-        assert!(original.recheck(&n.f.probe()).is_err());
+        assert!(recheck(&n.f, &original).is_err());
         fs::remove_file(lock).unwrap();
         let alias = path.with_file_name(format!(
             "{}.LOCK",
@@ -323,10 +365,10 @@ fn r3088_mixed_original_every_selected_root_and_both_unselected_base_locations_r
         fs::remove_file(&path).unwrap();
         immutable(&path, &n.loose[&oid]);
         assert!(n.capture().is_err());
-        assert!(original.verify(&n.f.probe(), &mut || true).is_err());
+        assert!(verify(&n.f, &original, &mut || true).is_err());
         fs::remove_file(&path).unwrap();
         original = n.capture().unwrap();
-        original.verify(&n.f.probe(), &mut || true).unwrap();
+        verify(&n.f, &original, &mut || true).unwrap();
     }
     for oid in [n.objects[1], n.objects[3]] {
         let path = loose_path(&n.f, oid);
@@ -344,8 +386,8 @@ fn r3088_mixed_original_every_selected_root_and_both_unselected_base_locations_r
             original.fingerprint().unwrap(),
             current.fingerprint().unwrap()
         );
-        assert!(original.verify(&n.f.probe(), &mut || true).is_err());
-        current.verify(&n.f.probe(), &mut || true).unwrap();
+        assert!(verify(&n.f, &original, &mut || true).is_err());
+        verify(&n.f, &current, &mut || true).unwrap();
         original = current;
     }
 }
@@ -364,7 +406,7 @@ fn r3089_mixed_original_alternates_promisor_extra_pair_thin_and_pure_modes_fail_
         let prior = n.capture().unwrap();
         fs::write(&path, b"fixture-only\n").unwrap();
         assert!(n.capture().is_err(), "{name}");
-        assert!(prior.verify(&n.f.probe(), &mut || true).is_err());
+        assert!(verify(&n.f, &prior, &mut || true).is_err());
         fs::remove_file(path).unwrap();
     }
     let stem = format!("pack-{}", hex::encode(n.id));
@@ -380,7 +422,7 @@ fn r3089_mixed_original_alternates_promisor_extra_pair_thin_and_pure_modes_fail_
         let prior = n.capture().unwrap();
         fs::write(&path, b"fixture-only").unwrap();
         assert!(n.capture().is_err());
-        assert!(prior.recheck(&n.f.probe()).is_err());
+        assert!(recheck(&n.f, &prior).is_err());
         fs::remove_file(path).unwrap();
     }
     let pure = ["direct", "ofs", "ref"].map(|mode| n.pure(mode));
@@ -425,16 +467,15 @@ fn r3089_mixed_original_alternates_promisor_extra_pair_thin_and_pure_modes_fail_
     remove(&n.f, bid);
     remove(&n.f, id);
     let loose = Fixture::new();
-    assert!(MixedPacked::capture(&loose.probe(), loose.kind.clone(), &mut || true).is_err());
+    assert!(capture(&loose, loose.kind.clone(), &mut || true).is_err());
 }
 
 #[test]
 fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_and_false_typed_index()
  {
     let n = LinkedMixed::new();
-    let probe = n.f.probe();
     let mut calls = 0;
-    let original = MixedPacked::capture(&probe, n.f.kind.clone(), &mut || {
+    let original = capture(&n.f, n.f.kind.clone(), &mut || {
         calls += 1;
         true
     })
@@ -443,7 +484,7 @@ fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_an
     for cut in [0, 1, calls / 2, calls - 1] {
         let mut count = 0;
         assert!(matches!(
-            MixedPacked::capture(&probe, n.f.kind.clone(), &mut || {
+            capture(&n.f, n.f.kind.clone(), &mut || {
                 count += 1;
                 count <= cut
             }),
@@ -451,16 +492,15 @@ fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_an
         ));
     }
     let mut verify_calls = 0;
-    original
-        .verify(&probe, &mut || {
-            verify_calls += 1;
-            true
-        })
-        .unwrap();
+    verify(&n.f, &original, &mut || {
+        verify_calls += 1;
+        true
+    })
+    .unwrap();
     for cut in [0, 1, verify_calls / 2, verify_calls - 1] {
         let mut count = 0;
         assert!(matches!(
-            original.verify(&probe, &mut || {
+            verify(&n.f, &original, &mut || {
                 count += 1;
                 count <= cut
             }),
@@ -470,7 +510,7 @@ fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_an
     let lock = loose_path(&n.f, n.objects[1]).with_extension("lock");
     let mut count = 0;
     assert!(
-        MixedPacked::capture(&probe, n.f.kind.clone(), &mut || {
+        capture(&n.f, n.f.kind.clone(), &mut || {
             count += 1;
             if count == calls {
                 fs::write(&lock, b"pending").unwrap();
@@ -485,18 +525,39 @@ fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_an
     let lock = loose_path(&n.f, n.objects[3]).with_extension("lock");
     let mut count = 0;
     assert!(
-        original
-            .verify(&probe, &mut || {
-                count += 1;
-                if count == verify_calls {
-                    fs::write(&lock, b"pending").unwrap();
-                }
-                true
-            })
-            .is_err()
+        verify(&n.f, &original, &mut || {
+            count += 1;
+            if count == verify_calls {
+                fs::write(&lock, b"pending").unwrap();
+            }
+            true
+        })
+        .is_err()
     );
     assert!(lock.exists());
     fs::remove_file(&lock).unwrap();
+    let original = n.capture().unwrap();
+    // At the final verified-boundary callback (after private decode),
+    // moving only the repo ancestor must not let a detached common
+    // descriptor release success at the old registered path.
+    let outside = n.f._dir.path().join("detached-repo");
+    n.f.with_anchor(|anchor| {
+        let mut count = 0;
+        assert!(
+            original
+                .verify(anchor, &mut || {
+                    count += 1;
+                    if count == verify_calls {
+                        fs::rename(&n.f.repo, &outside).unwrap();
+                    }
+                    true
+                })
+                .is_err()
+        );
+    });
+    assert!(outside.exists());
+    fs::rename(&outside, &n.f.repo).unwrap();
+    assert!(verify(&n.f, &original, &mut || true).is_err());
     let original = n.capture().unwrap();
     let [_, idx] = pair_paths(&n.f, n.id);
     let mut bytes = fs::read(&idx).unwrap();
@@ -504,7 +565,7 @@ fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_an
     fs::remove_file(&idx).unwrap();
     immutable(&idx, &bytes);
     assert!(n.capture().is_err());
-    assert!(original.verify(&probe, &mut || true).is_err());
+    assert!(verify(&n.f, &original, &mut || true).is_err());
     remove(&n.f, n.id);
 
     // Original graph/location capture is NOT a typed body proof. A
@@ -517,9 +578,9 @@ fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_an
     let mut selected = n.f.kind.clone();
     selected.remove(&n.objects[2]);
     selected.insert(fake, Kind::Blob);
-    let location = MixedPacked::capture(&n.f.probe(), selected, &mut || true).unwrap();
-    assert!(location.verify(&n.f.probe(), &mut || true).is_err());
-    assert!(original.verify(&n.f.probe(), &mut || true).is_err());
+    let location = capture(&n.f, selected, &mut || true).unwrap();
+    assert!(verify(&n.f, &location, &mut || true).is_err());
+    assert!(verify(&n.f, &original, &mut || true).is_err());
     let over = (0..=256u16)
         .map(|n| {
             let mut id = [0u8; 20];
@@ -528,7 +589,7 @@ fn r3090_mixed_original_capture_and_verify_cancel_or_detect_live_source_drift_an
         })
         .collect();
     assert!(matches!(
-        MixedPacked::capture(&probe, over, &mut || true),
+        capture(&n.f, over, &mut || true),
         Err(Issue::Limit)
     ));
 }

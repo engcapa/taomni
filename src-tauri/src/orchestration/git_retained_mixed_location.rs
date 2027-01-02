@@ -1,15 +1,70 @@
 //! Original mixed same-pack OFS/REF location groundwork, not a storage classifier,
-//! durable owner ticket or recovery permission. Use a freshly verified
-//! original checkout Probe and only one exact local immutable pair.
+//! durable owner ticket or recovery permission. Require the exact original
+//! checkout Anchor, freshly verified around a single immutable local pair.
 use super::*;
 
 pub(super) struct MixedPacked {
+    origin: Origin,
     files: Files,
     dirs: Directories,
     fans: BTreeMap<String, Option<Stamp>>,
     selected: BTreeMap<tree::Oid, Kind>,
     members: BTreeMap<tree::Oid, Kind>,
     closure: mixed_index::Closure,
+}
+
+// Bind stable original path/registration identities separately from the
+// live directory stamps. Probe descriptors alone cannot detect a detached
+// common directory when its repository *ancestor* is renamed. This new
+// helper owns a fresh Anchor verification at both observation boundaries;
+// older location helpers and original receipt formats are unchanged.
+#[derive(PartialEq, Eq)]
+struct Origin {
+    binding: String,
+    repo: Stamp,
+    parent: Stamp,
+    worktrees: Stamp,
+    admin: Stamp,
+}
+
+impl Origin {
+    fn binding(anchor: &Anchor<'_>) -> Result<String> {
+        hash(&("retained.conflict.mixed-anchor.v1", anchor))
+    }
+
+    fn read(anchor: &Anchor<'_>, probe: &Probe) -> Result<Self> {
+        let repo = root(anchor.repo).map_err(|_| Issue::Offline)?;
+        let parent = root(anchor.checkout.parent().ok_or(Issue::Unsupported)?)
+            .map_err(|_| Issue::Offline)?;
+        if object(&repo)? != anchor.repo_id
+            || object(&parent)? != anchor.parent_id
+            || object(&probe.local)? != anchor.admin_id
+            || object(&probe.checkout)? != anchor.checkout_id
+            || hash(&(anchor.common, object(&probe.common)?))? != anchor.common_digest
+        {
+            return Err(Issue::Identity);
+        }
+        let device = stamp(&probe.common, true)?.0;
+        // Require the original protected caller-owned directory chain.
+        for dir in [&repo, &parent, &probe.worktrees, &probe.local] {
+            directory(dir, device)?;
+        }
+        Ok(Self {
+            binding: Self::binding(anchor)?,
+            repo: stamp(&repo, true)?,
+            parent: stamp(&parent, true)?,
+            worktrees: stamp(&probe.worktrees, true)?,
+            admin: stamp(&probe.local, true)?,
+        })
+    }
+
+    fn identities(&self) -> (&str, [DirectoryId; 4]) {
+        let id = |s: Stamp| (s.0, s.1, s.7);
+        (
+            &self.binding,
+            [self.repo, self.parent, self.worktrees, self.admin].map(id),
+        )
+    }
 }
 
 // The shared location check excludes alternate stores and the ordinary
@@ -40,15 +95,15 @@ impl MixedPacked {
     // Explicit, independent reader only. Do not fall back to this after
     // a missing/rejected loose, direct, OFS or REF publication witness.
     pub(super) fn capture(
-        probe: &Probe,
+        anchor: &Anchor<'_>,
         selected: BTreeMap<tree::Oid, Kind>,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
-        Self::load(probe, selected, check).map(|(value, _, _)| value)
+        Self::load(anchor, selected, check).map(|(value, _, _)| value)
     }
 
     fn load(
-        probe: &Probe,
+        anchor: &Anchor<'_>,
         selected: BTreeMap<tree::Oid, Kind>,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Loaded> {
@@ -58,15 +113,19 @@ impl MixedPacked {
         if selected.is_empty() || selected.len() > ofs_index::MAX_MEMBERS {
             return Err(Issue::Limit);
         }
-        let pair = Pair::read(probe, &selected, check)?;
-        Self::from_pair(probe, selected, pair, check)
+        let probe = anchor.verify(check)?;
+        let origin = Origin::read(anchor, &probe)?;
+        let pair = Pair::read(&probe, &selected, check)?;
+        Self::from_pair(anchor, &probe, origin, selected, pair, check)
     }
 
     // Consume exactly the one descriptor-read pair. This private helper
     // never classifies original publication or falls through from another
     // location proof.
     fn from_pair(
+        anchor: &Anchor<'_>,
         probe: &Probe,
+        origin: Origin,
         selected: BTreeMap<tree::Oid, Kind>,
         pair: Pair,
         check: &mut impl FnMut() -> bool,
@@ -100,6 +159,7 @@ impl MixedPacked {
             return Err(Issue::Identity);
         }
         let found = Self {
+            origin,
             files,
             dirs,
             fans: all_fans,
@@ -110,7 +170,10 @@ impl MixedPacked {
         if !check() {
             return Err(Issue::Interrupted);
         }
-        found.recheck(probe)?;
+        found.recheck_probe(probe)?;
+        // Never treat detached original descriptors as current locations.
+        // Reopen the actual registered path and recheck all locations.
+        found.recheck_anchor(anchor, Some(&probe.stamp), check)?;
         Ok((found, bytes, index))
     }
 
@@ -127,6 +190,7 @@ impl MixedPacked {
             .collect::<Vec<_>>();
         hash(&(
             "retained.conflict.mixed-pack.locations.v1",
+            self.origin.identities(),
             self.dirs.identities(),
             &self.files,
             fans,
@@ -134,7 +198,42 @@ impl MixedPacked {
         ))
     }
 
-    pub(super) fn recheck(&self, probe: &Probe) -> Result<()> {
+    pub(super) fn recheck(
+        &self,
+        anchor: &Anchor<'_>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
+        self.recheck_anchor(anchor, None, check)
+    }
+
+    fn recheck_anchor(
+        &self,
+        anchor: &Anchor<'_>,
+        previous_probe: Option<&str>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
+        if !check() {
+            return Err(Issue::Interrupted);
+        }
+        if self.origin.binding != Origin::binding(anchor)? {
+            return Err(Issue::Identity);
+        }
+        let probe = anchor.verify(check)?;
+        if previous_probe.is_some_and(|old| old != probe.stamp)
+            || Origin::read(anchor, &probe)? != self.origin
+        {
+            return Err(Issue::Identity);
+        }
+        self.recheck_probe(&probe)?;
+        // Reopen root and checkout-parent paths, not just their retained
+        // descriptors, after the bounded complete-closure site check.
+        if Origin::read(anchor, &probe)? != self.origin {
+            return Err(Issue::Identity);
+        }
+        Ok(())
+    }
+
+    fn recheck_probe(&self, probe: &Probe) -> Result<()> {
         recheck_locations(
             probe,
             &self.dirs,
@@ -169,17 +268,22 @@ impl MixedPacked {
         Ok(())
     }
 
-    pub(super) fn verify(&self, probe: &Probe, check: &mut impl FnMut() -> bool) -> Result<()> {
+    pub(super) fn verify(
+        &self,
+        anchor: &Anchor<'_>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
         if !check() {
             return Err(Issue::Interrupted);
         }
-        self.recheck(probe)?;
+        self.recheck(anchor, check)?;
         // Reopen the exact descriptor-stamped pair, independently parse
         // the same entire mixed graph and match the original exact witness
         // before decoding. Neither external Git nor another storage mode
         // can satisfy a missing or replaced original object.
-        let (fresh, pack, index) = Self::load(probe, self.selected.clone(), check)?;
-        if fresh.files != self.files
+        let (fresh, pack, index) = Self::load(anchor, self.selected.clone(), check)?;
+        if fresh.origin != self.origin
+            || fresh.files != self.files
             || !fresh.dirs.same(&self.dirs)
             || fresh.fans != self.fans
             || fresh.selected != self.selected
@@ -193,7 +297,7 @@ impl MixedPacked {
         if !check() {
             return Err(Issue::Interrupted);
         }
-        self.recheck(probe)
+        self.recheck(anchor, check)
     }
 
     #[cfg(test)]
