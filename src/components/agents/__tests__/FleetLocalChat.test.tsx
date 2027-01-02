@@ -10,6 +10,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
+import { worktreeViewport } from "./worktreeReviewOwnerLoss";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -36,6 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   window.history.replaceState({}, "", original);
   vault.setState(vault.getInitialState(), true);
   setLocale(locale);
@@ -329,4 +331,60 @@ it("never uses a delayed start acknowledgement after owner loss, but permits fre
   await screen.findByText(/Answer withdrawn/);
   expect(calls("cancel")).toHaveLength(1);
   expect(calls("cancel")[0]).toMatchObject(binding);
+});
+
+async function expectFreshVisibleChat() {
+  expect(screen.queryByTestId("fleet-chat-binding")).toBeNull();
+  expect(screen.queryByTestId("fleet-chat-consent")).toBeNull();
+  expect(screen.queryByTestId("fleet-chat-confirm")).toBeNull();
+  expect(await screen.findByTestId("fleet-chat-model")).toHaveValue("");
+  expect(id("chat-text")).toHaveValue("");
+  expect(id("chat-limit")).toHaveTextContent("0");
+  expect(id("chat-review")).toBeDisabled();
+  await review();
+  expect(id("chat-consent")).not.toBeChecked();
+  expect(id("chat-confirm")).toBeDisabled();
+}
+
+it("returns to a fresh local chat review after opening and closing Automation", async () => {
+  await open();
+  await review();
+  click("chat-consent");
+  expect(id("chat-consent")).toBeChecked();
+  click("automation-open");
+  expect(await screen.findByTestId("fleet-automation-modal")).toBeVisible();
+  click("automation-close");
+  await waitFor(() => expect(screen.queryByTestId("fleet-automation-modal")).toBeNull());
+  await expectFreshVisibleChat();
+});
+
+it("returns to a fresh local chat review after narrow Back and reopening the same task", async () => {
+  worktreeViewport(680);
+  await open();
+  await review();
+  click("chat-consent");
+  expect(id("chat-consent")).toBeChecked();
+  click("back-to-list");
+  expect(fleet.getState().compactDetail).toBe(false);
+  click("task-item-T-141");
+  expect(fleet.getState().compactDetail).toBe(true);
+  await expectFreshVisibleChat();
+});
+
+it("keeps the review when the selected task remains visible at both viewport sizes", async () => {
+  const viewport = worktreeViewport(701);
+  await open();
+  await review();
+  click("chat-consent");
+  act(() => viewport.resize(680));
+  expect(fleet.getState().compactDetail).toBe(true);
+  expect(id("chat-binding")).toBeVisible();
+  expect(id("chat-text")).toHaveValue(prompt);
+  expect(id("chat-consent")).toBeChecked();
+  act(() => {
+    viewport.resize(701);
+    viewport.resize(1024);
+  });
+  expect(id("chat-binding")).toBeVisible();
+  expect(id("chat-consent")).toBeChecked();
 });

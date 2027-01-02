@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import {
   availableModels, cancelChat, chatHistory, chatStates, decideChat, publicQuestion, reviewPrompt,
@@ -12,6 +12,7 @@ import { CopyErrorDetails } from "../ui/Toast";
 import { active, security } from "./useDisclosureOwner";
 import { useObservedOwner } from "./useObservedOwner";
 import { usePublicReview, type PublicTask } from "./usePublicReview";
+import { WorktreeReviewOverlay } from "./worktreeReviewOverlay";
 
 // Bind the public-prompt approval and its private draft to the live main
 // owner, not just the final task projection React happens to render. The
@@ -34,7 +35,8 @@ function chatOwner(state: OrchestrationUiState, id: string) {
 }
 
 export function FleetLocalChat(props: PublicTask) {
-  const session = useObservedOwner(props.task.id, chatOwner);
+  const overlay = useContext(WorktreeReviewOverlay);
+  const session = useObservedOwner(props.task.id, chatOwner, overlay);
   const runnable = fleet((s) => {
     const task = s.tasks.find((row) => row.id === props.task.id);
     return !!task && active(s, { ...props, task }) && canApproveLocal(task, s.capabilities, chat);
