@@ -80,11 +80,8 @@ def scoped_aliases(stack: ExitStack, name):
             host_path = Path("/etc/hosts").resolve()
         else:
             check(SYSTEM_NAME == "Windows", "Unavailable platform")
-            for address, prefix in [(IP, 32), (V6, 128)]:
-                powershell(f"New-NetIPAddress -InterfaceIndex 1 -IPAddress '{address}' "
-                           f"-PrefixLength {prefix} -PolicyStore ActiveStore | Out-Null")
-                stack.callback(powershell, f"Remove-NetIPAddress -InterfaceIndex 1 -IPAddress '{address}' "
-                               "-PolicyStore ActiveStore -Confirm:$false")
+            from .windows_aliases import install as windows_aliases
+            windows_aliases(stack)
             host_path = Path(os.environ["SystemRoot"]) / "System32/drivers/etc/hosts"
         alias = f"\n{IP} {name}\n{V6} {name}\n127.0.0.1 private-{name}\n::1 private-{name}\n"
         if SYSTEM_NAME == "Darwin":

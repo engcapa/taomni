@@ -145,11 +145,13 @@ def macos(case, url):
 
 async def pac(case):
     from aiohttp import web
+    case.pac_requests = 0
     cfg = ("function FindProxyForURL(url,host){if(" +
            "||".join(f"host==='{value}'" for value in (case.lab.access.name, IP, V6, "["+V6+"]")) +
            f")return 'PROXY 127.0.0.1:{SYSTEM}';return 'DIRECT';" + "}")
     path = "/" + case.lab.token + ".pac"
     async def response(_):
+        case.pac_requests += 1
         case.pac_loaded = True
         return web.Response(text=cfg, content_type="application/x-ns-proxy-autoconfig")
     app = web.Application()
@@ -163,6 +165,13 @@ async def pac(case):
     return f"http://127.0.0.1:{port}{path}"
 
 
+def windows_pac_evidence(case):
+    # An OS component can fetch the PAC independently. Log its request count
+    # apart from the attributable browser connections checked by the observer.
+    case.record("windows-pac", {"fetches": case.pac_requests,
+                                "proxyConnections": case.lab.proxies.connects.count("system")})
+
+
 def install(case):
     check(case.number in (2, 33, 34) and not os.getenv("TAOMNI_QA_BROWSER_PUBLIC"), "Wrong lab owner")
     if SYSTEM_NAME == "Linux":
@@ -170,6 +179,8 @@ def install(case):
     else:
         check(hosted(), "PAC preferences require a disposable hosted user")
         url = case.lab.perform(pac(case))
+        if SYSTEM_NAME == "Windows":
+            case.stack.callback(windows_pac_evidence, case)
         (windows if SYSTEM_NAME == "Windows" else macos)(case, url)
     # A new driver must inherit these variables. A unique empty PATH
     # component engages the standard driver restart contract.

@@ -4,7 +4,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -19,7 +19,143 @@ from qa_ui_auto.fixtures.browser_compat import native_consent as native
 from qa_ui_auto.fixtures.browser_compat import windows_admission as admission
 from qa_ui_auto.fixtures.browser_compat import windows_consent as consent
 from qa_ui_auto.fixtures.browser_compat import windows_trace as trace
+from qa_ui_auto.fixtures.browser_compat import windows_aliases as aliases
+from qa_ui_auto.fixtures.browser_compat import route_environment
 from qa_ui_auto.steps import StepError
+
+
+INSTANCE = r"ROOT\NET\0021"
+
+
+class AliasTests(unittest.TestCase):
+    def test_pac_fetches_are_separate_from_the_single_positive_control(self):
+        case = Mock(pac_requests=3)
+        case.lab.proxies.connects = ["system", "http", "socks"]
+        route_environment.windows_pac_evidence(case)
+        case.record.assert_called_once_with("windows-pac", {"fetches": 3, "proxyConnections": 1})
+
+    def test_adapter_is_exclusive_to_hosted_windows_controlled_runs(self):
+        for system, hosted, public in (("nt", False, ""), ("nt", True, "1"), ("posix", True, "")):
+            with self.subTest(system=system, hosted=hosted, public=public), \
+                    patch.object(aliases, "os", SimpleNamespace(name=system, getenv=lambda _: public)), \
+                    patch.object(aliases, "hosted", return_value=hosted), \
+                    patch.object(aliases, "_new_adapter") as create, self.assertRaises(StepError):
+                try:
+                    aliases.install(Mock())
+                finally:
+                    create.assert_not_called()
+
+    def test_invalid_device_identifiers_do_not_reach_the_shell(self):
+        with patch.object(aliases, "powershell") as run:
+            for invalid in (r"PCI\NET\0001", INSTANCE + "'", INSTANCE + "\n", "1", "ROOT", ""):
+                for op in (aliases._attach, aliases._removed):
+                    with self.subTest(invalid=invalid), self.assertRaises(StepError):
+                        op(invalid)
+            run.assert_not_called()
+
+    def test_assignment_is_unique_route_free_and_checked_before_each_write(self):
+        with patch.object(aliases, "powershell", return_value="ready") as run:
+            aliases._attach(INSTANCE)
+            script = run.call_args.args[0]
+            self.assertIn(INSTANCE, script)
+            self.assertIn("PnPDeviceID -eq $instance", script)
+            self.assertIn("InterfaceGuid -ne $owner.InterfaceGuid", script)
+            self.assertIn("New-NetIPAddress -InterfaceIndex (OwnedIndex)", script)
+            self.assertIn("IsSigned", script)
+            self.assertIn("InfName -ne 'netloop.inf'", script)
+            self.assertIn("0.0.0.0/0", script)
+            self.assertIn("::/0", script)
+            self.assertIn("AddressState -eq 'Preferred'", script)
+            self.assertIn("'" + aliases.IP + "'=32", script)
+            self.assertIn("'" + aliases.V6 + "'=128", script)
+            for forbidden in ("-InterfaceIndex 1", "New-NetRoute", "Set-NetAdapter", "Set-NetFirewall",
+                              "CheckNetIsolation", "Set-NetIPInterface", "-DefaultGateway"):
+                self.assertNotIn(forbidden, script)
+            for reply in ("", "failure-12", "ready\nready", "raw driver detail"):
+                run.return_value = reply
+                with self.assertRaises(StepError) as failure:
+                    aliases._attach(INSTANCE)
+                self.assertNotIn("raw driver detail", str(failure.exception))
+                with self.assertRaises(StepError):
+                    aliases._removed(INSTANCE)
+
+    def _scenario(self, failure=None):
+        handles = {}
+        events = []
+        with TemporaryDirectory() as folder, ExitStack() as scope:
+            root = Path(folder).resolve()
+            (root / "INF").mkdir()
+            (root / "INF/netloop.inf").touch()
+
+            def locate(buffer, _):
+                buffer.value = str(root)
+                return len(str(root))
+
+            def function(_, name, *args):
+                return {"IsUserAnAdmin": lambda: failure != "admin", "GetSystemWindowsDirectoryW": locate,
+                        "SetupDiCreateDeviceInfoList": lambda *_: 71, "SetupSetNonInteractiveMode": lambda _: 0}[name]
+
+            def require(_, api, types, *args):
+                events.append(api)
+                if api == "SetupDiGetINFClassW":
+                    args[2].value = "Net"
+                    if failure != "class":
+                        ctypes.memmove(args[1], aliases.NET_CLASS.bytes_le, 16)
+                elif api == "SetupDiSetDeviceRegistryPropertyW":
+                    self.assertEqual(args[3][:], "*MSLOOP\0\0")
+                elif api == "SetupDiCallClassInstaller":
+                    self.assertEqual(args[0], 0x19)
+                    handles["id"] = args[1], args[2]
+                elif api == "SetupDiGetDeviceInstanceIdW":
+                    args[2].value = INSTANCE
+                elif api == "SetupDiSetDeviceInstallParamsW":
+                    params = args[2]._obj
+                    self.assertEqual(params.path, str(root / "INF/netloop.inf"))
+                    self.assertEqual(params.flags, 0x810000)
+                elif api == "SetupDiEnumDriverInfoW":
+                    driver = args[4]._obj
+                    driver.kind = aliases.SPDIT_COMPATDRIVER
+                    driver.provider = "Other" if failure == "driver" else "Microsoft"
+                elif api in {"DiInstallDevice", "DiUninstallDevice"}:
+                    self.assertEqual(args[1:3], handles["id"])
+                    self.assertEqual(args[-2], 0)
+                    if api == "DiInstallDevice" and failure == "restart":
+                        args[-1]._obj.value = 1
+
+            scope.enter_context(patch.object(aliases, "os", SimpleNamespace(
+                name="nt", environ={"SystemRoot": str(root)}, getenv=lambda _: "")))
+            scope.enter_context(patch.object(aliases, "hosted", return_value=True))
+            scope.enter_context(patch.object(aliases.ct, "WinDLL", create=True))
+            scope.enter_context(patch.object(aliases, "_function", function))
+            scope.enter_context(patch.object(aliases, "_require", require))
+
+            def shell(script):
+                if "'removed'" in script:
+                    events.append("verified-removal")
+                    return "removed" if failure != "removal" else ""
+                events.append("attach")
+                return "failure-15" if failure == "address" else "ready"
+
+            scope.enter_context(patch.object(aliases, "powershell", side_effect=shell))
+            with self.assertRaises(StepError) if failure else nullcontext():
+                with ExitStack() as owned:
+                    aliases.install(owned)
+                    self.assertNotIn("DiUninstallDevice", events)
+        return events
+
+    def test_only_the_created_device_is_removed_even_after_partial_failure(self):
+        for reason in (None, "admin", "class", "driver", "restart", "address", "removal"):
+            with self.subTest(reason=reason):
+                events = self._scenario(reason)
+                if reason in ("admin", "class"):
+                    self.assertNotIn("SetupDiCallClassInstaller", events)
+                    self.assertNotIn("DiUninstallDevice", events)
+                    continue
+                self.assertEqual(events[-3:], ["DiUninstallDevice", "verified-removal",
+                                               "SetupDiDestroyDeviceInfoList"])
+                self.assertEqual(events.count("DiUninstallDevice"), 1)
+                self.assertEqual("DiInstallDevice" in events, reason != "driver")
+                self.assertEqual("attach" in events, reason not in ("driver", "restart"))
 
 
 def ok():

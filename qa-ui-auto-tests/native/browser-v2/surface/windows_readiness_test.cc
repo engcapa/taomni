@@ -1,10 +1,79 @@
 #include "windows_readiness.h"
 #include "windows_graphics.h"
+#include "windows_proxy.h"
 
 #include <chrono>
+#include <map>
 #include <string_view>
 
 namespace {
+struct ProxyRoute {
+  enum class Kind { NativeDirect, NativeProxy, AuthenticatedRelay, Blocked };
+  Kind kind = Kind::NativeDirect;
+  std::string proxy_server;
+  std::string relay_host = "127.0.0.1";
+  int relay_port = 48762;
+  bool ordinary_web = true;
+  bool valid = true;
+  bool Valid() const { return valid; }
+  bool Chrome() const { return kind == Kind::NativeDirect || kind == Kind::NativeProxy; }
+};
+
+struct Switches {
+  std::map<std::string, std::string> values;
+  bool HasSwitch(const char* name) const { return values.count(name) == 1; }
+  std::string GetSwitchValue(const char* name) const {
+    return HasSwitch(name) ? values.at(name) : "";
+  }
+  void AppendSwitch(const char* name) { values.emplace(name, ""); }
+  void AppendSwitchWithValue(const char* name, const std::string& value) {
+    values.emplace(name, value);
+  }
+};
+
+bool StartupProxy() {
+  using namespace tao_browser;
+  using Kind = ProxyRoute::Kind;
+  ProxyRoute route;
+  Switches cmd;
+  if (!BindWindowsProxy(route, &cmd) || cmd.values.size() != 1 ||
+      !cmd.HasSwitch("no-proxy-server") || BindWindowsProxy(route, &cmd)) return false;
+  cmd.values["no-proxy-server"] = "false";
+  if (WindowsProxyMatches(route, &cmd)) return false;
+  for (const auto* key : {"proxy-pac-url", "proxy-auto-detect", "proxy-server",
+                          "proxy-bypass-list", "no-proxy-server"}) {
+    cmd.values = {{key, ""}};
+    if (BindWindowsProxy(route, &cmd) || cmd.values.size() != 1) return false;
+  }
+  for (const std::string endpoint : {"http://127.0.0.1:8080", "socks5://[::1]:1080",
+                                     "http://127.0.0.1:48762"}) {
+    cmd.values.clear();
+    const bool relay = endpoint.ends_with(":48762");
+    route.kind = relay ? Kind::AuthenticatedRelay : Kind::NativeProxy;
+    route.proxy_server = relay ? "" : endpoint;
+    if (!BindWindowsProxy(route, &cmd) || cmd.values.size() != 2 ||
+        cmd.GetSwitchValue("proxy-server") != endpoint ||
+        cmd.GetSwitchValue("proxy-bypass-list") != "<-loopback>") return false;
+    for (const auto* key : {"proxy-auto-detect", "proxy-pac-url", "no-proxy-server",
+                            "proxy-server", "proxy-bypass-list"}) {
+      Switches changed = cmd;
+      changed.values[key] = "";
+      if (WindowsProxyMatches(route, &changed)) return false;
+    }
+  }
+  route.relay_port++;
+  if (WindowsProxyMatches(route, &cmd)) return false;
+  cmd.values.clear();
+  route.ordinary_web = false;
+  if (BindWindowsProxy(route, &cmd)) return false;
+  route.ordinary_web = true;
+  route.kind = Kind::Blocked;
+  if (BindWindowsProxy(route, &cmd)) return false;
+  route.kind = Kind::NativeDirect;
+  route.valid = false;
+  return !BindWindowsProxy(route, &cmd) && cmd.values.empty();
+}
+
 bool GraphicsPolicy() {
   using namespace tao_browser;
   constexpr auto direct = WindowsAngle::D3D11;
@@ -78,6 +147,7 @@ bool GraphicsPolicy() {
 }  // namespace
 
 int main() {
+  if (!StartupProxy()) return 5;
   if (!GraphicsPolicy()) return 4;
   using namespace std::chrono_literals;
   using Check = tao_browser::WindowsReadiness;
