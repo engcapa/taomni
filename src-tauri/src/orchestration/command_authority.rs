@@ -33,6 +33,10 @@ impl super::contract::OrchestrationRequest {
             super::cline_probe::AUTHORITY
         } else if self.requests_usage_attribution() {
             "usage.review_attribution"
+        } else if self.command == "trigger.list" && self.params.get("webhookReceipts").is_some() {
+            // Private counters require the original Vault epoch. The wire
+            // command stays read-only and does not cache its response.
+            "trigger.review_receipts"
         } else if self.requests_budget_history() {
             "budget.review_history"
         } else {

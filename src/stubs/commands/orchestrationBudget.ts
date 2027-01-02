@@ -2,6 +2,7 @@ import { independentFixture, independentMode, resetIndependentExample, restricte
 import type { LocalTerms } from "../../lib/orchestration/periodRollover";
 import { confirmLocal, localExample, localMode, localScopes, localWindows } from "./orchestrationLocalPeriod";
 import { projectBudgetHistory } from "./orchestrationBudgetHistory";
+import { resetWebhookFixture, webhookFixture } from "./orchestrationWebhook";
 
 // Explicit browser-only Run Tools fixture. The normal preview denies budget
 // commands; this in-memory path cannot debit, dispatch or contact a provider.
@@ -65,6 +66,7 @@ function damageOnce(action: string) {
 }
 
 export function resetBudgetRenewalFixture() {
+  resetWebhookFixture();
   damagedReceipts.clear();
   scan = undefined;
   localTerms = undefined;
@@ -402,6 +404,9 @@ export function cycleExample(action: Record<string, unknown>) {
 }
 
 export function handleAutomationFixture(command: string, params: Record<string, unknown>, requestId: string) {
+  if (new URLSearchParams(window.location.search).get("fleetFixture") === "webhook-receipts") {
+    return webhookFixture(command, params, requestId);
+  }
   if (!budgetRenewalFixtureActive()) return undefined;
   if (command === "trigger.list") return { ok: true, requestId, result: { triggers: [
     { id: "cron-run-billing-1", kind: "cron", projectId: "billing-api", timezone: "UTC", schedule: "0 9 * * *", objective: "Current recurring work", enabled: true, budgetScopeKey: triggerScopeKey, blockedReason: null, credentialRequirementPending: false, credentialReviewRequired: false },

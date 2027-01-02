@@ -1,12 +1,54 @@
 //! The persisted automation trigger is an independent resource, not a child
 //! of the Run that originally registered it. No credential references leave Core.
 use super::{
-    contract::{ErrorCode, OrchestrationError},
+    contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationError, PrincipalRole},
     scheduler::store_err,
     store::OrchestrationStore,
 };
 use serde_json::{Value, json};
+
+#[path = "automation_receipts.rs"]
+mod receipts;
+
 impl OrchestrationStore {
+    pub(super) fn automation_list(
+        &self,
+        principal: &AuthenticatedPrincipal,
+        request: &Value,
+        unlocked_main: bool,
+        now: i64,
+    ) -> Result<Value, OrchestrationError> {
+        let denied =
+            || OrchestrationError::new(ErrorCode::Unauthorized, false, "orch.error.roleDenied");
+        if principal.role != PrincipalRole::Human || !principal.channel.starts_with("desktop:") {
+            return Err(denied());
+        }
+        let private = unlocked_main && !self.conn.is_readonly("main").unwrap_or(true);
+        if request.get("webhookReceipts").is_some() {
+            if !private {
+                return Err(denied());
+            }
+            return receipts::review(
+                &self.conn,
+                &principal.subject,
+                self.generation(),
+                request,
+                self.authorization_now(now),
+            )
+            .ok_or_else(|| {
+                OrchestrationError::new(ErrorCode::PreviewStale, false, "orch.error.previewStale")
+            });
+        }
+        let triggers = self.list_owned_automation_triggers(&principal.subject)?;
+        let mut result = json!({"triggers":triggers});
+        // No counts in an ordinary list. The modal can explicitly ask about
+        // availability; a later request must recheck the entire authority.
+        if private && request == &json!({"webhookReview":true,"generation":self.generation()}) {
+            result["webhookReview"] = json!({"generation":self.generation()});
+        }
+        Ok(result)
+    }
+
     /// Legacy registration used to discard any declared credential key.
     /// Missing is therefore not evidence of no requirement. A main human
     /// must explicitly confirm no requirement or fully re-register an
@@ -155,6 +197,65 @@ mod tests {
         service::OrchestrationService,
         store::now_ms,
     };
+    #[test]
+    fn r2850_webhook_counts_require_the_current_unlocked_main_and_never_replay() {
+        let dir = tempfile::tempdir().unwrap();
+        let main = AuthenticatedPrincipal::desktop_human("main", now_ms());
+        let svc = OrchestrationService::open_persistent(dir.path(), "receipt-test").unwrap();
+        svc.commit(|s| {
+            s.conn.execute("INSERT INTO automation_triggers(id,kind,owner,project_id,timezone,schedule,config_json,enabled,updated_at_ms)
+                VALUES('release','webhook',?1,'repo','UTC','webhook','{}',1,?2)",
+                rusqlite::params![main.subject, now_ms()]).unwrap();
+            s.conn.execute("INSERT INTO webhook_deliveries(delivery_id,trigger_id,received_at_ms,payload_sha256,state)
+                 VALUES('private-delivery','release',?1,?2,'blocked_budget')",rusqlite::params![now_ms(),"1a".repeat(32)]).unwrap();
+            Ok(())
+        }).unwrap();
+        let request = |params: Value| OrchestrationRequest {
+            protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+            request_id: "same-request".into(),
+            command: "trigger.list".into(),
+            params,
+        };
+        let query = |enabled: bool| {
+            request(json!({"webhookReceipts":{
+                "generation":svc.generation(),"triggerId":"release","projectId":"repo","enabled":enabled
+            }}))
+        };
+        let list = || request(json!({"webhookReview":true,"generation":svc.generation()}));
+        let ordinary = svc.execute(&main, request(json!({}))).result.unwrap();
+        assert_eq!(ordinary.as_object().unwrap().len(), 1);
+        assert_eq!(ordinary["triggers"][0]["id"], "release");
+        assert_eq!(
+            svc.execute(&main, list()).result.unwrap()["webhookReview"]["generation"],
+            svc.generation()
+        );
+        let detached = AuthenticatedPrincipal::desktop_human("detached", now_ms());
+        assert!(!svc.execute(&detached, query(true)).ok);
+        let first = svc.execute(&main, query(true)).result.unwrap();
+        assert_eq!(first["counts"]["blockedBudget"], 1);
+        assert!(!first.to_string().contains("private-delivery"));
+        let epoch = svc
+            .capture_request_epoch(query(true).authority_key())
+            .unwrap();
+        svc.on_vault_locked(now_ms()).unwrap();
+        assert!(!svc.execute(&main, query(true)).ok);
+        assert!(
+            svc.execute(&main, list())
+                .result
+                .unwrap()
+                .get("webhookReview")
+                .is_none()
+        );
+        svc.on_vault_unlocked();
+        assert!(!svc.execute_at_epoch(&main, query(true), Ok(None), epoch).ok);
+        svc.commit(|s| s.set_trigger_enabled("release", false, now_ms()))
+            .unwrap();
+        assert!(!svc.execute(&main, query(true)).ok);
+        let next = svc.execute(&main, query(false)).result.unwrap();
+        assert_eq!(next["counts"]["expired"], 1);
+        assert_eq!(next["counts"]["blockedBudget"], 0);
+    }
+
     #[test]
     fn r46_independent_trigger_survives_archival_and_remains_manageable() {
         let dir = tempfile::tempdir().unwrap();

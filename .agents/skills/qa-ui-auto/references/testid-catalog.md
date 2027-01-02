@@ -4209,6 +4209,8 @@
 - `[data-testid="fleet-automation-reset-date"]` — interactive [optional] — F-WS-6.fleet-automation-reset-date
 - `[data-testid="fleet-automation-limit"]` — interactive — F-WS-6.fleet-automation-limit
 - `[data-testid="fleet-automation-budget-save"]` — interactive — F-WS-6.fleet-automation-budget-save
+- `[data-testid="fleet-webhook-receipts-read"]` — interactive [optional] — F-WS-6.fleet-webhook-receipts-read
+- `[data-testid="fleet-webhook-receipts-result"]` — display [optional] — F-WS-6.fleet-webhook-receipts-result
 - `[data-testid="fleet-automation-close"]` — interactive — F-WS-6.fleet-automation-close
 - `[data-testid="fleet-cline-probe"]` — display [optional] — F-WS-6.fleet-cline-probe
 - `[data-testid="fleet-cline-example"]` — display [optional] — F-WS-6.fleet-cline-example

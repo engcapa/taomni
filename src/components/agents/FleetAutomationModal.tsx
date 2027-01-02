@@ -1,6 +1,8 @@
 import { useSubscriptionBoundary } from "./FleetSubscriptionBoundary";
 import { FleetManualBudgetEnd, useManualBudgetEnd, validBudgetEnd } from "./FleetManualBudgetEnd";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
+import { FleetWebhookReceipts } from "./FleetWebhookReceipts";
+import { supportsWebhookReview, webhookTarget, type ReviewList } from "../../lib/orchestration/webhookReceipts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { budgetRejection, budgetRequest } from "../../lib/orchestration/budgetRequest";
@@ -151,6 +153,7 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   const { generation, connected, windowLabel } = useOrchestrationStore();
   const [rows, setRows] = useState<AutomationTrigger[]>([]);
+  const [reviewGeneration, setReviewGeneration] = useState<string>();
   const [selectedId, setSelectedId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -161,13 +164,16 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
   const current = (request: number) => request === serial.current && useOrchestrationStore.getState().generation === generation && useOrchestrationStore.getState().connected;
   const refresh = async () => {
     const request = ++serial.current;
-    setBusy(true); setError(""); setRows([]);
-    const response = await orchestrationRequest<{ triggers: AutomationTrigger[] }>("trigger.list");
+    setBusy(true); setError(""); setRows([]); setReviewGeneration(undefined);
+    const id = "trigger-list-" + crypto.randomUUID();
+    const response = await orchestrationRequest<ReviewList>("trigger.list",
+      !locked && generation ? { webhookReview: true, generation } : {}, id);
     if (!current(request)) return;
     const items = response.result?.triggers;
     if (!response.ok || !Array.isArray(items) || items.some((row) => !row.id || typeof row.enabled !== "boolean" || !row.projectId)) {
       setError(response.error?.messageKey ?? t("orchestration.readFailure")); setBusy(false); return;
     }
+    if (supportsWebhookReview(response, id, generation)) setReviewGeneration(generation);
     setRows(items); setSelectedId((id) => items.some((row) => row.id === id) ? id : items[0]?.id ?? ""); setBusy(false);
   };
   useEffect(() => {
@@ -176,6 +182,8 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
     return () => { serial.current++; };
   }, [eligible, generation]);
   const selected = rows.find((row) => row.id === selectedId);
+  const webhook = selected && reviewGeneration === generation && rows.filter((row) => row.id === selectedId).length === 1
+    ? webhookTarget(selected, generation) : undefined;
   const toggle = async () => {
     if (!eligible || !selected || busy) return;
     const request = ++serial.current;
@@ -215,6 +223,7 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
           <Button data-testid="fleet-automation-confirm-no-credential" disabled={busy || !eligible} onClick={() => void confirmLegacy()}>{t("orchestration.automationConfirmNoCredential")}</Button></>}
         {!selected.credentialReviewRequired && selected.credentialRequirementPending && <p>{t("orchestration.automationCredentialPending")}</p>}
         <Button data-testid="fleet-automation-toggle" disabled={busy || !eligible || (!selected.enabled && selected.credentialRequirementPending)} onClick={() => void toggle()}>{t(selected.enabled ? "orchestration.cronPause" : "orchestration.automationResume")}</Button>
+        {webhook && eligible && !busy && !locked && <FleetWebhookReceipts key={JSON.stringify([webhook, epoch])} target={webhook} />}
         {eligible && !busy && !locked && <IndependentBudget key={JSON.stringify([generation, epoch, selected])} generation={generation} trigger={selected} />}
       </>}
       {error && <p role="alert">{error}</p>}

@@ -36,6 +36,7 @@ import { acpEN, acpZHCN } from "./orchestrationAcp";
 import { artifactEN, artifactZHCN } from "./orchestrationArtifacts";
 import { directoryEN, directoryZHCN } from "./orchestrationDirectory";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
+import { webhookEN, webhookZHCN } from "./orchestrationWebhook";
 
 import { pricingEN, pricingZHCN } from "./orchestrationPricing";
 import { handoffEN, handoffZHCN } from "./orchestrationHandoff";
@@ -85,6 +86,7 @@ export const automationEN = {
   ...modelFilesEN,
   ...recoveryEN,
   ...ptyEN,
+  ...webhookEN,
   ...directoryEN,
   ...personalEN,
   ...ocrEN,
@@ -450,6 +452,7 @@ export const automationZHCN = {
   ...modelFilesZHCN,
   ...recoveryZHCN,
   ...ptyZHCN,
+  ...webhookZHCN,
   ...directoryZHCN,
   ...personalZHCN,
   ...ocrZHCN,

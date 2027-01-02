@@ -382,18 +382,15 @@ pub(super) fn dispatch_command(
             (seq, json!({ "runs": runs }), None, "runs".to_string())
         }
         "trigger.list" => {
-            if principal.role != PrincipalRole::Human || !principal.channel.starts_with("desktop:")
-            {
-                return Err(OrchestrationError::new(
-                    ErrorCode::Unauthorized,
-                    false,
-                    "orch.error.roleDenied",
-                ));
-            }
-            let triggers = store.list_owned_automation_triggers(&principal.subject)?;
+            let result = store.automation_list(
+                principal,
+                &req.params,
+                main_owner && !host.vault_locked,
+                now,
+            )?;
             (
                 store.watermark_seq().unwrap_or(0),
-                json!({"triggers":triggers}),
+                result,
                 None,
                 "automation-triggers".into(),
             )

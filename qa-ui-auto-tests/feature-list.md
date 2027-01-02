@@ -17948,6 +17948,14 @@ controls:
 - id: fleet-automation-budget-save
   selector: '[data-testid="fleet-automation-budget-save"]'
   kind: interactive
+- id: fleet-webhook-receipts-read
+  selector: '[data-testid="fleet-webhook-receipts-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-webhook-receipts-result
+  selector: '[data-testid="fleet-webhook-receipts-result"]'
+  kind: display
+  optional: true
 - id: fleet-automation-close
   selector: '[data-testid="fleet-automation-close"]'
   kind: interactive
@@ -28077,6 +28085,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2846–R2850 的 TC-AGENT-WEBHOOK-01 增加本人查看和刷新投递计数，覆盖切换目标、权限失效、旧证据和空记录。
 
 R2841–R2845 的 TC-AGENT-147 保留 66 步，补充第二次领取后的永久失败、已确认退出与撤权外验。
 

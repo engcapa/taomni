@@ -1,0 +1,206 @@
+id: TC-AGENT-WEBHOOK-01
+title: Review the last saved state of Webhook deliveries from the schedule manager
+description: Offline example with a schedule, a Webhook and nine synthetic delivery records. Only an explicit owner check reads the counters. No URL, signature, network or external service is used.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p1
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=webhook-receipts
+- vault_first_run: qa-agent-webhook-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-automation-open"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- assert_focus_on: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-webhook-receipts-read"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: release-hook
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-read"]'
+    contains: Check Webhook receipts
+- assert_not_visible: '[data-testid="fleet-webhook-receipts-result"]'
+- press:
+    selector: '[data-testid="fleet-webhook-receipts-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-webhook-receipts-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Delivery records · 9
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Blocked by credentials · 1
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Blocked by budget · 2
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Skipped due to overlap · 1
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Trigger recorded · 3
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Expired · 1
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Unverified · 1
+- assert_focus_on: '[data-testid="fleet-webhook-receipts-read"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: daily
+- assert_not_visible: '[data-testid="fleet-webhook-receipts-result"]'
+- assert_not_visible: '[data-testid="fleet-webhook-receipts-read"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: release-hook
+- assert_not_visible: '[data-testid="fleet-webhook-receipts-result"]'
+- click: '[data-testid="fleet-automation-toggle"]'
+- wait_for: '[data-testid="fleet-automation-toggle"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Resume schedule
+- assert_not_visible: '[data-testid="fleet-webhook-receipts-result"]'
+- press:
+    selector: '[data-testid="fleet-webhook-receipts-read"]'
+    key: Space
+- wait_for: '[data-testid="fleet-webhook-receipts-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Blocked by budget · 0
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Expired · 4
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: Delivery records · 9
+- press:
+    selector: '[data-testid="fleet-webhook-receipts-read"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_focus_on: '[data-testid="fleet-automation-open"]'
+- open: ${cfg.app.base_url}/?fleetFixture=webhook-receipts&language=zh
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-zh-CN"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-automation-open"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: release-hook
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-read"]'
+    contains: 核对 Webhook 回执
+- click: '[data-testid="fleet-webhook-receipts-read"]'
+- wait_for: '[data-testid="fleet-webhook-receipts-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: 未核实 · 1
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: 预算阻塞 · 2
+- assert_text:
+    selector: '[data-testid="fleet-webhook-receipts-result"]'
+    contains: 已失效 · 1
+- click: '[data-testid="fleet-automation-close"]'
+- assert_not_visible: '[data-testid="fleet-webhook-receipts-result"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select the Webhook and explicitly check the saved status of each delivery by keyboard.
+    ui_standard: [UI-SEL-01, UI-BTN-01, UI-KEY-01, UI-A11Y-02]
+    actions: [4, 5, 6, 8, 12, 15]
+    checkpoints:
+    - step: 10
+      expectation: Focus starts on the schedule manager close button.
+    - step: 11
+      expectation: A cron schedule does not expose receipt review.
+    - step: 13
+      expectation: The selected Webhook offers a receipt check.
+    - step: 14
+      expectation: Selection alone does not fetch counts.
+    - step: 17
+      expectation: The nine stored IDs are counted once each.
+    - step: 18
+      expectation: One record is blocked by credentials.
+    - step: 19
+      expectation: Two records are blocked by budget.
+    - step: 20
+      expectation: One record was skipped for overlap.
+    - step: 21
+      expectation: Three records show a trigger without implying completed work.
+    - step: 22
+      expectation: One record has expired.
+    - step: 23
+      expectation: The unverified record is counted separately.
+    - step: 24
+      expectation: Focus remains on the check button.
+    results: [10, 11, 13, 14, 17, 18, 19, 20, 21, 22, 23, 24]
+  - id: R2
+    requirement: Discard the old counts on selection or pause and require an explicit new check.
+    ui_standard: [UI-SEL-01, UI-BTN-01, UI-KEY-01, UI-A11Y-02]
+    actions: [25, 28, 30, 34, 39]
+    checkpoints:
+    - step: 26
+      expectation: Selecting the other registration clears the visible counts.
+    - step: 27
+      expectation: Cron has no receipt button.
+    - step: 29
+      expectation: Returning to the Webhook does not restore the old result.
+    - step: 32
+      expectation: The selected Webhook is paused.
+    - step: 33
+      expectation: Pausing does not perform a receipt check.
+    - step: 36
+      expectation: The blocked budget count has dropped to zero.
+    - step: 37
+      expectation: The three previously blocked records have expired.
+    - step: 38
+      expectation: No delivery ID was added by the pause or the check.
+    - step: 40
+      expectation: Escape closes the manager.
+    - step: 41
+      expectation: The schedule launcher regains focus.
+    results: [26, 27, 29, 32, 33, 36, 37, 38, 40, 41]
+  - id: R3
+    requirement: Present the same categories in Chinese and hide the result after closing the manager.
+    ui_standard: [UI-I18N-01, UI-A11Y-01, UI-SEL-01]
+    actions: [44, 45, 46, 48, 50, 52, 57]
+    checkpoints:
+    - step: 51
+      expectation: The check button is localized.
+    - step: 54
+      expectation: The unverified record remains separate.
+    - step: 55
+      expectation: The original two budget blocks are visible in the new fixture.
+    - step: 56
+      expectation: The expired count has its own label.
+    - step: 58
+      expectation: Closing the manager removes the counts.
+    - step: 59
+      expectation: Both flows complete without runtime errors.
+    results: [51, 54, 55, 56, 58, 59]
+  visual:
+  - check: Counts, long registration labels and timestamp readability
+    method: manual
+    reason: Check both languages and themes, keyboard focus, screen reader announcements and large fonts in narrow windows.
+  native:
+  - check: Signed redelivery, owner isolation and no additional effects
+    method: external
+    reason: With a controlled sender and the original owner, verify that a signed retry updates one saved delivery. Verify that pausing expires blocked receipts and that refresh, Vault lock and credential changes do not replay or expose any payload, digest or delivery ID.
+ui_standard: [UI-SEL-01, UI-BTN-01, UI-KEY-01, UI-A11Y-01, UI-A11Y-02, UI-I18N-01]
