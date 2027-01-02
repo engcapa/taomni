@@ -17,6 +17,33 @@ RUNS = ("direct", "blocked", "http", "socks")
 STATES = {"unsupported", "exchanged", "failed", "wrong", "timeout", "rejected", "h3", "fallback"}
 
 
+class Requests:
+    """Accumulate each authenticated WebTransport request once per QUIC connection."""
+
+    def __init__(self):
+        self.streams = {}
+
+    def receive(self, item, suffix):
+        stream = item.stream_id
+        owner = (item.session_id, suffix)
+        previous, buf = self.streams.get(stream, (owner, b""))
+        check(previous == owner, "WebTransport stream changed session")
+        if buf is None:
+            # aioquic 1.2 can deliver an empty stream-ended event again
+            # for a retransmitted FIN after checking QUIC's final size.
+            # Only a previously verified stream may repeat this boundary.
+            check(item.stream_ended and item.data == b"", "Unexpected data after a WebTransport FIN")
+            return None
+        buf += item.data
+        check(stream % 4 == 0 and len(buf) <= 128, "Wrong stream direction or size")
+        if not item.stream_ended:
+            self.streams[stream] = owner, buf
+            return None
+        check(buf == b"request/" + suffix, "Incorrect inbound bytes")
+        self.streams[stream] = owner, None
+        return buf
+
+
 def endpoint(service, config, family):
     from aioquic.asyncio import QuicConnectionProtocol
     from aioquic.asyncio.server import QuicServer
@@ -40,7 +67,7 @@ def endpoint(service, config, family):
             super().__init__(*args, **kwargs)
             self.h3 = None
             self.sessions = {}
-            self.pending = {}
+            self.requests = Requests()
 
         def quic_event_received(self, event):
             try:
@@ -84,18 +111,16 @@ def endpoint(service, config, family):
 
         def data(self, item):
             suffix = self.sessions[item.session_id]
-            buf = self.pending.get(item.stream_id, b"") + item.data
-            check(item.stream_id % 4 == 0 and len(buf) <= 128, "Wrong stream direction or size")
-            self.pending[item.stream_id] = buf
-            if item.stream_ended:
-                check(buf == b"request/" + suffix, "Incorrect inbound bytes")
-                self.pending.pop(item.stream_id)
-                reply = b"answer/" + suffix
-                self._quic.send_stream_data(item.stream_id, reply, end_stream=True)
-                key = suffix.decode("ascii").split("/")[-1]
-                service.streams[key] += 1
-                service.octets += len(buf) + len(reply)
-                service.digests[key] = hashlib.sha256(buf + reply).hexdigest()
+            buf = self.requests.receive(item, suffix)
+            if buf is None:
+                return
+            key = suffix.decode("ascii").split("/")[-1]
+            check(not service.streams[key], "Duplicate WebTransport exchange")
+            reply = b"answer/" + suffix
+            self._quic.send_stream_data(item.stream_id, reply, end_stream=True)
+            service.streams[key] += 1
+            service.octets += len(buf) + len(reply)
+            service.digests[key] = hashlib.sha256(buf + reply).hexdigest()
 
     return Server(configuration=config, create_protocol=Session)
 

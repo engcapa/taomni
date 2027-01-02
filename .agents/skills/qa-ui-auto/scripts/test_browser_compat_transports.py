@@ -58,6 +58,31 @@ class TransportTests(unittest.TestCase):
             with self.assertRaises(StepError):
                 run.collect(route)
 
+    def test_only_an_empty_repeated_fin_on_the_same_verified_stream_is_idempotent(self):
+        requests = h3_lab.Requests()
+        suffix = b"chrome-direct/iframe"
+
+        def receive(body, *, ended=True, stream=4, session=0, identity=suffix):
+            event = SimpleNamespace(stream_id=stream, session_id=session, data=body, stream_ended=ended)
+            return requests.receive(event, identity)
+
+        for body in (b"", b"request/wrong", b"x" * 129):
+            with self.assertRaises(StepError):
+                receive(body)
+        with self.assertRaises(StepError):
+            receive(b"request/" + suffix, stream=2)
+        self.assertIsNone(receive(b"request/", ended=False))
+        with self.assertRaises(StepError):
+            receive(suffix, session=8)
+        self.assertIsNone(receive(suffix, ended=False))
+        self.assertEqual(receive(b""), b"request/" + suffix)
+        self.assertIsNone(receive(b""))
+        for bad in (dict(body=b"x"), dict(body=b"request/" + suffix), dict(body=b"", ended=False),
+                    dict(body=b"", session=8), dict(body=b"", identity=b"tao-direct/iframe"),
+                    dict(body=b"", stream=8)):
+            with self.subTest(bad=bad), self.assertRaises(StepError):
+                receive(**bad)
+
     def test_http3_and_webtransport_have_distinct_evidence(self):
         run = report("direct")
         receipt = run.collect("direct")
