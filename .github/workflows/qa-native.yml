@@ -7,7 +7,7 @@ on:
         description: Isolated signed Browser comparison. Public HTTPS and unsandboxed diagnostics are independent opt-ins.
         type: choice
         default: none
-        options: [none, controlled, migration, media, diagnostic, public, rollback, dock, restricted]
+        options: [none, controlled, migration, media, diagnostic, public, rollback, dock, relay, restricted]
       browser_compat_target:
         description: Desktop for the selected Browser group. Restricted workbench requires Windows.
         type: choice

@@ -91,7 +91,7 @@ def workspace(scratch: Path) -> Path:
     return staged
 
 
-def compile_host(core: Path, target: Path, pin: str, *, workbench: bool, namespace=False) -> Path:
+def compile_host(core: Path, target: Path, pin: str, *, workbench: bool, namespace=False, relay=False) -> Path:
     env = dict(os.environ, TAOMNI_CEF_RUNTIME_SHA256=pin, CARGO_TARGET_DIR=str(target))
     require(not any(env.get(key) for key in ("TAOMNI_CEF_WORKBENCH_PIN", "TAOMNI_CEF_COMPAT_PIN",
                                                 "TAOMNI_CEF_COMPAT_UPGRADE_PIN", "TAOMNI_CEF_COMPAT_LEGACY_PIN")),
@@ -103,6 +103,8 @@ def compile_host(core: Path, target: Path, pin: str, *, workbench: bool, namespa
     else:
         require(not workbench, "the loopback workbench requires Windows")
         feature = "linux-namespace-comparison" if namespace else "posix-cef-candidate"
+    if relay and sys.platform == "linux":
+        feature = "posix-cef-release"
     subprocess.run(["cargo", "build", "--release", "--locked", "-p", NAME,
                     "--features", feature], cwd=core, env=env, check=True)
     result = target / "release" / HOST
@@ -293,7 +295,7 @@ def run_fixture(stage: Path, upgrade: bool) -> None:
 
 def build(stage: Path, scratch: Path, cache: Path, target: Path,
           *, dock: bool, upgrade: bool, ports: dict | None, assemble_only: bool, probe: bool = False,
-          media: bool = False, legacy: bool = False, kit=None) -> None:
+          media: bool = False, legacy: bool = False, kit=None, relay: bool = False) -> None:
     require(stage.name.startswith("bv3-") and len(stage.name) == 36 and not stage.exists()
             and stage.resolve() == stage and not scratch.exists(), "expected new isolated directories")
     source = clean_source()
@@ -303,15 +305,20 @@ def build(stage: Path, scratch: Path, cache: Path, target: Path,
     require(not media or not (ports or probe or dock or upgrade), "Isolate the synthetic media package")
     require(not legacy or (current() == "windows-x86_64" and upgrade and not ports and not dock),
             "The V2 migration rehearsal requires an isolated Windows comparison pair")
-    raw, files = prepare(cache, scratch / "engine", dock, probe, media, kit)
+    require(not relay or (not (ports or probe or dock or upgrade or kit or legacy or media)
+                          and current().startswith(("darwin-", "linux-"))),
+            "Only stock POSIX comparisons can qualify the relay")
+    raw, files = prepare(cache, scratch / "engine", dock, probe, media, kit, relay=relay)
     raw, pin = inventory(raw, files, ports)
     (stage / "cef-index.json").write_bytes(raw)
     subprocess.run(["pnpm.cmd" if os.name == "nt" else "pnpm", "exec", "vite", "build",
                     "--config", "src-tauri/plugins/tao-browser/vite.config.ts"], cwd=ROOT, check=True)
-    host = compile_host(CORE, target, pin, workbench=ports is not None, namespace=bool(kit))
+    host = compile_host(CORE, target, pin, workbench=ports is not None, namespace=bool(kit), relay=relay)
     signer = Signer()
     record = {"schema": 3, "platform": current(), "source": source, "dock": dock, "failureProbes": probe, "mediaSource": media,
               "current": package(stage / "current", signer, host, raw, files, BASE)}
+    if relay:
+        record["relayDesktop"] = True
     if kit:
         record["namespaceSdk"] = kit.identity
     if upgrade:

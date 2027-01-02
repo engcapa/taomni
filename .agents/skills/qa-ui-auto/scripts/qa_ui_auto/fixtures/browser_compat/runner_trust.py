@@ -15,7 +15,7 @@ import sys
 from .lab_access import SYSTEM_NAME, certificates, command, hosted
 from .package import check
 
-SECURE = {"controlled": (2, 3, 4, 10, 17), "migration": (1,), "media": (5, 18)}
+SECURE = {"controlled": (2, 3, 4, 10, 17), "migration": (1,), "media": (5, 18), "relay": (19,)}
 MATERIAL = ("test.pem", "cert-1.pem", "key-1.pem", "cert-0.pem", "key-0.pem")
 
 

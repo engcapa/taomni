@@ -133,12 +133,14 @@ def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: d
                    check=True, env=env)
 
 
-def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: bool = False, kit=None) -> tuple[bytes, dict]:
+def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: bool = False, kit=None, *, relay=False) -> tuple[bytes, dict]:
     target = current()
     require(root.resolve() == root and cache.resolve() == cache and not root.exists(),
             "use an empty, canonical runtime directory")
     root.mkdir(mode=0o700, parents=True)
     require(not kit or target == "linux-x86_64", "Namespace kit requires Linux x64")
+    require(not relay or (not (kit or dock or probe or media) and not target.startswith("windows")),
+            "Relay requires an unmodified POSIX engine")
     if target.startswith("windows"):
         return windows(cache, root, dock, probe, media)
     slug = {"linux-x86_64": "linux64", "darwin-x86_64": "macosx64",
@@ -150,6 +152,8 @@ def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: boo
     args = ["-DTAO_POSIX_CANDIDATE=ON", "-DCMAKE_CXX_COMPILER=clang++", "-DCMAKE_C_COMPILER=clang"]
     if target.startswith("darwin"):
         args.append("-DCMAKE_OSX_ARCHITECTURES=" + platform.machine())
+    if relay and target == "linux-x86_64":
+        args.append("-DTAO_POSIX_RELEASE=ON")
     if kit:
         args.extend(kit.assemble(sdk))
     compile_client(sdk, objects, args, dock, os.environ.copy(), probe, media)

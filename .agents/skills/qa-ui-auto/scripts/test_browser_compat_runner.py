@@ -110,6 +110,19 @@ class ComparisonTests(unittest.TestCase):
             with patch.object(Path, "iterdir", return_value=[root / "1/fd/42"]), self.assertRaises(StepError):
                 ownership_pipe(desktop, guard, root)
 
+    def test_relay_preserves_exact_resolver_and_transport_switches(self):
+        from qa_ui_auto.fixtures.browser_compat.monitor import check_relay_args
+        for linux, ip in [(False, "127.0.0.1"), (True, "10.0.2.2")]:
+            dns = f"--host-resolver-rules=EXCLUDE {ip}, MAP * ~NOTFOUND"
+            flags = [dns, "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
+            check_relay_args(flags, linux)
+            if linux:
+                check_relay_args(dns.split() + flags[1:], True)
+            for arg in [dns, "--enable-quic", "--no-proxy-server", "--proxy-server=direct://",
+                        "--host-resolver-rules=EXCLUDE *", "--disable-quic=0", "--force-webrtc-ip-handling-policy=default"]:
+                with self.assertRaises(StepError):
+                    check_relay_args(flags + [arg], linux)
+
     def test_every_case_has_its_ordered_observations_and_exact_role(self):
         files = sorted((ROOT / "qa-ui-auto-tests/cases").glob("TC-BV2-COMPAT-0*-*.testcase.yaml"))
         self.assertTrue(files)
@@ -118,7 +131,8 @@ class ComparisonTests(unittest.TestCase):
             num = fixtures.CASES[doc["id"]]
             with self.subTest(case=num):
                 self.assertEqual(doc["modes"], ["native"])
-                self.assertEqual(set(doc["native_platforms"]), {"macOS", "Windows", "Linux"})
+                platforms = {"Linux", "macOS"} if num == 19 else {"macOS", "Windows", "Linux"}
+                self.assertEqual(set(doc["native_platforms"]), platforms)
                 self.assertEqual(tuple(doc["fixtures"]), fixtures.required(num))
                 for name in doc["fixtures"]:
                     self.assertIn(name, REGISTRY)

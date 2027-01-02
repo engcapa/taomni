@@ -24898,6 +24898,7 @@ TC-BV2-COMPAT-016 (F-BROWSER-1, F-Modules-1) exercises real-page history and rel
 TC-BV2-COMPAT-017 (F-BROWSER-1, F-Modules-1) plays generated VP8 and VP9 clips, verifies real decoded frames, audio, seek, mute, pause and completion, and checks privacy-preserving device refusal.
 
 TC-BV2-COMPAT-018 (F-BROWSER-1, F-Modules-1) uses isolated synthetic cameras and microphones for recording, playback, fresh permission and track revocation.
+TC-BV2-COMPAT-019 (F-BROWSER-1, F-Modules-1) checks HTTPS, tab navigation, tools and teardown with the authenticated POSIX relay.
 
 TC-BV2-COMPAT-011 (F-BROWSER-1, F-Modules-1, F-Detach-1) matches distinct native logs and reader decisions in two windows. It retires the private owner, refuses one new QA debugger, retries in place and checks route revocation, Vault lock, manual recovery and Agent denial.
 

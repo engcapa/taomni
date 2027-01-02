@@ -36,6 +36,7 @@ GROUPS = {
     "public": (*PUBLIC, *native(12)),
     "rollback": native(13),
     "dock": native(9),
+    "relay": native(19),
     "restricted": tuple(f"TC-BV2-WIN-{n:03}" for n in range(4, 8)),
 }
 # The Windows comparison enrolls only endpoints that the private origin
@@ -67,7 +68,7 @@ def check_scope(group, *, public=False, diagnostic=False, env=None):
 
 
 def options(group):
-    return dict(dock=group == "dock", upgrade=group in ("public", "migration", "diagnostic", "rollback"),
+    return dict(relay=group == "relay", dock=group == "dock", upgrade=group in ("public", "migration", "diagnostic", "rollback"),
                 media=group == "media", probe=group in ("controlled", "diagnostic"),
                 legacy=group == "migration" and current() == "windows-x86_64")
 
@@ -130,6 +131,7 @@ def pinned_env(env, group, stage, kit=None):
     require(all(record[entry] is flags[key] for entry, key in
                 (("mediaSource", "media"), ("dock", "dock"), ("failureProbes", "probe")))
             and ("legacy" in record) == flags["legacy"] and ("upgrade" in record) == flags["upgrade"]
+            and record.get("relayDesktop", False) is flags["relay"]
             and record.get("namespaceSdk") == (kit.identity if kit else None)
             and "ports" not in record, "Group does not match the comparison binaries")
     for name, env_name in PINS.items():
@@ -186,7 +188,8 @@ def record_stage(group, stage, output, record):
     proof = {"group": group, "source": record["source"], "runtime": record["platform"],
              "dock": record["dock"], "mediaSource": record["mediaSource"],
              "failureProbes": record["failureProbes"], "trust": "disposable comparison key",
-             "namespaceSdk":record.get("namespaceSdk"),
+             "relayDesktop": record.get("relayDesktop", False),
+             "namespaceSdk": record.get("namespaceSdk"),
              "versions": {k: {name: v for name, v in record[k].items() if name != "pin"}
                           for k in PINS if k in record}}
     for item in ["install_signed_engine", "verify_upgrade_and_retained_uninstall"]:
@@ -230,7 +233,7 @@ def main():
             "Alternate local displays require a controlled native group")
     kit = None
     if args.namespace_kit or args.kit_sha256 or args.iris:
-        require(args.namespace_kit and args.kit_sha256 and args.local and group != "restricted",
+        require(args.namespace_kit and args.kit_sha256 and args.local and group not in {"restricted", "relay"},
                 "The Linux namespace launcher requires a local signed comparison")
         from linux_sdk import Kit
         kit = Kit(args.namespace_kit, args.kit_sha256, iris=args.iris)

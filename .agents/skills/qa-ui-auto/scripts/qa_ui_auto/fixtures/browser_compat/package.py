@@ -114,11 +114,17 @@ class Package:
               and record["schema"] == 3 and record["platform"] == target()
               and record["source"] == head and not env.get("TAOMNI_CEF_WORKBENCH_PIN")
               and record.get("mediaSource", False) is (owner.case_id in ("TC-BV2-COMPAT-005", "TC-BV2-COMPAT-018"))
+              and record.get("relayDesktop", False) is (owner.case_id == "TC-BV2-COMPAT-019")
+              and (not record.get("relayDesktop") or (
+                  target().startswith(("linux-", "darwin-")) and not record["dock"]
+                  and not record.get("failureProbes") and not workbench
+                  and not {"upgrade", "legacy", "namespaceSdk"}.intersection(record)))
               and ("ports" in record) == workbench and not (release and workbench)
               and (not record.get("failureProbes") or not (workbench or release or record["dock"])),
               "QA source, desktop or platform does not match this comparison")
         self.descriptor = dict(source=head, platform=target(), coreSha256=identity["binary_sha256"],
                                coreVersion=json.loads((ROOT / "package.json").read_bytes())["version"],
+                               relayDesktop=record.get("relayDesktop", False),
                                mediaSource=record.get("mediaSource", False),
                                dock=record["dock"], failureProbes=record.get("failureProbes", False), input="archive" if release else "installed",
                                namespaceSdk=record.get("namespaceSdk"),

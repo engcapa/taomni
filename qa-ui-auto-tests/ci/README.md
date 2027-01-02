@@ -819,6 +819,7 @@ gh workflow run qa-native.yml --ref feat/browser-v3 \
 | controlled | DRAFT-002, COMPAT-002–004, 008–011 and 014–017. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
 | migration | COMPAT-001. Package pair and backup restore. Windows adds the independent 09d56900f input |
 | media | COMPAT-005 and 018. Require synthetic acquisition, recording and replay. Report unavailable physical capture separately as ignored |
+| relay | COMPAT-019. Exercise the stock Linux or macOS relay, without diagnostic probes or synthetic devices. This does not qualify direct UDP, QUIC, WebRTC or HTTP/3 |
 | diagnostic | COMPAT-006–007. Requires explicit approval for each campaign and Core confirmation on each unsandboxed launch. Private origins only |
 | public | PUBLIC-001–003 and COMPAT-012. Requires separate approval for the public matrix. Sandboxed release configuration only |
 | rollback | COMPAT-013. Two verified release configuration packages and rollback negative controls |
