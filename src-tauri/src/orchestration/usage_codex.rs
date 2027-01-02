@@ -112,6 +112,20 @@ pub(super) fn id(value: &Value) -> Option<&str> {
     .then_some(s)
 }
 
+// The native conversation survives a change of recording process. Prefer
+// its explicit ID for both flat response records and cumulative boundaries.
+// Legacy responses used untyped session labels and a per-file fallback.
+pub(super) fn flat_thread<'a>(row: &'a Value, file: &'a str) -> Option<&'a str> {
+    if let Some(thread) = row.get("thread_id") {
+        return id(thread);
+    }
+    match row.get("session_id") {
+        Some(session) if row.get("response_id").is_some() => Some(session.as_str().unwrap_or(file)),
+        Some(session) => id(session),
+        None => Some(file),
+    }
+}
+
 pub(super) fn model_name(value: &Value) -> Option<&str> {
     let s = value.as_str()?;
     (!s.is_empty()

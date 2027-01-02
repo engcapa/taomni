@@ -1,6 +1,6 @@
 //! Directory iteration, file reads, JSON parsing and hashing run outside
 //! the profile writer. Retain only one batch of complete lines.
-use super::cursor::{Batch, Cursor, Sink};
+use super::cursor::{Batch, Cursor, Sink, previous_key};
 use super::*;
 use crate::orchestration::{
     directory_identity::directory_id,
@@ -187,6 +187,7 @@ impl Scan<'_> {
         loop {
             let begin = offset;
             let mut records = Vec::new();
+            let mut previous_keys = Vec::new();
             let mut first_total = None;
             let mut next_report = report.clone();
             let mut finished = false;
@@ -265,7 +266,12 @@ impl Scan<'_> {
                                     first_total =
                                         Channels::parse(&val["info"]["total_token_usage"]);
                                 }
-                                records.extend(rows);
+                                for (input, measurement) in rows {
+                                    if let Some(key) = previous_key(&val, &input, &fid) {
+                                        previous_keys.push((records.len(), key));
+                                    }
+                                    records.push((input, measurement));
+                                }
                             } else {
                                 next_report.malformed_lines_skipped += 1;
                             }
@@ -319,6 +325,7 @@ impl Scan<'_> {
                     next: &next,
                     first_total,
                     inputs: &records,
+                    previous_keys: &previous_keys,
                     bytes: offset - begin,
                 },
                 &next_report,

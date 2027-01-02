@@ -26,7 +26,36 @@ pub(super) struct Batch<'a> {
     pub next: &'a Cursor,
     pub first_total: Option<Channels>,
     pub inputs: &'a [(CanonicalUsageInput, Measurement)],
+    pub previous_keys: &'a [(usize, String)],
     pub bytes: u64,
+}
+
+// Old flat records used the recording process as the session even when
+// a native thread ID was present. Only use a process explicitly paired
+// with this thread and response. Never write the candidate to the cursor.
+pub(super) fn previous_key(
+    line: &Value,
+    input: &CanonicalUsageInput,
+    file: &str,
+) -> Option<String> {
+    let request = input.request_id.as_deref()?;
+    if input.source_kind != "codex_jsonl" || input.usage_quality != "confirmed" {
+        return None;
+    }
+    let structured = line.get("type").and_then(Value::as_str) == Some("token_usage_record");
+    let row = if structured {
+        line.get("payload")?
+    } else {
+        line
+    };
+    let thread = row.get("thread_id")?.as_str()?;
+    let process = match row.get("session_id")?.as_str() {
+        Some(name) => name,
+        None if !structured => file,
+        None => return None,
+    };
+    (thread == input.session_id && process != thread)
+        .then(|| format!("codex:{}:{process}:{request}", input.account_scope))
 }
 
 pub(super) trait Sink {
@@ -57,6 +86,54 @@ impl Cursor {
 }
 
 impl Batch<'_> {
+    // Check after staging all rows so either order of a mixed batch has
+    // the same result. An older, independently bound thread can legitimately
+    // use the same response ID. A process label alone cannot prove that.
+    fn check_previous_keys(&self, store: &OrchestrationStore) -> Result<()> {
+        if self.previous_keys.is_empty() {
+            return Ok(());
+        }
+        let mut statement = store.conn.prepare_cached(
+                "SELECT CASE WHEN NOT EXISTS (
+                  SELECT 1 FROM usage_records WHERE record_key=?1 AND account_scope=?3
+                     AND provider_instance='codex' AND request_id=?4)
+                 THEN 1 ELSE (
+                   SELECT COUNT(DISTINCT u.dispatch_id)=2 AND COUNT(DISTINCT u.session_id)=2
+                   FROM usage_records u JOIN sessions s ON s.dispatch_id=u.dispatch_id
+                     AND s.id='sess-'||s.dispatch_id AND s.native_session_ref=u.session_id
+                     AND s.provider=u.provider_instance AND s.profile_ref=u.account_scope
+                   WHERE u.record_key IN (?1,?2) AND u.account_scope=?3 AND u.request_id=?4
+                     AND u.provider_instance='codex' AND u.source_kind='codex_jsonl'
+                     AND u.usage_quality='confirmed'
+                     AND (SELECT COUNT(DISTINCT r.reservation_turn_id)=1 AND MIN(r.reservation_turn_id)!=''
+                           AND COUNT(DISTINCT NULLIF(r.native_turn_id,''))=1
+                           AND COUNT(DISTINCT NULLIF(r.local_turn_id,''))<=1
+                           AND MAX(r.native_turn_id!='' AND
+                              (u.turn_id IS NULL OR u.turn_id IN (r.native_turn_id,r.local_turn_id)))
+                         FROM reservation_request_links r
+                         WHERE r.dispatch_id=s.dispatch_id AND r.provider_request_id=u.request_id)
+                 ) END",
+        ).map_err(|e|store_err("prepare earlier Codex response check",e))?;
+        for (index, previous) in self.previous_keys {
+            let (input, _) = self.inputs.get(*index).ok_or_else(stale)?;
+            let request = input.request_id.as_deref().ok_or_else(stale)?;
+            let compatible: bool = statement
+                .query_row(
+                    params![previous, input.record_key, self.scope, request],
+                    |r| r.get(0),
+                )
+                .map_err(|e| store_err("verify earlier Codex response identity", e))?;
+            if !compatible {
+                return Err(OrchestrationError::new(
+                    ErrorCode::Conflict,
+                    false,
+                    "orch.error.usageReconciliationAmbiguous",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     // Check under the same transaction as the cursor CAS. Never infer
     // a new origin from a generation, a new timestamp, or an unseen ID
     // on its own. A legacy path cursor is not a file-identity witness.
@@ -149,6 +226,7 @@ impl Batch<'_> {
             };
             s.upsert_measured_usage(input, *basis, self.next.updated)?;
         }
+        self.check_previous_keys(s)?;
         s.conn.execute(
             "INSERT INTO usage_scan_cursors
              (account_scope,file_id,generation,byte_offset,prefix_hash,last_cumulative_json,updated_at_ms)
@@ -162,6 +240,10 @@ impl Batch<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "codex_thread_tests.rs"]
+mod codex_thread_tests;
 
 impl Sink for OrchestrationStore {
     fn cursor(&self, scope: &str, file: &str) -> Result<Option<Cursor>> {

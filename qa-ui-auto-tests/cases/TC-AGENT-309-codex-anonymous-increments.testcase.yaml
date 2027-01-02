@@ -438,6 +438,16 @@ verification:
       the original response and confirm anonymous rows cannot settle. Revoke access while reading. Check the original dispatch
       and signed price, one charge per response, no prompt or directory contents in the cursor, actual key delivery, IME and focus
       after retry.
+  - check: Preserve the native thread boundary across flat cumulative recordings
+    method: external
+    reason: >-
+      Under a separately approved Codex import, keep the thread fixed while the recording process
+      changes. Compare a cumulative input count of 10 followed by 14 and another 14, with two output
+      tokens throughout. Require 16 tokens in total, including only four additional input tokens.
+      Change the thread but retain the same process and confirm a fresh unallocated baseline. In
+      a separate replay supply a damaged explicit thread, then a valid sample and one further increment.
+      Check the skipped row, the unallocated baseline and the final increment independently. Verify
+      the old session-only input remains readable and unallocated rows do not settle a reservation.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03

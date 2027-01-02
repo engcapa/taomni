@@ -376,6 +376,18 @@ verification:
     reason: Use isolated data with real source-matched Codex logs. Capture repeated responses, partial lines, fork history, unmatched
       requests and a restart across cursor boundaries. Revoke access while reading. Check the original dispatch and signed price,
       one charge per response, no prompt or directory contents in the cursor, actual key delivery, IME and focus after retry.
+  - check: Reconcile the same Codex thread after the recording process changes
+    method: external
+    reason: >-
+      In an isolated approved profile, compare a live response, a structured token_usage_record
+      and flat copies with the same thread, turn and response but different session_id values.
+      Reverse arrival order and restart import between batches. Require one confirmed charge under
+      the original thread and price. Retain the old session-only format separately. Place a legacy
+      process-only key in the first 64 lines and its thread-bearing copy in the next batch. Verify
+      that ambiguous overlap rolls back the entire second batch and leaves its cursor unchanged
+      through retry. Verify two different, independently bound dispatches can each have their own
+      response with the same number. Keep the recording process label out of the new thread cursor
+      and redact all IDs and account information from the report.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03

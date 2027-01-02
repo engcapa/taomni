@@ -1,7 +1,7 @@
 //! Preserve a verified counter boundary across incremental reads. A reset
 //! or a missing prefix contributes evidence, never the entire new total.
 use super::{CanonicalUsageInput, CodexCumulativeCursor as Cursor, EventTime};
-use crate::orchestration::usage_codex::{Channels, id, model_name};
+use crate::orchestration::usage_codex::{Channels, flat_thread, model_name};
 use serde_json::Value;
 
 pub(super) struct Sample<'a> {
@@ -116,10 +116,7 @@ impl Sample<'_> {
     }
 
     pub(super) fn flat(&self, cur: &mut Cursor, row: &Value) -> Option<Vec<CanonicalUsageInput>> {
-        let session = match row.get("session_id").or_else(|| row.get("thread_id")) {
-            Some(v) => id(v)?,
-            None => self.file,
-        };
+        let session = flat_thread(row, self.file)?;
         let model = match row.get("model") {
             Some(v) => model_name(v)?,
             None => "unknown",

@@ -357,6 +357,7 @@ fn r154_a_lost_job_is_interrupted_and_stale_batches_cannot_overwrite_a_later_cur
                 next: &newer,
                 first_total: None,
                 inputs: &[],
+                previous_keys: &[],
                 bytes: 0,
             };
             batch.commit(s)?;

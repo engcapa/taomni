@@ -299,13 +299,8 @@ pub(super) fn parse_codex_jsonl_entry(
     {
         return Some(Vec::new());
     }
-    let session_id = val
-        .get("session_id")
-        .or_else(|| val.get("thread_id"))
-        .and_then(Value::as_str)
-        .unwrap_or(file_id)
-        .to_string();
     if val.get("response_id").is_some() {
+        let thread = super::usage_codex::flat_thread(val, file_id)?;
         // A response ID proves which request was counted, never its model.
         let model = match val.get("model") {
             None | Some(Value::Null) => "unknown",
@@ -315,7 +310,7 @@ pub(super) fn parse_codex_jsonl_entry(
         return Some(vec![super::usage_codex::explicit(
             val,
             account_scope,
-            &session_id,
+            thread,
             model,
             observed_at_ms,
         )?]);
