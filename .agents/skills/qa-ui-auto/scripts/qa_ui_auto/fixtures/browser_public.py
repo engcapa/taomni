@@ -59,6 +59,10 @@ REDIRECTS = {
     "baidumap": ("ditu.baidu.com",),
     "ctrip": ("you.ctrip.com",),
     "gitee": ("www.gitee.com",),
+    # The Windows hosted run 53265685025 independently retained both
+    # branded international landing pages and their complete HTTPS origins.
+    "jd": ("corporate.jd.com",),
+    "aliyun": ("www.alibabacloud.com",),
 }
 
 
@@ -180,15 +184,19 @@ return row;
 """
 
 
+def admitted_frame(row):
+    return (row.get("mount") and row.get("transport") == "chromeDefault"
+            and row.get("sandbox") == "enabled"
+            and not row["error"] and row["lease"]
+            and row["tabs"] == row["surfaces"] == 1 and row["frame"] > 0
+            and row.get("width", 0) >= 128 and row.get("height", 0) >= 96)
+
+
 def accepted(key, row):
     hosts = (urlsplit(ALL_SITES[key]).hostname, *REDIRECTS.get(key, ()))
     return (row["origin"].removesuffix("/") in {"https://" + host for host in hosts}
-            and row.get("mount") and row.get("transport") == "chromeDefault"
-            and row.get("sandbox") == "enabled"
-            and not row["error"] and not row["loading"] and row["lease"]
-            and row["tabs"] == row["surfaces"] == 1 and row["document"] > 0
-            and row["frame"] > 0 and row["colors"] >= 6 and row["detail"] >= 150
-            and row.get("width", 0) >= 128 and row.get("height", 0) >= 96)
+            and admitted_frame(row) and not row["loading"] and row["document"] > 0
+            and row["colors"] >= 6 and row["detail"] >= 150)
 
 
 def observe(ctx, capture=False):
@@ -209,6 +217,9 @@ def continuity(first, row):
 
 def visit(ctx, key, *, repeat=False):
     start = time.monotonic()
+    deadline = start + 35
+    first_frame = None
+    windows = platform.system() == "Windows"
     ready = None
     first = None
     uninterrupted = True
@@ -217,6 +228,15 @@ def visit(ctx, key, *, repeat=False):
         now = time.monotonic()
         first = first or row.get("mount")
         uninterrupted &= continuity(first, row)
+        if row["error"] or now > deadline:
+            break
+        if first_frame is None and uninterrupted and admitted_frame(row):
+            first_frame = now
+            # Each cold Windows visit verifies and stages the signed CEF
+            # runtime. Give the document its own bounded interval after the
+            # first leased frame. No redirect or repaint restarts this clock.
+            if windows:
+                deadline = now + 35
         if accepted(key, row):
             if ready is None:
                 ready = now
@@ -224,11 +244,11 @@ def visit(ctx, key, *, repeat=False):
                 break
         else:
             ready = None
-        if row["error"] or now - start >= 35:
+        if now >= deadline:
             break
         time.sleep(0.25)
     row = observe(ctx, capture=True)
-    if platform.system() == "Windows" and os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
+    if windows and os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
         from .browser_compat import windows_admission
         home = ctx.fixture_context.workbench_marker.parent.parent
         row["windowsAdmission"] = windows_admission.collect(home)
@@ -243,7 +263,8 @@ def visit(ctx, key, *, repeat=False):
         with (Path(ctx.case_dir) / ("public-" + key + ("-repeat" if repeat else "") + ".png")).open("xb") as stream:
             stream.write(base64.b64decode(preview, validate=True))
     return dict(key=key, url=ALL_SITES[key], seconds=round(time.monotonic() - start, 2),
-                passed=bool(ready is not None and now - ready >= 0.8
+                firstFrameSeconds=None if first_frame is None else round(first_frame - start, 2),
+                passed=bool(first_frame is not None and ready is not None and now <= deadline and now - ready >= 0.8
                             and accepted(key, row) and recorded and uninterrupted),
                 **row)
 

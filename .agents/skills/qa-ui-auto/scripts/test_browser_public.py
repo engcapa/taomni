@@ -186,6 +186,62 @@ class PublicWorkbench(unittest.TestCase):
                        dict(sandbox="unknown"), dict(surfaces=2), dict(width=0), dict(tabs=0)]:
             self.assertFalse(public.accepted("bing", {**good, **change}), change)
 
+    @staticmethod
+    def frame(**kwargs):
+        row = dict(origin="https://www.amap.com/", tabs=1, surfaces=1, document=1, loading=False,
+                   error="", lease=True, frame=3, colors=11, detail=390, width=320, height=180,
+                   mount="A", transport="chromeDefault", sandbox="enabled")
+        row.update(kwargs)
+        return row
+
+    def test_hosted_redirects_are_exact_https_origins_and_site_specific(self):
+        for key, host, other in [("jd", "corporate.jd.com", "aliyun"),
+                                 ("aliyun", "www.alibabacloud.com", "jd")]:
+            row = self.frame(origin="https://" + host + "/")
+            self.assertTrue(public.accepted(key, row))
+            self.assertFalse(public.accepted(other, row))
+            for origin in ("http://" + host, "https://another." + host, "https://" + host + ".other",
+                           "https://" + host + ":4443/", "https://user@" + host):
+                self.assertFalse(public.accepted(key, dict(row, origin=origin)))
+            for changed in (dict(loading=True), dict(document=0), dict(colors=1), dict(lease=False)):
+                self.assertFalse(public.accepted(key, dict(row, **changed)))
+
+    def visit(self, *, frame=20, complete=41, platform="Windows", replaced=None, error=None):
+        clock = Mock(now=0)
+        clock.monotonic.side_effect = lambda: clock.now
+        clock.sleep.side_effect = lambda seconds: setattr(clock, "now", clock.now + seconds)
+
+        def observe(_, capture=False):
+            row = self.frame(document=int(clock.now >= complete), loading=clock.now < complete,
+                             frame=int(clock.now >= frame), mount="A" if clock.now >= frame else "")
+            if replaced is not None and clock.now >= replaced:
+                row["mount"] = "B"
+            if error is not None and clock.now >= error:
+                row["error"] = "other"
+            if capture and row["frame"]:
+                row["preview"] = "cGl4ZWxz"
+            return row
+
+        with TemporaryDirectory() as root, patch.object(public, "time", clock), \
+                patch.object(public.platform, "system", return_value=platform), \
+                patch.dict(os.environ, TAOMNI_QA_BROWSER_COMPAT_STAGE=""), \
+                patch.object(public, "observe", side_effect=observe):
+            return public.visit(SimpleNamespace(case_dir=root), "amap")
+
+    def test_windows_cold_start_and_page_completion_are_independently_bounded(self):
+        success = self.visit()
+        self.assertEqual((success["firstFrameSeconds"], success["seconds"]), (20, 42))
+        self.assertTrue(success["passed"])
+        # Never renew the network budget on subsequent paints or a mount change.
+        for changes, end in ((dict(frame=36), 35), (dict(complete=56), 55),
+                             (dict(complete=54.5), 55), (dict(replaced=23), 42),
+                             (dict(error=11), 11), (dict(platform="Linux"), 35),
+                             (dict(platform="Darwin"), 35)):
+            with self.subTest(changes=changes):
+                row = self.visit(**changes)
+                self.assertFalse(row["passed"])
+                self.assertEqual(row["seconds"], end)
+
     def test_aggregate_retains_a_failed_site_and_missing_release(self):
         with TemporaryDirectory() as root:
             rows = [dict(key=k, passed=k != "bing", released=k != "gov") for k in public.SITES]

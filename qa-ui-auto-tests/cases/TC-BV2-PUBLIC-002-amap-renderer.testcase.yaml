@@ -60,7 +60,7 @@ verification:
     - {step: 19, expectation: The packaged workspace is visible.}
     results: [3, 4, 14, 19]
   - id: V-PUBLIC-DOCUMENTS
-    requirement: Verify successful public HTTPS navigation and actual CEF content inside the host-owned surface for every address.
+    requirement: Verify successful public HTTPS navigation and actual CEF content inside the host-owned surface. On Windows, bound the first leased frame and completed document separately to 35 seconds each. A partially painted map still loading fails.
     ui_standard: [UI-SRF-01]
     actions: [20, 21, 30]
     checkpoints:

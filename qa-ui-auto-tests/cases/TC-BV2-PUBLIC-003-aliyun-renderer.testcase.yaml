@@ -60,13 +60,13 @@ verification:
     - {step: 19, expectation: The packaged workspace is visible.}
     results: [3, 4, 14, 19]
   - id: V-PUBLIC-DOCUMENTS
-    requirement: Verify successful public HTTPS navigation and actual CEF content inside the host-owned surface for every address.
+    requirement: Verify successful public HTTPS navigation and actual CEF content inside the host-owned surface. On Windows, bound the first leased frame and completed document separately to 35 seconds each.
     ui_standard: [UI-SRF-01]
     actions: [20, 21, 30]
     checkpoints:
     - {step: 29, expectation: 'Record the cloud services origin and native document and painted surface evidence. Require the same admitted surface, verified sandbox and chromeDefault throughout the visit. A renderer termination or silent replacement fails the site.'}
     - {step: 31, expectation: The cloud services page closes and the browser profile is released.}
-    - {step: 32, expectation: Alibaba Cloud loads at the expected HTTPS origin and produces nonblank native pixels.}
+    - {step: 32, expectation: Alibaba Cloud completes its HTTPS document on www.aliyun.com or the international www.alibabacloud.com origin and produces nonblank native pixels.}
     - {step: 33, expectation: The installed workbench is still visible after the renderer closes.}
     - {step: 34, expectation: The workbench has no runtime errors.}
     results: [29, 31, 32, 33, 34]
