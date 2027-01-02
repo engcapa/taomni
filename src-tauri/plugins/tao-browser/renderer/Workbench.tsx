@@ -7,22 +7,12 @@ import { blankTab, received, useDraftMoves } from "./draftMoves";
 import type { DraftChild } from "../../../crates/taomni-plugin-api/frontend/browserDrafts";
 import { NavigationBar } from "./NavigationBar";
 import { TabStrip, reorder, togglePin, type Tab } from "./TabStrip";
-import type { Api, Panel, Preview, Destination } from "./control";
+import type { Api, Panel, Destination } from "./control";
 import { RouteDialog, useReview } from "./Policy";
-import { pagePort } from "./channel";
+import { navigateTab } from "./navigateTab";
 import { readerStatus, sourceReady, SourceTab } from "./SourceTab";
 import { isMac, toolError, toolFocus, toolShortcut, zoomShortcut, type SourceAction, type ToolDispatch } from "./pageTools";
 import { PageSurface, type PagePort, type Status } from "./PageSurface";
-
-function failureStage(error: unknown): Tab["error"] {
-  if (!(error instanceof Error)) return true;
-  switch (error.name) {
-    case "BrowserAdmissionError": return "admission";
-    case "BrowserPairingError": return "pairing";
-    case "BrowserStartupError": return "startup";
-    default: return true;
-  }
-}
 
 export function Workbench({ api, active, t, identity, state, save, choose, busy, destination, consumed, openSettings, reconnect,
   draftWindow, activateDrafts }: Panel & {
@@ -70,6 +60,8 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   }, [api, ready]);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
+  const linked = useRef(new Map<number, AbortController>());
+  const queued = useRef<{ tab: Tab; incoming?: Destination } | null>(null);
   const latest = useRef({ tabs, selected, active });
   latest.current = { tabs, selected, active };
   const current = tabs.find((tab) => tab.id === selected)!;
@@ -114,7 +106,12 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   }
   useEffect(() => {
     cancel();
-    return () => pending.current?.abort();
+    const loads = linked.current;
+    return () => {
+      pending.current?.abort();
+      for (const load of loads.values()) load.abort();
+      loads.clear();
+    };
   }, [active, api, state.revision, ready, policy?.policyRevision, policy?.applicationRevision,
     policy?.identities[identity.id]?.routeRevision]);
   function patch(change: Partial<Tab>, id = selected) {
@@ -132,22 +129,57 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     switchTab(id, true);
   }
   const last = useRef<Destination | null>(null);
+  // Select before presenting a route review. Do not transfer focus, URL
+  // or private state to whichever tab happens to be current after an await.
+  function openLink(address: string, background: boolean, ephemeral: boolean, incoming?: Destination) {
+    const tab = { ...blankTab(++sequence.current, address), ephemeral, submitted: true };
+    const snapshot = latest.current;
+    latest.current = { ...snapshot, tabs: [...snapshot.tabs, tab] };
+    setTabs((all) => [...all, tab]);
+    if (background) {
+      void resolve(address, tab);
+    } else {
+      queued.current = { tab, incoming };
+      switchTab(tab.id);
+    }
+  }
   useEffect(() => {
-    if (!active || !destination || last.current === destination) return;
+    if (!active || busy || !destination || last.current === destination || queued.current || pending.current ||
+      review.data || mediaPrompt || privateRevision !== undefined || bookmarks || copyRequest) return;
     last.current = destination;
     if (destination.revision !== state.revision || tabs.length >= 32) {
       consumed(true);
       return;
     }
-    const id = ++sequence.current;
-    const draft = blankTab(id, destination.address);
-    setTabs((all) => [...all, draft]);
-    switchTab(id, true);
-    consumed(false);
-  }, [active, destination, state.revision]);
+    if (!ready) {
+      // Keep the original draft-only handoff on an unqualified device.
+      // A later change to ready must not replay an old destination.
+      const draft = blankTab(++sequence.current, destination.address);
+      setTabs((all) => [...all, draft]);
+      switchTab(draft.id, true);
+      consumed(false);
+      return;
+    }
+    openLink(destination.address, false, false, destination);
+  });
+  useEffect(() => {
+    const request = queued.current;
+    if (!request || !tabs.some((item) => item.id === request.tab.id)) return;
+    queued.current = null;
+    if (!active || busy || current.id !== request.tab.id || !ready ||
+      (request.incoming && request.incoming.revision !== state.revision)) {
+      if (request.incoming) consumed(true);
+      return;
+    }
+    void resolve(request.tab.draft).finally(() => {
+      if (request.incoming) consumed(false);
+    });
+  });
   async function close(target = selected) {
     if (closing.current.has(target)) return;
     if (target === selected) cancel();
+    linked.current.get(target)?.abort();
+    linked.current.delete(target);
     const closingTab = tabs.find((tab) => tab.id === target);
     const port = closingTab?.port;
     const reader = closingTab?.source;
@@ -292,62 +324,28 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     else void close();
   }
 
-  async function resolve(value: string) {
-    if (!active || !identity.enabled || !value.trim() || busy || closing.current.has(selected)) return;
-    cancel();
+  async function resolve(value: string, background?: Tab) {
+    const tab = background ?? current;
+    if (!active || !identity.enabled || !value.trim() || busy || closing.current.has(tab.id)) return;
     const controller = new AbortController();
-    pending.current = controller;
-    setResolving(true);
+    if (background) {
+      linked.current.set(tab.id, controller);
+    } else {
+      cancel();
+      linked.current.get(tab.id)?.abort();
+      pending.current = controller;
+      setResolving(true);
+    }
     countResolution((n) => n + 1);
-    patch({ draft: value, submitted: true, editing: false, error: false, preview: undefined });
     try {
-      const result = await api.invoke<Preview>("browser/resolve", {
-        input: value, hostInstance: state.hostInstance, revision: state.revision,
-        ...(current.ephemeral && current.port && policy && { activeSurface: current.port.owner.surfaceId }),
-        ...(current.ephemeral ? { ephemeral: true } : { identityId: identity.id }),
-      }, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      if (result.identityId !== (current.ephemeral ? "private" : identity.id)) throw Error("stale");
-      if (result.review && !await review.review(result.review, controller.signal)) {
-        if (!controller.signal.aborted) {
-          patch({ draft: value, editing: current.editing, preview: current.preview });
-          input.current?.focus();
-        }
-        return;
-      }
-      if (controller.signal.aborted) return;
-      const routeRevision = result.routeRevision ?? state.revision;
-      if (result.effective === "blocked") {
-        patch({ preview: result, draft: result.address });
-        return;
-      }
-      if (!ready || !api.openPage || !["direct", "proxy"].includes(result.effective)) throw Error("blocked");
-      if (current.port) {
-        if (result.review || current.port.owner.routeRevision !== routeRevision) throw Error("stale");
-        await current.port.navigate(result.address, routeRevision, controller.signal);
-        if (!controller.signal.aborted) patch({ preview: result, draft: result.address });
-        return;
-      }
-      const stream = await api.openPage({
-        tabId: workspace + "/" + selected, hostInstance: state.hostInstance, revision: state.revision,
-        identityId: result.identityId, address: result.address, ephemeral: !!current.ephemeral,
-        ...(result.routeRevision !== undefined && { routeRevision }),
-        ...(result.review && { reviewId: result.review.id }),
-      }, controller.signal);
-      const port = pagePort(stream);
-      if (controller.signal.aborted || port.owner.hostInstance !== state.hostInstance
-        || port.owner.identityId !== result.identityId || !port.owner.surfaceId || !port.owner.windowInstance
-        || !port.owner.generation || port.owner.routeRevision !== routeRevision) {
-        await port.close(true);
-        throw Error("stale");
-      }
-      pages.current.set(selected, port);
-      patch({ preview: result, draft: result.address, port });
-    } catch (error) {
-      if (!controller.signal.aborted && error instanceof DOMException && error.name === "AbortError") {
-        input.current?.focus();
-      } else if (!controller.signal.aborted) patch({ error: failureStage(error) });
+      await navigateTab({ api, state, identity, ready, workspace, current: tab, signal: controller.signal, value,
+        confirm: async (data, signal) => !background && review.review(data, signal),
+        focus: () => { if (!background) input.current?.focus(); },
+        patch: (change) => patch(change, tab.id),
+        attached: (port) => pages.current.set(tab.id, port),
+      });
     } finally {
+      if (linked.current.get(tab.id) === controller) linked.current.delete(tab.id);
       if (pending.current === controller) cancel();
     }
   }
@@ -459,6 +457,13 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       active={active && (tab.id === selected || tab === parent) && ready} t={t}
       source={tab === parent ? source?.document : undefined} sourceReady={sourceReady(code)}
       finding={finding === (tab === parent ? selected : tab.id)}
+      onNewTab={(address, background, document) => {
+        if (!active || !ready || busy || tab !== current || tab.tools?.document !== document ||
+          !tab.tools.sandboxVerified || pages.current.get(tab.id) !== tab.port || queued.current ||
+          pending.current || closing.current.has(tab.id) || mediaPrompt || review.data ||
+          privateRevision !== undefined || bookmarks || copyRequest || latest.current.tabs.length >= 32) return;
+        openLink(address, background, !!tab.ephemeral);
+      }}
       onMedia={(media) => {
         if (pages.current.get(tab.id) === tab.port) patch({ media }, tab.id);
       }}

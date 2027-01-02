@@ -82,6 +82,7 @@ pub(crate) fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
 // never proof that the previous engine was reaped.
 pub(super) struct Ticket {
     root: Weak<Root>,
+    uncertain: Arc<AtomicBool>,
     released: Arc<AtomicBool>,
 }
 
@@ -89,6 +90,11 @@ impl Ticket {
     pub(super) fn available(&self) -> bool {
         self.root.upgrade().is_some_and(|root| root.available())
             || self.released.load(Ordering::Acquire)
+    }
+
+    pub(super) fn quarantined(&self) -> bool {
+        self.uncertain.load(Ordering::Acquire)
+            || self.root.upgrade().is_some_and(|root| !root.available())
     }
 
     pub(super) fn released(&self) -> bool {
@@ -110,7 +116,7 @@ pub(super) struct Root {
     nonce: String,
     host: Uuid,
     generation: Uuid,
-    uncertain: AtomicBool,
+    uncertain: Arc<AtomicBool>,
     released: Arc<AtomicBool>,
     pub(super) pool: Arc<super::connected::Pool>,
     pub(super) devices: Arc<std::sync::Mutex<taomni_browser_routing::media::Session>>,
@@ -154,7 +160,7 @@ impl Root {
             nonce,
             host: owner.host,
             generation: owner.generation,
-            uncertain: AtomicBool::new(false),
+            uncertain: Arc::default(),
             released: Arc::default(),
             pool: Arc::default(),
             devices: Default::default(),
@@ -178,6 +184,7 @@ impl Root {
         Ticket {
             root: Arc::downgrade(self),
             released: self.released.clone(),
+            uncertain: self.uncertain.clone(),
         }
     }
 
@@ -239,6 +246,8 @@ impl Drop for Root {
                 let _ = temporary.clean();
             }
             self.released.store(true, Ordering::Release);
+        } else {
+            self.uncertain.store(true, Ordering::Release);
         }
     }
 }

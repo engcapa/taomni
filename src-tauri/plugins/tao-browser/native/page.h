@@ -28,6 +28,8 @@ struct Services {
   // Only the native session can receive these recovery markers.
   std::function<void(uint32_t)> checkpoint;
   std::function<void()> loaded;
+  // A user-initiated request for another owned surface, never a CEF popup.
+  std::function<void(int, bool, const std::string&)> new_tab;
   std::function<bool()> first_renderer;
   std::function<void()> closed;
   std::function<bool(bool)> allow_unload;

@@ -16,6 +16,7 @@ export type Status = { loading: boolean; canBack: boolean; canForward: boolean; 
 type Event = {
   owner: Binding; sequence: number;
 } & (
+  | { kind: "newTab"; address: string; background: boolean; document: number }
   | { kind: "media"; media: MediaState }
   | { kind: "tools"; tools: ToolStatus }
   | { kind: "status"; status: Status }
@@ -62,7 +63,8 @@ export function pixels(width: number, height: number, bytes: Uint8Array) {
 }
 
 export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, finding, endFind,
-  tools, onTools, dispatch, source, sourceReady, onMedia }: {
+  tools, onTools, dispatch, source, sourceReady, onMedia, onNewTab }: {
+  onNewTab?: (address: string, background: boolean, document: number) => void;
   onMedia?: (media: MediaState) => void;
   source?: number;
   sourceReady?: boolean;
@@ -79,6 +81,8 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   endFind?: () => void;
 }) {
   const mount = useId();
+  const newTab = useRef(onNewTab);
+  newTab.current = onNewTab;
   const canvas = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [failed, setFailed] = useState(false);
@@ -162,7 +166,9 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       if (!live || !sameOwner(event.owner, port.owner)) return;
       if (event.sequence !== sequence + 1) { revoke(); return; }
       sequence = event.sequence;
-      if (event.kind === "media") {
+      if (event.kind === "newTab") {
+        if (visible.current) newTab.current?.(event.address, event.background, event.document);
+      } else if (event.kind === "media") {
         onMedia?.(event.media);
       } else if (event.kind === "tools") {
         onTools?.(event.tools);

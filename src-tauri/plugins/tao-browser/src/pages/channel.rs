@@ -181,6 +181,10 @@ pub(super) fn serve(
     let mut ready = false;
     let mut flushing = None;
     let mut waiting_for_end = None;
+    // Unmount closes the WebSocket immediately after a forced close. The
+    // native owner still owes us the page receipt, end and (if final) Q.
+    let mut detached = None;
+    let mut lost = false;
     loop {
         let now = Instant::now();
         if !live() || !engine.current() || !ready && now >= until {
@@ -203,6 +207,7 @@ pub(super) fn serve(
         }
         if ready
             && waiting_for_end.is_none()
+            && detached.is_none()
             && engine.sandbox_verified()
             && let Some(transfers) = &mut downloads
         {
@@ -246,13 +251,17 @@ pub(super) fn serve(
                         if let Some(transfers) = &downloads {
                             transfers.deactivate()?;
                         }
-                        if let Some(binding) = &mut recovery {
+                        if !lost && let Some(binding) = &mut recovery {
                             binding.closed();
                         }
                         if !page.ephemeral {
                             retirements.closed.fetch_add(1, Ordering::Release);
                         }
                         waiting_for_end = Some(now + TIMEOUT);
+                    }
+                    if let Some(deadline) = detached {
+                        wait(live(), deadline)?;
+                        continue;
                     }
                     if let Err(e) = socket.send(Message::Binary(data.into())) {
                         if !pending(&e) {
@@ -282,14 +291,16 @@ pub(super) fn serve(
                 _ => return Err(closed()),
             }
         }
-        if let Some(deadline) = waiting_for_end {
+        if let Some(deadline) = waiting_for_end.or(detached) {
             wait(live() && engine.current(), deadline)?;
             continue;
         }
         match socket.read() {
             Ok(Message::Binary(bytes)) if ready && live() && engine.current() => {
                 let prepared = media.command(&bytes)?;
-                engine.send(prepared.as_deref().unwrap_or(&bytes))?;
+                if engine.send(prepared.as_deref().unwrap_or(&bytes))? {
+                    detached = Some(now + TIMEOUT);
+                }
                 if let Some(binding) = &mut recovery {
                     binding.command(&bytes);
                 }
@@ -298,6 +309,15 @@ pub(super) fn serve(
                 if idle {
                     thread::sleep(TICK);
                 }
+            }
+            Ok(Message::Close(_)) | Err(Error::ConnectionClosed | Error::Io(_))
+                if ready && live() && engine.current() =>
+            {
+                // A window may be destroyed before the renderer can write
+                // its command. Only the bound owner can be cancelled here.
+                engine.disconnect()?;
+                lost = true;
+                detached = Some(now + TIMEOUT);
             }
             _ => return Err(closed()),
         }

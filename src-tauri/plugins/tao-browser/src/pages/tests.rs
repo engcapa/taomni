@@ -64,10 +64,13 @@ fn isolates_cache_paths_and_requires_confirmed_release() {
     let ticket = reopened.ticket();
     assert!(ticket.available());
     let context = reopened.context(&owner, true).unwrap();
+    assert!(!ticket.quarantined());
     context.quarantine();
+    assert!(ticket.quarantined());
     assert!(!ticket.available());
     assert!(reopened.context(&owner, false).is_err());
     drop((context, reopened));
+    assert!(ticket.quarantined());
     assert!(!ticket.available());
     assert!(data.join(".cef-owner").is_file());
     assert!(contexts::Root::claim(data, &owner).is_err());

@@ -92,7 +92,7 @@ fn commands_revoke_the_outbox_on_timeout_before_another_poll() {
         let expired = now + super::super::TIMEOUT;
         let result = match operation {
             "open" => driver.open(owner, expired),
-            "send" => driver.send(&owner, b"stale", expired),
+            "send" => driver.send(&owner, b"stale", expired).map(|_| ()),
             _ => driver.stop(expired),
         };
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);

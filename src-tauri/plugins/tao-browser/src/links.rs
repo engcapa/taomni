@@ -17,6 +17,8 @@ struct Open {
     source: String,
     source_module_id: Option<String>,
     source_window: String,
+    #[serde(default)]
+    stage_review: bool,
     expires_at_ms: u64,
 }
 #[derive(Deserialize)]
@@ -83,9 +85,11 @@ impl Inbox {
         let url = web(&proposal.url)?;
         let (identity, address) =
             settings.resolve(url.as_str(), None, proposal.source_module_id.as_deref())?;
-        // Do not enqueue the link, consume the source gesture or present
-        // the browser with a document when the route is still pending.
-        if !reviewed(&identity) {
+        // Only the new Core can ask for an address to be staged for the
+        // workspace's normal review dialog. This never creates a page ticket,
+        // marks a route accepted, or activates a network service.
+        let accepted = reviewed(&identity);
+        if !accepted && !proposal.stage_review {
             return Ok(json!({"status":"reviewRequired", "requestId":proposal.request_id}));
         }
         let deadline = now + Duration::from_millis(remaining);
@@ -101,7 +105,12 @@ impl Inbox {
             },
         );
         self.used.insert(proposal.request_id.clone(), deadline);
-        Ok(json!({"status":"accepted","operationId":id,"requestId":proposal.request_id}))
+        let status = if accepted {
+            "accepted"
+        } else {
+            "stagedForReview"
+        };
+        Ok(json!({"status":status,"operationId":id,"requestId":proposal.request_id}))
     }
     pub fn claim(&mut self, value: Value, revision: u64) -> Result<Value, &'static str> {
         let claim: Claim = serde_json::from_value(value).map_err(|_| "invalid-request")?;

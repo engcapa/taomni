@@ -68,6 +68,10 @@ pub(super) struct Tools {
 }
 
 impl Tools {
+    pub(super) fn owns_document(&self, document: u32) -> bool {
+        self.flags != 0 && document != 0 && self.document == document
+    }
+
     pub(super) fn devices(&self, document: u32) -> bool {
         self.flags & 4 != 0 && document != 0 && self.document == document
     }
@@ -203,6 +207,30 @@ mod tests {
         let mut packets = Packets::default();
         packets.command(br#"{"kind":"visibility","viewport":1,"sequence":1,"visible":true,"width":10,"height":5}"#,0).unwrap();
         packets
+    }
+
+    #[test]
+    fn new_tab_is_a_bounded_proposal_on_the_negotiated_document_only() {
+        let mut stream = visible();
+        stream.event(&packet(6, 1, 3, 0x201, 1)).unwrap();
+        for (disposition, document, url) in [
+            (0, 0, "https://example.org/"),
+            (1, 2, "https://example.org/"),
+            (2, 1, "https://example.org/"),
+            (0, 1, "javascript:alert(0)"),
+            (0, 1, "file:///some-file"),
+            (0, 1, "https://user@example.org/"),
+            (0, 1, "https://example.org/\n"),
+        ] {
+            let mut value = packet(10, 2, disposition, document, 0);
+            value.extend_from_slice(url.as_bytes());
+            assert!(stream.event(&value).is_err());
+        }
+        for disposition in 0..=1 {
+            let mut value = packet(10, 2 + disposition, disposition, 1, 0);
+            value.extend_from_slice(b"https://example.org/path?q=open#link");
+            stream.event(&value).unwrap();
+        }
     }
 
     #[test]

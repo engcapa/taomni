@@ -180,3 +180,28 @@ it("reports a stable local session until the signed host changes, without exposi
   expect(root.dataset.browserSession).not.toBe(session);
   expect(root.outerHTML).not.toContain(next.hostInstance);
 });
+
+it("waits for a retiring identity and rechecks the engine without replaying a URL", async () => {
+  const openPage = vi.fn();
+  const invoke = vi.fn().mockResolvedValueOnce({ ...state(), reason: "browser-profile-retiring" })
+    .mockResolvedValue({ ...state(), engine: "ready", reason: undefined });
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  expect((await screen.findByTestId("bv2-gate")).textContent).toContain("Finishing");
+  expect(screen.getByTestId("bv2-gate").textContent).not.toContain("Preview only");
+  await waitFor(() => expect(screen.getByTestId("bv2-control").dataset.engine).toBe("ready"),
+    { timeout: 2500 });
+  expect(screen.queryByTestId("bv2-gate")).toBeNull();
+  expect(openPage).not.toHaveBeenCalled();
+  expect(invoke.mock.calls.map(([method]) => method)).toEqual(["browser/state", "browser/state"]);
+});
+
+it("keeps an unverified owner blocked on recheck and explains recovery", async () => {
+  const openPage = vi.fn();
+  const invoke = vi.fn().mockResolvedValue({ ...state(), reason: "browser-profile-quarantined" });
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  expect((await screen.findByTestId("bv2-gate")).textContent).toContain("restart Taomni");
+  fireEvent.click(screen.getByTestId("bv2-recheck-owner"));
+  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("bv2-control").dataset.engine).toBe("blocked");
+  expect(openPage).not.toHaveBeenCalled();
+});

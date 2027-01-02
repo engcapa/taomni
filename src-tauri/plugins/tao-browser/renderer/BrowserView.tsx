@@ -57,6 +57,19 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
       enteringSettings.current = false;
     }
   }, [active, pages]);
+  const retiring = state?.reason === "browser-profile-retiring";
+  const quarantined = state?.reason === "browser-profile-quarantined";
+  useEffect(() => {
+    if (!active || !retiring) return;
+    // Re-read full state, including engine and host. Do not replay navigation,
+    // switch identity, clear an owner marker or override a failed retirement.
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      reload();
+      if (++attempts >= 20) window.clearInterval(timer);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [active, retiring, state?.hostInstance]);
   const watchingDiagnostics = !!state?.networkStatus?.diagnostics?.windows.length;
   useEffect(() => {
     if (!active || (pages && !watchingDiagnostics) || !state?.networkStatus || state.engine !== "ready") return;
@@ -123,9 +136,14 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
     </header>}
     {state?.engine === "blocked" && <div className="tb-notice tb-offline" role="status" data-testid="bv2-gate">
       <ShieldAlert size={14} aria-hidden="true" />
-      {pages ? t("Preview only. Web browsing is unavailable on this device.",
+      {retiring ? t("Finishing the previous browser session…", "正在结束上次浏览会话…") :
+        quarantined ? t("Could not verify that the previous browser exited. Close browser tabs and restart Taomni to verify the profile.",
+          "无法确认上次浏览进程已退出。请关闭浏览器标签并重启 Taomni，重新核验资料。") :
+        pages ? t("Preview only. Web browsing is unavailable on this device.",
         "当前仅可预览网址，此设备尚未开放网页浏览。")
         : t("Browsing requires sandbox and graphics verification.", "沙箱与图形验收尚未完成，已阻止网页加载。") + " G-CEF-01"}
+      {pages && (retiring || quarantined) && <Button data-testid="bv2-recheck-owner"
+        disabled={!active} busy={busy} onClick={reload}>{t("Check again", "重新核验")}</Button>}
     </div>}
     {panel?.state.networkStatus?.repairRequired && <div className="tb-notice" role="alert">
       {t("Local policy is unreadable. The sandbox is required. Repair before connecting.",

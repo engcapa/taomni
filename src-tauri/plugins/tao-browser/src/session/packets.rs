@@ -45,8 +45,7 @@ enum Action {
         frame: u32,
     },
     Close {
-        #[serde(rename = "force")]
-        _force: bool,
+        force: bool,
     },
     Navigate {
         revision: u64,
@@ -90,11 +89,12 @@ enum Action {
 const LIMIT: u32 = i32::MAX as u32;
 
 impl Packets {
-    pub(super) fn command(&mut self, bytes: &[u8], revision: u64) -> io::Result<()> {
+    pub(super) fn command(&mut self, bytes: &[u8], revision: u64) -> io::Result<bool> {
         let message: Command = serde_json::from_slice(bytes).map_err(|_| invalid())?;
         if self.ended || self.sent >= LIMIT || message.sequence != self.sent + 1 {
             return Err(invalid());
         }
+        let detached = matches!(&message.action, Action::Close { force: true });
         match message.action {
             Action::Visibility {
                 source,
@@ -165,7 +165,16 @@ impl Packets {
             _ => return Err(invalid()),
         }
         self.sent = message.sequence;
-        Ok(())
+        Ok(detached)
+    }
+
+    pub(super) fn disconnect(&self) -> io::Result<Vec<u8>> {
+        if self.ended || self.sent >= LIMIT {
+            return Err(invalid());
+        }
+        Ok(serde_json::to_vec(&serde_json::json!({
+            "kind":"close", "sequence":self.sent + 1, "viewport":self.viewport, "force":true
+        }))?)
     }
 
     fn inside(&self, x: u32, y: u32) -> bool {
@@ -215,6 +224,17 @@ impl Packets {
                     if origin != canonical && origin.strip_suffix('/') != Some(canonical.as_str()) {
                         return Err(invalid());
                     }
+                }
+            }
+            10 if viewport != 0
+                && frame == 0
+                && width <= 1
+                && self.tools.owns_document(height)
+                && payload.len() <= 8192 =>
+            {
+                let href = std::str::from_utf8(payload).map_err(|_| invalid())?;
+                if href.is_empty() || href.chars().any(char::is_control) || web(href).is_err() {
+                    return Err(invalid());
                 }
             }
             6 if payload.is_empty() => self.tools.negotiate(width, height, frame)?,

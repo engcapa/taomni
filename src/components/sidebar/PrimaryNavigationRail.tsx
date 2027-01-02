@@ -1,5 +1,6 @@
 import {
   Boxes,
+  Compass,
   FolderOpen,
   FileCode2,
   Home,
@@ -25,6 +26,7 @@ import { isChatCapableTabType, useChatStore } from "../../stores/chatStore";
 import { useAiStore } from "../../stores/aiStore";
 import { LanguageSwitcher } from "../window/LanguageSwitcher";
 import { useAppThemeI18nLabel } from "../../lib/i18n/labels";
+import { browserModule, openBrowserModule, useBrowserModule } from "../../lib/useBrowserModule";
 import { openExplorer } from "../../lib/explorer/openExplorer";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { offlineHtml } from "../../lib/openFile/offlineHtml";
@@ -43,7 +45,7 @@ export interface PrimaryNavigationRailProps {
 }
 
 interface RailMode {
-  mode: PrimaryNavMode;
+  mode: PrimaryNavMode | "browser";
   testId: string;
   label: string;
   icon: ReactNode;
@@ -87,10 +89,16 @@ export function PrimaryNavigationRail({
   const showNames = stripeSettings.showNames;
   // The shared editor owns workspace tools, including in an empty workspace.
   // It portals its real controls into railHostRef instead of duplicating them.
+  const browserEnabled = useBrowserModule();
+  const browserActive = activeSideTab === "sessions" && activeTab?.type === "plugin"
+    && activeTab.plugin?.slug === browserModule.slug && activeTab.plugin.kind === browserModule.kind;
   const modes: RailMode[] = [
     { mode: "home", testId: "nav-mode-home", label: t("platform.home"), icon: <Home /> },
     { mode: "workspaces", testId: "nav-mode-workspaces", label: t("platform.workspaces"), icon: <Boxes /> },
     { mode: "sessions", testId: "side-tab-sessions", label: t("sidebar.sideTabSessions"), icon: <PanelsTopLeft /> },
+    ...(browserEnabled ? [{
+      mode: "browser" as const, testId: "side-tab-browser", label: "Tao Browser", icon: <Compass />,
+    }] : []),
     ...(hasHtmlDocuments || hasHtmlReferences || activeSideTab === "html-preview" ? [{
       mode: "html-preview" as const, testId: "side-tab-html-preview", label: t("html.workspaceTitle"), icon: <FileCode2 />,
     }] : []),
@@ -99,7 +107,16 @@ export function PrimaryNavigationRail({
     { mode: "tools", testId: "side-tab-tools", label: t("sidebar.sideTabTools"), icon: <Wrench /> },
   ];
 
-  const activateMode = (mode: PrimaryNavMode, clickCount = 0) => {
+  const activateMode = (mode: RailMode["mode"], clickCount = 0) => {
+    if (mode === "browser") {
+      if (clickCount > 1) return;
+      try {
+        openBrowserModule();
+      } catch {
+        useAppStore.getState().setStatusMessage(t("plugins.loadFailed"));
+      }
+      return;
+    }
     if (mode === "html-preview") {
       if (clickCount < 2) setActiveSideTab(mode);
       return;
@@ -166,7 +183,7 @@ export function PrimaryNavigationRail({
                 id: entry.mode,
                 label: entry.label,
                 icon: entry.icon,
-                active: activeSideTab === entry.mode,
+                active: entry.mode === "browser" ? browserActive : !browserActive && activeSideTab === entry.mode,
                 testId: entry.testId,
                 onSelect: () => activateMode(entry.mode),
               }}
@@ -174,7 +191,7 @@ export function PrimaryNavigationRail({
               onClick={(event) => activateMode(entry.mode, event.detail)}
               onDoubleClick={(event) => {
                 event.preventDefault();
-                if (entry.mode !== "explorer" && entry.mode !== "html-preview") setSidebarCollapsed(true);
+                if (entry.mode !== "browser" && entry.mode !== "explorer" && entry.mode !== "html-preview") setSidebarCollapsed(true);
               }}
             />
             {entry.mode === "notepad" && <OfficeWorkspaceDrawer showNames={showNames} />}

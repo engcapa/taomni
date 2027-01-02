@@ -78,6 +78,14 @@ impl Owners {
         self.tickets.values().all(Ticket::available)
     }
 
+    pub(super) fn blocked(&self) -> Option<&'static str> {
+        if self.tickets.values().any(Ticket::quarantined) {
+            Some("browser-profile-quarantined")
+        } else {
+            (!self.available()).then_some("browser-profile-retiring")
+        }
+    }
+
     pub(super) fn existing(&self, owner: &Owner) -> Option<Uuid> {
         self.tickets
             .get(&owner.identity)?

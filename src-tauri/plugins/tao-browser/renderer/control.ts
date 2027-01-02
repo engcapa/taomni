@@ -62,7 +62,7 @@ export type State = {
     custom: Record<string, Proxy>;
   };
   engine: "blocked" | "ready";
-  reason?: "G-CEF-01";
+  reason?: "G-CEF-01" | "browser-profile-retiring" | "browser-profile-quarantined";
 };
 export type Edit =
   | { action: "forgetDenial" | "discardRecovery"; id: string }

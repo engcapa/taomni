@@ -331,12 +331,24 @@ class Client final : public Page,
   }
   void OnProtocolExecution(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                            CefRefPtr<CefRequest>, bool& allow) override { allow = false; }
-  bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString&,
-                        CefRequestHandler::WindowOpenDisposition, bool) override { return true; }
-  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&,
-                     const CefString&, CefLifeSpanHandler::WindowOpenDisposition, bool,
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        const CefString& url, CefRequestHandler::WindowOpenDisposition disposition,
+                        bool user_gesture) override {
+    // CEF can surface an ordinary cross-origin top-level navigation here.
+    // Keep it in this tab and let OnBeforeBrowse validate the actual method.
+    if (disposition == CEF_WOD_CURRENT_TAB) {
+      return !browser || !browser->IsSame(browser_) || !frame || !frame->IsValid() ||
+             !Allowed(url, "GET", true, true);
+    }
+    return OpenLink(browser, frame, url, disposition, user_gesture);
+  }
+  bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int,
+                     const CefString& url, const CefString&,
+                     CefLifeSpanHandler::WindowOpenDisposition disposition, bool user_gesture,
                      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
-                     CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override { return true; }
+                     CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
+    return OpenLink(browser, frame, url, disposition, user_gesture);
+  }
 
   void OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool back, bool forward) override {
     if (Current()) services_->navigation(navigation_, "", loading, back, forward);
@@ -486,6 +498,21 @@ class Client final : public Page,
   }
   bool Inside(const CefMouseEvent& event) const {
     return event.x >= 0 && event.y >= 0 && event.x < width_ && event.y < height_;
+  }
+  bool OpenLink(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url,
+                cef_window_open_disposition_t disposition, bool gesture) {
+    // Always cancel the unmanaged native window. Forward only Chrome's
+    // trusted user gesture on this visible document. The receiving tab is
+    // independently admitted and has no JS window.opener or native bridge.
+    const bool background = disposition == CEF_WOD_NEW_BACKGROUND_TAB;
+    const bool tab = background || disposition == CEF_WOD_NEW_FOREGROUND_TAB ||
+                     disposition == CEF_WOD_NEW_POPUP || disposition == CEF_WOD_NEW_WINDOW;
+    if (!gesture || !tab || !Interactive() || navigating_ || displaying_ || !document_ ||
+        !browser || !browser->IsSame(browser_) || !frame || !frame->IsValid() ||
+        !services_->new_tab || !Allowed(url, "GET", true, true)) return true;
+    const auto address = url.ToString();
+    if (address.size() <= 8192) services_->new_tab(document_, background, address);
+    return true;
   }
   bool Current() const { return !revoked_.load() && services_->current(); }
   bool Interactive() const { return browser_ && visible_ && Current(); }

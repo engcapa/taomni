@@ -76,6 +76,7 @@ function channel(identityId: string, surface: number) {
     packet.set([84, 66, 1, kind]);
     const view = new DataView(packet.buffer);
     view.setUint32(4, ++seq, true);
+    if (kind === 10) view.setUint32(8, writes.filter((message) => "kind" in message && message.kind === "visibility").length, true);
     view.setUint32(12, flags, true);
     view.setUint32(16, document, true);
     view.setUint32(20, request, true);
@@ -393,4 +394,38 @@ it("rejects stale acceptance, private tabs, live pages and an IME composition", 
   click("close-tab");
   await go("https://live.example.org/");
   unavailable();
+});
+
+it("opens a claimed Markdown link in the routed identity exactly once without requiring Enter", async () => {
+  let deliver!: Parameters<NonNullable<Api["receiveBrowserLinks"]>>[0];
+  const { channels, api } = setup({ receiveBrowserLinks: (receive) => {
+    deliver = receive;
+    return () => {};
+  } });
+  await screen.findByTestId("bv2-address");
+  const address = "https://example.org/document?q=1#linked";
+  act(() => deliver({ address, identityId: "work", revision: 1 }));
+  await waitFor(() => expect(channels).toHaveLength(1));
+  expect(api.openPage).toHaveBeenCalledWith(expect.objectContaining({ address, identityId: "work", ephemeral: false }),
+    expect.any(AbortSignal));
+  act(() => deliver({ address, identityId: "home", revision: 0 }));
+  expect(channels).toHaveLength(1);
+});
+
+it("opens a foreground or background link only from the active verified document", async () => {
+  const { channels, go, api } = setup();
+  const first = await go("https://example.org/");
+  await waitFor(() => expect(first.writes).toContainEqual(expect.objectContaining({ kind: "visibility", visible: true })));
+  first.notify(6, 3, "", 0x10201, 1);
+  first.notify(10, 1, "https://example.org/background", 1);
+  await waitFor(() => expect(channels).toHaveLength(2));
+  expect(screen.getByTestId("bv2-address")).toHaveValue("https://example.org/");
+  first.notify(10, 0, "https://example.org/foreground", 1);
+  await waitFor(() => expect(channels).toHaveLength(3));
+  expect(screen.getByTestId("bv2-address")).toHaveValue("https://example.org/foreground");
+  expect(api.openPage).toHaveBeenLastCalledWith(expect.objectContaining({
+    address: "https://example.org/foreground", identityId: "home", ephemeral: false,
+  }), expect.any(AbortSignal));
+  first.notify(10, 0, "https://example.org/hidden", 1);
+  expect(api.openPage).toHaveBeenCalledTimes(3);
 });

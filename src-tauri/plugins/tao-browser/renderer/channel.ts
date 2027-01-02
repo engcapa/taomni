@@ -30,6 +30,7 @@ export function pagePort(stream: PageStream): PagePort {
   let width = 0;
   let height = 0;
   let pending = 0;
+  let documentId = 0;
   let visible = false;
   let source = 0;
   let lastPaint = 0;
@@ -95,7 +96,18 @@ export function pagePort(stream: PageStream): PagePort {
       }
       if (bytes[3] === 6 && bytes.length === 28) {
         tools.capabilities(w, h, frame);
+        documentId = frame;
         return devices.capabilities(w, frame);
+      }
+      if (bytes[3] === 10) {
+        if (frame || !revision || !h || h !== documentId || w > 1 || bytes.length > 8220) throw Error("new-tab");
+        const address = decoder.decode(bytes.subarray(28));
+        const url = new URL(address);
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password ||
+          /[\u0000-\u001f\u007f]/.test(address)) throw Error("new-tab-url");
+        if (!visible || source || stopping || revision !== viewport) return;
+        emit({ kind: "newTab", address, background: w === 1, document: h } as Body);
+        return;
       }
       if (bytes[3] === 8 && bytes.length <= 1053) {
         return devices.request(frame, h, w, decoder.decode(bytes.subarray(28)), visible && !source && !stopping);

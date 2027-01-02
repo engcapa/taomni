@@ -288,7 +288,11 @@ impl Connection {
         })
     }
 
-    pub(super) fn send(&self, bytes: &[u8]) -> io::Result<()> {
+    pub(super) fn disconnect(&self) -> io::Result<()> {
+        self.with(|engine| engine.driver()?.disconnect(&self.owner, Instant::now()))
+    }
+
+    pub(super) fn send(&self, bytes: &[u8]) -> io::Result<bool> {
         self.with(|engine| engine.driver()?.send(&self.owner, bytes, Instant::now()))
     }
 

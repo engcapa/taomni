@@ -292,3 +292,67 @@ fn two_tabs_share_one_engine_and_release_it_only_after_both_close() {
     assert_eq!(calls.iter().filter(|s| s.as_str() == "shutdown").count(), 1);
     assert_eq!(calls.last().unwrap(), "shutdown");
 }
+
+#[test]
+fn forced_unmount_and_disconnected_windows_drain_receipts_before_reentry() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = crate::Session::open(&temp.path().canonicalize().unwrap()).unwrap();
+    let fixture = Arc::new(Fixture::default());
+    session.pages.platform = Some(Arc::new(Backend(fixture.clone())));
+    for turn in 0..3 {
+        fixture.reaped.store(false, Ordering::Release);
+        let mut tabs = [attach(&mut session, 1), attach(&mut session, 2)];
+        for socket in &mut tabs {
+            command(
+                socket,
+                json!({"kind":"visibility","sequence":1,"viewport":1,
+                "visible":true,"width":1,"height":1}),
+            );
+            let frame = socket.read().unwrap().into_data();
+            assert_eq!(&frame[..4], b"TB\x01\x01");
+            command(
+                socket,
+                json!({"kind":"ack","sequence":2,"viewport":1,"frame":1}),
+            );
+        }
+        let [mut first, mut last] = tabs;
+        command(
+            &mut first,
+            json!({"kind":"close","sequence":3,"viewport":1,"force":true}),
+        );
+        first.close(None).unwrap();
+        drop(first);
+        session
+            .pages
+            .workers
+            .remove(0)
+            .handle
+            .join()
+            .unwrap()
+            .unwrap();
+        assert!(!fixture.reaped.load(Ordering::Acquire));
+        assert!(session.pages.ready());
+        if turn != 1 {
+            command(
+                &mut last,
+                json!({"kind":"close","sequence":3,"viewport":1,"force":true}),
+            );
+        }
+        last.close(None).unwrap();
+        drop(last);
+        assert_reaped(&fixture);
+        session
+            .pages
+            .workers
+            .remove(0)
+            .handle
+            .join()
+            .unwrap()
+            .unwrap();
+        assert!(!session.store.data_path().join(".cef-owner").exists());
+        assert!(session.pages.ready());
+    }
+    let calls = fixture.commands.lock().unwrap();
+    assert_eq!(calls.iter().filter(|s| s.as_str() == "shutdown").count(), 3);
+    assert_eq!(calls.iter().filter(|s| s.as_str() == "close").count(), 6);
+}

@@ -124,7 +124,7 @@ impl Session {
         Ok(())
     }
     fn state(&self) -> Value {
-        let ready = self.pages.ready();
+        let reason = self.pages.blocked_reason();
         let mut settings = json!(self.settings);
         if !self.settings.bindings.is_empty() {
             settings["bindings"] = json!(self.settings.bindings);
@@ -132,8 +132,8 @@ impl Session {
         json!({"hostInstance": self.host_instance, "revision":self.revision,
             "networkStatus": self.network_status(),
             "version":env!("CARGO_PKG_VERSION"),"settings":settings,
-            "engine":if ready {"ready"} else {"blocked"},
-            "reason":if ready {None} else {Some("G-CEF-01")},"agent":false})
+            "engine":if reason.is_none() {"ready"} else {"blocked"},
+            "reason":reason,"agent":false})
     }
     fn handle(
         &mut self,

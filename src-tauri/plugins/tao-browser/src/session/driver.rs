@@ -115,10 +115,10 @@ impl Driver {
         self.session.as_mut().ok_or_else(invalid)
     }
 
-    fn command(
+    fn command<T>(
         &mut self,
-        apply: impl FnOnce(&mut Session<Outbox>) -> io::Result<()>,
-    ) -> io::Result<()> {
+        apply: impl FnOnce(&mut Session<Outbox>) -> io::Result<T>,
+    ) -> io::Result<T> {
         let session = self.active()?;
         let result = apply(session);
         // A bad tab command can be rejected locally. A terminal session
@@ -133,7 +133,11 @@ impl Driver {
         self.command(|session| session.open(owner, now))
     }
 
-    pub fn send(&mut self, owner: &Owner, data: &[u8], now: Instant) -> io::Result<()> {
+    pub fn disconnect(&mut self, owner: &Owner, now: Instant) -> io::Result<()> {
+        self.command(|session| session.disconnect(owner, now))
+    }
+
+    pub fn send(&mut self, owner: &Owner, data: &[u8], now: Instant) -> io::Result<bool> {
         self.command(|session| session.send(owner, data, now))
     }
 

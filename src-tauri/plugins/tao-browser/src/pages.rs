@@ -307,6 +307,17 @@ impl Pages {
         self.retirements.snapshot()
     }
 
+    pub(super) fn blocked_reason(&self) -> Option<&'static str> {
+        if self
+            .platform
+            .as_ref()
+            .is_none_or(|p| !p.current(self.generation))
+        {
+            return Some("G-CEF-01");
+        }
+        self.owners.blocked()
+    }
+
     pub(super) fn ready(&self) -> bool {
         self.qualified().is_some()
     }
