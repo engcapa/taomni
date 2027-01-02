@@ -66,10 +66,32 @@ def installed(case, ctx):
     panel = recovery.ready(ctx)
     check(panel and not panel["trouble"] and panel["closed"] == panel["retired"] == 0
           and not runtime_roots(case.package) and not case.lab.rows, "Unexpected previous page or browser lease")
-    case.panel = panel
+    case.settings_panel = panel
     case.owner_pair = until(lambda: discover(case.package), "No verified installed adapter host", 8)
-    return {"session": redact(panel["session"]), "platform": target(), "relayDesktop": True,
-            "policy": POLICY, "namespaceSdk": False}
+    return {"session": redact(panel["session"]), "view": "global-settings", "platform": target(),
+            "relayDesktop": True, "policy": POLICY, "namespaceSdk": False}
+
+
+def workbench_session(case, ctx):
+    # BrowserView assigns a separate opaque comparison ID to each renderer.
+    # A global Settings slot and a full workbench share the signed host, not
+    # the slot's ID. Pin the foreground workbench before opening any child.
+    visible = ctx.session.execute("""
+        const views = [...document.querySelectorAll('[data-testid=bv2-workbench]')]
+          .filter(node => node.getClientRects().length);
+        if (views.length !== 1) return null;
+        return views[0].closest('[data-testid=bv2-control]')?.dataset.browserSession ?? null;
+    """)
+    panel = recovery.ready(ctx)
+    settings = case.settings_panel
+    check(panel and not panel["trouble"] and panel["session"] == visible and visible != settings["session"],
+          "The relay page is not owned by the visible signed workbench")
+    if not hasattr(case, "panel"):
+        check(panel["closed"] == settings["closed"] == 0 and panel["retired"] == settings["retired"] == 0,
+              "A page or engine retired before the first relay document")
+        case.panel = panel
+    check(panel["session"] == case.panel["session"], "The relay workbench changed during browsing")
+    return redact(visible)
 
 
 def census(case):
@@ -100,7 +122,8 @@ def page(case, ctx, key, expected):
           and row["transport"] == POLICY and row["sandbox"] == "enabled"
           and row["lease"] and redact(row["mount"]) == result["mount"],
           "The selected page did not belong to the sandboxed relay or controlled origin")
-    return dict(result, transport=POLICY, arrivals=arrivals(case.lab, expected))
+    return dict(result, transport=POLICY, session=workbench_session(case, ctx),
+                arrivals=arrivals(case.lab, expected))
 
 
 def retirement(result, execution):

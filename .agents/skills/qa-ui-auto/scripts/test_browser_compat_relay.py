@@ -100,6 +100,48 @@ class RelayTests(unittest.TestCase):
         with self.assertRaises(StepError):
             relay.arrivals(lab, relay.PAGES)
 
+    def test_global_settings_and_full_workbench_have_distinct_stable_view_sessions(self):
+        ctx = Mock()
+        settings = dict(session="settings", closed=0, retired=0, trouble=False)
+        workspace = dict(settings, session="workspace")
+        self.case.package.installed = Mock()
+        self.case.lab.rows.clear()
+        with patch.object(relay.recovery, "ready", return_value=settings), \
+                patch.object(relay, "discover", return_value=self.case.owner_pair):
+            result = relay.installed(self.case, ctx)
+        self.assertEqual(result["view"], "global-settings")
+        self.assertIs(self.case.settings_panel, settings)
+        self.assertFalse(hasattr(self.case, "panel"))
+        ctx.session.execute.return_value = "workspace"
+        with patch.object(relay.recovery, "ready", return_value=workspace):
+            self.assertEqual(relay.workbench_session(self.case, ctx), relay.redact("workspace"))
+        self.assertIs(self.case.panel, workspace)
+        later = dict(workspace, closed=1)
+        with patch.object(relay.recovery, "ready", return_value=later):
+            relay.workbench_session(self.case, ctx)
+        self.assertEqual(self.case.panel["closed"], 0)
+        self.assertEqual(self.case.panel["retired"], 0)
+        for visible, session in [(None, "workspace"), ("settings", "settings"),
+                                 ("workspace", "settings"), ("new-owner", "new-owner")]:
+            ctx.session.execute.return_value = visible
+            with self.subTest(visible=visible, session=session), \
+                    patch.object(relay.recovery, "ready", return_value=dict(later, session=session)), \
+                    self.assertRaises(StepError):
+                relay.workbench_session(self.case, ctx)
+        self.assertIs(self.case.panel, workspace)
+
+    def test_workbench_baseline_rejects_a_prior_retirement_or_failed_navigation(self):
+        ctx = Mock()
+        self.case.settings_panel = dict(session="settings", closed=0, retired=0)
+        ctx.session.execute.return_value = "workspace"
+        for field in ("closed", "retired", "trouble"):
+            panel = dict(session="workspace", closed=0, retired=0, trouble=False)
+            panel[field] = 1
+            with self.subTest(field=field), patch.object(relay.recovery, "ready", return_value=panel), \
+                    self.assertRaises(StepError):
+                relay.workbench_session(self.case, ctx)
+        self.assertFalse(hasattr(self.case, "panel"))
+
     def test_verified_stock_process_tree_cannot_migrate_or_lose_a_service(self):
         first = census()
         with patch.object(relay, "sample", return_value=first) as check:
