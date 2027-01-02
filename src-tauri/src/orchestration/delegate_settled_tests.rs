@@ -341,6 +341,8 @@ fn r2949_ready_coordinator_and_leaf_require_the_original_ready_event_for_owner_a
     for leaf_target in [false, true] {
         for damage in [
             "DELETE FROM events WHERE entity_id='@target' AND event_type='task.ready'",
+            "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,'orphan-dispatch',2,'dispatch.claimed',json_object('dispatchId','orphan-dispatch','taskId',entity_id,'attemptSeq',1,'branch',json_extract(projection_json,'$.branch'),'slotHeld',json('true')),created_at FROM events WHERE entity_id='@target' AND event_type='task.ready'",
+            "INSERT INTO events(generation,run_id,entity_id,revision,event_type,projection_json,created_at) SELECT generation,run_id,'orphan-dispatch',1,'dispatch.active',json_object('dispatchId','orphan-dispatch','taskId',entity_id),created_at FROM events WHERE entity_id='@target' AND event_type='task.ready'",
             "UPDATE events SET run_id='foreign' WHERE entity_id='@target' AND event_type='task.ready'",
             "UPDATE events SET generation='foreign' WHERE entity_id='@target' AND event_type='task.ready'",
             "UPDATE events SET projection_json=json_set(projection_json,'$.taskId','foreign') WHERE entity_id='@target' AND event_type='task.ready'",

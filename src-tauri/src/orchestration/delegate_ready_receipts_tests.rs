@@ -116,3 +116,64 @@ fn r2948_ready_fingerprint_binds_exact_creation_sequence_without_reissuing() {
         0
     );
 }
+
+#[test]
+fn r2947_orphan_original_claim_or_activation_each_contradicts_never_dispatched_ready() {
+    for (kind, rev, body) in [
+        (
+            "dispatch.claimed",
+            2,
+            json!({"dispatchId":"orphan","taskId":"child","attemptSeq":1,"branch":"topic","slotHeld":true}),
+        ),
+        (
+            "dispatch.active",
+            1,
+            json!({"dispatchId":"orphan","taskId":"child"}),
+        ),
+    ] {
+        let db = fixture();
+        let original = proof(&db, 120).unwrap();
+        let unrelated = if kind == "dispatch.claimed" {
+            json!({"dispatchId":"other","taskId":"sibling","attemptSeq":1,"branch":"sibling","slotHeld":true})
+        } else {
+            json!({"dispatchId":"other","taskId":"sibling"})
+        };
+        db.execute(
+            "INSERT INTO events VALUES(3,'gen','r','other',?1,?2,?3,102)",
+            params![rev, kind, unrelated.to_string()],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO events VALUES(4,'gen','r','malformed',?1,?2,'{',102)",
+            params![rev, kind],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO events VALUES(5,'old','r','orphan',?1,?2,?3,102)",
+            params![rev, kind, body.to_string()],
+        )
+        .unwrap();
+        assert_eq!(proof(&db, 120).unwrap(), original);
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM dispatches", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        db.execute(
+            "INSERT INTO events VALUES(6,'gen','r','orphan',?1,?2,?3,103)",
+            params![rev, kind, body.to_string()],
+        )
+        .unwrap();
+        assert!(
+            proof(&db, 120).is_err(),
+            "{kind} independently denies without a dispatch row"
+        );
+        db.execute("UPDATE events SET run_id='foreign' WHERE seq=6", [])
+            .unwrap();
+        assert!(
+            proof(&db, 120).is_err(),
+            "the same exact task cannot acquire a foreign run's claim"
+        );
+    }
+}
