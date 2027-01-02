@@ -29,6 +29,9 @@ SCENARIOS = {
     13: ("release", "version_pair"),
     14: ("navigation", "desktop"),
     15: ("navigation", "desktop"),
+    16: ("operations", "desktop"),
+    17: ("media_playback", "desktop"),
+    18: ("media_playback", "desktop devices"),
 }
 PREFIX = "browser_compat_"
 CASES = {f"TC-BV2-COMPAT-{n:03}": n for n in SCENARIOS}

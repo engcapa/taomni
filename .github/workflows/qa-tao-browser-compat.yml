@@ -123,7 +123,7 @@ jobs:
             python -B -m unittest discover -s .github/actions/tao-browser-runtime
           fi
           python -B -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat
-          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab
+          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab test_browser_compat_operations test_browser_compat_media
           cmake --version
           ninja --version
           cargo --version

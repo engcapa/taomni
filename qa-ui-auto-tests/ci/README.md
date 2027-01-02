@@ -816,9 +816,9 @@ gh workflow run qa-native.yml --ref feat/browser-v3 \
 
 | Group | Selection and scope |
 | --- | --- |
-| controlled | DRAFT-002, COMPAT-002–004 and 008–011. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
+| controlled | DRAFT-002, COMPAT-002–004, 008–011 and 014–017. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
 | migration | COMPAT-001. Package pair and backup restore. Windows adds the independent 09d56900f input |
-| media | COMPAT-005. Dedicated media test source. Hardware and OS consent need separate evidence |
+| media | COMPAT-005 and 018. Require synthetic acquisition, recording and replay. Report unavailable physical capture separately as ignored |
 | diagnostic | COMPAT-006–007. Requires explicit approval for each campaign and Core confirmation on each unsandboxed launch. Private origins only |
 | public | PUBLIC-001–003 and COMPAT-012. Requires separate approval for the public matrix. Sandboxed release configuration only |
 | rollback | COMPAT-013. Two verified release configuration packages and rollback negative controls |
@@ -830,5 +830,7 @@ gh workflow run qa-native.yml --ref feat/browser-v3 \
 On an explicitly authorized isolated Linux desktop, use [local_regression.py](../native/browser-v2/compat/local_regression.py) for the related Core cases. Use a private POSIX checkout for upgrade cases. Each historical writer requires a clean independent QA Release at its pinned revision. The signed CEF prototypes need the [existing independent proof inputs](../native/browser-v2/linux/README-noble.md).
 
 For a Linux comparison, run [campaign.py](../native/browser-v2/compat/campaign.py) with `--local`, a new private `--output`, an SDK `--cache` and a separate Cargo `--target`. The namespace build additionally checks `--namespace-kit` and the separate `--kit-sha256` produced by [linux_sdk.py](../native/browser-v2/compat/linux_sdk.py). Use a verified Chrome for Testing binary for `--reference`. Compare X11, XWayland and Wayland in separate runs on the same verified package. Use `--ime ibus` with ibus-libpinyin to repeat a composition check on a private IBus socket and in-memory configuration. The default is a disposable Fcitx 5 Pinyin profile. Install gnome-keyring and gdbus for the Linux comparison. The runner starts an ephemeral Secret Service on its own D-Bus session and verifies its process identity before starting Chromium. Only selected controlled groups support an alternate display or IME. Record each session's window system, scale, input method and GPU. Never substitute an existing desktop, private browser profile or real credential. Confirm public and diagnostic groups individually.
+
+On hosted runners the controlled, migration and media groups prepare the private HTTPS origins before compiling Core. Each origin has a short-lived issuer, a valid leaf and a deliberate hostname mismatch. The runner verifies both outcomes and removes the test roots and leaf keys in an always step. Public and diagnostic jobs never use this trust. Linux uses a fresh per-profile NSS store inside the isolated comparison session.
 
 Inspect `selection.json`, every shard's `summary.json` and `runner_receipt.json`, plus `ci-summary.json` for hosted execution. Local results have a session record, case digests, Native identity and runner receipt and cannot stand in for hosted shards. Keep build and case failures for comparison with reruns. Do not publish transient keys, credential records, raw page content, private profiles or pairing data.

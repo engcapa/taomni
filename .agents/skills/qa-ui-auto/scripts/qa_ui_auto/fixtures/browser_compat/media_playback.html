@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Browser media laboratory</title>
+<style>
+  body { margin: 0; color: #173c54; background: #eef2ed; font: 18px sans-serif; }
+  header { padding-left: 18px; background: #163e52; color: white; line-height: 36px; }
+  button { margin: 8px 14px; width: 252px; height: 48px; font: inherit; background: #7fd8b2; }
+  main { margin: 10px 14px; padding: 10px; background: #cde2dc; }
+  video { display: block; background: #0b2232; width: min(384px, 92vw); height: 224px; }
+  output { display: block; padding: 12px 0; }
+</style>
+<header>Browser media laboratory</header>
+<button disabled>Loading</button>
+<main>
+  <video playsinline></video>
+  <output>Checking the installed browser</output>
+</main>
+<script>
+"use strict";
+const synthetic = $SYNTHETIC;
+const button = document.querySelector("button");
+const statusLine = document.querySelector("output");
+const player = document.querySelector("video");
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+function requireState(value) {
+  if (!value) throw Error("Invalid media state");
+}
+async function waitFor(test, timeout = 11000) {
+  const limit = performance.now() + timeout;
+  while (!test()) {
+    requireState(!player.error && performance.now() < limit);
+    await delay(35);
+  }
+}
+async function send(event, data = {}) {
+  const response = await fetch("media-event", {
+    method: "POST", cache: "no-store", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({event, ...data})
+  });
+  requireState(response.status === 204);
+}
+const mark = name => fetch("mark", {
+  method: "POST", body: "media." + name, cache: "no-store", keepalive: true
+});
+let failure = false;
+let capture = null;
+let replay = null;
+function detach() {
+  player.pause();
+  player.srcObject = null;
+  player.removeAttribute("src");
+  player.load();
+  if (replay) URL.revokeObjectURL(replay);
+  replay = null;
+}
+function cleanup() {
+  if (capture) {
+    if (capture.writer.state !== "inactive") capture.writer.stop();
+    for (const track of capture.stream.getTracks()) track.stop();
+    capture.parts.length = 0;
+    capture = null;
+  }
+  detach();
+}
+function failed() {
+  if (failure) return;
+  failure = true;
+  button.disabled = true;
+  statusLine.textContent = "Media verification failed";
+  void mark("failed");
+  cleanup();
+}
+addEventListener("pagehide", cleanup, {once: true});
+function next(label, action) {
+  button.textContent = label;
+  button.disabled = !action || failure;
+  button.onclick = action && (event => {
+    if (!event.isTrusted || !navigator.userActivation.isActive || failure) return failed();
+    button.disabled = true;
+    action().catch(failed);
+  });
+}
+function pixel() {
+  const image = document.createElement("canvas");
+  image.width = image.height = 1;
+  const ctx = image.getContext("2d");
+  ctx.drawImage(player, 40, 24, 8, 8, 0, 0, 1, 1);
+  return [...ctx.getImageData(0, 0, 1, 1).data];
+}
+function frames() {
+  const times = new Set();
+  let handle;
+  function presented(_, metadata) {
+    times.add(metadata.mediaTime);
+    handle = player.requestVideoFrameCallback(presented);
+  }
+  handle = player.requestVideoFrameCallback(presented);
+  return {
+    times,
+    end() {
+      player.cancelVideoFrameCallback(handle);
+      return {
+        frames: player.getVideoPlaybackQuality().totalVideoFrames,
+        presented: times.size,
+        audioBytes: player.webkitAudioDecodedByteCount,
+        videoBytes: player.webkitVideoDecodedByteCount
+      };
+    }
+  };
+}
+let context, analyser;
+async function playback(codec) {
+  statusLine.textContent = "Playing " + codec.toUpperCase() + " with Opus";
+  if (!context) {
+    // Analyse decoded samples without emitting the calibration signal to speakers.
+    context = new AudioContext({sampleRate: 48000, sinkId: {type: "none"}});
+    analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0;
+    const silent = context.createGain();
+    silent.gain.value = 0;
+    context.createMediaElementSource(player).connect(analyser).connect(silent).connect(context.destination);
+  }
+  const running = context.resume();
+  const counter = frames();
+  player.src = "clip-" + codec;
+  await Promise.all([running, player.play()]);
+  const bins = new Float32Array(analyser.frequencyBinCount);
+  let frequency = 0;
+  await waitFor(() => {
+    analyser.getFloatFrequencyData(bins);
+    const peak = Math.max(...bins);
+    if (peak > -60) frequency = Math.round(bins.indexOf(peak) * context.sampleRate / analyser.fftSize);
+    return player.currentTime > 0.45 && frequency > 0 && counter.times.size >= 3;
+  });
+  requireState(!player.paused && !player.muted && player.videoWidth === 192 && player.videoHeight === 112);
+  const [red, , initialBlue] = pixel();
+  player.pause();
+  const pauseTime = player.currentTime;
+  await delay(350);
+  requireState(player.paused);
+  const drift = Math.round(Math.abs(player.currentTime - pauseTime) * 1000);
+  let volumeEvents = 0;
+  const volumeChanged = () => ++volumeEvents;
+  player.addEventListener("volumechange", volumeChanged);
+  player.muted = true;
+  await waitFor(() => player.muted && volumeEvents === 1);
+  let sought = false;
+  player.addEventListener("seeked", () => { sought = true; }, {once: true});
+  player.currentTime = 2.45;
+  await waitFor(() => sought && !player.seeking && player.paused);
+  const seek = player.currentTime;
+  await player.play();
+  await waitFor(() => player.currentTime > 2.78 && player.muted && !player.paused);
+  const [laterRed, , blue] = pixel();
+  player.muted = false;
+  await waitFor(() => !player.muted && volumeEvents === 2);
+  player.removeEventListener("volumechange", volumeChanged);
+  await waitFor(() => player.ended && player.paused);
+  const result = {
+    ...counter.end(), frequency, drift, volumeEvents, redMargin: red - initialBlue,
+    blueMargin: blue - laterRed, pausedMs: Math.round(pauseTime * 1000),
+    seekMs: Math.round(seek * 1000), endedMs: Math.round(player.currentTime * 1000)
+  };
+  detach();
+  if (codec === "vp8") next("Play VP9", () => playback("vp9"));
+  else {
+    await context.close();
+    next("Check camera access", () => probe("camera"));
+  }
+  statusLine.textContent = codec.toUpperCase() + " playback complete";
+  await send(codec, result);
+}
+async function probe(device) {
+  requireState(!synthetic && !capture && !replay);
+  const video = device === "camera";
+  const kind = video ? "videoinput" : "audioinput";
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const present = devices.some(item => item.kind === kind);
+  const blocked = (await navigator.permissions.query({name: device})).state === "denied";
+  let reason;
+  try {
+    // The ordinary package is never granted a device by the driver.
+    const unexpected = await navigator.mediaDevices.getUserMedia({video, audio: !video});
+    for (const track of unexpected.getTracks()) track.stop();
+    return failed();
+  } catch (error) {
+    requireState(["NotAllowedError", "NotFoundError"].includes(error.name));
+    reason = error.name;
+  }
+  if (video) next("Check microphone access", () => probe("microphone"));
+  else next("Checks complete");
+  statusLine.textContent = device + " was not captured";
+  await send(device, {present, blocked, reason});
+}
+async function request(phase) {
+  requireState(synthetic && !capture && !replay);
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
+  } catch (error) {
+    requireState(phase === "denied" && error.name === "NotAllowedError");
+    next("Record camera and mic", () => request("recording"));
+    await send("denied");
+    return;
+  }
+  const video = stream.getVideoTracks()[0];
+  const audio = stream.getAudioTracks()[0];
+  if (phase === "denied" || stream.getTracks().length !== 2 ||
+      !/^fake_device_\d+$/.test(video?.label) || !/^Fake (?:Default )?Audio(?: Input(?: \d+)?)?$/i.test(audio?.label)) {
+    for (const track of stream.getTracks()) track.stop();
+    return failed();
+  }
+  const writer = new MediaRecorder(stream, {mimeType: "video/webm;codecs=vp8,opus"});
+  const session = capture = {writer, stream, parts: [], stopped: false, video, audio};
+  writer.onerror = failed;
+  writer.ondataavailable = ({data}) => {
+    if (data.size && capture === session) session.parts.push(data);
+  };
+  writer.onstop = () => { session.stopped = true; };
+  player.muted = true;
+  player.srcObject = stream;
+  await player.play();
+  const start = performance.now();
+  writer.start(250);
+  await waitFor(() => session.parts.length >= 2 && performance.now() - start >= 1500 &&
+    player.videoWidth > 0 && player.currentTime > 0.5 && audio.getSettings().sampleRate > 0);
+  requireState(video.readyState === "live" && audio.readyState === "live" && writer.state === "recording");
+  statusLine.textContent = "Recording both Chromium test sources";
+  if (phase === "recording") next("Stop and replay", replayCapture);
+  else next("Use the browser toolbar");
+  await send(phase, {chunks: session.parts.length, synthetic: true});
+  if (phase === "renewed") {
+    await waitFor(() => video.readyState === "ended", 45000);
+    requireState(audio.readyState === "live" && writer.state === "recording");
+    await send("camera-revoked");
+    await waitFor(() => audio.readyState === "ended" && session.stopped, 45000);
+    requireState(!stream.active && writer.state === "inactive");
+    cleanup();
+    await send("both-revoked");
+  }
+}
+async function replayCapture() {
+  const {stream, writer, parts} = capture;
+  writer.stop();
+  for (const track of stream.getTracks()) track.stop();
+  await waitFor(() => capture.stopped);
+  requireState(writer.state === "inactive" && !stream.active &&
+    stream.getTracks().every(track => track.readyState === "ended"));
+  const blob = new Blob(parts, {type: writer.mimeType});
+  cleanup();
+  replay = URL.createObjectURL(blob);
+  player.src = replay;
+  const counter = frames();
+  await player.play();
+  await waitFor(() => player.ended && player.paused, 40000);
+  const result = {...counter.end(), recordedBytes: blob.size, elapsedMs: Math.round(player.currentTime * 1000)};
+  requireState(!capture && player.videoWidth > 0 && player.videoHeight > 0);
+  detach();
+  requireState(!replay && !player.srcObject && !player.hasAttribute("src"));
+  statusLine.textContent = "Recorded tracks ended and replay released";
+  next("Request fresh access", () => request("renewed"));
+  await send("replayed", result);
+}
+async function ready() {
+  requireState(isSecureContext && !!navigator.mediaDevices && !(window.chrome?.taomni) &&
+    !("__TAURI_INTERNALS__" in window) && !("__TAURI__" in window) && !("taomni" in window));
+  await mark("bridge-absent");
+  if (synthetic) {
+    requireState(MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus"));
+    next("Request camera and mic", () => request("denied"));
+  } else next("Play VP8", () => playback("vp8"));
+  statusLine.textContent = synthetic ? "Chromium test devices only" : "Controlled playback";
+  await mark("ready");
+}
+ready().catch(failed);
+</script>
+</html>

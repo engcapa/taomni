@@ -1,0 +1,178 @@
+id: TC-BV2-COMPAT-016
+title: Everyday browsing in a signed native browser
+description: >-
+  Open the browser from the rail, copy and paste a controlled address through the system
+  clipboard and follow an ordinary link in place. Check Back, Forward, Reload, native zoom,
+  forward and reverse Find, switching, closing and explicitly reopening a second tab.
+  Compare HTTP traffic, painted content, the installed host and normal retirement receipts.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_desktop]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 540
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-16-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 1}
+- click: '[data-testid="side-tab-browser"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_journal}'}
+- browser_compat_action: select-text
+- assert_focus_on: '[data-testid="bv2-address"]'
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: opening
+- assert_not_visible: '[data-testid="bv2-gate"]'
+- screenshot: journal-open.png
+- browser_compat_action: click-link
+- assert_browser_compat: second
+- click: '[data-testid="bv2-back"]'
+- assert_browser_compat: returned
+- click: '[data-testid="bv2-forward"]'
+- assert_browser_compat: restored
+- click: '[data-testid="bv2-reload"]'
+- assert_browser_compat: repeat
+- screenshot: guide-reloaded.png
+- browser_compat_action: scroll-zoom
+- assert_browser_compat: repainted
+- browser_compat_action: open-key
+- wait_for: '[data-testid="bv2-find-query"]'
+- assert_focus_on: '[data-testid="bv2-find-query"]'
+- fill: {selector: '[data-testid="bv2-find-query"]', value: Fjordstone}
+- browser_compat_action: layout-input
+- assert_not_visible: '[data-testid="bv2-find-query"]'
+- assert_focus_on: '[data-testid="bv2-page-input"]'
+- assert_browser_compat: matched
+- screenshot: first-match.png
+- click: '[data-testid="bv2-new-tab"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_browser_compat: blank
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_map}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_compat: third
+- click: '[data-testid="bv2-all-tabs"]'
+- click: '[data-testid^="bv2-select-tab-"][role="menuitemradio"][aria-checked="false"]'
+- assert_browser_compat: switched
+- click: '[data-testid="bv2-all-tabs"]'
+- click: '[data-testid^="bv2-select-tab-"][role="menuitemradio"][aria-checked="false"]'
+- assert_browser_compat: selected
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: original-intact
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_map}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_compat: reopened
+- screenshot: reopened-map.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: retained
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-enable-tao-browser"]'
+- assert_browser_compat: stopped
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-OPS-address
+    requirement: Open the installed module from its independent rail button and use the foreground desktop clipboard.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 18, 20, 21, 23, 27]
+    checkpoints:
+    - {step: 8, expectation: The installed module can be enabled after scanning the signed package.}
+    - {step: 10, expectation: The store confirms enablement.}
+    - {step: 12, expectation: A verified host is ready.}
+    - {step: 14, expectation: The actual transport policy uses Chrome defaults.}
+    - {step: 15, expectation: No identity is already running.}
+    - {step: 16, expectation: The fresh identity has not granted any route consent.}
+    - {step: 17, expectation: Exactly one browser rail entry is available.}
+    - {step: 22, expectation: The active address field retained focus after an exact OS copy and paste and safe clipboard cleanup.}
+    - {step: 24, expectation: First-use review defaults to cancellation.}
+    - {step: 25, expectation: Review explains the independent real-time transport.}
+    - {step: 26, expectation: Review rules out direct web fallback.}
+    - {step: 28, expectation: Confirmation closes the modal.}
+    - {step: 29, expectation: The installed browser reports the actual sandbox and direct Chrome transport.}
+    - {step: 30, expectation: The pasted address makes exactly one real GET. The journal paints with no app bridge and both history controls disabled.}
+    - {step: 31, expectation: Preview-only mode is absent.}
+    results: [8, 10, 12, 14, 15, 16, 17, 22, 24, 25, 26, 28, 29, 30, 31]
+  - id: V-OPS-history
+    requirement: Follow a real ordinary link and use browser history and reload in the same tab.
+    ui_standard: [UI-SRF-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [33, 35, 37, 39]
+    checkpoints:
+    - {step: 34, expectation: One trusted link click paints the article without replacing its tab. Only Back is available.}
+    - {step: 36, expectation: Back shows the journal with a history restoration receipt and only Forward available.}
+    - {step: 38, expectation: Forward restores the article and reverses the enabled controls.}
+    - {step: 40, expectation: Reload causes exactly one additional GET and an actual reload event with a fresh frame.}
+    results: [34, 36, 38, 40]
+  - id: V-OPS-reading
+    requirement: Zoom the page and navigate between two distant matches in the real browser document.
+    ui_standard: [UI-FRM-04, UI-SRF-04, UI-A11Y-01]
+    actions: [42, 44, 47, 48]
+    checkpoints:
+    - {step: 43, expectation: Native zoom and reset changed the page pixel ratio and repainted the same article.}
+    - {step: 46, expectation: The platform Find shortcut directs focus to the search field.}
+    - {step: 49, expectation: Escape clears the query before the second Escape dismisses Find.}
+    - {step: 50, expectation: Keyboard focus returns to the visible CEF surface.}
+    - {step: 51, expectation: Enter reaches each off-screen section and Shift+Enter returns to the first. Find neither reloads nor replaces the document.}
+    results: [43, 46, 49, 50, 51]
+  - id: V-OPS-tabs
+    requirement: Switch between two real pages and explicitly open the same second URL again after closing it.
+    ui_standard: [UI-BTN-04, UI-SEL-01, UI-FRM-04, UI-A11Y-01, UI-SRF-04, UI-FBK-04]
+    actions: [53, 56, 57, 59, 60, 62, 63, 65, 67, 68, 69, 72]
+    checkpoints:
+    - {step: 54, expectation: New tab selects its empty address field.}
+    - {step: 55, expectation: One existing surface stays in the background with no extra request.}
+    - {step: 58, expectation: Both pages use the same signed browser and identity with distinct mounts and independent history.}
+    - {step: 61, expectation: The tab list restores the original article and its Back state without a fetch.}
+    - {step: 64, expectation: The tab list returns to the original map mount without a fetch.}
+    - {step: 66, expectation: Closing the map exposes the same original article and its history.}
+    - {step: 70, expectation: Explicitly reopening the map causes a second GET in a new surface within the same browser.}
+    - {step: 73, expectation: The original document is still present and has not navigated.}
+    results: [54, 55, 58, 61, 64, 66, 70, 73]
+  - id: V-OPS-close
+    requirement: Close the final page normally and verify normal retirement before disabling.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SRF-04]
+    actions: [75, 77, 78, 79, 80, 82, 83, 85]
+    checkpoints:
+    - {step: 74, expectation: The browser owner is still live before close.}
+    - {step: 76, expectation: The engine and its lease retire within fifteen seconds under the same signed host.}
+    - {step: 81, expectation: Three distinct page closures and one normal engine shutdown are acknowledged. The clipboard remains empty.}
+    - {step: 84, expectation: The signed browser is enabled and can be disabled.}
+    - {step: 87, expectation: Disabling releases the host without closing the desktop.}
+    - {step: 88, expectation: No runtime error or crash boundary is present.}
+    results: [74, 76, 81, 84, 87, 88]
+  native:
+  - {check: Operating system input and browser lifecycle, method: automated, reason: 'Use the isolated desktop clipboard and foreground window. Deliver Ctrl on Linux and Windows or Command on macOS for L, C, V, =, 0 and F. Check actual page transitions and normal signed owner teardown.'}
+  visual:
+  - {check: Platform rendering, method: manual, reason: 'Inspect the journal, reloaded guide, first visible match and reopened map screenshots for clipped controls or content.'}

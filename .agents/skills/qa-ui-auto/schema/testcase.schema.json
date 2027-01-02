@@ -3572,6 +3572,8 @@
         },
         "assert_browser_compat": {
           "enum": [
+            "media-ready", "vp8", "vp9", "microphone", "recording",
+            "replayed", "renewed", "camera-revoked", "both-revoked",
             "child", "markdown", "opening", "reentry", "scripted",
             "adjacent", "after-lock", "agent", "always", "atlas",
             "authenticated", "automatic", "automatic-denial", "backup", "base",
@@ -3617,6 +3619,8 @@
         },
         "browser_compat_action": {
           "enum": [
+            "play-vp8", "play-vp9", "probe-camera", "probe-microphone",
+            "request-denial", "request-recording", "stop-replay", "request-fresh",
             "click-link", "click-popup",
             "after-layout", "arm-blocked", "arm-direct", "arm-direct-relay", "arm-http",
             "arm-http-relay", "arm-restricted", "arm-socks", "arm-socks-relay", "bad-signature",

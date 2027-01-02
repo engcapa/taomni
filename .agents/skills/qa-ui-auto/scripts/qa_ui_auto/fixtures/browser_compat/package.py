@@ -113,7 +113,7 @@ class Package:
               and identity["source_sha256"] == source_identity(ROOT)
               and record["schema"] == 3 and record["platform"] == target()
               and record["source"] == head and not env.get("TAOMNI_CEF_WORKBENCH_PIN")
-              and record.get("mediaSource", False) is (owner.case_id == "TC-BV2-COMPAT-005")
+              and record.get("mediaSource", False) is (owner.case_id in ("TC-BV2-COMPAT-005", "TC-BV2-COMPAT-018"))
               and ("ports" in record) == workbench and not (release and workbench)
               and (not record.get("failureProbes") or not (workbench or release or record["dock"])),
               "QA source, desktop or platform does not match this comparison")

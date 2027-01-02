@@ -82,6 +82,13 @@ class LabTunnelTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RunnerTrustTests(unittest.TestCase):
+    def test_only_signed_and_unsigned_crypt_e_not_found_indicate_absence(self):
+        from qa_ui_auto.fixtures.browser_compat.runner_trust import absent_root
+        for value in (-2146885628, 0x80092004):
+            self.assertTrue(absent_root(value))
+        for value in (0, 5, -2146885627, 0x80070005):
+            self.assertFalse(absent_root(value))
+
     def test_trust_is_limited_to_hosted_https_labs(self):
         from qa_ui_auto.fixtures.browser_compat import runner_trust as runner
         for group in ("diagnostic", "public", "rollback", "dock", "restricted"):

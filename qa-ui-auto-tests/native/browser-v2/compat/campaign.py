@@ -29,9 +29,9 @@ def native(*numbers):
 
 
 GROUPS = {
-    "controlled": (DRAFT, *native(2, 3, 4, 8, 9, 10, 11, 14, 15)),
+    "controlled": (DRAFT, *native(2, 3, 4, 8, 9, 10, 11, 14, 15, 16, 17)),
     "migration": native(1),
-    "media": native(5),
+    "media": native(5, 18),
     "diagnostic": native(6, 7),
     "public": (*PUBLIC, *native(12)),
     "rollback": native(13),

@@ -24893,6 +24893,12 @@ TC-BV2-COMPAT-014 (F-BROWSER-1, F-Modules-1) activates the independent browser r
 
 TC-BV2-COMPAT-015 (F-BROWSER-1, F-Modules-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3) opens Markdown from Explorer, checks default handoff to the installed module and requires one painted navigation after first-use review.
 
+TC-BV2-COMPAT-016 (F-BROWSER-1, F-Modules-1) exercises real-page history and reload, address clipboard input, native find and zoom, tab switching, close, reopening and independent process retirement.
+
+TC-BV2-COMPAT-017 (F-BROWSER-1, F-Modules-1) plays generated VP8 and VP9 clips, verifies real decoded frames, audio, seek, mute, pause and completion, and checks privacy-preserving device refusal.
+
+TC-BV2-COMPAT-018 (F-BROWSER-1, F-Modules-1) uses isolated synthetic cameras and microphones for recording, playback, fresh permission and track revocation.
+
 TC-BV2-COMPAT-011 (F-BROWSER-1, F-Modules-1, F-Detach-1) matches distinct native logs and reader decisions in two windows. It retires the private owner, refuses one new QA debugger, retries in place and checks route revocation, Vault lock, manual recovery and Agent denial.
 
 TC-BV2-COMPAT-012 (F-BROWSER-1, F-Modules-1) installs a pinned signed browser package and interrupts the verified host after an approved public page paints. Reopen explicitly. Require new ownership and a bounded orderly close before stopping the replacement host.

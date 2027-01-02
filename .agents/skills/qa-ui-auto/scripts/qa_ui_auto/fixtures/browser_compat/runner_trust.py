@@ -15,7 +15,7 @@ import sys
 from .lab_access import SYSTEM_NAME, certificates, command, hosted
 from .package import check
 
-SECURE = {"controlled": (2, 3, 4, 10), "migration": (1,), "media": (5,)}
+SECURE = {"controlled": (2, 3, 4, 10, 17), "migration": (1,), "media": (5, 18)}
 MATERIAL = ("test.pem", "cert-1.pem", "key-1.pem", "cert-0.pem", "key-0.pem")
 
 
@@ -29,6 +29,11 @@ def location():
     directory = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True) / f"tao-tls-{stamp}-{group}"
     check(not directory.is_symlink() and directory.resolve() == directory, "Indirect TLS directory")
     return directory, SECURE[group]
+
+
+def absent_root(error):
+    # ctypes exposes the signed Windows LONG on some Python builds.
+    return error & 0xffffffff == 0x80092004  # CRYPT_E_NOT_FOUND
 
 
 def windows_root(der, action):
@@ -69,7 +74,7 @@ def windows_root(der, action):
             found = api("CertFindCertificateInStore", ptr, ptr, w.DWORD, w.DWORD, w.DWORD,
                         ptr, ptr)(store, 1, 0, 13 << 16, context, None)
             if not found:
-                if c.get_last_error() != 0x80092004:  # CRYPT_E_NOT_FOUND
+                if not absent_root(c.get_last_error()):
                     raise c.WinError(c.get_last_error())
                 return False
             try:
