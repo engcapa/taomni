@@ -196,11 +196,11 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
                    "%s/Contents/Frameworks/taomni_browser Helper%s.app/Contents/MacOS/taomni_browser Helper%s",
                    app, suffix, suffix);
       if (!role) return -4;
-      if (!binding->diagnostic &&
-          (check(pid, NULL, 0) != 1 || check(pid, "file-write-data", 1, app) != 1)) return -4;
+      if (!binding->diagnostic && check(pid, NULL, 0) != 1) return -8;
+      if (!binding->diagnostic && check(pid, "file-write-data", 1, app) != 1) return -9;
     }
     if (n <= 0 || n >= (int)sizeof(expected) || strcmp(path, expected)) return -5;
-    if (binding->diagnostic && check(pid, NULL, 0) != 0) return -4;
+    if (binding->diagnostic && check(pid, NULL, 0) != 0) return -8;
     if (!endpoints(pid, role, binding, native, 0)) return -6;
     if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &after, sizeof(after)) != sizeof(after) ||
         after.pbi_start_tvsec != before.pbi_start_tvsec ||

@@ -182,14 +182,18 @@ impl Guard {
     }
     pub fn activate(&mut self) -> io::Result<()> {
         let until = Instant::now() + Duration::from_secs(4);
+        let mut last = denied();
         while Instant::now() < until && self.current() {
-            if self.audit().is_ok() {
-                self.ready = true;
-                return Ok(());
+            match self.audit() {
+                Ok(()) => {
+                    self.ready = true;
+                    return Ok(());
+                }
+                Err(error) => last = error,
             }
             thread::sleep(Duration::from_millis(20));
         }
-        Err(denied())
+        Err(last)
     }
     pub fn audit(&mut self) -> io::Result<()> {
         if let Some(route) = &self.native {
@@ -213,7 +217,20 @@ impl Guard {
             )
         };
         if !(1..=256).contains(&n) {
-            return Err(denied());
+            // Fixed categories only. This receipt must never contain an
+            // argument, executable path, network peer or process identifier.
+            return Err(io::Error::other(match n {
+                -1 => "browser-apple-process-list",
+                -2 => "browser-apple-sandbox-api",
+                -3 => "browser-apple-lineage",
+                -4 => "browser-apple-helper-role",
+                -5 => "browser-apple-helper-image",
+                -6 => "browser-apple-sockets",
+                -7 => "browser-apple-process-replaced",
+                -8 => "browser-apple-helper-sandbox",
+                -9 => "browser-apple-helper-write",
+                _ => "browser-apple-process-count",
+            }));
         }
         let mut required = BTreeSet::new();
         let mut roles = BTreeSet::new();
@@ -225,7 +242,7 @@ impl Guard {
                 || v.birth == 0
                 || self.observed.insert(key, tag).is_some_and(|r| r != tag)
             {
-                return Err(denied());
+                return Err(io::Error::other("browser-apple-duplicate-role"));
             }
             if b"bgn".contains(&tag) {
                 required.insert(key);
@@ -235,7 +252,7 @@ impl Guard {
             || !self.required.is_subset(&required)
             || !self.ready && !roles.contains(&b'r')
         {
-            return Err(denied());
+            return Err(io::Error::other("browser-apple-required-process"));
         }
         self.required = required;
         Ok(())
