@@ -766,6 +766,21 @@ verification:
     reason: Check the original signed payments, grouped exit, each intervening approval, original dispatches and
       individual limits. Recheck after reopening. Reject a single-exit ticket, a group consent or a changed dispatch
       during the write. The outgoing payer loses future access and keeps its historical debit and unused balance.
+  - check: Repeat the exact later signed-charge joint replacement histories from TC-AGENT-REPLACEMENT-01 in fresh
+      approved test profiles. After C's actual new 15 nano-USD charge with historical run debit 66/81 and current
+      limit 100, independently withhold each of the three original individual consents, substitute another
+      participant's otherwise valid consent, break the ordered grant/rollover chain, omit an intermediate
+      approval, alter the original dispatch/account/session binding or issue the charge from a different identity,
+      run or dispatch. Repeat on a pre-witness legacy replacement with the same apparent amounts and without
+      independently proven matching source records.
+    method: external
+    reason: Each incomplete, altered, foreign or legacy receipt must fail historical attribution closed. The
+      trusted signed ledger and exact original consent lineage must jointly prove the exception; no inference
+      or backfilled commitment from a matching amount or current UI state is allowed. Keep verified historical
+      amounts separate, preserve B's original settled 26 and personal limit 250 (unused 224 never transferred)
+      and C's genuine 15/30 personal settled total; reject an unauthorized future funding grant, returning B
+      or a new payer from the historical receipt. Compare ledger, reservation, grant, rollback and audit state
+      before/after. Replaying a read or restoring after restart cannot create another debit or consent.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
