@@ -119,17 +119,47 @@ impl OrchestrationService {
         ) -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
         self.with_owner_record(id, |record| {
-            if record.race_review_epoch != Some(epoch)
-                || self.is_vault_locked()
-                || self.vault_epoch() != epoch
-                || self.is_frozen()
-                || !self.is_primary_writer()
-                || self.is_read_only()
-            {
-                return Err(owner_subscription_lost());
-            }
+            self.check_winner_epoch(record, epoch)?;
             action(&mut record.winner_review)
         })
+    }
+
+    fn check_winner_epoch(&self, record: &Active, epoch: u64) -> Result<(), OrchestrationError> {
+        if record.race_review_epoch != Some(epoch)
+            || self.is_vault_locked()
+            || self.vault_epoch() != epoch
+            || self.is_frozen()
+            || !self.is_primary_writer()
+            || self.is_read_only()
+        {
+            return Err(owner_subscription_lost());
+        }
+        Ok(())
+    }
+
+    /// A short durable receipt transition must not release the subscription
+    /// between the staged SQLite mutation and COMMIT. Acquisition order is
+    /// SQLite writer, Vault epoch guard, then subscription. No subprocess I/O.
+    pub(in crate::orchestration) fn winner_subscription_guard<'a>(
+        &'a self,
+        id: &str,
+        epoch: u64,
+    ) -> Result<impl Drop + use<'a>, OrchestrationError> {
+        let records = self
+            .subscriptions
+            .lock()
+            .map_err(|_| owner_subscription_lost())?;
+        let record = records.get(id).ok_or_else(owner_subscription_lost)?;
+        self.check_owner_handle(id, record)?;
+        self.check_winner_epoch(record, epoch)?;
+        Ok(records)
+    }
+
+    #[cfg(test)]
+    pub(in crate::orchestration) fn winner_commit_gates_locked(&self) -> bool {
+        use std::sync::TryLockError::WouldBlock;
+        matches!(self.authority_gate.try_lock(), Err(WouldBlock))
+            && matches!(self.subscriptions.try_lock(), Err(WouldBlock))
     }
 
     pub(in crate::orchestration) fn with_png_subscription<T>(
@@ -213,6 +243,11 @@ impl OrchestrationService {
         let current = subscriptions
             .get_mut(id)
             .ok_or_else(owner_subscription_lost)?;
+        self.check_owner_handle(id, current)?;
+        action(current)
+    }
+
+    fn check_owner_handle(&self, id: &str, current: &Active) -> Result<(), OrchestrationError> {
         let handle = &current.handle;
         if handle.subscription_id != id
             || handle.window_label != "main"
@@ -220,7 +255,7 @@ impl OrchestrationService {
         {
             return Err(owner_subscription_lost());
         }
-        action(current)
+        Ok(())
     }
 
     /// Start buffering before taking the snapshot. Otherwise a commit between
@@ -416,6 +451,7 @@ impl OrchestrationService {
                     | "race.inspectFiles"
                     | "race.previewCommit"
                     | "race.saveCommit"
+                    | "race.checkBranchResult"
             )
         });
         if race_review_epoch.is_some() {
@@ -424,6 +460,7 @@ impl OrchestrationService {
             snapshot.capabilities.push("race.inspectFiles".into());
             snapshot.capabilities.push("race.previewCommit".into());
             snapshot.capabilities.push("race.saveCommit".into());
+            snapshot.capabilities.push("race.checkBranchResult".into());
         }
         let handle = SubscriptionHandle {
             subscription_id: snapshot.subscription_id.clone(),

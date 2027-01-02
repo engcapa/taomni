@@ -5,10 +5,18 @@ use super::*;
 use candidate::Candidate;
 use receipt::{Receipt, Slot};
 
+#[path = "branch_result.rs"]
+mod branch_result;
+#[path = "recovery.rs"]
+mod recovery;
+
 pub(in crate::orchestration::checkpoint_publication::artifacts) enum Step<'a> {
     Review(&'a str),
     Save(&'a str, &'a str),
+    ReviewRecovery(&'a str),
+    Recover(&'a str, &'a str),
     Check,
+    CheckBranchResult,
 }
 
 /// Exactly one outstanding offer per main-window subscription. Locking,
@@ -146,7 +154,14 @@ impl<'a> Plan<'a> {
     }
 
     fn inspect(&self, object: &str) -> Result<()> {
-        if object != self.candidate.object || self.read_receipt()?.is_some() {
+        if self.read_receipt()?.is_some() {
+            return Err(changed());
+        }
+        self.inspect_sources(object)
+    }
+
+    fn inspect_sources(&self, object: &str) -> Result<()> {
+        if object != self.candidate.object {
             return Err(changed());
         }
         // Reject known layout and namespace conflicts before reserving a
@@ -201,12 +216,20 @@ impl<'a> Plan<'a> {
     fn submit(&self, ticket: WinnerReview, usage: &str) -> Result<Value> {
         let service = self.ctx.service;
         let epoch = self.ctx.epoch;
-        let intent = service.commit_admitted(COMMAND, epoch, |s| {
-            self.verify(s)?;
-            let now = now_ms();
-            ticket.current(&self.scope, now)?;
-            self.slot.reserve(s, now)
-        })?;
+        let current = || {
+            if self.start.elapsed() >= Duration::from_secs(12) {
+                return Err(changed());
+            }
+            ticket.current(&self.scope, now_ms())
+        };
+        let intent = recovery::commit_receipt(
+            service,
+            &self.target.subscription_id,
+            epoch,
+            |s| self.verify(s),
+            current,
+            |s| self.slot.reserve(s, now_ms()),
+        )?;
         // Lock order is writer, authority, subscription. Hold these only
         // for each short stdin write. Never wait for Git under these locks.
         let authorize = |send: &mut dyn FnMut() -> Result<()>| {
@@ -236,12 +259,15 @@ impl<'a> Plan<'a> {
         if written.is_err() {
             return Ok(self.response("uncertain", usage));
         }
-        service
-            .commit_admitted(COMMAND, epoch, |s| {
-                self.verify(s)?;
-                self.slot.confirm(s, intent, now_ms())
-            })
-            .map_err(|_| unknown())?;
+        recovery::commit_receipt(
+            service,
+            &self.target.subscription_id,
+            epoch,
+            |s| self.verify(s),
+            current,
+            |s| self.slot.confirm(s, intent, now_ms()),
+        )
+        .map_err(|_| unknown())?;
         Ok(self.response("saved", usage))
     }
 
@@ -256,10 +282,18 @@ impl<'a> Plan<'a> {
             || self.check(),
         )?;
         let present = publication::present(&self.repo, &self.candidate, &|| self.check());
-        if self.read_receipt()? != before {
-            return Err(changed());
-        }
-        Ok(self.response(receipt::status(before.as_ref(), present), usage))
+        let available = matches!(present, Ok(false))
+            && before.is_some()
+            && self.recoverable().is_ok()
+            && self.inspect_sources(&self.candidate.object).is_ok();
+        let s = self.ctx.service.store_guard()?;
+        self.verify(&s)?;
+        let observed = self.slot.observed_status(&s, before.as_ref(), present)?;
+        let ready = available
+            && before.as_ref().is_some_and(|prior| {
+                self.slot.interrupted(&s, now_ms()).as_ref().ok() == Some(prior)
+            });
+        Ok(self.response(if ready { "recoveryAvailable" } else { observed }, usage))
     }
 }
 
@@ -272,15 +306,15 @@ pub(in crate::orchestration::checkpoint_publication::artifacts) fn save(
     // Take an explicit confirmation before any disk access. Failure to
     // reopen the original checkout must not resurrect this approval.
     let ticket = match &step {
-        Step::Check => None,
-        Step::Review(_) => {
+        Step::Check | Step::CheckBranchResult => None,
+        Step::Review(_) | Step::ReviewRecovery(_) => {
             ctx.service
                 .with_winner_review(&target.subscription_id, ctx.epoch, |pending| {
                     *pending = None;
                     Ok(None)
                 })?
         }
-        Step::Save(_, id) => {
+        Step::Save(_, id) | Step::Recover(_, id) => {
             ctx.service
                 .with_winner_review(&target.subscription_id, ctx.epoch, |pending| {
                     WinnerReview::take(pending, id).map(Some)
@@ -295,6 +329,9 @@ pub(in crate::orchestration::checkpoint_publication::artifacts) fn save(
     plan.check()?;
     match step {
         Step::Check => plan.reconcile(usage),
+        Step::CheckBranchResult => plan.branch_result(usage),
+        Step::ReviewRecovery(object) => plan.review_absence(object, usage),
+        Step::Recover(object, _) => plan.settle_absence(object, ticket.ok_or_else(changed)?, usage),
         Step::Review(object) => {
             plan.inspect(object)?;
             plan.review(usage)
