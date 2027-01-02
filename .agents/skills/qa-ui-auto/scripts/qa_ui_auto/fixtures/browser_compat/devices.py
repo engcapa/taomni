@@ -8,6 +8,7 @@ from . import profile_trust
 from .desktop import painted
 from .desktop_input import Input
 from .lab import Lab
+from .media_playback import indicators
 from .monitor import sample, until
 from .package import check, obj
 from .rtc_lab import Rtc
@@ -29,11 +30,12 @@ def plan(_):
 
 
 def prepare(case):
-    check(case.package.record.get("mediaSource") is True and not case.package.record["dock"],
+    check(case.number == 5 and case.package.record.get("mediaSource") is True and not case.package.record["dock"],
           "Use a separate pinned comparison with the synthetic source and real consent UI")
     lab = Lab(case, service=Rtc(), paths=tuple(KINDS) + ("cross-media",))
     lab.service.begin("mic-block")
     lab.options = {key: {"media": kind} for key, kind in KINDS.items()}
+    lab.options["display"]["syntheticDesktop"] = True
     profile_trust.follow(case)
     Input(case)
     case.case_file = case.package.home / "data" / "site-denials-v1.json"
@@ -137,11 +139,15 @@ def run(case, ctx, phase):
         return dict(persistentBlocks=0)
     if phase == "live":
         result = media(case, "started", case.started + 1, case.denied)
+        if case.key == "display":
+            indicators(ctx, {"screen": "active"})
         check(not rules(case) and case.lab.seen(case.key, "stopped") == case.stopped,
               "A permission was persisted, or the live indicator outlasted the actual track")
         return dict(result, process=sample(case.package).proof(), retainedMedia=False)
     if phase in ("switched", "ended"):
         result = media(case, "stopped", case.stopped + 1, case.started + 1)
+        if case.key == "display":
+            indicators(ctx, {})
         check(not rules(case), "Revocation created an enduring permission")
         return result
     if phase == "retained":
