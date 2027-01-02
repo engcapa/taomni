@@ -51,12 +51,18 @@ def provision(cache: Path, target: Path):
         require(temp.stat().st_size == size and fingerprint(temp) == sha, "Chrome download mismatch")
         temp.rename(archive)
     require(archive.stat().st_size == size and fingerprint(archive) == sha, "Unexpected Chrome package")
-    target.mkdir(mode=0o700, parents=True, exist_ok=False)
+    hosted_win = kind == "win64" and os.getenv("GITHUB_ACTIONS") == "true"
+    if not hosted_win:
+        target.mkdir(mode=0o700, parents=True, exist_ok=False)
     if kind.startswith("mac-"):
         subprocess.run(["ditto", "-x", "-k", archive, target], check=True)
         leaf = "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
     elif kind == "win64":
-        subprocess.run(["tar.exe", "-xf", archive, "-C", target], check=True)
+        if hosted_win:
+            from windows_chrome_install import install
+            install(archive, target, ARCHIVES["win64"])
+        else:
+            subprocess.run(["tar.exe", "-xf", archive, "-C", target], check=True)
         leaf = "chrome.exe"
     else:
         subprocess.run(["unzip", "-q", archive, "-d", target], check=True)
