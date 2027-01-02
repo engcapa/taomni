@@ -303,11 +303,16 @@ pub(super) fn parse_codex_jsonl_entry(
         }
         return result;
     }
-    if matches!(
-        val.get("type").and_then(Value::as_str),
-        Some("session_meta" | "turn_context" | "token_usage_record")
-    ) {
-        return cur.history.ingest(val, account_scope);
+    if let Some(kind @ ("session_meta" | "turn_context" | "token_usage_record")) =
+        val.get("type").and_then(Value::as_str)
+    {
+        let result = cur.history.ingest(val, account_scope);
+        if kind == "turn_context" && result.is_none() {
+            // A contradictory context cannot bridge a cumulative delta
+            // to a later turn, even if no event arrived during the gap.
+            cur.interrupted = true;
+        }
+        return result;
     }
     if val
         .get("copied_from_fork")
@@ -356,3 +361,7 @@ mod observed_tests;
 #[cfg(test)]
 #[path = "usage_scanner_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "usage_codex_context_tests.rs"]
+mod context_tests;

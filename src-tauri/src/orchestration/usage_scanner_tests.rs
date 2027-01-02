@@ -401,3 +401,144 @@ fn r1371_bad_response_does_not_poison_later_rows_or_promote_a_fork_parent() {
         220
     );
 }
+
+#[test]
+fn r2955_incremental_scan_never_prices_a_foreign_or_prebinding_context_and_keeps_original_charge() {
+    use crate::orchestration::pricing_table::BUILTIN_PRICE_EFFECTIVE_MS;
+    use serde_json::json;
+
+    let now = BUILTIN_PRICE_EFFECTIVE_MS + 1000;
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("rollout.jsonl");
+    let mut store = OrchestrationStore::open_in_memory("context").unwrap();
+    let scan = |db: &mut OrchestrationStore| {
+        scan_authorized_directory(
+            db,
+            dir.path(),
+            "acct",
+            "codex",
+            &AtomicBool::new(false),
+            now,
+        )
+        .unwrap()
+    };
+    let response = |id: &str, use_model: bool| {
+        let mut row = rollout("thread", id);
+        row["timestamp"] = json!("2026-12-25T00:00:00.100Z");
+        row["payload"]["usage"] = json!({"input_tokens":12,"cached_input_tokens":2,
+            "output_tokens":4,"reasoning_output_tokens":3});
+        if !use_model {
+            row["payload"]["model"] = Value::Null;
+        }
+        row
+    };
+    let local = json!({"type":"turn_context","payload":{"turn_id":"turn","model":"gpt-5-codex"}});
+    let foreign = json!({"type":"turn_context","payload":{"thread_id":"foreign","turn_id":"turn",
+        "model":"claude-opus-4"}});
+    let header = json!({"type":"session_meta","payload":{"id":"thread"}});
+    std::fs::write(
+        &log,
+        format!("{header}\n{local}\n{}\n", response("original", true)),
+    )
+    .unwrap();
+    let first = scan(&mut store);
+    assert_eq!(
+        (first.records_upserted, first.malformed_lines_skipped),
+        (1, 0)
+    );
+    let summary =
+        |db: &OrchestrationStore| db.query_usage_summary(None, None, None, 0, now).unwrap();
+    let first_summary = summary(&store);
+    assert_eq!(first_summary.total_tokens, 16);
+    assert_eq!(first_summary.known_estimated_nano_usd, "52750");
+    let original = |db: &OrchestrationStore| {
+        db.conn
+            .query_row(
+                "SELECT model,observed_at_ms,estimated_cost_nano,pricing_version,pricing_window_id
+            FROM usage_records WHERE account_scope='acct' AND request_id='original'",
+                [],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                        r.get::<_, Option<i64>>(4)?,
+                    ))
+                },
+            )
+            .unwrap()
+    };
+    let saved_original = original(&store);
+
+    // Simulate a pre-binding cursor already containing a model from a foreign
+    // turn_context. Preserve the actual reader's offset and prefix/boundary;
+    // previously committed usage is not reread, repriced or removed.
+    let raw: String = store
+        .conn
+        .query_row(
+            "SELECT last_cumulative_json FROM usage_scan_cursors",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let mut cursor: Value = serde_json::from_str(&raw).unwrap();
+    cursor["history"]
+        .as_object_mut()
+        .unwrap()
+        .remove("context_thread");
+    cursor["history"]["context"] = json!(["turn", "claude-opus-4"]);
+    assert_eq!(
+        store
+            .conn
+            .execute(
+                "UPDATE usage_scan_cursors SET last_cumulative_json=?1",
+                [cursor.to_string()]
+            )
+            .unwrap(),
+        1
+    );
+    let append = |rows: &[Value]| {
+        let mut file = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+        for row in rows {
+            writeln!(file, "{row}").unwrap();
+        }
+    };
+    append(&[response("unbound", false)]);
+    let stale = scan(&mut store);
+    assert_eq!(
+        (stale.records_upserted, stale.malformed_lines_skipped),
+        (0, 1)
+    );
+    assert_eq!(summary(&store).known_estimated_nano_usd, "52750");
+    assert_eq!(original(&store), saved_original);
+    append(&[
+        foreign,
+        response("wrong-thread", false),
+        local,
+        response("rebound", false),
+    ]);
+    let recovered = scan(&mut store);
+    assert_eq!(
+        (
+            recovered.records_upserted,
+            recovered.malformed_lines_skipped
+        ),
+        (1, 2)
+    );
+    let last = summary(&store);
+    assert_eq!(last.total_tokens, 32);
+    assert_eq!(last.known_estimated_nano_usd, "105500");
+    assert_eq!(original(&store), saved_original);
+    let rows: (i64, i64, i64) = store
+        .conn
+        .query_row(
+            "SELECT COUNT(*),SUM(model='gpt-5-codex'),SUM(request_id IN ('unbound','wrong-thread'))
+         FROM usage_records",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(rows, (2, 2, 0));
+    assert_eq!(scan(&mut store).records_upserted, 0);
+}
