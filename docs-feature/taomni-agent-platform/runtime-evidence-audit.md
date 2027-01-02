@@ -4,6 +4,10 @@
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
+**R3016–R3020 开发增量**　[原 provider 一次许可防复活](rounds-3016-3020.md)。原 monotonic/wall 界、同 instance 实际观察 loss、事务回滚和其他账户不受影响，源码23/23、独立24/24；TC-AGENT-059(B)、TC-AGENT-237(B)、TC-AGENT-279(B) 仅补真实外验，完整 Native 与真实账户/provider/restart 待。
+
+**R3011–R3015 开发增量**　[内部 OFS 原本人审批及期限](rounds-3011-3015.md)。独立原 scope、原单调时钟、观察到期不复活、COMMIT/失败退役；实际源码65/65、独立SQLite11/11。原 loose/direct 及 TC-AGENT-PACKED-CONFLICT-01(B) 不改；完整 Native/产品 capability 未验未公布。
+
 **R3006–R3010 开发增量**　[DAP 非终态的原始审批](rounds-3006-3010.md)。既有 TC-AGENT-215(B)、TC-AGENT-230(B) 只补独立外验；v40 源码回归由 8/13 至两种配置各 13/13，完整 Native 与实际调试器未执行。
 
 **R3001–R3005 开发增量**　[原 OFS pack/idx 及完整依赖位置](rounds-3001-3005.md)。真实可丢弃 Git 源码定向 53/53；仅内部见证，旧 loose/direct 不能代用，没有 OFS 产品用例、独立本人入口或 Native 验收。

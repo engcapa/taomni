@@ -438,6 +438,8 @@ verification:
     method: external
     reason: Test concurrent limits, credential changes, cancellation, restart and Vault lock. Require explicit separate approval
       before any new availability check or billed model request.
+      Keep the original independent Google grant and exact permit-expiry controls in
+      docs-feature/taomni-agent-platform/rounds-3016-3020.md#external-permit on the matching Core.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
