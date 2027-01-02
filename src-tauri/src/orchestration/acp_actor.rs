@@ -121,7 +121,35 @@ pub struct AcpActor {
 }
 
 impl AcpActor {
+    #[cfg(target_os = "linux")]
+    pub(in crate::orchestration) fn managed_images_current(&self) -> bool {
+        let Some(pin) = self.peer_pin.as_ref().filter(|pin| !pin.text_only()) else {
+            return true;
+        };
+        self.child.try_lock().is_ok_and(
+            |process| matches!(&*process, Process::Standard(child) if child.acp_matches(pin)),
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(in crate::orchestration) fn managed_images_match_paths(
+        &self,
+        program: &std::path::Path,
+        cli: &std::path::Path,
+    ) -> bool {
+        let Some(pin) = self.peer_pin.as_ref().filter(|pin| !pin.text_only()) else {
+            return false;
+        };
+        self.child.try_lock().is_ok_and(|process| {
+            matches!(&*process, Process::Standard(child) if child.acp_matches_paths(pin, program, cli))
+        })
+    }
+
     pub(super) fn transport_live(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        if !self.managed_images_current() {
+            return false;
+        }
         if self.stopped.load(Ordering::Acquire) {
             return false;
         }
@@ -227,7 +255,20 @@ impl AcpActor {
             reader_task: Mutex::new(Some(reader_task)),
             writer_task: Mutex::new(Some(writer_task)),
         };
-        if let Err(error) = actor.initialize(plan.requested_version).await {
+        let initialize = async {
+            #[cfg(target_os = "linux")]
+            if !actor.managed_images_current() {
+                return Err(super::provider_private::unavailable());
+            }
+            actor.initialize(plan.requested_version).await?;
+            #[cfg(target_os = "linux")]
+            if !actor.managed_images_current() {
+                return Err(super::provider_private::unavailable());
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(error) = initialize {
             use super::provider_guard::FreshHome;
             FreshHome::after_failed_start(
                 FreshHome::from_env(&plan.extra_env).as_ref(),
@@ -293,6 +334,10 @@ impl AcpActor {
         text: &str,
         mut attachment: Option<super::acp_document::Attachment>,
     ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
+        #[cfg(target_os = "linux")]
+        if !self.managed_images_current() {
+            return Err(super::provider_private::unavailable());
+        }
         let sid = self
             .shared
             .lock()

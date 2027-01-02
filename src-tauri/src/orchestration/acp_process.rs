@@ -59,6 +59,10 @@ impl Transport {
             plan.proxy_url.as_deref(),
             &plan.extra_env,
         )?;
+        #[cfg(target_os = "linux")]
+        if !cmd.acp_matches(pin) {
+            return Err(crate::orchestration::provider_private::unavailable());
+        }
         let mut child = ActorProcess::spawn(&mut cmd, &plan.extra_env).map_err(|e| {
             OrchestrationError::new(
                 ErrorCode::RuntimeUnavailable,

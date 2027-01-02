@@ -7,6 +7,7 @@ use tokio::process::Command;
 type Result<T> = std::result::Result<T, OrchestrationError>;
 use sha2::{Digest, Sha256};
 use std::{
+    ffi::OsStr,
     fs::{File, Metadata, OpenOptions},
     io::{Read, Seek, Write},
     os::{
@@ -66,13 +67,13 @@ impl Copy {
     pub(in crate::orchestration) fn mount(
         self,
         command: &mut Command,
-        guest: &'static str,
+        guest: impl AsRef<OsStr>,
     ) -> Identity {
         let Self { file, source } = self;
         command
             .args(["--perms", "0500", "--ro-bind-data"])
             .arg(file.as_raw_fd().to_string())
-            .arg(guest);
+            .arg(guest.as_ref());
         // SAFETY: in the child, only use fcntl on the inherited descriptor.
         // No locks, allocations, pathname lookups or changes to the parent.
         unsafe {

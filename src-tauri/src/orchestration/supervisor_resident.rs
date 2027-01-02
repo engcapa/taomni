@@ -221,6 +221,24 @@ impl OrchestrationSupervisor {
             }
             return actor.verify_text(&self.service, claim, lease_file, rotated_token, binary);
         }
+        let current_images = || -> Result<(), OrchestrationError> {
+            #[cfg(target_os = "linux")]
+            if resolved.adapter == super::super::supervisor_actors::ResolvedAdapter::AcpV2 {
+                let WorkerActor::Acp(actor) = actor else {
+                    return Err(missing());
+                };
+                let cli = env
+                    .iter()
+                    .find(|(key, _)| key == "TAOMNI_CLI_BIN")
+                    .map(|(_, value)| Path::new(value))
+                    .ok_or_else(missing)?;
+                if !actor.managed_images_match_paths(Path::new(binary), cli) {
+                    return Err(missing());
+                }
+            }
+            Ok(())
+        };
+        current_images()?;
         super::super::provider_guard::verify_resident_binding(
             binary,
             &cwd,
@@ -228,7 +246,8 @@ impl OrchestrationSupervisor {
             self.service.generation(),
             self.service.instance_id(),
             rotated_token,
-        )
+        )?;
+        current_images()
     }
 
     /// Stop the owned actor and persist the same grant/dispatch/session fence

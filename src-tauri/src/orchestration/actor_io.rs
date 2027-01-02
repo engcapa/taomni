@@ -104,7 +104,7 @@ pub fn configure_windowless_command(
     extra_env: &[(String, String)],
 ) -> Result<tokio::process::Command, OrchestrationError> {
     prepare_windowless_command(binary, args, worktree_cwd, proxy_url, extra_env)
-        .map(super::provider_guard::PreparedCommand::into_command)
+        .and_then(super::provider_guard::PreparedCommand::into_command)
 }
 
 pub(super) fn prepare_windowless_command(
