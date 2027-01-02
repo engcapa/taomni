@@ -5,6 +5,8 @@ use super::*;
 
 #[path = "subscription_remaining_tests.rs"]
 mod remaining;
+#[path = "subscription_staggered_tests.rs"]
+mod staggered;
 
 enum Step {
     Paid,

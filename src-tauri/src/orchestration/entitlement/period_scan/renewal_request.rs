@@ -86,11 +86,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         single_gap_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         remaining_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_extended_periods")]
+        staggered_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         rejoined_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         repeated_periods: Option<usize>,
-        #[serde(default, deserialize_with = "present_absent_periods")]
+        #[serde(default, deserialize_with = "present_extended_periods")]
         absent_periods: Option<usize>,
         run_id: String,
         scope_key: String,
@@ -207,11 +209,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         single_gap_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         remaining_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_extended_periods")]
+        staggered_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         rejoined_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         repeated_periods: Option<usize>,
-        #[serde(default, deserialize_with = "present_absent_periods")]
+        #[serde(default, deserialize_with = "present_extended_periods")]
         absent_periods: Option<usize>,
         consents: Vec<Consent>,
         confirmed: bool,
@@ -266,14 +270,12 @@ fn present_review_periods<'de, D: serde::Deserializer<'de>>(
     Ok(Some(count))
 }
 
-fn present_absent_periods<'de, D: serde::Deserializer<'de>>(
+fn present_extended_periods<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<usize>, D::Error> {
     let count = usize::deserialize(d)?;
     if !(3..=MAX_REVIEW_PERIODS).contains(&count) {
-        return Err(serde::de::Error::custom(
-            "expected three to eight renewal approvals",
-        ));
+        return Err(serde::de::Error::custom("invalid extended renewal count"));
     }
     Ok(Some(count))
 }
@@ -431,26 +433,27 @@ impl Operation {
                         repeated_periods,
                         absent_periods,
                         remaining_periods,
+                        staggered_periods,
                         ..
-                    } => match (
-                        *reductions,
-                        *single_gap_periods,
-                        *reviewed_periods,
-                        *rejoined_periods,
-                        *repeated_periods,
-                        *absent_periods,
-                        *remaining_periods,
-                    ) {
-                        (None, None, None, None, None, None, None) => Readmission::Group,
-                        (None, Some(n), None, None, None, None, None) => Readmission::SingleGap(n),
-                        (Some(n), None, None, None, None, None, None) => Readmission::Series(n),
-                        (None, None, Some(n), None, None, None, None) => Readmission::Window(n),
-                        (None, None, None, Some(n), None, None, None) => Readmission::Rejoined(n),
-                        (None, None, None, None, Some(n), None, None) => Readmission::Repeated(n),
-                        (None, None, None, None, None, Some(n), None) => Readmission::Absent(n),
-                        (None, None, None, None, None, None, Some(n)) => Readmission::Remaining(n),
-                        _ => return Err(super::invalid()),
-                    },
+                    } => {
+                        let mut choices = [
+                            reductions.map(Readmission::Series),
+                            single_gap_periods.map(Readmission::SingleGap),
+                            reviewed_periods.map(Readmission::Window),
+                            rejoined_periods.map(Readmission::Rejoined),
+                            repeated_periods.map(Readmission::Repeated),
+                            absent_periods.map(Readmission::Absent),
+                            remaining_periods.map(Readmission::Remaining),
+                            staggered_periods.map(Readmission::Staggered),
+                        ]
+                        .into_iter()
+                        .flatten();
+                        let mode = choices.next().unwrap_or(Readmission::Group);
+                        if choices.next().is_some() {
+                            return Err(super::invalid());
+                        }
+                        mode
+                    }
                     Operation::ReadmitInactive { .. } => Readmission::Single(Retirement::Inactive),
                     Operation::ReadmitUnused { .. } => Readmission::Single(Retirement::Unused),
                     _ => return Err(super::invalid()),
@@ -500,6 +503,7 @@ impl Offer {
             reductions,
             single_gap_periods,
             remaining_periods,
+            staggered_periods,
             reviewed_periods,
             rejoined_periods,
             repeated_periods,
@@ -517,6 +521,7 @@ impl Offer {
             && self.returning.reductions() == *reductions
             && self.returning.single_gap_periods() == *single_gap_periods
             && self.returning.remaining_periods() == *remaining_periods
+            && self.returning.staggered_periods() == *staggered_periods
             && self.returning.replacement_gap_periods() == *replacement_gap_periods
             && self.returning.reviewed_periods() == *reviewed_periods
             && self.returning.rejoined_periods() == *rejoined_periods

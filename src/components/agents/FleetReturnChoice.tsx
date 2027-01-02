@@ -22,8 +22,9 @@ export function FleetReturnChoice({ choice, change, active, mayReadmit, validDep
   const absent = interval === "absent";
   const single = interval === "singleGap";
   const remaining = interval === "remaining";
+  const staggered = interval === "staggered";
   const replacement = interval === "replacementGap";
-  const independent = absent || single || remaining;
+  const independent = absent || single || remaining || staggered;
   const retained = interval === "retained";
   const rejoined = interval === "rejoined";
   const repeated = interval === "repeated";
@@ -71,6 +72,12 @@ export function FleetReturnChoice({ choice, change, active, mayReadmit, validDep
         onChange={(e) => toggle(e.target.checked, "group", "remaining")} />
       <span>{t("orchestration.limitedRemainingChoice")}</span>
     </label>}
+    {mayReadmit && active >= 2 && <label className="flex min-h-6 items-start gap-2">
+      <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-staggered"
+        disabled={!!readmit && !staggered} checked={staggered}
+        onChange={(e) => toggle(e.target.checked, "group", "staggered")} />
+      <span>{t("orchestration.limitedStaggeredChoice")}</span>
+    </label>}
     {mayReadmit && <label className="flex min-h-6 items-start gap-2">
       <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-absent"
         disabled={!!readmit && !absent} checked={absent}
@@ -94,13 +101,13 @@ export function FleetReturnChoice({ choice, change, active, mayReadmit, validDep
     </label>}
     {(readmit === "group" || replacement) && <label className="block">
       {t(single || replacement ? "orchestration.limitedSingleGapDepth"
-        : remaining ? "orchestration.limitedRemainingDepth"
+        : remaining ? "orchestration.limitedRemainingDepth" : staggered ? "orchestration.limitedStaggeredDepth"
         : absent ? "orchestration.limitedAbsentDepth" : repeated ? "orchestration.limitedRepeatedDepth"
         : rejoined ? "orchestration.limitedRejoinedDepth" : retained ? "orchestration.limitedPeriodDepth"
         : "orchestration.limitedReductionDepth", { max: maxReductions })}
       <input data-testid="fleet-return-depth" inputMode="numeric" className="taomni-input w-full"
         autoComplete="off" spellCheck={false} aria-invalid={!validDepth} value={depth} onChange={(e) => change({ ...choice, depth: e.target.value })} />
-      {!validDepth && <span role="alert">{t(absent ? "orchestration.limitedAbsentInvalid"
+      {!validDepth && <span role="alert">{t(absent || staggered ? "orchestration.limitedAbsentInvalid"
         : repeated ? "orchestration.limitedRepeatedInvalid" : interval !== "strict" ? "orchestration.limitedPeriodInvalid"
         : "orchestration.limitedReductionInvalid", { max: maxReductions })}</span>}
     </label>}

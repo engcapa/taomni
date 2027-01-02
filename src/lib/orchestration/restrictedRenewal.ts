@@ -71,7 +71,7 @@ function validSelection(s: Rebuild) {
   if (replacement && (s.replacePayer !== true || modes.length !== 1 || s.readmitGroup
     || !Array.isArray(s.exitingAccounts) || s.exitingAccounts.length !== 1)) return false;
   if (modes.length && (modes.length !== 1 || s[modes[0]] !== true
-    || (s.readmitGroup && !s.absentPeriods && !s.singleGapPeriods && !s.remainingPeriods && s.evidence.accounts.length > 5)
+    || (s.readmitGroup && !s.absentPeriods && !s.singleGapPeriods && !s.remainingPeriods && !s.staggeredPeriods && s.evidence.accounts.length > 5)
     || !canReviewReadmission(s.evidence) || Object.hasOwn(s, "exitingAccounts") !== replacement
     || Object.hasOwn(s, "voluntaryPayers") || Object.hasOwn(s, "combinedExit"))) return false;
   if (!validDepth(s, s.evidence.accounts.length)) return false;
@@ -120,7 +120,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     || !Array.isArray(value.consents)) return false;
   const extra = value.consents.length - source.evidence.accounts.length;
   const returning = source.readmitGroup || source.readmitUnused || source.readmitInactive;
-  const groupSize = source.singleGapPeriods || source.remainingPeriods ? extra === 1 : extra >= (source.absentPeriods ? 1 : 2);
+  const groupSize = source.singleGapPeriods || source.remainingPeriods || source.staggeredPeriods ? extra === 1 : extra >= (source.absentPeriods ? 1 : 2);
   if (source.readmitGroup ? !groupSize || value.consents.length > 7
     : extra !== (departures(source.evidence)?.length ?? 0) + Number(!!returning)) return false;
   let total = 0n;
@@ -224,7 +224,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
   }
   if (!validReturnHistory(source, source.resetAtMs, source.evidence.accounts.length, history,
     source.evidence.accounts.map((row) => row.accountAlias),
-    source.absentPeriods || source.remainingPeriods ? returningAliases(value) : [])) return false;
+    source.absentPeriods || source.remainingPeriods || source.staggeredPeriods ? returningAliases(value) : [])) return false;
   return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
 }
 
@@ -400,6 +400,7 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     || r.replacementGapPeriods !== source.replacementGapPeriods
     || Object.hasOwn(r, "singleGapPeriods") !== !!source.singleGapPeriods || r.singleGapPeriods !== source.singleGapPeriods
     || Object.hasOwn(r, "remainingPeriods") !== !!source.remainingPeriods || r.remainingPeriods !== source.remainingPeriods
+    || Object.hasOwn(r, "staggeredPeriods") !== !!source.staggeredPeriods || r.staggeredPeriods !== source.staggeredPeriods
     || Object.hasOwn(r, "absentPeriods") !== !!source.absentPeriods || r.absentPeriods !== source.absentPeriods
     || Object.hasOwn(r, "repeatedPeriods") !== !!source.repeatedPeriods || r.repeatedPeriods !== source.repeatedPeriods
     || Object.hasOwn(r, "rejoinedPeriods") !== !!source.rejoinedPeriods || r.rejoinedPeriods !== source.rejoinedPeriods

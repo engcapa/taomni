@@ -21,6 +21,7 @@ impl Readmission {
             Self::Group if active < 6 => Some(1),
             Self::SingleGap(n) if (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
             Self::Remaining(n) if active >= 2 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::Staggered(n) if active >= 2 && (3..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
             Self::Replacement {
                 kind: Retirement::Unused | Retirement::Inactive,
                 gap,
@@ -232,7 +233,9 @@ impl OriginalFunding {
             .ok_or_else(reset_required)?;
         let absent = matches!(mode, Readmission::Absent(_));
         let remaining = matches!(mode, Readmission::Remaining(_));
-        let rejoined = remaining
+        let staggered = matches!(mode, Readmission::Staggered(_));
+        let last_return = remaining || staggered;
+        let rejoined = last_return
             || absent
             || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
         let single_gap = matches!(
@@ -245,6 +248,7 @@ impl OriginalFunding {
         let mut evidence = Vec::new();
         let mut result = Vec::new();
         let mut predecessor = None;
+        let mut reductions = 0;
         for steps_back in 1..=depth {
             let current = predecessor.as_ref().unwrap_or(self);
             let (prior, removed, added) = current.predecessor(s, interval, rejoined)?;
@@ -262,6 +266,18 @@ impl OriginalFunding {
                 {
                     return Err(reset_required());
                 }
+            }
+            // Walking backwards we must see every return before any
+            // departure. The earliest approval must itself be a reduction,
+            // not an arbitrary unchanged prefix. Reentries still checks
+            // every restored identity against its own earlier departure.
+            if staggered {
+                if (steps_back == depth && removed.is_empty())
+                    || (reductions > 0 && !added.is_empty())
+                {
+                    return Err(reset_required());
+                }
+                reductions += usize::from(!removed.is_empty());
             }
             let removed = returns.observe(added, removed, steps_back, prior.previous)?;
             if interval {
@@ -301,8 +317,9 @@ impl OriginalFunding {
         }
         if result.len() + self.members.len() > 7
             || result.is_empty()
-            || (remaining && result.len() != 1)
-            || (mode.grouped() && !remaining && !absent && !single_gap && result.len() < 2)
+            || (staggered && reductions < 2)
+            || (last_return && result.len() != 1)
+            || (mode.grouped() && !last_return && !absent && !single_gap && result.len() < 2)
             || (!mode.grouped() && result.len() != 1)
         {
             return Err(reset_required());
@@ -345,7 +362,7 @@ impl OriginalFunding {
             .collect::<BTreeSet<_>>();
         let full_roster = matches!(
             mode,
-            Readmission::Replacement { .. } | Readmission::Remaining(_)
+            Readmission::Replacement { .. } | Readmission::Remaining(_) | Readmission::Staggered(_)
         );
         if full_roster {
             keys.extend(self.members.iter().map(|member| member.key.as_str()));
@@ -390,14 +407,22 @@ impl OriginalFunding {
                         payers
                     ])
                 }
-                Readmission::Remaining(depth) if chain.is_some() => json!([
-                    "taomni.restricted.remaining-pins.v1",
-                    self.group_digest,
-                    self.approved,
-                    depth,
-                    chain,
-                    payers
-                ]),
+                Readmission::Remaining(depth) | Readmission::Staggered(depth)
+                    if chain.is_some() =>
+                {
+                    json!([
+                        if matches!(mode, Readmission::Staggered(_)) {
+                            "taomni.restricted.staggered-pins.v1"
+                        } else {
+                            "taomni.restricted.remaining-pins.v1"
+                        },
+                        self.group_digest,
+                        self.approved,
+                        depth,
+                        chain,
+                        payers
+                    ])
+                }
                 _ => return Err(reset_required()),
             };
             Some(hash(&evidence.to_string()))
@@ -438,6 +463,7 @@ impl OriginalFunding {
                 Readmission::Window(_) => "taomni.restricted.readmit-window.v1",
                 Readmission::SingleGap(_) => "taomni.restricted.readmit-single-gap.v1",
                 Readmission::Remaining(_) => "taomni.restricted.readmit-remaining.v1",
+                Readmission::Staggered(_) => "taomni.restricted.readmit-staggered.v1",
                 Readmission::Rejoined(_) => "taomni.restricted.readmit-rejoined.v1",
                 Readmission::Repeated(_) => "taomni.restricted.readmit-repeated.v1",
                 Readmission::Absent(_) => "taomni.restricted.readmit-absent.v1",
@@ -459,6 +485,7 @@ impl OriginalFunding {
                 Readmission::Window(depth)
                 | Readmission::SingleGap(depth)
                 | Readmission::Remaining(depth)
+                | Readmission::Staggered(depth)
                 | Readmission::Replacement {
                     gap: Some(depth), ..
                 }

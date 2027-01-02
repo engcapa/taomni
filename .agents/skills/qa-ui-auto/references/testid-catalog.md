@@ -4369,6 +4369,7 @@
 - `[data-testid="fleet-return-remaining"]` — interactive [optional] — F-WS-6.fleet-return-remaining
 - `[data-testid="fleet-return-rejoined"]` — interactive [optional] — F-WS-6.fleet-return-rejoined
 - `[data-testid="fleet-return-single-gap"]` — interactive [optional] — F-WS-6.fleet-return-single-gap
+- `[data-testid="fleet-return-staggered"]` — interactive [optional] — F-WS-6.fleet-return-staggered
 - `[data-testid="fleet-return-absent"]` — interactive [optional] — F-WS-6.fleet-return-absent
 - `[data-testid="fleet-return-repeated"]` — interactive [optional] — F-WS-6.fleet-return-repeated
 - `[data-testid="fleet-return-retained"]` — interactive [optional] — F-WS-6.fleet-return-retained

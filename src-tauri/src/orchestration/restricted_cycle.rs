@@ -41,6 +41,9 @@ pub(in crate::orchestration) enum Readmission {
     // One original reduction, followed by partial returns of every
     // departing member except the final candidate under review.
     Remaining(usize),
+    // At least two different departure approvals, followed by partial
+    // returns. Only one of the original payers is still absent.
+    Staggered(usize),
     // An immediate replacement and one after an explicit interval both
     // bind the named exit. Neither can reuse an ordinary readmission.
     Replacement {
@@ -64,6 +67,7 @@ impl Readmission {
                 | Self::Window(_)
                 | Self::SingleGap(_)
                 | Self::Remaining(_)
+                | Self::Staggered(_)
                 | Self::Rejoined(_)
                 | Self::Repeated(_)
                 | Self::Absent(_)

@@ -5,7 +5,7 @@ use super::*;
 #[path = "subscription_return_period_tests.rs"]
 mod periods;
 
-fn staggered(count: usize) -> Joint {
+pub(super) fn staggered(count: usize) -> Joint {
     let mut f = fund_first_pair(count, false);
     let absent = f.payers.split_off(2);
     let mut f = reduced_from(f);

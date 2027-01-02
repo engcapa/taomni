@@ -26,6 +26,7 @@ impl ReturningGroup {
             Readmission::Single(_)
             | Readmission::SingleGap(_)
             | Readmission::Remaining(_)
+            | Readmission::Staggered(_)
             | Readmission::Replacement { .. } => candidates.len() == 1,
             Readmission::Absent(_) => (1..=6).contains(&candidates.len()),
             Readmission::Series(count) => (count..=6).contains(&candidates.len()),
@@ -186,6 +187,13 @@ impl ReturningGroup {
         }
     }
 
+    pub(super) fn staggered_periods(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::Staggered(count)) => Some(count),
+            _ => None,
+        }
+    }
+
     pub(super) fn rejoined_periods(&self) -> Option<usize> {
         match self.mode {
             Some(Readmission::Rejoined(count)) => Some(count),
@@ -232,6 +240,7 @@ impl ReturningGroup {
                     | Readmission::Window(_)
                     | Readmission::SingleGap(_)
                     | Readmission::Remaining(_)
+                    | Readmission::Staggered(_)
                     | Readmission::Rejoined(_)
                     | Readmission::Repeated(_)
                     | Readmission::Absent(_),
@@ -264,6 +273,7 @@ impl ReturningGroup {
                 | Readmission::Window(_)
                 | Readmission::SingleGap(_)
                 | Readmission::Remaining(_)
+                | Readmission::Staggered(_)
                 | Readmission::Rejoined(_)
                 | Readmission::Repeated(_)
                 | Readmission::Absent(_),
@@ -280,6 +290,9 @@ impl ReturningGroup {
                 }
                 if let Some(count) = self.remaining_periods() {
                     result["remainingPeriods"] = json!(count);
+                }
+                if let Some(count) = self.staggered_periods() {
+                    result["staggeredPeriods"] = json!(count);
                 }
                 if let Some(count) = self.absent_periods() {
                     result["absentPeriods"] = json!(count);

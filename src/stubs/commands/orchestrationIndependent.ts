@@ -245,7 +245,7 @@ export function personalLimitFixture(op: Record<string, unknown>) {
 
 type FullReturn = { retained: bigint; consents: unknown[] };
 let limited: {
-  singleGap?: "paid" | "unused"; remainingHistory?: "paid" | "unused"; absentHistory?: boolean;
+  singleGap?: "paid" | "unused"; remainingHistory?: "paid" | "unused"; staggered?: boolean; absentHistory?: boolean;
   repeatedHistory?: boolean; rejoinedHistory?: boolean; retainedHistory?: boolean; series?: boolean;
   full?: FullReturn; returnPayer?: "paid" | "unused" | "all"; exitingAccounts?: string[]; voluntaryPayers?: string[];
   group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number };
@@ -271,13 +271,17 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const requested = query.get("reviewDuration");
   const duration = requested && /^(8|9|10|11|12)$/.test(requested) ? Number(requested) : undefined;
   const absentDuration = query.get("absentReturn") === "extended" ? duration ?? 8 : 5;
-  const remaining = query.get("remainingReturn");
-  if (Object.hasOwn(op, "remainingPeriods")) {
-    if (returnPayer !== "all" || op.previousAccounts !== 2 || op.remainingPeriods !== (duration ?? 2)
+  const staggered = Object.hasOwn(op, "staggeredPeriods");
+  const remaining = query.get(staggered ? "staggeredReturn" : "remainingReturn");
+  if (staggered || Object.hasOwn(op, "remainingPeriods")) {
+    if (returnPayer !== "all" || op.previousAccounts !== 2
+      || (staggered ? op.staggeredPeriods !== (duration ?? 3) : op.remainingPeriods !== (duration ?? 2))
       || (remaining !== "paid" && remaining !== "unused")
-      || ["singleGapPeriods", "reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
+      || query.has(staggered ? "remainingReturn" : "staggeredReturn")
+      || (staggered && Object.hasOwn(op, "remainingPeriods"))
+      || ["singleGapPeriods", "replacementGapPeriods", "reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
         .some((key) => Object.hasOwn(op, key))) throw new Error();
-  } else if (returnPayer && remaining !== null) throw new Error();
+  } else if (returnPayer && (remaining !== null || query.has("staggeredReturn"))) throw new Error();
   const replacingEarlier = Object.hasOwn(op, "replacementGapPeriods");
   if (replacingEarlier && (!replacement || op.replacementGapPeriods !== 3 || query.get("replacementGap") !== "3"
     || ["singleGapPeriods", "reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
@@ -334,16 +338,16 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
       singleGap: (replacingEarlier || op.singleGapPeriods === 3)
         && (singleGap === "paid" || singleGap === "unused") ? singleGap : undefined,
       absentHistory: op.absentPeriods === absentDuration,
-      remainingHistory: remaining === "paid" || remaining === "unused" ? remaining : undefined,
+      staggered, remainingHistory: remaining === "paid" || remaining === "unused" ? remaining : undefined,
       repeatedHistory: op.repeatedPeriods === (duration ?? 5),
-      rejoinedHistory: op.rejoinedPeriods === (duration ?? 2) || op.remainingPeriods === (duration ?? 2),
+      rejoinedHistory: staggered || op.rejoinedPeriods === (duration ?? 2) || op.remainingPeriods === (duration ?? 2),
       retainedHistory: op.reviewedPeriods === (duration ?? 2), series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
       || (returnPayer !== undefined && op.previousAccounts === 2), header, terms };
     return { ...header, terms, ...selected, ...(combined ? { combinedExit: true } : {}), status: "scanning" };
   }
   if (!limited || op.ticket !== limited.header.ticket) throw new Error();
   const { header, terms, group, series, singleGap: gap, retainedHistory, rejoinedHistory, repeatedHistory,
-    remainingHistory, absentHistory, full, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
+    remainingHistory, staggered: separateExits, absentHistory, full, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
   limited = undefined;
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
@@ -396,7 +400,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
       return { reduction: { stepsBack: 3, closedAtMs, approvedAtMs, periods } };
     }
     if (!repeatedHistory && !rejoinedHistory && !retainedHistory) return {};
-    const length = repeatedHistory ? 5 : 2;
+    const length = repeatedHistory ? 5 : separateExits ? 3 : 2;
     const offset = (duration ?? length) - length;
     const step = (index: number, before: number, after: number, exit?: number) => ({
       before, after,
@@ -408,12 +412,15 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     if (repeatedHistory) {
       periods.push(step(offset, 1, 2, 2), step(offset + 1, 2, 1), step(offset + 2, 2, 2),
         step(offset + 3, 1, 2, 5), step(offset + 4, 4, 1));
+    } else if (separateExits) {
+      const restoredPayerLeftFirst = remainingHistory === "paid";
+      periods.push(step(offset, 1, 2, restoredPayerLeftFirst ? 3 : 2), step(offset + 1, 2, 1), step(offset + 2, 3, 2));
     } else if (rejoinedHistory) {
       periods.push(step(offset, 1, 2, 2), step(offset + 1, remainingHistory ? 3 : 4, 1));
     } else {
       periods.push(step(offset, after + 2, after), step(offset + 1, after + 2, after + 2));
     }
-    const stepsBack = offset + (retainedHistory ? 1 : length);
+    const stepsBack = offset + (retainedHistory ? 1 : separateExits && remainingHistory === "paid" ? 2 : length);
     const { closedAtMs, approvedAtMs } = periods[stepsBack - 1];
     return { reduction: { stepsBack, closedAtMs, approvedAtMs, periods } };
   };
