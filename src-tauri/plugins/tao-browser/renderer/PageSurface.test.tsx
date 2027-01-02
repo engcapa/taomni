@@ -11,6 +11,44 @@ afterEach(() => {
 const owner = { hostInstance: "host", generation: "1", windowInstance: "window",
   surfaceId: "surface", identityId: "a", routeRevision: 1 };
 
+it.each(["Enter", "Escape"])("restores native focus without forwarding a dialog's %s release", (key) => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect: vi.fn() } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  let receive!: Parameters<PagePort["subscribe"]>[0];
+  const input = vi.fn();
+  const port: PagePort = {
+    owner, send: input, visible: vi.fn(), command: vi.fn(), acknowledge: vi.fn(), dialog: vi.fn(),
+    close: vi.fn().mockResolvedValue(true), navigate: vi.fn(),
+    subscribe: (callback) => { receive = callback; return vi.fn(); },
+  };
+  render(<PageSurface active port={port} t={(en) => en} />);
+  const field = screen.getByTestId("bv2-page-input");
+  field.focus();
+  const dialog = { code: 3 as const, request: 1, document: 1, origin: "https://one.test", message: "", initial: "" };
+  act(() => receive({ kind: "dialog", owner, sequence: 1, dialog }));
+  const prompt = screen.getByTestId("bv2-web-dialog-text");
+  expect(prompt).toHaveFocus();
+  const chord = { key, code: key, keyCode: key === "Enter" ? 13 : 27 };
+  fireEvent.keyDown(prompt, chord);
+  expect(port.dialog).toHaveBeenCalledWith(dialog, expect.objectContaining({ accept: key === "Enter" }));
+  act(() => receive({ kind: "dialog", owner, sequence: 2 }));
+  expect(field).toHaveFocus();
+  fireEvent.keyUp(field, chord);
+  expect(input.mock.calls.map(([event]) => event)).toEqual([
+    { kind: "focus", focused: true },
+    { kind: "focus", focused: false },
+    { kind: "focus", focused: true },
+  ]);
+  fireEvent.keyDown(field, chord);
+  fireEvent.keyUp(field, chord);
+  expect(input.mock.calls.slice(3).map(([event]) => event)).toEqual([
+    { kind: "key", down: true, code: key, keyCode: chord.keyCode, modifiers: 0 },
+    { kind: "key", down: false, code: key, keyCode: chord.keyCode, modifiers: 0 },
+  ]);
+  expect(port.close).not.toHaveBeenCalled();
+});
+
 it("requires all binding fields and a complete bounded BGRA frame", () => {
   for (const key of Object.keys(owner)) expect(sameOwner(owner, { ...owner, [key]: "" })).toBe(false);
   expect([...pixels(1, 1, Uint8Array.of(3, 4, 5, 0))]).toEqual([5, 4, 3, 255]);

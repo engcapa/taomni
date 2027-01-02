@@ -100,6 +100,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   const [context, setContext] = useState<Location>();
   const [copyFailed, setCopyFailed] = useState(false);
   const clicks = useRef(new PointerClicks());
+  const pressed = useRef(new Set<string>());
   const present = useRef<(menu: MenuRequest) => void>(() => {});
   const secondary = useRef<number | null>(null);
   useEffect(() => {
@@ -244,13 +245,37 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   }, [source, active, port]);
   useLayoutEffect(() => {
     const node = canvas.current;
-    if (!node || failed) return;
+    const target = field.current;
+    if (!node || !target || failed) return;
+    // Dialog cleanup can restore focus during a React commit, when React
+    // suppresses delegated events. CEF and its supervisor must see the DOM
+    // transition before any subsequent key or IME command.
+    let focused = false;
+    const focus = () => {
+      if (focused || !visible.current) return;
+      focused = true;
+      port.send({ kind: "focus", focused: true });
+    };
+    const blur = () => {
+      pressed.current.clear();
+      composing.current = false;
+      delete target.dataset.composing;
+      target.value = "";
+      if (focused && visible.current) port.send({ kind: "focus", focused: false });
+      focused = false;
+    };
+    target.addEventListener("focus", focus);
+    target.addEventListener("blur", blur);
     const refresh = () => {
       const { width, height } = node.getBoundingClientRect();
       const scale = Math.min(window.devicePixelRatio || 1, 4096 / Math.max(width, height, 1));
       visible.current = active && !document.hidden && width >= 1 && height >= 1;
-      if (!visible.current && field.current) field.current.style.cursor = "";
+      if (!visible.current) {
+        target.style.cursor = "";
+        blur();
+      }
       port.visible(visible.current, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), source);
+      if (target.ownerDocument.activeElement === target) focus();
     };
     const resize = new ResizeObserver(refresh);
     resize.observe(node);
@@ -259,8 +284,10 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     refresh();
     if (source && active) field.current?.focus();
     return () => {
-      composing.current = false;
+      target.removeEventListener("focus", focus);
+      target.removeEventListener("blur", blur);
       visible.current = false;
+      blur();
       resize.disconnect();
       window.removeEventListener("resize", refresh);
       document.removeEventListener("visibilitychange", refresh);
@@ -357,7 +384,13 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     const modifiers = keyMask(e);
     if (e.key.length > 1 || e.metaKey || e.ctrlKey) e.preventDefault();
     e.stopPropagation();
-    if (e.keyCode >= 1 && e.keyCode <= 255) port.send({ kind: "key", code: e.code, keyCode: e.keyCode, down, modifiers });
+    if (!Number.isInteger(e.keyCode) || e.keyCode < 1 || e.keyCode > 255) return;
+    // Enter/Escape can dismiss a host dialog on keydown and release over
+    // the page. Only forward releases paired in this same focus interval.
+    const physical = e.code || String(e.keyCode);
+    if (down) pressed.current.add(physical);
+    else if (!pressed.current.delete(physical)) return;
+    port.send({ kind: "key", code: e.code || "", keyCode: e.keyCode, down, modifiers });
   }
   if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
   return <section hidden={!active} className="tb-surface" aria-busy={status?.loading}
@@ -401,13 +434,6 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
         onPointerDown={(e) => pointer(e, "down")} onPointerUp={(e) => pointer(e, "up")}
         onPointerMove={(e) => pointer(e, "move")}
         onPointerCancel={(e) => { pointer(e, "up"); clicks.current.reset(); secondary.current = null; }}
-        onFocus={() => port.send({ kind: "focus", focused: true })}
-        onBlur={(e) => {
-          composing.current = false;
-          delete e.currentTarget.dataset.composing;
-          e.currentTarget.value = "";
-          port.send({ kind: "focus", focused: false });
-        }}
         onKeyDown={(e) => { lastComposition.current = null; key(e, true); }} onKeyUp={(e) => key(e, false)}
         onCompositionStart={(e) => { composing.current = true; e.currentTarget.dataset.composing = "true"; }}
         onCompositionUpdate={(e) => {
