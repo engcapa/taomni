@@ -4,6 +4,7 @@ import { useT } from "../../lib/i18n";
 import { documentPreferenceVersion } from "../../lib/openFile/documentPolicy";
 import { Button } from "../ui/Button";
 import { SettingsSwitch } from "../ui/SettingsSwitch";
+import { LocalDocumentAccess } from "./LocalDocumentAccess";
 import { useDocumentPolicy } from "./useDocumentPolicy";
 
 export function LocalDocumentSettings() {
@@ -15,8 +16,10 @@ export function LocalDocumentSettings() {
   return (
     <section data-testid="file-open-local-html-settings" className="mt-5 space-y-2 text-ui-body"
       aria-labelledby={id} aria-busy={!!busy}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 id={id} className="font-semibold">{t("coreDocuments.heading")}</h3>
+      <h3 id={id} className="font-semibold">{t("coreDocuments.heading")}</h3>
+      <LocalDocumentAccess />
+      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--taomni-divider)] pt-3">
+        <h4 className="font-semibold">{t("coreDocuments.compatibility")}</h4>
         {saved?.scripts && !locked && <span data-testid="local-document-modified" className="text-ui-small text-[var(--taomni-accent)]">
           {t("coreDocuments.modified")}
         </span>}

@@ -139,7 +139,18 @@ impl PluginRegistry {
         {
             return Err("Vault transition is unavailable during application teardown".into());
         }
+        // The browser owns live transports and native windows even when it
+        // has never borrowed a Vault key. Revoking SDK keys alone is not
+        // proof of retirement. Keep admission closed on either failure and
+        // make old launch grants unusable by retiring their entire owner.
+        let browser_stop = if matches!(action, Action::Lock) && self.browser_host_running() {
+            self.stop_host_until("tao-browser", deadline)
+                .map_err(|error| error.to_string())
+        } else {
+            Ok(())
+        };
         self.drain_vault_operations(services, &mut pending, deadline)?;
+        browser_stop?;
         let wait = WaitControl::new(deadline, &|| false);
         // Keep the OS lease through root validation and reopening admission;
         // another core must not rekey between verification and the new epoch.

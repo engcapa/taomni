@@ -20,6 +20,25 @@ pub(crate) fn document(bytes: &[u8], ctx: &PreviewContext) -> Result<Vec<u8>, St
     // Meta refresh bypasses click mediation. Base can redirect relative URLs;
     // CSP already rejects it, and removing it also avoids engine differences.
     document.select("base, meta[http-equiv]").remove();
+    if !ctx.allow_network {
+        // Connection hints can run before page scripts, outside fetch/XHR.
+        document
+            .select("link[rel]")
+            .nodes()
+            .iter()
+            .for_each(|node| {
+                if node.attr("rel").is_some_and(|value| {
+                    value.split_ascii_whitespace().any(|part| {
+                        matches!(
+                            part.to_ascii_lowercase().as_str(),
+                            "preconnect" | "dns-prefetch" | "prefetch" | "prerender"
+                        )
+                    })
+                }) {
+                    node.remove_attr("href");
+                }
+            });
+    }
     if !ctx.allow_scripts {
         document.select("script").remove();
         for node in document.select("*").nodes() {
@@ -62,7 +81,11 @@ pub(crate) fn document(bytes: &[u8], ctx: &PreviewContext) -> Result<Vec<u8>, St
     let script = include_str!("html_bridge.js")
         .replace(
             "__VIEWER_NETWORK_BRIDGE__",
-            include_str!("html_network_bridge.js"),
+            if ctx.allow_network {
+                ""
+            } else {
+                include_str!("html_network_bridge.js")
+            },
         )
         .replace(
             "__VIEWER_TOKEN__",

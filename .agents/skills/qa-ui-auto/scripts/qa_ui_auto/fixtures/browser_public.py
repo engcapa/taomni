@@ -101,7 +101,15 @@ def setup(owner):
             or owner.cfg["app"]["mode"] != "native" or platform.system() not in ORIGIN
             or os.getenv("TAOMNI_QA_BROWSER_PUBLIC") != "1"):
         raise StepError("Public browsing requires an explicit TAOMNI_QA_BROWSER_PUBLIC=1 native run")
-    if os.getenv("QA_BROWSER_RELEASE_SHA"):
+    if os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC"):
+        raise StepError("Run public and diagnostic sessions separately")
+    if os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE") and os.getenv("QA_BROWSER_RELEASE_SHA"):
+        raise StepError("Cannot mix comparison and release package identities")
+    if os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
+        from .browser_compat.package import Package
+        package = Package(owner, release=False)
+        owner.public_digest = package.record["current"]["sha256"]
+    elif os.getenv("QA_BROWSER_RELEASE_SHA"):
         from .module_signed_archive import load_artifact, platform_key
         identity = verify_identity(native_binary(owner.cfg))
         if (owner.case_id not in REGRESSIONS or identity["identifier"] != QA_APP_ID
@@ -138,6 +146,9 @@ const row = {
   tabs: root.querySelectorAll("[role=tab]").length,
   surfaces: root.querySelectorAll("canvas").length,
   empty: root.querySelector("[data-testid=bv2-address]")?.value === "",
+  mount: surface?.dataset.pageMount || "",
+  sandbox: surface?.dataset.sandbox || "",
+  transport: surface?.dataset.transport || "",
   origin: surface?.dataset.pageOrigin || "",
   document: Number(surface?.dataset.documentSequence || 0),
   loading: surface?.getAttribute("aria-busy") !== "false",
@@ -172,6 +183,8 @@ return row;
 def accepted(key, row):
     hosts = (urlsplit(ALL_SITES[key]).hostname, *REDIRECTS.get(key, ()))
     return (row["origin"].removesuffix("/") in {"https://" + host for host in hosts}
+            and row.get("mount") and row.get("transport") == "chromeDefault"
+            and row.get("sandbox") == "enabled"
             and not row["error"] and not row["loading"] and row["lease"]
             and row["tabs"] == row["surfaces"] == 1 and row["document"] > 0
             and row["frame"] > 0 and row["colors"] >= 6 and row["detail"] >= 150
@@ -188,12 +201,22 @@ def observe(ctx, capture=False):
     return row
 
 
-def visit(ctx, key):
+def continuity(first, row):
+    # CEF OnRenderProcessTerminated always revokes the surface. A replacement
+    # React mount is a new native owner even if the same origin paints again.
+    return bool(not first or (row.get("mount") == first and not row.get("error")))
+
+
+def visit(ctx, key, *, repeat=False):
     start = time.monotonic()
     ready = None
+    first = None
+    uninterrupted = True
     while True:
         row = observe(ctx)
         now = time.monotonic()
+        first = first or row.get("mount")
+        uninterrupted &= continuity(first, row)
         if accepted(key, row):
             if ready is None:
                 ready = now
@@ -205,13 +228,19 @@ def visit(ctx, key):
             break
         time.sleep(0.25)
     row = observe(ctx, capture=True)
+    if platform.system() == "Windows" and os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
+        from .browser_compat import windows_admission
+        row["windowsAdmission"] = windows_admission.collect(ctx.fixture_context.workbench_marker.parent.parent)
+    uninterrupted &= bool(first and continuity(first, row))
+    row["continuousSurface"] = uninterrupted
     preview = row.pop("preview", "")
     recorded = 0 < len(preview) <= 400000
     if recorded:
-        with (Path(ctx.case_dir) / ("public-" + key + ".png")).open("xb") as stream:
+        with (Path(ctx.case_dir) / ("public-" + key + ("-repeat" if repeat else "") + ".png")).open("xb") as stream:
             stream.write(base64.b64decode(preview, validate=True))
     return dict(key=key, url=ALL_SITES[key], seconds=round(time.monotonic() - start, 2),
-                passed=bool(ready is not None and now - ready >= 0.8 and accepted(key, row) and recorded),
+                passed=bool(ready is not None and now - ready >= 0.8
+                            and accepted(key, row) and recorded and uninterrupted),
                 **row)
 
 
@@ -252,7 +281,8 @@ def run(ctx, phase):
         while True:
             row = observe(ctx)
             if (row["tabs"] == 1 and not row["surfaces"] and not row["lease"]
-                    and row["empty"] and not row["error"]):
+                    and row["empty"] and not row["error"] and not row.get("mount")
+                    and not row.get("transport") and not row.get("sandbox")):
                 break
             if time.monotonic() > until:
                 raise StepError(f"Browser did not release the tab and profile after {rows[-1]['key']}")

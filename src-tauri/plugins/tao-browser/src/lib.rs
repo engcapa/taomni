@@ -4,9 +4,23 @@ pub mod browsing;
 pub mod downloads;
 pub mod egress;
 mod links;
+mod local_policy;
+mod network_status;
 mod pages;
-#[cfg(all(unix, feature = "posix-cef-release"))]
-pub use pages::posix;
+#[cfg(all(
+    feature = "posix-cef-candidate",
+    any(
+        all(
+            target_os = "linux",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        ),
+        all(
+            target_os = "macos",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        )
+    )
+))]
+pub use pages::posix::serve_installed;
 #[cfg(all(
     windows,
     any(target_arch = "x86_64", target_arch = "aarch64"),
@@ -14,6 +28,7 @@ pub use pages::posix;
 ))]
 pub use pages::windows;
 mod profile;
+mod recovery;
 pub mod runtime;
 pub mod session;
 mod store;
@@ -49,6 +64,8 @@ struct Change {
     revision: u64,
     identity_id: String,
     edit: Edit,
+    review: Option<network_status::Review>,
+    app_snapshot: Option<network_status::Application>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -59,6 +76,9 @@ struct Resolve {
     #[serde(default)]
     ephemeral: bool,
     input: String,
+    app_snapshot: Option<network_status::Application>,
+    window_instance: Option<Uuid>,
+    active_surface: Option<Uuid>,
     #[serde(default)]
     application_route: Option<taomni_browser_routing::portable::Network>,
 }
@@ -68,8 +88,13 @@ struct Session {
     revision: u64,
     settings: Settings,
     store: Store,
+    local: local_policy::Local,
+    denials: pages::media::Denials,
+    routes: network_status::Routes,
+    launches: pages::launch::Book,
     inbox: links::Inbox,
     pages: pages::Pages,
+    recovery: recovery::Recovery,
 }
 impl Session {
     #[cfg(test)]
@@ -77,8 +102,13 @@ impl Session {
         Self::leased(root, Uuid::new_v4())
     }
     fn leased(root: &std::path::Path, generation: Uuid) -> io::Result<Self> {
-        let (store, settings) = Store::open(root)?;
+        let (store, mut settings) = Store::open(root)?;
         Ok(Self {
+            recovery: recovery::Recovery::open(&store, &settings, generation),
+            local: local_policy::Local::read(&store, &mut settings, generation),
+            denials: pages::media::Denials::open(&store),
+            routes: network_status::Routes::default(),
+            launches: Default::default(),
             store,
             inbox: links::Inbox::default(),
             pages: pages::Pages::blocked(generation),
@@ -94,11 +124,16 @@ impl Session {
         Ok(())
     }
     fn state(&self) -> Value {
-        let ready = self.pages.ready();
+        let reason = self.pages.blocked_reason();
+        let mut settings = json!(self.settings);
+        if !self.settings.bindings.is_empty() {
+            settings["bindings"] = json!(self.settings.bindings);
+        }
         json!({"hostInstance": self.host_instance, "revision":self.revision,
-            "version":env!("CARGO_PKG_VERSION"),"settings":self.settings,
-            "engine":if ready {"ready"} else {"blocked"},
-            "reason":if ready {None} else {Some("G-CEF-01")},"agent":false})
+            "networkStatus": self.network_status(),
+            "version":env!("CARGO_PKG_VERSION"),"settings":settings,
+            "engine":if reason.is_none() {"ready"} else {"blocked"},
+            "reason":reason,"agent":false})
     }
     fn handle(
         &mut self,
@@ -109,7 +144,55 @@ impl Session {
         let invalid = |_| RpcError::from_code(ErrorCode::InvalidParams);
         let reject = |reason| RpcError::new(ErrorCode::InvalidParams, reason);
         match method {
-            "browser/state" if params.is_null() || params == json!({}) => Ok(self.state()),
+            "browser/state" => {
+                if !params.is_null() {
+                    let query: network_status::Query =
+                        serde_json::from_value(params).map_err(invalid)?;
+                    self.observe_application(query.app_snapshot)?;
+                }
+                Ok(self.state())
+            }
+            // Reserved for Core. Generic module dispatch cannot call
+            // browser/openPage, and the public window endpoint parses
+            // only its own typed launch, cancellation and download requests.
+            "browser/openPage" if params["intent"] == "suspendRoutes" => {
+                check()?;
+                self.suspend_routes(params)?;
+                Ok(json!({"retired":true}))
+            }
+            "browser/openPage" if params == json!({"intent":"retireVault"}) => {
+                check()?;
+                self.launches.clear();
+                self.inbox = Default::default();
+                self.routes = Default::default();
+                self.host_instance = Uuid::new_v4().to_string();
+                self.pages.revoke();
+                Ok(json!({"retired":true}))
+            }
+            "browser/openPage" if params.get("intent").is_some() => {
+                use downloads::live::Service;
+                let request: Service = serde_json::from_value(params).map_err(invalid)?;
+                let (host, identity) = request.owner();
+                if !self.pages.ready()
+                    || host.to_string() != self.host_instance
+                    || !self
+                        .settings
+                        .profile
+                        .identities
+                        .iter()
+                        .any(|item| item.id == identity.to_string() && item.enabled)
+                {
+                    return Err(reject("download-owner"));
+                }
+                check()?;
+                let downloads = &self.pages.downloads;
+                match request {
+                    Service::DownloadControl(op) => downloads.control(op),
+                    Service::PublishDownload(op) => downloads.publish(op),
+                }
+                .map_err(reject)?;
+                Ok(json!({"acknowledged":true}))
+            }
             "browser/openPage" => pages::Pages::open(
                 self,
                 serde_json::from_value(params).map_err(invalid)?,
@@ -117,8 +200,37 @@ impl Session {
             ),
             "links/open" => {
                 check()?;
+                let mut params = params;
+                let snapshot = params
+                    .as_object_mut()
+                    .and_then(|v| v.remove("appSnapshot"))
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(invalid)?;
+                self.observe_application(snapshot)?;
                 self.inbox
-                    .open(params, &self.settings, self.revision)
+                    .open(params, &self.settings, self.revision, |id| {
+                        let Some(identity) = self
+                            .settings
+                            .profile
+                            .identities
+                            .iter()
+                            .find(|i| i.id == id && i.enabled)
+                        else {
+                            return false;
+                        };
+                        let selected = &identity.preferences.network;
+                        let target = self.routes.route_for(&self.settings, id, selected);
+                        self.pages.ready()
+                            && self.pages.route(target).is_ok_and(|v| v != "blocked")
+                            && local_policy::Risk::for_network(target).is_some_and(|risk| {
+                                self.local.accepted(
+                                    id,
+                                    risk,
+                                    &self.routes.binding_for(&self.settings, id, selected),
+                                )
+                            })
+                    })
                     .map_err(reject)
             }
             "links/claim" => {
@@ -127,19 +239,12 @@ impl Session {
             }
             "browser/edit" => {
                 let change: Change = serde_json::from_value(params).map_err(invalid)?;
-                self.current(&change.host_instance, change.revision)?;
-                let mut next = self.settings.clone();
-                next.edit(&change.identity_id, change.edit)
-                    .map_err(reject)?;
-                self.store.save(&next, check)?;
-                self.pages.revoke();
-                self.settings = next;
-                self.revision += 1;
-                Ok(self.state())
+                self.edit(change, check)
             }
             "browser/resolve" => {
                 let r: Resolve = serde_json::from_value(params).map_err(invalid)?;
                 self.current(&r.host_instance, r.revision)?;
+                self.observe_application(r.app_snapshot)?;
                 let (id, url) = if r.ephemeral {
                     if r.identity_id.is_some() {
                         return Err(reject("invalid-private-context"));
@@ -166,13 +271,25 @@ impl Session {
                         .preferences
                         .network
                 };
+                let network = network.clone();
+                let effective = self.routes.route_for(&self.settings, &id, &network);
                 let route = self.pages.route(pages::effective_network(
-                    network,
+                    effective,
                     r.application_route.as_ref(),
                 ))?;
                 check()?;
+                let private_active = r.ephemeral
+                    && r.window_instance
+                        .zip(r.active_surface)
+                        .is_some_and(|(window, surface)| self.pages.owns_private(window, surface));
+                let review = if route == "blocked" || private_active {
+                    None
+                } else {
+                    self.preview_review(&id, url.as_str(), r.window_instance, &network)?
+                };
                 Ok(
                     json!({"identityId":id,"address":url.as_str(),"origin":url.origin().ascii_serialization(),
+                    "routeRevision":self.routes.revision(&id),"review":review,
                     "effective":route,"reason":(route == "blocked").then_some("G-CEF-01")}),
                 )
             }

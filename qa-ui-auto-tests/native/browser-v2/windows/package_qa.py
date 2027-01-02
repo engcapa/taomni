@@ -71,7 +71,7 @@ def signed_envelope(archive: Path, digest: str, *, signer: QaSigner | None = Non
 
 
 def _qa_envelope(archive: Path, digest: str, signer: QaSigner, version: str) -> tuple[str, bytes]:
-    require(version in (VERSION, "0.0.2-qa.1", "0.1.0", "0.1.1-qa.1"), "unexpected QA version")
+    require(version in (VERSION, "0.0.2-qa.1", "0.2.0", "0.2.1-qa.1"), "unexpected QA version")
     key = signer.key
     key_id = signer.key_id
     public = key.public_key()

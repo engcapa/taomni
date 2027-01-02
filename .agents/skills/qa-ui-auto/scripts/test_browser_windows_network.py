@@ -19,6 +19,21 @@ class Peer:
 
 
 class InstalledNetwork(TestCase):
+    def test_context_and_process_receipts_must_agree(self):
+        good = dict(transport="restrictedFixture", sandbox="enabled")
+        self.assertTrue(fixture.restricted(good, True))
+        self.assertFalse(fixture.restricted(good, False))
+        self.assertTrue(fixture.restricted({}, False))
+        for row in [{}, dict(good, transport="chromeDefault"), dict(good, sandbox="unknown")]:
+            self.assertFalse(fixture.restricted(row, True))
+
+    def test_host_receipt_keeps_the_three_retirement_vetoes_and_original_tests(self):
+        from qa_ui_auto.fixtures.browser_windows_host import REQUIRED
+        self.assertEqual(len(set(REQUIRED)), 16)
+        self.assertEqual(sum("::recovery::" in test for test in REQUIRED), 3)
+        for name in REQUIRED:
+            self.assertTrue(name.startswith(("installed::", "integration::", "job::", "tests::")))
+
     def test_udp_guard_reports_empty_and_full_size_datagrams_and_closes_even_on_failure(self):
         from unittest.mock import Mock
 

@@ -559,6 +559,12 @@ controls:
   - id: module-status-hello-plugin
     selector: '[data-testid="module-status-hello-plugin"]'
     kind: display
+  - id: module-permissions-tao-browser
+    selector: '[data-testid="module-permissions-tao-browser"]'
+    kind: display
+  - id: module-store-error
+    selector: '[data-testid="module-store-error"]'
+    kind: display
   - id: module-action-rollback-hello-plugin
     selector: '[data-testid="module-action-rollback-hello-plugin"]'
     kind: interactive
@@ -577,6 +583,9 @@ controls:
     - '[data-testid="module-action-rollback-screenshot"]'
     - '[data-testid="module-action-rollback-ai-voice-local"]'
     - '[data-testid="module-action-rollback-mail"]'
+    - '[data-testid="module-action-rollback-tao-browser"]'
+    - '[data-testid="module-action-rollback-tao-browser"]:enabled'
+    - '[data-testid="module-action-rollback-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-action-enable-hello-plugin
     selector: '[data-testid="module-action-enable-hello-plugin"]'
     kind: interactive
@@ -601,6 +610,7 @@ controls:
     - '[data-testid="module-action-enable-taoffice-image"]'
     - '[data-testid="module-action-enable-tao-browser"]'
     - '[data-testid="module-action-enable-tao-browser"]:enabled'
+    - '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-status-mfa
     selector: '[data-testid="module-status-mfa"]'
     kind: display
@@ -626,6 +636,7 @@ controls:
     - '[data-testid="module-action-disable-taoffice-ppt"]'
     - '[data-testid="module-action-disable-taoffice-visio"]'
     - '[data-testid="module-action-disable-taoffice-image"]'
+    - '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-action-uninstall-hello-plugin
     selector: '[data-testid="module-action-uninstall-hello-plugin"]'
     kind: interactive
@@ -641,6 +652,7 @@ controls:
     - '[data-testid="module-action-uninstall-screenshot"]'
     - '[data-testid="module-action-uninstall-ai-voice-local"]'
     - '[data-testid="module-action-uninstall-${fixture.module_roster_remove}"]'
+    - '[data-testid="module-action-uninstall-tao-browser"]:enabled:not([aria-busy=true])'
   - id: module-action-install-hello-plugin
     selector: '[data-testid="module-action-install-hello-plugin"]'
     kind: interactive
@@ -659,6 +671,8 @@ controls:
   - id: module-delete-data-hello-plugin
     selector: '[data-testid="module-delete-data-hello-plugin"]'
     kind: interactive
+    aliases:
+    - '[data-testid="module-delete-data-tao-browser"]:checked'
   - id: module-data-retained-hello-plugin
     selector: '[data-testid="module-data-retained-hello-plugin"]'
     kind: display
@@ -671,6 +685,7 @@ controls:
     - '[data-testid="module-data-retained-servers"]'
     - '[data-testid="module-data-retained-sockscap"]'
     - '[data-testid="module-data-retained-mail"]'
+    - '[data-testid="module-data-retained-tao-browser"]'
   - id: module-action-open-hello-plugin
     selector: '[data-testid="module-action-open-hello-plugin-hello-plugin"]'
     kind: interactive
@@ -22478,6 +22493,17 @@ files:
   - src-tauri/plugins/tao-browser/**
   - src/components/settings/BrowserModuleNotice.tsx
   - src/stubs/browserControlPreview.ts
+  - src/stubs/browserCompatPreview.ts
+  - src/stubs/browserPagePreview.ts
+  - src/stubs/browserDownloadPreview.ts
+  - src/lib/browserPage.ts
+  - src/lib/browserDownloads.ts
+  - src-tauri/src/links/page.rs
+  - src-tauri/src/links/page/**
+  - src-tauri/crates/taomni-browser-routing/**
+  - src-tauri/src/plugin/verify/compat.rs
+  - src-tauri/src/plugin/verify/compat/**
+  - qa-ui-auto-tests/native/browser-v2/compat/**
   - src/lib/webLinks/browserHandoff.ts
   - src-tauri/src/links/browser.rs
   - src/components/browser/local/**
@@ -22499,6 +22525,318 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: bv2-capability-camera
+    selector: '[data-testid="bv2-capability-camera"]'
+    kind: display
+  - id: bv2-capability-h3
+    selector: '[data-testid="bv2-capability-h3"]'
+    kind: display
+  - id: bv2-capability-microphone
+    selector: '[data-testid="bv2-capability-microphone"]'
+    kind: display
+  - id: bv2-capability-rtc
+    selector: '[data-testid="bv2-capability-rtc"]'
+    kind: display
+  - id: bv2-capability-screen
+    selector: '[data-testid="bv2-capability-screen"]'
+    kind: display
+  - id: bv2-capability-transport
+    selector: '[data-testid="bv2-capability-transport"]'
+    kind: display
+  - id: bv2-cleanup-retry
+    selector: '[data-testid="bv2-cleanup-retry"]'
+    kind: interactive
+  - id: bv2-close-devtools
+    selector: '[data-testid="bv2-close-devtools"]'
+    kind: interactive
+  - id: bv2-context
+    selector: '[data-testid="bv2-context"]'
+    kind: display
+  - id: bv2-devtools
+    selector: '[data-testid="bv2-devtools"]'
+    kind: interactive
+  - id: bv2-diagnostic-capability
+    selector: '[data-testid="bv2-diagnostic-capability"]'
+    kind: display
+  - id: bv2-diagnostic-pending
+    selector: '[data-testid="bv2-diagnostic-pending"]'
+    kind: display
+  - id: bv2-diagnostic-start
+    selector: '[data-testid="bv2-diagnostic-start"]'
+    kind: interactive
+  - id: bv2-diagnostic-stop
+    selector: '[data-testid="bv2-diagnostic-stop"]'
+    kind: interactive
+  - id: bv2-diagnostic-warning
+    selector: '[data-testid="bv2-diagnostic-warning"]'
+    kind: display
+  - id: bv2-diagnostic-window
+    selector: '[data-testid="bv2-diagnostic-window"]'
+    kind: display
+  - id: bv2-effective-route
+    selector: '[data-testid="bv2-effective-route"]'
+    kind: display
+  - id: bv2-find-query
+    selector: '[data-testid="bv2-find-query"]'
+    kind: interactive
+  - id: bv2-inspect-element
+    selector: '[data-testid="bv2-inspect-element"]'
+    kind: interactive
+  - id: bv2-media-block
+    selector: '[data-testid="bv2-media-block"]'
+    kind: interactive
+  - id: bv2-media-deny
+    selector: '[data-testid="bv2-media-deny"]'
+    kind: interactive
+  - id: bv2-media-indicator
+    selector: '[data-testid="bv2-media-indicator"]'
+    kind: display
+  - id: bv2-media-once
+    selector: '[data-testid="bv2-media-once"]'
+    kind: interactive
+  - id: bv2-media-prompt
+    selector: '[data-testid="bv2-media-prompt"]'
+    kind: display
+  - id: bv2-media-result
+    selector: '[data-testid="bv2-media-result"]'
+    kind: display
+  - id: bv2-media-session
+    selector: '[data-testid="bv2-media-session"]'
+    kind: interactive
+  - id: bv2-media-share
+    selector: '[data-testid="bv2-media-share"]'
+    kind: interactive
+  - id: bv2-open-cleanup
+    selector: '[data-testid="bv2-open-cleanup"]'
+    kind: interactive
+  - id: bv2-original
+    selector: '[data-testid="bv2-original"]'
+    kind: interactive
+  - id: bv2-page-input
+    selector: '[data-testid="bv2-page-input"]'
+    kind: interactive
+  - id: bv2-policy-repair
+    selector: '[data-testid="bv2-policy-repair"]'
+    kind: interactive
+  - id: bv2-proxy-error
+    selector: '[data-testid="bv2-proxy-error"]'
+    kind: display
+  - id: bv2-proxy-kind
+    selector: '[data-testid="bv2-proxy-kind"]'
+    kind: interactive
+  - id: bv2-resolved-route
+    selector: '[data-testid="bv2-resolved-route"]'
+    kind: display
+  - id: bv2-resume-open
+    selector: '[data-testid="bv2-resume-open"]'
+    kind: interactive
+  - id: bv2-resume-forget
+    selector: '[data-testid="bv2-resume-forget"]'
+    kind: interactive
+  - id: bv2-review-saved-route
+    selector: '[data-testid="bv2-review-saved-route"]'
+    kind: interactive
+  - id: bv2-startup-mode
+    selector: '[data-testid="bv2-startup-mode"]'
+    kind: interactive
+  - id: bv2-resume
+    selector: '[data-testid="bv2-resume"]'
+    kind: display
+  - id: bv2-startup-note
+    selector: '[data-testid="bv2-startup-note"]'
+    kind: display
+  - id: bv2-move-draft
+    selector: '[data-testid="bv2-move-draft"]'
+    kind: interactive
+  - id: bv2-move-group
+    selector: '[data-testid="bv2-move-group"]'
+    kind: interactive
+  - id: bv2-cancel-move
+    selector: '[data-testid="bv2-cancel-move"]'
+    kind: interactive
+  - id: bv2-document-tab
+    selector: '[data-testid="bv2-document-tab"]'
+    kind: display
+  - id: bv2-move-error
+    selector: '[data-testid="bv2-move-error"]'
+    kind: display
+  - id: bv2-proxy-advanced
+    selector: '[data-testid="bv2-proxy-advanced"]'
+    kind: interactive
+  - id: bv2-bound-host
+    selector: '[data-testid="bv2-bound-host"]'
+    kind: interactive
+  - id: bv2-bound-port
+    selector: '[data-testid="bv2-bound-port"]'
+    kind: interactive
+  - id: bv2-bound-username
+    selector: '[data-testid="bv2-bound-username"]'
+    kind: interactive
+  - id: bv2-bound-password
+    selector: '[data-testid="bv2-bound-password"]'
+    kind: interactive
+  - id: bv2-bound-password-store
+    selector: '[data-testid="bv2-bound-password-store"]'
+    kind: interactive
+  - id: bv2-bound-password-clear
+    selector: '[data-testid="bv2-bound-password-clear"]'
+    kind: interactive
+  - id: bv2-bound-mode-session
+    selector: '[data-testid="bv2-bound-mode-session"]'
+    kind: interactive
+  - id: bv2-bound-mode-manual
+    selector: '[data-testid="bv2-bound-mode-manual"]'
+    kind: interactive
+  - id: bv2-bound-kind-http
+    selector: '[data-testid="bv2-bound-kind-http"]'
+    kind: interactive
+  - id: bv2-bound-kind-socks5
+    selector: '[data-testid="bv2-bound-kind-socks5"]'
+    kind: interactive
+  - id: bv2-bound-session
+    selector: '[data-testid="bv2-bound-session"]'
+    kind: interactive
+  - id: bv2-bound-test
+    selector: '[data-testid="bv2-bound-test"]'
+    kind: interactive
+  - id: bv2-bound-cancel
+    selector: '[data-testid="bv2-bound-cancel"]'
+    kind: interactive
+  - id: bv2-bound-save
+    selector: '[data-testid="bv2-bound-save"]'
+    kind: interactive
+  - id: bv2-bound-retry
+    selector: '[data-testid="bv2-bound-retry"]'
+    kind: interactive
+  - id: bv2-proxy-summary
+    selector: '[data-testid="bv2-proxy-summary"]'
+    kind: display
+  - id: bv2-bound-editor
+    selector: '[data-testid="bv2-bound-editor"]'
+    kind: display
+  - id: bv2-bound-error
+    selector: '[data-testid="bv2-bound-error"]'
+    kind: display
+  - id: bv2-bound-feedback
+    selector: '[data-testid="bv2-bound-feedback"]'
+    kind: display
+  - id: bv2-route-accept
+    selector: '[data-testid="bv2-route-accept"]'
+    kind: interactive
+  - id: bv2-route-cancel
+    selector: '[data-testid="bv2-route-cancel"]'
+    kind: interactive
+  - id: bv2-route-retry
+    selector: '[data-testid="bv2-route-retry"]'
+    kind: interactive
+  - id: bv2-route-review
+    selector: '[data-testid="bv2-route-review"]'
+    kind: display
+  - id: bv2-sandbox-actual
+    selector: '[data-testid="bv2-sandbox-actual"]'
+    kind: display
+  - id: bv2-sandbox-prompt
+    selector: '[data-testid="bv2-sandbox-prompt"]'
+    kind: interactive
+  - id: bv2-sandbox-scope
+    selector: '[data-testid="bv2-sandbox-scope"]'
+    kind: display
+  - id: bv2-host-version
+    selector: '[data-testid="bv2-host-version"]'
+    kind: display
+  - id: bv2-locked
+    selector: '[data-testid="bv2-locked"]'
+    kind: display
+  - id: bv2-remove-identity
+    selector: '[data-testid="bv2-remove-identity"]'
+    kind: interactive
+  - id: bv2-reopen
+    selector: '[data-testid="bv2-reopen"]'
+    kind: interactive
+  - id: bv2-reconnect
+    selector: '[data-testid="bv2-reconnect"]'
+    kind: interactive
+  - id: bv2-settings-error
+    selector: '[data-testid="bv2-settings-error"]'
+    kind: display
+  - id: bv2-settings-reload
+    selector: '[data-testid="bv2-settings-reload"]'
+    kind: interactive
+  - id: bv2-site-clear
+    selector: '[data-testid="bv2-site-clear"]'
+    kind: interactive
+  - id: bv2-site-rule
+    selector: '[data-testid="bv2-site-rule"]'
+    kind: display
+  - id: bv2-snapshot
+    selector: '[data-testid="bv2-snapshot"]'
+    kind: interactive
+  - id: bv2-source-close
+    selector: '[data-testid="bv2-source-close"]'
+    kind: interactive
+  - id: bv2-source-copy
+    selector: '[data-testid="bv2-source-copy"]'
+    kind: interactive
+  - id: bv2-source-find
+    selector: '[data-testid="bv2-source-find"]'
+    kind: interactive
+  - id: bv2-source-retry
+    selector: '[data-testid="bv2-source-retry"]'
+    kind: interactive
+  - id: bv2-source-tab
+    selector: '[data-testid="bv2-source-tab"]'
+    kind: display
+  - id: bv2-source-wrap
+    selector: '[data-testid="bv2-source-wrap"]'
+    kind: interactive
+  - id: bv2-stop-camera
+    selector: '[data-testid="bv2-stop-camera"]'
+    kind: interactive
+  - id: bv2-stop-microphone
+    selector: '[data-testid="bv2-stop-microphone"]'
+    kind: interactive
+  - id: bv2-stop-screen
+    selector: '[data-testid="bv2-stop-screen"]'
+    kind: interactive
+  - id: bv2-surface
+    selector: '[data-testid="bv2-surface"]'
+    kind: display
+  - id: bv2-tool-error
+    selector: '[data-testid="bv2-tool-error"]'
+    kind: display
+  - id: bv2-navigation-error
+    selector: '[data-navigation-error]'
+    kind: display
+  - id: bv2-page-failure
+    selector: '[data-page-failure]'
+    kind: display
+  - id: bv2-transfer
+    selector: '[data-testid="bv2-transfer"]'
+    kind: display
+  - id: bv2-transfer-cancel
+    selector: '[data-testid="bv2-transfer-cancel"]'
+    kind: interactive
+  - id: bv2-transfer-pause
+    selector: '[data-testid="bv2-transfer-pause"]'
+    kind: interactive
+  - id: bv2-transfer-restart
+    selector: '[data-testid="bv2-transfer-restart"]'
+    kind: interactive
+  - id: bv2-transfer-resume
+    selector: '[data-testid="bv2-transfer-resume"]'
+    kind: interactive
+  - id: bv2-transfer-save
+    selector: '[data-testid="bv2-transfer-save"]'
+    kind: interactive
+  - id: bv2-transfers
+    selector: '[data-testid="bv2-transfers"]'
+    kind: display
+  - id: bv2-transport-policy
+    selector: '[data-testid="bv2-transport-policy"]'
+    kind: display
+  - id: bv2-view-source
+    selector: '[data-testid="bv2-view-source"]'
+    kind: interactive
   - id: bv2-address
     selector: '[data-testid="bv2-address"]'
     kind: interactive
@@ -22579,6 +22917,9 @@ controls:
     kind: interactive
   - id: bv2-all-tabs
     selector: '[data-testid="bv2-all-tabs"]'
+    kind: interactive
+  - id: bv2-other-tab
+    selector: '[data-testid^="bv2-select-tab-"][role="menuitemradio"][aria-checked="false"]'
     kind: interactive
   - id: bv2-more
     selector: '[data-testid="bv2-more"]'
@@ -23337,6 +23678,42 @@ controls:
     kind: display
   - id: local-document-anchor
     selector: '[data-search-id="file-open-local-html"]'
+    kind: display
+  - id: local-html-access-network
+    selector: '[data-testid="local-html-access-network"]'
+    aliases:
+    - '[data-testid="local-html-access-network"][aria-checked="false"]:not([aria-busy="true"])'
+    - '[data-testid="local-html-access-network"][aria-checked="true"]:not([aria-busy="true"])'
+    kind: interactive
+  - id: local-html-access-scripts
+    selector: '[data-testid="local-html-access-scripts"]'
+    aliases:
+    - '[data-testid="local-html-access-scripts"][aria-checked="false"]:not([aria-busy="true"])'
+    - '[data-testid="local-html-access-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+    - '[data-testid="local-html-access-scripts"][aria-checked="false"]'
+    kind: interactive
+  - id: local-html-access-resources
+    selector: '[data-testid="local-html-access-resources"]'
+    aliases:
+    - '[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])'
+    - '[data-testid="local-html-access-resources"][aria-checked="true"]:not([aria-busy="true"])'
+    kind: interactive
+  - id: local-html-access-offline
+    selector: '[data-testid="local-html-access-offline"]'
+    aliases:
+    - '[data-testid="local-html-access-offline"]:disabled'
+    kind: interactive
+  - id: html-network-access
+    selector: '[data-testid="html-network-access"]'
+    aliases:
+    - '[data-testid="html-network-access"][data-allowed="false"]'
+    - '[data-testid="html-network-access"][data-allowed="true"]'
+    kind: display
+  - id: html-script-access
+    selector: '[data-testid="html-script-access"]'
+    aliases:
+    - '[data-testid="html-script-access"][data-allowed="false"]'
+    - '[data-testid="html-script-access"][data-allowed="true"]'
     kind: display
   - id: local-document-scripts
     selector: '[data-testid="local-document-scripts"]'
@@ -24424,7 +24801,7 @@ TC-BV2-002, TC-BV2-004 and TC-BV2-APP-PROXY-002/003 use the full application pro
 
 TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
 
-TC-BV2-DRAFT-002 moves two blank tabs to a child and back three times, including a transfer started immediately after switching tabs. On every focus change the address bar must show the selected tab's unsubmitted value. An edit made in the first child must survive the second trip as an inactive draft. Check tab IDs, pin, active tab and blank phases throughout.
+TC-BV2-DRAFT-002 moves two blank tabs to a child and back three times, including a transfer started immediately after switching tabs. On every focus change the address bar must show the selected tab's unsubmitted value. An edit made in the first child must survive the second trip as an inactive draft. Check tab IDs, pin, active tab and blank phases throughout. Finally move only the pinned draft, edit it and verify that the main window keeps the other draft and receives the update without resolving an address. Enter from Settings after enabling the Browser model or the signed native package.
 
 TC-BV2-DRAFT-001 restores an untitled editor and a retired HTML preview in a background workspace. It preserves the main and Explorer snapshots while the pending list has an unsupported format, then retries both without opening a page or replacing the workspace draft. A separate failed workspace migration must not read the retired preview in a source editor. Its original path remains recoverable on retry. Home and the originally selected workspace stay active until the user switches. The original tab shows the exact draft, accepts edits and survives a second reload. No preview frame or duplicate Notepad editor appears.
 
@@ -24500,6 +24877,38 @@ The separately authorized Windows run sets `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1` to
 TC-BV2-018 (F-BROWSER-1, F-Modules-1) opens the module from Settings and checks the compact tab strip, persistent navigation, keyboard selection, pinning, bookmark and private isolation, menu focus, identity-owned drafts, settings return and disable recovery. The preview never launches CEF. TC-BV2-WIN-005 checks the installed workspace, real page, tab lifecycle and exact input. TC-BV2-WIN-006/007 and TC-BV2-PUBLIC-001/002/003 close the selected tab using its own control.
 TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
 
+TC-BV2-COMPAT-006 (F-BROWSER-1, F-Modules-1, F-Detach-1) requires a separate diagnostic authorization and a foreground OS prompt owned by the issuing window. It compares default, per-launch, cancelled and expired choices, active roles and temporary stores. TC-BV2-COMPAT-007 (F-BROWSER-1, F-Modules-1) tests signed-package rejection, an injected startup refusal, real child interruption, quarantined files, safe retry and upgrade and rollback in that environment.
+TC-BV2-COMPAT-005 (F-BROWSER-1, F-Modules-1) runs an isolated signed build with controlled Chromium sources and real permission callbacks. It checks site blocking while the RTC channel stays usable, identity and embedded-origin consent, screen cancellation, stop receipts and private cleanup. Physical media and OS privacy outcomes require their own device evidence.
+TC-BV2-COMPAT-003 (F-BROWSER-1, F-Modules-1) observes HTTP/3, ALPN, secure WebTransport streams, ordinary Alt-Svc requests, invalid certificates and blocked UDP against a separate Google Chrome 158 profile. TC-BV2-COMPAT-004 (F-BROWSER-1, F-Modules-1) compares real data-channel pairs with the same Chrome, controlled STUN and TURN endpoints and a second ICE peer before and after route retirement.
+TC-BV2-COMPAT-001 (F-BROWSER-1, F-Modules-1, F-EXPLORER-1, F-FILEOPEN-1) checks a Windows V2 signed migration or a fresh comparison pair with a recorded platform gap. It compares the local policy and profile generation across real backup and restore, corruption repair, pending GET cancellation, application restart, private access and a Markdown link that stays at its origin until review and explicit retry. Controls include `bv2-startup-mode`, `bv2-startup-note`, `bv2-resume`, `bv2-resume-open`, `bv2-resume-forget`, `bv2-policy-repair` and `bv2-review-saved-route`. The exercise includes independent origin, ICE, process, lease and HTTP proxy observations.
+
+TC-BV2-COMPAT-002 (F-BROWSER-1, F-Modules-1, F12.1) checks real IPv4, IPv6, redirect, Worker, WebSocket, system proxy lures, SOCKS5 refusal, Vault-backed application proxy rotation and verified transfer prefixes including a deliberately incorrect Content-Range.
+TC-BV2-COMPAT-008 (F-BROWSER-1, F-Modules-1) exercises the installed multi-identity browser with physical input, a real Chinese composition, private profile removal and explicit host recovery after interruption.
+TC-BV2-COMPAT-009 (F-BROWSER-1, F-Modules-1) observes the separate native DevTools window, real panel contents, zoomed hit testing, OS focus, menu targeting and closure without attaching a remote debugger.
+TC-BV2-COMPAT-010 (F-BROWSER-1, F-Modules-1) reads a controlled original and snapshot over both routes, checks framing, encoding, cache and POST counts, and exercises size limits, no-store, invalidation and clipboard confirmation.
+
+TC-BV2-ACCESS-001 (F-BROWSER-1) verifies independently persisted local HTML network, script and adjacent resource access on the desktop, including revocation.
+
+TC-BV2-COMPAT-014 (F-BROWSER-1, F-Modules-1) activates the independent browser rail, follows explicit foreground links between loopback and controlled web origins, blocks an unsolicited popup and checks re-entry and normal shutdown.
+
+TC-BV2-COMPAT-015 (F-BROWSER-1, F-Modules-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3) opens Markdown from Explorer, checks default handoff to the installed module and requires one painted navigation after first-use review.
+
+TC-BV2-COMPAT-016 (F-BROWSER-1, F-Modules-1) exercises real-page history and reload, address clipboard input, native find and zoom, tab switching, close, reopening and independent process retirement.
+
+TC-BV2-COMPAT-017 (F-BROWSER-1, F-Modules-1) plays generated VP8 and VP9 clips, verifies real decoded frames, audio, seek, mute, pause and completion, and checks privacy-preserving device refusal.
+
+TC-BV2-COMPAT-018 (F-BROWSER-1, F-Modules-1) uses isolated synthetic cameras and microphones for recording, playback, fresh permission and track revocation.
+TC-BV2-COMPAT-019 (F-BROWSER-1, F-Modules-1) checks HTTPS, tab navigation, tools and teardown with the authenticated POSIX relay.
+
+TC-BV2-COMPAT-011 (F-BROWSER-1, F-Modules-1, F-Detach-1) matches distinct native logs and reader decisions in two windows. It retires the private owner, refuses one new QA debugger, retries in place and checks route revocation, Vault lock, manual recovery and Agent denial.
+
+TC-BV2-COMPAT-012 (F-BROWSER-1, F-Modules-1) installs a pinned signed browser package and interrupts the verified host after an approved public page paints. Reopen explicitly. Require new ownership and a bounded orderly close before stopping the replacement host.
+
+TC-BV2-COMPAT-013 (F-BROWSER-1, F-Modules-1) drives the offline A to B install, two real restarts, downgrade rejection, damaged rollback refusal, explicit recovery and uninstall. Match the active pointer, signed host and exact retained preference bytes at each transition.
+
+TC-BV2-COMPAT-UI-001 and TC-BV2-COMPAT-UI-002 (F-BROWSER-1, F-Modules-1) exercise the route review, stale identity and application revisions, device-wide sandbox preference, pending desktop decisions and recovery from conflicting writes.
+TC-BV2-COMPAT-UI-003 and TC-BV2-COMPAT-UI-004 (F-BROWSER-1, F-Modules-1) separate device permissions from transport capabilities and check the isolated diagnostic warning, termination and cleanup retry.
+TC-BV2-COMPAT-UI-005 and TC-BV2-COMPAT-UI-006 (F-BROWSER-1, F-Modules-1) bind tools and source readers to the selected simulated document. Check keyboard focus, context coordinates, errors, duplicate requests, cancellation, document replacement and both source views. These six Browser cases use simulated host responses and check geometry in both themes at both font endpoints.
 TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. SDK-only resolver checks and standard AppContainer tokens cannot qualify. OS input and workbench embedding remain separate checks.
 
 TC-BV2-WIN-002 (F-BROWSER-1, F-Modules-1) separately checks signed CEF 158 OSR in a standard Windows AppContainer after a Core restart. Require matching group access, the installation capability, a unique service SID and clean D3D11, offline frame and input receipts. This comparison cannot satisfy TC-BV2-WIN-001.

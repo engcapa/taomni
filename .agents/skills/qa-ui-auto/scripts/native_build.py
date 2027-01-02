@@ -244,8 +244,9 @@ def build_inputs(*, release: bool = False, env: dict[str, str] | None = None,
             "BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_gnu",
             "LIBCLANG_PATH", "LIBRARY_PATH", "PKG_CONFIG_PATH", "LIBGSSAPI_IMPL",
             "TAOMNI_REPLIT_NATIVE_QA", "TAOMNI_NATIVE_QA_TOOLCHAIN",
-            "TAOMNI_CEF_WORKBENCH_PIN",
-                                             "RUSTC", "OPENSSL_SRC_PERL", "PERL",
+            "TAOMNI_CEF_WORKBENCH_PIN", "TAOMNI_CEF_COMPAT_PIN", "TAOMNI_CEF_COMPAT_UPGRADE_PIN",
+            "TAOMNI_CEF_COMPAT_LEGACY_PIN", "TAOMNI_LOCAL_QA_MODULE_PINS",
+            "RUSTC", "OPENSSL_SRC_PERL", "PERL",
             "VITE_DEV_PROXY", "TAURI_ENV_PLATFORM", "NODE_ENV",
             "QA_VENDOR_CACHE", "QA_VENDOR_MTIME_EPOCH")},
     }
@@ -286,6 +287,8 @@ def tauri_config_path(*, signed_mail: bool = False, modular_release: bool = Fals
     overlay = json.loads(QA_CONFIG.read_text(encoding="utf-8"))
     if overlay.get("identifier") != QA_APP_ID or overlay.get("mainBinaryName") != "taomni":
         raise ValueError("QA overlay must declare the independent QA ID and taomni binary name")
+    if os.getenv("TAOMNI_LOCAL_QA_MODULE_PINS") and not modular_release:
+        raise ValueError("Local module pins require the local modular QA build")
     if not (signed_mail or modular_release):
         yield QA_CONFIG, overlay["build"].get("features", [])
         return
@@ -294,6 +297,10 @@ def tauri_config_path(*, signed_mail: bool = False, modular_release: bool = Fals
         feature for feature in overlay["build"]["features"]
         if not feature.startswith(exclude)
     ]
+    if os.environ.get("TAOMNI_LOCAL_QA_MODULE_PINS"):
+        if not modular_release or signed_mail or os.getenv("GITHUB_ACTIONS") or os.getenv("CI"):
+            raise ValueError("Local module trust requires an isolated local modular QA build")
+        features.append("local-qa-module-trust")
     overlay["build"]["features"] = features
     # pnpm.cmd forwards the config argument through cmd.exe on Windows.
     # A file path keeps the build command in the JSON out of that shell.
@@ -313,6 +320,11 @@ def build_qa(*, release: bool = False, force: bool = False, signed_mail: bool = 
     binary = qa_binary(release=release)
     record_path = identity_path(binary)
     env = configured_environment()
+    if env.get("TAOMNI_LOCAL_QA_MODULE_PINS"):
+        from qa_ui_auto.local_module_environment import require_local
+        require_local(env, allow_pins=True)
+        if not (release and modular_release) or signed_mail:
+            raise ValueError("Local module trust requires an isolated modular QA release profile")
     module_options = {"signed_mail": signed_mail, "modular_release": modular_release,
                       "rdp_probe": rdp_probe}
     inputs = build_inputs(release=release, env=env, **module_options)

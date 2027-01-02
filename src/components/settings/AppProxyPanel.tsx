@@ -4,7 +4,8 @@ import { AppProxyHostField } from "./AppProxyHostField";
 import { reasonFor, messageKeys, type ProxyFeedback } from "./appProxyFeedback";
 import { AppProxyUsernameField } from "./AppProxyUsernameField";
 import { AppProxyPortField } from "./AppProxyPortField";
-import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
+import * as applicationEditor from "../../lib/ipc/proxyEditor";
+import { saveOwnedProxySession } from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
 import { isApplicationEditor, saveApplicationEdit } from "./appProxyChange";
 import { Network, Loader2 } from "lucide-react";
@@ -52,7 +53,11 @@ interface ProxySessionOption {
  * references a saved Proxy session or carries manual fields. The manual
  * password is stored in the vault — only a `vault:<id>` ref is persisted.
  */
+export type DraftProxyOperations = Pick<typeof applicationEditor, "proxyChoices" | "stageProxyPassword" |
+  "discardProxyPassword" | "testOwnedProxy">;
+
 interface Props {
+  operations?: DraftProxyOperations;
   /** Reuse the Settings editor without reading/writing the application proxy. */
   value?: AppProxyConfig;
   onDraft?: (config: AppProxyConfig) => void;
@@ -74,7 +79,8 @@ interface Props {
 }
 export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.com",
   passwordKind = "app_proxy_password", passwordLabel = "Application Proxy Password",
-  testButtonTestId, testLabel, testIdPrefix, onMessage, onPendingPassword, onEditorUnavailable }: Props = {}) {
+  testButtonTestId, testLabel, testIdPrefix, onMessage, onPendingPassword, onEditorUnavailable, operations }: Props = {}) {
+  const { proxyChoices, stageProxyPassword, discardProxyPassword, testOwnedProxy } = operations ?? applicationEditor;
   const fieldGroup = useId();
   const embedded = !!(onDraft || onSave);
   const t = useT();
@@ -111,7 +117,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   const authorityEpoch = useRef(0);
   const [replacing, setReplacing] = useState(false);
   const currentOwner = () => editorLive.current && authorityEpoch.current === endpointEpoch;
-  const currentEditor = (editor: AppProxyConfig) => currentOwner() &&
+  const currentEditor = (editor: AppProxyConfig) => currentOwner() && (!operations || editor === cfgRef.current) &&
     cfgRef.current?.area === editor.area && cfgRef.current?.editId === editor.editId;
   const pendingPatchRef = useRef<Partial<AppProxyConfig>>({});
   const persistSeq = useRef(0);
@@ -172,7 +178,17 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       if("session_id" in patch)patch={...patch,sessionChange:patch.session_id};
       if("password_ref" in patch)patch={...patch,passwordChange:patch.password_ref};
     }
+    if (operations && (["kind", "host", "port", "username", "mode"] as const)
+        .some(key => key in patch && patch[key] !== previousUi[key])) {
+      // A staged password belongs to the endpoint and username the user
+      // saw when they staged it. Changing either requires a fresh entry.
+      setPassword("");
+      patch = { ...patch, passwordChange: "", password_ref: "", hasPassword: false };
+    }
     const nextUi = { ...previousUi, ...patch };
+    if (operations && previousUi.passwordChange && previousUi.passwordChange !== nextUi.passwordChange) {
+      void discardProxyPassword(previousUi, previousUi.passwordChange).catch(() => undefined);
+    }
     // A late save for the same draft must leave newer test feedback intact.
     if (JSON.stringify(previousUi) !== JSON.stringify(nextUi)) invalidateFeedback();
     const seq = ++persistSeq.current;
@@ -310,7 +326,9 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       }
       if (!await savePasswordRef(password)) return;
       setPassword("");
-      setMsg({ ok: true, text: t("settings.appProxySaved") });
+      setMsg({ ok: true, text: operations
+        ? (zh ? "密码已暂存。保存代理后生效。" : "Password staged. Save the proxy to apply it.")
+        : t("settings.appProxySaved") });
     } catch (e) {
       if (!currentOwner()) return;
       setMsg({ ok: false, text: cfg.projectionVersion === 1
@@ -321,7 +339,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   };
 
   const clearPassword = async () => {
-    if (await persist({ password_ref: "" })) setPassword("");
+    if (await persist(operations ? { password_ref: "", hasPassword: false } : { password_ref: "" })) setPassword("");
   };
 
   // Resolve the proxy params to test, for the active mode. The backend
@@ -661,7 +679,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                   onClick={storePassword}
                   disabled={busy || !password}
                 >
-                  {t("settings.appProxyPasswordStore")}
+                  {operations ? (zh ? "暂存密码" : "Stage password") : t("settings.appProxyPasswordStore")}
                 </button>
                 {(cfg.hasPassword||cfg.password_ref) && (
                   <button
@@ -675,7 +693,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                   </button>
                 )}
               </div>
-              <button
+              {!operations && <button
                 type="button"
                 data-testid={testIdPrefix ? `${testIdPrefix}-save-as-session` : undefined}
                 className="taomni-btn h-7 px-2.5 text-ui-small inline-flex items-center gap-1"
@@ -684,7 +702,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
               >
                 {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
                 {t("settings.appProxySaveAsSession")}
-              </button>
+              </button>}
             </div>
           )}
           <div className="flex items-center flex-wrap gap-2 gap-y-1">
@@ -708,7 +726,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
         className="text-ui-small text-[var(--taomni-text-muted)]">
         {t(writeReceipt.status.state === "saving" ? "settings.appProxyWriting" : "settings.appProxySaved")}
       </div>}
-      {msg && <div data-testid={!embedded ? "app-proxy-feedback" : undefined} data-reason={msg.reason}
+      {msg && <div data-testid={!embedded ? "app-proxy-feedback" : operations ? "bv2-bound-feedback" : undefined} data-reason={msg.reason} data-purpose={msg.purpose}
         role={msg.ok ? "status" : "alert"}
         className={`text-ui-small break-all max-w-full ${msg.ok ? "text-ui-success" : "text-ui-danger"}`}>
         {msg.text}

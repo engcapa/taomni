@@ -3,6 +3,7 @@
 use super::{
     AppPolicy, Attached, Job, Launch, Network, Observer, Owner, Supervisor, Windows, failed, job,
 };
+use crate::pages::bootstrap::WebScope;
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read, Write},
@@ -11,32 +12,41 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-use taomni_browser_routing::public_web;
 use url::Url;
 use uuid::Uuid;
 use windows_sys::Win32::System::Pipes::PeekNamedPipe;
 mod census;
+mod diagnostic;
+mod filter;
 #[cfg(all(test, feature = "windows-cef-local-qualification"))]
 mod qualification;
 mod runtime;
 mod security;
 mod sockets;
+mod wire;
+use super::observation;
 use census::Census;
 use runtime::Inventory;
 pub(super) use runtime::Runtime;
 
 struct Installed {
     fixtures: bool,
+    peers: Option<filter::Peers>,
     generation: Uuid,
     install: PathBuf,
     index: Inventory,
+    // Deny reuse, replacement and deletion of an orphaned legacy lease.
+    // Other profiles and module management do not depend on its runtime.
+    _orphaned: Vec<File>,
+    quarantined: bool,
 }
 impl Installed {
     fn locate(generation: Uuid, root: &Path, pin: &str) -> io::Result<Self> {
         let profile = root.canonicalize()?;
         let qa = profile.ends_with("com.taomni.app.qa");
-        let fixtures = !cfg!(feature = "windows-cef-release");
-        if generation.is_nil() || !(qa || (!fixtures && profile.ends_with("com.taomni.app"))) {
+        let production = cfg!(feature = "windows-cef-release");
+        let fixtures = !production && !cfg!(feature = "windows-cef-comparison");
+        if generation.is_nil() || !(qa || (production && profile.ends_with("com.taomni.app"))) {
             return Err(failed());
         }
         let install = profile
@@ -47,13 +57,35 @@ impl Installed {
             return Err(failed());
         }
         let index = Inventory::load(&install, pin)?;
-        runtime::recover(
-            &profile.join("plugins/tao-browser/data"),
-            generation,
-            &index,
-        )?;
+        let data = profile.join("plugins/tao-browser/data");
+        let mut orphaned = Vec::new();
+        let mut primary = false;
+        let mut recover = |base: &Path| {
+            if let Some(marker) = runtime::recover_or_pin(base, generation, &index)? {
+                primary |= base == data;
+                orphaned.push(marker);
+            }
+            Ok(())
+        };
+        // Primary V2 profiles can still own secondary caches. Do not even
+        // migrate such a cache while the primary lease remains unproved.
+        // A live, malformed or otherwise unverified owner blocks every
+        // engine. The already authenticated host can still show settings.
+        let quarantined = recover(&data)
+            .and_then(|()| super::super::owners::recover(&data, recover))
+            .is_err()
+            || primary;
         Ok(Self {
+            _orphaned: orphaned,
+            quarantined,
             fixtures,
+            peers: if cfg!(feature = "windows-cef-comparison")
+                && super::super::bootstrap::restricted_control(&data)?
+            {
+                None
+            } else {
+                filter::Peers::installed(qa)
+            },
             generation,
             install,
             index,
@@ -180,13 +212,24 @@ struct Watch {
     census: Census,
     runtime: Option<Arc<Runtime>>,
     profile: PathBuf,
-    port: u16,
+    devices: bool,
     pipe: File,
-    reports: [u32; 4],
+    reports: [u32; 6],
     last: Instant,
     closed: u32,
     failed: bool,
 }
+impl Drop for Watch {
+    fn drop(&mut self) {
+        // Successful verify_exit took this slot. Before admission the Job
+        // still pins the runtime and is solely responsible for draining it.
+        // After Job::finish, a retained slot means a protocol or exit failure.
+        if let Some(runtime) = self.runtime.as_mut().and_then(Arc::get_mut) {
+            runtime.leave_for_recovery();
+        }
+    }
+}
+
 impl Watch {
     fn intent(&mut self, signal: u8) -> io::Result<()> {
         #[cfg(test)]
@@ -196,9 +239,12 @@ impl Watch {
             b'n' => 1,
             b's' => 2,
             b'r' => 3,
+            b'a' if self.devices => 4,
+            b'v' if self.devices => 5,
             _ => return Err(failed()),
         };
-        self.reports[index] += 1;
+        observation::child(index);
+        self.reports[index] = self.reports[index].checked_add(1).ok_or_else(failed)?;
         if index < 2 && self.reports[index] > 1 {
             return Err(failed());
         }
@@ -206,7 +252,25 @@ impl Watch {
     }
     fn check(&mut self, gpu: bool) -> io::Result<()> {
         let runtime = self.runtime.as_ref().ok_or_else(failed)?;
-        self.census.check(runtime, &self.profile, self.port, gpu)?;
+        let boundary = runtime
+            .boundary
+            .get()
+            .ok_or_else(failed)?
+            .lock()
+            .map_err(|_| failed())?;
+        observation::stage("verify-boundary");
+        boundary.verify()?;
+        observation::stage("job");
+        self.census.check(runtime, &self.profile, &boundary, gpu)?;
+        if !self.devices
+            && self
+                .census
+                .observed
+                .values()
+                .any(|role| matches!(role, b'a' | b'v'))
+        {
+            return Err(failed());
+        }
         self.last = Instant::now();
         Ok(())
     }
@@ -244,6 +308,7 @@ impl Watch {
                     if gpu {
                         return Ok(());
                     }
+                    observation::stage("gpu-intent");
                     send(&mut self.pipe, b"N")?;
                     network = true;
                 }
@@ -343,6 +408,7 @@ struct Active {
     first: Owner,
     last: u32,
     fixture_origin: Option<url::Origin>,
+    scope: WebScope,
 }
 impl Observer for Active {
     fn admitted(&self, pid: u32) -> bool {
@@ -371,7 +437,7 @@ impl Observer for Active {
             || owner.route_revision != self.first.route_revision
             || !match &self.fixture_origin {
                 Some(origin) => url.origin() == *origin,
-                None => public_web::accepts(url),
+                None => crate::profile::ordinary_page(url),
             }
             || crate::profile::page_web(url.as_str()).is_err()
         {
@@ -379,8 +445,13 @@ impl Observer for Active {
         }
         let watch = self.watch.get_mut().map_err(|_| failed())?;
         watch.audit()?;
-        let mut packet = id.to_le_bytes().to_vec();
-        append(&mut packet, url.as_str())?;
+        let packet = if self.fixture_origin.is_some() {
+            let mut packet = id.to_le_bytes().to_vec();
+            append(&mut packet, url.as_str())?;
+            packet
+        } else {
+            crate::pages::bootstrap::reserve(id, url, self.scope)?
+        };
         send(&mut watch.pipe, &packet)?;
         self.last = id;
         Ok(())
@@ -416,7 +487,7 @@ impl Observer for Active {
             watch.census.samples,
             watch.census.connected
         );
-        for (i, role) in b"gnsr".iter().enumerate() {
+        for (i, role) in b"gnsrav".iter().enumerate() {
             if watch.reports[i] as usize
                 != watch
                     .census
@@ -434,8 +505,26 @@ impl Observer for Active {
     }
 }
 impl Supervisor for Installed {
+    fn profile_blocked(&self) -> bool {
+        self.quarantined
+    }
+    fn diagnostic_blocked(&self) -> Option<&'static str> {
+        diagnostic::blocked(self)
+    }
+    fn diagnose(&self, request: super::Diagnostic<'_>) -> io::Result<()> {
+        observation::observe(&self.install, true, || diagnostic::run(self, request))
+    }
+    fn reviewed_launch(&self) -> bool {
+        true
+    }
     fn current(&self, generation: Uuid) -> bool {
         generation == self.generation
+    }
+    fn native_network(&self) -> bool {
+        self.peers.is_some()
+    }
+    fn datagrams(&self) -> bool {
+        self.peers.as_ref().is_some_and(filter::Peers::datagrams)
     }
     fn application(&self) -> AppPolicy<'_> {
         AppPolicy::Unavailable
@@ -444,10 +533,17 @@ impl Supervisor for Installed {
         matches!(network, Network::Direct | Network::Manual { .. })
     }
     fn egress(&self, route: &super::Route<'_>, destination: &Url) -> io::Result<super::Egress> {
-        if public_web::accepts(destination) {
-            return taomni_egress_forwarder::LocalProxyForwarder::for_public_web(route)
-                .map(super::Egress::Relay)
-                .map_err(|_| failed());
+        if crate::profile::ordinary_page(destination) {
+            if self.native_network() {
+                return Err(failed());
+            }
+            use taomni_egress_forwarder::LocalProxyForwarder;
+            return match WebScope::for_transport(true) {
+                WebScope::Browser => LocalProxyForwarder::for_browser_web(route),
+                WebScope::PublicControl => LocalProxyForwarder::for_public_web(route),
+            }
+            .map(super::Egress::Relay)
+            .map_err(|_| failed());
         }
         if !self.fixtures
             || !fixture(&self.index, destination)
@@ -488,32 +584,19 @@ impl Supervisor for Installed {
         }
     }
     fn launch(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
-        let public = public_web::accepts(req.initial);
-        if !self.current(req.owner.generation)
+        observation::observe(&self.install, false, || self.launch_inner(job, req))
+    }
+}
+
+impl Installed {
+    fn launch_inner(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
+        let public = crate::profile::ordinary_page(req.initial);
+        if self.quarantined
+            || !self.current(req.owner.generation)
             || !(public || (self.fixtures && fixture(&self.index, req.initial)))
         {
             return Err(failed());
         }
-        let scope = if public {
-            u32::MAX
-        } else {
-            u32::from(req.initial.port().ok_or_else(failed)?)
-        };
-        // Zero means unrestricted direct networking to the CEF bootstrap.
-        // Never encode that mode for a verified installed session.
-        let relay_port = req
-            .relay_port
-            .filter(|&p| {
-                p >= 1024
-                    && ![
-                        self.index.site,
-                        self.index.proxy,
-                        self.index.tls,
-                        self.index.reject,
-                    ]
-                    .contains(&p)
-            })
-            .ok_or_else(failed)?;
         let runtime = Arc::new(Runtime::create(
             &self.index,
             &self.install,
@@ -524,46 +607,31 @@ impl Supervisor for Installed {
         job.hold(runtime.clone())?;
         #[cfg(test)]
         eprintln!("candidate runtime verified");
+        observation::stage("profile");
         seed(req.root_cache)?;
+        observation::stage("route");
+        let (boundary, packet) = wire::prepare(self, &req, &runtime, public)?;
+        runtime
+            .boundary
+            .set(Mutex::new(boundary))
+            .map_err(|_| failed())?;
+        observation::stage("spawn");
         let mut channels = job.launch_installed(&runtime)?;
-        #[cfg(test)]
-        eprintln!("candidate connected {}", channels.pid);
+        observation::stage("bootstrap");
         let until = Instant::now() + Duration::from_secs(9);
-        loop {
-            match receive(&mut channels.control)? {
-                Some(b'B') => break,
-                None if Instant::now() < until => std::thread::sleep(Duration::from_millis(2)),
-                _ => return Err(failed()),
-            }
-        }
-        let mut packet = Vec::new();
-        for item in [
-            15807u32,
-            req.owner.route_revision.try_into().map_err(|_| failed())?,
-            relay_port.into(),
-            scope,
-        ] {
-            packet.extend_from_slice(&item.to_le_bytes());
-        }
-        append(&mut packet, path_str(req.root_cache)?)?;
-        append(
-            &mut packet,
-            req.identity_cache.map(path_str).transpose()?.unwrap_or(""),
-        )?;
-        append(&mut packet, path_str(&job::local_name(&runtime.startup)?)?)?;
-        append(&mut packet, req.initial.as_str())?;
-        send(&mut channels.control, &packet)?;
+        wire::exchange(&mut channels.control, &packet, public, until)?;
         let mut watch = Watch {
             census: Census::new(job.observation_handle()?, channels.pid),
             runtime: Some(runtime),
             profile: req.root_cache.to_owned(),
-            port: relay_port,
+            devices: public,
             pipe: channels.control.try_clone()?,
-            reports: [0; 4],
+            reports: [0; 6],
             last: Instant::now(),
             closed: 0,
             failed: false,
         };
+        observation::stage("intent");
         watch.admit(until)?;
         #[cfg(test)]
         eprintln!("candidate admitted");
@@ -572,6 +640,7 @@ impl Supervisor for Installed {
             first: req.owner.clone(),
             last: 1,
             fixture_origin: (!public).then(|| req.initial.origin()),
+            scope: WebScope::for_transport(!self.native_network()),
         });
         Ok(Attached { channels, observer })
     }
@@ -606,6 +675,9 @@ mod tests {
         ] {
             assert!(!allowed(other));
         }
-        assert!(crate::profile::web("https://127.0.0.1:39181/").is_err());
+        let local = Url::parse("https://127.0.0.1:39181/").unwrap();
+        assert!(!taomni_browser_routing::public_web::accepts(&local));
+        assert!(taomni_browser_routing::browser_web::accepts(&local));
+        assert_eq!(crate::profile::ordinary_page(&local), !tls_document(&local));
     }
 }

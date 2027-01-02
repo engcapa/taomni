@@ -1,7 +1,15 @@
 //! Windows endpoint snapshots are a veto, not proof of an absence of packets.
 //! Only compare owners in the current private Job. No outside PID is logged.
-use super::failed;
-use std::{collections::BTreeSet, io, mem::size_of, net::Ipv4Addr};
+use super::{
+    failed,
+    filter::{Boundary, Stage},
+};
+use std::{
+    collections::BTreeSet,
+    io,
+    mem::size_of,
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
+};
 use windows_sys::Win32::{
     Foundation::{ERROR_INSUFFICIENT_BUFFER, NO_ERROR},
     NetworkManagement::IpHelper::*,
@@ -92,18 +100,110 @@ fn inspect(
     Ok(connected)
 }
 
-pub(super) fn check(pids: &BTreeSet<u32>, owners: [u32; 2], port: u16) -> io::Result<bool> {
+fn admitted(boundary: &Boundary, peer: SocketAddr) -> bool {
+    if let Boundary::Diagnostic { stage, .. } = boundary {
+        if *stage != Stage::Visible {
+            return false;
+        }
+        if let Some(endpoint) = boundary.endpoint() {
+            return endpoint == peer;
+        }
+        return taomni_browser_routing::public_web::public_ip(peer.ip())
+            && (matches!(peer.port(), 80 | 443) || peer.port() >= 1024);
+    }
+    if let Some(endpoint) = boundary.endpoint() {
+        return endpoint == peer;
+    }
+    let peer = SocketAddr::new(peer.ip().to_canonical(), peer.port());
+    use taomni_browser_routing::browser_web;
+    browser_web::peer(peer, &browser_web::reserved_loopback_ports())
+}
+
+fn ipv6(row: &[u32]) -> io::Result<Ipv6Addr> {
+    if row.len() != 4 {
+        return Err(failed());
+    }
+    let mut addr = [0; 16];
+    for (part, octets) in row.iter().zip(addr.chunks_exact_mut(4)) {
+        octets.copy_from_slice(&part.to_ne_bytes());
+    }
+    Ok(addr.into())
+}
+
+fn native(
+    data: &[u32],
+    v6: bool,
+    tcp: bool,
+    pids: &BTreeSet<u32>,
+    owners: [u32; 2],
+    boundary: &Boundary,
+) -> io::Result<bool> {
+    let stride = match (v6, tcp) {
+        (false, true) => size_of::<MIB_TCPROW_OWNER_PID>(),
+        (true, true) => size_of::<MIB_TCP6ROW_OWNER_PID>(),
+        (false, false) => size_of::<MIB_UDPROW_OWNER_PID>(),
+        (true, false) => size_of::<MIB_UDP6ROW_OWNER_PID>(),
+    } / 4;
+    let mut connected = false;
+    for row in rows(data, stride)? {
+        let owner = row[stride - 1];
+        if !pids.contains(&owner) {
+            continue;
+        }
+        if !owners.contains(&owner) {
+            return Err(failed());
+        }
+        if !tcp {
+            if matches!(boundary, Boundary::Diagnostic { .. }) {
+                return Err(failed());
+            }
+            // IP Helper only exposes the local binding. The still-live WFP
+            // policy restricts UDP peers. ETW + server receipts are required
+            // for protocol evidence. Never count a binding as a connection.
+            if u16::from_be(row[stride - 2] as u16) == 0 {
+                return Err(failed());
+            }
+            continue;
+        }
+        let (state, remote) = if v6 {
+            (
+                row[12],
+                SocketAddr::new(ipv6(&row[6..10])?.into(), u16::from_be(row[11] as u16)),
+            )
+        } else {
+            (
+                row[0],
+                SocketAddr::new(
+                    Ipv4Addr::from(row[3].to_ne_bytes()).into(),
+                    u16::from_be(row[4] as u16),
+                ),
+            )
+        };
+        if !(3..=12).contains(&state) || !admitted(boundary, remote) {
+            return Err(failed());
+        }
+        connected |= state == 5;
+    }
+    Ok(connected)
+}
+
+pub(super) fn check(
+    pids: &BTreeSet<u32>,
+    owners: [u32; 2],
+    boundary: &Boundary,
+) -> io::Result<bool> {
     let mut connected = false;
     for family in [AF_INET, AF_INET6] {
         for tcp in [true, false] {
-            connected |= inspect(
-                &table(family, tcp)?,
-                family == AF_INET6,
-                tcp,
-                pids,
-                owners,
-                port,
-            )?;
+            let data = table(family, tcp)?;
+            connected |= match boundary {
+                Boundary::Restricted(port) => {
+                    inspect(&data, family == AF_INET6, tcp, pids, owners, *port)?
+                }
+                Boundary::Native(_) | Boundary::Diagnostic { .. } => {
+                    native(&data, family == AF_INET6, tcp, pids, owners, boundary)?
+                }
+            };
         }
     }
     Ok(connected)

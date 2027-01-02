@@ -228,6 +228,110 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="bv2-capability-camera"]` — display — F-BROWSER-1.bv2-capability-camera
+- `[data-testid="bv2-capability-h3"]` — display — F-BROWSER-1.bv2-capability-h3
+- `[data-testid="bv2-capability-microphone"]` — display — F-BROWSER-1.bv2-capability-microphone
+- `[data-testid="bv2-capability-rtc"]` — display — F-BROWSER-1.bv2-capability-rtc
+- `[data-testid="bv2-capability-screen"]` — display — F-BROWSER-1.bv2-capability-screen
+- `[data-testid="bv2-capability-transport"]` — display — F-BROWSER-1.bv2-capability-transport
+- `[data-testid="bv2-cleanup-retry"]` — interactive — F-BROWSER-1.bv2-cleanup-retry
+- `[data-testid="bv2-close-devtools"]` — interactive — F-BROWSER-1.bv2-close-devtools
+- `[data-testid="bv2-context"]` — display — F-BROWSER-1.bv2-context
+- `[data-testid="bv2-devtools"]` — interactive — F-BROWSER-1.bv2-devtools
+- `[data-testid="bv2-diagnostic-capability"]` — display — F-BROWSER-1.bv2-diagnostic-capability
+- `[data-testid="bv2-diagnostic-pending"]` — display — F-BROWSER-1.bv2-diagnostic-pending
+- `[data-testid="bv2-diagnostic-start"]` — interactive — F-BROWSER-1.bv2-diagnostic-start
+- `[data-testid="bv2-diagnostic-stop"]` — interactive — F-BROWSER-1.bv2-diagnostic-stop
+- `[data-testid="bv2-diagnostic-warning"]` — display — F-BROWSER-1.bv2-diagnostic-warning
+- `[data-testid="bv2-diagnostic-window"]` — display — F-BROWSER-1.bv2-diagnostic-window
+- `[data-testid="bv2-effective-route"]` — display — F-BROWSER-1.bv2-effective-route
+- `[data-testid="bv2-find-query"]` — interactive — F-BROWSER-1.bv2-find-query
+- `[data-testid="bv2-inspect-element"]` — interactive — F-BROWSER-1.bv2-inspect-element
+- `[data-testid="bv2-media-block"]` — interactive — F-BROWSER-1.bv2-media-block
+- `[data-testid="bv2-media-deny"]` — interactive — F-BROWSER-1.bv2-media-deny
+- `[data-testid="bv2-media-indicator"]` — display — F-BROWSER-1.bv2-media-indicator
+- `[data-testid="bv2-media-once"]` — interactive — F-BROWSER-1.bv2-media-once
+- `[data-testid="bv2-media-prompt"]` — display — F-BROWSER-1.bv2-media-prompt
+- `[data-testid="bv2-media-result"]` — display — F-BROWSER-1.bv2-media-result
+- `[data-testid="bv2-media-session"]` — interactive — F-BROWSER-1.bv2-media-session
+- `[data-testid="bv2-media-share"]` — interactive — F-BROWSER-1.bv2-media-share
+- `[data-testid="bv2-open-cleanup"]` — interactive — F-BROWSER-1.bv2-open-cleanup
+- `[data-testid="bv2-original"]` — interactive — F-BROWSER-1.bv2-original
+- `[data-testid="bv2-page-input"]` — interactive — F-BROWSER-1.bv2-page-input
+- `[data-testid="bv2-policy-repair"]` — interactive — F-BROWSER-1.bv2-policy-repair
+- `[data-testid="bv2-proxy-error"]` — display — F-BROWSER-1.bv2-proxy-error
+- `[data-testid="bv2-proxy-kind"]` — interactive — F-BROWSER-1.bv2-proxy-kind
+- `[data-testid="bv2-resolved-route"]` — display — F-BROWSER-1.bv2-resolved-route
+- `[data-testid="bv2-resume-open"]` — interactive — F-BROWSER-1.bv2-resume-open
+- `[data-testid="bv2-resume-forget"]` — interactive — F-BROWSER-1.bv2-resume-forget
+- `[data-testid="bv2-review-saved-route"]` — interactive — F-BROWSER-1.bv2-review-saved-route
+- `[data-testid="bv2-startup-mode"]` — interactive — F-BROWSER-1.bv2-startup-mode
+- `[data-testid="bv2-resume"]` — display — F-BROWSER-1.bv2-resume
+- `[data-testid="bv2-startup-note"]` — display — F-BROWSER-1.bv2-startup-note
+- `[data-testid="bv2-move-draft"]` — interactive — F-BROWSER-1.bv2-move-draft
+- `[data-testid="bv2-move-group"]` — interactive — F-BROWSER-1.bv2-move-group
+- `[data-testid="bv2-cancel-move"]` — interactive — F-BROWSER-1.bv2-cancel-move
+- `[data-testid="bv2-document-tab"]` — display — F-BROWSER-1.bv2-document-tab
+- `[data-testid="bv2-move-error"]` — display — F-BROWSER-1.bv2-move-error
+- `[data-testid="bv2-proxy-advanced"]` — interactive — F-BROWSER-1.bv2-proxy-advanced
+- `[data-testid="bv2-bound-host"]` — interactive — F-BROWSER-1.bv2-bound-host
+- `[data-testid="bv2-bound-port"]` — interactive — F-BROWSER-1.bv2-bound-port
+- `[data-testid="bv2-bound-username"]` — interactive — F-BROWSER-1.bv2-bound-username
+- `[data-testid="bv2-bound-password"]` — interactive — F-BROWSER-1.bv2-bound-password
+- `[data-testid="bv2-bound-password-store"]` — interactive — F-BROWSER-1.bv2-bound-password-store
+- `[data-testid="bv2-bound-password-clear"]` — interactive — F-BROWSER-1.bv2-bound-password-clear
+- `[data-testid="bv2-bound-mode-session"]` — interactive — F-BROWSER-1.bv2-bound-mode-session
+- `[data-testid="bv2-bound-mode-manual"]` — interactive — F-BROWSER-1.bv2-bound-mode-manual
+- `[data-testid="bv2-bound-kind-http"]` — interactive — F-BROWSER-1.bv2-bound-kind-http
+- `[data-testid="bv2-bound-kind-socks5"]` — interactive — F-BROWSER-1.bv2-bound-kind-socks5
+- `[data-testid="bv2-bound-session"]` — interactive — F-BROWSER-1.bv2-bound-session
+- `[data-testid="bv2-bound-test"]` — interactive — F-BROWSER-1.bv2-bound-test
+- `[data-testid="bv2-bound-cancel"]` — interactive — F-BROWSER-1.bv2-bound-cancel
+- `[data-testid="bv2-bound-save"]` — interactive — F-BROWSER-1.bv2-bound-save
+- `[data-testid="bv2-bound-retry"]` — interactive — F-BROWSER-1.bv2-bound-retry
+- `[data-testid="bv2-proxy-summary"]` — display — F-BROWSER-1.bv2-proxy-summary
+- `[data-testid="bv2-bound-editor"]` — display — F-BROWSER-1.bv2-bound-editor
+- `[data-testid="bv2-bound-error"]` — display — F-BROWSER-1.bv2-bound-error
+- `[data-testid="bv2-bound-feedback"]` — display — F-BROWSER-1.bv2-bound-feedback
+- `[data-testid="bv2-route-accept"]` — interactive — F-BROWSER-1.bv2-route-accept
+- `[data-testid="bv2-route-cancel"]` — interactive — F-BROWSER-1.bv2-route-cancel
+- `[data-testid="bv2-route-retry"]` — interactive — F-BROWSER-1.bv2-route-retry
+- `[data-testid="bv2-route-review"]` — display — F-BROWSER-1.bv2-route-review
+- `[data-testid="bv2-sandbox-actual"]` — display — F-BROWSER-1.bv2-sandbox-actual
+- `[data-testid="bv2-sandbox-prompt"]` — interactive — F-BROWSER-1.bv2-sandbox-prompt
+- `[data-testid="bv2-sandbox-scope"]` — display — F-BROWSER-1.bv2-sandbox-scope
+- `[data-testid="bv2-host-version"]` — display — F-BROWSER-1.bv2-host-version
+- `[data-testid="bv2-locked"]` — display — F-BROWSER-1.bv2-locked
+- `[data-testid="bv2-remove-identity"]` — interactive — F-BROWSER-1.bv2-remove-identity
+- `[data-testid="bv2-reopen"]` — interactive — F-BROWSER-1.bv2-reopen
+- `[data-testid="bv2-reconnect"]` — interactive — F-BROWSER-1.bv2-reconnect
+- `[data-testid="bv2-settings-error"]` — display — F-BROWSER-1.bv2-settings-error
+- `[data-testid="bv2-settings-reload"]` — interactive — F-BROWSER-1.bv2-settings-reload
+- `[data-testid="bv2-site-clear"]` — interactive — F-BROWSER-1.bv2-site-clear
+- `[data-testid="bv2-site-rule"]` — display — F-BROWSER-1.bv2-site-rule
+- `[data-testid="bv2-snapshot"]` — interactive — F-BROWSER-1.bv2-snapshot
+- `[data-testid="bv2-source-close"]` — interactive — F-BROWSER-1.bv2-source-close
+- `[data-testid="bv2-source-copy"]` — interactive — F-BROWSER-1.bv2-source-copy
+- `[data-testid="bv2-source-find"]` — interactive — F-BROWSER-1.bv2-source-find
+- `[data-testid="bv2-source-retry"]` — interactive — F-BROWSER-1.bv2-source-retry
+- `[data-testid="bv2-source-tab"]` — display — F-BROWSER-1.bv2-source-tab
+- `[data-testid="bv2-source-wrap"]` — interactive — F-BROWSER-1.bv2-source-wrap
+- `[data-testid="bv2-stop-camera"]` — interactive — F-BROWSER-1.bv2-stop-camera
+- `[data-testid="bv2-stop-microphone"]` — interactive — F-BROWSER-1.bv2-stop-microphone
+- `[data-testid="bv2-stop-screen"]` — interactive — F-BROWSER-1.bv2-stop-screen
+- `[data-testid="bv2-surface"]` — display — F-BROWSER-1.bv2-surface
+- `[data-testid="bv2-tool-error"]` — display — F-BROWSER-1.bv2-tool-error
+- `[data-navigation-error]` — display — F-BROWSER-1.bv2-navigation-error
+- `[data-page-failure]` — display — F-BROWSER-1.bv2-page-failure
+- `[data-testid="bv2-transfer"]` — display — F-BROWSER-1.bv2-transfer
+- `[data-testid="bv2-transfer-cancel"]` — interactive — F-BROWSER-1.bv2-transfer-cancel
+- `[data-testid="bv2-transfer-pause"]` — interactive — F-BROWSER-1.bv2-transfer-pause
+- `[data-testid="bv2-transfer-restart"]` — interactive — F-BROWSER-1.bv2-transfer-restart
+- `[data-testid="bv2-transfer-resume"]` — interactive — F-BROWSER-1.bv2-transfer-resume
+- `[data-testid="bv2-transfer-save"]` — interactive — F-BROWSER-1.bv2-transfer-save
+- `[data-testid="bv2-transfers"]` — display — F-BROWSER-1.bv2-transfers
+- `[data-testid="bv2-transport-policy"]` — display — F-BROWSER-1.bv2-transport-policy
+- `[data-testid="bv2-view-source"]` — interactive — F-BROWSER-1.bv2-view-source
 - `[data-testid="bv2-address"]` — interactive — F-BROWSER-1.bv2-address
 - `[data-testid="bv2-browser-network"]` — interactive — F-BROWSER-1.bv2-browser-network
 - `[data-testid="bv2-browser-identities"]` — interactive — F-BROWSER-1.bv2-browser-identities
@@ -255,6 +359,7 @@
 - `[data-testid="bv2-bookmark-dialog"]` — display — F-BROWSER-1.bv2-bookmark-dialog
 - `[data-testid="bv2-close-tab"]` — interactive — F-BROWSER-1.bv2-close-tab
 - `[data-testid="bv2-all-tabs"]` — interactive — F-BROWSER-1.bv2-all-tabs
+- `[data-testid^="bv2-select-tab-"][role="menuitemradio"][aria-checked="false"]` — interactive — F-BROWSER-1.bv2-other-tab
 - `[data-testid="bv2-more"]` — interactive — F-BROWSER-1.bv2-more
 - `[data-testid="bv2-open-network"]` — interactive — F-BROWSER-1.bv2-open-network
 - `[data-testid="bv2-open-settings"]` — interactive — F-BROWSER-1.bv2-open-settings
@@ -507,6 +612,24 @@
 - `[data-testid="browser-history-search"]` — interactive — F-BROWSER-1.browser-history-search
 - `[data-testid="browser-home"]` — display — F-BROWSER-1.browser-home
 - `[data-search-id="file-open-local-html"]` — display — F-BROWSER-1.local-document-anchor
+- `[data-testid="local-html-access-network"]` — interactive — F-BROWSER-1.local-html-access-network
+  ↳ `[data-testid="local-html-access-network"][aria-checked="false"]:not([aria-busy="true"])` — alias
+  ↳ `[data-testid="local-html-access-network"][aria-checked="true"]:not([aria-busy="true"])` — alias
+- `[data-testid="local-html-access-scripts"]` — interactive — F-BROWSER-1.local-html-access-scripts
+  ↳ `[data-testid="local-html-access-scripts"][aria-checked="false"]:not([aria-busy="true"])` — alias
+  ↳ `[data-testid="local-html-access-scripts"][aria-checked="true"]:not([aria-busy="true"])` — alias
+  ↳ `[data-testid="local-html-access-scripts"][aria-checked="false"]` — alias
+- `[data-testid="local-html-access-resources"]` — interactive — F-BROWSER-1.local-html-access-resources
+  ↳ `[data-testid="local-html-access-resources"][aria-checked="false"]:not([aria-busy="true"])` — alias
+  ↳ `[data-testid="local-html-access-resources"][aria-checked="true"]:not([aria-busy="true"])` — alias
+- `[data-testid="local-html-access-offline"]` — interactive — F-BROWSER-1.local-html-access-offline
+  ↳ `[data-testid="local-html-access-offline"]:disabled` — alias
+- `[data-testid="html-network-access"]` — display — F-BROWSER-1.html-network-access
+  ↳ `[data-testid="html-network-access"][data-allowed="false"]` — alias
+  ↳ `[data-testid="html-network-access"][data-allowed="true"]` — alias
+- `[data-testid="html-script-access"]` — display — F-BROWSER-1.html-script-access
+  ↳ `[data-testid="html-script-access"][data-allowed="false"]` — alias
+  ↳ `[data-testid="html-script-access"][data-allowed="true"]` — alias
 - `[data-testid="local-document-scripts"]` — interactive — F-BROWSER-1.local-document-scripts
   ↳ `[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]` — alias
   ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]` — alias
@@ -4582,6 +4705,8 @@
 - `[data-testid="module-offline-refresh-error"]` — display — F-Modules-1.module-offline-refresh-error
 - `[data-testid="module-version-hello-plugin"]` — display — F-Modules-1.module-version-hello-plugin
 - `[data-testid="module-status-hello-plugin"]` — display — F-Modules-1.module-status-hello-plugin
+- `[data-testid="module-permissions-tao-browser"]` — display — F-Modules-1.module-permissions-tao-browser
+- `[data-testid="module-store-error"]` — display — F-Modules-1.module-store-error
 - `[data-testid="module-action-rollback-hello-plugin"]` — interactive — F-Modules-1.module-action-rollback-hello-plugin
   ↳ `[data-testid="module-action-rollback-rdp-client"]` — alias
   ↳ `[data-testid="module-action-rollback-rdp-client"]:enabled` — alias
@@ -4597,6 +4722,9 @@
   ↳ `[data-testid="module-action-rollback-screenshot"]` — alias
   ↳ `[data-testid="module-action-rollback-ai-voice-local"]` — alias
   ↳ `[data-testid="module-action-rollback-mail"]` — alias
+  ↳ `[data-testid="module-action-rollback-tao-browser"]` — alias
+  ↳ `[data-testid="module-action-rollback-tao-browser"]:enabled` — alias
+  ↳ `[data-testid="module-action-rollback-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-action-enable-hello-plugin"]` — interactive — F-Modules-1.module-action-enable-hello-plugin
   ↳ `[data-testid="module-action-enable-mfa"]` — alias
   ↳ `[data-testid="module-action-enable-vnc-client"]` — alias
@@ -4618,6 +4746,7 @@
   ↳ `[data-testid="module-action-enable-taoffice-image"]` — alias
   ↳ `[data-testid="module-action-enable-tao-browser"]` — alias
   ↳ `[data-testid="module-action-enable-tao-browser"]:enabled` — alias
+  ↳ `[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-status-mfa"]` — display — F-Modules-1.module-status-mfa
 - `[data-testid="module-action-disable-hello-plugin"]` — interactive — F-Modules-1.module-action-disable-hello-plugin
   ↳ `[data-testid="module-action-disable-mfa"]` — alias
@@ -4638,6 +4767,7 @@
   ↳ `[data-testid="module-action-disable-taoffice-ppt"]` — alias
   ↳ `[data-testid="module-action-disable-taoffice-visio"]` — alias
   ↳ `[data-testid="module-action-disable-taoffice-image"]` — alias
+  ↳ `[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-action-uninstall-hello-plugin"]` — interactive — F-Modules-1.module-action-uninstall-hello-plugin
   ↳ `[data-testid="module-action-uninstall-rdp-client"]:enabled` — alias
   ↳ `[data-testid="module-action-uninstall-rdp-server"]:enabled` — alias
@@ -4650,6 +4780,7 @@
   ↳ `[data-testid="module-action-uninstall-screenshot"]` — alias
   ↳ `[data-testid="module-action-uninstall-ai-voice-local"]` — alias
   ↳ `[data-testid="module-action-uninstall-${fixture.module_roster_remove}"]` — alias
+  ↳ `[data-testid="module-action-uninstall-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-action-install-hello-plugin"]` — interactive — F-Modules-1.module-action-install-hello-plugin
   ↳ `[data-testid="module-action-install-rdp-client"]` — alias
   ↳ `[data-testid="module-action-install-rdp-server"]` — alias
@@ -4663,6 +4794,7 @@
   ↳ `[data-testid="module-action-install-ai-voice-local"]` — alias
   ↳ `[data-testid="module-action-install-${fixture.module_roster_remove}"]` — alias
 - `[data-testid="module-delete-data-hello-plugin"]` — interactive — F-Modules-1.module-delete-data-hello-plugin
+  ↳ `[data-testid="module-delete-data-tao-browser"]:checked` — alias
 - `[data-testid="module-data-retained-hello-plugin"]` — display — F-Modules-1.module-data-retained-hello-plugin
   ↳ `[data-testid="module-data-retained-rdp-client"]` — alias
   ↳ `[data-testid="module-data-retained-rdp-server"]` — alias
@@ -4672,6 +4804,7 @@
   ↳ `[data-testid="module-data-retained-servers"]` — alias
   ↳ `[data-testid="module-data-retained-sockscap"]` — alias
   ↳ `[data-testid="module-data-retained-mail"]` — alias
+  ↳ `[data-testid="module-data-retained-tao-browser"]` — alias
 - `[data-testid="module-action-open-hello-plugin-hello-plugin"]` — interactive — F-Modules-1.module-action-open-hello-plugin
 - `[data-testid="plugin-tab-panel"]` — display — F-Modules-1.plugin-tab-panel
 - `[data-testid="plugin-tab-unavailable"]` — display — F-Modules-1.plugin-tab-unavailable

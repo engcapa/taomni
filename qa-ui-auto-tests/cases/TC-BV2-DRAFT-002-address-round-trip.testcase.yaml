@@ -1,128 +1,246 @@
 id: TC-BV2-DRAFT-002
 title: Unsubmitted addresses return to their original tabs across repeated window moves
 description: >-
-  TASK-00B and TASK-01A. Keep two different drafts in blank tabs, including
-  a pinned tab. Edit one in the child, reattach and test both a second move and a rapid switch followed immediately by another move.
-  Refocus the address field after each move and check that neither draft
-  navigates or replaces the other tab's input.
+  TASK-00B and TASK-01A. Keep two different drafts in blank tabs, including a pinned tab. Edit one in
+  the child, reattach and test both a second move and a rapid switch followed immediately by another
+  move. Refocus the address field after each move and check that neither draft navigates or replaces
+  the other tab's input. Move only the pinned draft once more and verify the untouched owner before
+  returning. No window may submit a resolution.
 modes: [browser, native]
-native_platforms: [Windows]
-covers: [F-BROWSER-1]
-fixtures: [reset_db]
+native_platforms: [Windows, Linux, macOS]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_draft_installation]
 tags: [p0, regression, browser, window, lifecycle, transfer]
-ui_standard: [UI-TAB-03, UI-MNU-10, UI-WIN-02, UI-DND-05]
-timeout_sec: 240
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DND-05, UI-FBK-04, UI-FRM-04, UI-MNU-10, UI-TAB-03, UI-WIN-02]
+timeout_sec: 360
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: bv2-address-drafts
-- click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
-- wait_for: '[data-testid="browser-home"]'
-- click: '[data-testid="browser-address"]'
-- fill: {selector: '[data-testid="browser-address"]', value: 'https://draft-one.example.invalid/unsubmitted'}
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
-- click: '[data-testid="browser-new-tab"]'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-phase="blank"][data-active="true"]'
-- right_click: '[data-testid="browser-tab"]:nth-child(2)'
-- click: '[data-testid="browser-tab-menu-pin"]'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-pinned="true"]'
-- click: '[data-testid="browser-address"]'
-- fill: {selector: '[data-testid="browser-address"]', value: 'https://draft-two.example.invalid/unsubmitted'}
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-home"]'
+- click: '[data-testid="bv2-address"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://draft-one.example.invalid/unsubmitted'}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- click: '[data-testid="bv2-new-tab"]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(2)[data-phase="blank"][data-active="true"][data-pinned="false"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-pin"]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-pinned="true"][data-phase="blank"][data-active="true"]'
+- click: '[data-testid="bv2-address"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://draft-two.example.invalid/unsubmitted'}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
 - record_browser_tabs: {label: original}
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, kinds: [web, web], phases: [blank, blank], surface_detached: false, unique_ids: true}
-- click: '[data-testid="browser-tab"]:nth-child(1)'
-- wait_for: '[data-testid="browser-tab"]:nth-child(1)[data-active="true"]'
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
-- click: '[data-testid="browser-tab"]:nth-child(2)'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-active="true"]'
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, kinds: [web, web], phases: [blank, blank], unique_ids: true, surface_detached: false}
-- screenshot: address-before-first-move.png
-- click: '[data-testid="browser-move-group"]'
-- switch_window: {selector: '[data-testid="browser-window"]', timeout_sec: 60}
-- wait_for: '[data-testid="browser-window"] [data-testid="browser-workspace"][data-window-kind="detached"][data-status="ready"] [data-testid="browser-tab"]'
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, kinds: [web, web], phases: [blank, blank], surface_detached: true, unique_ids: true}
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
-- click: '[data-testid="browser-tab"]:nth-child(1)'
-- wait_for: '[data-testid="browser-tab"]:nth-child(1)[data-active="true"]'
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
-- click: '[data-testid="browser-tab"]:nth-child(2)'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-active="true"]'
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
-- fill: {selector: '[data-testid="browser-address"]', value: 'https://draft-two.example.invalid/edited-in-child'}
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, phases: [blank, blank], surface_detached: true}
-- assert_no_runtime_errors: null
-- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="browser-reattach"]', timeout_sec: 30}
-- click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-pinned="true"]'
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, kinds: [web, web], phases: [blank, blank], surface_detached: false, unique_ids: true}
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
-- click: '[data-testid="browser-tab"]:nth-child(1)'
-- wait_for: '[data-testid="browser-tab"]:nth-child(1)[data-active="true"]'
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
-- screenshot: address-first-return.png
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, phases: [blank, blank], surface_detached: false}
-- click: '[data-testid="browser-move-group"]'
-- switch_window: {selector: '[data-testid="browser-window"]', timeout_sec: 60}
-- wait_for: '[data-testid="browser-window"] [data-testid="browser-workspace"][data-window-kind="detached"][data-status="ready"] [data-testid="browser-tab"]'
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], surface_detached: true, unique_ids: true}
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
-- assert_attribute: {selector: '[data-testid="browser-tab"]:nth-child(2)', name: data-pinned, equals: 'true'}
-- assert_no_runtime_errors: null
-- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="browser-reattach"]', timeout_sec: 30}
-- click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-pinned="true"]'
 - assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], surface_detached: false, unique_ids: true}
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
-- click: '[data-testid="browser-tab"]:nth-child(2)'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-active="true"]'
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- click: '[data-testid="bv2-document-tab"]:nth-child(2) button[role=tab]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(2)[data-active="true"]'
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- click: '[data-testid="bv2-document-tab"]:nth-child(1) button[role=tab]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-active="true"]'
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], unique_ids: true, surface_detached: false}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- screenshot: address-before-first-move.png
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-move-group"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="plugin-detached-window"] [data-testid="bv2-workbench"] [data-testid="bv2-document-tab"]'
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], surface_detached: true, unique_ids: true}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
+- click: '[data-testid="bv2-document-tab"]:nth-child(2) button[role=tab]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(2)[data-active="true"]'
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- click: '[data-testid="bv2-document-tab"]:nth-child(1) button[role=tab]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-active="true"]'
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/unsubmitted'}
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://draft-two.example.invalid/edited-in-child'}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, phases: [blank, blank], surface_detached: true, kinds: [web, web], unique_ids: true}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="plugin-tab-reattach"]', timeout_sec: 30}
+- click: '[data-testid="bv2-address"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-pinned="true"]'
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], surface_detached: false, unique_ids: true}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
+- click: '[data-testid="bv2-document-tab"]:nth-child(2) button[role=tab]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(2)[data-active="true"]'
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- screenshot: address-first-return.png
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, phases: [blank, blank], surface_detached: false, kinds: [web, web], unique_ids: true}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-move-group"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="plugin-detached-window"] [data-testid="bv2-workbench"] [data-testid="bv2-document-tab"]'
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, kinds: [web, web], phases: [blank, blank], surface_detached: true, unique_ids: true}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- assert_attribute: {selector: '[data-testid="bv2-document-tab"]:nth-child(1)', name: data-pinned, equals: 'true'}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="plugin-tab-reattach"]', timeout_sec: 30}
+- click: '[data-testid="bv2-address"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-pinned="true"]'
 - assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, kinds: [web, web], phases: [blank, blank], surface_detached: false, unique_ids: true}
-- assert_count: {selector: '[data-testid="browser-window"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- click: '[data-testid="bv2-document-tab"]:nth-child(1) button[role=tab]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-active="true"]'
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], surface_detached: false, unique_ids: true}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- assert_count: {selector: '[data-testid="plugin-detached-window"], [data-testid="bv2-document-tab"][data-kind="local"]', equal: 0}
 - assert_no_runtime_errors: null
 - screenshot: address-second-return.png
-- click: '[data-testid="browser-tab"]:nth-child(1)'
-- click: '[data-testid="browser-move-group"]'
-- switch_window: {selector: '[data-testid="browser-window"]', timeout_sec: 45}
-- wait_for: '[data-testid="browser-window"] [data-testid="browser-workspace"][data-window-kind="detached"][data-status="ready"] [data-testid="browser-tab"]'
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], surface_detached: true}
-- click: '[data-testid="browser-address"]'
-- assert_focus_on: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- click: '[data-testid="bv2-document-tab"]:nth-child(2) button[role=tab]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-move-group"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 45}
+- wait_for: '[data-testid="plugin-detached-window"] [data-testid="bv2-workbench"] [data-testid="bv2-document-tab"]'
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, kinds: [web, web], phases: [blank, blank], surface_detached: true, unique_ids: true}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
 - assert_no_runtime_errors: null
-- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="browser-reattach"]', timeout_sec: 30}
-- click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-workspace"][data-status="ready"]'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-pinned="true"]'
-- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], surface_detached: false}
-- click: '[data-testid="browser-tab"]:nth-child(2)'
-- wait_for: '[data-testid="browser-tab"]:nth-child(2)[data-active="true"]'
-- click: '[data-testid="browser-address"]'
-- assert_attribute: {selector: '[data-testid="browser-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="plugin-tab-reattach"]', timeout_sec: 30}
+- click: '[data-testid="bv2-address"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-pinned="true"]'
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 1, kinds: [web, web], phases: [blank, blank], surface_detached: false, unique_ids: true}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
+- click: '[data-testid="bv2-document-tab"]:nth-child(1) button[role=tab]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(1)[data-active="true"]'
+- click: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
+- assert_no_runtime_errors: null
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-move-draft"]'
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-document-tab"][data-active=true][data-pinned=true]'
+- assert_browser_tabs: {count: 1, active_index: 0, kinds: [web], phases: [blank], unique_ids: true, surface_detached: true}
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/edited-in-child'}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- assert_no_runtime_errors: null
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://draft-two.example.invalid/single-only'}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/single-only'}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 60}
+- wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-document-tab"][data-active=true][data-pinned=false]'
+- assert_browser_tabs: {count: 1, active_index: 0, kinds: [web], phases: [blank], unique_ids: true, surface_detached: false}
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="plugin-detached-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-document-tab"][data-active=true][data-pinned=true]'
+- assert_browser_tabs: {count: 1, active_index: 0, kinds: [web], phases: [blank], unique_ids: true, surface_detached: true}
+- click: '[data-testid="bv2-address"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/single-only'}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 60, close_with: '[data-testid="plugin-tab-reattach"]'}
+- wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-document-tab"]:nth-child(2)'
+- assert_browser_tabs: {count: 2, same_ids_as: original, active_index: 0, kinds: [web, web], phases: [blank, blank], unique_ids: true, surface_detached: false}
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-two.example.invalid/single-only'}
+- click: '[data-testid="bv2-document-tab"]:nth-child(2) button[role=tab]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://draft-one.example.invalid/unsubmitted'}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- assert_count: {selector: '[data-testid="bv2-surface"], [data-testid="bv2-route-review"]', equal: 0}
+- assert_not_visible: '[data-testid="bv2-move-error"]'
+- assert_not_visible: '[data-testid="bv2-cancel-move"]'
+- assert_count: {selector: '[data-testid="bv2-document-tab"][data-pinned=true]', equal: 1}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -130,72 +248,174 @@ verification:
   - id: V-01-ADDRESS
     requirement: Keep distinct unsubmitted drafts for a user-edited blank and a user-created pinned blank.
     ui_standard: [UI-TAB-03, UI-MNU-10, UI-WIN-02]
-    actions: [1, 2, 3, 6, 7, 9, 11, 12, 14, 15, 19, 21, 24, 26]
+    actions: [1, 2, 14, 17, 18, 20, 22, 23, 25, 26, 35, 37, 40, 42]
     checkpoints:
-    - {step: 8, expectation: 'The first address remains unsubmitted.'}
-    - {step: 16, expectation: 'The second address is different and remains unsubmitted.'}
-    - {step: 18, expectation: 'Only the intended tab is active and both original IDs remain blank in main.'}
-    - {step: 22, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 23, expectation: 'The first input survives the switch to the second tab.'}
-    - {step: 27, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 28, expectation: 'Refocusing the second tab restores only its own address.'}
-    - {step: 29, expectation: 'The source still has the second tab active immediately before transfer.'}
-    results: [8, 16, 18, 22, 23, 27, 28, 29]
+    - {step: 19, expectation: The first address remains unsubmitted.}
+    - {step: 21, expectation: The new blank tab is appended after the first draft and becomes active before pinning.}
+    - {step: 24, expectation: Pinning moves the active blank tab to the front of the strip.}
+    - {step: 27, expectation: The second address is different and remains unsubmitted.}
+    - {step: 29, expectation: Only the intended tab is active and both original IDs remain blank in main.}
+    - {step: 38, expectation: The selected address editor owns keyboard focus.}
+    - {step: 39, expectation: The first input survives the switch to the second tab.}
+    - {step: 43, expectation: The selected address editor owns keyboard focus.}
+    - {step: 44, expectation: Refocusing the second tab restores only its own address.}
+    - {step: 45, expectation: The source still has the second tab active immediately before transfer.}
+    results: [19, 21, 24, 27, 29, 38, 39, 43, 44, 45]
   - id: V-01-CHILD
     requirement: The child receives both original tabs. Its local correction to the pinned tab wins when the tabs return.
     ui_standard: [UI-TAB-03, UI-WIN-02, UI-DND-05]
-    actions: [31, 32, 35, 38, 40, 43, 45, 48, 52, 53, 57, 60, 62]
+    actions: [53, 54, 62, 65, 67, 70, 72, 75, 84, 85, 94, 97, 99]
     checkpoints:
-    - {step: 34, expectation: 'Only the intended tab is active and both original IDs remain blank in the child.'}
-    - {step: 36, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 37, expectation: 'The pinned blank retains the original unsubmitted value in the child.'}
-    - {step: 41, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 42, expectation: 'Selecting the other blank in the child retrieves its own draft.'}
-    - {step: 46, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 47, expectation: 'The second original value is still intact before editing.'}
-    - {step: 49, expectation: 'The child has a newer unsubmitted value for the pinned tab.'}
-    - {step: 50, expectation: 'The child correction leaves the second tab active immediately before reattaching.'}
-    - {step: 51, expectation: 'The first child received the group without a runtime error.'}
-    - {step: 56, expectation: 'Only the intended tab is active and both original IDs remain blank in main.'}
-    - {step: 58, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 59, expectation: 'Main displays the correction made in the child after the return.'}
-    - {step: 63, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 64, expectation: 'The untouched first value stays bound to its own tab.'}
-    results: [34, 36, 37, 41, 42, 46, 47, 49, 50, 51, 56, 58, 59, 63, 64]
+    - {step: 56, expectation: Only the intended tab is active and both original IDs remain blank in the child.}
+    - {step: 63, expectation: The selected address editor owns keyboard focus.}
+    - {step: 64, expectation: The pinned blank retains the original unsubmitted value in the child.}
+    - {step: 68, expectation: The selected address editor owns keyboard focus.}
+    - {step: 69, expectation: Selecting the other blank in the child retrieves its own draft.}
+    - {step: 73, expectation: The selected address editor owns keyboard focus.}
+    - {step: 74, expectation: The second original value is still intact before editing.}
+    - {step: 76, expectation: The child has a newer unsubmitted value for the pinned tab.}
+    - {step: 77, expectation: The child correction leaves the second tab active immediately before reattaching.}
+    - {step: 83, expectation: The first child received the group without a runtime error.}
+    - {step: 88, expectation: Only the intended tab is active and both original IDs remain blank in main.}
+    - {step: 95, expectation: The selected address editor owns keyboard focus.}
+    - {step: 96, expectation: Main displays the correction made in the child after the return.}
+    - {step: 100, expectation: The selected address editor owns keyboard focus.}
+    - {step: 101, expectation: The untouched first value stays bound to its own tab.}
+    results: [56, 63, 64, 68, 69, 73, 74, 76, 77, 83, 88, 95, 96, 100, 101]
   - id: V-01-SECOND
     requirement: A second move with the other tab active preserves both drafts, the pin and the tab order without navigation.
     ui_standard: [UI-TAB-03, UI-WIN-02, UI-DND-05]
-    actions: [67, 68, 71, 76, 77, 81, 84, 86]
+    actions: [110, 111, 119, 124, 125, 134, 137, 139]
     checkpoints:
-    - {step: 66, expectation: 'The original first tab is active immediately before the next move.'}
-    - {step: 70, expectation: 'Only the intended tab is active and both original IDs remain blank in the child.'}
-    - {step: 72, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 73, expectation: 'The next child opens with the first draft active.'}
-    - {step: 74, expectation: 'The inactive second tab remains pinned.'}
-    - {step: 75, expectation: 'No child runtime errors occurred.'}
-    - {step: 80, expectation: 'Only the intended tab is active and both original IDs remain blank in main.'}
-    - {step: 82, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 83, expectation: 'The first input survives the second return.'}
-    - {step: 87, expectation: 'The selected address editor owns keyboard focus.'}
-    - {step: 88, expectation: 'The inactive draft from the previous child was not replaced with the old value.'}
-    - {step: 89, expectation: 'Only the intended tab is active and both original IDs remain blank in main.'}
-    - {step: 90, expectation: 'Main owns the final group with no additional window or local tab.'}
-    - {step: 91, expectation: 'No activation or input errors were reported in main.'}
-    results: [66, 70, 72, 73, 74, 75, 80, 82, 83, 87, 88, 89, 90, 91]
+    - {step: 103, expectation: The original first tab is active immediately before the next move.}
+    - {step: 113, expectation: Only the intended tab is active and both original IDs remain blank in the child.}
+    - {step: 120, expectation: The selected address editor owns keyboard focus.}
+    - {step: 121, expectation: The next child opens with the first draft active.}
+    - {step: 122, expectation: The inactive second tab remains pinned.}
+    - {step: 123, expectation: No child runtime errors occurred.}
+    - {step: 128, expectation: Only the intended tab is active and both original IDs remain blank in main.}
+    - {step: 135, expectation: The selected address editor owns keyboard focus.}
+    - {step: 136, expectation: The first input survives the second return.}
+    - {step: 140, expectation: The selected address editor owns keyboard focus.}
+    - {step: 141, expectation: The inactive draft from the previous child was not replaced with the old value.}
+    - {step: 142, expectation: Only the intended tab is active and both original IDs remain blank in main.}
+    - {step: 148, expectation: Main owns the final group with no additional window or local tab.}
+    - {step: 149, expectation: No activation or input errors were reported in main.}
+    results: [103, 113, 120, 121, 122, 123, 128, 135, 136, 140, 141, 142, 148, 149]
   - id: V-01-RAPID
     requirement: An immediate move after a tab click must use the new selection and retain the newer inactive draft through the next return.
     ui_standard: [UI-TAB-03, UI-WIN-02, UI-DND-05]
-    actions: [93, 94, 95, 98, 102, 103, 107, 109]
+    actions: [151, 153, 154, 162, 166, 167, 176, 178]
     checkpoints:
-    - {step: 97, expectation: 'The immediate move took the requested first tab as the active child tab.'}
-    - {step: 99, expectation: 'Keyboard focus is in the original first editor.'}
-    - {step: 100, expectation: 'The first draft belongs to the active child tab after the rapid move.'}
-    - {step: 101, expectation: 'The rapid move produced no child errors.'}
-    - {step: 106, expectation: 'Main recovered the ordered original tabs with the first still selected.'}
-    - {step: 110, expectation: 'The inactive pinned draft survived the rapid departure and return.'}
-    - {step: 111, expectation: 'The final return did not trigger navigation or a runtime error.'}
-    results: [97, 99, 100, 101, 106, 110, 111]
+    - {step: 156, expectation: The immediate move took the requested first tab as the active child tab.}
+    - {step: 163, expectation: Keyboard focus is in the original first editor.}
+    - {step: 164, expectation: The first draft belongs to the active child tab after the rapid move.}
+    - {step: 165, expectation: The rapid move produced no child errors.}
+    - {step: 170, expectation: Main recovered the ordered original tabs with the first still selected.}
+    - {step: 179, expectation: The inactive pinned draft survived the rapid departure and return.}
+    - {step: 180, expectation: The final return did not trigger navigation or a runtime error.}
+    results: [156, 163, 164, 165, 170, 179, 180]
+  - id: V-01-INSTALL
+    requirement: Enable the installed browser and enter from Settings. Every new or returning workbench remains unsubmitted.
+    ui_standard: [UI-FBK-04, UI-BTN-04, UI-FRM-04, UI-MNU-10, UI-TAB-03, UI-WIN-02]
+    actions: [4, 5, 6, 7, 9, 11, 52, 109, 152]
+    checkpoints:
+    - {step: 8, expectation: Wait for complete installed browser verification.}
+    - {step: 10, expectation: The installed package is enabled.}
+    - {step: 12, expectation: Wait for the signed host and renderer.}
+    - {step: 13, expectation: Settings can open the installed browser.}
+    - {step: 30, expectation: Neither address was submitted in this window.}
+    - {step: 31, expectation: The window contains no live page or network prompt.}
+    - {step: 32, expectation: The transfer has not reported an error.}
+    - {step: 33, expectation: The window has no pending handoff.}
+    - {step: 34, expectation: Only the original second draft is pinned.}
+    - {step: 46, expectation: Neither address was submitted in this window.}
+    - {step: 47, expectation: The window contains no live page or network prompt.}
+    - {step: 48, expectation: The transfer has not reported an error.}
+    - {step: 49, expectation: The window has no pending handoff.}
+    - {step: 50, expectation: Only the original second draft is pinned.}
+    - {step: 57, expectation: Neither address was submitted in this window.}
+    - {step: 58, expectation: The window contains no live page or network prompt.}
+    - {step: 59, expectation: The transfer has not reported an error.}
+    - {step: 60, expectation: The window has no pending handoff.}
+    - {step: 61, expectation: Only the original second draft is pinned.}
+    - {step: 78, expectation: Neither address was submitted in this window.}
+    - {step: 79, expectation: The window contains no live page or network prompt.}
+    - {step: 80, expectation: The transfer has not reported an error.}
+    - {step: 81, expectation: The window has no pending handoff.}
+    - {step: 82, expectation: Only the original second draft is pinned.}
+    - {step: 89, expectation: Neither address was submitted in this window.}
+    - {step: 90, expectation: The window contains no live page or network prompt.}
+    - {step: 91, expectation: The transfer has not reported an error.}
+    - {step: 92, expectation: The window has no pending handoff.}
+    - {step: 93, expectation: Only the original second draft is pinned.}
+    - {step: 104, expectation: Neither address was submitted in this window.}
+    - {step: 105, expectation: The window contains no live page or network prompt.}
+    - {step: 106, expectation: The transfer has not reported an error.}
+    - {step: 107, expectation: The window has no pending handoff.}
+    - {step: 108, expectation: Only the original second draft is pinned.}
+    - {step: 114, expectation: Neither address was submitted in this window.}
+    - {step: 115, expectation: The window contains no live page or network prompt.}
+    - {step: 116, expectation: The transfer has not reported an error.}
+    - {step: 117, expectation: The window has no pending handoff.}
+    - {step: 118, expectation: Only the original second draft is pinned.}
+    - {step: 129, expectation: Neither address was submitted in this window.}
+    - {step: 130, expectation: The window contains no live page or network prompt.}
+    - {step: 131, expectation: The transfer has not reported an error.}
+    - {step: 132, expectation: The window has no pending handoff.}
+    - {step: 133, expectation: Only the original second draft is pinned.}
+    - {step: 143, expectation: Neither address was submitted in this window.}
+    - {step: 144, expectation: The window contains no live page or network prompt.}
+    - {step: 145, expectation: The transfer has not reported an error.}
+    - {step: 146, expectation: The window has no pending handoff.}
+    - {step: 147, expectation: Only the original second draft is pinned.}
+    - {step: 157, expectation: Neither address was submitted in this window.}
+    - {step: 158, expectation: The window contains no live page or network prompt.}
+    - {step: 159, expectation: The transfer has not reported an error.}
+    - {step: 160, expectation: The window has no pending handoff.}
+    - {step: 161, expectation: Only the original second draft is pinned.}
+    - {step: 171, expectation: Neither address was submitted in this window.}
+    - {step: 172, expectation: The window contains no live page or network prompt.}
+    - {step: 173, expectation: The transfer has not reported an error.}
+    - {step: 174, expectation: The window has no pending handoff.}
+    - {step: 175, expectation: Only the original second draft is pinned.}
+    results: [8, 10, 12, 13, 30, 31, 32, 33, 34, 46, 47, 48, 49, 50, 57, 58, 59, 60, 61, 78, 79, 80, 81, 82, 89, 90, 91, 92, 93, 104, 105, 106, 107, 108, 114, 115, 116, 117, 118, 129, 130, 131, 132, 133, 143, 144, 145, 146, 147, 157, 158, 159, 160, 161, 171, 172, 173, 174, 175]
+  - id: V-01-ONE
+    requirement: Transfer only the selected pinned draft. Keep its sibling and accept only the matching return before restoring focus.
+    ui_standard: [UI-FRM-04, UI-MNU-10, UI-TAB-03, UI-WIN-02, UI-DND-05, UI-BTN-04, UI-A11Y-01]
+    actions: [181, 182, 183, 187, 193, 195, 199, 205, 209, 215, 221]
+    checkpoints:
+    - {step: 186, expectation: This window owns exactly one unsubmitted tab.}
+    - {step: 188, expectation: Keyboard input targets only this editor.}
+    - {step: 189, expectation: The expected draft remains local to this window.}
+    - {step: 190, expectation: No navigation has even entered resolution.}
+    - {step: 191, expectation: No page was created.}
+    - {step: 192, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 194, expectation: The child owns the final edit.}
+    - {step: 198, expectation: This window owns exactly one unsubmitted tab.}
+    - {step: 200, expectation: Keyboard input targets only this editor.}
+    - {step: 201, expectation: The expected draft remains local to this window.}
+    - {step: 202, expectation: No navigation has even entered resolution.}
+    - {step: 203, expectation: No page was created.}
+    - {step: 204, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 208, expectation: This window owns exactly one unsubmitted tab.}
+    - {step: 210, expectation: Keyboard input targets only this editor.}
+    - {step: 211, expectation: The expected draft remains local to this window.}
+    - {step: 212, expectation: No navigation has even entered resolution.}
+    - {step: 213, expectation: No page was created.}
+    - {step: 214, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 218, expectation: Both logical IDs are back in the original order and the pinned draft is selected.}
+    - {step: 219, expectation: Returning the single draft restores address focus without another click.}
+    - {step: 220, expectation: The latest single-page edit wins.}
+    - {step: 222, expectation: The other draft has never changed.}
+    - {step: 223, expectation: Neither address was submitted in this window.}
+    - {step: 224, expectation: The window contains no live page or network prompt.}
+    - {step: 225, expectation: The transfer has not reported an error.}
+    - {step: 226, expectation: The window has no pending handoff.}
+    - {step: 227, expectation: Only the original second draft is pinned.}
+    - {step: 228, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [186, 188, 189, 190, 191, 192, 194, 198, 200, 201, 202, 203, 204, 208, 210, 211, 212, 213, 214, 218, 219, 220, 222, 223, 224, 225, 226, 227, 228]
   native:
-  - {check: Window handoff and original field focus, method: automated, reason: Require real WebView2 windows and stable tab IDs with exact values after each ownership change.}
+  - {check: Window handoff and original field focus, method: automated, reason: 'Require actual WebView2, WebKitGTK and WKWebView windows, real signed activation, stable IDs and exact values on each handoff.'}
   visual:
   - {check: Address and tab selection, method: manual, reason: Inspect each returned value alongside the selected blank tab and its pin.}

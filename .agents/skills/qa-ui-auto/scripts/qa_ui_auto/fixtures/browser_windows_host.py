@@ -19,6 +19,9 @@ from .browser_core_only import ORIGINS, Scope, candidate, retained_marker
 CASE = "TC-BV2-WIN-004"
 FLOW = ("startup", "restart", "jobs")
 REQUIRED = (
+    "installed::runtime::recovery::tests::vetoes_running_image_and_an_open_or_replaced_owner",
+    "installed::runtime::recovery::tests::rejects_foreign_marker_paths_and_nonempty_profiles",
+    "installed::runtime::recovery::processes::retiring_process_requires_a_complete_census_after_access_denied",
     "installed::census::tests::require_unique_hardware_and_network_roles",
     "installed::sockets::tests::windows_endpoint_policy_excludes_other_jobs_and_fails_closed",
     "installed::sockets::tests::windows_endpoint_sampling_observes_real_tcp_and_rejects_udp",
@@ -78,7 +81,9 @@ def run_jobs(target: Path, source: str) -> dict:
     }
     with (target / "host-jobs.json").open("x", encoding="utf8") as stream:
         json.dump(record, stream, sort_keys=True)
-    if (result.returncode or passed != tests or source_identity(ROOT) != source
+    saved = json.loads((target / "host-jobs.json").read_bytes())
+    if (saved != record or saved["cef"] is not False or len(set(tests)) != 16
+            or result.returncode or passed != tests or source_identity(ROOT) != source
             or not any(line.startswith("test result: ok.") for line in lines)):
         raise StepError("Missing or failed Windows browser host test. Inspect host-jobs.json")
     return record

@@ -1,233 +1,199 @@
-//! A single native CEF process group per SDK profile lease. The browser
-//! receives only private pipes, a fixed relay and a bounded control stream.
-use super::{EngineLease, Platform, contexts::Context};
-use crate::{
-    egress::{self, AppPolicy},
-    runtime::Owner,
-    session::driver::Driver,
-};
-use std::{
-    io::{self, Write},
-    os::unix::{io::AsRawFd, net::UnixStream, process::CommandExt},
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    sync::Arc,
-    time::{Duration, Instant},
-};
-use taomni_browser_routing::{portable::Network, public_web};
-use taomni_egress_forwarder::{LocalProxyForwarder, Route};
-use taomni_plugin_api::{ErrorCode, RpcError};
-use url::Url;
-use uuid::Uuid;
-
-#[cfg(target_os = "macos")]
-const ENTRY: &str = "runtime/tao_browser.app/Contents/MacOS/tao_browser";
+//! Shared installed host. Neither display probing nor route resolution
+//! grants the right to navigate. The OS owner releases that barrier.
 #[cfg(target_os = "linux")]
-const ENTRY: &str = "runtime/tao_browser";
+use super::linux as system;
+#[cfg(target_os = "macos")]
+use super::macos as system;
+use super::{EngineLease, Platform, contexts::Context, diagnostics::Control, owners};
+use crate::{runtime::Owner, session::driver::Driver};
+use serde_json::{Value, json};
+use std::{io, path::Path, sync::Arc};
+use taomni_browser_routing::{portable::Network, portable::ProxyKind, proxy_endpoint::Endpoint};
+use taomni_plugin_api::{ErrorCode, RpcError};
+use uuid::Uuid;
+pub(super) mod inventory;
+mod observation;
+mod supervisor;
 
-fn invalid() -> io::Error {
-    io::Error::other("browser-posix-admission")
+fn failed() -> io::Error {
+    io::Error::other("browser-installed-runtime")
 }
 
 struct Installed {
+    quarantined: bool,
+    restricted: bool,
+    comparison: bool,
     generation: Uuid,
-    entry: PathBuf,
+    data: std::path::PathBuf,
+    inventory: Arc<inventory::Inventory>,
+    display: Result<system::Display, &'static str>,
 }
 
-fn path(value: &Path) -> io::Result<&str> {
-    if !value.is_absolute() || value.canonicalize()? != value {
-        return Err(invalid());
+impl Installed {
+    fn locate(root: &Path, generation: Uuid, pin: &str) -> io::Result<Self> {
+        let root = root.canonicalize()?;
+        let qa = root.ends_with("com.taomni.app.qa");
+        let installed = cfg!(feature = "posix-cef-release") && root.ends_with("com.taomni.app");
+        if generation.is_nil() || !(qa || installed) {
+            return Err(failed());
+        }
+        let base = root.join("plugins/tao-browser");
+        let install = base.join("versions").join(env!("CARGO_PKG_VERSION"));
+        if std::env::current_exe()?.canonicalize()? != install.join("taomni-plugin-tao-browser") {
+            return Err(failed());
+        }
+        let inventory = Arc::new(inventory::Inventory::load(&install, pin)?);
+        let data = base.join("data");
+        // The executable and signed inventory above must always validate.
+        // A profile recovery failure blocks CEF, not the settings host.
+        let quarantined = inventory::recover(&data)
+            .and_then(|()| owners::recover(&data, inventory::recover))
+            .is_err();
+        let comparison = super::bootstrap::restricted_control(&data)?;
+        Ok(Self {
+            quarantined,
+            comparison,
+            restricted: comparison
+                || cfg!(target_os = "macos")
+                || cfg!(all(target_os = "linux", feature = "posix-cef-release")),
+            generation,
+            data,
+            inventory,
+            display: system::Display::probe(),
+        })
     }
-    value.to_str().ok_or_else(invalid)
+
+    fn available(&self) -> Option<&'static str> {
+        if self.quarantined {
+            return Some("browser-profile-quarantined");
+        }
+        self.display
+            .as_ref()
+            .err()
+            .copied()
+            .or_else(system::unavailable)
+    }
 }
 
 pub fn serve_installed() -> io::Result<()> {
-    crate::serve_factory(true, |generation, root| {
-        let profile = root.canonicalize()?;
-        if generation.is_nil()
-            || !(profile.ends_with("com.taomni.app") || profile.ends_with("com.taomni.app.qa"))
-        {
-            return Err(invalid());
-        }
-        let install = profile
-            .join("plugins/tao-browser/versions")
-            .join(env!("CARGO_PKG_VERSION"));
-        let entry = install.join(ENTRY);
-        if std::env::current_exe()?.canonicalize()? != install.join("taomni-plugin-tao-browser")
-            || !entry.is_file()
-            || entry.canonicalize()? != entry
-        {
-            return Err(invalid());
-        }
-        Ok(Some(Arc::new(Installed { generation, entry })))
+    // Production indexes authenticate the final signed, flattened app. The
+    // Core binds this hash to the verified archive on every launch/restart.
+    // QA builds retain their independent compile-time comparison pin.
+    #[cfg(feature = "posix-cef-release")]
+    let pin = std::env::var("TAOMNI_SIGNED_BROWSER_INDEX_SHA256").map_err(|_| failed())?;
+    #[cfg(not(feature = "posix-cef-release"))]
+    let pin = option_env!("TAOMNI_CEF_RUNTIME_SHA256")
+        .ok_or_else(failed)?
+        .to_owned();
+    crate::serve_factory(true, move |generation, root| {
+        let host = Installed::locate(root, generation, &pin)?;
+        Ok(Some(Arc::new(host)))
     })
 }
 
-fn text(pipe: &mut UnixStream, value: &str) -> io::Result<()> {
-    if value.len() > 8192 || value.contains('\0') {
-        return Err(invalid());
-    }
-    pipe.write_all(&(value.len() as u32).to_le_bytes())?;
-    pipe.write_all(value.as_bytes())
-}
-
-struct Lease {
-    child: Option<Child>,
-    control: UnixStream,
-    relay: LocalProxyForwarder,
-    generation: Uuid,
-}
-
-impl EngineLease for Lease {
-    fn current(&self) -> bool {
-        self.child.is_some() && self.control.take_error().is_ok_and(|err| err.is_none())
-    }
-
-    fn reserve(&mut self, id: u32, owner: &Owner, url: &Url) -> io::Result<()> {
-        if !self.current()
-            || id == 0
-            || owner.generation != self.generation
-            || !public_web::accepts(url)
-        {
-            return Err(invalid());
-        }
-        self.control.write_all(&id.to_le_bytes())?;
-        text(&mut self.control, url.as_str())
-    }
-
-    fn terminate_and_wait(&mut self) -> io::Result<()> {
-        let Some(mut child) = self.child.take() else {
-            return Ok(());
-        };
-        let _ = self.control.shutdown(std::net::Shutdown::Both);
-        let group = -(child.id() as libc::pid_t);
-        // A new group is created for every launch. Keep its leader unreaped
-        // while signalling so the number cannot be recycled under this lease.
-        let until = Instant::now() + Duration::from_millis(500);
-        loop {
-            if let Some(status) = child.try_wait()? {
-                if !status.success() {
-                    return Err(invalid());
-                }
-                return Ok(());
-            }
-            if Instant::now() >= until {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        // SAFETY: group is the negative PID of our own unreaped leader.
-        unsafe {
-            libc::kill(group, libc::SIGKILL);
-        }
-        child.wait()?;
-        Err(invalid())
-    }
-}
-
-impl Drop for Lease {
-    fn drop(&mut self) {
-        let _ = self.terminate_and_wait();
-    }
-}
-
 impl Platform for Installed {
-    fn current(&self, generation: Uuid) -> bool {
-        generation == self.generation
+    fn profile_blocked(&self) -> bool {
+        self.quarantined
     }
-
-    fn route(&self, network: &Network) -> Result<&'static str, RpcError> {
-        match egress::resolve(network, || AppPolicy::Unavailable) {
-            Ok(Route::Direct) => Ok("direct"),
-            Ok(Route::Proxy { .. }) => Ok("proxy"),
-            Err(reason) => Err(RpcError::new(ErrorCode::InvalidState, reason)),
+    fn reviewed_launch(&self) -> bool {
+        true
+    }
+    fn current(&self, generation: Uuid) -> bool {
+        self.generation == generation
+    }
+    fn transport(&self) -> &'static str {
+        if self.available().is_some() {
+            "unavailable"
+        } else if self.restricted {
+            "restrictedFixture"
+        } else {
+            "chromeDefault"
         }
+    }
+    fn capabilities(&self) -> Value {
+        let mut caps = super::capabilities("awaiting-engine-receipts");
+        match &self.display {
+            Ok(display) => caps["display"] = json!({"state":"available","reason":display.name()}),
+            Err(reason) => caps["display"] = json!({"state":"unsupported","reason":reason}),
+        }
+        if self.restricted {
+            for key in ["nativeDirect", "webRtc", "webTransport"] {
+                caps[key] = json!({"state":"unsupported","reason":"requires-packet-filter"});
+            }
+        }
+        if let Some(reason) = self.available() {
+            for key in [
+                "nativeDirect",
+                "proxy",
+                "webRtc",
+                "webTransport",
+                "observation",
+            ] {
+                caps[key] = json!({"state":"unsupported","reason":reason});
+            }
+        }
+        if let Some(reason) = self
+            .available()
+            .or_else(system::diagnostic_blocked)
+            .or(self.comparison.then_some("restricted-comparison"))
+        {
+            caps["sandboxDiagnostic"] = json!({"state":"unsupported","reason":reason});
+        } else {
+            caps["sandboxDiagnostic"] =
+                json!({"state":"available","reason":"requires-confirmation"});
+        }
+        caps
+    }
+    fn route(&self, network: &Network) -> Result<&'static str, RpcError> {
+        let reject = |text| RpcError::new(ErrorCode::InvalidState, text);
+        if let Some(reason) = self.available() {
+            return Err(reject(reason));
+        }
+        match network {
+            Network::Direct => Ok("direct"),
+            Network::Manual { kind, host, port } => {
+                let scheme = match kind {
+                    ProxyKind::Http => "http",
+                    ProxyKind::Socks5 => "socks5",
+                };
+                Endpoint::parse(scheme, host, *port).map_err(reject)?;
+                Ok("proxy")
+            }
+            _ => Err(reject("browser-route-unavailable")),
+        }
+    }
+    fn diagnostic_blocked(&self, network: &Network) -> Option<&'static str> {
+        self.available()
+            .or_else(system::diagnostic_blocked)
+            .or(self.comparison.then_some("restricted-comparison"))
+            .or_else(|| self.route(network).is_err().then_some("route-unavailable"))
     }
 
     fn start(
         &self,
         owner: &Owner,
-        destination: &Url,
+        destination: &url::Url,
         network: &Network,
         context: &Context,
     ) -> io::Result<(Driver, Box<dyn EngineLease>)> {
         if !self.current(owner.generation)
-            || !context.current()
-            || !public_web::accepts(destination)
-            || self.entry.canonicalize()? != self.entry
+            || self.route(network).is_err()
+            || crate::profile::page_web(destination.as_str()).is_err()
         {
-            return Err(invalid());
+            return Err(failed());
         }
-        let route = egress::resolve(network, || AppPolicy::Unavailable).map_err(|_| invalid())?;
-        let relay = LocalProxyForwarder::for_public_web(&route).map_err(|_| invalid())?;
-        let (control, peer) = UnixStream::pair()?;
-        control.set_write_timeout(Some(Duration::from_secs(2)))?;
-        let fd = peer.as_raw_fd();
-        let mut command = Command::new(&self.entry);
-        command
-            .process_group(0)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .current_dir(self.entry.parent().ok_or_else(invalid)?)
-            .env_clear();
-        for name in [
-            "HOME",
-            "LANG",
-            "TMPDIR",
-            "XDG_RUNTIME_DIR",
-            "DISPLAY",
-            "WAYLAND_DISPLAY",
-        ] {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
+        supervisor::normal(self, owner, context, network, destination)
+    }
+    fn diagnose(
+        &self,
+        owner: &Owner,
+        network: &Network,
+        context: &Context,
+        control: &Control,
+    ) -> io::Result<()> {
+        if !self.current(owner.generation) || self.diagnostic_blocked(network).is_some() {
+            return Err(failed());
         }
-        // SAFETY: only async-signal-safe descriptor operations after fork.
-        // All remaining socket descriptors carry CLOEXEC.
-        unsafe {
-            command.pre_exec(move || {
-                if libc::dup2(fd, 3) < 0 || libc::fcntl(3, libc::F_SETFD, 0) < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let mut child = command.spawn()?;
-        drop(peer);
-        let output = child.stdout.take().ok_or_else(invalid)?;
-        let input = child.stdin.take().ok_or_else(invalid)?;
-        let mut lease = Lease {
-            child: Some(child),
-            control,
-            relay,
-            generation: owner.generation,
-        };
-        let result = (|| {
-            let stream = &mut lease.control;
-            stream.write_all(
-                &u32::try_from(owner.route_revision)
-                    .map_err(|_| invalid())?
-                    .to_le_bytes(),
-            )?;
-            stream.write_all(&lease.relay.addr().port().to_le_bytes())?;
-            text(stream, path(context.root())?)?;
-            text(stream, context.cache().map(path).transpose()?.unwrap_or(""))?;
-            let auth = lease.relay.token();
-            for field in [&auth.realm, &auth.username, &auth.password] {
-                text(stream, field)?;
-            }
-            lease.reserve(1, owner, destination)?;
-            Driver::attach(owner.clone(), output, input, Instant::now())
-        })();
-        match result {
-            Ok(driver) => Ok((driver, Box::new(lease))),
-            Err(err) => {
-                if lease.terminate_and_wait().is_err() {
-                    context.quarantine();
-                }
-                Err(err)
-            }
-        }
+        supervisor::diagnose(self, owner, context, network, control)
     }
 }

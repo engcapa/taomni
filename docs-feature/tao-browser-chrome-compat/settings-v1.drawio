@@ -1,0 +1,135 @@
+<mxGraphModel adaptiveColors="auto" page="1" pageWidth="1120" pageHeight="684" grid="0">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="2" value="" style="rounded=0;absoluteArcSize=1;arcSize=0;fillColor=#F2F5F9;strokeColor=none;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="1" vertex="1">
+      <mxGeometry x="0" y="0" width="1120" height="684" as="geometry"/>
+    </mxCell>
+    <mxCell id="3" value="Tao Browser   /   网络与启动安全" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=24;fontColor=#1D304B;fontStyle=1;spacing=0;" parent="2" vertex="1">
+      <mxGeometry x="32" y="18" width="480" height="38" as="geometry"/>
+    </mxCell>
+    <mxCell id="4" value="桌面交互示意     ·     V1     ·     两个独立场景" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#526983;fontStyle=0;spacing=0;" parent="2" vertex="1">
+      <mxGeometry x="815" y="22" width="273" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="5" value="" style="rounded=1;absoluteArcSize=1;arcSize=20;fillColor=#FFFFFF;strokeColor=#D0DBE8;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="2" vertex="1">
+      <mxGeometry x="30" y="76" width="518" height="575" as="geometry"/>
+    </mxCell>
+    <mxCell id="6" value="" style="rounded=1;absoluteArcSize=1;arcSize=20;fillColor=#FFFFFF;strokeColor=#D0DBE8;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="2" vertex="1">
+      <mxGeometry x="572" y="76" width="518" height="575" as="geometry"/>
+    </mxCell>
+    <mxCell id="7" value="01     设置   /   浏览器   /   网络代理" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#185CAB;fontStyle=1;spacing=0;" parent="5" vertex="1">
+      <mxGeometry x="24" y="18" width="468" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="8" value="工作身份" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=22;fontColor=#1D304B;fontStyle=1;spacing=0;" parent="5" vertex="1">
+      <mxGeometry x="24" y="53" width="465" height="33" as="geometry"/>
+    </mxCell>
+    <mxCell id="9" value="网页出口" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#1D304B;fontStyle=1;spacing=0;" parent="5" vertex="1">
+      <mxGeometry x="24" y="94" width="462" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="10" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#F9FBFE;strokeColor=#B6C6D9;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="5" vertex="1">
+      <mxGeometry x="24" y="130" width="470" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="11" value="独立代理    ·    HTTP CONNECT" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#1D304B;fontStyle=0;spacing=0;" parent="10" vertex="1">
+      <mxGeometry x="14" y="0" width="408" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="12" value="⌄" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=20;fontColor=#4B627E;fontStyle=1;spacing=0;" parent="10" vertex="1">
+      <mxGeometry x="428" y="0" width="25" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="13" value="网页请求经代理。连接失败时停止，不自动直连。" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#4B627E;fontStyle=0;spacing=0;" parent="5" vertex="1">
+      <mxGeometry x="24" y="184" width="468" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="14" value="" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#EDF5FF;strokeColor=none;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="5" vertex="1">
+      <mxGeometry x="24" y="228" width="470" height="118" as="geometry"/>
+    </mxCell>
+    <mxCell id="15" value="Chrome 默认网络行为" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#185CAB;fontStyle=1;spacing=0;" parent="14" vertex="1">
+      <mxGeometry x="16" y="10" width="430" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="16" value="WebRTC 可以自行选择网络接口。&#xa;普通代理下，部分 WebTransport 会话可能无法连接。" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#344E6E;fontStyle=0;spacing=0;" parent="14" vertex="1">
+      <mxGeometry x="16" y="44" width="432" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="17" value="" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#FFF9ED;strokeColor=#ECD8AC;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="5" vertex="1">
+      <mxGeometry x="24" y="368" width="470" height="176" as="geometry"/>
+    </mxCell>
+    <mxCell id="18" value="首次切换前确认" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#80531C;fontStyle=1;spacing=0;" parent="17" vertex="1">
+      <mxGeometry x="16" y="12" width="434" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="19" value="实时通信可能绕过网页代理，向对端暴露出口 IP。&#xa;切换会断开本身份的现有连接。" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#6B4A20;fontStyle=0;spacing=0;" parent="17" vertex="1">
+      <mxGeometry x="16" y="46" width="440" height="60" as="geometry"/>
+    </mxCell>
+    <mxCell id="20" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#FFFFFF;strokeColor=#B3C2D4;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="17" vertex="1">
+      <mxGeometry x="176" y="122" width="124" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="21" value="暂不切换" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#334B64;fontStyle=1;spacing=0;" parent="20" vertex="1">
+      <mxGeometry x="2" y="0" width="120" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="22" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#175AB6;strokeColor=none;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="17" vertex="1">
+      <mxGeometry x="310" y="122" width="144" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="23" value="切换并重新连接" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#FFFFFF;fontStyle=1;spacing=0;" parent="22" vertex="1">
+      <mxGeometry x="2" y="0" width="140" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="24" value="02     设置   /   浏览器   /   关于   /   诊断" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#185CAB;fontStyle=1;spacing=0;" parent="6" vertex="1">
+      <mxGeometry x="24" y="18" width="470" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="25" value="浏览器沙箱" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=22;fontColor=#1D304B;fontStyle=1;spacing=0;" parent="6" vertex="1">
+      <mxGeometry x="24" y="53" width="470" height="33" as="geometry"/>
+    </mxCell>
+    <mxCell id="26" value="启动偏好   ·   仅保存在本机" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#1D304B;fontStyle=1;spacing=0;" parent="6" vertex="1">
+      <mxGeometry x="24" y="94" width="465" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="27" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#F9FBFE;strokeColor=#B6C6D9;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="6" vertex="1">
+      <mxGeometry x="24" y="130" width="470" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="28" value="每次询问是否启动无沙箱诊断" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#1D304B;fontStyle=0;spacing=0;" parent="27" vertex="1">
+      <mxGeometry x="14" y="0" width="419" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="29" value="⌄" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=20;fontColor=#4B627E;fontStyle=1;spacing=0;" parent="27" vertex="1">
+      <mxGeometry x="428" y="0" width="25" height="42" as="geometry"/>
+    </mxCell>
+    <mxCell id="30" value="默认使用沙箱。保存偏好不会授权任何一次启动。" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#4B627E;fontStyle=0;spacing=0;" parent="6" vertex="1">
+      <mxGeometry x="24" y="184" width="466" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="31" value="" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#FFFAFA;strokeColor=#E5BCB4;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="6" vertex="1">
+      <mxGeometry x="24" y="228" width="470" height="215" as="geometry"/>
+    </mxCell>
+    <mxCell id="32" value="仅本次关闭 Chromium 沙箱？" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=17;fontColor=#AB3021;fontStyle=1;spacing=0;" parent="31" vertex="1">
+      <mxGeometry x="16" y="12" width="434" height="28" as="geometry"/>
+    </mxCell>
+    <mxCell id="33" value="网页一旦利用浏览器漏洞，可能读取或修改本机文件。&#xa;临时资料无法提供系统级隔离。仅用于可信内容诊断。&#xa;将打开新的空白窗口，关闭后清理临时资料。" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#693E39;fontStyle=0;spacing=0;" parent="31" vertex="1">
+      <mxGeometry x="16" y="48" width="440" height="91" as="geometry"/>
+    </mxCell>
+    <mxCell id="34" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#FFFFFF;strokeColor=#B3C2D4;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="31" vertex="1">
+      <mxGeometry x="17" y="161" width="77" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="35" value="取消" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#334B64;fontStyle=1;spacing=0;" parent="34" vertex="1">
+      <mxGeometry x="2" y="0" width="73" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="36" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#FFFFFF;strokeColor=#B3C2D4;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="31" vertex="1">
+      <mxGeometry x="105" y="161" width="152" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="37" value="使用沙箱启动" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#334B64;fontStyle=1;spacing=0;" parent="36" vertex="1">
+      <mxGeometry x="2" y="0" width="148" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="38" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#AF3426;strokeColor=none;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="31" vertex="1">
+      <mxGeometry x="267" y="161" width="186" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="39" value="启动无沙箱诊断" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#FFFFFF;fontStyle=1;spacing=0;" parent="38" vertex="1">
+      <mxGeometry x="2" y="0" width="182" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="40" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#FCECE9;strokeColor=none;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="6" vertex="1">
+      <mxGeometry x="24" y="462" width="470" height="82" as="geometry"/>
+    </mxCell>
+    <mxCell id="41" value="沙箱已关闭   ·   临时诊断窗口" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#AB3021;fontStyle=1;spacing=0;" parent="40" vertex="1">
+      <mxGeometry x="14" y="10" width="298" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="42" value="本次会话不会恢复到普通身份。" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#7B463C;fontStyle=0;spacing=0;" parent="40" vertex="1">
+      <mxGeometry x="14" y="42" width="302" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="43" value="" style="rounded=1;absoluteArcSize=1;arcSize=12;fillColor=#FFFFFF;strokeColor=#B3C2D4;strokeWidth=1;container=1;collapsible=0;connectable=0;" parent="40" vertex="1">
+      <mxGeometry x="332" y="23" width="124" height="36" as="geometry"/>
+    </mxCell>
+    <mxCell id="44" value="结束诊断" style="text;html=0;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#334B64;fontStyle=1;spacing=0;" parent="43" vertex="1">
+      <mxGeometry x="2" y="0" width="120" height="36" as="geometry"/>
+    </mxCell>
+  </root>
+</mxGraphModel>

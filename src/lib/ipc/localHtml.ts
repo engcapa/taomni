@@ -39,6 +39,10 @@ export interface LocalHtmlReference extends LocalHtmlVersion {
 
 export interface LocalHtmlPreview extends LocalHtmlReference {
   readonly allowScripts: boolean;
+  // Older offline receipts omit these two fields. They can never grant a
+  // network connection or expand a temporary file into a directory.
+  readonly allowNetwork?: boolean;
+  readonly allowResources?: boolean;
   readonly url: string;
   readonly token: string;
 }

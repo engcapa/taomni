@@ -18,7 +18,9 @@ use std::{
 use uuid::Uuid;
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
 mod recovery;
+#[cfg(all(test, feature = "windows-cef-local-qualification"))]
 pub(super) use recovery::recover;
+pub(super) use recovery::recover_or_pin;
 
 const EXECUTABLE: &str = "taomni_browser.exe";
 const NAMES: &str = "7ca2d707e2876a033c4fbfb3f468790e79873529a23e7cda208ff0a1a337ddb6";
@@ -102,7 +104,10 @@ fn names(base: &Path) -> io::Result<BTreeSet<String>> {
 }
 
 fn ports_allowed(ports: [u16; 4]) -> bool {
-    if cfg!(feature = "windows-cef-release") {
+    if cfg!(any(
+        feature = "windows-cef-release",
+        feature = "windows-cef-comparison"
+    )) {
         ports == [0; 4]
     } else {
         BTreeSet::from(ports).len() == 4 && ports.iter().all(|p| *p >= 1024)
@@ -111,7 +116,10 @@ fn ports_allowed(ports: [u16; 4]) -> bool {
 
 #[test]
 fn fixture_endpoints_cannot_change_the_compiled_host_mode() {
-    let release = cfg!(feature = "windows-cef-release");
+    let release = cfg!(any(
+        feature = "windows-cef-release",
+        feature = "windows-cef-comparison"
+    ));
     assert_eq!(ports_allowed([0; 4]), release);
     assert_eq!(ports_allowed([39181, 39182, 39183, 39184]), !release);
     assert!(!ports_allowed([39181, 39181, 39183, 39184]));
@@ -176,6 +184,9 @@ impl Inventory {
 // The temporary owner contains only the verified code and empty startup
 // directories, plus the disposable launch environment. No profile copy.
 pub(in crate::pages::windows) struct Runtime {
+    // The Job keeps this owner alive even if admission fails between
+    // CreateProcess and returning the observer to the caller.
+    pub(super) boundary: std::sync::OnceLock<std::sync::Mutex<super::filter::Boundary>>,
     locked: BTreeMap<String, File>,
     pub(super) directory: PathBuf,
     pub(super) startup: PathBuf,
@@ -185,6 +196,14 @@ pub(in crate::pages::windows) struct Runtime {
 }
 
 impl Runtime {
+    // The Job or signed client did not prove an orderly close. Keep the
+    // complete evidence required by recover(), including the AppContainer.
+    // File and WFP handles still drop normally after the Job closes.
+    pub(in crate::pages::windows) fn leave_for_recovery(&mut self) {
+        self.temp.disable_cleanup(true);
+        self.sid.leave_for_recovery();
+    }
+
     pub(super) fn executable(&self) -> io::Result<&File> {
         self.locked.get(EXECUTABLE).ok_or_else(failed)
     }
@@ -195,7 +214,9 @@ impl Runtime {
         generation: Uuid,
         owner: Uuid,
     ) -> io::Result<Self> {
+        super::observation::stage("inventory");
         let mut originals = index.verify(&install.join("runtime"))?;
+        super::observation::stage("copy");
         let name = recovery::name(owner)?;
         let temp = tempfile::Builder::new()
             .prefix(&name)
@@ -218,9 +239,12 @@ impl Runtime {
             }
             target.flush()?;
         }
+        super::observation::stage("copy-integrity");
         let locked = index.verify(&directory)?;
+        super::observation::stage("container");
         let sid = security::prepare(&directory, &startup, EXECUTABLE)?;
         let result = Self {
+            boundary: Default::default(),
             locked,
             directory,
             startup,
@@ -228,6 +252,7 @@ impl Runtime {
             sid,
             temp,
         };
+        super::observation::stage("ownership");
         result.recheck()?;
         recovery::record(&result, &data.canonicalize()?, generation, owner)?;
         Ok(result)

@@ -15,6 +15,7 @@ tags:
 - native
 fixtures:
 - reset_db
+- offline_local_html
 - markdown_native
 timeout_sec: 300
 steps:

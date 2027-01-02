@@ -62,6 +62,7 @@ LOCAL_STORAGE_KEYS = [
     "taomni.terminalSplitLayout",
     "taomni.recentWorkspaces.v1",
     "taomni.fileOpen.preferences.v1",
+    "taomni.core.localHtmlAccess.v1",
     "taomni.viewer.tabs.v1",
     "taomni.viewer.drafts.v1",
 ]

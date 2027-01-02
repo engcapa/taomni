@@ -50,9 +50,9 @@ async function replaceAsync(source: string, pattern: RegExp, replace: (match: Re
   return output + source.slice(end);
 }
 
-/** Browser VFS only: opaque frames cannot fetch their parent's origin-bound blob
- * subresources. Embed known local resources, never grant same-origin or HTTP. */
-export function createHtmlResourceLoader(root: string | null) {
+/** Embed only known VFS resources. Standard web URLs stay external and
+ * are fetched by the isolated frame under its own content policy. */
+export function createHtmlResourceLoader(root: string | null, network = false) {
   let total = 0;
   let count = 0;
   const cache = new Map<string, Uint8Array>();
@@ -73,7 +73,9 @@ export function createHtmlResourceLoader(root: string | null) {
     if (source.includes("\\")) return "";
     const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
     const imported = await replaceAsync(css, /@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)'";]+))\s*\)|"([^"]*)"|'([^']*)')\s*([^;]*);/gi, async (match) => {
-      const target = resourcePath(root, match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5], base);
+      const href = match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5];
+      if (network && /^https?:\/\//i.test(href)) return match[0];
+      const target = resourcePath(root, href, base);
       const media = match[6].trim();
       if (!target || resourceTypes[target.split(".").pop()?.toLowerCase() ?? ""] !== "text/css" ||
         ancestors.has(target) || ancestors.size >= MAX_CSS_DEPTH || /[{}@]/.test(media)) return "";
@@ -82,7 +84,7 @@ export function createHtmlResourceLoader(root: string | null) {
         return media ? `@media ${media}{${rewritten}}` : rewritten;
       } catch { return ""; }
     });
-    return replaceAsync(imported.replace(/@import[^;]*(?:;|$)/gi, ""), /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)'";]+))\s*\)/gi, async (match) => {
+    return replaceAsync(network ? imported : imported.replace(/@import[^;]*(?:;|$)/gi, ""), /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)'";]+))\s*\)/gi, async (match) => {
       const href = match[1] ?? match[2] ?? match[3];
       if (/^#[\w:.-]+$/.test(href) || generated.has(href)) return `url("${href}")`;
       const resource = await asset(href, base, ancestors);
@@ -90,6 +92,7 @@ export function createHtmlResourceLoader(root: string | null) {
     });
   };
   const asset = async (href: string, base = root, ancestors = new Set<string>()): Promise<string | null> => {
+    if (network && /^https?:\/\//i.test(href)) return href;
     const target = resourcePath(root, href, base);
     const type = target && resourceTypes[target.split(".").pop()?.toLowerCase() ?? ""];
     // Scripts are inlined separately with a nonce, never admitted via data: CSP.
@@ -119,15 +122,17 @@ export async function createOfflineHtmlPage(
   bytes: Uint8Array,
   root: string | null,
   allowScripts: boolean,
+  allowNetwork = false,
 ): Promise<{ url: string; token: string }> {
   const token = crypto.randomUUID();
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const dom = new DOMParser().parseFromString(new TextDecoder().decode(bytes), "text/html");
   dom.querySelectorAll("base,meta[http-equiv='refresh' i],meta[http-equiv='content-security-policy' i],iframe,object,embed").forEach((node) => node.remove());
-  const resources = createHtmlResourceLoader(root);
+  const resources = createHtmlResourceLoader(root, allowNetwork);
   for (const element of dom.querySelectorAll("script")) {
     const source = element.getAttribute("src");
     if (!allowScripts) { element.remove(); continue; }
+    if (source !== null && allowNetwork && /^https?:\/\//i.test(source)) continue;
     if (source !== null) {
       const code = await resources.script(source);
       if (code === null) { element.remove(); continue; }
@@ -151,8 +156,7 @@ export async function createOfflineHtmlPage(
     for (const attribute of ["src", "href"]) {
       const href = element.getAttribute(attribute);
       if (!href) continue;
-      // Only known VFS resources become self-contained data. Neither the
-      // network opt-in nor the opaque child can fetch parent-origin blobs.
+      // Never expose parent-origin blob URLs to the opaque child.
       const url = await resources.asset(href);
       if (url) element.setAttribute(attribute, url); else element.removeAttribute(attribute);
     }
@@ -166,7 +170,12 @@ export async function createOfflineHtmlPage(
   dom.head.prepend(bridge);
   const policy = dom.createElement("meta");
   policy.httpEquiv = "Content-Security-Policy";
-  policy.content = `default-src 'none'; script-src ${allowScripts ? "'unsafe-inline'" : `'nonce-${nonce}'`}; style-src 'unsafe-inline' data:; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
+  const web = allowNetwork ? " http: https:" : "";
+  const script = allowScripts ? `'unsafe-inline' 'unsafe-eval'${web}` : `'nonce-${nonce}'`;
+  const connect = allowNetwork ? "http: https: ws: wss:" : "'none'";
+  policy.content = `default-src 'none'; script-src ${script}; style-src 'unsafe-inline' data:${web}; ` +
+    `img-src data: blob:${web}; font-src data:${web}; media-src data: blob:${web}; connect-src ${connect}; ` +
+    "frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
   dom.head.prepend(policy);
   const url = URL.createObjectURL(new Blob([`<!doctype html>${dom.documentElement.outerHTML}`], { type: "text/html" }));
   return { url, token };

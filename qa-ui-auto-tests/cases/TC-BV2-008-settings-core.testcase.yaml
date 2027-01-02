@@ -11,7 +11,7 @@ description: >-
   Verify that execution remains blocked and observe the Native isolated origin log.
 modes: [browser, native]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1, F-BACKUP-1]
-fixtures: [reset_db, browser_site, file_open_files]
+fixtures: [reset_db, offline_local_html, browser_site, file_open_files]
 tags: [p0, regression, local, settings, proxy]
 timeout_sec: 320
 ui_standard: [UI-SRF-04, UI-BTN-04, UI-FBK-04, UI-KEY-02, UI-A11Y-01, UI-FRM-04, UI-CHK-03, UI-FRM-05, UI-PLAT-01, UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-PLAT-02, UI-SRF-01, UI-TAB-03, UI-DST-02, UI-DLG-10]

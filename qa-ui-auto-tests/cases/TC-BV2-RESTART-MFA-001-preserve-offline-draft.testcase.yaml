@@ -10,7 +10,7 @@ description: >-
 modes: [native]
 native_platforms: [Windows, Linux]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-MFA-1, F-Modules-1, F-Confirm-1]
-fixtures: [reset_db, module_offline_archive, file_open_files]
+fixtures: [reset_db, offline_local_html, module_offline_archive, file_open_files]
 tags: [p0, regression, browser, local, lifecycle, mfa, native-boundary]
 ui_standard: [UI-DLG-10, UI-INP-02, UI-DLG-05]
 timeout_sec: 420

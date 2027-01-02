@@ -1,20 +1,18 @@
 id: TC-BV2-WIN-004
 title: Windows browser host reaps an interrupted two-tab session and reopens explicitly
 description: >-
-  V-04. Observe a clean Windows QA Core before and after restart. Exercise the
-  candidate Rust host on this checkout with private temporary storage, real
-  named pipes, WebSockets and child processes from its own unit-test binary.
-  Require a contained child, disconnection of both tabs after abnormal exit,
-  explicit reopen, frame acknowledgement and graceful close. A missing final
-  reply must fail even on exit code zero. Check actual drive-letter process
-  paths and round trips through the Rust relay to controlled, authenticated
-  loopback HTTP and SOCKS5 upstreams. No CEF, certificate trust changes or
-  external destinations. If the observer cannot confirm exit, require a blocked
-  engine, no new page ticket and a retained profile marker. Use offline
-  WinVerifyTrust on a system image, reject mismatched handles and require
-  the normal launch path to refuse the unsigned test executable. This
-  case cannot qualify a signed browser. Check role uniqueness, IPv4 and IPv6
-  ownership, real TCP and UDP endpoint visibility and unexpected peers.
+  V-04. Observe a clean Windows QA Core before and after restart. Exercise the candidate Rust host on
+  this checkout with private temporary storage, real named pipes, WebSockets and child processes from
+  its own unit-test binary. Require a contained child, disconnection of both tabs after abnormal exit,
+  explicit reopen, frame acknowledgement and graceful close. A missing final reply must fail even on
+  exit code zero. Check actual drive-letter process paths and round trips through the Rust relay to
+  controlled, authenticated loopback HTTP and SOCKS5 upstreams. No CEF, certificate trust changes or
+  external destinations. If the observer cannot confirm exit, require a blocked engine, no new page
+  ticket and a retained profile marker. Use offline WinVerifyTrust on a system image, reject
+  mismatched handles and require the normal launch path to refuse the unsigned test executable. This
+  case cannot qualify a signed browser. Check role uniqueness, IPv4 and IPv6 ownership, real TCP and
+  UDP endpoint visibility and unexpected peers. Require all 16 named tests in host-jobs.json,
+  including the three runtime recovery vetoes.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -38,19 +36,25 @@ verification:
     requirement: Revoke the lost engine, disconnect both pages and use a new Job only for explicit reopen.
     actions: [1, 5]
     checkpoints:
-    - {step: 2, expectation: 'The isolated desktop opens.'}
-    - {step: 3, expectation: 'Identify the QA Core and record the retained marker.'}
-    - {step: 4, expectation: 'No runtime errors before restart.'}
-    - {step: 6, expectation: 'The desktop reopens.'}
-    - {step: 7, expectation: 'A new QA process owns the same binary and retained marker.'}
+    - {step: 2, expectation: The isolated desktop opens.}
+    - {step: 3, expectation: Identify the QA Core and record the retained marker.}
+    - {step: 4, expectation: No runtime errors before restart.}
+    - {step: 6, expectation: The desktop reopens.}
+    - {step: 7, expectation: A new QA process owns the same binary and retained marker.}
     - {step: 8, expectation: 'Require a live enrolled pipe peer, verified drive paths, matching generation, HTTP and SOCKS5 upstream authentication, remote hostname delivery, relay closure, two disconnected tabs, a new Job with a matching frame, final shutdown reply and empty tree. Reject missing replies. Deny new tickets and preserve the profile marker on an unconfirmed exit. Recheck Core ownership and marker.'}
-    - {step: 9, expectation: 'No runtime errors after restart or host loss.'}
+    - {step: 9, expectation: No runtime errors after restart or host loss.}
     results: [2, 3, 4, 6, 7, 8, 9]
   - id: V-04-WIN-TRUST
     requirement: Verify an unbound image through Windows trust and reject forbidden network endpoints.
     actions: [1, 5]
     checkpoints:
-    - {step: 8, expectation: 'Verify the embedded signature of the system wintrust.dll without executing the sample. Reject a different file handle. Require TRUST_E_NOSIGNATURE for the unsigned test peer and no work files or child process through the normal launch path.'}
+    - {step: 8, expectation: Verify the embedded signature of the system wintrust.dll without executing the sample. Reject a different file handle. Require TRUST_E_NOSIGNATURE for the unsigned test peer and no work files or child process through the normal launch path.}
+    results: [8]
+  - id: V-C09-OWNERS
+    requirement: Validate process retirement and marker ownership without opening a CEF engine.
+    actions: [1, 5]
+    checkpoints:
+    - {step: 8, expectation: 'Reject a running image, a held or replaced lease, hard links, foreign markers and a nonempty profile. Retry only an access-denied census and require a complete replacement snapshot. Check all 16 exact names, each once, with cef=false.'}
     results: [8]
   native:
   - {check: Windows host ownership and exit, method: automated, reason: Run the pinned Rust host tests with local pipes and separately observe QA Core.}

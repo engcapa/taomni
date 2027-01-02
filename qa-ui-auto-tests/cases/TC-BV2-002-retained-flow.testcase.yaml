@@ -8,7 +8,7 @@ description: >-
   Browser execution verifies the renderer and its fixture; native execution verifies real application settings and local document state.
 modes: [browser, native]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
-fixtures: [reset_db, file_open_files, browser_site]
+fixtures: [reset_db, offline_local_html, file_open_files, browser_site]
 tags: [p0, regression, browser, html, local, proxy]
 ui_standard: [UI-TAB-03, UI-DST-02, UI-FRM-04, UI-FBK-04]
 timeout_sec: 180

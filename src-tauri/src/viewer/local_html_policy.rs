@@ -5,6 +5,7 @@ pub(crate) mod ipc;
 pub(crate) mod legacy_catalog;
 pub(crate) mod legacy_source;
 pub(crate) mod link_choice;
+mod local_access;
 pub(crate) mod maintenance;
 #[cfg(test)]
 mod profile_tests;

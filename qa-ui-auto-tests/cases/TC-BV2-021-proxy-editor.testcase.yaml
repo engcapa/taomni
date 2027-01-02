@@ -4,7 +4,7 @@ covers: [F-BROWSER-1]
 tags: [p0, regression, browser, settings]
 fixtures: [reset_db]
 modes: [browser]
-ui_standard: [UI-INP-02, UI-DLG-04, UI-FOC-02]
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FOC-02, UI-FRM-04, UI-INP-02, UI-SEL-01]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-bv2-proxy-draft
@@ -15,6 +15,8 @@ steps:
 - wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- click: '[data-testid="bv2-route-accept"]'
 - wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
 - click: '[data-testid="bv2-proxy-edit"]'
 - assert_focus_on: '[data-testid="bv2-proxy-host"]'
@@ -25,15 +27,51 @@ steps:
 - click: '[data-testid="confirm-dialog-cancel"]'
 - assert_attribute: {selector: '[data-testid="bv2-proxy-host"]', name: value, equals: proxy.test}
 - click: '[data-testid="bv2-proxy-save"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- press: {selector: '[data-testid="bv2-route-cancel"]', key: Escape}
+- assert_focus_on: '[data-testid="bv2-proxy-save"]'
+- assert_attribute: {selector: '[data-testid="bv2-proxy-port"]', name: value, equals: '8080'}
+- click: '[data-testid="bv2-proxy-save"]'
+- click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-proxy-editor"]'
 - assert_text: {selector: '[data-testid="bv2-control"]', contains: proxy.test}
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
 - click: '[data-testid="bv2-proxy-reset"]'
 - click: '[data-testid="confirm-dialog-cancel"]'
 - assert_text: {selector: '[data-testid="bv2-control"]', contains: proxy.test}
 - click: '[data-testid="bv2-proxy-reset"]'
 - click: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="bv2-route-accept"]'
 - wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
 - assert_text: {selector: '[data-testid="bv2-gate"]', contains: G-CEF-01}
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"appProxy":"direct","saveMs":1300}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Home}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: ArrowDown}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- click: '[data-testid="bv2-route-cancel"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Home}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: ArrowDown}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_disabled: '[data-testid="bv2-proxy-mode"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="app"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: application proxy is off}
+- wait_for: '[data-testid="bv2-resolved-route"][data-route="direct"]'
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"appProxy":"blocked","applicationRevision":"2"}'}
+- click: '[data-testid="bv2-settings-reload"]'
+- wait_for: '[data-testid="bv2-resolved-route"][data-route="blocked"]'
+- assert_text: {selector: '[data-testid="bv2-control"]', contains: unlock its credentials}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"appProxy":"proxy","applicationRevision":"3"}'}
+- click: '[data-testid="bv2-route-retry"]'
+- wait_for: '[data-testid="bv2-resolved-route"][data-route="proxy"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -41,20 +79,48 @@ verification:
   - id: V-09-PROXY-DRAFT
     requirement: A dirty draft requires confirmation and a canceled reset preserves the saved endpoint.
     ui_standard: [UI-INP-02, UI-DLG-04, UI-FOC-02]
-    actions: [1, 2, 3, 4, 5, 6, 8, 9, 11, 13, 14, 15, 17, 19, 22, 23, 25, 26]
+    actions: [1, 2, 3, 4, 5, 6, 8, 9, 13, 15, 16, 17, 19, 21, 31, 32, 34, 35]
     checkpoints:
     - {step: 7, expectation: New identity uses direct mode.}
-    - {step: 10, expectation: Independent mode is saved without an endpoint.}
-    - {step: 12, expectation: Focus enters the host field.}
-    - {step: 16, expectation: A confirmation protects pending changes.}
-    - {step: 18, expectation: Host text survives a canceled discard.}
-    - {step: 20, expectation: The saved editor closes.}
-    - {step: 21, expectation: The endpoint appears in the summary.}
-    - {step: 24, expectation: Canceling reset preserves the endpoint.}
-    - {step: 27, expectation: Explicit reset restores direct mode.}
-    - {step: 28, expectation: Saving a proxy never satisfies the engine gate.}
-    - {step: 29, expectation: No runtime errors occurred.}
-    results: [7, 10, 12, 16, 18, 20, 21, 24, 27, 28, 29]
+    - {step: 12, expectation: Independent mode is saved without an endpoint.}
+    - {step: 14, expectation: Focus enters the host field.}
+    - {step: 18, expectation: A confirmation protects pending changes.}
+    - {step: 20, expectation: Host text survives a canceled discard.}
+    - {step: 28, expectation: The saved editor closes.}
+    - {step: 29, expectation: The endpoint appears in the summary.}
+    - {step: 33, expectation: Canceling reset preserves the endpoint.}
+    - {step: 37, expectation: Explicit reset restores direct mode.}
+    - {step: 38, expectation: Saving a proxy never satisfies the engine gate.}
+    - {step: 67, expectation: No runtime errors occurred.}
+    results: [7, 12, 14, 18, 20, 28, 29, 33, 37, 38, 67]
+  - id: V-C01-EDITOR
+    requirement: The draft survives a cancelled route review and a saved proxy is not reported as a live route.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [11, 23, 26, 27, 36]
+    checkpoints:
+    - {step: 10, expectation: Review opens on the safe action.}
+    - {step: 22, expectation: The draft discloses the peer-address risk.}
+    - {step: 24, expectation: The exact unsaved editor regains focus.}
+    - {step: 25, expectation: The original draft survives.}
+    - {step: 30, expectation: Saving while offline makes no claim of a connection.}
+    - {step: 39, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [10, 22, 24, 25, 30, 39]
+  - id: V-C02-APPLICATION
+    requirement: The application route reports disabled, failed and recovered states without a silent retry.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [40, 41, 42, 43, 45, 46, 47, 48, 50, 51, 52, 53, 58, 59, 62, 63]
+    checkpoints:
+    - {step: 49, expectation: Cancelling keeps Direct selected.}
+    - {step: 54, expectation: The control is disabled while the commit is outstanding.}
+    - {step: 55, expectation: Follow application is now the saved choice.}
+    - {step: 56, expectation: The application-off rule is visible.}
+    - {step: 57, expectation: Explicitly disabled application proxy resolves to direct.}
+    - {step: 60, expectation: An unreadable application proxy fails closed.}
+    - {step: 61, expectation: The failure supplies a recovery step.}
+    - {step: 64, expectation: Retry reads the repaired application route.}
+    - {step: 65, expectation: A revised route must be reviewed before first use.}
+    - {step: 66, expectation: Recovery did not start a page.}
+    results: [49, 54, 55, 56, 57, 60, 61, 64, 65, 66]
   native:
   - {check: Proxy activation, method: external, reason: The signed runtime and independent egress observer must qualify the actual network route.}
   visual:

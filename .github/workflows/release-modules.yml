@@ -149,7 +149,7 @@ jobs:
           slug = os.environ['MODULE_SLUG'].strip()
           tag = os.environ['RELEASE_TAG'].strip()
           package_only = os.environ['PACKAGE_ONLY'] == 'true'
-          macos_runner = os.environ['MACOS_RUNNER']
+          macos_runner = 'macos-15' if slug == 'tao-browser' and os.environ['MACOS_RUNNER'] == 'macos-15-intel' else os.environ['MACOS_RUNNER']
           rehearsal_baseline_run = os.environ['REHEARSAL_BASELINE_RUN'].strip()
           baseline_tag = os.environ['BASELINE_TAG'].strip()
           if not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', slug):
@@ -192,7 +192,7 @@ jobs:
               {'os': 'ubuntu-22.04', 'target': 'x86_64-unknown-linux-gnu', 'platform': 'linux-x86_64'},
               {'os': 'windows-2022', 'target': 'x86_64-pc-windows-msvc', 'platform': 'windows-x86_64'},
               {'os': macos_runner, 'target': 'aarch64-apple-darwin', 'platform': 'darwin-aarch64'},
-              {'os': ('macos-15-intel' if macos_runner == 'macos-15' else macos_runner), 'target': 'x86_64-apple-darwin', 'platform': 'darwin-x86_64'},
+              {'os': ('macos-15-intel' if slug == 'tao-browser' or macos_runner == 'macos-15' else macos_runner), 'target': 'x86_64-apple-darwin', 'platform': 'darwin-x86_64'},
           ]
           declared = set(manifest.get('platforms', []))
           if not declared or declared - {target['platform'] for target in targets}:
@@ -495,7 +495,7 @@ jobs:
         run: python scripts/stage-vnc-frontend.py trusted-desktop-frontend candidate/unsigned-module "$MODULE_SOURCE" "$FRONTEND_TOOLING" "$MODULE_SLUG"
       - name: Verify the native browser SDK and client before loading signing credentials
         if: needs.source.outputs.slug == 'tao-browser' && matrix.platform != 'windows-x86_64'
-        run: python .github/actions/tao-browser-runtime/portable.py verify '${{ matrix.platform }}' candidate/unsigned-module
+        run: python -I -B .github/actions/tao-browser-runtime/portable.py verify '${{ matrix.platform }}' candidate/unsigned-module
       - name: Verify the complete browser payload before loading signing credentials
         if: needs.source.outputs.slug == 'tao-browser' && matrix.platform == 'windows-x86_64'
         run: |

@@ -17,14 +17,21 @@ IMAGE_NAMES = frozenset({
 })
 
 
-def descendants(rows, core_pid: int, roots: set[int]) -> set[int]:
+def descendants(rows, core_pid: int, roots: set[int], hosted=None) -> set[int]:
     """Only classify names in the verified QA process tree, without command lines."""
     by_pid = {pid: (parent, name.casefold()) for pid, parent, name in rows}
+    parent = core_pid
+    if hosted is not None:
+        if hosted.app.pid != core_pid or roots != {hosted.browser.pid}:
+            raise StepError("The brokered WebView2 receipt belongs to another application")
+        hosted.verify(rows)
+        parent = hosted.parent
     if core_pid not in by_pid or not roots or any(
-        by_pid.get(pid) != (core_pid, "msedgewebview2.exe") for pid in roots
+        by_pid.get(pid) != (parent, "msedgewebview2.exe") for pid in roots
     ):
         raise StepError("Owned WebView2 roots changed during the Windows startup census")
-    owned = {core_pid}
+    # Include both trees even when a runtime broker created the browser.
+    owned = {core_pid, *roots}
     while children := {pid for pid, (parent, _) in by_pid.items() if parent in owned} - owned:
         owned.update(children)
     owned.remove(core_pid)
@@ -69,7 +76,8 @@ def observe_core(session, expected: str, *, listeners: set[tuple[str, int]] | No
             raise StepError("Windows QA binary differs from the verified candidate")
         if any(item.name.casefold() in IMAGE_NAMES for item in binary.parent.iterdir()):
             raise StepError("Found an adjacent CEF runtime in the QA application directory")
-        before = descendants(process_table(), app.pid, roots)
+        hosted = getattr(owner, "hosted", None)
+        before = descendants(process_table(), app.pid, roots, hosted)
         images = mapped_names(app.pid)
         if binary.name.casefold() not in images:
             raise StepError("Missing the QA executable in the process image census")
@@ -78,12 +86,13 @@ def observe_core(session, expected: str, *, listeners: set[tuple[str, int]] | No
         if listeners is not None:
             # Keep endpoints in memory only while comparing this owned process.
             listeners.update(_listeners(app.pid))
-        after = descendants(process_table(), app.pid, roots)
+        after = descendants(process_table(), app.pid, roots, hosted)
         if any(p.exit_code(0) is not None for p in owner.held):
             raise StepError("The Windows QA process changed during observation")
         return {
             "binarySha256": expected, "pid": app.pid, "created": app.created,
             "webview2Roots": len(roots), "mappedNames": len(images),
+            "webview2Owner": "driver-and-controller" if hosted is not None else "direct-child",
             "childrenBefore": len(before), "childrenAfter": len(after),
             "adjacentCef": False, "mappedCef": False, "cefChild": False,
         }

@@ -1,0 +1,219 @@
+id: TC-BV2-COMPAT-008
+title: Real browser input, identity boundaries and bounded recovery share one installed workbench
+description: >-
+  V-C09. Obtain an independent signed installation. Exercise two same-identity pages, Chinese
+  composition, zoom and independent private and persistent contexts. Require a cold restart, a
+  controlled host interruption, explicit replacement and two separate orderly closes.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+fixtures: [reset_db, browser_compat_installed, browser_compat_desktop]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat, native, browser-controlled]
+timeout_sec: 600
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FRM-04, UI-SEL-01, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-only-bv3-8-discard
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="settings-browser-manage"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
+- click: '[data-testid="bv2-browser-identities"]'
+- fill: {selector: '[data-testid="bv2-new-identity"]', value: Atlas}
+- click: '[data-testid="bv2-create"]'
+- wait_for: '[data-testid="bv2-new-identity"][value=""]'
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-identity"]', contains: Atlas}
+- press: {selector: '[data-testid="bv2-identity"]', key: Home}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_first}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: first
+- screenshot: installed-first.png
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_second}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: shared
+- browser_compat_action: composition
+- browser_compat_action: scroll-zoom
+- screenshot: installed-input.png
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: restored
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-identity"]', contains: Atlas}
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_atlas}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: isolated
+- click: '[data-testid="bv2-private"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_private}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: private
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: private-closed
+- click: '[data-testid="bv2-close-tab"]'
+- press: {selector: '[data-testid="bv2-identity"]', key: Home}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_browser_compat: identity-closed
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- assert_no_runtime_errors: null
+- native_restart_app: {expect_exit_confirmation: {title: Exit, message: 'There are 2 open tabs. Exit Taomni and close them?', confirm_label: Exit}}
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_restart}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: restart
+- browser_compat_action: interrupt
+- wait_for: '[data-testid="bv2-reconnect"]'
+- assert_browser_compat: lost
+- click: '[data-testid="bv2-reconnect"]'
+- assert_browser_compat: reconnected
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_replaced}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
+- assert_browser_compat: replaced
+- assert_browser_compat: before-close
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: closed
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-open-settings"]'
+- click: '[data-testid="bv2-browser-about"]'
+- click: '[data-testid="bv2-settings-reload"]'
+- assert_browser_compat: receipts
+- click: '[data-testid="tab-item"][data-tab-type="settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: {selector: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])', timeout_sec: 135}
+- click: '[data-testid="module-action-disable-tao-browser"]:enabled:not([aria-busy=true])'
+- wait_for: '[data-testid="module-action-enable-tao-browser"]'
+- assert_browser_compat: stopped
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C09-launch
+    requirement: Enter the installed renderer, create a second identity and obtain a sandboxed first frame.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [1, 2, 4, 5, 6, 7, 9, 11, 17, 18, 19, 21, 22, 24, 25, 26, 28, 29, 33]
+    checkpoints:
+    - {step: 8, expectation: The signed module store finishes scanning the installed package before enable.}
+    - {step: 10, expectation: The store finishes enabling the signed browser.}
+    - {step: 12, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 14, expectation: The installed host admits the Chrome transport policy.}
+    - {step: 15, expectation: The idle identity has no active worker.}
+    - {step: 16, expectation: A fresh identity requires its own first-use review.}
+    - {step: 20, expectation: Successful creation clears the new identity field.}
+    - {step: 23, expectation: The second identity is selectable through the signed renderer.}
+    - {step: 30, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 31, expectation: The dialog discloses the independent real-time route.}
+    - {step: 32, expectation: The dialog rules out direct web fallback.}
+    - {step: 34, expectation: Confirmation is consumed before page admission.}
+    - {step: 35, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 36, expectation: 'Fresh storage, one lease and one complete sandboxed process tree back the initial document.'}
+    results: [8, 10, 12, 14, 15, 16, 20, 23, 30, 31, 32, 34, 35, 36]
+  - id: V-C09-input
+    requirement: Deliver physical click, focus, English, Chinese composition, scrolling and zoom to the second document.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [38, 39, 40, 43, 44, 46]
+    checkpoints:
+    - {step: 41, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 42, expectation: 'Both live documents share the original storage, host, lease and tree, with distinct painted surfaces.'}
+    - {step: 47, expectation: 'The first page retains its mount and lease after exactly one trusted Chinese commit, a pointer click, scroll and zoom on the second.'}
+    results: [41, 42, 47]
+  - id: V-C09-storage
+    requirement: Other identities and private tabs receive independent engines without inheriting the first storage marker.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
+    actions: [48, 49, 51, 52, 56, 60, 61, 62, 66, 70, 72, 73, 74]
+    checkpoints:
+    - {step: 50, expectation: The second identity has an independent active workbench.}
+    - {step: 53, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 54, expectation: The dialog discloses the independent real-time route.}
+    - {step: 55, expectation: The dialog rules out direct web fallback.}
+    - {step: 57, expectation: Confirmation is consumed before page admission.}
+    - {step: 58, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 59, expectation: Two persistent roots back distinct local storage grants on the same origin.}
+    - {step: 63, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 64, expectation: The dialog discloses the independent real-time route.}
+    - {step: 65, expectation: The dialog rules out direct web fallback.}
+    - {step: 67, expectation: Confirmation is consumed before page admission.}
+    - {step: 68, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 69, expectation: The third engine has a fresh temporary root and no inherited marker. Preferences remain byte-identical.}
+    - {step: 71, expectation: The temporary directory is gone while both persistent leases and the second identity survive.}
+    - {step: 75, expectation: Only the original root and original painted document remain.}
+    results: [50, 53, 54, 55, 57, 58, 59, 63, 64, 65, 67, 68, 69, 71, 75]
+  - id: V-C09-restart
+    requirement: The final close retires both normal engines before cold start. Existing storage survives with a new lease.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [77, 79, 80, 81, 82, 85, 87, 88, 90, 92, 93]
+    checkpoints:
+    - {step: 76, expectation: The last page is live at the start of the bounded close interval.}
+    - {step: 78, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
+    - {step: 83, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
+    - {step: 84, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 89, expectation: The signed renderer and host pass verification before opening the browser engine.}
+    - {step: 94, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 95, expectation: 'The old desktop and host exited. A new process tree, fresh lock and retained identity produce a new first frame.'}
+    results: [76, 78, 83, 84, 89, 94, 95]
+  - id: V-C09-crash
+    requirement: Interrupt only the owned host and require explicit recovery without replay.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [96, 99, 101, 102, 106, 108, 109, 110, 111, 113, 114, 116]
+    checkpoints:
+    - {step: 98, expectation: The owning page reports loss. The tree and lease retire without replaying the document.}
+    - {step: 100, expectation: Explicit reconnect gives a new host session with no page and unchanged identity preferences.}
+    - {step: 103, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 104, expectation: The second recovery uses new process and lease identities and again reads only its own stored value.}
+    - {step: 105, expectation: The last page is live at the start of the bounded close interval.}
+    - {step: 107, expectation: 'The acknowledged page, native tree and lease disappear within fifteen seconds. The host stays alive.'}
+    - {step: 112, expectation: Native close and shutdown counters advance and the same verified host remains ready.}
+    - {step: 115, expectation: The signed module store finishes scanning the installed package before disable.}
+    - {step: 118, expectation: Only after final release does disabling stop the signed host and leave the desktop alive.}
+    - {step: 119, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [98, 100, 103, 104, 105, 107, 112, 115, 118, 119]
+  native:
+  - {check: Desktop ownership and process evidence, method: automated, reason: 'Use OS foreground input, trusted IME updates and the exact final controlled value. Match stable painted documents, profile markers, sandbox roles and fresh process identities. Never force a normal close.'}
+  visual:
+  - {check: Platform appearance and usability, method: manual, reason: 'Review retained screenshots, including platform decorations and input focus.'}

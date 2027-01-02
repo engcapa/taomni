@@ -1,6 +1,7 @@
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deferred } from "./tests/pluginFrontendHarness";
+import { requestBrowserWorkbench } from "./browserWorkbenchActivation";
 import { createPluginFrontendApi, installPluginFrontendHost } from "./pluginFrontendHost";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), cancel: vi.fn().mockResolvedValue(true), open: vi.fn() }));
@@ -22,6 +23,35 @@ describe("shared module host and activation-scoped requests", () => {
     expect(installPluginFrontendHost()).toBe(host);
     expect(Object.isFrozen(host)).toBe(true);
     expect(Object.getOwnPropertyDescriptor(globalThis, "__taomniHost")?.writable).toBe(false);
+  });
+
+  it("delivers explicit browser entries only to the matching live main tab without replay", () => {
+    let current = true;
+    const api = createPluginFrontendApi("tao-browser", () => current, "plugin-owner");
+    const show = vi.fn();
+    requestBrowserWorkbench("plugin-owner");
+    const stop = api.onBrowserWorkbenchRequested!(show);
+    requestBrowserWorkbench("plugin-other");
+    expect(show).not.toHaveBeenCalled();
+    requestBrowserWorkbench("plugin-owner");
+    expect(show).toHaveBeenCalledOnce();
+    current = false;
+    requestBrowserWorkbench("plugin-owner");
+    expect(show).toHaveBeenCalledOnce();
+    current = true;
+    stop();
+    requestBrowserWorkbench("plugin-owner");
+    expect(show).toHaveBeenCalledOnce();
+    api.onBrowserWorkbenchRequested!(show);
+    api.dispose();
+    requestBrowserWorkbench("plugin-owner");
+    expect(show).toHaveBeenCalledOnce();
+
+    for (const [slug, id] of [["tao-browser", "settings-tao-browser"], ["hello-plugin", "plugin-owner"]]) {
+      const other = createPluginFrontendApi(slug, () => true, id);
+      expect(other.onBrowserWorkbenchRequested).toBeUndefined();
+      other.dispose();
+    }
   });
 
   it("pins ordinary web links to the signed provider and cancels an unmounted caller", async () => {

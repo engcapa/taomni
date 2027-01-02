@@ -1,0 +1,416 @@
+id: TC-BV2-COMPAT-UI-006
+title: Read an original response and a distinct current document snapshot
+description: >-
+  Check the source reader on a simulated page, including keyboard entry, provenance, cancellation,
+  no-store, retry, document replacement and isolation from saved browsing data.
+modes: [browser]
+fixtures: [reset_db]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat]
+timeout_sec: 270
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FND-04, UI-FND-13, UI-SRF-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-compat-6
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-star"]'
+- wait_for: '[data-testid="bv2-star"][aria-pressed="true"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: unsubmitted draft 你好}
+- press: {selector: '[data-testid="bv2-address"]', key: Control+u, macos_key: Meta+Alt+u}
+- assert_count: {selector: '[data-testid="bv2-source-tab"]', equal: 0}
+- press: {selector: '[data-testid="bv2-page-input"]', key: Control+u, macos_key: Meta+Alt+u}
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- assert_text: {selector: '[data-testid="bv2-source-tab"]', contains: Original response · Before scripts ran}
+- assert_text: {selector: '[data-testid="bv2-source-tab"]', contains: 'https://preview.test'}
+- assert_visible: '[data-testid="bv2-page-input"][readonly]'
+- assert_count: {selector: '[data-testid="bv2-tab-strip"] .tb-tab[data-kind="web"] + [data-kind="source"][data-current="true"]', equal: 1}
+- assert_count: {selector: '[data-testid="bv2-address"]', equal: 0}
+- click: '[data-testid="bv2-tab-strip"] .tb-tab:first-child [role="tab"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: unsubmitted draft 你好}
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- assert_count: {selector: '[data-testid="bv2-tab-strip"] .tb-tab', equal: 2}
+- click: '[data-testid="bv2-source-find"]'
+- fill: {selector: '[data-testid="bv2-find-query"]', value: Browser QA}
+- press: {selector: '[data-testid="bv2-find-query"]', key: Enter}
+- press: {selector: '[data-testid="bv2-find-query"]', key: Shift+Enter}
+- press: {selector: '[data-testid="bv2-find-query"]', key: Escape}
+- wait_for: '[data-testid="bv2-find-query"][value=""]'
+- press: {selector: '[data-testid="bv2-find-query"]', key: Escape}
+- assert_not_visible: '[data-testid="bv2-find-query"]'
+- assert_focus_on: '[data-testid="bv2-page-input"]'
+- click: '[data-testid="bv2-source-wrap"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- assert_attribute: {selector: '[data-testid="bv2-source-wrap"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="bv2-snapshot"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="11"]'
+- assert_text: {selector: '[data-testid="bv2-source-tab"]', contains: Scripts may have changed it}
+- click: '[data-testid="bv2-original"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- click: '[data-testid="bv2-source-copy"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press: {selector: '[data-testid="confirm-dialog-cancel"]', key: Escape}
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="bv2-source-close"]'
+- assert_not_visible: '[data-testid="bv2-source-tab"]'
+- assert_focus_on: '[data-testid="bv2-page-input"]'
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="1"]'
+- assert_disabled: '[data-testid="bv2-back"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: unsubmitted draft 你好}
+- click: '[data-testid="bv2-new-tab"]'
+- assert_count: {selector: '[data-testid="bv2-recent"] li', equal: 1}
+- assert_text: {selector: '[data-testid="bv2-recent"]', contains: preview.test}
+- assert_count: {selector: '[data-testid="bv2-home"] [data-taomni-tooltip="https://preview.test/a"]', equal: 1}
+- click: '[data-testid="bv2-close-tab"]'
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://preview.test"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/empty'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="2"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="17"]'
+- assert_text: {selector: '[data-testid="bv2-source-tab"]', contains: document is empty}
+- assert_disabled: '[data-testid="bv2-source-copy"]'
+- click: '[data-testid="bv2-source-close"]'
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="2"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/large'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="3"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="13"]'
+- assert_text: {selector: '[data-testid="bv2-source-tab"]', contains: size or line limit}
+- assert_disabled: '[data-testid="bv2-source-copy"]'
+- click: '[data-testid="bv2-source-close"]'
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="3"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/retry'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="4"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="14"]'
+- assert_text: {selector: '[data-testid="bv2-source-tab"]', contains: full response is unavailable}
+- assert_disabled: '[data-testid="bv2-source-copy"]'
+- click: '[data-testid="bv2-source-retry"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- click: '[data-testid="bv2-source-close"]'
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="4"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/no-store'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="5"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="12"]'
+- assert_text: {selector: '[data-testid="bv2-source-tab"]', contains: response was not retained}
+- assert_disabled: '[data-testid="bv2-source-copy"]'
+- click: '[data-testid="bv2-snapshot"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="11"]'
+- click: '[data-testid="bv2-source-close"]'
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="5"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://another.test/navigate'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="6"]'
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://another.test"]'
+- click: '[data-testid="bv2-back"]'
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="7"]'
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://preview.test"]'
+- click: '[data-testid="bv2-forward"]'
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="8"]'
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://another.test"]'
+- click: '[data-testid="bv2-reload"]'
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="9"]'
+- wait_for: '[data-testid="bv2-surface"][data-page-origin="https://another.test"]'
+- assert_count: {selector: '[data-testid="bv2-tab-strip"] .tb-tab', equal: 1}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"toolMs":1500}'}
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="10"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="9"]'
+- click: '[data-testid="bv2-source-close"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- assert_count: {selector: '[data-testid="bv2-tab-strip"] .tb-tab', equal: 1}
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="9"]'
+- click: '[data-testid="bv2-tab-strip"] .tb-tab:first-child [role="tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/replaced'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-document-sequence="11"]'
+- click: '[data-testid="bv2-tab-strip"] .tb-tab:last-child [role="tab"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="19"]'
+- assert_disabled: '[data-testid="bv2-snapshot"]'
+- click: '[data-testid="bv2-source-close"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- eval_readonly: {expression: '!localStorage.getItem("taomni.preview.modules.tao-browser.v1").includes("Browser QA") && !localStorage.getItem("taomni.preview.modules.tao-browser.v1").includes("view-source:")', expect_truthy: true}
+- assert_no_runtime_errors: null
+- set_viewport: {width: 966, height: 825}
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: Home}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 10px}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- wait_for: '[data-testid="bv2-source-close"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-source-close"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-6-light-10.png
+- click: '[data-testid="bv2-source-close"]'
+- assert_not_visible: '[data-testid="bv2-source-tab"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: End}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 18px}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- wait_for: '[data-testid="bv2-source-close"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-source-close"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-6-light-18.png
+- click: '[data-testid="bv2-source-close"]'
+- assert_not_visible: '[data-testid="bv2-source-tab"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: Home}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 10px}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- wait_for: '[data-testid="bv2-source-close"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-source-close"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-6-dark-10.png
+- click: '[data-testid="bv2-source-close"]'
+- assert_not_visible: '[data-testid="bv2-source-tab"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: End}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 18px}
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://preview.test/a'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-view-source"]'
+- wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'
+- wait_for: '[data-testid="bv2-source-close"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-source-close"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-6-dark-18.png
+- click: '[data-testid="bv2-source-close"]'
+- assert_not_visible: '[data-testid="bv2-source-tab"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C11-OPEN
+    requirement: Open a single adjacent reader, show provenance, and leave the owner address draft and bookmark unchanged.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [1, 2, 3, 4, 5, 6, 7, 9, 11, 12, 13, 15, 17, 18, 20, 27, 29, 30]
+    checkpoints:
+    - {step: 14, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 16, expectation: A single ordinary bookmark was saved.}
+    - {step: 19, expectation: An address editor cannot invoke page source.}
+    - {step: 21, expectation: The platform shortcut opens the retained response first.}
+    - {step: 22, expectation: The source clearly identifies the original.}
+    - {step: 23, expectation: The reader discloses the owning origin.}
+    - {step: 24, expectation: Source input is read-only.}
+    - {step: 25, expectation: The reader is adjacent to its parent.}
+    - {step: 26, expectation: The reader has no address field.}
+    - {step: 28, expectation: Reading did not submit or overwrite the address draft.}
+    - {step: 31, expectation: The menu reselects the same reader.}
+    - {step: 32, expectation: Repeated open has not duplicated the source.}
+    results: [14, 16, 19, 21, 22, 23, 24, 25, 26, 28, 31, 32]
+  - id: V-C11-READ
+    requirement: Use find in both directions, toggle wrapping, switch source versions and dismiss the clipboard warning by keyboard.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
+    actions: [33, 34, 35, 36, 37, 39, 42, 45, 48, 50, 52, 54, 60, 64]
+    checkpoints:
+    - {step: 38, expectation: Escape first clears the search query.}
+    - {step: 40, expectation: Escape on an empty query ends search.}
+    - {step: 41, expectation: Find returns keyboard control to the source.}
+    - {step: 43, expectation: Wrapping retains the original response.}
+    - {step: 44, expectation: Wrap state is exposed.}
+    - {step: 46, expectation: The user explicitly requests the current document.}
+    - {step: 47, expectation: Snapshot provenance differs from the retained response.}
+    - {step: 49, expectation: The original is still available without a navigation.}
+    - {step: 51, expectation: Copy requires a new explicit decision.}
+    - {step: 53, expectation: Cancelling copy returns to the same reader.}
+    - {step: 55, expectation: Closing removes the reader.}
+    - {step: 56, expectation: The initiating page regains focus.}
+    - {step: 57, expectation: Only the requested document navigation committed.}
+    - {step: 58, expectation: No history entry was created by the reader.}
+    - {step: 59, expectation: The unsent address survives all source operations.}
+    - {step: 61, expectation: Only the regular site appears in recent sites.}
+    - {step: 62, expectation: The recorded origin is the visited site.}
+    - {step: 63, expectation: The bookmark is still bound to the page.}
+    - {step: 65, expectation: Closing the blank tab restores the original page.}
+    results: [38, 40, 41, 43, 44, 46, 47, 49, 51, 53, 55, 56, 57, 58, 59, 61, 62, 63, 65]
+  - id: V-C11-LIMITS
+    requirement: Report empty, oversized, incomplete and uncached responses separately and retry without reloading the page.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [66, 67, 69, 70, 74, 76, 77, 79, 80, 84, 86, 87, 89, 90, 94, 96, 98, 99, 101, 102, 106, 108]
+    checkpoints:
+    - {step: 68, expectation: Only the requested document navigation committed.}
+    - {step: 71, expectation: The reader exposes a distinct result for /empty.}
+    - {step: 72, expectation: The reason is actionable for /empty.}
+    - {step: 73, expectation: A missing response cannot be copied.}
+    - {step: 75, expectation: Only the requested document navigation committed.}
+    - {step: 78, expectation: Only the requested document navigation committed.}
+    - {step: 81, expectation: The reader exposes a distinct result for /large.}
+    - {step: 82, expectation: The reason is actionable for /large.}
+    - {step: 83, expectation: A missing response cannot be copied.}
+    - {step: 85, expectation: Only the requested document navigation committed.}
+    - {step: 88, expectation: Only the requested document navigation committed.}
+    - {step: 91, expectation: The reader exposes a distinct result for /retry.}
+    - {step: 92, expectation: The reason is actionable for /retry.}
+    - {step: 93, expectation: A missing response cannot be copied.}
+    - {step: 95, expectation: Retry recovers the original response.}
+    - {step: 97, expectation: Only the requested document navigation committed.}
+    - {step: 100, expectation: Only the requested document navigation committed.}
+    - {step: 103, expectation: The reader exposes a distinct result for /no-store.}
+    - {step: 104, expectation: The reason is actionable for /no-store.}
+    - {step: 105, expectation: A missing response cannot be copied.}
+    - {step: 107, expectation: A new snapshot is possible without retaining the response.}
+    - {step: 109, expectation: Only the requested document navigation committed.}
+    results: [68, 71, 72, 73, 75, 78, 81, 82, 83, 85, 88, 91, 92, 93, 95, 97, 100, 103, 104, 105, 107, 109]
+  - id: V-C11-HISTORY
+    requirement: Use Back, Forward and Reload after reading source. Each history entry is a page.
+    ui_standard: [UI-SRF-04, UI-A11Y-01]
+    actions: [110, 111, 114, 117, 120]
+    checkpoints:
+    - {step: 112, expectation: Only the requested document navigation committed.}
+    - {step: 113, expectation: A cross-origin navigation followed the no-store page.}
+    - {step: 115, expectation: Only the requested document navigation committed.}
+    - {step: 116, expectation: Back leads to the original site and skips the reader.}
+    - {step: 118, expectation: Only the requested document navigation committed.}
+    - {step: 119, expectation: Forward restores the subsequent site.}
+    - {step: 121, expectation: Only the requested document navigation committed.}
+    - {step: 122, expectation: Reload targets the current page.}
+    - {step: 123, expectation: The reader never returns through navigation.}
+    results: [112, 113, 115, 116, 118, 119, 121, 122, 123]
+  - id: V-C12-CANCEL
+    requirement: Cancellation and document replacement reject late receipts without exposing source in saved browsing data.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [124, 125, 126, 128, 129, 131, 134, 135, 137, 138, 139, 141, 144]
+    checkpoints:
+    - {step: 127, expectation: Only the requested document navigation committed.}
+    - {step: 130, expectation: The delayed read is cancellable.}
+    - {step: 132, expectation: The cancelled request is retired.}
+    - {step: 133, expectation: The late receipt did not recreate a reader.}
+    - {step: 136, expectation: A new read has its own request.}
+    - {step: 140, expectation: Only the requested document navigation committed.}
+    - {step: 142, expectation: A document change invalidates the original source.}
+    - {step: 143, expectation: A stale reader cannot target the new document.}
+    - {step: 145, expectation: The original page remains usable.}
+    - {step: 146, expectation: No source body or synthetic history entry was saved.}
+    results: [127, 130, 132, 133, 136, 140, 142, 143, 145, 146]
+  - id: V-C-APPEARANCE
+    requirement: The primary decision or tool stays reachable in light and dark at 10 px and 18 px.
+    ui_standard: [UI-FND-04, UI-FND-13, UI-A11Y-01]
+    actions: [148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 162, 164, 165, 166, 168, 169, 174, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 190, 192, 193, 194, 196, 197, 202, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 218, 220, 221, 222, 224, 225, 230, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 246, 248, 249, 250, 252, 253, 258]
+    checkpoints:
+    - {step: 147, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 160, expectation: The requested light theme is active.}
+    - {step: 161, expectation: The browser panel uses the 10 px UI preference.}
+    - {step: 167, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 170, expectation: The response reader finished before measuring the header.}
+    - {step: 172, expectation: The target fits the viewport in light at 10 px.}
+    - {step: 175, expectation: Closing returns to the owning page.}
+    - {step: 176, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 188, expectation: The requested light theme is active.}
+    - {step: 189, expectation: The browser panel uses the 18 px UI preference.}
+    - {step: 195, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 198, expectation: The response reader finished before measuring the header.}
+    - {step: 200, expectation: The target fits the viewport in light at 18 px.}
+    - {step: 203, expectation: Closing returns to the owning page.}
+    - {step: 204, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 216, expectation: The requested dark theme is active.}
+    - {step: 217, expectation: The browser panel uses the 10 px UI preference.}
+    - {step: 223, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 226, expectation: The response reader finished before measuring the header.}
+    - {step: 228, expectation: The target fits the viewport in dark at 10 px.}
+    - {step: 231, expectation: Closing returns to the owning page.}
+    - {step: 232, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 244, expectation: The requested dark theme is active.}
+    - {step: 245, expectation: The browser panel uses the 18 px UI preference.}
+    - {step: 251, expectation: The active surface advertises a live document and closed tools.}
+    - {step: 254, expectation: The response reader finished before measuring the header.}
+    - {step: 256, expectation: The target fits the viewport in dark at 18 px.}
+    - {step: 259, expectation: Closing returns to the owning page.}
+    - {step: 260, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [147, 160, 161, 167, 170, 172, 175, 176, 188, 189, 195, 198, 200, 203, 204, 216, 217, 223, 226, 228, 231, 232, 244, 245, 251, 254, 256, 259, 260]
+  native:
+  - {check: Actual desktop and OS behavior, method: external, reason: The browser fixture runs the renderer with simulated receipts. It cannot create an OS permission or a CEF process.}
+  visual:
+  - {check: 'Clipping, focus rings and foreground contrast', method: manual, reason: Geometry and actions check reachability. Inspect the rendered controls in light and dark at both font endpoints.}

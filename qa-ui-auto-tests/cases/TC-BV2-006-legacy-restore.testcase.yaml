@@ -5,7 +5,7 @@ covers: [F-BACKUP-1, F-BROWSER-1, F-FILEOPEN-1]
 tags: [p1, browser, backup, native]
 modes: [native]
 ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09, UI-CHK-03, UI-FRM-04, UI-FBK-04, UI-DLG-05, UI-BTN-05, UI-FBK-02]
-fixtures: [reset_db, backup_cloud, file_open_files]
+fixtures: [reset_db, offline_local_html, backup_cloud, file_open_files]
 timeout_sec: 390
 steps:
 - open: ${cfg.app.base_url}

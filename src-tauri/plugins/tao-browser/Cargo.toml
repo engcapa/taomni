@@ -1,13 +1,18 @@
 [package]
 name = "taomni-plugin-tao-browser"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.94"
 publish = false
 
 [features]
-posix-cef-release = []
+posix-cef-candidate = []
+# Pairs the host with a separately built and pinned Linux namespace client.
+linux-namespace-comparison = ["posix-cef-candidate"]
+posix-cef-release = ["posix-cef-candidate"]
 windows-cef-candidate = []
+# A public-origin comparison must never activate the loopback workbench.
+windows-cef-comparison = ["windows-cef-candidate"]
 windows-cef-release = ["windows-cef-candidate"]
 windows-cef-local-qualification = ["windows-cef-candidate"]
 
@@ -19,27 +24,30 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 taomni-egress-forwarder = { path = "../../crates/taomni-egress-forwarder" }
 url = "2"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 tempfile = "3"
 sha2 = "0.10"
+base64 = "0.22"
+zeroize = "1"
 tungstenite = "0.29"
 
-[target.'cfg(windows)'.dev-dependencies]
-base64 = "0.22"
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 sha1 = "0.10"
-zeroize = "1"
 windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_Security",
     "Win32_Security_Cryptography", "Win32_Security_WinTrust",
     "Win32_Security_Authorization", "Win32_Security_Isolation",
     "Win32_System_ProcessStatus", "Win32_NetworkManagement_IpHelper",
-    "Win32_Networking_WinSock",
+    "Win32_Networking_WinSock", "Win32_NetworkManagement_WindowsFilteringPlatform",
+    "Win32_System_Rpc",
     "Wdk_System_Threading", "Win32_UI_Shell",
     "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Pipes",
     "Win32_System_SystemInformation", "Win32_System_Diagnostics_ToolHelp",
 ] }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"

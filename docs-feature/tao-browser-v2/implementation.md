@@ -465,6 +465,8 @@
 <a id="task-05a"></a>
 ### TASK-05A　独立身份与无痕上下文
 
+- **兼容增补**　按 TASK-C01、04、05 分配身份根目录和无痕、诊断临时租约。恢复跨越资料代次后重新复核网络，保留本机沙箱偏好。验证 COMPAT-001、006、007、011、013。
+
 - **插件存储**　前置 03C　｜　AC-05 → V-08、V-10　｜　风险 R-12
 - **实施与交付**　M/profiles、M/cef、P/host/profile.rs、R/backup/plugins/。绑定独占 root、隔离上下文和备份分类，先排除私有数据再创建真实 profile。身份规则（模块、精确主机、子域名）复用 `taomni-browser-routing` 的 `RouteSelector`/`RouteRule`，供 04D 选身份；旧规则数据不导入。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-040、TC-BROWSER-041、TC-BROWSER-050、TC-BROWSER-058。拟补 `TC-BV2-019`（N，`TC-BV2-019-identity-context.testcase.yaml`）。
@@ -473,6 +475,8 @@
 <a id="task-05b"></a>
 ### TASK-05B　服务端出口与默认直连
 
+- **兼容增补**　按 TASK-C02、03 在实际连接处执行目的地址策略。分别观察直接连接、固定代理、认证转发、WebRTC 和 HTTP/3。COMPAT-002～004 同时要求拒绝和正向数据证据。
+
 - **网络 / 插件**　前置 05A、01B、01H　｜　AC-05 → V-09、V-14　｜　风险 R-08
 - **实施与交付**　R/proxy/、API services/、M/network。实现 none/app/custom、实际出口确认、DNS/长连接约束和变更屏障；认证代理经 01H 的转发 crate 接入。本卡用受控测试入口注入身份和代理配置，不要求 05C、05D 的界面已完成。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-006、TC-BROWSER-020、TC-BROWSER-046、TC-BROWSER-073、TC-BROWSER-074、TC-BROWSER-075、TC-BROWSER-076。拟补 `TC-BV2-020`（N，`TC-BV2-020-egress-default.testcase.yaml`）。
@@ -480,6 +484,8 @@
 
 <a id="task-05c"></a>
 ### TASK-05C　Settings 代理编辑和真实生效
+
+- **兼容增补**　按 TASK-C01、02 通过 Core 复用 AppProxyPanel。验证 COMPAT-UI-001、002、TC-BV2-021 以及 COMPAT-001、002 的窗口失效、加密绑定、会话和重置。
 
 - **插件 UI / 网络**　前置 05B、03D　｜　AC-05 → V-09、V-13、V-14　｜　风险 R-08、R-19
 - **实施与交付**　M/frontend/settings、共享编辑器、AppProxyPanel.tsx 与 Vault 凭据服务。落实 §5.3 原有选择器、应用提示、独立弹窗、确认、局部重置和保存回执。
@@ -491,6 +497,8 @@
 <a id="task-04a"></a>
 ### TASK-04A　导航、工作区与窗口
 
+- **兼容增补**　按 TASK-C05～07 处理已提交目标、独立工具窗口、右侧停靠原型和相邻源码标签。用 DRAFT-002、COMPAT-008～013 核对真实所有者、回收、强退与签名双版本回退。
+
 - **插件交互**　前置 03D、05B　｜　AC-04 → V-06、V-07　｜　风险 R-07
 - **实施与交付**　M/frontend、M/navigation、M/surface。实现地址与搜索、前后退、停止/重载、标签、弹窗、受信层与窗口移交。与 04B、05C 一起验收前仅限受控页面。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-001、TC-BROWSER-002、TC-BROWSER-004、TC-BROWSER-016、TC-BROWSER-022。拟补 `TC-BV2-022`（B+N，`TC-BV2-022-navigation.testcase.yaml`）。
@@ -499,6 +507,8 @@
 <a id="task-04b"></a>
 ### TASK-04B　页面权限与安全拒绝
 
+- **兼容增补**　按 TASK-C03、04 分离设备同意、系统拒绝、实时数据通道与 Core 逐次诊断授权。验证 COMPAT-UI-003、004、COMPAT-004～007、011。
+
 - **插件安全**　前置 03B、05B　｜　AC-04 → V-07　｜　风险 R-13
 - **实施与交付**　M/policy、M/cef、可信许可 UI。按 §6.2 落实逐回调决策和默认拒绝，覆盖 popup、子帧、后台和 OS 请求。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-025、TC-BROWSER-055、TC-BROWSER-057、TC-BROWSER-062、TC-BROWSER-064、TC-BROWSER-069。拟补 `TC-BV2-023`（N，`TC-BV2-023-site-policy.testcase.yaml`）。
@@ -506,6 +516,8 @@
 
 <a id="task-04c"></a>
 ### TASK-04C　系统键盘、焦点与可访问性
+
+- **兼容增补**　按 TASK-C05～07 实现页面局部按键、检查元素和双视图查找、复制与关闭。验证 COMPAT-UI-005、006、COMPAT-008～011。分别记录系统投递、输入法、工具焦点、菜单与退出结果。
 
 - **插件 UI / 平台**　前置 04A、04B、05C　｜　AC-04 → V-06、V-13　｜　风险 R-07
 - **实施与交付**　M/frontend、窗口输入适配、src/lib/nativeAppMenu.ts、QA/fixtures/ui-contract-registry.yaml。登记命令归属、IME、焦点释放和可信覆盖层。

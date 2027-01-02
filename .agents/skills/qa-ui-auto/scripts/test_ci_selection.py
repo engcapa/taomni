@@ -411,6 +411,20 @@ class SelectionTests(unittest.TestCase):
         other = make_plan(args(scope='selected', case_ids='TC-IDE-C6-05-query-definition-reveal-history-native', modes='native'))
         self.assertTrue(all('java-real-project' not in entry['capabilities'] for entry in other['entries']))
 
+    def test_browser_drafts_only_require_the_signed_build_in_native_mode(self):
+        cid = "TC-BV2-DRAFT-002"
+        with patch.dict(os.environ, TAOMNI_QA_BROWSER_COMPAT=""):
+            plan = make_plan(args(scope="selected", case_ids=cid, platforms="linux"))
+        self.assertEqual([e["mode"] for e in plan["entries"] if cid in e["selected_ids"]], ["browser"])
+        self.assertTrue(any(g["case"] == cid and g["mode"] == "native"
+                            and "signed comparison" in g["reason"] for g in plan["gaps"]))
+        with patch.dict(os.environ, TAOMNI_QA_BROWSER_COMPAT="1"):
+            plan = make_plan(args(scope="selected", case_ids=cid, modes="native"))
+        entries = [e for e in plan["entries"] if cid in e["selected_ids"]]
+        self.assertEqual({e["platform_key"] for e in entries}, {"linux", "macos", "windows"})
+        self.assertTrue(all("release" in e["capabilities"] for e in entries))
+        self.assertFalse([g for g in plan["gaps"] if g["case"] == cid])
+
     def test_opt_in_fixture_cases_become_declared_gaps_without_a_credential(self):
         plan = make_plan(args(scope='all', platforms='linux', modes='native'))
         gapped = {gap['case'] for gap in plan['gaps']}

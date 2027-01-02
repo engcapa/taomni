@@ -19,6 +19,10 @@ const TTL: Duration = Duration::from_secs(15 * 60);
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Area {
     Application,
+    // Only the trusted browser window endpoint can create this owner.
+    // No generic proxy_editor_* request may deserialize it from the IPC.
+    #[serde(skip_deserializing)]
+    Browser,
 }
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Owner {
@@ -52,7 +56,7 @@ pub(crate) struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_endpoint: Option<Endpoint>,
 }
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Edit {
     pub edit_id: String,
@@ -86,6 +90,7 @@ struct Slot {
 }
 #[derive(Clone)]
 pub(crate) struct Secret {
+    pub(super) recipient: Option<[u8; 32]>,
     pub kept: Arc<std::sync::atomic::AtomicBool>,
     pub id: Uuid,
     pub token: String,
@@ -131,6 +136,15 @@ fn clean(s: &str, n: usize) -> bool {
 fn endpoint(c: &AppProxyConfig) -> (&str, &str, u16) {
     (&c.kind, &c.host, c.port)
 }
+fn recipient(config: &AppProxyConfig) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let bytes = Zeroizing::new(
+        serde_json::to_vec(&(endpoint(config), &config.username))
+            .expect("validated proxy endpoint"),
+    );
+    Sha256::digest(&*bytes).into()
+}
+
 fn token() -> String {
     Uuid::new_v4().simple().to_string()
 }
@@ -175,6 +189,16 @@ pub(super) fn safe_host(raw: &str) -> Option<String> {
     url::Host::parse(h).ok().map(|_| h.to_owned())
 }
 impl Book {
+    pub(crate) fn browser_ready(&self) -> bool {
+        self.application == application::Lifecycle::Ready
+    }
+
+    pub(crate) fn end_browser(&mut self, owner: &Owner) {
+        if owner.area == Area::Browser {
+            self.slots.retain(|item| item.owner != *owner);
+        }
+    }
+
     pub(crate) fn clear(&mut self) {
         self.slots.clear()
     }
@@ -254,6 +278,45 @@ impl Book {
         id: &str,
         secret: String,
     ) -> Result<String, String> {
+        if o.area != Area::Application {
+            return Err(error());
+        }
+        self.stage_for(o, base, id, secret, None)
+    }
+
+    pub(crate) fn stage_browser(
+        &mut self,
+        o: &Owner,
+        base: &AppProxyConfig,
+        edit: &Edit,
+        secret: String,
+    ) -> Result<String, String> {
+        if o.area != Area::Browser || edit.mode != "manual" || !edit.enabled {
+            return Err(error());
+        }
+        let mut target = edit.clone();
+        target.password_change = None;
+        let planned = self.plan(o, base, &target)?;
+        if planned.config.host.is_empty() {
+            return Err("invalid-proxy-host".into());
+        }
+        self.stage_for(
+            o,
+            base,
+            &edit.edit_id,
+            secret,
+            Some(recipient(&planned.config)),
+        )
+    }
+
+    fn stage_for(
+        &mut self,
+        o: &Owner,
+        base: &AppProxyConfig,
+        id: &str,
+        secret: String,
+        recipient: Option<[u8; 32]>,
+    ) -> Result<String, String> {
         let value = Zeroizing::new(secret);
         if value.is_empty() || value.len() > 8192 {
             return Err("invalid-proxy-password".into());
@@ -264,6 +327,7 @@ impl Book {
             return Err("proxy-staging-limit".into());
         }
         s.staged.push(Secret {
+            recipient,
             kept: Default::default(),
             id: Uuid::new_v4(),
             token: t.clone(),
@@ -327,6 +391,11 @@ impl Book {
                     .iter()
                     .find(|v| v.token == *change)
                     .ok_or_else(error)?;
+                if o.area == Area::Browser
+                    && (c.mode != "manual" || v.recipient != Some(recipient(&c)))
+                {
+                    return Err(error());
+                }
                 c.password_ref = format!("vault:{}", v.id);
                 secret = Some(v.clone());
             }

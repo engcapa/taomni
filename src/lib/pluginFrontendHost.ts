@@ -1,6 +1,9 @@
 import * as React from "react";
+import { openBrowserDrafts } from "./browserDrafts";
+import { browserWorkbenchRequests } from "./browserWorkbenchActivation";
 import { receiveBrowserLinks } from "./webLinks/browserHandoff";
-import { browserPages } from "./browserPage";
+import { browserDownloads } from "./browserDownloads";
+import { browserDiagnostics, browserPages } from "./browserPage";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createPortal, flushSync } from "react-dom";
 import { create, createStore, useStore } from "zustand";
@@ -17,6 +20,7 @@ import { formatShortcutDisplay } from "./notepad/commands/keymap";
 import { PLUGIN_CORE_API_VERSION } from "./pluginRegistry";
 import { isTauriRuntime } from "./runtime";
 import { AnchoredMenu } from "../components/ui/AnchoredMenu";
+import { BrowserProxyEditor } from "../components/settings/BrowserProxyEditor";
 import { ReferenceRateNetworkSettings } from "../components/plugins/ReferenceRateNetworkSettings";
 
 import { WorkspaceFileSlot } from "../components/documentworkspace/WorkspaceFileSlot";
@@ -33,7 +37,14 @@ export interface PluginFrontendApi {
   /** Signed modules can request an ordinary GET link, never inspect browser data. */
   openBrowserLink?: (url: string) => Promise<void>;
   receiveBrowserLinks?: typeof receiveBrowserLinks;
+  onBrowserWorkbenchRequested?: ReturnType<typeof browserWorkbenchRequests>;
+  openDrafts?: ReturnType<typeof openBrowserDrafts>;
   openPage?: ReturnType<typeof browserPages>;
+  downloads?: ReturnType<typeof browserDownloads>;
+  IndependentProxyEditor?: typeof BrowserProxyEditor;
+  requestDiagnostics?: ReturnType<typeof browserDiagnostics>;
+  watchBrowserState?: (callback: () => void) => () => void;
+  onBrowserRevocation?: (callback: () => void) => () => void;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
   deferCleanup?: (command: string, payload?: unknown) => () => void;
   transfer?: PluginBinaryTransfer;
@@ -71,7 +82,7 @@ export class PluginRequestError extends Error {
 const TRANSFER_CHUNK_BYTES = 4 * 1024 * 1024;
 
 /** Each mounted tab owns cancellation; callbacks from an old activation fail closed. */
-export function createPluginFrontendApi(slug: string, isCurrent: () => boolean): PluginFrontendApi {
+export function createPluginFrontendApi(slug: string, isCurrent: () => boolean, tabId?: string): PluginFrontendApi {
   const linkLifetime = new AbortController();
   const requests = new Map<string, () => void>();
   const cleanups = new Set<() => void>();
@@ -120,7 +131,58 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
     calculatorRateUpdates: slug === "calculator",
     ...(slug === "tao-browser" ? {
       receiveBrowserLinks,
-      ...(native ? { openPage: browserPages(linkLifetime.signal, isCurrent) } : {}),
+      ...(tabId?.startsWith("plugin-") && !window.location.hash.startsWith("#plugin=") &&
+        !new URLSearchParams(window.location.search).has("plugin")
+        ? {
+          openDrafts: openBrowserDrafts(tabId, () => !disposed && isCurrent(), linkLifetime.signal),
+          onBrowserWorkbenchRequested: browserWorkbenchRequests(tabId, isCurrent, linkLifetime.signal),
+        } : {}),
+      onBrowserRevocation: (callback: () => void) => {
+        let stopped = false;
+        const revoke = () => { if (!stopped && !disposed && isCurrent()) callback(); };
+        const listener = native ? import("@tauri-apps/api/event")
+          .then(({ listen }) => listen("browser-owner-revoked", revoke)).catch(() => undefined) : undefined;
+        return () => {
+          stopped = true;
+          void listener?.then((remove) => remove?.());
+        };
+      },
+      watchBrowserState: (callback: () => void) => {
+        let stopped = false;
+        const changed = () => { if (!stopped && !disposed && isCurrent()) callback(); };
+        const listener = native ? import("@tauri-apps/api/event")
+          .then(({ listen }) => listen("browser-policy-changed", changed)).catch(() => undefined) : undefined;
+        const storage = (event: StorageEvent) => {
+          if (event.key === "taomni.preview.modules.tao-browser.v1" ||
+              event.key === "taomni.preview.tao-browser.compat.v1") changed();
+        };
+        if (!native) {
+          window.addEventListener("browser-policy-changed", changed);
+          window.addEventListener("storage", storage);
+        }
+        return () => {
+          stopped = true;
+          window.removeEventListener("browser-policy-changed", changed);
+          window.removeEventListener("storage", storage);
+          void listener?.then((remove) => remove?.());
+        };
+      },
+      ...(native ? {
+        IndependentProxyEditor: BrowserProxyEditor,
+        downloads: browserDownloads(linkLifetime.signal, isCurrent, getLocale),
+        openPage: browserPages(linkLifetime.signal, isCurrent, getLocale),
+        requestDiagnostics: browserDiagnostics(linkLifetime.signal, isCurrent, getLocale),
+      } : typeof __TAOMNI_BROWSER_FIXTURES__ !== "undefined" && __TAOMNI_BROWSER_FIXTURES__ ? {
+        downloads: previewTransfers(linkLifetime.signal, isCurrent),
+        openPage: async (request, signal) => {
+          const { open } = await import("../stubs/browserPagePreview");
+          return open(request, signal, linkLifetime.signal, isCurrent);
+        },
+        requestDiagnostics: async (request, signal) => {
+          const { diagnostic } = await import("../stubs/browserPagePreview");
+          return diagnostic(request, signal, linkLifetime.signal, isCurrent);
+        },
+      } : {}),
     } : {}),
     openBrowserLink: async (url) => {
       if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
@@ -209,4 +271,21 @@ export function installPluginFrontendHost(): PluginFrontendHost {
     Object.defineProperty(globalThis, "__taomniHost", { value: host, configurable: false, writable: false });
   }
   return host;
+}
+
+function previewTransfers(signal: AbortSignal, live: () => boolean): ReturnType<typeof browserDownloads> {
+  const service = import("../stubs/browserDownloadPreview").then(({ downloadPreview }) => downloadPreview(signal, live));
+  return {
+    watch(owner, update, failed) {
+      let active = true;
+      let off: (() => void) | undefined;
+      void service.then((value) => {
+        if (active && live() && !signal.aborted) off = value.watch(owner, update, failed);
+      }).catch(() => { if (active && live() && !signal.aborted) failed(); });
+      return () => { active = false; off?.(); };
+    },
+    async control(target, operation) {
+      return (await service).control(target, operation);
+    },
+  };
 }

@@ -11124,7 +11124,7 @@ dependencies = [
 
 [[package]]
 name = "taomni"
-version = "0.6.15"
+version = "0.6.16"
 dependencies = [
  "aes 0.9.3",
  "aes-gcm 0.10.3",
@@ -11359,6 +11359,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -11832,10 +11833,12 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-tao-browser"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
+ "cc",
  "libc",
+ "pkg-config",
  "serde",
  "serde_json",
  "sha1 0.10.7",

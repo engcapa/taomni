@@ -60,3 +60,28 @@ class BrowserTabObservationTest(TestCase):
                 self.assertEqual([], _check(result, {"phases": phases}, {}))
                 failures = _check(result, {"unique_ids": True, "active_kind": "local", "count": 1}, {})
                 self.assertEqual(3, len(failures))
+
+    def test_workbench_reports_pinned_blank_and_mixed_legacy_owners(self):
+        current = """
+        <section data-testid="plugin-detached-window">
+          <section data-testid="bv2-workbench">
+            <div data-testid="bv2-tab-strip">
+              <div data-testid="bv2-document-tab" data-tab-id="a" data-kind="web"
+                 data-phase="blank" data-active="true" data-pinned="true">
+                <button class="tb-tab-label"><span dir="auto">New tab</span></button>
+              </div>
+            </div>
+          </section>
+        </section>
+        """
+        after = observe(current)
+        self.assertTrue(after["surface"]["workspace"])
+        self.assertEqual(after["surface"]["windowKind"], "detached")
+        self.assertTrue(after["tabs"][0]["pinned"])
+        self.assertEqual([], _check(after, {
+            "surface_detached": True, "active_index": 0, "count": 1,
+            "active_title_contains": "New tab", "kinds": ["web"], "phases": ["blank"],
+        }, {}))
+        mixed = observe(BROWSER + current + OFFLINE)
+        self.assertEqual(["ready", "blank", "pending"], [t["phase"] for t in mixed["tabs"]])
+        self.assertTrue(_check(mixed, {"unique_ids": True}, {}))

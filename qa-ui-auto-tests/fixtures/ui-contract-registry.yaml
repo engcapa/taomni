@@ -574,9 +574,15 @@ dialogs:
     first: bv2-proxy-host
     last: bv2-proxy-cancel
     return_to: bv2-proxy-edit
+    route_review:
+      panel: bv2-route-review
+      cancel: bv2-route-cancel
+      accept: bv2-route-accept
+      error: bv2-proxy-error
     open:
       - open: ${cfg.app.base_url}
       - vault_first_run: qa-bv2-proxy-draft
+      - seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
       - seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
       - reload_window: null
       - click: '[data-testid="ribbon-settings"]'
@@ -584,6 +590,7 @@ dialogs:
       - wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
       - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
       - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+      - click: '[data-testid="bv2-route-accept"]'
       - wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
       - click: '[data-testid="bv2-proxy-edit"]'
   - slug: browser-local-proxy

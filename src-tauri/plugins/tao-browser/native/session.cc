@@ -55,6 +55,18 @@ bool Session::Open(uint32_t id) {
     if (auto self = weak.lock(); self && !self->stopping_ && !self->pipe_.Signal(id, "end"))
       self->Stop();
   };
+  if (reserved.services.web_downloads) {
+    reserved.services.checkpoint = [send = endpoint.send](uint32_t sequence) {
+      // Neither a path nor an arbitrary page-controlled string crosses
+      // the channel. The host already knows the foreground destination.
+      std::vector<uint8_t> message{'R'};
+      for (int i = 0; i < 4; ++i) message.push_back(uint8_t(sequence >> (8 * i)));
+      send(std::move(message));
+    };
+    auto data = std::make_shared<DownloadServices>();
+    data->send = endpoint.send;
+    reserved.services.downloads = std::move(data);
+  }
   auto channel = Channel::Attach(std::move(reserved.context), std::move(reserved.services),
                                  std::move(endpoint), std::move(reserved.destination));
   if (!channel) return false;
@@ -79,6 +91,11 @@ bool Session::Dispatch(std::span<const uint8_t> message) {
   }
   if (id) {
     auto page = pages_.find(id);
+    if (payload.front() == 'D') {
+      // Private supervisor command, outside the TB renderer sequence.
+      if (page == pages_.end() || closed_.contains(id)) return id <= last_;
+      return page->second->Download(payload.subspan(1));
+    }
     return page != pages_.end() && !closed_.contains(id) && page->second->Receive(payload);
   }
   switch (payload.front()) {

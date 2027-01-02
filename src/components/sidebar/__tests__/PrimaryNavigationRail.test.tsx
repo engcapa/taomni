@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrimaryNavigationRail } from "../PrimaryNavigationRail";
+import { browserWorkbenchRequests } from "../../../lib/browserWorkbenchActivation";
 import { useAppStore } from "../../../stores/appStore";
 import { useWorkspacePlatformStore } from "../../../stores/workspacePlatformStore";
 import { useToolWindowStripeStore } from "../../editor/workspace/toolWindowStripeStore";
@@ -10,6 +11,8 @@ import { useChatStore } from "../../../stores/chatStore";
 import { useAiStore } from "../../../stores/aiStore";
 import { DEFAULT_CONFIG } from "../../../stores/ai/defaults";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
+import { usePluginFrontendStore } from "../../../stores/pluginFrontendStore";
+import { moduleRecord } from "../../../lib/tests/pluginFrontendHarness";
 import { useExplorerStore } from "../../../stores/explorerStore";
 vi.mock("../../../lib/explorer/openExplorer", () => ({ openExplorer: vi.fn(async () => "explorer-home") }));
 
@@ -93,6 +96,48 @@ describe("PrimaryNavigationRail (TASK-02)", () => {
     expect(within(rail).getByTestId("nav-mode-home").getAttribute("aria-label")).toBe("Home");
     expect(within(rail).queryByTestId("side-tab-browser")).toBeNull();
     expect(within(rail).queryByTestId("side-tab-html-preview")).toBeNull();
+  });
+
+  it("opens the signed browser between Sessions and Explorer and reuses it on every activation", async () => {
+    const user = userEvent.setup();
+    const previous = usePluginFrontendStore.getState();
+    const record = moduleRecord();
+    const slug = "tao-browser";
+    record.slug = slug;
+    record.manifest = { ...record.manifest!, id: "taomni-plugin-tao-browser", slug,
+      tabs: [{ kind: slug, title: "Tao Browser" }] };
+    usePluginFrontendStore.setState({ records: { [slug]: record }, listedSlugs: null,
+      status: "ready", pending: new Set(), attach: () => () => {} });
+    try {
+      render(<PrimaryNavigationRail />);
+      const bar = screen.getByTestId("rail-mode-group");
+      const order = Array.from(bar.querySelectorAll("button")).map((button) => button.dataset.testid);
+      expect(order).toEqual([...MODE_ORDER.slice(0, 3), "side-tab-browser", ...MODE_ORDER.slice(3)]);
+      const entry = within(bar).getByTestId("side-tab-browser");
+      expect(entry).toHaveAccessibleName("Tao Browser");
+      entry.focus();
+      await user.keyboard("{Enter}");
+      const id = useAppStore.getState().activeTabId;
+      expect(entry).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("side-tab-sessions")).toHaveAttribute("aria-pressed", "false");
+      const showPages = vi.fn();
+      const stop = browserWorkbenchRequests(id!, () => true, new AbortController().signal)(showPages);
+      act(() => useAppStore.getState().setActiveSideTab("home"));
+      await user.dblClick(entry);
+      expect(showPages).toHaveBeenCalledOnce();
+      await user.click(entry);
+      expect(showPages).toHaveBeenCalledTimes(2);
+      stop();
+      expect(useAppStore.getState().activeTabId).toBe(id);
+      expect(useAppStore.getState().tabs.filter((tab) => tab.plugin?.slug === slug)).toHaveLength(1);
+      act(() => usePluginFrontendStore.setState({ pending: new Set([slug]) }));
+      expect(screen.queryByTestId("side-tab-browser")).toBeNull();
+      act(() => usePluginFrontendStore.setState({ pending: new Set(), records: { [slug]: { ...record, lifecycle: "disabled" } } }));
+      expect(screen.queryByTestId("side-tab-browser")).toBeNull();
+    } finally {
+      cleanup();
+      usePluginFrontendStore.setState(previous);
+    }
   });
 
   it("inserts the recovery entry only for a document and keeps it keyboard reachable", async () => {

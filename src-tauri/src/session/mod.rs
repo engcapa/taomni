@@ -36,12 +36,18 @@ pub async fn save_session(
         .await
         .map_err(|e| format!("Save mail storage task failed: {e}"))?;
     }
+    let _publication = crate::links::page::before_session_write(&state, &app, &config.id)?;
     let db = state.core.db.lock().map_err(|e| e.to_string())?;
     db::save_session(&db, &config).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn delete_session(id: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn delete_session(
+    id: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let _publication = crate::links::page::before_session_write(&state, &app, &id)?;
     let db = state.core.db.lock().map_err(|e| e.to_string())?;
     db::delete_session(&db, &id).map_err(|e| e.to_string())
 }

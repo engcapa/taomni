@@ -65,7 +65,7 @@ export function PluginTabPane<Props extends object = Record<never, never>>({ tab
         && current.records[slug]?.manifest?.version === record.manifest?.version
         && (current.epochs[slug] ?? 0) === epoch;
     };
-    const api = createPluginFrontendApi(slug, isCurrent);
+    const api = createPluginFrontendApi(slug, isCurrent, tab.id);
     void Promise.resolve().then(() => {
       installPluginFrontendHost();
       return loadPluginFrontend<PluginFrontendProps & Props>(record.manifest!, importer, `${tab.id}-${epoch}-${retry}`);

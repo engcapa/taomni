@@ -10,6 +10,7 @@ export const linkLabelsEn = {
   invalidUrl: "This link is not a valid web address.",
   systemFailed: "Could not open the link in the system browser.",
   systemNetworkHint: "The system browser uses its own network and sign-in state.",
+  routeReview: "Review the saved route in Settings → Browser → Network, then open this link again.",
   sourceChanged: "The link is no longer available.",
   defaultSystem: "System browser (default)",
 };
@@ -26,6 +27,7 @@ export const linkLabelsZhCN: typeof linkLabelsEn = {
   invalidUrl: "该链接不是有效的网页地址。",
   systemFailed: "无法在系统浏览器中打开链接。",
   systemNetworkHint: "系统浏览器使用其自身的网络与登录状态。",
+  routeReview: "请在设置 → 浏览器 → 网络中复核已保存的出口，然后重新打开此链接。",
   sourceChanged: "链接已失效。",
   defaultSystem: "系统浏览器（默认）",
 };

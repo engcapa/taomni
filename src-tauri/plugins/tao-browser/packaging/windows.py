@@ -14,7 +14,7 @@ MODULE = Path(__file__).resolve().parents[1]
 ROOT = MODULE.parents[2]
 HOST = "taomni-plugin-tao-browser.exe"
 PLATFORM = "windows-x86_64"
-INDEX = "6c343ba765cffa9d2c50b443d56f0016650f6f3e66788e5795072203c053f1e1"
+INDEX = "d5971bab1f03f0cd32ea549298455fefbfffe2eb96c86b22bd89b845d764f9a8"
 
 
 def require(value: bool, message: str) -> None:
@@ -61,7 +61,7 @@ def public_manifest(rehearsal: bool) -> dict:
             "unexpected browser host declaration")
     if rehearsal and data["status"] == "provisional":
         require(data["permissions"] == ["fs.dataDir"], "unexpected provisional rights")
-        data.update(status="stable", platforms=[PLATFORM], minCoreVersion="0.6.15",
+        data.update(status="stable", platforms=[PLATFORM], minCoreVersion="0.6.16",
                     description="Browse public websites with isolated identities, bookmarks and proxy settings.")
         data["permissions"].append("network.egress")
     require(data["status"] == "stable" and (data["platforms"] == ["linux-aarch64", "windows-aarch64", "linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"] or (rehearsal and data["platforms"] == [PLATFORM]))

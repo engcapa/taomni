@@ -1,0 +1,113 @@
+"""Offline guards on comparison evidence and on the limited host interrupter."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from qa_ui_auto.fixtures.browser_compat import monitor, package, posix_metrics
+from qa_ui_auto.steps import StepError
+
+
+class PackageGuardTests(unittest.TestCase):
+    def test_posix_receipts_reject_unbound_traffic_and_free_form_errors(self):
+        evidence = dict(namespaceSdk=True, trafficOrder=posix_metrics.TRAFFIC,
+                        intent=[[1, 1] for _ in range(7)], outbound=[0]*9, inbound=[0]*9)
+        row = dict(schema=1, platform="linux-x86_64", phase="shutdown", diagnostic=False,
+                   failure=None, notices=[], exitCode=0, admitted=True, retired=True,
+                   binding="a"*64, evidence=evidence)
+        with patch.object(posix_metrics, "target", return_value="linux-x86_64"):
+            self.assertEqual(posix_metrics.project(json.dumps(row)),row)
+            for change in [dict(binding=""), dict(notices=["raw input"]), dict(url="page"),
+                           dict(exitCode=False), dict(failure="private/identity"),
+                           dict(evidence=dict(evidence, outbound=[True]*9)),
+                           dict(evidence=dict(evidence, trafficOrder=list(reversed(posix_metrics.TRAFFIC))))]:
+                with self.assertRaises(StepError):
+                    posix_metrics.project(json.dumps({**row, **change}))
+        with patch.object(monitor, "WINDOWS", False), patch.object(posix_metrics, "collect") as collect:
+            owner = monitor.Census(Mock(), Mock(), [], {}, {}, {}, ("a"*64,))
+            collect.return_value = [row]
+            self.assertEqual(owner.normal_exit(Mock()), {"nativeExit":[row]})
+            for values in [[], [row,row], [dict(row, exitCode=2)], [dict(row, retired=False)],
+                           [dict(row, notices=["cef-fatal"])], [dict(row,binding="b"*64)]]:
+                collect.return_value = values
+                with self.assertRaises(StepError):
+                    owner.normal_exit(Mock())
+
+    def test_envelope_rejects_relabelled_platform_member_and_changed_payload(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        key = Ed25519PrivateKey.generate()
+        def enc(value):
+            return base64.b64encode(value).decode("ascii")
+        kid = b"key-id01"
+        public = enc(b"untrusted comment: test\n" + base64.b64encode(b"Ed" + kid + key.public_key().public_bytes_raw()))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory).resolve() / package.ARCHIVE
+            path.write_bytes(b"test-only")
+            content = hashlib.sha256(path.read_bytes()).hexdigest()
+            signature = key.sign(hashlib.blake2b(path.read_bytes()).digest())
+            comment = (f"id={package.NAME} version=0.2.0 platform={package.target()} "
+                       f"coreApiVersion=1 sha256={content}")
+            envelope = "\n".join(["untrusted comment: test", enc(b"ED" + kid + signature),
+                                  "trusted comment: " + comment,
+                                  enc(key.sign(signature + comment.encode("ascii")))])
+            package.authenticate(path, envelope, public, content, "0.2.0")
+            for field in ("version", "platform", "sha256", "coreApiVersion"):
+                with self.assertRaises(StepError):
+                    package.authenticate(path, envelope.replace(field+"=", field+"=x"), public, content, "0.2.0")
+            with self.assertRaises(StepError):
+                package.authenticate(path, envelope, public, content, "0.2.1")
+            path.write_bytes(b"test-only!")
+            with self.assertRaises(StepError):
+                package.authenticate(path, envelope, public, content, "0.2.0")
+
+    def test_a_different_or_shared_marker_never_proves_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            path = root / ".cef-owner"
+            path.write_bytes(b"a" * 36)
+            identity = monitor.identity(path)
+            link = root / "copy"
+            link.hardlink_to(path)
+            with self.assertRaises(StepError):
+                monitor.identity(path)
+            link.unlink()
+            path.rename(link)
+            path.write_bytes(b"b" * 36)
+            self.assertNotEqual(monitor.identity(path), identity)
+            path.write_bytes(b"short")
+            with self.assertRaises(StepError):
+                monitor.identity(path)
+
+    def test_unknown_process_roles_and_ambiguous_arguments_fail_closed(self):
+        self.assertEqual(monitor.classify(["engine"]), "browser")
+        self.assertEqual(monitor.classify(["engine", "--type=utility",
+                                          "--utility-sub-type=network.mojom.NetworkService"]), "network")
+        self.assertEqual(monitor.classify(["engine", "--type=utility"]), "unknown")
+        with self.assertRaises(StepError):
+            monitor.classify(["engine", "--type=renderer", "--type=zygote"])
+
+    def test_interruption_requires_live_original_parent_and_archive_digest(self):
+        host = Mock()
+        instance = monitor.Census(Mock(), host, [Mock()], {}, {}, {})
+        with patch.object(monitor, "discover", return_value=(Mock(), host)):
+            with self.assertRaises(StepError):
+                instance.interrupt(None)
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(monitor, "discover", return_value=(instance.desktop, host)), \
+                patch.object(monitor, "alive", return_value=True):
+            path = Path(directory) / "fixture"
+            path.write_bytes(b"changed")
+            host.exe.return_value = str(path)
+            with self.assertRaises(StepError):
+                instance.interrupt(SimpleNamespace(record={"current": {"host": "a" * 64}}))
+            host.kill.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

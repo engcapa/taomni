@@ -208,6 +208,7 @@ pub async fn plugin_refresh(
 
 #[tauri::command]
 pub async fn plugin_invoke(
+    window: tauri::WebviewWindow,
     slug: String,
     command: String,
     payload: Option<Value>,
@@ -246,37 +247,63 @@ pub async fn plugin_invoke(
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     tauri::async_runtime::spawn_blocking(move || {
         let mut payload = payload.unwrap_or(Value::Null);
-        if slug == "tao-browser" && command == "browser/resolve" {
-            crate::links::page::route_snapshot(
+        let _routes = (slug == "tao-browser")
+            .then(crate::links::page::route_guard)
+            .transpose()
+            .map_err(|_| {
+                taomni_plugin_api::RpcError::from_code(taomni_plugin_api::ErrorCode::InvalidState)
+            })?;
+        if slug == "tao-browser" {
+            crate::links::page::control_payload(
+                &window,
+                &window.state::<AppState>(),
+                &command,
                 &mut payload,
-                registry.browser_page_activation().is_ok(),
-            );
+            )?;
         }
-        registry
-            .invoke_with_id(&slug, &command, payload, &request_id)
-            .map_err(|error| match error {
-                crate::plugin::PluginError::Rpc { code, message } => taomni_plugin_api::RpcError {
-                    code,
-                    message,
-                    data: None,
+        let result = registry.invoke_with_id(&slug, &command, payload, &request_id);
+        if let Ok(receipt) = &result
+            && slug == "tao-browser"
+            && matches!(command.as_str(), "browser/state" | "browser/edit")
+        {
+            let state = window.state::<AppState>();
+            if state.plugins.browser_policy_supported()
+                && state.plugins.browser_page_activation().is_ok()
+            {
+                crate::links::page::collect_browser_proxies(&state, receipt).map_err(|_| {
+                    taomni_plugin_api::RpcError::new(
+                        taomni_plugin_api::ErrorCode::InvalidState,
+                        "browser-proxy-cleanup",
+                    )
+                })?;
+            }
+            if command == "browser/edit" {
+                let _ = window.app_handle().emit("browser-policy-changed", ());
+            }
+        }
+        result.map_err(|error| match error {
+            crate::plugin::PluginError::Rpc { code, message } => taomni_plugin_api::RpcError {
+                code,
+                message,
+                data: None,
+            },
+            error => taomni_plugin_api::RpcError::new(
+                match error {
+                    crate::plugin::PluginError::CommandDenied { .. } => {
+                        taomni_plugin_api::ErrorCode::MethodNotFound
+                    }
+                    crate::plugin::PluginError::PermissionDenied { .. } => {
+                        taomni_plugin_api::ErrorCode::PermissionDenied
+                    }
+                    crate::plugin::PluginError::NotFound(_)
+                    | crate::plugin::PluginError::Disabled(_) => {
+                        taomni_plugin_api::ErrorCode::InvalidState
+                    }
+                    _ => taomni_plugin_api::ErrorCode::InternalError,
                 },
-                error => taomni_plugin_api::RpcError::new(
-                    match error {
-                        crate::plugin::PluginError::CommandDenied { .. } => {
-                            taomni_plugin_api::ErrorCode::MethodNotFound
-                        }
-                        crate::plugin::PluginError::PermissionDenied { .. } => {
-                            taomni_plugin_api::ErrorCode::PermissionDenied
-                        }
-                        crate::plugin::PluginError::NotFound(_)
-                        | crate::plugin::PluginError::Disabled(_) => {
-                            taomni_plugin_api::ErrorCode::InvalidState
-                        }
-                        _ => taomni_plugin_api::ErrorCode::InternalError,
-                    },
-                    error.to_string(),
-                ),
-            })
+                error.to_string(),
+            ),
+        })
     })
     .await
     .map_err(|error| {

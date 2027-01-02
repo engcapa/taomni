@@ -7,6 +7,7 @@ import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconBu
 import { ModuleActionMenu, type ModuleMenuItem } from "../../../crates/taomni-plugin-api/frontend/ui/ModuleActionMenu";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
 import type { Panel } from "./control";
+import { toolItems, type ToolDispatch } from "./pageTools";
 import type { Tab } from "./TabStrip";
 
 export function IdentityPicker({ t, identity, state, busy, choose }: Panel) {
@@ -30,6 +31,7 @@ function provider(template: string) {
 
 type Props = {
   current: Tab;
+  dispatch: ToolDispatch;
   field: RefObject<HTMLInputElement | null>;
   resolving: boolean;
   ready: boolean;
@@ -44,10 +46,11 @@ type Props = {
   pin: () => void;
   close: () => void;
   panel: Panel;
+  drafts?: { single: boolean; group: boolean; move: (group: boolean) => Promise<void> };
 };
 
-export function NavigationBar({ panel, current, field, ready, bookmarked, resolving, openSettings,
-  toggleBookmark, showBookmarks, edit, go, cancel, find, pin, close }: Props) {
+export function NavigationBar({ panel, current, dispatch, field, ready, bookmarked, resolving, openSettings,
+  toggleBookmark, showBookmarks, edit, go, cancel, find, pin, close, drafts }: Props) {
   const { t, identity } = panel;
   const { status, port, preview, ephemeral } = current;
   const stop = resolving || !!status?.loading;
@@ -63,7 +66,14 @@ export function NavigationBar({ panel, current, field, ready, bookmarked, resolv
   const options: ModuleMenuItem[] = [
     { label: current.pinned ? t("Unpin tab", "取消固定标签") : t("Pin tab", "固定标签"),
       testId: "bv2-pin", onClick: pin },
+    ...(drafts ? [
+      { label: t("Move draft to new window", "将地址草稿移到新窗口"), testId: "bv2-move-draft",
+        disabled: !drafts.single, onClick: () => void drafts.move(false) },
+      { label: t("Move all drafts to new window", "将全部地址草稿移到新窗口"), testId: "bv2-move-group",
+        disabled: !drafts.group, onClick: () => void drafts.move(true) },
+    ] : []),
     ...(port ? [{ label: t("Find in page", "页内查找"), testId: "bv2-find", onClick: find }] : []),
+    ...toolItems(port ? current.tools : undefined, dispatch, t),
     ...(!ephemeral ? [
       ...(preview ? [{ label: bookLabel, onClick: toggleBookmark }] : []),
       { label: t("Bookmarks", "书签"), onClick: showBookmarks },

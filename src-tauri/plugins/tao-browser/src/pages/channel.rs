@@ -5,7 +5,7 @@ use std::{
     net::{TcpListener, TcpStream},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -43,6 +43,19 @@ fn permitted(request: &Request, host: &str) -> bool {
         )
         && !headers.contains_key("sec-websocket-protocol")
         && !headers.contains_key("authorization")
+}
+
+// A WebView can close TCP without sending a WebSocket close frame on
+// window teardown. Discard that transport only. A malformed WebSocket,
+// invalid payload or failed owner check must still fail the session.
+fn disconnected(err: &Error) -> bool {
+    matches!(
+        err,
+        Error::ConnectionClosed
+            | Error::Protocol(tungstenite::error::ProtocolError::ResetWithoutClosingHandshake)
+    ) || matches!(err, Error::Io(e) if matches!(e.kind(),
+            ErrorKind::BrokenPipe | ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset |
+            ErrorKind::ConnectionAborted | ErrorKind::NotConnected))
 }
 
 fn pending(err: &Error) -> bool {
@@ -122,18 +135,57 @@ fn pair(
     }
 }
 
+// Do not infer a running sandbox or an active policy from configured
+// preferences. The signed CEF engine reports the policy of its verified
+// context. The supervisor supplies the live process verdict separately.
+fn attest(data: &mut [u8], expected: &str, verified: bool) -> io::Result<()> {
+    let receipt = match expected {
+        "restrictedFixture" => 0x101u32,
+        "chromeDefault" => 0x201u32,
+        _ => return Err(closed()),
+    };
+    if data.len() != 28 || data[16..20] != receipt.to_le_bytes() {
+        return Err(closed());
+    }
+    data[18] = u8::from(verified);
+    Ok(())
+}
+
+/// Monotonic for one host. Neither counter advances on timeout or revocation.
+/// No address, private-tab identity or lease material leaves the native owner.
+#[derive(Default)]
+pub(super) struct Retirements {
+    closed: AtomicU64,
+    shutdown: AtomicU64,
+}
+
+impl Retirements {
+    pub fn snapshot(&self) -> serde_json::Value {
+        let shutdown = self.shutdown.load(Ordering::Acquire);
+        serde_json::json!({
+            "closed": self.closed.load(Ordering::Acquire),
+            "shutdown": shutdown,
+        })
+    }
+}
+
 pub(super) fn serve(
     listener: TcpListener,
     secrets: (Uuid, Uuid),
+    mut downloads: Option<crate::downloads::live::Connection>,
+    mut recovery: Option<crate::recovery::Binding>,
     page: Admission,
     root: Arc<super::contexts::Root>,
     platform: Arc<dyn Platform>,
     stop: &AtomicBool,
+    verified: &AtomicBool,
+    retirements: &Retirements,
 ) -> io::Result<()> {
     let owner = &page.owner;
     let live = || !stop.load(Ordering::Acquire) && platform.current(owner.generation);
     let mut socket = pair(listener, secrets.0, secrets.1, live)?;
     let context = root.context(owner, page.ephemeral)?;
+    let mut media = super::media::Binding::new(&root, owner.identity, page.denials.clone());
     if !live() {
         return Err(closed());
     }
@@ -142,10 +194,19 @@ pub(super) fn serve(
     let mut ready = false;
     let mut flushing = None;
     let mut waiting_for_end = None;
+    // Unmount closes the WebSocket immediately after a forced close. The
+    // native owner still owes us the page receipt, end and (if final) Q.
+    let mut detached = None;
+    let mut lost = false;
     loop {
         let now = Instant::now();
         if !live() || !engine.current() || !ready && now >= until {
             return Err(closed());
+        }
+        // A native warm-up can complete after the open receipt. Do not
+        // derive isolation from an issued launch or a successful pipe pair.
+        if ready && !verified.load(Ordering::Acquire) && engine.sandbox_verified() {
+            verified.store(true, Ordering::Release);
         }
         if let Some(deadline) = flushing {
             match socket.flush() {
@@ -154,7 +215,26 @@ pub(super) fn serve(
                     wait(live(), deadline)?;
                     continue;
                 }
+                Err(e) if ready && disconnected(&e) => {
+                    flushing = None;
+                    if waiting_for_end.is_none() {
+                        engine.disconnect()?;
+                        lost = true;
+                    }
+                    detached = Some(deadline);
+                }
                 Err(_) => return Err(closed()),
+            }
+        }
+        if ready
+            && waiting_for_end.is_none()
+            && detached.is_none()
+            && engine.sandbox_verified()
+            && let Some(transfers) = &mut downloads
+        {
+            transfers.activate()?;
+            if let Some(next) = transfers.pending()? {
+                engine.transfer(&next)?;
             }
         }
         let mut idle = true;
@@ -162,16 +242,63 @@ pub(super) fn serve(
             idle = false;
             match event {
                 Event::Opened(id) if &id == owner && !ready => {
-                    socket.send(Message::text("ready")).map_err(|_| closed())?;
+                    if let Err(e) = socket.send(Message::text("ready")) {
+                        if !disconnected(&e) {
+                            return Err(closed());
+                        }
+                        engine.disconnect()?;
+                        lost = true;
+                        detached = Some(now + TIMEOUT);
+                    }
+                    verified.store(engine.sandbox_verified(), Ordering::Release);
                     ready = true;
                 }
-                Event::Page(id, data) if &id == owner && ready => {
+                Event::Resume(id, sequence)
+                    if &id == owner && ready && engine.sandbox_verified() =>
+                {
+                    recovery.as_mut().ok_or_else(closed)?.committed(sequence);
+                }
+                Event::Transfer(id, data) if &id == owner && ready && engine.sandbox_verified() => {
+                    downloads.as_ref().ok_or_else(closed)?.event(&data)?;
+                }
+                Event::Page(id, mut data) if &id == owner && ready => {
+                    if data[3] == 6 && platform.reviewed_launch() {
+                        let policy =
+                            if cfg!(windows) && !crate::profile::ordinary_page(&page.destination) {
+                                "restrictedFixture"
+                            } else {
+                                platform.transport()
+                            };
+                        attest(&mut data, policy, engine.sandbox_verified())?;
+                    }
+                    media.event(&mut data)?;
                     if data[3] == 3 {
                         // The renderer drops its WebSocket on the close receipt.
                         // Retain the session through end and, on the last page, Q.
+                        if let Some(transfers) = &downloads {
+                            transfers.deactivate()?;
+                        }
+                        if !lost && let Some(binding) = &mut recovery {
+                            binding.closed();
+                        }
+                        if !page.ephemeral {
+                            retirements.closed.fetch_add(1, Ordering::Release);
+                        }
                         waiting_for_end = Some(now + TIMEOUT);
                     }
+                    if let Some(deadline) = detached {
+                        wait(live(), deadline)?;
+                        continue;
+                    }
                     if let Err(e) = socket.send(Message::Binary(data.into())) {
+                        if disconnected(&e) {
+                            if waiting_for_end.is_none() {
+                                engine.disconnect()?;
+                                lost = true;
+                            }
+                            detached = Some(now + TIMEOUT);
+                            continue;
+                        }
                         if !pending(&e) {
                             return Err(closed());
                         }
@@ -187,6 +314,9 @@ pub(super) fn serve(
                     }
                     while live() {
                         if engine.shutdown_received()? {
+                            if !page.ephemeral {
+                                retirements.shutdown.fetch_add(1, Ordering::Release);
+                            }
                             return Ok(());
                         }
                         wait(live(), now + TIMEOUT)?;
@@ -196,18 +326,37 @@ pub(super) fn serve(
                 _ => return Err(closed()),
             }
         }
-        if let Some(deadline) = waiting_for_end {
+        if let Some(deadline) = waiting_for_end.or(detached) {
             wait(live() && engine.current(), deadline)?;
             continue;
         }
         match socket.read() {
             Ok(Message::Binary(bytes)) if ready && live() && engine.current() => {
-                engine.send(&bytes)?
+                let prepared = media.command(&bytes)?;
+                if engine.send(prepared.as_deref().unwrap_or(&bytes))? {
+                    detached = Some(now + TIMEOUT);
+                }
+                if let Some(binding) = &mut recovery {
+                    binding.command(&bytes);
+                }
             }
             Err(e) if pending(&e) => {
                 if idle {
                     thread::sleep(TICK);
                 }
+            }
+            received
+                if ready
+                    && live()
+                    && engine.current()
+                    && (matches!(received, Ok(Message::Close(_)))
+                        || received.as_ref().is_err_and(disconnected)) =>
+            {
+                // A window may be destroyed before the renderer can write
+                // its command. Only the bound owner can be cancelled here.
+                engine.disconnect()?;
+                lost = true;
+                detached = Some(now + TIMEOUT);
             }
             _ => return Err(closed()),
         }
@@ -217,6 +366,27 @@ pub(super) fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requires_a_matching_engine_policy_and_a_separate_sandbox_verdict() {
+        let mut packet = [0u8; 28];
+        for (mode, expected) in [(1, "restrictedFixture"), (2, "chromeDefault")] {
+            packet[16..20].copy_from_slice(&[1, mode, 0, 0]);
+            assert!(attest(&mut packet, "unavailable", true).is_err());
+            assert!(attest(&mut packet, expected, false).is_ok());
+            assert_eq!(packet[18], 0);
+            let other = if mode == 1 {
+                "chromeDefault"
+            } else {
+                "restrictedFixture"
+            };
+            assert!(attest(&mut packet, other, true).is_err());
+            assert!(attest(&mut packet, expected, true).is_ok());
+            assert_eq!(packet[18], 1);
+            assert!(attest(&mut packet, expected, true).is_err());
+        }
+        assert!(attest(&mut packet[..12], "chromeDefault", true).is_err());
+    }
 
     #[test]
     fn requires_packaged_origin_exact_authority_and_unique_headers() {

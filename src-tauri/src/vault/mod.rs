@@ -1,3 +1,4 @@
+mod browser_proxy;
 mod commands;
 mod core_access;
 pub mod crypto;
@@ -45,7 +46,10 @@ pub const MFA_DATA_KEY_ENTRY_ID: &str = "mfa.data-key-v1";
 pub fn is_protected_entry(id: &str) -> bool {
     matches!(
         id,
-        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID | storage_access::KEY_ID
+        MFA_DATA_KEY_ENTRY_ID
+            | document_drafts::PDF_DRAFT_KEY_ID
+            | browser_proxy::KEY_ID
+            | storage_access::KEY_ID
     )
 }
 
@@ -306,6 +310,25 @@ impl Vault {
         self.resolve_reference(value, None)
     }
 
+    /// An opaque, rotation-sensitive revision for binding an approved
+    /// proxy configuration. Neither plaintext nor a digest of it is exposed.
+    pub(crate) fn proxy_revision(&self, reference: &str) -> Result<Vec<u8>, String> {
+        use sha2::{Digest, Sha256};
+        let id = reference
+            .strip_prefix(VAULT_REF_PREFIX)
+            .ok_or(ERR_VAULT_NOT_FOUND)?;
+        self.with_sensitive_data(OperationKind::ReadData, |inner| {
+            if inner.root_key.is_none() {
+                return Err(ERR_VAULT_LOCKED.into());
+            }
+            let entry = db::get_entry(&inner.conn, id)
+                .map_err(|_| ERR_VAULT_NOT_FOUND.to_string())?
+                .filter(|entry| entry.nonce.len() == crypto::NONCE_LEN && !is_protected_entry(id))
+                .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
+            Ok(Sha256::digest(entry.nonce).to_vec())
+        })
+    }
+
     pub(crate) fn resolve_for_kind(
         &self,
         value: &str,
@@ -330,7 +353,11 @@ impl Vault {
                 .ok_or_else(|| ERR_VAULT_LOCKED.to_string())?;
             let entry = db::get_entry(&inner.conn, id)
                 .map_err(|e| e.to_string())?
-                .filter(|_| id != document_drafts::PDF_DRAFT_KEY_ID && id != storage_access::KEY_ID)
+                .filter(|_| {
+                    id != document_drafts::PDF_DRAFT_KEY_ID
+                        && id != browser_proxy::KEY_ID
+                        && id != storage_access::KEY_ID
+                })
                 .filter(|entry| kind.is_none_or(|kind| entry.kind == kind))
                 .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
             let nonce: [u8; crypto::NONCE_LEN] = entry

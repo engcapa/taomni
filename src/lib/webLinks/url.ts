@@ -33,7 +33,7 @@ export function setReservedLocalPorts(ports: Iterable<number>): void {
 let reservedLocalPorts = new Set(DEFAULT_RESERVED_LOCAL_PORTS);
 
 function isReservedHost(host: string): boolean {
-  const normalized = host.toLowerCase().replace(/\.$/, "");
+  const normalized = host.toLowerCase().replace(/\.+$/, "");
   if (normalized === "169.254.169.254" || normalized === "metadata.google.internal") return true;
   if (RESERVED_HOSTS.has(normalized)) return true;
   return normalized.endsWith(".taomni.localhost") || normalized.endsWith(".tauri.localhost");

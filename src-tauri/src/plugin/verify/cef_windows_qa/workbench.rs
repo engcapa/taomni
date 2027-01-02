@@ -30,11 +30,11 @@ fn prepare(root: &Path, name: &str, version: &str) -> (VerifiedPackage, Signatur
 fn install_upgrade_and_rollback() {
     let root = run_root();
     let profile = root.join("com.taomni.app.qa");
-    let (base, original_key) = prepare(&root, "workbench", "0.1.0");
+    let (base, original_key) = prepare(&root, "workbench", "0.2.0");
     fs::create_dir(&profile).unwrap();
     let installer = ModuleInstaller::new(profile.join("plugins"));
     let first = installer.stage_verified(&base).unwrap();
-    let pointer = installer.activate(SLUG, "0.1.0").unwrap();
+    let pointer = installer.activate(SLUG, "0.2.0").unwrap();
     let data = installer.root().join(SLUG).join("data");
     fs::create_dir(&data).unwrap();
     let sentinel = data.join("qa-retained");
@@ -48,7 +48,7 @@ fn install_upgrade_and_rollback() {
     };
     verify(&first, &original_key, &base);
     println!("TAOMNI_WORKBENCH_INSTALLED {}", base.archive_sha256());
-    let (update, update_key) = prepare(&root, "upgrade", "0.1.1-qa.1");
+    let (update, update_key) = prepare(&root, "upgrade", "0.2.1-qa.1");
     let file = update.directory().join("runtime/taomni_browser.dll");
     let content = fs::read(&file).unwrap();
     fs::write(&file, b"not the verified payload").unwrap();
@@ -58,13 +58,13 @@ fn install_upgrade_and_rollback() {
     let second = installer.stage_verified(&update).unwrap();
     assert!(verify_installed_with(&second, host_platform(), &original_key).is_err());
     verify(&second, &update_key, &update);
-    let next = installer.activate(SLUG, "0.1.1-qa.1").unwrap();
-    assert_eq!(next.previous_version.as_deref(), Some("0.1.0"));
-    assert_eq!(next.active_version.as_deref(), Some("0.1.1-qa.1"));
+    let next = installer.activate(SLUG, "0.2.1-qa.1").unwrap();
+    assert_eq!(next.previous_version.as_deref(), Some("0.2.0"));
+    assert_eq!(next.active_version.as_deref(), Some("0.2.1-qa.1"));
     println!("TAOMNI_WORKBENCH_UPGRADED {}", update.archive_sha256());
     let rolled = installer.rollback(SLUG).unwrap();
-    assert_eq!(rolled.active_version.as_deref(), Some("0.1.0"));
-    assert_eq!(rolled.previous_version.as_deref(), Some("0.1.1-qa.1"));
+    assert_eq!(rolled.active_version.as_deref(), Some("0.2.0"));
+    assert_eq!(rolled.previous_version.as_deref(), Some("0.2.1-qa.1"));
     assert_eq!(installer.active_pointer(SLUG).unwrap(), rolled);
     verify(&first, &original_key, &base);
     println!("TAOMNI_WORKBENCH_RESTORED {}", base.archive_sha256());

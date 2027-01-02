@@ -39,6 +39,8 @@ interface LocalHtmlDocumentProps {
   active: boolean;
   readOnlyReason?: string;
   allowScripts: boolean;
+  allowNetwork?: boolean;
+  allowResources?: boolean;
   preview?: LocalHtmlSession;
   transferLocked?: boolean;
   loadError?: string;
@@ -55,7 +57,7 @@ interface LocalHtmlDocumentProps {
  */
 export function LocalHtmlDocument({
   id, generation, path, source, active, readOnlyReason, allowScripts, preview,
-  transferLocked = false, loadError, invalidSession, rootIdentity, links,
+  allowNetwork = false, allowResources = true, transferLocked = false, loadError, invalidSession, rootIdentity, links,
   reload, describeFailure, listenSave,
 }: LocalHtmlDocumentProps) {
   const t = useT();
@@ -68,7 +70,8 @@ export function LocalHtmlDocument({
   }, [preview?.url, preview?.token]);
   const sessionError = preview && !session ? (invalidSession ?? t("html.loadFailed")) : "";
   const readOnly = Boolean(readOnlyReason);
-  const associated = source === "local" || source === "workspace";
+  const temporary = source === "remote-temp" || source === "mail-attachment";
+  const associated = !temporary && allowResources;
 
   const [ui, setUi] = useState(() => loadLocalHtmlUiState(id));
   const { device, zoom, split, showConsole, history } = ui;
@@ -92,7 +95,10 @@ export function LocalHtmlDocument({
   }), [docKey, session, generation, readOnlyReason, visible, transferLocked]);
   const { action, actionError, runAction } = useLocalHtmlActions(actionOwner);
   const initialRoute = session ? entryPreviewRoute(session) : "";
-  const currentRoute = history.entries[history.index] ?? initialRoute;
+  // A rotation starts with an empty native association set. Load the entry
+  // first, even if the previous generation was displaying a linked page.
+  const currentRoute = !associated || ui.lastGeneration !== version
+    ? initialRoute : history.entries[history.index] ?? initialRoute;
   const src = useMemo(() => {
     if (!session) return undefined;
     return previewRouteUrl(currentRoute, session) ?? session.url;
@@ -158,7 +164,7 @@ export function LocalHtmlDocument({
         consoleEntries: current.lastGeneration === version && !rootChanged ? current.consoleEntries : [],
       };
       if (!session) return next;
-      if (rootChanged) return { ...next, history: { entries: [entryPreviewRoute(session)], index: 0 } };
+      if (rootChanged || current.lastGeneration !== version || !associated) return { ...next, history: { entries: [entryPreviewRoute(session)], index: 0 } };
       let nextHistory: LocalHtmlHistory = pruneHtmlHistory(current.history, session);
       const activeRoute = current.history.entries[current.history.index] ?? "";
       // A stale route (file removed from the grant root, token rotated) falls
@@ -168,7 +174,7 @@ export function LocalHtmlDocument({
       }
       return { ...next, history: nextHistory };
     });
-  }, [version, session, rootIdentity, setUi]);
+  }, [version, session, rootIdentity, setUi, associated]);
 
   useEffect(() => {
     if (!src) return;
@@ -209,7 +215,7 @@ export function LocalHtmlDocument({
       if (message.kind === "navigate" && message.href) {
         const href = localPreviewHref(message.href, session, src);
         const route = href ? previewRoute(href, session) : null;
-        if (typeof route === "string") {
+        if (typeof route === "string" && (associated || route.split(/[?#]/)[0] === initialRoute.split(/[?#]/)[0])) {
           setUi((current) => ({ ...current, history: pushHtmlHistory(current.history, route) }));
           appendConsole("log", t("html.navigated", { route }));
         } else if (browserPreviewSession(session)) {
@@ -232,7 +238,7 @@ export function LocalHtmlDocument({
     };
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
-  }, [session, src, setUi, appendConsole, propose, t]);
+  }, [session, src, setUi, appendConsole, propose, t, associated, initialRoute]);
 
   const clearConsole = useCallback(() => {
     clearLocalHtmlConsole(id);
@@ -371,10 +377,14 @@ export function LocalHtmlDocument({
       />
       <div className="fv-banner html-network-banner" data-testid="html-network-banner" role="status">
         <span data-testid="html-read-access" data-scope={associated ? "associated" : "single"}>
-          {t(associated ? "html.readAssociated" : "html.readSingle")}
+          {t(associated ? "html.readAssociated" : temporary ? "html.readSingle" : "html.readEntry")}
         </span>
-        <span>{t("html.networkBlocked")}</span>
-        <span className="html-script-policy">{allowScripts ? t("html.scriptsOn") : t("html.scriptsOff")}</span>
+        <span data-testid="html-network-access" data-allowed={allowNetwork}>
+          {t(allowNetwork ? "html.networkOn" : "html.networkBlocked")}
+        </span>
+        <span className="html-script-policy" data-testid="html-script-access" data-allowed={allowScripts}>
+          {t(allowScripts ? "html.scriptsOn" : "html.scriptsOff")}
+        </span>
       </div>
       {actionError && (
         <div className="html-network-error" role="alert" data-testid="html-action-error">

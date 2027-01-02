@@ -48,12 +48,12 @@ fn denied() -> io::Error {
     io::Error::other("browser-profile-unavailable")
 }
 
-fn ordinary(path: &Path) -> bool {
+pub(super) fn ordinary(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|v| v.is_dir() && !redirected(&v))
         && fs::canonicalize(path).is_ok_and(|p| p == path)
 }
 
-fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
+pub(crate) fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
     if !ordinary(parent) {
         return Err(denied());
     }
@@ -82,6 +82,7 @@ fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
 // never proof that the previous engine was reaped.
 pub(super) struct Ticket {
     root: Weak<Root>,
+    uncertain: Arc<AtomicBool>,
     released: Arc<AtomicBool>,
 }
 
@@ -89,6 +90,15 @@ impl Ticket {
     pub(super) fn available(&self) -> bool {
         self.root.upgrade().is_some_and(|root| root.available())
             || self.released.load(Ordering::Acquire)
+    }
+
+    pub(super) fn quarantined(&self) -> bool {
+        self.uncertain.load(Ordering::Acquire)
+            || self.root.upgrade().is_some_and(|root| !root.available())
+    }
+
+    pub(super) fn released(&self) -> bool {
+        self.released.load(Ordering::Acquire)
     }
 
     pub(super) fn active(&self) -> Option<Arc<Root>> {
@@ -100,13 +110,16 @@ pub(super) struct Root {
     parent: PathBuf,
     path: PathBuf,
     marker: PathBuf,
-    file: File,
+    file: Option<File>,
+    temporary: Option<super::temporary::Temporary>,
+    borrowed: Option<super::owners::Borrowed>,
     nonce: String,
     host: Uuid,
     generation: Uuid,
-    uncertain: AtomicBool,
+    uncertain: Arc<AtomicBool>,
     released: Arc<AtomicBool>,
     pub(super) pool: Arc<super::connected::Pool>,
+    pub(super) devices: Arc<std::sync::Mutex<taomni_browser_routing::media::Session>>,
 }
 
 impl Root {
@@ -126,6 +139,11 @@ impl Root {
             .write(true)
             .create_new(true)
             .open(&marker)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
         file.try_lock().map_err(|_| denied())?;
         file.write_all(nonce.as_bytes())?;
         file.sync_all()?;
@@ -136,26 +154,44 @@ impl Root {
             parent: data.to_owned(),
             path,
             marker,
-            file,
+            file: Some(file),
+            temporary: None,
+            borrowed: None,
             nonce,
             host: owner.host,
             generation: owner.generation,
-            uncertain: AtomicBool::new(false),
+            uncertain: Arc::default(),
             released: Arc::default(),
             pool: Arc::default(),
+            devices: Default::default(),
         }))
+    }
+
+    pub(super) fn temporary(data: &Path, owner: &Owner) -> io::Result<Arc<Self>> {
+        let temporary = super::temporary::Temporary::create(data, owner.generation)?;
+        let mut root = Self::claim(temporary.path(), owner)?;
+        Arc::get_mut(&mut root).ok_or_else(denied)?.temporary = Some(temporary);
+        Ok(root)
+    }
+
+    pub(super) fn adopt(mut self: Arc<Self>, data: &Path, owner: &Owner) -> io::Result<Arc<Self>> {
+        let root = Arc::get_mut(&mut self).ok_or_else(denied)?;
+        root.borrowed = super::owners::Borrowed::acquire(data, &root.path, owner.identity)?;
+        Ok(self)
     }
 
     pub(super) fn ticket(self: &Arc<Self>) -> Ticket {
         Ticket {
             root: Arc::downgrade(self),
             released: self.released.clone(),
+            uncertain: self.uncertain.clone(),
         }
     }
 
     fn marker_intact(&self) -> bool {
+        let Some(file) = &self.file else { return false };
         if !ordinary(&self.parent)
-            || !unique(&self.file)
+            || !unique(file)
             || !fs::symlink_metadata(&self.marker)
                 .is_ok_and(|m| m.is_file() && !redirected(&m) && m.len() == self.nonce.len() as u64)
             || !fs::canonicalize(&self.marker).is_ok_and(|p| p == self.marker)
@@ -163,7 +199,7 @@ impl Root {
             return false;
         }
         File::open(&self.marker)
-            .and_then(|other| same(&self.file, &other))
+            .and_then(|other| same(file, &other))
             .unwrap_or(false)
     }
 
@@ -185,6 +221,8 @@ impl Root {
             Some(directory(&self.path, &owner.identity.to_string())?)
         };
         Ok(Context {
+            launch: Uuid::new_v4(),
+            relay: None,
             identity: owner.identity,
             root: self.clone(),
             cache,
@@ -196,24 +234,41 @@ impl Drop for Root {
     fn drop(&mut self) {
         if !self.uncertain.load(Ordering::Acquire)
             && self.marker_intact()
+            && self
+                .borrowed
+                .as_ref()
+                .is_none_or(|cache| cache.restore().is_ok())
             && fs::remove_file(&self.marker).is_ok()
         {
+            drop(self.file.take());
+            if let Some(temporary) = &self.temporary {
+                // A locked cache remains isolated for verified cleanup retry.
+                let _ = temporary.clean();
+            }
             self.released.store(true, Ordering::Release);
+        } else {
+            self.uncertain.store(true, Ordering::Release);
         }
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Context {
+    pub(super) launch: Uuid,
+    pub(super) relay: Option<Arc<super::relay::Relay>>,
     identity: Uuid,
     root: Arc<Root>,
     cache: Option<PathBuf>,
 }
 
 impl Context {
-    #[cfg(all(
-        windows,
-        any(target_arch = "x86_64", target_arch = "aarch64"),
-        any(test, feature = "windows-cef-candidate")
+    #[cfg(any(
+        all(unix, feature = "posix-cef-candidate"),
+        all(
+            windows,
+            any(target_arch = "x86_64", target_arch = "aarch64"),
+            any(test, feature = "windows-cef-candidate")
+        )
     ))]
     pub(super) fn runtime_nonce(&self) -> io::Result<Uuid> {
         Uuid::parse_str(&self.root.nonce).map_err(|_| denied())

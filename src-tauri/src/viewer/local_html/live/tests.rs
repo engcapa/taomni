@@ -48,7 +48,15 @@ async fn offline_document_opens_real_files_refreshes_and_closes_without_a_browse
     let verified = grant.revalidate("main").unwrap();
     let first = {
         let mut profile = scope.active().unwrap();
-        let first = Arc::new(profile.open_document("doc", verified, false).unwrap());
+        let first = Arc::new(
+            profile
+                .open_document(
+                    "doc",
+                    verified,
+                    crate::viewer::local_html::owner::Permissions::OFFLINE,
+                )
+                .unwrap(),
+        );
         assert!(profile.install("doc", first.clone()).is_none());
         first
     };
@@ -162,7 +170,15 @@ fn install(scope: &Scope<Offline>, path: &str, id: &str) -> Arc<Offline> {
         .revalidate("main")
         .unwrap();
     let mut profile = scope.active().unwrap();
-    let current = Arc::new(profile.open_document(id, grant, false).unwrap());
+    let current = Arc::new(
+        profile
+            .open_document(
+                id,
+                grant,
+                crate::viewer::local_html::owner::Permissions::OFFLINE,
+            )
+            .unwrap(),
+    );
     assert!(profile.install(id, current.clone()).is_none());
     current
 }

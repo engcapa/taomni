@@ -17,6 +17,8 @@ struct Open {
     source: String,
     source_module_id: Option<String>,
     source_window: String,
+    #[serde(default)]
+    stage_review: bool,
     expires_at_ms: u64,
 }
 #[derive(Deserialize)]
@@ -51,6 +53,7 @@ impl Inbox {
         value: Value,
         settings: &Settings,
         revision: u64,
+        reviewed: impl FnOnce(&str) -> bool,
     ) -> Result<Value, &'static str> {
         let proposal: Open = serde_json::from_value(value).map_err(|_| "invalid-request")?;
         let now = Instant::now();
@@ -82,6 +85,13 @@ impl Inbox {
         let url = web(&proposal.url)?;
         let (identity, address) =
             settings.resolve(url.as_str(), None, proposal.source_module_id.as_deref())?;
+        // Only the new Core can ask for an address to be staged for the
+        // workspace's normal review dialog. This never creates a page ticket,
+        // marks a route accepted, or activates a network service.
+        let accepted = reviewed(&identity);
+        if !accepted && !proposal.stage_review {
+            return Ok(json!({"status":"reviewRequired", "requestId":proposal.request_id}));
+        }
         let deadline = now + Duration::from_millis(remaining);
         let id = Uuid::new_v4().to_string();
         self.entries.insert(
@@ -95,7 +105,12 @@ impl Inbox {
             },
         );
         self.used.insert(proposal.request_id.clone(), deadline);
-        Ok(json!({"status":"accepted","operationId":id,"requestId":proposal.request_id}))
+        let status = if accepted {
+            "accepted"
+        } else {
+            "stagedForReview"
+        };
+        Ok(json!({"status":status,"operationId":id,"requestId":proposal.request_id}))
     }
     pub fn claim(&mut self, value: Value, revision: u64) -> Result<Value, &'static str> {
         let claim: Claim = serde_json::from_value(value).map_err(|_| "invalid-request")?;

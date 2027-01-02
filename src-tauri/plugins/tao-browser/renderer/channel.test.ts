@@ -78,3 +78,115 @@ it("rejects gaps, truncated pixels, future layouts and duplicate in-flight frame
   receive(packet(1, 2, 1, 2));
   expect(stream.dispose).toHaveBeenCalledOnce();
 });
+
+it("forwards only current negotiated cursor codes and rejects payloads, foreign documents and handles", () => {
+  for (const [shape, document, extra] of [[33, 1, 0], [1, 2, 0], [1, 1, 1]]) {
+    const { port, receive, notify, stream } = setup();
+    function cursor(seq: number, revision: number, code: number, doc = 1) {
+      const bytes = packet(11, seq, revision);
+      const header = new DataView(bytes.buffer);
+      header.setUint32(12, code, true);
+      header.setUint32(16, doc, true);
+      return bytes;
+    }
+    port.visible(true, 1, 1);
+    const caps = cursor(1, 1, 3, 0x201);
+    caps[3] = 6;
+    new DataView(caps.buffer).setUint32(20, 1, true);
+    receive(caps);
+    port.visible(true, 1, 1);
+    receive(cursor(2, 1, 2));
+    receive(cursor(3, 2, 1));
+    receive(cursor(4, 2, 0));
+    expect(notify.mock.calls.map(([e]) => e.shape).filter(Boolean)).toEqual(["pointer", "default"]);
+    expect(stream.dispose).not.toHaveBeenCalled();
+    const malformed = cursor(5, 2, shape, document);
+    receive(extra ? Uint8Array.from([...malformed, 0]) : malformed);
+    expect(stream.dispose).toHaveBeenCalledOnce();
+  }
+});
+
+it("keeps close terminal while a paint, focus and ResizeObserver callbacks cross the receipt", async () => {
+  const { port, sent, receive, stream, notify } = setup();
+  port.visible(true, 1, 1);
+  const closing = port.close(false);
+  receive(packet(1, 1, 1, 11));
+  port.acknowledge(11);
+  port.send({ kind: "focus", focused: false });
+  port.send({ kind: "pointer", x: 0, y: 0, button: 0, action: "down" });
+  port.command("endFind");
+  port.visible(false, 1, 1);
+  expect(sent.map((message) => message.kind)).toEqual(["visibility", "close"]);
+  receive(packet(3, 2, 1));
+  expect(await closing).toBe(true);
+  expect(stream.dispose).toHaveBeenCalledOnce();
+  expect(sent).toHaveLength(2);
+  expect(notify.mock.calls.map(([event]) => event.kind)).toEqual(["paint"]);
+});
+
+it("resumes the outstanding ACK and latest viewport on a veto without replaying input", async () => {
+  const { port, sent, receive, stream } = setup();
+  port.visible(true, 1, 1);
+  receive(packet(1, 1, 1, 33));
+  const closing = port.close(false);
+  port.acknowledge(33);
+  port.visible(false, 1, 1);
+  port.visible(true, 2, 3);
+  port.visible(true, 5, 7);
+  port.send({ kind: "focus", focused: true });
+  port.send({ kind: "ime", text: "stale", commit: true });
+  port.command("reload");
+  expect(sent).toHaveLength(2);
+  receive(packet(4, 2, 1));
+  expect(await closing).toBe(false);
+  expect(sent.slice(2)).toEqual([
+    { kind: "ack", frame: 33, viewport: 1, sequence: 3 },
+    { kind: "visibility", visible: false, width: 1, height: 1, viewport: 2, sequence: 4 },
+    { kind: "visibility", visible: true, width: 5, height: 7, viewport: 3, sequence: 5 },
+    { kind: "focus", focused: true, viewport: 3, sequence: 6 },
+  ]);
+  expect(stream.dispose).not.toHaveBeenCalled();
+});
+
+it("never grants a closing device request and sends only a still-pending denial on veto", async () => {
+  for (const settled of [false, true]) {
+    const { port, sent, receive, stream } = setup();
+    port.visible(true, 1, 1);
+    function event(kind: number, sequence: number, code: number, doc = 1) {
+      const header = packet(kind, sequence, 1);
+      const view = new DataView(header.buffer);
+      view.setUint32(12, code, true);
+      view.setUint32(16, doc, true);
+      view.setUint32(20, 1, true);
+      return header;
+    }
+    receive(event(6, 1, 7, 0x201));
+    const closing = port.close(false);
+    const origins = new TextEncoder().encode("https://site.test\nhttps://site.test");
+    receive(Uint8Array.from([...event(8, 2, 512 + 1), ...origins]));
+    if (settled) receive(event(9, 3, 0));
+    expect(sent).toHaveLength(2);
+    receive(packet(4, settled ? 4 : 3, 1));
+    expect(await closing).toBe(false);
+    expect(sent.slice(2)).toEqual(settled ? [] : [{
+      kind: "mediaDecision", document: 1, request: 1, action: "deny", sequence: 3, viewport: 1,
+    }]);
+    expect(stream.dispose).not.toHaveBeenCalled();
+  }
+});
+
+it("still rejects a second in-flight frame or duplicate ACK while close is pending", async () => {
+  for (const duplicate of ["paint", "ack"]) {
+    const { port, sent, receive, stream, notify } = setup();
+    port.visible(true, 1, 1);
+    const closing = port.close(false);
+    receive(packet(1, 1, 1, 1));
+    port.acknowledge(1);
+    if (duplicate === "paint") receive(packet(1, 2, 1, 2));
+    else port.acknowledge(1);
+    expect(await closing).toBe(false);
+    expect(sent).toHaveLength(2);
+    expect(stream.dispose).toHaveBeenCalledOnce();
+    expect(notify.mock.calls.at(-1)?.[0].kind).toBe("crashed");
+  }
+});

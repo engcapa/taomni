@@ -12,6 +12,7 @@ declare const __TAOMNI_TERMINAL_TEXT_MIRROR__: boolean;
  */
 declare const __TAOMNI_QA_SAVE_GATE__: boolean;
 declare const __TAOMNI_QA_BROWSER__: boolean;
+declare const __TAOMNI_BROWSER_FIXTURES__: boolean;
 declare const __TAOMNI_QA_COMPLETION_OBSERVATION__: boolean;
 declare const __TAOMNI_QA_UPDATER__: boolean;
 declare const __TAOMNI_BUNDLED_VNC_VIEWER__: boolean;

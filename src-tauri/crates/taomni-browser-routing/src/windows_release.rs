@@ -11,8 +11,15 @@ pub const FRONTEND: &str = "frontend/index.js";
 pub const INDEX: &str = "cef-index.json";
 // The 235 vendor files match the installed workbench. The release client
 // uses deterministic source paths. The index contains no fixture endpoints.
-pub const INDEX_SHA256: &str = "6c343ba765cffa9d2c50b443d56f0016650f6f3e66788e5795072203c053f1e1";
-const RUNTIME_SHA256: &str = "ad91d3df6c2f3807f1f6259cfa16e837a2ef23e8cfe711efb7d4500360a0080d";
+pub const INDEX_SHA256: &str = "d5971bab1f03f0cd32ea549298455fefbfffe2eb96c86b22bd89b845d764f9a8";
+const RUNTIME_SHA256: &str = "52611dc4ab63d2bf517b75499a36e6fcdcc34b0ffe8ee8046b83958176bfcbc4";
+
+// The signed six-target v0.6.15 release is a rollback target. Never rotate
+// this pair when reviewing a replacement client for the current release.
+const V2_WINDOWS_X64: (&str, &str) = (
+    "6c343ba765cffa9d2c50b443d56f0016650f6f3e66788e5795072203c053f1e1",
+    "ad91d3df6c2f3807f1f6259cfa16e837a2ef23e8cfe711efb7d4500360a0080d",
+);
 
 pub const TARGETS: [&str; 6] = [
     "linux-aarch64",
@@ -78,9 +85,17 @@ pub fn manifest_allowed(platform: &str, manifest: &Value) -> bool {
 /// The signer computes the payload map before adding SHA256SUMS. The Core
 /// checks the same map after independently verifying the archive and listing.
 pub fn payload_allowed(files: &BTreeMap<String, String>, archived: bool) -> bool {
+    windows_x64(files, archived, (INDEX_SHA256, RUNTIME_SHA256))
+}
+
+fn windows_x64(
+    files: &BTreeMap<String, String>,
+    archived: bool,
+    (index_hash, runtime_hash): (&str, &str),
+) -> bool {
     if files.len() != 240 + usize::from(archived)
         || files.contains_key("SHA256SUMS") != archived
-        || files.get(INDEX).map(String::as_str) != Some(INDEX_SHA256)
+        || files.get(INDEX).map(String::as_str) != Some(index_hash)
         || !["module.json", HOST, FRONTEND]
             .iter()
             .all(|name| files.contains_key(*name))
@@ -98,7 +113,121 @@ pub fn payload_allowed(files: &BTreeMap<String, String>, archived: bool) -> bool
             runtime.update(format!("{hash}  {path}\n").as_bytes());
         }
     }
-    count == 236 && format!("{:x}", runtime.finalize()) == RUNTIME_SHA256
+    count == 236 && format!("{:x}", runtime.finalize()) == runtime_hash
+}
+
+pub const MAC_DIAGNOSTIC: &str = "diagnostic/";
+const MAC_ROOT: &str = "taomni_browser.app/Contents/";
+pub const MAC_FRAMEWORK: &str =
+    "taomni_browser.app/Contents/Frameworks/Chromium Embedded Framework.framework/";
+const MAC_HELPERS: [&str; 5] = ["", " (Alerts)", " (GPU)", " (Plugin)", " (Renderer)"];
+
+fn mac_helper(suffix: &str) -> String {
+    format!("{MAC_ROOT}Frameworks/taomni_browser Helper{suffix}.app/Contents/")
+}
+
+/// These paths are relative to runtime/. The archive writer and signed index
+/// verifier must agree, even after an upload has cleared the Unix mode bits.
+pub fn executable(name: &str) -> bool {
+    if name == "taomni_browser" {
+        return true;
+    }
+    if let Some(resource) = name.strip_prefix(MAC_FRAMEWORK) {
+        return resource == "Versions/A/Chromium Embedded Framework"
+            || (resource.starts_with("Versions/A/Libraries/") && resource.ends_with(".dylib"));
+    }
+    let name = name.strip_prefix(MAC_DIAGNOSTIC).unwrap_or(name);
+    name == "taomni_browser.app/Contents/MacOS/taomni_browser"
+        || name.starts_with(MAC_ROOT)
+            && MAC_HELPERS.iter().any(|suffix| {
+                name == format!("{}MacOS/taomni_browser Helper{suffix}", mac_helper(suffix))
+            })
+}
+
+/// A trusted V2 rollback still uses the flat framework and old executable
+/// name. Do not allow an older runtime under a V3 declaration or vice versa.
+pub fn payload_for_manifest(
+    platform: &str,
+    manifest: &Value,
+    files: &BTreeMap<String, String>,
+    archived: bool,
+) -> bool {
+    if !manifest_allowed(platform, manifest) {
+        return false;
+    }
+    let legacy = manifest["version"] == "0.1.0";
+    if platform == PLATFORM && legacy {
+        return manifest["minCoreVersion"] == "0.6.15"
+            && windows_x64(files, archived, V2_WINDOWS_X64);
+    }
+    if !payload_for_target(platform, files, archived) {
+        return false;
+    }
+    match platform {
+        "linux-aarch64" | "linux-x86_64" => legacy == files.contains_key("runtime/tao_browser"),
+        "darwin-aarch64" | "darwin-x86_64" => {
+            legacy == files.contains_key("runtime/tao_browser.app/Contents/MacOS/tao_browser")
+        }
+        _ => true,
+    }
+}
+
+fn linux_layout(files: &BTreeMap<String, String>) -> bool {
+    const NAMES: &str = "5ddc2f912f5b8635b8301eb3987f1aade0df75455a55508d6bd128f9ab4adafc";
+    let mut names = Sha256::new();
+    let mut count = 0;
+    for name in files.keys().filter_map(|key| key.strip_prefix("runtime/")) {
+        names.update(name.as_bytes());
+        names.update(b"\n");
+        count += 1;
+    }
+    count == 232 && format!("{:x}", names.finalize()) == NAMES
+}
+
+/// Both signed app and helper sets are required. Only the framework can
+/// be shared. During extraction its files are copied into the selected
+/// app, never linked from the other identity or fetched from the network.
+pub fn mac_inventory<'a>(files: impl Iterator<Item = &'a str>) -> bool {
+    use std::collections::BTreeSet;
+    let mut required = BTreeSet::new();
+    let mut optional = BTreeSet::new();
+    for name in ["LICENSE.txt", "CREDITS.html"] {
+        required.insert(name.to_owned());
+    }
+    for name in [
+        "Chromium Embedded Framework",
+        "_CodeSignature/CodeResources",
+        "Resources/Info.plist",
+    ] {
+        required.insert(format!("{MAC_FRAMEWORK}Versions/A/{name}"));
+    }
+    for prefix in ["", MAC_DIAGNOSTIC] {
+        let mut bundle = |path: &str, image: &str| {
+            required.insert(format!("{prefix}{path}Info.plist"));
+            required.insert(format!("{prefix}{path}_CodeSignature/CodeResources"));
+            required.insert(format!("{prefix}{path}MacOS/{image}"));
+            optional.insert(format!("{prefix}{path}PkgInfo"));
+        };
+        bundle(MAC_ROOT, "taomni_browser");
+        for suffix in MAC_HELPERS {
+            bundle(
+                &mac_helper(suffix),
+                &format!("taomni_browser Helper{suffix}"),
+            );
+        }
+    }
+    for name in files {
+        if required.remove(name) || optional.remove(name) {
+            continue;
+        }
+        let Some(member) = name.strip_prefix(MAC_FRAMEWORK) else {
+            return false;
+        };
+        if !member.starts_with("Versions/A/") {
+            return false;
+        }
+    }
+    required.is_empty()
 }
 
 // The index and every referenced file are independently authenticated by
@@ -141,16 +270,27 @@ pub fn payload_for_target(
                     == Some("7e264aefe04d0a63fafe8be3039a22dc934f122b2f7bbd19e749a532c3c3d696")
         }
         "linux-aarch64" | "linux-x86_64" => {
-            has("tao_browser") && has("libcef.so") && has("icudtl.dat") && !has("chrome-sandbox")
+            has("libcef.so")
+                && has("icudtl.dat")
+                && !has("chrome-sandbox")
+                && if has("tao_browser") {
+                    !has("taomni_browser")
+                } else {
+                    linux_layout(files)
+                }
         }
         "darwin-aarch64" | "darwin-x86_64" => {
-            has("tao_browser.app/Contents/MacOS/tao_browser")
-                && has(
-                    "tao_browser.app/Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework",
-                )
-                && has(
-                    "tao_browser.app/Contents/Frameworks/tao_browser Helper (Renderer).app/Contents/MacOS/tao_browser Helper (Renderer)",
-                )
+            if !has("tao_browser.app/Contents/MacOS/tao_browser") {
+                return mac_inventory(files.keys().filter_map(|key| key.strip_prefix("runtime/")));
+            }
+            !files.keys().any(|path| {
+                path.starts_with("runtime/taomni_browser.app/")
+                    || path.starts_with("runtime/diagnostic/")
+            }) && has(
+                "tao_browser.app/Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework",
+            ) && has(
+                "tao_browser.app/Contents/Frameworks/tao_browser Helper (Renderer).app/Contents/MacOS/tao_browser Helper (Renderer)",
+            )
         }
         _ => false,
     }

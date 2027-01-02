@@ -1,0 +1,255 @@
+id: TC-BV2-COMPAT-UI-002
+title: Keep one local sandbox preference and invalidate stale decisions
+description: >-
+  The simulated desktop can cancel, fail or delay a review. No OS decision or launch token is added to
+  stored browser settings.
+modes: [browser]
+fixtures: [reset_db]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, regression, browser, browser-compat]
+timeout_sec: 270
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-FBK-04, UI-FND-04, UI-FND-13, UI-FOC-02, UI-FRM-04, UI-SEL-01]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-compat-2
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- click: '[data-testid="bv2-browser-identities"]'
+- fill: {selector: '[data-testid="bv2-new-identity"]', value: Studio}
+- press: {selector: '[data-testid="bv2-create"]', key: Enter}
+- wait_for: '[data-testid="bv2-new-identity"][value=""]'
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- assert_text: {selector: '[data-testid="bv2-sandbox-scope"]', contains: next engine launch}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: End}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- press: {selector: '[data-testid="bv2-identity"]', key: End}
+- press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- click: '[data-testid="bv2-browser-network"]'
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Home}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: ArrowDown}
+- press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="app"]'
+- click: '[data-testid="bv2-proxy-reset"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="bv2-route-accept"]'
+- wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+- click: '[data-testid="bv2-browser-about"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- eval_readonly: {expression: 'JSON.parse(JSON.parse(localStorage.getItem("taomni.preview.modules.tao-browser.v1")).values[0]).policyRevision === 1 && JSON.parse(JSON.parse(localStorage.getItem("taomni.preview.modules.tao-browser.v1")).values[0]).sandboxPreference === "askEachLaunch"', expect_truthy: true, timeout_sec: 5}
+- eval_readonly: {expression: '!/noSandbox|grantId|launchId|diagnosticToken|reviewId|confirmation/.test(JSON.stringify(JSON.parse(JSON.parse(localStorage.getItem("taomni.preview.modules.tao-browser.v1")).values[0])))', expect_truthy: true, timeout_sec: 5}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"saveMs":1400}'}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Home}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- assert_disabled: '[data-testid="bv2-sandbox-prompt"]'
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"remotePrompt":{"revision":2,"value":"always"}}'}
+- assert_text: {selector: '[data-testid="bv2-settings-error"]', contains: another window}
+- click: '[data-testid="bv2-settings-reload"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"remotePrompt":{"revision":2,"value":"always"},"failWrite":true}'}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: End}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-settings-error"]', contains: Could not save}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"remotePrompt":{"revision":2,"value":"always"},"diagnostic":"pending"}'}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: End}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="askEachLaunch"]'
+- press: {selector: '[data-testid="bv2-diagnostic-start"]', key: Enter}
+- wait_for: '[data-testid="bv2-diagnostic-pending"]'
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- assert_not_visible: '[data-testid="bv2-diagnostic-pending"]'
+- assert_focus_on: '[data-testid="bv2-diagnostic-start"]'
+- assert_count: {selector: '[data-testid="bv2-diagnostic-window"]', equal: 0}
+- wait_for: '[data-testid="bv2-sandbox-actual"][data-state="notRunning"]'
+- eval_readonly: {expression: 'JSON.parse(JSON.parse(localStorage.getItem("taomni.preview.modules.tao-browser.v1")).values[0]).policyRevision === 3 && !/noSandbox|launchId|grantId|confirmation/.test(JSON.stringify(JSON.parse(JSON.parse(localStorage.getItem("taomni.preview.modules.tao-browser.v1")).values[0])))', expect_truthy: true, timeout_sec: 5}
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"invalidPolicy":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- click: '[data-testid="bv2-browser-about"]'
+- assert_disabled: '[data-testid="bv2-sandbox-prompt"]'
+- assert_disabled: '[data-testid="bv2-diagnostic-start"]'
+- click: '[data-testid="bv2-policy-repair"]'
+- assert_not_visible: '[data-testid="bv2-policy-repair"]'
+- wait_for: '[data-testid="bv2-sandbox-prompt"][data-value="always"]'
+- assert_no_runtime_errors: null
+- set_viewport: {width: 966, height: 825}
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: Home}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 10px}
+- click: '[data-testid="bv2-browser-about"]'
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Escape}
+- wait_for: '[data-testid="bv2-sandbox-prompt"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-sandbox-prompt"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-2-light-10.png
+- assert_focus_on: '[data-testid="bv2-sandbox-prompt"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: End}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-light"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: light}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 18px}
+- click: '[data-testid="bv2-browser-about"]'
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Escape}
+- wait_for: '[data-testid="bv2-sandbox-prompt"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-sandbox-prompt"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-2-light-18.png
+- assert_focus_on: '[data-testid="bv2-sandbox-prompt"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: Home}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 10px}
+- click: '[data-testid="bv2-browser-about"]'
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Escape}
+- wait_for: '[data-testid="bv2-sandbox-prompt"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-sandbox-prompt"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-2-dark-10.png
+- assert_focus_on: '[data-testid="bv2-sandbox-prompt"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"enabled","values":[]}'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ui font}
+- press: {selector: '#ui-font-size-slider', key: End}
+- fill: {selector: '[data-testid="settings-search-input"]', value: theme}
+- click: '[data-testid="app-theme-select"]'
+- click: '[data-testid="app-theme-dark"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="bv2-proxy-mode"]'
+- assert_attribute: {selector: html, name: data-app-theme, equals: dark}
+- assert_computed_style: {selector: '[data-testid="bv2-control"]:has([data-testid="bv2-proxy-mode"])', property: font-size, equals: 18px}
+- click: '[data-testid="bv2-browser-about"]'
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Enter}
+- press: {selector: '[data-testid="bv2-sandbox-prompt"]', key: Escape}
+- wait_for: '[data-testid="bv2-sandbox-prompt"]'
+- assert_element_geometry: {selector: '[data-testid="bv2-sandbox-prompt"]', min_width: 18, min_height: 18, viewport_margin: 0}
+- screenshot: compat-2-dark-18.png
+- assert_focus_on: '[data-testid="bv2-sandbox-prompt"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-C06-SHARED
+    requirement: The next-launch preference applies across identities and survives a network reset.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 16, 17, 19, 20, 22, 23, 24, 25, 26, 28, 29, 30, 32]
+    checkpoints:
+    - {step: 12, expectation: Saving clears the new identity draft.}
+    - {step: 14, expectation: The default is sandboxed.}
+    - {step: 15, expectation: The user can see when the preference takes effect.}
+    - {step: 18, expectation: Keyboard selection saves the preference.}
+    - {step: 21, expectation: Studio sees the same preference as Default.}
+    - {step: 27, expectation: The route belongs to Studio.}
+    - {step: 31, expectation: Reset restores the identity route.}
+    - {step: 33, expectation: The machine setting survives a network reset.}
+    - {step: 34, expectation: Only the preference revision changed once.}
+    - {step: 35, expectation: The saved model contains the preference and no one-shot launch capability.}
+    results: [12, 14, 15, 18, 21, 27, 31, 33, 34, 35]
+  - id: V-C06-CONFLICT
+    requirement: Remote preference changes win against a stale save. A failed write is recoverable.
+    ui_standard: [UI-SEL-01, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [36, 37, 38, 40, 42, 44, 45, 46, 49, 50, 51]
+    checkpoints:
+    - {step: 39, expectation: Only one write can be active.}
+    - {step: 41, expectation: A conflicting write cannot overwrite the newer preference.}
+    - {step: 43, expectation: Reload reads the external value.}
+    - {step: 47, expectation: A write failure offers a recovery path.}
+    - {step: 48, expectation: Failure cannot silently enable a diagnostic launch.}
+    - {step: 52, expectation: Retry uses the current revision.}
+    results: [39, 41, 43, 47, 48, 52]
+  - id: V-C07-NO-GRANT
+    requirement: A cancelled desktop prompt cannot create an engine or selected URL.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-FOC-02]
+    actions: [53]
+    checkpoints:
+    - {step: 54, expectation: The visible status identifies a pending decision.}
+    - {step: 55, expectation: Duplicate starts are disabled.}
+    - {step: 56, expectation: The simulated cancellation ends the request.}
+    - {step: 57, expectation: Cancellation restores focus to the original launcher.}
+    - {step: 58, expectation: No temporary window was created.}
+    - {step: 59, expectation: No normal engine was created.}
+    - {step: 60, expectation: The cancellation created no durable approval.}
+    results: [54, 55, 56, 57, 58, 59, 60]
+  - id: V-C07-REPAIR
+    requirement: Corrupt local policy disables launch until explicit repair resets the policy to always sandbox.
+    ui_standard: [UI-BTN-04, UI-FBK-04, UI-A11Y-01, UI-SEL-01, UI-FRM-04]
+    actions: [61, 62, 63, 64, 65, 67, 70]
+    checkpoints:
+    - {step: 68, expectation: A corrupted model cannot be edited as a valid preference.}
+    - {step: 69, expectation: A corrupted model cannot grant diagnostics.}
+    - {step: 71, expectation: A successful repair removes the recovery action.}
+    - {step: 72, expectation: Repair forces the safe default.}
+    results: [68, 69, 71, 72]
+  - id: V-C-APPEARANCE
+    requirement: The primary decision or tool stays reachable in light and dark at 10 px and 18 px.
+    ui_standard: [UI-FND-04, UI-FND-13, UI-A11Y-01]
+    actions: [74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 88, 89, 90, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 109, 110, 111, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 130, 131, 132, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 151, 152, 153]
+    checkpoints:
+    - {step: 73, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 86, expectation: The requested light theme is active.}
+    - {step: 87, expectation: The browser panel uses the 10 px UI preference.}
+    - {step: 92, expectation: The target fits the viewport in light at 10 px.}
+    - {step: 94, expectation: Closing the selector keeps focus on the preference.}
+    - {step: 95, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 107, expectation: The requested light theme is active.}
+    - {step: 108, expectation: The browser panel uses the 18 px UI preference.}
+    - {step: 113, expectation: The target fits the viewport in light at 18 px.}
+    - {step: 115, expectation: Closing the selector keeps focus on the preference.}
+    - {step: 116, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 128, expectation: The requested dark theme is active.}
+    - {step: 129, expectation: The browser panel uses the 10 px UI preference.}
+    - {step: 134, expectation: The target fits the viewport in dark at 10 px.}
+    - {step: 136, expectation: Closing the selector keeps focus on the preference.}
+    - {step: 137, expectation: The shell has no unhandled errors or crash boundary.}
+    - {step: 149, expectation: The requested dark theme is active.}
+    - {step: 150, expectation: The browser panel uses the 18 px UI preference.}
+    - {step: 155, expectation: The target fits the viewport in dark at 18 px.}
+    - {step: 157, expectation: Closing the selector keeps focus on the preference.}
+    - {step: 158, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [73, 86, 87, 92, 94, 95, 107, 108, 113, 115, 116, 128, 129, 134, 136, 137, 149, 150, 155, 157, 158]
+  native:
+  - {check: Actual desktop and OS behavior, method: external, reason: The browser fixture runs the renderer with simulated receipts. It cannot create an OS permission or a CEF process.}
+  visual:
+  - {check: 'Clipping, focus rings and foreground contrast', method: manual, reason: Geometry and actions check reachability. Inspect the rendered controls in light and dark at both font endpoints.}

@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
+import { PageContextMenu, type Location } from "./PageContextMenu";
+import { isMac, type Hit, type SourceAction, type ToolDispatch, type ToolStatus } from "./pageTools";
+import type { MediaState, Reply } from "./media";
+import type { PageCursor } from "./pageCursors";
 import type { Translate } from "./control";
 
 // Only an authenticated native owner may supply a PagePort. The page receives
@@ -13,6 +17,10 @@ export type Status = { loading: boolean; canBack: boolean; canForward: boolean; 
 type Event = {
   owner: Binding; sequence: number;
 } & (
+  | { kind: "cursor"; shape: PageCursor }
+  | { kind: "newTab"; address: string; background: boolean; document: number }
+  | { kind: "media"; media: MediaState }
+  | { kind: "tools"; tools: ToolStatus }
   | { kind: "status"; status: Status }
   | { kind: "navigation"; outcome: "certificate" | "proxy" | "network" | null }
   | { kind: "paint"; width: number; height: number; bgra: Uint8Array; frame: number }
@@ -30,8 +38,12 @@ export type PagePort = {
   subscribe: (receive: (event: Event) => void) => () => void;
   send: (input: Input) => void;
   acknowledge: (frame: number) => void;
-  visible: (visible: boolean, width: number, height: number) => void;
-  command: (action: "back" | "forward" | "stop" | "reload" | "find" | "endFind", text?: string) => void;
+  visible: (visible: boolean, width: number, height: number, source?: number) => void;
+  source?: (action: SourceAction, doc: number, dark?: boolean) => boolean;
+  tool?: ToolDispatch;
+  media?: Reply;
+  hit?: (x: number, y: number, frame: number) => Hit | undefined;
+  command: (action: "back" | "forward" | "stop" | "reload" | "find" | "findPrevious" | "endFind" | "zoomIn" | "zoomOut" | "zoomReset", text?: string) => void;
   close: (force: boolean) => Promise<boolean>;
 };
 export function sameOwner(a: Binding, b: Binding) {
@@ -52,21 +64,49 @@ export function pixels(width: number, height: number, bytes: Uint8Array) {
   return rgba;
 }
 
-export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, finding, endFind }: {
+export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, finding, endFind,
+  tools, onTools, dispatch, source, sourceReady, onMedia, onNewTab }: {
+  onNewTab?: (address: string, background: boolean, document: number) => void;
+  onMedia?: (media: MediaState) => void;
+  source?: number;
+  sourceReady?: boolean;
   port: PagePort;
   active: boolean;
   t: Translate;
+  tools?: ToolStatus;
+  onTools?: (tools: ToolStatus) => void;
+  dispatch?: ToolDispatch;
   onRevoked?: () => void;
   onStatus?: (status: Status) => void;
   onVisit?: (origin: string) => void;
   finding?: boolean;
   endFind?: () => void;
 }) {
+  const mount = useId();
+  const newTab = useRef(onNewTab);
+  newTab.current = onNewTab;
   const canvas = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [context, setContext] = useState<Location>();
+  const secondary = useRef<number | null>(null);
+  useEffect(() => {
+    setContext(undefined);
+    secondary.current = null;
+  }, [port, active, tools?.document, failed, source]);
+  const composing = useRef(false);
+  const toolsOpen = useRef(false);
+  useLayoutEffect(() => {
+    const wasOpen = toolsOpen.current;
+    if (tools) toolsOpen.current = tools.open;
+    if (!active || !tools || !wasOpen || tools.open || source || failed || composing.current) return;
+    const doc = field.current?.ownerDocument;
+    const focus = doc?.activeElement;
+    if (doc && (focus === doc.body || focus === field.current ||
+        focus?.closest('[data-testid="bv2-more"]'))) field.current?.focus();
+  }, [active, tools, source, failed]);
   const [status, setStatus] = useState<Status>();
   const [documentSequence, setDocumentSequence] = useState(0);
-  const [failed, setFailed] = useState(false);
   const [loadError, setLoadError] = useState<"certificate" | "proxy" | "network" | null>(null);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
@@ -75,13 +115,12 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     search.current?.focus();
     search.current?.select();
     return () => port.command("endFind");
-  }, [port, active, finding]);
+  }, [port, active, finding, source]);
   function dismissFind() {
     setQuery("");
     endFind?.();
     field.current?.focus();
   }
-  const composing = useRef(false);
   const visible = useRef(false);
   const lastComposition = useRef<string | null>(null);
   useEffect(() => {
@@ -90,6 +129,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     const wheel = (e: WheelEvent) => {
       const coord = point(e);
       if (!coord) return;
+      setContext(undefined);
       e.preventDefault();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? target.clientHeight : 1;
       port.send({ kind: "wheel", dx: -Math.round(e.deltaX * unit), dy: -Math.round(e.deltaY * unit), ...coord });
@@ -128,7 +168,16 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       if (!live || !sameOwner(event.owner, port.owner)) return;
       if (event.sequence !== sequence + 1) { revoke(); return; }
       sequence = event.sequence;
-      if (event.kind === "status") {
+      if (event.kind === "cursor") {
+        if (visible.current && field.current) field.current.style.cursor = event.shape;
+      } else if (event.kind === "newTab") {
+        if (visible.current) newTab.current?.(event.address, event.background, event.document);
+      } else if (event.kind === "media") {
+        onMedia?.(event.media);
+      } else if (event.kind === "tools") {
+        onTools?.(event.tools);
+      } else if (event.kind === "status") {
+        if (event.status.loading && !lastStatus?.loading && field.current) field.current.style.cursor = "";
         lastStatus = event.status;
         setStatus(event.status);
         onStatus?.(event.status);
@@ -157,20 +206,31 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       ctx.clearRect(0, 0, node.width, node.height);
     };
   }, [port, failed]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const node = canvas.current;
+    if (node) {
+      node.getContext("2d")?.clearRect(0, 0, node.width, node.height);
+      delete node.dataset.frame;
+    }
+    if (field.current) field.current.style.cursor = "";
+    setQuery("");
+  }, [source, active, port]);
+  useLayoutEffect(() => {
     const node = canvas.current;
     if (!node || failed) return;
     const refresh = () => {
       const { width, height } = node.getBoundingClientRect();
       const scale = Math.min(window.devicePixelRatio || 1, 4096 / Math.max(width, height, 1));
       visible.current = active && !document.hidden && width >= 1 && height >= 1;
-      port.visible(visible.current, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
+      if (!visible.current && field.current) field.current.style.cursor = "";
+      port.visible(visible.current, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), source);
     };
     const resize = new ResizeObserver(refresh);
     resize.observe(node);
     window.addEventListener("resize", refresh);
     document.addEventListener("visibilitychange", refresh);
     refresh();
+    if (source && active) field.current?.focus();
     return () => {
       composing.current = false;
       visible.current = false;
@@ -179,7 +239,12 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       document.removeEventListener("visibilitychange", refresh);
       port.visible(false, 1, 1);
     };
-  }, [active, port, failed]);
+  }, [active, port, failed, source]);
+  useEffect(() => {
+    if (active && source && sourceReady && !finding && document.activeElement === document.body) {
+      field.current?.focus();
+    }
+  }, [active, source, sourceReady, finding]);
   function point(e: { clientX: number; clientY: number }) {
     const node = canvas.current;
     if (!node || !visible.current || !active || failed) return;
@@ -190,18 +255,48 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       y: Math.max(0, Math.min(node.height - 1, Math.floor((e.clientY - box.top) * node.height / box.height))),
     };
   }
+  function contextMenu(pointer?: { clientX: number; clientY: number }) {
+    const node = canvas.current;
+    if (!node || !visible.current || !active || !tools || !dispatch ||
+        composing.current || (!tools.devTools && !tools.source)) return;
+    const box = node.getBoundingClientRect();
+    const coord = pointer && point(pointer);
+    const inside = pointer && pointer.clientX >= box.left && pointer.clientX < box.right &&
+      pointer.clientY >= box.top && pointer.clientY < box.bottom;
+    const hit = inside && coord ? port.hit?.(coord.x, coord.y, Number(node.dataset.frame)) : undefined;
+    setContext({ left: pointer?.clientX ?? box.left + 12, top: pointer?.clientY ?? box.top + 12,
+      hit, target: tools });
+  }
   function pointer(e: React.PointerEvent<HTMLTextAreaElement>, action: "down" | "up" | "move") {
     const coord = point(e);
     if (!coord) return;
     if (e.button > 2) return;
+    if (action === "up" && e.pointerId === secondary.current) {
+      secondary.current = null;
+      return;
+    }
     if (action === "down") {
       e.currentTarget.focus();
+      if (isMac() && e.button === 0 && e.ctrlKey && !!tools && (tools.devTools || tools.source)) {
+        e.preventDefault();
+        secondary.current = e.pointerId;
+        contextMenu(e);
+        return;
+      }
       e.currentTarget.setPointerCapture(e.pointerId);
     }
     port.send({ kind: "pointer", action, button: Math.max(0, e.button), ...coord });
   }
   function key(e: React.KeyboardEvent<HTMLTextAreaElement>, down: boolean) {
     if (!active || !visible.current || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (!e.altKey && !e.ctrlKey && !e.metaKey &&
+        (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) &&
+        tools && (tools.devTools || tools.source)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (down && !e.repeat) contextMenu();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && ["l", "t", "w", "f"].includes(e.key.toLowerCase())) return;
     if (e.key === "Tab") return;
     const modifiers = Number(e.shiftKey) + 2 * Number(e.ctrlKey) + 4 * Number(e.altKey) + 8 * Number(e.metaKey);
@@ -211,8 +306,12 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   }
   if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
   return <section hidden={!active} className="tb-surface" aria-busy={status?.loading}
+    data-testid={active ? "bv2-surface" : undefined}
+    data-page-mount={mount} data-transport={tools?.transport}
+    data-sandbox={tools ? tools.sandboxVerified ? "enabled" : "unknown" : undefined}
+    data-devtools={tools?.devTools ? (tools.pending ? "pending" : tools.open ? "open" : "closed") : undefined}
     data-document-sequence={documentSequence} data-page-origin={status?.origin}>
-    {loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
+    {!source && loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
       {loadError === "certificate"
         ? t("The certificate could not be verified. Check the address.", "无法验证网站证书，请检查地址。")
         : loadError === "proxy"
@@ -221,11 +320,11 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     </p>}
     {active && finding && <div className="tb-find">
       <Search size={14} aria-hidden="true" />
-      <input ref={search} type="search" aria-label={t("Find in page", "页内查找")} maxLength={1024} value={query}
+      <input ref={search} data-testid="bv2-find-query" type="search" aria-label={t("Find in page", "页内查找")} maxLength={1024} value={query}
         autoComplete="off" spellCheck={false} onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          if (e.key === "Enter" && query) port.command("find", query);
+          if (e.key === "Enter" && query) port.command(e.shiftKey ? "findPrevious" : "find", query);
           if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
@@ -235,20 +334,26 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
         }} />
       <IconButton label={t("Close find", "关闭查找")} onClick={dismissFind}><X size={14} /></IconButton>
     </div>}
-    <div className="tb-frame">
+    <div className="tb-frame" data-source-hidden={!!source && !sourceReady}>
       <canvas ref={canvas} aria-hidden="true" />
-      <textarea ref={field} aria-label={t("Page input", "网页输入")} spellCheck={false} autoComplete="off"
-        onDrop={(e) => e.preventDefault()} onPaste={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}
+      <textarea ref={field} readOnly={!!source} data-testid={active ? "bv2-page-input" : undefined}
+        aria-label={source ? t("Read-only page source", "只读网页源代码") : t("Page input", "网页输入")} spellCheck={false} autoComplete="off"
+        onDrop={(e) => e.preventDefault()} onPaste={(e) => e.preventDefault()} onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (secondary.current === null) contextMenu(e.button === 2 ? e : undefined);
+        }}
         onPointerDown={(e) => pointer(e, "down")} onPointerUp={(e) => pointer(e, "up")}
         onPointerMove={(e) => pointer(e, "move")}
         onFocus={() => port.send({ kind: "focus", focused: true })}
         onBlur={(e) => {
           composing.current = false;
+          delete e.currentTarget.dataset.composing;
           e.currentTarget.value = "";
           port.send({ kind: "focus", focused: false });
         }}
         onKeyDown={(e) => { lastComposition.current = null; key(e, true); }} onKeyUp={(e) => key(e, false)}
-        onCompositionStart={() => { composing.current = true; }}
+        onCompositionStart={(e) => { composing.current = true; e.currentTarget.dataset.composing = "true"; }}
         onCompositionUpdate={(e) => {
           if (composing.current && visible.current) port.send({ kind: "ime", text: e.data, commit: false });
         }}
@@ -258,6 +363,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
             lastComposition.current = e.data;
           }
           composing.current = false;
+          delete e.currentTarget.dataset.composing;
           e.currentTarget.value = "";
         }}
         onInput={(e) => {
@@ -271,5 +377,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
           e.currentTarget.value = "";
         }} />
     </div>
+    {active && context && dispatch && <PageContextMenu location={context} input={field} dispatch={dispatch}
+      t={t} dismiss={() => setContext(undefined)} />}
   </section>;
 }

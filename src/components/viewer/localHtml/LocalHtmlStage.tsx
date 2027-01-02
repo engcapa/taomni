@@ -41,7 +41,7 @@ export function LocalHtmlStage(props: LocalHtmlStageProps) {
             src={props.src}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
-            allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'"
+            allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; display-capture 'none'"
             style={{ width: desktopWidth, height: `${10000 / zoom}%`, transform: `scale(${zoom / 100})` }}
             onLoad={props.onLoad}
             onError={props.onFrameError}

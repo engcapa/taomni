@@ -2,7 +2,9 @@ id: TC-BV2-009
 title: Core recovers stale Browser routes while bookmarked websites still require a link decision
 description: >-
   TASK-01G. Verify the removed 48 Browser commands and both transitional handoffs
-  on an isolated Core shell. The inert history entry models the old in-memory
+  on an isolated Core shell. Native must reject both public-format DNS and
+  loopback page admission with LINK_DENIED when no Browser is installed.
+  The inert history entry models the old in-memory
   activeSideTab. Reload the actual detached hash and query formats, then return
   to a clean address. Exercise Tools, the saved website editor, cancellation,
   and missing-module management. Browser checks the preview dispatcher. Windows and Linux

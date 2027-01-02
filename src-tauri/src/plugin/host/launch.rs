@@ -37,7 +37,8 @@ impl HostProcess {
         command
             .current_dir(&self.launch.working_dir)
             .env("TAOMNI_PLUGIN_TOKEN", &self.token)
-            .env_remove(taomni_plugin_api::services::HOST_PROFILE_ENV);
+            .env_remove(taomni_plugin_api::services::HOST_PROFILE_ENV)
+            .env_remove(super::profile::BROWSER_INDEX_ENV);
         if self.launch.plugin_id == "taomni-plugin-vnc-client" {
             command.env("TAOMNI_VNC_DESKTOP_PID", std::process::id().to_string());
         }

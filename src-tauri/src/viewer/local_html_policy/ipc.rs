@@ -1,5 +1,7 @@
 //! Main-window settings only. The receipt is tied to the real WebView,
-//! profile generation and lock epoch. No renderer can grant script execution.
+//! profile generation and lock epoch. Only the dedicated access operation
+//! can change runtime permissions, never the legacy preference operation.
+mod access;
 use super::{
     script_choice::{self, Selection},
     transition::{self, RendererInput},
@@ -210,11 +212,17 @@ pub(crate) async fn core_document_policy(
     if !main_shell_allowed(&app, &window) {
         return Err(DENIED);
     }
-    let operation: Request = serde_json::from_value(request).map_err(|_| DENIED)?;
+    let operation: access::Envelope = serde_json::from_value(request).map_err(|_| DENIED)?;
     let owner = session(&mut window.resources_table());
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let key = live(&app, &owner, &state)?;
+        let operation = match operation {
+            access::Envelope::Access(request) => {
+                return access::run(&app, &state, &owner, &key, request);
+            }
+            access::Envelope::Legacy(request) => request,
+        };
         let notify = !matches!(operation, Request::Read {});
         let (reply, revision) = {
             let mut db = state.core.db.lock().map_err(|_| STORAGE)?;
@@ -229,8 +237,7 @@ pub(crate) async fn core_document_policy(
         };
         if notify && reply.accepted {
             if let Some(revision) = revision {
-                // Never allow a persisted value to turn on execution. Leave
-                // newer revisions alone if a concurrent operation won.
+                // A legacy revision is not a live permission change.
                 let _ = state.core.local_html.apply_offline_revision(revision);
                 let _ = app.emit("core://web-link-policy", ());
             }

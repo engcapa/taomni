@@ -7,6 +7,7 @@ use tauri::http::{Request, StatusCode};
 
 mod exit;
 mod focus;
+mod permissions;
 mod return_group;
 mod reuse;
 mod temporary;

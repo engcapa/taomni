@@ -2,7 +2,10 @@ import { useState } from "react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
+import { DeviceDetails } from "./Capabilities";
+import { SiteDenials } from "./Devices";
 import { Downloads } from "./Downloads";
+import { Sandbox } from "./Policy";
 import { Network } from "./Network";
 import type { Panel, Selector, Startup, Translate } from "./control";
 
@@ -85,7 +88,7 @@ function Identities(props: Panel) {
       <Button disabled={primary} onClick={() => void save({ action: "enable", enabled: !identity.enabled })}>
         {identity.enabled ? t("Disable", "停用") : t("Enable", "启用")}
       </Button>
-      <Button variant="danger" disabled={primary} onClick={() => setRemove(true)}>{t("Remove", "移除")}</Button>
+      <Button data-testid="bv2-remove-identity" variant="danger" disabled={primary} onClick={() => setRemove(true)}>{t("Remove", "移除")}</Button>
     </div>
     {remove && <ConfirmDialog title={t("Remove identity", "移除身份")} danger
       message={identity.name + t(" will lose its settings and bookmarks. Rules requiring a new identity: ",
@@ -93,7 +96,7 @@ function Identities(props: Panel) {
       confirmLabel={t("Remove", "移除")} cancelLabel={t("Cancel", "取消")} onCancel={() => setRemove(false)}
       onConfirm={() => { setRemove(false); void save({ action: "remove" }); }} />}
     <label>{t("At startup", "启动时")}
-      <ThemedSelect<Startup> label={t("At startup", "启动时")} value={profile.startup}
+      <ThemedSelect<Startup> testId="bv2-startup-mode" label={t("At startup", "启动时")} value={profile.startup}
         onChange={(mode) => void save({ action: "startup", mode })} options={[
           { value: "ask", label: t("Ask before restoring", "恢复前询问") },
           { value: "newTab", label: t("Open a new tab", "新标签页") },
@@ -101,14 +104,20 @@ function Identities(props: Panel) {
           { value: "autoRestore", label: t("Restore after safety checks", "安全检查通过后恢复") },
         ]} />
     </label>
+    {profile.startup === "autoRestore" && <p data-testid="bv2-startup-note">
+      {t("Save the last eligible HTTPS address per identity on this device. Reopen it from a new tab after review. Private tabs, forms and query strings are excluded.",
+        "本机为每个身份保留最近一个可恢复的 HTTPS 地址。下次从新标签页复核后打开。无痕标签、表单提交和带查询参数的地址均不保存。")}
+    </p>}
     <Rules {...props} />
   </>;
 }
 
-function Privacy({ identity, save, t }: Panel) {
+function Privacy(props: Panel) {
+  const { identity, save, t } = props;
   const [confirm, setConfirm] = useState(false);
   return <>
-    <p>{t("No site, pop-up or agent permissions have been granted.", "尚未授予站点、弹窗或 Agent 权限。")}</p>
+    <DeviceDetails {...props} />
+    <SiteDenials {...props} />
     <Button variant="danger" disabled={!identity.bookmarks.length} onClick={() => setConfirm(true)}>
       {t("Clear bookmarks", "清除书签")} ({identity.bookmarks.length})
     </Button>
@@ -130,14 +139,16 @@ export function Settings({ group, ...panel }: Panel & { group: string }) {
         onClick={() => void save({ action: "showCompleted", enabled: !identity.preferences.showCompleted })}>
         {identity.preferences.showCompleted ? t("Hide completed tasks", "隐藏已完成任务") : t("Show completed tasks", "显示已完成任务")}
       </Button>
+      {panel.downloads && <p>{t(
+        "Pause or cancel transfers here. To recover a verified partial after restart, request the same file from the original site and choose Resume.",
+        "可在此暂停或取消下载。重启后，从原站重新请求同一文件，再选择继续，以恢复已校验的分片。")}</p>}
       {panel.downloads ? <Downloads identityId={identity.id} hostInstance={state.hostInstance}
         service={panel.downloads} showCompleted={identity.preferences.showCompleted} t={t} /> :
         <p>{t("Web downloads are disabled.", "网页下载尚未开放。")}</p>}
     </>;
     default: return <>
-      <p>Tao Browser {state.version} · {state.reason}</p>
-      <p>{t("CEF, Chromium, GPU, sandbox and DNS coverage are unverified. WebRTC is disabled.",
-        "CEF、Chromium、GPU、沙箱及 DNS 覆盖尚未验收。WebRTC 已关闭。")}</p>
+      <p data-testid="bv2-host-version">Tao Browser {state.version}{state.reason && " · " + state.reason}</p>
+      <Sandbox {...panel} />
     </>;
   }
 }

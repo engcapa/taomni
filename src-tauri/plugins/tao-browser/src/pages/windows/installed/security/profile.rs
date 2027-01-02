@@ -100,6 +100,12 @@ pub(super) fn retire_interrupted(
 }
 
 impl Profile {
+    // A failed observer preserves the profile for the next authenticated
+    // recovery pass. Keep no handles or deletion privileges in this process.
+    pub(super) fn leave_for_recovery(&mut self) {
+        self.owned = false;
+    }
+
     pub(super) fn folder(&self) -> &Path {
         &self.folder
     }

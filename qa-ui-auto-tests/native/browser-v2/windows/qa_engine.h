@@ -102,7 +102,7 @@ inline int RunSignedEngine(const CefMainArgs& args, void* sandbox, Control& cont
   EngineLease lease;
   lease.root_cache = root + L"\\profile";
   lease.network_startup = root + L"\\network-startup";
-  lease.route.kind = relay ? Route::Kind::Relay : Route::Kind::Direct;
+  lease.route.kind = relay ? Route::Kind::AuthenticatedRelay : Route::Kind::NativeDirect;
   lease.route.relay_port = static_cast<uint16_t>(proxy);
   lease.route.current = lease.qualified = [&] { return admission.Current() && session.Connected(); };
   lease.loopback_only = true;

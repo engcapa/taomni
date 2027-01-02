@@ -37,6 +37,7 @@
 //! `upstream` implements upstream HTTP CONNECT and SOCKS5 handshakes; `tests`
 //! covers the forwarder with local mock upstreams.
 
+mod diagnostic;
 mod forward;
 mod limits;
 #[cfg(test)]
@@ -223,14 +224,30 @@ pub struct LocalProxyForwarder {
     done: Option<std::sync::mpsc::Receiver<()>>,
 }
 
-// Public direct connections resolve and pin a public address in the host.
+// Direct connections resolve and pin a vetted address in the host.
 // No upstream error can be converted into a direct connection.
 enum Peer {
     Proxy(UpstreamProxy),
-    PublicProxy(UpstreamProxy),
-    PublicDirect,
+    WebProxy(UpstreamProxy, WebPolicy),
+    WebDirect(WebPolicy),
     LoopbackHttp(std::net::SocketAddrV4),
     LoopbackTls(std::net::SocketAddrV4),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WebPolicy {
+    PublicProbe,
+    Browser,
+}
+
+impl WebPolicy {
+    fn accepts(self, host: &str, port: u16) -> bool {
+        use taomni_browser_routing::{browser_web, public_web};
+        match self {
+            Self::PublicProbe => public_web::endpoint(host, port),
+            Self::Browser => browser_web::endpoint(host, port),
+        }
+    }
 }
 
 const LOOPBACK_DOCUMENT: &str = "document.taomni.test";
@@ -239,9 +256,19 @@ impl LocalProxyForwarder {
     /// Keep CEF behind the authenticated listener even on an explicit direct
     /// route. Chromium must not initiate its own DNS or UDP transports.
     pub fn for_public_web(route: &Route<'_>) -> Result<Self, ForwardError> {
+        Self::web(route, WebPolicy::PublicProbe)
+    }
+
+    /// An ordinary sandboxed page may reach intranet and loopback origins,
+    /// including via an explicit proxy. The route is immutable for its life.
+    pub fn for_browser_web(route: &Route<'_>) -> Result<Self, ForwardError> {
+        Self::web(route, WebPolicy::Browser)
+    }
+
+    fn web(route: &Route<'_>, policy: WebPolicy) -> Result<Self, ForwardError> {
         let peer = match UpstreamProxy::from_route(route)? {
-            Some(proxy) => Peer::PublicProxy(proxy),
-            None => Peer::PublicDirect,
+            Some(proxy) => Peer::WebProxy(proxy, policy),
+            None => Peer::WebDirect(policy),
         };
         Self::listen(peer, None)
     }
@@ -325,6 +352,14 @@ impl LocalProxyForwarder {
         upstream: Peer,
         restriction: Option<Arc<origin::HttpOrigin>>,
     ) -> Result<Self, ForwardError> {
+        Self::listen_bound(upstream, restriction, None)
+    }
+
+    fn listen_bound(
+        upstream: Peer,
+        restriction: Option<Arc<origin::HttpOrigin>>,
+        proof: Option<diagnostic::PeerProof>,
+    ) -> Result<Self, ForwardError> {
         let std_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .map_err(|_| proxy_failed("proxy-bind"))?;
         std_listener
@@ -341,7 +376,10 @@ impl LocalProxyForwarder {
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<bool>(1);
         let (done_tx, done_rx) = std::sync::mpsc::sync_channel::<()>(1);
         let upstream = Arc::new(upstream);
-        let task_token = Arc::new(token.clone());
+        let task_token = Arc::new(diagnostic::Authentication {
+            token: token.clone(),
+            peer: proof,
+        });
         let task_restriction = restriction.clone();
         let thread = std::thread::Builder::new()
             .name("taomni-browser-proxy".into())
@@ -565,7 +603,7 @@ impl Drop for LocalProxyForwarder {
 async fn accept_loop(
     listener: TcpListener,
     upstream: Arc<Peer>,
-    token: Arc<ProxyToken>,
+    token: Arc<diagnostic::Authentication>,
     restriction: Option<Arc<origin::HttpOrigin>>,
     mut shutdown: watch::Receiver<bool>,
 ) {
@@ -623,5 +661,4 @@ async fn accept_loop(
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
 mod tests;
