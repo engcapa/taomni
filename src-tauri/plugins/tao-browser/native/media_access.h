@@ -27,12 +27,14 @@ class MediaAccess final : public std::enable_shared_from_this<MediaAccess> {
   void Retire();
 
  private:
+  struct Grant;
   struct Track {
     int request, document, bit;
     CefRefPtr<CefFrame> frame;
     std::string origin, top;
     bool started = false, stopping = false;
     int stopped_code = 3;
+    std::shared_ptr<Grant> grant;
   };
   struct Batch {
     CefRefPtr<CefMediaAccessCallback> callback;

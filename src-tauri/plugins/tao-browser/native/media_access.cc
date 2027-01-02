@@ -47,6 +47,18 @@ bool Includes(CefRefPtr<CefFrame> replaced, CefRefPtr<CefFrame> frame) {
 }
 }  // namespace
 
+// All grants and callbacks are confined to TID_UI. Chromium reports a
+// combined request as active until both devices are gone. Its process-wide
+// close events are attributable only if no other grant can overlap.
+struct MediaAccess::Grant {
+  explicit Grant(bool joint) : combined(joint), generation(++issued) { ++live; }
+  ~Grant() { --live; }
+  bool Exclusive() const { return live == 1 && issued == generation; }
+  const bool combined;
+  const uint64_t generation;
+  static inline uint64_t issued = 0, live = 0;
+};
+
 bool MediaAccess::Current(const Track& track) const {
   if (retired_ || !track.frame || !track.frame->IsValid() ||
       Secure(track.frame->GetURL()) != track.origin) return false;
@@ -81,6 +93,11 @@ void MediaAccess::Request(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> fra
   if (((mask & kMic) && granted_.contains(kMic)) ||
       ((mask & (kCamera | kScreen)) && (granted_.contains(kCamera) || granted_.contains(kScreen))))
     return callback->Cancel();
+  // CEF still owns both indicator bits after the first partial stop. Do
+  // not attribute a new start to the remaining half of the old request.
+  for (const auto& [_, track] : granted_) {
+    if (track.grant && track.grant->combined) return callback->Cancel();
+  }
   Track first{0, document, 0, frame, Secure(origin), Secure(browser->GetMainFrame()->GetURL())};
   if (first.origin.empty() || first.top.empty() || !Current(first)) return callback->Cancel();
   batch_.emplace(Batch{callback, first, 0, static_cast<int>(mask)});
@@ -179,6 +196,10 @@ void MediaAccess::CheckSystem(int remaining) {
   }
   // getUserMedia requires all requested bits. Individual prompts must all
   // succeed before the single native callback is allowed to continue.
+  auto group = std::make_shared<Grant>(completed.grant == (kMic | kCamera));
+  for (auto& [bit, member] : granted_) {
+    if (completed.grant & bit) member.grant = group;
+  }
   completed.callback->Continue(completed.grant);
 }
 
@@ -248,7 +269,26 @@ void MediaAccess::Stop(int bit) {
             browser->GetHost()->CloseBrowser(true);
         }
       }), 1500)) return browser->GetHost()->CloseBrowser(true);
-  StopCapture(browser, bit, track.origin, track.top);
+  bool current_main = track.started && Current(track) && track.frame->IsMain();
+  std::function<void()> native_stop;
+  if (current_main && track.grant && track.grant->combined && granted_.size() == 2) {
+    const auto& other = granted_.at(bit == kMic ? kCamera : kMic);
+    current_main = track.grant->Exclusive() && other.grant == track.grant &&
+        other.started && !other.stopping && Current(other);
+    if (current_main) native_stop = [weak = weak_from_this(), bit, request] {
+      auto self = weak.lock();
+      if (!self || self->retired_ || self->granted_.size() != 2) return;
+      auto it = self->granted_.find(bit);
+      if (it == self->granted_.end()) return;
+      auto& member = it->second;
+      if (member.request != request || !member.stopping || !self->Current(member) ||
+          !member.grant || !member.grant->Exclusive()) return;
+      const int failure = Failure(CapturePrivacy(bit));
+      self->Announce(member, failure ? failure : member.stopped_code);
+      self->granted_.erase(it);
+    };
+  }
+  StopCapture(browser, bit, track.origin, track.top, current_main, std::move(native_stop));
 }
 
 void MediaAccess::Cancel(CefRefPtr<CefFrame> replacing) {

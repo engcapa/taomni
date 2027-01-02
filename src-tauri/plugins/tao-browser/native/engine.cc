@@ -63,6 +63,9 @@ void RequireFeature(std::string& enabled, const std::string& disabled, const std
 void RequireMediaFeatures(std::string& enabled, const std::string& disabled) {
   RequireFeature(enabled, disabled, "RunVideoCaptureServiceInBrowserProcess");
   RequireFeature(enabled, disabled, "AudioServiceSandbox");
+  // Mixed device grants use short, private native stop receipts. The
+  // trace service stays inside this process, never a new utility.
+  RequireFeature(enabled, disabled, "TracingServiceInProcess");
 }
 
 #ifdef _WIN32
