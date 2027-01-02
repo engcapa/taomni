@@ -21,7 +21,7 @@ import restricted
 class CampaignTest(unittest.TestCase):
     def test_groups_cover_all_native_cases_and_never_share_diagnostic_or_public(self):
         names = {name for group, ids in qa.GROUPS.items() if group != "dock" for name in ids}
-        expected = {*qa.native(*range(1, 27), 30, 33, 34, 35), *qa.PUBLIC, qa.DRAFT}
+        expected = {*qa.native(*range(1, 28), 30, 33, 34, 35), *qa.PUBLIC, qa.DRAFT}
         expected.update(f"TC-BV2-WIN-{n:03}" for n in range(4, 8))
         self.assertEqual(names, expected)
         self.assertEqual(sum(len(ids) for k, ids in qa.GROUPS.items() if k != "dock"), len(names))

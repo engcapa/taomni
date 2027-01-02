@@ -176,7 +176,7 @@ def install(stack, profile, cert, fingerprint, label, name):
 
 class Access:
     def __init__(self, case, *, secure=True):
-        check(not os.getenv("TAOMNI_QA_BROWSER_PUBLIC") and case.number in (*range(1, 12), *range(14, 27), 30, 33, 34, 35), "Public and local labs cannot mix")
+        check(not os.getenv("TAOMNI_QA_BROWSER_PUBLIC") and case.number in (*range(1, 12), *range(14, 28), 30, 33, 34, 35), "Public and local labs cannot mix")
         if secure:
             check(case.number not in (6, 7), "Diagnostics cannot import fixture roots")
         if secure and SYSTEM_NAME != "Linux":

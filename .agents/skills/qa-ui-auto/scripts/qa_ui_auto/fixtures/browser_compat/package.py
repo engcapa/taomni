@@ -113,7 +113,8 @@ class Package:
               and identity["source_sha256"] == source_identity(ROOT)
               and record["schema"] == 3 and record["platform"] == target()
               and record["source"] == head and not env.get("TAOMNI_CEF_WORKBENCH_PIN")
-              and record.get("mediaSource", False) is (owner.case_id in ("TC-BV2-COMPAT-005", "TC-BV2-COMPAT-018", "TC-BV2-COMPAT-026"))
+              and record.get("mediaSource", False) is (owner.case_id in (
+                  "TC-BV2-COMPAT-005", "TC-BV2-COMPAT-018", "TC-BV2-COMPAT-026", "TC-BV2-COMPAT-027"))
               and record.get("mediaDesktopNetwork", False) is (os.name == "nt" and record.get("mediaSource", False))
               and (not record.get("mediaDesktopNetwork") or (
                   not record["dock"] and not record.get("failureProbes") and not workbench

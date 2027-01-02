@@ -1,7 +1,11 @@
 """Check that a synthetic meeting cannot pass with only a local preview."""
+import asyncio
+import struct
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
-from qa_ui_auto.fixtures.browser_compat import conference
+from qa_ui_auto.fixtures.browser_compat import conference, conference_relay
 from qa_ui_auto.steps import StepError
 
 
@@ -34,6 +38,16 @@ for (const [row,key,value] of [
 }
 stats.set("second", transport);
 assert.equal(directPair(stats), false);
+stats.delete("second");
+assert.equal(selectedPair(stats, true), false);
+local.candidateType = "relay";
+local.relayProtocol = "udp";
+assert.equal(selectedPair(stats, true), false);
+remote.candidateType = "relay";
+assert.equal(selectedPair(stats, true), true);
+assert.equal(directPair(stats), false);
+local.relayProtocol = "tcp";
+assert.equal(selectedPair(stats, true), false);
 """
         subprocess.run(["node", "--input-type=module", "-"], text=True, timeout=8, check=True,
                        input=pair + script)
@@ -116,3 +130,93 @@ assert.equal(await transmitting(screen), false);
 """
         subprocess.run(["node", "--input-type=module", "-"], text=True, timeout=8, check=True,
                        input=script.replace("/* standalone */", direct).replace("/* meeting */", predicates))
+
+
+class PairedTurnTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.relay = server = conference_relay.MeetingRelay()
+        server.transport = Mock()
+        server.issued = True
+        server.lab = SimpleNamespace(errors=[])
+        self.clients = [(conference_relay.IP, 40000 + i) for i in range(2)]
+        self.addAsyncCleanup(server.stop)
+
+    def request(self, side, method, attrs, *, key=None, source=None):
+        from aioice import stun
+        user = self.relay.users[side][0]
+        msg = stun.Message(method, stun.Class.REQUEST, attributes={
+            "USERNAME": user, "NONCE": self.relay.nonce, "REALM": conference_relay.REALM, **attrs})
+        msg.add_message_integrity(key or self.relay.keys[user][1])
+        self.relay.datagram_received(bytes(msg), source or self.clients[side])
+
+    async def allocate(self):
+        from aioice import stun
+        server = self.relay
+
+        async def endpoint(factory, *, local_addr):
+            self.assertEqual(local_addr, (conference_relay.IP, 0))
+            node = factory()
+            transport = Mock()
+            transport.get_extra_info.return_value = conference_relay.IP, 50000 + node.side
+            node.connection_made(transport)
+            return transport, node
+
+        with patch.object(asyncio.get_running_loop(), "create_datagram_endpoint", endpoint):
+            for side in range(2):
+                self.request(side, stun.Method.ALLOCATE, {"REQUESTED-TRANSPORT": 17})
+            await asyncio.gather(*server.pending.values())
+        self.assertFalse(server.lab.errors)
+        self.assertEqual(len(server.sockets), 2)
+        return [server.clients[address] for address in self.clients]
+
+    async def test_each_observation_requires_fresh_bytes_in_both_directions_and_current_permissions(self):
+        from aioice import stun
+        server = self.relay
+        pair = await self.allocate()
+        for node in pair:
+            self.request(node.side, stun.Method.CHANNEL_BIND,
+                         {"CHANNEL-NUMBER": 0x4000, "XOR-PEER-ADDRESS": pair[1 - node.side].address})
+        self.assertFalse(server.lab.errors)
+        with self.assertRaises(StepError):
+            server.receipt()
+        for side, node in enumerate(pair):
+            opposite = pair[1 - side]
+            data = bytes([side]) * (36 + side)
+            frame = struct.pack("!HH", 0x4000, len(data)) + data
+            server.datagram_received(frame, node.source)
+            node.transport.sendto.assert_called_once_with(data, opposite.address)
+            opposite.datagram_received(data, node.address)
+            server.transport.sendto.assert_called_with(frame, opposite.source)
+            if side == 0:
+                with self.assertRaises(StepError):
+                    server.receipt()
+        self.assertEqual(server.receipt(), {"allocations": [1, 1], "forwardedBytes": [37, 36]})
+        with self.assertRaises(StepError):
+            server.receipt()
+        self.request(0, stun.Method.REFRESH, {"LIFETIME": 0})
+        pair[0].transport.close.assert_called_once()
+        self.assertFalse(pair[1].permissions or pair[1].channels)
+        server.datagram_received(frame, pair[1].source)
+        self.assertEqual(len(server.lab.errors), 1)
+        await server.stop()
+        self.assertFalse(server.clients or server.sockets or server.users or server.keys)
+
+    async def test_no_stale_credentials_wrong_ownership_unapproved_port_or_arbitrary_destination(self):
+        from aioice import stun
+        server = self.relay
+        self.request(0, stun.Method.ALLOCATE, {"REQUESTED-TRANSPORT": 17}, key=b"stale")
+        self.assertEqual(len(server.lab.errors), 1)
+        self.assertFalse(server.pending or server.clients)
+        server.lab.errors.clear()
+        a, b = await self.allocate()
+        self.request(0, stun.Method.REFRESH, {"LIFETIME": 0}, source=b.source)
+        for target in (a.address, ("127.0.0.1", 50001), (conference_relay.IP, 8)):
+            self.request(0, stun.Method.CREATE_PERMISSION, {"XOR-PEER-ADDRESS": target})
+        for target in (a.address, b.address, ("127.0.0.1", 53)):
+            packet = stun.Message(stun.Method.SEND, stun.Class.INDICATION,
+                                  attributes={"XOR-PEER-ADDRESS": target, "DATA": b"not-allowed"})
+            server.datagram_received(bytes(packet), a.source)
+        self.assertEqual(len(server.lab.errors), 7)
+        self.assertFalse(a.permissions or b.permissions)
+        a.transport.sendto.assert_not_called()
+        b.transport.sendto.assert_not_called()

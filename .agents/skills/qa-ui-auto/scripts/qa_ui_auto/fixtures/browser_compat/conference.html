@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-route="direct">
 <meta charset="utf-8">
 <title>Private test call</title>
 <style>
@@ -12,7 +12,7 @@
 <header>Private call with a local peer</header>
 <button disabled>Preparing</button>
 <video muted playsinline></video>
-<output>No media is retained or sent to a server.</output>
+<output>The test call stays in this lab. No media is retained.</output>
 <script>
 "use strict";
 const button = document.querySelector("button");
@@ -22,6 +22,8 @@ const mark = name => fetch("mark", {method:"POST", body:"meeting." + name, cache
 const check = valid => { if (!valid) throw Error("media proof"); };
 const delay = ms => new Promise(done => setTimeout(done, ms));
 let source, display, left, right, sender, failure = false;
+const relayed = document.documentElement.dataset.route === "turn";
+let probe, sent = 0, echoed = 0;
 const live = stream => stream?.active && stream.getTracks().every(t => t.readyState === "live");
 function cleanup() {
   for (const s of [source, display]) for (const t of s?.getTracks() || []) t.stop();
@@ -85,14 +87,37 @@ async function stats() {
   return result;
 }
 function directPair(stats) {
+  return selectedPair(stats, false);
+}
+function selectedPair(stats, turn) {
   const transports = [...stats.values()].filter(r => r.type === "transport" && r.selectedCandidatePairId);
   if (transports.length !== 1 || transports[0].dtlsState !== "connected") return false;
   const pair = stats.get(transports[0].selectedCandidatePairId);
   if (pair?.type !== "candidate-pair" || !pair.nominated || pair.state !== "succeeded") return false;
   const local = stats.get(pair.localCandidateId), remote = stats.get(pair.remoteCandidateId);
-  return local?.type === "local-candidate" && remote?.type === "remote-candidate" &&
-    [local,remote].every(c => c.protocol === "udp" && ["host","prflx","srflx"].includes(c.candidateType)
-      && !c.relayProtocol);
+  if (local?.type !== "local-candidate" || remote?.type !== "remote-candidate" ||
+      local.protocol !== "udp" || remote.protocol !== "udp") return false;
+  if (turn) return local.candidateType === "relay" && remote.candidateType === "relay" &&
+    local.relayProtocol === "udp";
+  return [local,remote].every(c => ["host","prflx","srflx"].includes(c.candidateType) && !c.relayProtocol);
+}
+async function turnPeers() {
+  const response = await fetch("local-ice", {method:"POST", cache:"no-store"});
+  check(response.ok);
+  const servers = await response.json();
+  check(servers.length === 2 && servers[0].username !== servers[1].username);
+  [left, right] = servers.map(s => new RTCPeerConnection({
+    iceServers:[s], iceTransportPolicy:"relay", bundlePolicy:"max-bundle",
+  }));
+  right.ondatachannel = ({channel}) => {
+    if (channel.label !== "meeting") return fail();
+    channel.onmessage = ({data}) => channel.send(data);
+  };
+  probe = left.createDataChannel("meeting");
+  probe.onmessage = ({data}) => {
+    if (data !== "check/" + sent || echoed !== sent - 1) return fail();
+    echoed++;
+  };
 }
 function syntheticPair(camera, mic) {
   return /^fake_device_\d+$/.test(camera.label) && /^Fake (?:Default )?Audio(?: Input(?: \d+)?)?$/i.test(mic.label);
@@ -131,15 +156,25 @@ async function receiving(track = source.getVideoTracks()[0]) {
   });
   check(live(source) && remote.srcObject.getTracks().length === 2 && live(remote.srcObject));
   check(await transmitting(track));
-  await waitFor(async () => directPair(await left.getStats()) && directPair(await right.getStats()));
-  return {...delta, selectedPair:"direct-both"};
+  if (relayed) {
+    await waitFor(async () => probe.readyState === "open" && selectedPair(await left.getStats(), true) &&
+      selectedPair(await right.getStats(), true));
+    probe.send("check/" + ++sent);
+    await waitFor(() => echoed === sent);
+  } else {
+    await waitFor(async () => directPair(await left.getStats()) && directPair(await right.getStats()));
+  }
+  return {...delta, selectedPair:relayed ? "turn-both" : "direct-both"};
 }
 async function join() {
   source = await navigator.mediaDevices.getUserMedia({audio:true, video:true});
   const [camera] = source.getVideoTracks(), [mic] = source.getAudioTracks();
   check(live(source) && source.getTracks().length === 2 && syntheticPair(camera, mic));
-  left = new RTCPeerConnection({iceServers:[]});
-  right = new RTCPeerConnection({iceServers:[]});
+  if (relayed) await turnPeers();
+  else {
+    left = new RTCPeerConnection({iceServers:[]});
+    right = new RTCPeerConnection({iceServers:[]});
+  }
   const received = new MediaStream();
   right.ontrack = e => received.addTrack(e.track);
   sender = left.addTrack(camera, source);

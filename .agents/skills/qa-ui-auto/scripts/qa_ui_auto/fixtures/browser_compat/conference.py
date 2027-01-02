@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from . import profile_trust, recovery
+from .conference_relay import MeetingRelay
 from .desktop import painted
 from .desktop_input import Input
 from .lab import Lab
@@ -18,7 +19,7 @@ EVENTS = ("peers-live", "share-declined", "share-live", "peer-ended")
 
 
 def plan(number):
-    check(number == 26, "Unknown meeting scenario")
+    check(number in (26, 27), "Unknown meeting scenario")
     return ("meeting-ready", "!join-meeting", "peers-live", "!share-request", "share-declined",
             "!share-request", "share-live", "!end-meeting", "peer-ended",
             "before-close", "closed", "receipts", "stopped")
@@ -32,9 +33,10 @@ def validate(phase, data, position):
 
 
 def prepare(case):
-    check(case.number == 26 and case.package.record["mediaSource"] is True and not case.package.record["dock"],
+    check(case.number in (26, 27) and case.package.record["mediaSource"] is True and not case.package.record["dock"],
           "A call may only run with isolated, signed Chromium test sources")
-    lab = Lab(case, secure=True, paths=("meeting",))
+    relay = MeetingRelay() if case.number == 27 else None
+    lab = Lab(case, secure=True, paths=("meeting",), service=relay)
     profile_trust.follow(case)
     Input(case)
     case.peer_counts = {}
@@ -43,7 +45,10 @@ def prepare(case):
         from aiohttp import web
         check(request.method == "GET" and request.secure and not request.query and route == "direct",
               "Unexpected meeting document request")
-        return web.Response(text=Path(__file__).with_suffix(".html").read_text(encoding="utf-8"),
+        page = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
+        if relay:
+            page = page.replace('data-route="direct"', 'data-route="turn"')
+        return web.Response(text=page,
                             content_type="text/html", headers={"Cache-Control": "no-store",
                             "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; "
                             "style-src 'unsafe-inline'; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'"})
@@ -56,9 +61,13 @@ def prepare(case):
         data = json.loads(await request.read())
         check(isinstance(data, dict), "Invalid peer payload")
         phase = data.pop("phase", None)
-        check(data.pop("selectedPair", None) == "direct-both", "Missing direct UDP evidence at both endpoints")
+        pair = data.pop("selectedPair", None)
+        check(pair == ("turn-both" if relay else "direct-both"), "Unexpected UDP path at a call endpoint")
         validate(phase, data, len(case.peer_counts))
-        case.peer_counts[phase] = data
+        evidence = {"peerDeltas": data, "selectedPair": pair}
+        if relay:
+            evidence["turn"] = relay.receipt()
+        case.peer_counts[phase] = evidence
         return web.Response(status=204)
 
     lab.extensions.update({"meeting": serve, "peer-counts": counts})
@@ -93,8 +102,7 @@ def run(case, ctx, phase):
         check(tree.host == case.active.host and tree.roots == case.active.roots,
               "The call moved to another process or identity")
         case.active = tree
-        return {"peerDeltas": case.peer_counts[phase], "selectedPair": "direct-both",
-                "indicators": expected, "process": tree.proof()}
+        return {**case.peer_counts[phase], "indicators": expected, "process": tree.proof()}
     check(tuple(case.peer_counts) == EVENTS, "A required call observation is missing")
     if phase == "before-close":
         return recovery.closing(case)

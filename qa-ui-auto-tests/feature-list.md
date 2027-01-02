@@ -25049,7 +25049,8 @@ TC-BV2-COMPAT-022 (F-BROWSER-1, F-Modules-1) challenges HTTP credentials, cancel
 TC-BV2-COMPAT-023 (F-BROWSER-1, F-Modules-1) uses the OS file picker for single and multiple uploads and cancels selection.
 TC-BV2-COMPAT-024 (F-BROWSER-1, F-Modules-1) checks address changes, bookmarks and link targets including new windows.
 TC-BV2-COMPAT-025 (F-BROWSER-1, F-Modules-1) uses native selection, clipboard editing, keyboard traversal and link menus on a real page.
-TC-BV2-COMPAT-026 (F-BROWSER-1, F-Modules-1) verifies audio and video peer transport, screen consent and concurrent capture teardown.
+TC-BV2-COMPAT-026 (F-BROWSER-1, F-Modules-1) verifies direct audio and video peer transport, screen consent and concurrent capture teardown.
+TC-BV2-COMPAT-027 (F-BROWSER-1, F-Modules-1) verifies an independent TURN-only call with authenticated allocations for both peers.
 TC-BV2-COMPAT-030 (F-BROWSER-1, F-Modules-1) checks independent tabs, history navigation and recovery after renderer loss.
 TC-BV2-COMPAT-033 (F-BROWSER-1, F-Modules-1) checks direct browsing on public and local addresses in the ordinary engine.
 TC-BV2-COMPAT-034 (F-BROWSER-1, F-Modules-1) checks fixed proxies, connection failure containment and recovery in the ordinary engine.
