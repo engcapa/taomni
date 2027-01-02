@@ -15407,6 +15407,62 @@ controls:
   selector: '[data-testid="backup-retained-primary-outcome"]'
   kind: display
   optional: true
+- id: backup-retained-member-mode
+  selector: '[data-testid="backup-retained-member-mode"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-group
+  selector: '[data-testid="backup-retained-missing-group"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-members
+  selector: '[data-testid="backup-retained-missing-members"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-others
+  selector: '[data-testid="backup-retained-missing-others"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-primary
+  selector: '[data-testid="backup-retained-missing-primary"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-journal
+  selector: '[data-testid="backup-retained-missing-journal"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-shm
+  selector: '[data-testid="backup-retained-missing-shm"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-wal
+  selector: '[data-testid="backup-retained-missing-wal"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-position
+  selector: '[data-testid="backup-retained-missing-position"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-result
+  selector: '[data-testid="backup-retained-missing-result"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-missing-command
+  selector: '[data-testid="backup-retained-missing-command"]'
+  kind: display
+  optional: true
+- id: backup-retained-missing-progress
+  selector: '[data-testid="backup-retained-missing-progress"]'
+  kind: display
+  optional: true
+- id: backup-retained-missing-stop
+  selector: '[data-testid="backup-retained-missing-stop"]'
+  kind: display
+  optional: true
+- id: backup-retained-missing-complete
+  selector: '[data-testid="backup-retained-missing-complete"]'
+  kind: display
+  optional: true
 - id: backup-retained-member-evidence
   selector: '[data-testid="backup-retained-member-evidence"]'
   kind: interactive
@@ -27873,6 +27929,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2651–R2655 的 TC-AGENT-RETAINED-MEMBER-01 补两组编号、主库及附属文件的空位、逐项回执和撤权清空。
 
 R2646–R2650 的 TC-AGENT-057 增补损坏时间、跨日、同号有效补录和断点续扫。
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { BackupRetainedPrimary } from "./BackupRetainedPrimary";
+import { BackupRetainedMissing } from "./BackupRetainedMissing";
 
 const outcomes = {
   matched: "orchestration.retainedMemberMatched",
@@ -15,6 +16,22 @@ const outcomes = {
 } as const;
 
 export function BackupRetainedMemberRecord() {
+  const t = useT();
+  const [mode, setMode] = useState("single");
+  return <>
+    <label className="block">{t("orchestration.missingRecordsMode")}
+      <select className="taomni-input w-full" data-testid="backup-retained-member-mode" value={mode}
+        onChange={(event) => setMode(event.currentTarget.value)}>
+        <option value="single">{t("orchestration.missingRecordsSingle")}</option>
+        <option value="multiple">{t("orchestration.missingRecordsMultiple")}</option>
+      </select>
+    </label>
+    {mode === "single" ? <SingleRecord /> : mode === "multiple" ? <BackupRetainedMissing />
+      : <p role="alert" className="text-ui-warning">{t("orchestration.missingRecordsEvidenceStop")}</p>}
+  </>;
+}
+
+function SingleRecord() {
   const t = useT();
   const [source, setSource] = useState("");
   return <>

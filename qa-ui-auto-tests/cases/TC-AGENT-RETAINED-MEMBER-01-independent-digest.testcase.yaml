@@ -1,6 +1,6 @@
 id: TC-AGENT-RETAINED-MEMBER-01
-title: Compare an independently recorded Windows Agent copy digest
-description: Use only the offline guide and synthetic selections. Require a matched original record before comparing one member.
+title: Compare independent Windows Agent copy records at their original positions
+description: Use only the offline guide and synthetic selections. Require a matched original record before comparing one member or two to four missing numbered copies.
   Never enter a digest, a journal, a database or an actual profile path.
 modes:
 - browser
@@ -182,6 +182,148 @@ steps:
     value: independent
 - press:
     selector: '[data-testid="backup-retained-member-result"]'
+    key: Escape
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: 'retained'
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: 'absent'
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: 'independent'
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: 'record'
+- select_option:
+    selector: '[data-testid="backup-retained-generation"]'
+    value: 'independent'
+- select_option:
+    selector: '[data-testid="backup-retained-record-result"]'
+    value: 'matched'
+- select_option:
+    selector: '[data-testid="backup-retained-member-mode"]'
+    value: 'multiple'
+- assert_not_visible: '[data-testid="backup-retained-member-evidence"]'
+- assert_not_visible: '[data-testid="backup-retained-member-command"]'
+- assert_not_visible: '[data-testid="backup-retained-primary-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-group"]'
+    value: '4'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-members"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-others"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-stop"]'
+    contains: 'record.otherFiles'
+- assert_not_visible: '[data-testid="backup-retained-missing-primary"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-others"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-primary"]'
+    value: 'missing'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-journal"]'
+    value: 'gap'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-shm"]'
+    value: 'gap'
+- assert_not_visible: '[data-testid="backup-retained-missing-position"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-wal"]'
+    value: 'unknown'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-stop"]'
+    contains: 'Never derive missing evidence'
+- assert_not_visible: '[data-testid="backup-retained-missing-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-wal"]'
+    value: 'missing'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-progress"]'
+    contains: '0 of 2'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    contains: '7 · orchestration.db-wal'
+- assert_not_visible: '[data-testid="backup-retained-missing-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '7'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-command"]'
+    contains: '--agent-retained-member-record'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-command"]'
+    contains: '--ordinal 7 --agent-file "orchestration.db-wal"'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-result"]'
+    value: 'matched'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-progress"]'
+    contains: '1 of 2'
+- assert_not_visible: '[data-testid="backup-retained-missing-command"]'
+- assert_not_visible: '[data-testid="backup-retained-missing-complete"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '4'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-command"]'
+    contains: '--ordinal 4 --agent-file "orchestration.db"'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '7'
+- assert_not_visible: '[data-testid="backup-retained-missing-command"]'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-progress"]'
+    contains: '1 of 2'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-position"]'
+    value: '4'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-result"]'
+    value: 'matched'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-progress"]'
+    contains: '2 of 2'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-complete"]'
+    contains: 'No files or access rights were checked'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-complete"]'
+    contains: 'Do not restore'
+- assert_not_visible: '[data-testid="backup-retained-primary-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-missing-result"]'
+    value: 'digest'
+- assert_text:
+    selector: '[data-testid="backup-retained-missing-stop"]'
+    contains: 'Keep all independent records'
+- assert_focus_on: '[data-testid="backup-retained-missing-stop"]'
+- assert_not_visible: '[data-testid="backup-retained-missing-complete"]'
+- assert_not_visible: '[data-testid="backup-retained-missing-progress"]'
+- assert_not_visible: '[data-testid="backup-retained-missing-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-mode"]'
+    value: 'single'
+- assert_not_visible: '[data-testid="backup-retained-missing-group"]'
+- assert_not_visible: '[data-testid="backup-retained-member-command"]'
+- select_option:
+    selector: '[data-testid="backup-retained-member-mode"]'
+    value: 'multiple'
+- assert_not_visible: '[data-testid="backup-retained-missing-members"]'
+- press:
+    selector: '[data-testid="backup-retained-missing-group"]'
     key: Escape
 - assert_not_visible: '[data-testid="backup-journal-guide"]'
 - assert_focus_on: '[data-testid="backup-journal-toggle"]'
@@ -401,11 +543,100 @@ verification:
     - 72
     - 73
     - 74
+  - id: R5
+    requirement: Map the initial independent records to the original numbered positions and preserve gaps.
+    ui_standard: [UI-A11Y-01, UI-A11Y-02, UI-FOC-02, UI-KEY-01, UI-SEL-01, UI-I18N-01]
+    actions: [75, 77, 78, 79, 80, 81, 82, 83, 87, 88, 89, 92, 93, 94, 95, 97, 100]
+    checkpoints:
+    - step: 76
+      expectation: The reopened guide starts at the first question.
+    - step: 84
+      expectation: The single member declaration is withdrawn.
+    - step: 85
+      expectation: The unbound single member template is absent.
+    - step: 86
+      expectation: Multiple missing records cannot be used for a published primary comparison.
+    - step: 90
+      expectation: One other file cannot describe the original restore with Notes.
+    - step: 91
+      expectation: Inconsistent counts cannot reach the inventory.
+    - step: 96
+      expectation: All four original positions must be accounted for.
+    - step: 98
+      expectation: Incomplete evidence halts the guide without a substitute.
+    - step: 99
+      expectation: There is no command while independent records are incomplete.
+    - step: 101
+      expectation: Both absent numbered copies require their own comparison.
+    - step: 102
+      expectation: The original gap positions remain reserved.
+    - step: 103
+      expectation: There is no command until the operator selects one specific member.
+    results: [76, 84, 85, 86, 90, 91, 96, 98, 99, 101, 102, 103]
+  - id: R6
+    requirement: Compare only the selected historical record, stop on a discrepancy and clear earlier responses.
+    ui_standard: [UI-A11Y-01, UI-A11Y-02, UI-FOC-02, UI-KEY-01, UI-SEL-01, UI-I18N-01]
+    actions: [104, 107, 111, 113, 116, 117, 122, 128, 131, 133]
+    checkpoints:
+    - step: 105
+      expectation: The placeholder uses the independent record check.
+    - step: 106
+      expectation: The WAL retains its original number and fixed filename.
+    - step: 108
+      expectation: A reported match accounts for only one record.
+    - step: 109
+      expectation: The compared WAL needs no second command.
+    - step: 110
+      expectation: A remaining check prevents the final notice.
+    - step: 112
+      expectation: The primary has its own original number and independent template.
+    - step: 114
+      expectation: Revisiting the WAL cannot start a second check.
+    - step: 115
+      expectation: The guide counts each number at most once.
+    - step: 118
+      expectation: The operator reported two individual matches.
+    - step: 119
+      expectation: The final message limits the comparison to historical records.
+    - step: 120
+      expectation: The final message requires preservation and no restore.
+    - step: 121
+      expectation: The guide still cannot enter a live comparison.
+    - step: 123
+      expectation: A changed digest response requires independent review.
+    - step: 124
+      expectation: The warning receives focus when the former result selector is removed.
+    - step: 125
+      expectation: A mismatch withdraws the earlier matching report.
+    - step: 126
+      expectation: No comparison state remains available after a discrepancy.
+    - step: 127
+      expectation: The guide cannot substitute a different member.
+    - step: 129
+      expectation: Returning to a single record removes all group selections.
+    - step: 130
+      expectation: The operator must supply a new declaration about the single member.
+    - step: 132
+      expectation: The original group must be chosen anew.
+    - step: 134
+      expectation: Escape closes the reopened guide.
+    - step: 135
+      expectation: Keyboard focus returns to the control that opened the guide.
+    - step: 136
+      expectation: No runtime errors occurred during the historical checks.
+    results: [105, 106, 108, 109, 110, 112, 114, 115, 118, 119, 120, 121, 123, 124, 125, 126, 127, 129, 130, 132, 134, 135, 136]
   visual:
   - check: Check English and Chinese labels and wrap the full placeholder command in light and dark themes at 10 and 18 px.
     method: manual
     reason: Verify keyboard focus, readable labels and complete command wrapping without clipping.
+  - check: Keep the original ordinals, file roles, number of independent comparisons and stop instructions readable at narrow widths in both languages.
+    method: manual
+    reason: Verify native selects, warning focus, wrapped templates and the limits of historical evidence.
   native:
+  - check: Compare two to four independently saved member records with gaps in original positions using only artificial inputs.
+    method: external
+    reason: Confirm each individual reply uses the same restore ID, original role and ordinal and reports profileChecked=false.
+      Reject shifted slots and mismatched digests. Never open a live profile or generate missing evidence from another copy.
   - check: In an approved Windows environment, use artificial evidence with the packaged CLI and the binary redirection example.
       Verify a shifted ordinal, a gap, a mismatched digest, a changed journal and a truncated input.
     method: external
