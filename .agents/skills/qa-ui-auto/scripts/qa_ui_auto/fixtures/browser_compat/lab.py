@@ -187,6 +187,10 @@ class Lab:
                 await ws.prepare(request)
                 self.channels.add(ws)
                 try:
+                    observer = getattr(self, "navigation_socket", None)
+                    if observer and self.case.number in (2, 33) and self.count("socket") == 1:
+                        await observer.exchange(ws, request.transport, route, self.token)
+                        return ws
                     async for msg in ws:
                         check(msg.data == "open-" + self.token, "Unexpected websocket payload")
                         await ws.send_str("answer-" + self.token)

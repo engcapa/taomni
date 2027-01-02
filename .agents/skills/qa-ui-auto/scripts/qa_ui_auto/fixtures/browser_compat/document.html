@@ -144,6 +144,13 @@ if (p.route) {
   const ws = new WebSocket("wss://" + location.host + p.base + "socket");
   ws.onopen = () => ws.send("open-" + p.token);
   ws.onmessage = e => { if (e.data === "answer-" + p.token) emit("socket"); };
+  if (p.observeHistory && task === "direct") {
+    addEventListener("pagehide", e => {
+      if (e.isTrusted && ws.readyState === WebSocket.OPEN) {
+        ws.send((e.persisted ? "cached-" : "leaving-") + p.token);
+      }
+    }, {once:true});
+  }
 }
 if (p.media) {
   const streams = [];
