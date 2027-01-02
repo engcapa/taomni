@@ -17,6 +17,7 @@ interface Actions<Offer extends Review, Row extends DatabaseRecord, Catalog> {
   action: typeof chat | typeof documentOutline | typeof followChapter;
   field: RefObject<HTMLElement | null>;
   canReview: boolean;
+  ownerCurrent?: () => boolean;
   matches: (offer: Offer) => boolean;
   load: (binding: OperationBinding) => Promise<Catalog>;
   onLoad: (items: Catalog) => void;
@@ -54,7 +55,7 @@ export function usePublicReview<Offer extends Review, Row extends DatabaseRecord
     const auth = vault.getState();
     const app = fleet.getState();
     const exact = app.tasks.find((item) => item.id === task.id);
-    return mounted.current && sequence.current === ticket && auth.securityEpoch === epoch
+    return mounted.current && sequence.current === ticket && (handlers.ownerCurrent?.() ?? true) && auth.securityEpoch === epoch
       && auth.state === "unlocked" && !auth.transitionPending && !auth.requiresUnlock
       && app.connected && app.windowLabel === "main" && app.generation === generation
       && exact && !exact.planOnly && exact.revision === task.revision && exact.agentId === task.agentId

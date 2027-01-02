@@ -3,13 +3,47 @@ import { useT } from "../../lib/i18n";
 import {
   availableModels, cancelChat, chatHistory, chatStates, decideChat, publicQuestion, reviewPrompt,
 } from "../../lib/orchestration/localChat";
-import { chat } from "../../lib/orchestration/localPlan";
+import { canApproveLocal, chat } from "../../lib/orchestration/localPlan";
 import type { ModelPin } from "../../lib/orchestration/modelArtifacts";
+import { useOrchestrationStore as fleet, type OrchestrationUiState } from "../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { CopyErrorDetails } from "../ui/Toast";
+import { active, security } from "./useDisclosureOwner";
+import { useObservedOwner } from "./useObservedOwner";
 import { usePublicReview, type PublicTask } from "./usePublicReview";
 
+// Bind the public-prompt approval and its private draft to the live main
+// owner, not just the final task projection React happens to render. The
+// original task history/withdrawal remains available without a new slot.
+function chatOwner(state: OrchestrationUiState, id: string) {
+  const tasks = state.tasks.filter((row) => row.id === id);
+  const task = tasks[0];
+  const auth = vault.getState();
+  if (!task || tasks.length !== 1 || task.planOnly || state.selectedTaskId !== id || state.windowLabel !== "main"
+    || !state.connected || state.loading || state.error || !state.subscriptionId || !state.generation
+    || state.page !== "feed" || state.settingsOpen || state.newRunOpen || document.hidden || !security(auth, auth.securityEpoch)) return null;
+  const runs = state.runs.filter((run) => run.id === task.runId);
+  if (runs.length !== 1 || task.parentTaskId || task.requestedScope?.length !== 2
+    || !task.requestedScope.includes("worktree:read") || !task.requestedScope.includes(chat)
+    || (task.activeDispatchId && state.tasks.some((row) => row.id !== id && row.activeDispatchId === task.activeDispatchId))) return null;
+  const run = runs[0];
+  return JSON.stringify([state.generation, state.subscriptionId, auth.securityEpoch, canApproveLocal(task, state.capabilities, chat),
+    task.runId, run.state, run.createdAtMs, run.projectId, run.baseRef, task.agentId, task.createdAtMs, task.revision,
+    task.activeDispatchId, task.state, task.dispatchState, task.slotHeld, task.operationId]);
+}
+
 export function FleetLocalChat(props: PublicTask) {
+  const session = useObservedOwner(props.task.id, chatOwner);
+  const runnable = fleet((s) => {
+    const task = s.tasks.find((row) => row.id === props.task.id);
+    return !!task && active(s, { ...props, task }) && canApproveLocal(task, s.capabilities, chat);
+  });
+  if (!session.binding) return null;
+  return <ChatPanel key={session.binding} {...props} readOnly={!runnable} ownerCurrent={session.current} />;
+}
+
+function ChatPanel(props: PublicTask & { ownerCurrent(): boolean }) {
   const { task } = props;
   const t = useT();
   const [models, setModels] = useState<ModelPin[]>();
@@ -19,7 +53,7 @@ export function FleetLocalChat(props: PublicTask) {
   const question = useRef<HTMLTextAreaElement>(null);
   const { live, binding, rows, operation, busy, expired, offer, notice: issue, consent, setConsent, act, discard, refresh } =
     usePublicReview(props, {
-      action: chat, field: question, canReview: !!model && publicQuestion(draft),
+      action: chat, field: question, ownerCurrent: props.ownerCurrent, canReview: !!model && publicQuestion(draft),
       matches: (item) => model?.id === item.target.model.id,
       load: availableModels, onLoad(files) {
         setModels(files);

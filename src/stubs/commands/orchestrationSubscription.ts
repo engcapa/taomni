@@ -428,7 +428,8 @@ export function subscriptionFixture(
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicArchive || publicWord || profileName || profileNames || sessionDirectory || stats || maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle || hbaseFlags || publicScores || setMembers || objectPaths) && task.id === "T-142"))
+      // The local-chat second worker is an active empty-catalog fixture.
+      slotHeld: (task.state === "running" || ((localChat || navigateHeaders || discoverHeaders || publicArchive || publicWord || profileName || profileNames || sessionDirectory || stats || maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle || hbaseFlags || publicScores || setMembers || objectPaths) && task.id === "T-142"))
         && !((fixture === "gemini-result" || fixture === "deepseek-result") && task.id === "T-141"),
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
