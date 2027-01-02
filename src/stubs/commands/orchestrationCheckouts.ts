@@ -501,6 +501,9 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
       ...(storage === "packedRef" ? {} : { repoRoot: "/disposable/source",
         checkout: "/disposable/trees/" + target.runId + "/" + dispatchId, branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) }) };
   }
+  // REF rejects a different valid requested worktree before taking the
+  // one matching original slot, just as native REF consume does.
+  if (storage === "packedRef" && (bound?.worktreeId !== worktreeId || bound?.purpose !== "compare")) throw new Error();
   const original = claim(generation, action.review, kind);
   if (original.worktreeId !== worktreeId || original.purpose !== "compare" || !action.confirmed || original.expiresAtMs <= Date.now()) {
     throw new Error();

@@ -179,3 +179,14 @@ it("keeps original REF protected in every older mode and does not expose ordinar
   await expect(inspectCompressed(target, ref, owner)).resolves.toMatchObject({ status: "protected", reason: "conflict" });
   await expect(inspectStage({ ...target, subscriptionId: owner }, ref, page.archivedAtMs, "ours")).resolves.toMatchObject({ status: "unavailable" });
 });
+it("keeps the exact REF fixture approval after rejecting another valid worktree with its review", async () => {
+  const { view } = await source();
+  expect(view.worktreeId).toBe("wt-d-06");
+  // Native RefReview::consume checks the exact requested worktree before
+  // taking the healthy slot. The explicit synthetic route must agree.
+  await expect(invokeOrchestration("orchestration_artifact_retirement", operation({
+    type: "compare", worktreeId: "wt-d-05", review: view.review, confirmed: true,
+  }))).rejects.toThrow();
+  await expect(compareRefConflicts(target, view, owner))
+    .resolves.toMatchObject({ status: "conflictsReport", worktreeId: view.worktreeId });
+});
