@@ -31,6 +31,31 @@ def report(route):
 
 
 class TransportTests(unittest.TestCase):
+    def test_certificate_alerts_are_isolated_from_get_and_webtransport_success(self):
+        run = report("direct")
+        bad = h3_lab.Handshake(run.alerts)
+        bad.terminated(302)
+        bad.terminated(302)
+        established = h3_lab.Handshake(run.alerts)
+        established.complete = True
+        established.terminated(302)
+        for code in (0, 46, 301, 303):
+            h3_lab.Handshake(run.alerts).terminated(code)
+        received = run.collect("direct")
+        self.assertEqual(received["quicCertificateUnknown"], 1)
+        self.assertEqual(received["h3Fetch"], 0)
+        self.assertEqual(received["outcomes"]["fetch"], "fallback")
+        self.assertEqual(received["quic"], len(h3_lab.REALMS))
+        late = h3_lab.Handshake(run.alerts)
+        run.reset(False)
+        late.terminated(302)
+        self.assertFalse(run.alerts)
+        for route in ("http", "socks"):
+            run = report(route)
+            h3_lab.Handshake(run.alerts).terminated(302)
+            with self.assertRaises(StepError):
+                run.collect(route)
+
     def test_restricted_receiver_and_uncompleted_sessions_are_also_counted(self):
         run = report("direct")
         run.current = "restricted"

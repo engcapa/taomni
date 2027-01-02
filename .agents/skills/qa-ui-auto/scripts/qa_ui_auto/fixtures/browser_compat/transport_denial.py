@@ -61,7 +61,7 @@ def no_packets(case):
     case.lab.healthy()
     check(service.current == "restricted", "Wrong service during restricted control")
     if case.number == 3:
-        check(not any((service.packets, service.ipv6_packets, service.handshakes, service.sessions,
+        check(not any((service.packets, service.ipv6_packets, service.handshakes, service.alerts, service.sessions,
                        service.fetches, service.streams)), "Restricted QUIC packets reached the server")
     else:
         check(not service.traffic and not service.peer and not service.pulses and
