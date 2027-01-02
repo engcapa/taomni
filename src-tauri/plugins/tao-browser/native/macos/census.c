@@ -161,9 +161,13 @@ static int ordinary_peer(const struct socket_info* s, const struct TaoNative* na
     return SOCKET_ADDRESS;
   const uint8_t* data = v4 ? (const uint8_t*)&peer->insi_faddr.ina_46.i46a_addr4
                            : (const uint8_t*)&peer->insi_faddr;
-  if (native->peer(native->route, v4 ? 4 : 6, data,
-                   ntohs((uint16_t)peer->insi_fport), (uint16_t)protocol) == 1) return 1;
-  return protocol == IPPROTO_TCP ? TCP_PEER : UDP_PEER;
+  int verdict = native->peer(native->route, v4 ? 4 : 6, data,
+                             ntohs((uint16_t)peer->insi_fport), (uint16_t)protocol);
+  if (verdict == 1) return 1;
+  if (protocol == IPPROTO_TCP) return TCP_PEER;
+  // Only forward the fixed UDP veto categories in macos/census.rs.
+  // A zero, unknown or otherwise unexpected result is still a rejection.
+  return verdict >= -33 && verdict <= -29 ? verdict : UDP_PEER;
 }
 
 int tao_mac_socket(pid_t pid, int fd, int role, const struct TaoBinding* binding,

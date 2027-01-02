@@ -26,6 +26,34 @@ struct Native {
     peer: unsafe extern "C" fn(*const c_void, u16, *const u8, u16, u16) -> c_int,
 }
 
+// Negative codes describe an existing veto only. The destination port
+// does not establish DNS use, payload delivery or an attempted proxy bypass.
+const UDP_DNS_PORT: c_int = -29;
+const UDP_UNSAFE_PORT: c_int = -30;
+const UDP_MULTICAST: c_int = -31;
+const UDP_RESERVED: c_int = -32;
+const UDP_LOOPBACK: c_int = -33;
+
+fn rejected_udp(address: std::net::SocketAddr) -> c_int {
+    use taomni_browser_routing::browser_web;
+    if address.ip().is_multicast() {
+        UDP_MULTICAST
+    } else if browser_web::reserved_ip(address.ip()) {
+        UDP_RESERVED
+    } else if address.port() == 53 {
+        UDP_DNS_PORT
+    } else if browser_web::UNSAFE_PORTS
+        .binary_search(&address.port())
+        .is_ok()
+    {
+        UDP_UNSAFE_PORT
+    } else if address.ip().is_loopback() {
+        UDP_LOOPBACK
+    } else {
+        0
+    }
+}
+
 /// C calls synchronously with the exact remote address from libproc.
 unsafe extern "C" fn check_peer(
     route: *const c_void,
@@ -51,11 +79,12 @@ unsafe extern "C" fn check_peer(
             SocketAddr::new(address.to_canonical(), port),
         )
     };
-    c_int::from(match c_int::from(protocol) {
-        libc::IPPROTO_TCP => route.tcp(address),
-        libc::IPPROTO_UDP => route.udp(address),
-        _ => false,
-    })
+    match c_int::from(protocol) {
+        libc::IPPROTO_TCP => c_int::from(route.tcp(address)),
+        libc::IPPROTO_UDP if route.udp(address) => 1,
+        libc::IPPROTO_UDP => rejected_udp(address),
+        _ => 0,
+    }
 }
 
 impl Binding {
@@ -248,6 +277,11 @@ impl Guard {
                 -26 => "browser-apple-network-image",
                 -27 => "browser-apple-storage-image",
                 -28 => "browser-apple-media-image",
+                UDP_DNS_PORT => "browser-apple-udp-dns-port",
+                UDP_UNSAFE_PORT => "browser-apple-udp-unsafe-port",
+                UDP_MULTICAST => "browser-apple-udp-multicast",
+                UDP_RESERVED => "browser-apple-udp-reserved-address",
+                UDP_LOOPBACK => "browser-apple-udp-loopback-control",
                 _ => "browser-apple-process-count",
             }));
         }

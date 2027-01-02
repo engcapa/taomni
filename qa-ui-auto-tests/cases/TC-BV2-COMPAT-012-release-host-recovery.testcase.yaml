@@ -104,7 +104,7 @@ verification:
     - {step: 34, expectation: The dialog discloses the independent real-time route.}
     - {step: 35, expectation: The dialog rules out direct web fallback.}
     - {step: 37, expectation: Confirmation is consumed before page admission.}
-    - {step: 38, expectation: 'A complete public HTTPS document has real pixels and a signed sandboxed tree. On macOS match every helper role and bundle argument to this signed browser and its process group. On Windows, check the original Job, application container, integrity and exact interactive token records through Win32.'}
+    - {step: 38, expectation: 'A complete public HTTPS document has real pixels and a signed sandboxed tree. On macOS match every helper role and bundle argument to this signed browser and its process group. A rejected UDP peer must still fail the page check. Its retirement receipt may identify only a fixed failure category, never a peer address or port number. A DNS-port veto alone does not prove a DNS exchange. On Windows, check the original Job, application container, integrity and exact interactive token records through Win32.'}
     - {step: 42, expectation: The owning page reports loss. The tree and lease retire without replaying the document.}
     - {step: 44, expectation: Explicit reconnect gives a new host session with no page and unchanged identity preferences.}
     results: [33, 34, 35, 37, 38, 42, 44]
