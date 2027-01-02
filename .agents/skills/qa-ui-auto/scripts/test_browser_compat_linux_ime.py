@@ -1,5 +1,6 @@
 """Exercise the browser's engine selection and readback on isolated Linux desktops."""
 import os
+from pathlib import PurePosixPath
 import subprocess
 import unittest
 from unittest.mock import Mock, call, patch
@@ -10,6 +11,9 @@ from qa_ui_auto.steps import StepError
 
 class LinuxBrowserImeTests(unittest.TestCase):
     def setUp(self):
+        # The mocked Linux desktop uses POSIX socket addresses even when
+        # this test runs in the Windows comparison dependency check.
+        self.enterContext(patch.object(input_x11, "Path", PurePosixPath))
         self.backend = object.__new__(input_x11.Backend)
         self.send = Mock()
         self.enterContext(patch.dict(os.environ, {"TAOMNI_QA_BROWSER_IME": "fcitx5"}))
@@ -65,3 +69,12 @@ class LinuxBrowserImeTests(unittest.TestCase):
             read, call(*select, "xkb:us::eng"), read, call(*select, "libpinyin"),
             read, call(*select, "xkb:us::eng"), read])
         self.assertEqual(self.send.call_args_list, [call(key) for key in "xnihao "])
+
+    def test_ibus_rejects_another_runtime_or_non_posix_address_before_input(self):
+        for address in ("unix:path=/tmp/other/test-ibus", r"unix:path=\tmp\qa\test-ibus"):
+            with self.subTest(address=address), patch.dict(os.environ, {
+                    "TAOMNI_QA_BROWSER_IME": "ibus", "XDG_RUNTIME_DIR": "/tmp/qa", "IBUS_ADDRESS": address}):
+                with self.assertRaisesRegex(StepError, "Unexpected input bus"):
+                    self.backend.ime(None, self.send)
+                self.run.assert_not_called()
+                self.send.assert_not_called()
