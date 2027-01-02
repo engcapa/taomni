@@ -35,6 +35,8 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
+**R3061–R3065 · 原角色 terminal 观察不得晚于该次审核**。[开发检查点](rounds-3061-3065.md)。精确 `015d1093923974f5a442ad70f2306b356770a7f1` 独立窄复核通过；只在原完整 roster/session-bound witness，creation ≤ binding ≤ 实际 fenced exit/settled ≤ original approval/fresh review（等值与合法 pre-pin 保持），不能以后来 exit 追认旧授权；可读历史 allocation 不产生 fresh return。真实 FK-enabled source SQLite baseline5/10（5新 red）→10/10、独立10/10（重叠）；原 digest/roles/limits/R2909、账本及所有 QA 断言保留。完整 Core/native provider/真实账单未验。
+
 **R3056–R3060 · REF 未公布的原两次归档持久来源**。[开发检查点](rounds-3056-3060.md)。精确 `1ad4291a92531be6b86cce252f6a2d709228e980` 独立窄复核通过；只在原 staging/publication 匹配两次原同 pair，独立 REF marker/site/image 与现有 canonical setting/audit，未配对/受损 ledger 拒、原 hold 及旧路径禁止 REF，通用 compare/copy 不开放。实际 disposable Git 与 SQLite source isolate 80/80、独立新5/5（范围重叠），真实 DIRC4 最大形状507/512 bytes，先前广 fanout 目录上限失败保留。完整 Core R3060 owner/profile、Native/hosted/Git 产品验收未跑，REF owner compare/capability/UI 不存在，无 Keep/restore/清理/分支权。
 
 **R3051–R3055 · 未公布 REF 原同一 pair 位置证明基础**。[开发检查点](rounds-3051-3055.md)。精确 `8cf84fad5400e968e8f3ddae47051a3b1ad49f45` 独立窄复核通过；原 descriptor/pair/完整 closure、root/fan 身份、选中与未选中闭包 loose/lock 缺失、独立重开解析、typed 内容核验前后位置重查。实际 disposable Git/source-linked 75/75，独立新5+原1定向6/6（重叠不相加）；位置 capture 不等于内容证明，也不是互斥锁。生产分类/原归档来源持久化、owner、capability、UI、真实 Native/Git 产品验收皆未完成，原 loose/direct/OFS 不改，不授权 Keep/copy/restore/清理/分支移动。
