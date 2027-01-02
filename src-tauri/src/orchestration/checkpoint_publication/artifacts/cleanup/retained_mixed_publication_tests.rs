@@ -86,8 +86,40 @@ fn r3095_mixed_actual_original_capture_record_ledger_and_every_existing_owner_ro
     let bytes = original_files.each_ref().map(|p| fs::read(p).unwrap());
     f.set("UPDATE worktrees SET quarantined=0; DELETE FROM settings WHERE key='worktree.cleanup.v1.wt-d-1'");
     fs::remove_file(&ref_path).unwrap();
+    // Another actual direct reference can be observed as a valid Git
+    // target, but cannot match this registered owner's publication.
+    let wrong_first = ledger::Capture::start(&f.owner, &wt, &row.task, &row.dispatch).unwrap();
+    let wrong_reference = format!("{}{}/other-dispatch", refs::ARTIFACTS, row.task);
+    let wrong_path = f.origin.repo.common.join(&wrong_reference);
+    fs::write(&wrong_path, &ref_bytes).unwrap();
+    assert!(
+        IndexWitness::capture_for(
+            &wt.repo_root,
+            &wt.worktree_path,
+            &wt.branch,
+            &mut || true,
+            Some((&wrong_reference, &row.tree)),
+        )
+        .unwrap()
+        .1
+        .is_some()
+    );
+    assert!(
+        wrong_first
+            .matched(
+                &f.owner,
+                &wt,
+                &row.task,
+                &row.dispatch,
+                &wrong_reference,
+                &row.tree,
+            )
+            .is_none()
+    );
+    fs::remove_file(&wrong_path).unwrap();
+    // Re-snapshot the real start after the independent ref fixture.
     let first = ledger::Capture::start(&f.owner, &wt, &row.task, &row.dispatch)
-        .expect("actual mixed original start");
+        .expect("actual fresh mixed original start");
     assert!(
         f.owner
             .commit(|s| first.record(&f.owner, s, ID, row.preserved))
@@ -137,6 +169,35 @@ fn r3095_mixed_actual_original_capture_record_ledger_and_every_existing_owner_ro
             &row.tree,
         )
         .expect("same actual mixed publication");
+    // Change only the persisted row after exact matching, preserving all
+    // owner/time/source data. Both target substitutions must fail before
+    // writing settings/audit; a valid restored row still succeeds.
+    for (reference, tree) in [
+        (wrong_reference.as_str(), row.tree.as_str()),
+        (
+            row.reference.as_str(),
+            "cccccccccccccccccccccccccccccccccccccccc",
+        ),
+    ] {
+        f.owner.commit(|s| {
+            s.conn.execute("UPDATE worktree_artifacts SET artifact_ref=?1,tree_oid=?2 WHERE worktree_id=?3",
+                params![reference,tree,ID]).unwrap();
+            Ok(())
+        }).unwrap();
+        assert!(
+            f.owner
+                .commit(|s| paired.record(&f.owner, s, ID, row.preserved))
+                .is_err()
+        );
+        assert_eq!(f.owner.commit(|s|Ok(s.conn.query_row(
+            "SELECT (SELECT COUNT(*) FROM settings WHERE key=?1)+(SELECT COUNT(*) FROM audit_log WHERE policy='worktree.preserved.index.v1')",
+            [STAGE_KEY],|r|r.get::<_,i64>(0)).unwrap())).unwrap(),0);
+    }
+    f.owner.commit(|s|{
+        s.conn.execute("UPDATE worktree_artifacts SET artifact_ref=?1,tree_oid=?2 WHERE worktree_id=?3",
+            params![row.reference,row.tree,ID]).unwrap();
+        Ok(())
+    }).unwrap();
     f.owner
         .commit(|s| paired.record(&f.owner, s, ID, row.preserved))
         .unwrap();

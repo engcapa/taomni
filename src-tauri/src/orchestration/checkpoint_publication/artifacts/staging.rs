@@ -18,6 +18,9 @@ pub(in crate::orchestration) struct Capture {
     // New REF and mixed originals may not publish before the matching second
     // boundary, even if an internal caller invokes record too early.
     paired: bool,
+    // Only the matching original mixed Capture may carry this exact
+    // artifact target into record. Never infer it from a later row.
+    mixed_publication: Option<(String, String)>,
 }
 
 fn owner(
@@ -152,6 +155,7 @@ impl Capture {
                 epoch,
                 proof,
                 paired: false,
+                mixed_publication: None,
             },
             published,
         ))
@@ -166,6 +170,14 @@ impl Capture {
         reference: &str,
         tree: &str,
     ) -> Option<Self> {
+        let mixed = self.proof.mixed_conflicts();
+        if mixed
+            && (reference != format!("{}{task}/{dispatch}", refs::ARTIFACTS)
+                || tree.len() != 40
+                || !refs::oid(tree))
+        {
+            return None;
+        }
         let (after, publication) =
             Self::boundary(service, wt, task, dispatch, Some((reference, tree)))?;
         if after.epoch != self.epoch
@@ -175,6 +187,9 @@ impl Capture {
             return None;
         }
         self.paired = true;
+        if mixed {
+            self.mixed_publication = Some((reference.to_owned(), tree.to_owned()));
+        }
         Some(self)
     }
 
@@ -203,7 +218,14 @@ impl Capture {
             return Err(changed());
         }
         if self.proof.mixed_conflicts() {
-            publish_bound(s, &row, &self.proof, self.paired)
+            publish_bound(
+                s,
+                &row,
+                &self.proof,
+                self.mixed_publication
+                    .as_ref()
+                    .map(|(reference, tree)| (reference.as_str(), tree.as_str())),
+            )
         } else {
             publish(s, &row, &self.proof)
         }
@@ -213,17 +235,19 @@ impl Capture {
 pub(super) fn publish(s: &OrchestrationStore, row: &Entry, proof: &IndexWitness) -> Result<()> {
     // Preserve the older internal helper, but no caller may publish a
     // mixed receipt without the actual original Capture lifecycle.
-    publish_bound(s, row, proof, false)
+    publish_bound(s, row, proof, None)
 }
 
 fn publish_bound(
     s: &OrchestrationStore,
     row: &Entry,
     proof: &IndexWitness,
-    matched_mixed: bool,
+    matched_mixed: Option<(&str, &str)>,
 ) -> Result<()> {
     if (proof.ref_conflicts() && !proof.ref_receipt_ready())
-        || (proof.mixed_conflicts() && (!matched_mixed || !proof.mixed_receipt_ready()))
+        || (proof.mixed_conflicts()
+            && (!proof.mixed_receipt_ready()
+                || matched_mixed != Some((row.reference.as_str(), row.tree.as_str()))))
     {
         return Err(changed());
     }
