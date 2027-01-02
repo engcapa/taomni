@@ -486,6 +486,25 @@ it("tracks redirected and same-document URLs without keeping paths in recent ori
   expect(history).not.toMatch(/redirect|push|position/);
 });
 
+it("keeps a new identity selection focused while the old tab finishes closing", async () => {
+  const { go } = setup();
+  const page = await go("https://one.test/page");
+  page.notify(6, 3, "", 0x10201, 1);
+  const close = screen.getByTestId("bv2-close-tab");
+  close.focus();
+  fireEvent.click(close);
+  const picker = screen.getByTestId("bv2-identity");
+  picker.focus();
+  fireEvent.keyDown(picker, { key: "End" });
+  expect(picker).toHaveAttribute("aria-expanded", "true");
+  page.notify(3, 0);
+  await waitFor(() => expect(screen.queryByTestId("bv2-surface")).toBeNull());
+  expect(picker).toHaveFocus();
+  expect(picker).toHaveAttribute("aria-expanded", "true");
+  fireEvent.keyDown(picker, { key: "Enter" });
+  await waitFor(() => expect(screen.getByTestId("bv2-identity")).toHaveTextContent("work"));
+});
+
 it("keeps an owned page open across beforeunload cancellation and accepts a later close", async () => {
   const { go } = setup();
   const page = await go("https://one.test/page");

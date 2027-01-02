@@ -103,7 +103,9 @@ steps:
 - assert_count: {selector: '[data-testid="bv2-media-indicator"]', equal: 0}
 - click: '[data-testid="bv2-close-tab"]'
 - press: {selector: '[data-testid="bv2-identity"]', key: Home}
+- wait_for: '[data-testid="bv2-identity"][aria-expanded="true"]'
 - press: {selector: '[data-testid="bv2-identity"]', key: Enter}
+- assert_text: {selector: '[data-testid="bv2-identity"][aria-expanded="false"]', contains: Default}
 - assert_browser_compat: retained
 - browser_compat_action: request-media
 - assert_text: {selector: '[data-testid="bv2-media-prompt"]', contains: Microphone}
@@ -263,7 +265,7 @@ verification:
   - id: V-C05-owner
     requirement: The next identity and the original identity after revocation both require fresh consent.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01]
-    actions: [72, 73, 77, 82, 85, 89, 90, 91, 93, 96]
+    actions: [72, 73, 77, 82, 85, 89, 90, 92, 95, 98]
     checkpoints:
     - {step: 74, expectation: The first-use dialog defaults to cancellation.}
     - {step: 75, expectation: The dialog discloses the independent real-time route.}
@@ -277,97 +279,98 @@ verification:
     - {step: 86, expectation: The denied request is distinguished from a missing system device.}
     - {step: 87, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
     - {step: 88, expectation: No denied track is shown as active.}
-    - {step: 92, expectation: The original track owner still exists and the other lease is closed.}
-    - {step: 94, expectation: The native request identifies the correct capability.}
-    - {step: 95, expectation: The permission decision defaults to denial.}
-    - {step: 97, expectation: The denied request is distinguished from a missing system device.}
-    - {step: 98, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
-    - {step: 99, expectation: No denied track is shown as active.}
-    results: [74, 75, 76, 78, 79, 80, 81, 83, 84, 86, 87, 88, 92, 94, 95, 97, 98, 99]
+    - {step: 93, expectation: Closing the Atlas tab did not move focus away from the identity menu or cancel the keyboard selection.}
+    - {step: 94, expectation: The original track owner still exists and the other lease is closed.}
+    - {step: 96, expectation: The native request identifies the correct capability.}
+    - {step: 97, expectation: The permission decision defaults to denial.}
+    - {step: 99, expectation: The denied request is distinguished from a missing system device.}
+    - {step: 100, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
+    - {step: 101, expectation: No denied track is shown as active.}
+    results: [74, 75, 76, 78, 79, 80, 81, 83, 84, 86, 87, 88, 93, 94, 96, 97, 99, 100, 101]
   - id: V-C05-camera
     requirement: Grant the camera once. Verify revocation at the real track and require a new cross-origin decision.
     ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [100, 101, 104, 107, 110, 113, 114, 117, 123]
+    actions: [102, 103, 106, 109, 112, 115, 116, 119, 125]
     checkpoints:
-    - {step: 102, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 103, expectation: The signed secure camera document has the expected new or retained engine and no pre-authorized capture.}
-    - {step: 105, expectation: The native request identifies the correct capability.}
-    - {step: 106, expectation: The permission decision defaults to denial.}
-    - {step: 108, expectation: The matching device has a native started receipt.}
-    - {step: 109, expectation: The controlled page reports one matching live track and valid settings. No user grant was written to disk.}
-    - {step: 111, expectation: The toolbar retires the correct indicator.}
-    - {step: 112, expectation: The corresponding track reached ended without replacing the page.}
-    - {step: 115, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 116, expectation: The signed secure cross-media document has the expected new or retained engine and no pre-authorized capture.}
-    - {step: 118, expectation: The native request identifies the correct capability.}
-    - {step: 119, expectation: The permission decision defaults to denial.}
-    - {step: 120, expectation: The user sees both the requesting and embedding origins.}
-    - {step: 121, expectation: The controlled IP child is the requester.}
-    - {step: 122, expectation: The parent origin is shown independently.}
-    - {step: 124, expectation: The denied request is distinguished from a missing system device.}
-    - {step: 125, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
-    - {step: 126, expectation: No denied track is shown as active.}
-    results: [102, 103, 105, 106, 108, 109, 111, 112, 115, 116, 118, 119, 120, 121, 122, 124, 125, 126]
+    - {step: 104, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 105, expectation: The signed secure camera document has the expected new or retained engine and no pre-authorized capture.}
+    - {step: 107, expectation: The native request identifies the correct capability.}
+    - {step: 108, expectation: The permission decision defaults to denial.}
+    - {step: 110, expectation: The matching device has a native started receipt.}
+    - {step: 111, expectation: The controlled page reports one matching live track and valid settings. No user grant was written to disk.}
+    - {step: 113, expectation: The toolbar retires the correct indicator.}
+    - {step: 114, expectation: The corresponding track reached ended without replacing the page.}
+    - {step: 117, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 118, expectation: The signed secure cross-media document has the expected new or retained engine and no pre-authorized capture.}
+    - {step: 120, expectation: The native request identifies the correct capability.}
+    - {step: 121, expectation: The permission decision defaults to denial.}
+    - {step: 122, expectation: The user sees both the requesting and embedding origins.}
+    - {step: 123, expectation: The controlled IP child is the requester.}
+    - {step: 124, expectation: The parent origin is shown independently.}
+    - {step: 126, expectation: The denied request is distinguished from a missing system device.}
+    - {step: 127, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
+    - {step: 128, expectation: No denied track is shown as active.}
+    results: [104, 105, 107, 108, 110, 111, 113, 114, 117, 118, 120, 121, 122, 123, 124, 126, 127, 128]
   - id: V-C05-screen
     requirement: Cancel the full desktop offer, explicitly consent once and stop the separate screen track.
     ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [127, 128, 131, 136, 140, 143, 146]
+    actions: [129, 130, 133, 138, 142, 145, 148]
     checkpoints:
-    - {step: 129, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 130, expectation: The signed secure display document has the expected new or retained engine and no pre-authorized capture.}
-    - {step: 132, expectation: The native request identifies the correct capability.}
-    - {step: 133, expectation: The permission decision defaults to denial.}
-    - {step: 134, expectation: There is no session-level desktop grant.}
-    - {step: 135, expectation: The full desktop scope and audio exclusion are disclosed.}
-    - {step: 137, expectation: The denied request is distinguished from a missing system device.}
-    - {step: 138, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
-    - {step: 139, expectation: No denied track is shown as active.}
-    - {step: 141, expectation: The native request identifies the correct capability.}
-    - {step: 142, expectation: The permission decision defaults to denial.}
-    - {step: 144, expectation: The matching device has a native started receipt.}
-    - {step: 145, expectation: The controlled page reports one matching live track and valid settings. No user grant was written to disk.}
-    - {step: 147, expectation: The toolbar retires the correct indicator.}
-    - {step: 148, expectation: The corresponding track reached ended without replacing the page.}
-    results: [129, 130, 132, 133, 134, 135, 137, 138, 139, 141, 142, 144, 145, 147, 148]
+    - {step: 131, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 132, expectation: The signed secure display document has the expected new or retained engine and no pre-authorized capture.}
+    - {step: 134, expectation: The native request identifies the correct capability.}
+    - {step: 135, expectation: The permission decision defaults to denial.}
+    - {step: 136, expectation: There is no session-level desktop grant.}
+    - {step: 137, expectation: The full desktop scope and audio exclusion are disclosed.}
+    - {step: 139, expectation: The denied request is distinguished from a missing system device.}
+    - {step: 140, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
+    - {step: 141, expectation: No denied track is shown as active.}
+    - {step: 143, expectation: The native request identifies the correct capability.}
+    - {step: 144, expectation: The permission decision defaults to denial.}
+    - {step: 146, expectation: The matching device has a native started receipt.}
+    - {step: 147, expectation: The controlled page reports one matching live track and valid settings. No user grant was written to disk.}
+    - {step: 149, expectation: The toolbar retires the correct indicator.}
+    - {step: 150, expectation: The corresponding track reached ended without replacing the page.}
+    results: [131, 132, 134, 135, 136, 137, 139, 140, 141, 143, 144, 146, 147, 149, 150]
   - id: V-C05-private
     requirement: A private block remains within the tab and a subsequent private tab starts with no device choices.
     ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [149, 150, 151, 155, 160, 164, 168, 172, 174, 175, 176, 180, 185, 189, 193, 195]
+    actions: [151, 152, 153, 157, 162, 166, 170, 174, 176, 177, 178, 182, 187, 191, 195, 197]
     checkpoints:
-    - {step: 152, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 153, expectation: The dialog discloses the independent real-time route.}
-    - {step: 154, expectation: The dialog rules out direct web fallback.}
-    - {step: 156, expectation: Confirmation is consumed before page admission.}
-    - {step: 157, expectation: The newly started identity reports its own active HTTPS document before sandbox and device checks.}
-    - {step: 158, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 159, expectation: The signed secure private-deny document has the expected new or retained engine and no pre-authorized capture.}
-    - {step: 161, expectation: The native request identifies the correct capability.}
-    - {step: 162, expectation: The permission decision defaults to denial.}
-    - {step: 163, expectation: Private blocking cannot become a durable rule.}
-    - {step: 165, expectation: The denied request is distinguished from a missing system device.}
-    - {step: 166, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
-    - {step: 167, expectation: No denied track is shown as active.}
-    - {step: 169, expectation: The denied request is distinguished from a missing system device.}
-    - {step: 170, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
-    - {step: 171, expectation: No denied track is shown as active.}
-    - {step: 173, expectation: The entire disposable profile was deleted after its verified process tree exited.}
-    - {step: 177, expectation: The first-use dialog defaults to cancellation.}
-    - {step: 178, expectation: The dialog discloses the independent real-time route.}
-    - {step: 179, expectation: The dialog rules out direct web fallback.}
-    - {step: 181, expectation: Confirmation is consumed before page admission.}
-    - {step: 182, expectation: The newly started identity reports its own active HTTPS document before sandbox and device checks.}
-    - {step: 183, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
-    - {step: 184, expectation: The signed secure private-ask document has the expected new or retained engine and no pre-authorized capture.}
-    - {step: 186, expectation: The native request identifies the correct capability.}
-    - {step: 187, expectation: The permission decision defaults to denial.}
-    - {step: 188, expectation: Private blocking cannot become a durable rule.}
-    - {step: 190, expectation: The denied request is distinguished from a missing system device.}
-    - {step: 191, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
-    - {step: 192, expectation: No denied track is shown as active.}
-    - {step: 194, expectation: The entire disposable profile was deleted after its verified process tree exited.}
-    - {step: 196, expectation: 'Both private roots are absent, the persistent engine exited and no synthetic grant was retained.'}
-    - {step: 197, expectation: The shell has no unhandled errors or crash boundary.}
-    results: [152, 153, 154, 156, 157, 158, 159, 161, 162, 163, 165, 166, 167, 169, 170, 171, 173, 177, 178, 179, 181, 182, 183, 184, 186, 187, 188, 190, 191, 192, 194, 196, 197]
+    - {step: 154, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 155, expectation: The dialog discloses the independent real-time route.}
+    - {step: 156, expectation: The dialog rules out direct web fallback.}
+    - {step: 158, expectation: Confirmation is consumed before page admission.}
+    - {step: 159, expectation: The newly started identity reports its own active HTTPS document before sandbox and device checks.}
+    - {step: 160, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 161, expectation: The signed secure private-deny document has the expected new or retained engine and no pre-authorized capture.}
+    - {step: 163, expectation: The native request identifies the correct capability.}
+    - {step: 164, expectation: The permission decision defaults to denial.}
+    - {step: 165, expectation: Private blocking cannot become a durable rule.}
+    - {step: 167, expectation: The denied request is distinguished from a missing system device.}
+    - {step: 168, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
+    - {step: 169, expectation: No denied track is shown as active.}
+    - {step: 171, expectation: The denied request is distinguished from a missing system device.}
+    - {step: 172, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
+    - {step: 173, expectation: No denied track is shown as active.}
+    - {step: 175, expectation: The entire disposable profile was deleted after its verified process tree exited.}
+    - {step: 179, expectation: The first-use dialog defaults to cancellation.}
+    - {step: 180, expectation: The dialog discloses the independent real-time route.}
+    - {step: 181, expectation: The dialog rules out direct web fallback.}
+    - {step: 183, expectation: Confirmation is consumed before page admission.}
+    - {step: 184, expectation: The newly started identity reports its own active HTTPS document before sandbox and device checks.}
+    - {step: 185, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 186, expectation: The signed secure private-ask document has the expected new or retained engine and no pre-authorized capture.}
+    - {step: 188, expectation: The native request identifies the correct capability.}
+    - {step: 189, expectation: The permission decision defaults to denial.}
+    - {step: 190, expectation: Private blocking cannot become a durable rule.}
+    - {step: 192, expectation: The denied request is distinguished from a missing system device.}
+    - {step: 193, expectation: The real application saw NotAllowedError. No track opened and the retained site policy matches this decision.}
+    - {step: 194, expectation: No denied track is shown as active.}
+    - {step: 196, expectation: The entire disposable profile was deleted after its verified process tree exited.}
+    - {step: 198, expectation: 'Both private roots are absent, the persistent engine exited and no synthetic grant was retained.'}
+    - {step: 199, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [154, 155, 156, 158, 159, 160, 161, 163, 164, 165, 167, 168, 169, 171, 172, 173, 175, 179, 180, 181, 183, 184, 185, 186, 188, 189, 190, 192, 193, 194, 196, 198, 199]
   native:
   - {check: Desktop ownership and process evidence, method: automated, reason: 'Observe the native browser, device prompts and status, exact origins and live, ended or denied results in the page. Inspect the persisted site rule and private root retirement. A physical device or OS privacy result must not be inferred from these synthetic sources.'}
   - {check: OS permission refusal and later recovery with enrolled hardware, method: external, reason: 'An authorized physical device and OS prompt are required separately. Decline once, grant after recovery and compare the OS indicator with the native stream. Do not retain captured content.'}
