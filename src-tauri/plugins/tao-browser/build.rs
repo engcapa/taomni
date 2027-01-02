@@ -3,6 +3,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=TAOMNI_CEF_ARM_INDEX");
     println!("cargo:rerun-if-changed=native/linux/gateway.c");
     println!("cargo:rerun-if-changed=native/macos/census.c");
+    println!("cargo:rerun-if-changed=native/macos/browser_image.h");
     if std::env::var_os("CARGO_FEATURE_POSIX_CEF_CANDIDATE").is_some()
         && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
     {

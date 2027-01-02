@@ -180,6 +180,7 @@ class Access:
         if secure:
             check(case.number not in (6, 7), "Diagnostics cannot import fixture roots")
         if secure and SYSTEM_NAME != "Linux":
+            case.preparation = "lab-trust"
             from .runner_trust import read as read_prepared
             folder, record = read_prepared(case.number)
             self.token = record["token"]
@@ -188,8 +189,10 @@ class Access:
         self.name = self.token + ".bv3.example.org"
         self.base = Path(case.stack.enter_context(tempfile.TemporaryDirectory(prefix="bv3-net-"))).resolve()
         self.secure = secure
+        case.preparation = "lab-aliases"
         scoped_aliases(case.stack, self.name)
         if secure:
+            case.preparation = "lab-tls"
             if SYSTEM_NAME == "Linux":
                 self.cert, fingerprint, self.label, files = certificates(self.base, self.name)
                 install(case.stack, case.package.home, self.cert, fingerprint, self.label, self.name)

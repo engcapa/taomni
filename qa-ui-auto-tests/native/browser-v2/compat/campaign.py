@@ -15,6 +15,7 @@ import uuid
 from build import ROOT, build, read_receipt, clean_source, run_fixture
 from runtime import current, require
 from chrome import provision
+import desktop_public_h3 as h3
 
 SCRIPTS = ROOT / ".agents/skills/qa-ui-auto/scripts"
 HERE = Path(__file__).resolve().parent
@@ -44,6 +45,7 @@ GROUPS = {
     "media": native(5, 18, 26, 27),
     "stock": (*native(20, 33, 34, 35), *(native(10) if SOURCE_GROUP == "stock" else ())),
     "diagnostic": native(6, 7),
+    "public-h3": ("TC-BV2-PUBLIC-004",),
     "public": (*PUBLIC, *native(12)),
     "rollback": native(13),
     "dock": native(9),
@@ -66,7 +68,7 @@ def selection(group, include=()):
 
 def check_scope(group, *, public=False, diagnostic=False, env=None):
     env = os.environ if env is None else env
-    require(public == (group == "public") and diagnostic == (group == "diagnostic"),
+    require(public == (group in ("public", "public-h3")) and diagnostic == (group == "diagnostic"),
             "Only one group is allowed. Confirm public or diagnostic access separately")
     for key in ("TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_DIAGNOSTIC",
                 "TAOMNI_QA_BROWSER_COMPAT_STAGE", "TAOMNI_CEF_DATAGRAM_AUTHORITIES",
@@ -79,7 +81,8 @@ def check_scope(group, *, public=False, diagnostic=False, env=None):
 
 
 def options(group):
-    return dict(stock=group == "stock", relay=group == "relay", dock=group == "dock", upgrade=group in ("public", "migration", "diagnostic", "rollback"),
+    stock = group == "stock" or (group == h3.GROUP and current() in h3.TARGETS)
+    return dict(stock=stock, relay=group == "relay", dock=group == "dock", upgrade=group in ("public", "migration", "diagnostic", "rollback"),
                 media=group == "media", probe=group in ("controlled", "diagnostic"),
                 legacy=group == "migration" and current() == "windows-x86_64")
 
@@ -88,22 +91,22 @@ def base_env(group):
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join([str(SCRIPTS), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    if group == "public":
+    if group in ("public", "public-h3"):
         env["TAOMNI_QA_BROWSER_PUBLIC"] = "1"
     elif group == "diagnostic":
         env["TAOMNI_QA_BROWSER_DIAGNOSTIC"] = "1"
     if group != "restricted":
         env["TAOMNI_QA_BROWSER_COMPAT"] = "1"
-    if group not in ("public", "rollback", "restricted"):
+    if group not in ("public", "public-h3", "rollback", "restricted"):
         env["TAOMNI_QA_BROWSER_OS_INPUT"] = "1"
-    if env.get("GITHUB_ACTIONS") == "true" and group != "public":
+    if env.get("GITHUB_ACTIONS") == "true" and group not in ("public", "public-h3"):
         require(env.get("RUNNER_ENVIRONMENT") == "github-hosted", "Expected a disposable hosted runner")
         env["TAOMNI_QA_BROWSER_LAB"] = "disposable-runner"
     return env
 
 
 def enroll_windows(group):
-    if os.name == "nt" and group not in ("restricted", "public", "rollback", "stock", "media"):
+    if os.name == "nt" and group not in ("restricted", "public", "public-h3", "rollback", "stock", "media"):
         return PEERS
     return None
 
@@ -246,16 +249,23 @@ def main():
     require((args.display == "x11" and args.ime == "fcitx5") or
             args.local and group in {"controlled", "media", "dock"},
             "Alternate local displays require a controlled native group")
+    if group == h3.GROUP:
+        require(not args.local and current() in h3.TARGETS and ids == (h3.CASE,),
+                "Use the isolated public HTTP/3 dispatcher")
     kit = None
     if args.namespace_kit or args.kit_sha256 or args.iris:
         require(args.namespace_kit and args.kit_sha256 and args.local and group not in {"restricted", "relay", "stock"},
                 "The Linux namespace launcher requires a local signed comparison")
         from linux_sdk import Kit
         kit = Kit(args.namespace_kit, args.kit_sha256, iris=args.iris)
-    env = base_env(group)
     output = args.output.resolve()
-    output.mkdir(mode=0o700, parents=True, exist_ok=False)
     cache, target = args.cache.resolve(), args.target.resolve()
+    if group == h3.GROUP:
+        tools = h3.build_environment(os.environ, current(), clean_source(), cache, output, target)
+        os.environ.clear()
+        os.environ.update(tools)
+    env = base_env(group)
+    output.mkdir(mode=0o700, parents=True, exist_ok=False)
     temp = Path(tempfile.gettempdir()).resolve()
     run_id = uuid.uuid4().hex
     stage = args.reuse_stage.resolve(strict=True) if args.reuse_stage else temp / ("bv3-" + run_id)
@@ -281,9 +291,12 @@ def main():
         if os.name == "nt" and any(case in native(2, 3, 4, 33, 34, 35) for case in ids):
             from windows_trace import observer
             observer(scratch, output, env)
-        if any(case in native(3, 4, 35) for case in ids):
+        if group == h3.GROUP or any(case in native(3, 4, 35) for case in ids):
             browser = args.reference or provision(cache, scratch / "chrome")
             env["TAOMNI_QA_BROWSER_CHROME"] = str(browser.resolve(strict=True))
+            if group == h3.GROUP:
+                proof = h3.reference(current(), browser, scratch / "chrome")
+                (output / "chrome-reference.json").write_bytes(proof)
         # Complete the verified build before starting temporary trust, OS
         # input, the isolated display, or the network namespace.
         run([sys.executable, SCRIPTS / "native_build.py", "--release"], env=env)
@@ -291,6 +304,8 @@ def main():
             from local_session import execute
             execute(group, ids, output, env, display=args.display, ime=args.ime)
         else:
+            if group == h3.GROUP:
+                h3.verify_launch(env, ids, stage, record, scratch / "chrome", proof)
             hosted(group, ids, output, env)
         # Neither a failed probe nor missing hardware can skip the desktop.
         require(probe_valid, "Incomplete macOS Metal control. See macos-metal.json")

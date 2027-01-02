@@ -73,7 +73,10 @@ def open_tools(case, ctx):
 
 
 def inspect(case, ctx):
-    target = case.input.page(ctx)
+    # Restore page focus on the static header. The default point (90, 71)
+    # activates the composition field. Its blinking caret can stay partly
+    # visible after the wheel notch and advance the live paint sequence.
+    target = case.input.page(ctx, 12, 20)
     case.input.key(target, CTRL + "+=")
     case.input.page(ctx, 310, 170, 5)
     until(lambda: case.lab.geometry and case.lab.geometry["moved"]
@@ -98,6 +101,11 @@ def inspect(case, ctx):
               and redact(row["mount"]) == case.base["mount"]
               and row["document"] == case.base["document"] and row["frame"] >= frame,
               "The zoomed inspect target or its owner changed")
+        # Use the controlled document's own focus and blur receipts. A
+        # still-focused field cannot qualify even during a pause in blinking.
+        if case.lab.seen("tool-a", "focus") != case.lab.seen("tool-a", "blur"):
+            frame, since = row["frame"], None
+            return False
         now = time.monotonic()
         if frame != row["frame"] or since is None:
             frame, since = row["frame"], now

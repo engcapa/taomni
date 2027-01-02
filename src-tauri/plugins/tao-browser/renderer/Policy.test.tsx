@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 function initial(): State {
   return {
-    revision: 7, hostInstance: "original", version: "0.2.0", engine: "ready",
+    revision: 7, hostInstance: "original", version: "0.3.0", engine: "ready",
     settings: { custom: {}, profile: {
       defaultId: "one", startup: "ask", rules: [], identities: [
         { id: "one", name: "Work", enabled: true, bookmarks: [], preferences: {

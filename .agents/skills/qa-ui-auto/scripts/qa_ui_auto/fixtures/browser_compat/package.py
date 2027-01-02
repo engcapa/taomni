@@ -25,7 +25,7 @@ from ..backup_policy import isolated_data_root
 
 NAME = "taomni-plugin-tao-browser"
 HOST = NAME + (".exe" if os.name == "nt" else "")
-VERSION = {"current": "0.2.0", "upgrade": "0.2.1", "legacy": "0.1.0"}
+VERSION = {"current": "0.3.0", "upgrade": "0.3.1", "legacy": "0.1.0"}
 V2 = "09d56900f503533c19b44feb0efe2f4d77de9b02"
 PINS = {"current": "TAOMNI_CEF_COMPAT_PIN", "upgrade": "TAOMNI_CEF_COMPAT_UPGRADE_PIN",
         "legacy": "TAOMNI_CEF_COMPAT_LEGACY_PIN"}
@@ -71,6 +71,12 @@ def target():
               ("Darwin", "arm64"): "darwin-aarch64", ("Darwin", "x86_64"): "darwin-x86_64"}.get((system, machine))
     check(result, "No signed comparison package for this CPU and OS")
     return result
+
+
+def stock_desktop(case, runtime):
+    return (case in ("TC-BV2-COMPAT-020", "TC-BV2-COMPAT-033", "TC-BV2-COMPAT-034", "TC-BV2-COMPAT-035")
+            or case == "TC-BV2-COMPAT-010" and runtime == "linux-x86_64"
+            or case == "TC-BV2-PUBLIC-004" and runtime in ("windows-x86_64", "darwin-x86_64", "darwin-aarch64"))
 
 
 def authenticate(file: Path, signature: str, public: str, digest: str, version: str):
@@ -120,9 +126,7 @@ class Package:
                   not record["dock"] and not record.get("failureProbes") and not workbench
                   and not {"stockDesktop", "upgrade", "legacy", "namespaceSdk", "relayDesktop"}.intersection(record)))
               and record.get("relayDesktop", False) is (owner.case_id == "TC-BV2-COMPAT-019")
-              and record.get("stockDesktop", False) is (
-                  owner.case_id in ("TC-BV2-COMPAT-020", "TC-BV2-COMPAT-033", "TC-BV2-COMPAT-034", "TC-BV2-COMPAT-035")
-                  or owner.case_id == "TC-BV2-COMPAT-010" and target() == "linux-x86_64")
+              and record.get("stockDesktop", False) is stock_desktop(owner.case_id, target())
               and (not record.get("stockDesktop") or (
                   not record["dock"] and not record.get("failureProbes") and not workbench
                   and not {"upgrade", "legacy", "namespaceSdk", "relayDesktop"}.intersection(record)))

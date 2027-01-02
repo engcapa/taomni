@@ -3,6 +3,11 @@
 //! This clock runs under the engine lock, never authorizing any frame or IPC.
 use std::time::{Duration, Instant};
 
+// Keep the Job list and departure checks executable on non-Windows builders.
+#[cfg(all(test, not(windows)))]
+#[path = "census/members.rs"]
+mod members;
+
 const MISSING: Duration = Duration::from_millis(900);
 const LOCKDOWN: Duration = Duration::from_secs(4);
 
@@ -89,9 +94,119 @@ fn renderer_limit(
     })
 }
 
+// A process handle can signal before the Job enumerator drops its PID.
+// Share the original 100 ms across both observations. No retry can reset it.
+// A true result requests a complete new census, never direct admission.
+pub(super) fn departed(
+    prior: Option<u8>,
+    signalled: impl FnOnce(u32) -> bool,
+    mut member: impl FnMut() -> std::io::Result<bool>,
+    now: impl Fn() -> Instant,
+    sleep: impl Fn(Duration),
+) -> std::io::Result<bool> {
+    const BUDGET_MS: u32 = 100;
+    let until = now() + Duration::from_millis(BUDGET_MS.into());
+    if prior != Some(b'r') || !signalled(BUDGET_MS) {
+        return Ok(false);
+    }
+    while now() < until {
+        let present = member()?;
+        let remaining = until.saturating_duration_since(now());
+        if remaining.is_zero() {
+            return Ok(false);
+        }
+        if !present {
+            return Ok(true);
+        }
+        sleep(remaining.min(Duration::from_millis(2)));
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn departure_needs_both_a_pinned_renderer_exit_and_job_removal_within_one_budget() {
+        use std::cell::Cell;
+        let now = Cell::new(Instant::now());
+        let advance = |d| now.set(now.get() + d);
+        for prior in [
+            None,
+            Some(b'g'),
+            Some(b'n'),
+            Some(b's'),
+            Some(b'a'),
+            Some(b'v'),
+        ] {
+            assert!(
+                !departed(
+                    prior,
+                    |_| unreachable!(),
+                    || unreachable!(),
+                    || now.get(),
+                    advance
+                )
+                .unwrap()
+            );
+        }
+        assert!(
+            !departed(
+                Some(b'r'),
+                |_| false,
+                || unreachable!(),
+                || now.get(),
+                advance
+            )
+            .unwrap()
+        );
+        assert!(
+            departed(
+                Some(b'r'),
+                |_| true,
+                || Err(std::io::ErrorKind::PermissionDenied.into()),
+                || now.get(),
+                advance
+            )
+            .is_err()
+        );
+        assert!(
+            !departed(
+                Some(b'r'),
+                |limit| {
+                    advance(Duration::from_millis(limit.into()));
+                    true
+                },
+                || unreachable!("do not begin a new Job query at the deadline"),
+                || now.get(),
+                advance
+            )
+            .unwrap()
+        );
+        for (holds, expected) in [(0, true), (2, true), (3, false), (1000, false)] {
+            let start = now.get();
+            let mut calls = 0;
+            let observed = departed(
+                Some(b'r'),
+                |limit| {
+                    assert_eq!(limit, 100);
+                    advance(Duration::from_millis(95));
+                    true
+                },
+                || {
+                    calls += 1;
+                    Ok(calls <= holds)
+                },
+                || now.get(),
+                advance,
+            )
+            .unwrap();
+            assert_eq!(observed, expected);
+            assert!(now.get() - start <= Duration::from_millis(100));
+        }
+    }
+
     #[test]
     fn only_pinned_pending_renderers_can_use_the_token_startup_interval() {
         assert_eq!(renderer_limit(2, 1, 1).unwrap(), Duration::from_secs(4));

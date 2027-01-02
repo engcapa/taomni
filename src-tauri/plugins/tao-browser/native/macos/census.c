@@ -14,6 +14,8 @@
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+#include "browser_image.h"
+
 typedef int (*SandboxCheck)(pid_t, const char*, int, ...);
 struct TaoProcess {
   uint64_t birth;
@@ -42,13 +44,12 @@ int tao_mac_diagnostic_supported(void) {
 int tao_mac_admit(int group, const char* app) {
   if (group <= 1 || !app) return 0;
   struct proc_bsdinfo info;
-  char path[PROC_PIDPATHINFO_MAXSIZE], expected[PROC_PIDPATHINFO_MAXSIZE];
-  int n = snprintf(expected, sizeof(expected), "%s/Contents/MacOS/taomni_browser", app);
-  return n > 0 && n < (int)sizeof(expected) &&
-      proc_pidinfo(group, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) == sizeof(info) &&
+  char path[PROC_PIDPATHINFO_MAXSIZE];
+  return proc_pidinfo(group, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) == sizeof(info) &&
       info.pbi_ppid == (uint32_t)getpid() && info.pbi_pgid == (uint32_t)group &&
       info.pbi_pid == (uint32_t)group && info.pbi_uid == getuid() &&
-      proc_pidpath(group, path, sizeof(path)) > 0 && !strcmp(path, expected);
+      proc_pidpath(group, path, sizeof(path)) > 0 && tao_browser_image(app, path) == 1 &&
+      tao_single_image(path);
 }
 
 static int role_for(pid_t pid, int diagnostic, int native) {
@@ -250,11 +251,7 @@ static int helper_matches(const char* app, const char* path, const char* suffix)
 // image without passing the path or command line to the host receipt.
 int tao_mac_image_status(const char* app, int role, const char* path) {
   if (!app || !path || app[0] != '/') return -5;
-  if (role == 'b') {
-    char expected[PROC_PIDPATHINFO_MAXSIZE];
-    int n = snprintf(expected, sizeof(expected), "%s/Contents/MacOS/taomni_browser", app);
-    return n > 0 && n < (int)sizeof(expected) && !strcmp(path, expected) ? 1 : -21;
-  }
+  if (role == 'b') return tao_browser_image(app, path);
   if (role == 'r') {
     if (helper_matches(app, path, " (Renderer)")) return 1;
     return helper_matches(app, path, "") ? -22 : -23;
@@ -294,6 +291,7 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
     }
     int image = tao_mac_image_status(app, role, path);
     if (image != 1) return image;
+    if (!tao_single_image(path)) return -46;
     if (binding->diagnostic && check(pid, NULL, 0) != 0) return -8;
     int status = endpoints(pid, role, binding, native, 0);
     if (status != 1) return status < 0 ? status : -6;
@@ -301,6 +299,11 @@ int tao_mac_sample(int group, const char* app, const struct TaoBinding* binding,
         after.pbi_start_tvsec != before.pbi_start_tvsec ||
         after.pbi_start_tvusec != before.pbi_start_tvusec || after.pbi_ppid != before.pbi_ppid ||
         after.pbi_pgid != before.pbi_pgid) return -7;
+    // exec preserves PID, parent, group and start time. The path validated
+    // before reading descriptors cannot attest the image after an exec.
+    char current[PROC_PIDPATHINFO_MAXSIZE];
+    if (proc_pidpath(pid, current, sizeof(current)) <= 0 || strcmp(current, path)) return -45;
+    if (!tao_single_image(current)) return -46;
     output[i] = (struct TaoProcess){
       .birth = before.pbi_start_tvsec * 1000000ull + before.pbi_start_tvusec,
       .pid = pid, .role = (uint32_t)role};

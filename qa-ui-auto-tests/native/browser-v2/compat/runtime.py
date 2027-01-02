@@ -138,6 +138,8 @@ def posix_compilers(target: str, stock: bool, *, media: bool = False) -> list[st
     # the dedicated Jammy runner. Local and private SDK recipes stay intact.
     require(not (media and stock), "Synthetic media cannot use the stock comparison identity")
     group = "linux-synthetic" if media else "linux-stock" if stock else "linux-controlled"
+    if not media and not stock and os.getenv("QA_GROUP") == "linux-public-h3":
+        group = "linux-public-h3"
     hosted_vendor = (target == "linux-x86_64" and os.getenv("QA_GROUP") == group
                     and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted")
     cxx, cc = ("g++-12", "gcc-12") if hosted_vendor else ("clang++", "clang")

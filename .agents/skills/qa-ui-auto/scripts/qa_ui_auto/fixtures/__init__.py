@@ -111,7 +111,7 @@ from . import browser_cef_linux, browser_core_only, browser_module_grant, browse
 from . import browser_cef_windows
 from . import browser_windows_host
 from . import browser_windows_workbench
-from . import browser_compat, browser_public
+from . import browser_compat, browser_public, browser_public_h3
 from . import browser_windows_network
 from . import browser_cef_surface
 from . import backup_cloud
@@ -280,6 +280,7 @@ REGISTRY: dict[str, Fixture] = {
                                          browser_windows_workbench.teardown),
     "browser_draft_installation": Fixture("browser_draft_installation", module_preview.setup_browser_drafts),
     **browser_compat.fixtures(Fixture),
+    "browser_public_h3": Fixture("browser_public_h3", browser_public_h3.setup, browser_public_h3.teardown),
     "browser_public": Fixture("browser_public", browser_public.setup),
     "browser_windows_network": Fixture("browser_windows_network", browser_windows_network.setup,
                                        browser_windows_network.teardown),

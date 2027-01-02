@@ -4,12 +4,39 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 from runtime import digest, require
 
 WINDOWS = Path(__file__).resolve().parent.parent / "windows"
+BROKER_STAGES = ("requests decodedRequests knownPeers paths posted decodedPosts "
+                 "kernelConnects kernelSends kernelPaths otherCaller sameTcb samePath "
+                 "sameOwner sameConnection sameBytes sameTime sameThread linked duplicates stale overflow "
+                 "postV0 postV1 postV2 postUnsupported postTcb noConnectionId outOfOrder postAfterSend lateSend").split()
+
+
+def broker_control(binary, scratch):
+    """Diagnose a WSADuplicateSocket handoff separately from the existing controls."""
+    result = {"calibrated": False}
+    try:
+        probe = subprocess.run([binary, "--broker-control"], timeout=20, cwd=scratch, capture_output=True)
+        result["code"] = probe.returncode
+        lines = probe.stdout.decode("ascii").splitlines()
+        fields, = [line[14:].split(" ") for line in lines if line.startswith("broker-stages ")]
+        if len(fields) != len(BROKER_STAGES) or not all(
+                re.fullmatch(r"0|[1-9][0-9]{0,19}", item) for item in fields):
+            raise ValueError("Unexpected socket handoff counters")
+        stages = dict(zip(BROKER_STAGES, map(int, fields)))
+        expected = {key: 1 for key in BROKER_STAGES}
+        expected.update(kernelPaths=2, duplicates=0, stale=0, overflow=0, postUnsupported=0,
+                        postV0=0, postV1=0, postV2=0, noConnectionId=0, outOfOrder=0, postAfterSend=0, lateSend=0)
+        matched = any(stages == {**expected, version: 1} for version in ("postV0", "postV1", "postV2"))
+        result.update(stages=stages, calibrated=probe.returncode == 0 and matched)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        result["gap"] = type(exc).__name__
+    return result
 
 
 def observer(scratch, output, env):
@@ -42,4 +69,5 @@ def observer(scratch, output, env):
             env.update(TAOMNI_QA_BROWSER_ETW=str(binary), TAOMNI_QA_BROWSER_ETW_SHA256=record["sha256"])
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         record["gap"] = type(exc).__name__
+    record["brokerControl"] = broker_control(binary, scratch)
     (output / "observer-calibration.json").write_text(json.dumps(record), encoding="utf-8")

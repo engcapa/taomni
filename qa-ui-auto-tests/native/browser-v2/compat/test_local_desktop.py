@@ -34,6 +34,7 @@ class LocalDesktopTest(unittest.TestCase):
     def test_only_fixed_contracts_no_credentials(self):
         for system in ("Darwin", "Windows"):
             plan = list(local_checks.schedule(system))
+            self.assertEqual("session-pipes" in {k for k, _, _, _ in plan}, system == "Windows")
             self.assertEqual({v for _, tasks, _, _ in plan for v in tasks.split()},
                              {f"{i:02}" for i in range(1, 8)})
         with tempfile.TemporaryDirectory() as tmp:

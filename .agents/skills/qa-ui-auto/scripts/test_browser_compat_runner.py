@@ -296,8 +296,8 @@ class ComparisonTests(unittest.TestCase):
         finish = steps.index({"fill": {"selector": '[data-testid="settings-search-input"]',
                                        "value": "browser proxy"}}, clicked)
 
-        def check_store(target="0.2.1", *, failed=False, delay=12.0, visible=True):
-            # A slow signature verification keeps the old 0.2.0 target disabled.
+        def check_store(target="0.3.1", *, failed=False, delay=12.0, visible=True):
+            # A slow signature verification keeps the old 0.3.0 target disabled.
             # A refused rollback re-enables it too, so readiness alone cannot pass.
             elapsed = 0.0
 
@@ -315,7 +315,7 @@ class ComparisonTests(unittest.TestCase):
             clock = SimpleNamespace(time=lambda: elapsed, monotonic=lambda: elapsed, sleep=advance)
             ctx = SimpleNamespace(session=Mock())
             ctx.session.text.side_effect = lambda sel: (
-                f"Rollback to {target}" if state(ctx.session, sel)[0] else "Rollback to 0.2.0")
+                f"Rollback to {target}" if state(ctx.session, sel)[0] else "Rollback to 0.3.0")
             with (patch.object(native_steps, "time", clock),
                   patch.object(native_steps, "observe_element_state", state)):
                 for step in steps[clicked + 1:finish]:
@@ -324,7 +324,7 @@ class ComparisonTests(unittest.TestCase):
             self.assertGreaterEqual(elapsed, delay)
 
         check_store()
-        for options in ({"target": "0.2.0"}, {"target": "0.2.10"}, {"failed": True},
+        for options in ({"target": "0.3.0"}, {"target": "0.3.10"}, {"failed": True},
                         {"delay": float("inf")}, {"visible": False}):
             with self.subTest(options=options), self.assertRaises(StepError):
                 check_store(**options)

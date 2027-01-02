@@ -3,7 +3,7 @@
   "slug": "tao-browser",
   "name": "Tao Browser",
   "description": "Browse public websites with isolated identities, bookmarks and proxy settings.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minCoreVersion": "0.6.16",
   "coreApiVersion": "1",
   "kind": "collaboration",

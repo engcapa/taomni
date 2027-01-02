@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
+import errno
 import importlib
 import json
 import os
 from pathlib import Path
 import platform
+import subprocess
 import time
 
+from ...steps import StepError
 from .package import Package, check
 
 # Tuple order is contractual. Each case gets an independent native session,
@@ -48,6 +51,18 @@ SCENARIOS = {
 }
 PREFIX = "browser_compat_"
 CASES = {f"TC-BV2-COMPAT-{n:03}": n for n in SCENARIOS}
+PREPARATION = {"windows-observer", "scenario", "lab-access", "lab-trust", "lab-aliases",
+               "lab-tls", "lab-origin", "lab-proxies", "lab-service"}
+
+
+def _failure_kind(exc):
+    # Neither the exception text nor an arbitrary subclass name is trusted.
+    for kind in (StepError, subprocess.TimeoutExpired, subprocess.CalledProcessError,
+                 TimeoutError, PermissionError, FileNotFoundError, OSError, ImportError,
+                 KeyError, AttributeError, ValueError, TypeError, RuntimeError, Exception):
+        if isinstance(exc, kind):
+            return kind.__name__
+    return "BaseException"
 
 
 def required(num):
@@ -80,14 +95,49 @@ class Comparison:
         self.ready = []
         self.package = Package(owner, release=number in (12, 13), require_pair=number in (1, 7))
         self.record("inputs", self.package.descriptor)
+        self.preparation = "scenario"
         try:
             if os.name == "nt" and number in (2, 3, 4, 33, 34, 35):
+                self.preparation = "windows-observer"
                 from .windows_trace import Observation
                 Observation(self)
+                self.preparation = "scenario"
             self.module.prepare(self)
-        except BaseException:
+        except BaseException as exc:
+            message = self._failed_preparation(exc)
+            if not isinstance(exc, Exception):
+                raise
+        else:
+            return
+        # Keep raw messages and their exception chains out of the runner summary.
+        raise StepError(message)
+
+    def _failed_preparation(self, exc):
+        # ETW has no process owner if setup failed before the first launch.
+        # Preserve its independent veto without replacing the original failure.
+        stage = self.preparation
+        if type(stage) is not str or stage not in PREPARATION:
+            stage = "scenario"
+        cleanup = []
+        try:
             self.stack.close()
-            raise
+        except Exception as error:
+            # ExitStack runs every callback and chains their failures. A bound
+            # also protects the receipt from malformed or cyclic contexts.
+            while error is not None and error is not exc and len(cleanup) < 8:
+                cleanup.append(_failure_kind(error))
+                error = error.__context__
+        primary = dict(stage=stage, failed=_failure_kind(exc))
+        if type(exc) is OSError and exc.errno in (errno.EADDRINUSE, 10048):
+            primary["reason"] = "address-in-use"
+        message = f"Browser preparation failed at {stage} ({primary['failed']})"
+        if cleanup:
+            message += " with cleanup failures (" + ", ".join(cleanup) + ")"
+        try:
+            self.record("prepare-failed", dict(**primary, cleanup=cleanup))
+        except Exception as error:
+            message += f" and receipt failure ({_failure_kind(error)})"
+        return message
 
     def record(self, phase, result):
         # Result objects are constructed by the observer. Never dump page

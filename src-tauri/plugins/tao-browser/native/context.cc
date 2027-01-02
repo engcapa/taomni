@@ -1,4 +1,5 @@
 #include "context.h"
+#include "linux/bootstrap_evidence.h"
 #include "web_policy.h"
 #include "include/cef_parser.h"
 #include "include/cef_resource_request_handler.h"
@@ -123,22 +124,26 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
 
   void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
     if (!ready_) return;
+    TAO_BOOTSTRAP_MARK("request-callback");
     auto ready = std::move(ready_);
     auto identities = std::move(others_);
     identities.push_back(CefRequestContext::GetGlobalContext());
     if (!context || context->IsGlobal() || !route_.current() ||
         context->GetCachePath() != route_.directory) {
+      TAO_BOOTSTRAP_MARK("fail-context-binding");
       ready(nullptr);
       return;
     }
     for (const auto& other : identities) {
       if (!other || context->IsSame(other) || context->IsSharingWith(other)) {
+        TAO_BOOTSTRAP_MARK("fail-context-isolation");
         ready(nullptr);
         return;
       }
     }
 #if CEF_API_VERSION == 15800
     if (!DisableBackgroundRequests(context)) {
+      TAO_BOOTSTRAP_MARK("fail-background-pref");
       ready(nullptr);
       return;
     }
@@ -159,12 +164,19 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
     auto preference = CefValue::Create();
     if (!ok || !preference->SetDictionary(dict) ||
         !CheckProxy(route_, context, preference, true)) {
+      TAO_BOOTSTRAP_MARK("fail-proxy-pref");
       ready(nullptr);
       return;
     }
     auto configured = std::shared_ptr<Context>(new Context(route_, context, preference));
     context_ = configured;
+#if defined(__linux__) && defined(TAO_QA_FAILURE_PROBES) && !defined(TAO_POSIX_RELEASE)
+    auto verified = configured->Verified();
+    if (!verified) TAO_BOOTSTRAP_MARK("fail-context-verification");
+    ready(verified ? configured : nullptr);
+#else
     ready(configured->Verified() ? configured : nullptr);
+#endif
   }
 
   // Pages handle their own requests. Only an active, independently

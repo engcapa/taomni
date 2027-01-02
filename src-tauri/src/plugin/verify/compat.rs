@@ -67,7 +67,7 @@ impl Pin {
             || if migration {
                 platform != "windows-x86_64" || version != "0.1.0"
             } else {
-                version != declaration()?.version && version != "0.2.1"
+                version != declaration()?.version && version != "0.3.1"
             }
             || ![digest, index, runtime].into_iter().all(hex)
             || public.is_empty()
@@ -173,7 +173,7 @@ fn candidates(current: &str, next: Option<&str>) -> Result<Vec<Pin>, TrustError>
         return Ok(vec![first]);
     };
     let update = Pin::parse(next)?;
-    if update.version != "0.2.1"
+    if update.version != "0.3.1"
         || update.digest == first.digest
         || update.public != first.public
         || update.index != first.index
@@ -312,9 +312,9 @@ mod tests {
         };
         let base = declaration().unwrap().version;
         let a = entry(&base, &"1".repeat(64));
-        let b = entry("0.2.1", &"2".repeat(64));
+        let b = entry("0.3.1", &"2".repeat(64));
         let request = format!(
-            "untrusted comment: QA\nignored\ntrusted comment: id={PLATFORM_HOST} version=0.2.1 platform={} coreApiVersion=1 sha256={}\nignored",
+            "untrusted comment: QA\nignored\ntrusted comment: id={PLATFORM_HOST} version=0.3.1 platform={} coreApiVersion=1 sha256={}\nignored",
             host_platform(),
             "2".repeat(64)
         );
@@ -335,7 +335,7 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        assert_eq!(select(pair(), &request).unwrap().unwrap().version, "0.2.1");
+        assert_eq!(select(pair(), &request).unwrap().unwrap().version, "0.3.1");
         assert!(
             select(pair(), &request.replace("tao-browser", "other"))
                 .unwrap()
@@ -371,7 +371,7 @@ mod tests {
         assert!(pin.key().is_err());
         for wrong in [
             raw.replace(host_platform(), "wrong"),
-            raw.replace("0.2.0", "0.1.0"),
+            raw.replace("0.3.0", "0.1.0"),
             raw.replace("aaaa", "AAAA"),
             format!("{raw}:unused"),
         ] {

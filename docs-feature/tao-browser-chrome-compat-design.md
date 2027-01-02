@@ -494,6 +494,10 @@ CEF 158 的视频指示是网页级聚合状态。两个视频来源并存时，
 
 ### 6.8 执行与失败归因
 
+- Windows 可单独选择 `windows-contracts` 和 `windows-2025`。用 MSVC 编译真实数据管道，验证大帧积压时的反向命令、分片、断开、取消和写入超时。再用本地回环套接字校准 ETW 观察器。该任务不启动桌面、安装证书或签名。回执只计入管道测试和观察器校准，033～035 仍须在验签桌面上核对实际对端、路由和进程归属。
+- 普通 HTTP/3 GET 在 Ubuntu 22.04 单独运行 `linux-public-h3`，在 Windows 或 macOS 单独运行 `public-h3`。每次指定一台 Runner，只选择 [TC-BV2-PUBLIC-004](../qa-ui-auto-tests/cases/TC-BV2-PUBLIC-004-trusted-http3-get.testcase.yaml)。在独立桌面使用匹配的 QA Release Core、验签插件和同版本 Chrome。两个独立本地页面分别通过 HTTPS 读取 jsDelivr 上固定版本的公开许可证。禁止携带凭据、重定向、执行远端脚本、修改证书信任或强制 QUIC。
+- 两端各自要求 HTTP 200、正文长度和摘要匹配、真实网络传输及 Resource Timing 报告 `h3`。Tao Browser 还需保留签名进程树核验、沙箱和退出回执。Linux 另须验证独立 TAP 的双向 QUIC 计数。Windows 和 macOS 单列缺少独立包计数的限制，只以实际 GET 和平台进程回执证明普通请求协商结果，不计为完成包级验证。只收到 Alt-Svc、受控 WebTransport CONNECT 成功、临时 CA 下普通 GET 回落或仅 Chrome 通过都不能计作该项通过。该用例不替代 003 的代理拒绝和 UDP 阻断验证。
+
 - 网页弹框、源站认证和媒体选择器关闭时，宿主必须收到页面输入框的真实焦点变化。Enter 或 Escape 在弹框内按下、在网页上松开时，网页不接收这次孤立的松键。021、022 分别检查提交后原页焦点、连接存活和关闭回执，005、017 继续检查设备选择和媒体轨道。
 - macOS 进程清单允许重新采样在枚举后已关闭或改作其他用途的描述符。每次重新检查整份清单。仅原生网络服务可以持有全空闲、无端点的 TCP 控制块。监听、不可核验的活动连接和代理外网页连接仍触发拒绝。记录明确的错误分类，避免把窗口、网络和进程拒绝混在一起。
 - 033、034 在一次性 macOS runner 注入自动代理前核对当前服务，保存原始代理字典并拒绝已有自动代理配置。清理时核对所属服务和本次 URL，使用 [SystemConfiguration 偏好事务](https://github.com/apple-oss-distributions/configd/blob/main/scutil.tproj/commands.c)移除测试地址并还原开关。逐项复核系统读回及原始字典，清理失败单独保留。此设置不用于开发机或用户设备。

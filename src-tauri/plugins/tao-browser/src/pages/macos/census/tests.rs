@@ -146,7 +146,11 @@ fn metal_and_renderer_require_their_exact_images_in_the_selected_bundle() {
         assert!(!matches(b'r', &ordinary));
         assert!(!matches(b'b', &ordinary));
         assert!(!matches(b'?', &ordinary));
-        assert_eq!(status(b'b', &ordinary), -21);
+        assert_eq!(status(b'b', &ordinary), -44);
+        assert_eq!(status(b'b', "/other"), -21);
+        assert_eq!(status(b'b', &browser.to_ascii_uppercase()), -41);
+        assert_eq!(status(b'b', &format!("/System/Volumes/Data{browser}")), -42);
+        assert_eq!(status(b'b', &format!("/other{browser}")), -43);
         assert_eq!(status(b'r', &ordinary), -22);
         assert_eq!(status(b'r', &renderer.replace("/lease/", "/another/")), -23);
         assert_eq!(status(b'g', &helper(" (GPU)")), -24);

@@ -88,7 +88,7 @@ mod tests {
         for (name, expected) in [("com.taomni.app", false), ("com.taomni.app.qa", true)] {
             let module = temp.path().join(name).join("plugins/tao-browser");
             fs::create_dir_all(module.join("data")).unwrap();
-            publish(&module.join("versions/0.2.0")).unwrap();
+            publish(&module.join("versions/0.3.0")).unwrap();
             let out = module.join("data/.qa-browser-token");
             assert_eq!(out.exists(), expected);
             if expected {

@@ -33,8 +33,8 @@ steps:
 - wait_for: {selector: '[data-testid="bv2-control"][data-engine="ready"]', timeout_sec: 150}
 - wait_for: '[data-testid="settings-browser-open"]'
 - click: '[data-testid="bv2-browser-about"]'
-- wait_for: '[data-testid="bv2-control"][data-version="0.2.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
-- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.2.0}
+- wait_for: '[data-testid="bv2-control"][data-version="0.3.0"][data-engine="ready"] [data-testid="bv2-host-version"]'
+- assert_text: {selector: '[data-testid="bv2-host-version"]', contains: 0.3.0}
 - assert_browser_compat: installed-a
 - click: '[data-testid="bv2-browser-network"]'
 - wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
@@ -90,7 +90,7 @@ verification:
     - {step: 14, expectation: The signed module store finishes scanning the installed package before enable.}
     - {step: 16, expectation: The store finishes enabling the signed browser.}
     - {step: 18, expectation: The signed renderer and host pass verification before opening the browser engine.}
-    - {step: 22, expectation: The running module reports 0.2.0 in its About panel.}
+    - {step: 22, expectation: The running module reports 0.3.0 in its About panel.}
     - {step: 23, expectation: 'The active pointer, host path, archive, detached signature and installed inventory all identify A.'}
     - {step: 25, expectation: This release comparison is using the intended public transport policy.}
     - {step: 30, expectation: 'The reserved loopback control port produces an error without a process, request context or active lease.'}

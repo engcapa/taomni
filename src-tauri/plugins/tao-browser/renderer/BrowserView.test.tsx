@@ -162,7 +162,7 @@ it("keeps a canceled proxy draft, surfaces save failure and confirms private dir
 
 it("reports a stable local session until the signed host changes, without exposing its UUID", async () => {
   const original = { ...state(), engine: "ready", reason: undefined, hostInstance: crypto.randomUUID() };
-  const next = { ...original, hostInstance: crypto.randomUUID(), version: "0.2.1" };
+  const next = { ...original, hostInstance: crypto.randomUUID(), version: "0.3.1" };
   const invoke = vi.fn().mockResolvedValue(original);
   render(<BrowserView active api={{ invoke, openPage: vi.fn() }} settingsSection="browser-about" />);
   const version = await screen.findByTestId("bv2-host-version");
@@ -176,7 +176,7 @@ it("reports a stable local session until the signed host changes, without exposi
   expect(root.dataset.browserSession).toBe(session);
   invoke.mockResolvedValue(next);
   fireEvent.click(screen.getByTestId("bv2-settings-reload"));
-  await waitFor(() => expect(root.dataset.version).toBe("0.2.1"));
+  await waitFor(() => expect(root.dataset.version).toBe("0.3.1"));
   expect(root.dataset.browserSession).not.toBe(session);
   expect(root.outerHTML).not.toContain(next.hostInstance);
 });

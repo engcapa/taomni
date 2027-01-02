@@ -47,13 +47,37 @@ def temporary(tree):
             for f in (path / "cef/.temp").rglob("*") if not f.is_symlink() and f.is_file()}
 
 
-def quiet(case):
-    time.sleep(.4)
+def unchanged(case):
     lab = case.lab
     lab.healthy()
-    check(len(lab.rows) == case.baseline and len(lab.notifications) == case.signals
-          and len(lab.proxies.connects) == case.tunnels,
-          "Source fetched the document, ran a script or opened a new tunnel")
+    deltas = (len(lab.rows) - case.baseline, len(lab.notifications) - case.signals,
+              len(lab.proxies.connects) - case.tunnels)
+    check(deltas == (0, 0, 0),
+          f"Source side effects (requests, events, proxy attempts)={deltas}")
+
+
+def settle_proxy(case):
+    # Before even opening the menu, let Chromium finish its startup probes.
+    # Only a 502 for an unrelated destination can extend this interval. Never
+    # move the document or script baseline, or absorb an established tunnel.
+    lab = case.lab
+    stable = time.monotonic()
+    def settled():
+        nonlocal stable
+        attempts = lab.proxies.connects[case.tunnels:]
+        if attempts:
+            check(all(value == "unrelated" for value in attempts),
+                  "Unexpected proxy traffic before View Source")
+            case.tunnels += len(attempts)
+            stable = time.monotonic()
+        unchanged(case)
+        return time.monotonic() - stable >= 3
+    until(settled, "Proxy startup was not quiet before View Source", 12)
+
+
+def quiet(case):
+    time.sleep(.4)
+    unchanged(case)
     check(temporary(case.live) == case.scratch, "Source created a temporary file")
     check(not case.input.port.clipboard() or case.input.port.clipboard() == case.input.copied,
           "A source command copied without confirmation")
@@ -79,7 +103,10 @@ def loaded(case, ctx, key):
     case.scratch = temporary(case.live)
     case.baseline, case.signals = len(lab.rows), len(lab.notifications)
     case.tunnels = len(lab.proxies.connects)
-    return {"painted": page, "checked": no_listener(case.live), "initialRequests": case.baseline}
+    if key == "proxy-source":
+        settle_proxy(case)
+    return {"painted": page, "checked": no_listener(case.live), "initialRequests": case.baseline,
+            "initialEvents": case.signals, "initialProxyAttempts": case.tunnels}
 
 
 def selected(case, snapshot):

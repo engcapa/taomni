@@ -59,13 +59,15 @@ int Service(std::string_view trial, int notify, int release) {
 int Browser(std::string_view trial) {
   int gate[2], release[2];
   if (getpid() != 2 || pipe(gate) || pipe(release)) return 88;
-  if (trial == "late") {
+  if (trial == "late" || trial == "late-one") {
     // The browser's clean exit must not hide a later adopted failure.
     pollfd owner{static_cast<int>(syscall(SYS_pidfd_open, 2, 0)), POLLIN, 0};
     const pid_t late = fork();
     if (owner.fd < 0 || late < 0) return 97;
     if (late > 0) return 0;
-    return poll(&owner, 1, 1000) == 1 && (owner.revents & POLLIN) ? 43 : 0;
+    // Status 1 alone never proves the adopted process was an audited broker.
+    if (poll(&owner, 1, 1000) != 1 || !(owner.revents & POLLIN)) return 0;
+    return trial == "late-one" ? 1 : 43;
   }
   const auto guard = fork();
   if (guard < 0) return 89;

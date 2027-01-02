@@ -22,14 +22,27 @@
       const records = Array.from(stats.values()).filter(row =>
         row.type === "transport" && row.selectedCandidatePairId);
       if (records.length !== 1) throw new Error("Missing or ambiguous ICE transport");
-      const id = records[0].selectedCandidatePairId;
+      const transport = records[0];
+      const id = transport.selectedCandidatePairId;
       const pair = stats.get(id);
-      if (!pair?.nominated || selected && selected !== id) throw new Error("Unstable ICE nomination");
-      selected = id;
+      if (!transport.id || transport.dtlsState !== "connected" || pair?.type !== "candidate-pair" ||
+          pair.transportId !== transport.id || pair.nominated !== true) throw new Error("Invalid ICE nomination");
+      // A retained pair ID cannot stand in for either candidate or its DTLS
+      // transport. Keep the binding local to this page, out of the receipt.
+      const binding = [transport.id, id, pair.localCandidateId, pair.remoteCandidateId];
+      if (!binding.every(key => typeof key === "string" && key) || new Set(binding).size !== 4 ||
+          selected && binding.some((key, index) => key !== selected[index])) throw new Error("Unstable ICE pair");
+      selected = binding;
       const local = stats.get(pair.localCandidateId);
       const remote = stats.get(pair.remoteCandidateId);
-      if (!local || !remote || remote.protocol !== "udp" || remote.address !== spec.host ||
-          remote.port !== spec.port || channel.readyState !== "open") throw new Error("No selected UDP pair");
+      if (local?.type !== "local-candidate" || remote?.type !== "remote-candidate" ||
+          local.transportId !== transport.id || remote.transportId !== transport.id ||
+          local.protocol !== "udp" || remote.protocol !== "udp" || remote.address !== spec.host ||
+          remote.port !== spec.port || remote.candidateType !== "host" || channel.readyState !== "open")
+        throw new Error("No selected UDP pair");
+      if (relay ? local.candidateType !== "relay" || local.relayProtocol !== "udp"
+                : !["host", "srflx", "prflx"].includes(local.candidateType) || local.relayProtocol)
+        throw new Error("Unexpected ICE route");
       if (pair.state === "succeeded") return { local, remote };
       if (!["in-progress", "waiting", "frozen"].includes(pair.state) || attempt === 20) break;
       await new Promise(resolve => setTimeout(resolve, 100));

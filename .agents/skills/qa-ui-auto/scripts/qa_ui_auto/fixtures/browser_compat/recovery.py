@@ -7,7 +7,7 @@ import time
 import uuid
 
 from .monitor import engine_children, alive, discover, process_key, redact, sample, until
-from .package import check, obj, read
+from .package import VERSION, check, obj, read
 
 
 def view(ctx):
@@ -28,7 +28,7 @@ def view(ctx):
     return result
 
 
-def ready(ctx, version="0.2.0"):
+def ready(ctx, version=VERSION["current"]):
     state = view(ctx)
     return state if state and state["version"] == version and state["engine"] == "ready" else None
 

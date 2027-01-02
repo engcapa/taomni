@@ -36,7 +36,7 @@ FIXTURE = "plugin::verify::compat::qa::"
 SUFFIX = ".exe" if os.name == "nt" else ""
 HOST = NAME + SUFFIX
 BASE = json.loads((MODULE / "module.json").read_bytes())["version"]
-UPDATE = "0.2.1"
+UPDATE = "0.3.1"
 LEGACY = "0.1.0"
 V2 = "09d56900f503533c19b44feb0efe2f4d77de9b02"
 LOOPBACK = dict(zip(("site", "tls", "reject", "proxy"), range(39187, 39191)))

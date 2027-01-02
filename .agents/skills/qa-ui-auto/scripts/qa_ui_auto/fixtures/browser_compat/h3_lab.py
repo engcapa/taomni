@@ -129,7 +129,8 @@ def endpoint(service, config, family):
             check(method == b"CONNECT" and fields.get(b":protocol") == b"webtransport"
                   and fields[b":scheme"] == b"https" and len(path) == 5 and path[2] == "tunnel"
                   and path[3] == service.current and path[4] in REALMS
-                  and fields[b"origin"].decode("ascii") in service.origins, "Unowned WebTransport request")
+                  and fields[b"origin"].decode("ascii") == service.origin_for(path[4]),
+                  "Unowned WebTransport request")
             check((path[4] == "ipv6") == (family == socket.AF_INET6),
                   "WebTransport session reached the wrong address family")
             self.sessions[item.stream_id] = "/".join(path[3:]).encode("ascii")
@@ -154,14 +155,16 @@ def endpoint(service, config, family):
 
 
 class H3:
+    def __init__(self):
+        # Lab registers cleanup before binding any listener or importing QUIC.
+        self.servers = []
+
     async def start(self, lab):
         from aioquic.quic.configuration import QuicConfiguration
         from cryptography import x509
         from cryptography.hazmat.primitives import hashes
         self.lab = lab
         self.current = None
-        self.servers = []
-        self.origins = {lab.access.origin(), lab.access.origin(IP)}
         self.calibrate = ("test/" + lab.token).encode()
         cert = x509.load_pem_x509_certificate(lab.access.leaf.read_bytes())
         self.pin = list(cert.fingerprint(hashes.SHA256()))
@@ -181,6 +184,9 @@ class H3:
                 check(reply == self.calibrate, "QUIC receiver did not answer a local control packet")
         lab.extensions.update({"exchange": self.observe, "protocol": self.protocol, "transport-js": self.script})
 
+    def origin_for(self, realm):
+        return self.lab.access.origin(IP) if realm == "iframe" else self.lab.access.origin()
+
     def config(self, key):
         ident = key.removeprefix("frame-")
         access, base = self.lab.access, "/" + self.lab.token + "/"
@@ -188,7 +194,7 @@ class H3:
             id=ident, pin=self.pin, url=access.origin(IP) + base + "tunnel",
             v6=access.origin(V6) + base + "tunnel",
             probe=access.origin(IP) + base + "protocol",
-            child=access.origin(IP) + base + "frame-" + ident,
+            child=access.origin(IP) + base + "frame-" + ident, parentOrigin=access.origin(),
             invalid=f"https://{access.name}:{INVALID}" + base + "invalid"))
 
     async def stop(self):
@@ -205,6 +211,7 @@ class H3:
         self.digests = {}
         self.replies = {}
         self.gets = []
+        self.before_get = None
 
     def begin(self, ident):
         self.reset(ident.endswith("-blocked"))
@@ -220,8 +227,12 @@ class H3:
         # Neither an old response nor a timing entry from a prior request counts.
         expected = f"/{self.lab.token}/protocol?id={self.current}&attempt={len(self.gets)}"
         check(self.current and self.current != "restricted" and path == expected
+              and REALMS <= self.replies.keys()
               and authority == f"{IP}:{TLS}" and origin == self.lab.access.origin()
               and len(self.gets) < 4 and "h3" not in self.gets, "Unowned or repeated HTTPS probe")
+        if not self.gets:
+            self.before_get = dict(realms=sorted(REALMS.intersection(self.replies)), quic=self.handshakes,
+                                   h3ExtendedConnect=self.sessions, exchanges=dict(self.streams))
         self.gets.append(protocol)
 
     async def protocol(self, request, route):
@@ -248,6 +259,7 @@ class H3:
             return len(self.replies) == len(REALMS) + 2 and self.lab.seen(self.current, "transport")
         until(finished, "No complete HTTP/3, certificate and WebTransport observations", 36)
         evidence = dict(udp=self.packets, udp6=self.ipv6_packets, quic=self.handshakes, h3Fetch=self.fetches,
+                        beforeOrdinaryGet=self.before_get,
                         ordinaryGetProtocols=self.gets.copy(),
                         quicCertificateUnknown=self.alerts["certificateUnknown"],
                         h3ExtendedConnect=self.sessions, endpoint="controlled-udp-tls", route=route,

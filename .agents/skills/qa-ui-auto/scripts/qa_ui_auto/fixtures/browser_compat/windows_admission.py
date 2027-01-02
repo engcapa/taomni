@@ -9,14 +9,17 @@ import re
 from .package import check, read
 
 SOCKET_VETO = frozenset({"socket-browser-v4", "socket-browser-v6", "socket-service-v4", "socket-service-v6"})
-STAGES = SOCKET_VETO | frozenset("""
+IMAGE_VETO = frozenset("""
+child-job child-path child-file renderer-exit media-exit storage-exit required-exit unverified-exit renderer-churn
+""".split())
+STAGES = SOCKET_VETO | IMAGE_VETO | frozenset("""
 entry inventory copy copy-integrity container ownership profile route spawn bootstrap
 wfp-engine wfp-rules wfp-commit intent verify-boundary job gpu-intent child-image
 child-command network-token gpu-token child-token required-children sockets
 gpu-modules gpu-warp gpu-swiftshader gpu-missing-d3d11
 """.split())
 FIELDS = {"schema", "stage", "diagnostic", "admitted", "elapsedMs", "childMask", "line", "win32", "wfp", "timeout"}
-WATCH_STAGES = SOCKET_VETO | frozenset("""
+WATCH_STAGES = SOCKET_VETO | IMAGE_VETO | frozenset("""
 watch-control verify-boundary job child-image child-command network-token gpu-token
 child-token required-children sockets gpu-modules gpu-warp gpu-swiftshader
 gpu-missing-d3d11 renderer-settle renderer-missing renderer-rescan renderer-unannounced

@@ -25,7 +25,7 @@ HOST = MODULE + ".exe"
 ARTIFACTS = STAGE.parent
 SOURCE_PLATFORMS = ["linux-aarch64", "windows-aarch64", "linux-x86_64", "windows-x86_64",
                     "darwin-aarch64", "darwin-x86_64"]
-VERSIONS = {"workbench": "0.2.0", "upgrade": "0.2.1-qa.1"}
+VERSIONS = {"workbench": "0.3.0", "upgrade": "0.3.1-qa.1"}
 
 
 def payload(host: Path) -> tuple[dict[str, Path], dict]:

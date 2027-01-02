@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "linux/bootstrap_evidence.h"
 #if defined(TAO_QA_FAILURE_PROBES)
 #include <filesystem>
 #endif
@@ -95,14 +96,14 @@ bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic, bool child = fal
   return true;
 }
 
-void RequireFeature(std::string& enabled, const std::string& disabled, const std::string& name) {
-  if (disabled.find(name) != std::string::npos) std::_Exit(74);
-  if (enabled.find(name) != std::string::npos) {
-    if (("," + enabled + ",").find("," + name + ",") == std::string::npos) std::_Exit(74);
+void RequireFeature(std::string& required, const std::string& opposite, const std::string& name) {
+  if (opposite.find(name) != std::string::npos) std::_Exit(74);
+  if (required.find(name) != std::string::npos) {
+    if (("," + required + ",").find("," + name + ",") == std::string::npos) std::_Exit(74);
     return;
   }
-  if (!enabled.empty()) enabled += ',';
-  enabled += name;
+  if (!required.empty()) required += ',';
+  required += name;
 }
 
 // Chromium 158's standalone video capture utility requests kNoSandbox.
@@ -151,6 +152,10 @@ void RequireFeatures(CefRefPtr<CefCommandLine> args, bool media) {
 #if defined(__linux__)
   RequireFeature(enabled, disabled, "NetworkServiceSyscallFilter");
   RequireFeature(enabled, disabled, "NetworkServiceFileAllowlist");
+  // Chromium retries form-classification requests even after the document
+  // is idle. As on Windows, keep local form handling without sending site
+  // metadata to the Autofill crowdsourcing service.
+  RequireFeature(disabled, enabled, "AutofillServerCommunication");
   if (media) {
     // Chromium 158 normally launches both device utilities with sandbox
     // type "none" on Linux. Keep capture and mixing in its existing
@@ -162,6 +167,9 @@ void RequireFeatures(CefRefPtr<CefCommandLine> args, bool media) {
     if (!disabled.empty()) disabled += ',';
     disabled += audio;
   }
+#endif
+#ifdef __APPLE__
+  if (!macos::PinSingleUseBundle(enabled, disabled)) std::_Exit(74);
 #endif
   args->AppendSwitchWithValue("enable-features", enabled);
   // An OSR client has no Chrome tab strip to consume a renderer warmed
@@ -399,6 +407,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   }
 
   void OnContextInitialized() override {
+    TAO_BOOTSTRAP_MARK("context-callback");
 #ifdef _WIN32
     if (!network_.Launched()) return CefQuitMessageLoop();
 #endif
@@ -427,7 +436,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #endif
       BindSession();
     });
-    if (!context_owner_) CefQuitMessageLoop();
+    if (!context_owner_) {
+      TAO_BOOTSTRAP_MARK("fail-create-context");
+      CefQuitMessageLoop();
+    }
   }
 
   void Execute() override {
@@ -467,6 +479,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 
  private:
   void BindSession() {
+    TAO_BOOTSTRAP_MARK("bind-session");
     if ((lease_.admit && !lease_.admit()) || !Current() || !context_->Verified())
       return CefQuitMessageLoop();
     if (lease_.diagnostic) {
@@ -588,7 +601,19 @@ int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
   if (standard) CefString(&settings.cache_path) = lease.root_cache.ToWString() + L"\\Default";
 #endif
   CefRefPtr<Engine> engine = new Engine(std::move(lease));
-  if (!CefInitialize(args, settings, engine.get(), sandbox_info)) return 72;
+  TAO_BOOTSTRAP_MARK("initialize");
+  if (!CefInitialize(args, settings, engine.get(), sandbox_info)) {
+#if defined(__linux__) && defined(TAO_QA_FAILURE_PROBES) && !defined(TAO_POSIX_RELEASE)
+    // Only CefGetExitCode is permitted after CefInitialize returns false.
+    switch (CefGetExitCode()) {
+      case CEF_RESULT_CODE_PROFILE_IN_USE: TAO_BOOTSTRAP_MARK("fail-profile-in-use"); break;
+      case CEF_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED: TAO_BOOTSTRAP_MARK("fail-process-notified"); break;
+      default: TAO_BOOTSTRAP_MARK("fail-initialize"); break;
+    }
+#endif
+    return 72;
+  }
+  TAO_BOOTSTRAP_MARK("initialized");
   CefRunMessageLoop();
   const bool completed = engine->FinishSession();
   engine = nullptr;

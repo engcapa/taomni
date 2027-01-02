@@ -1,8 +1,37 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 namespace tao_browser::macos {
+// Chromium 158's CodeSignCloneManager is for in-place Chrome updates.
+// It hard-links the running executable into an external clone. Tao runs a
+// freshly verified app per lease and never updates this copy while live.
+// Keep the OS-reported image unambiguous, even for the diagnostic bundle.
+inline bool PinSingleUseBundle(std::string_view enabled, std::string& disabled) {
+  constexpr std::string_view feature = "MacAppCodeSignClone";
+  bool found = false;
+  for (bool deny : {false, true}) {
+    auto list = deny ? std::string_view(disabled) : enabled;
+    while (!list.empty()) {
+      const auto comma = list.find(',');
+      const auto item = list.substr(0, comma);
+      if (item.find(feature) != item.npos && item != "MacAppCodeSignCloneRenameAsBundle") {
+        if (!deny || found || item != feature) return false;
+        found = true;
+      }
+      if (comma == list.npos) break;
+      list.remove_prefix(comma + 1);
+    }
+  }
+  if (!found) {
+    if (!disabled.empty()) disabled += ',';
+    disabled += feature;
+  }
+  return true;
+}
+
+
 // Chromium's GetAppBundlePath stops at the first ".app" path component.
 // The production profile itself is named com.taomni.app. Select the signed
 // inner app from the running image and the independently supplied CEF root.

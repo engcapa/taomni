@@ -345,8 +345,15 @@ bool NoOrphan(int parent) {
 // The supervisor discards these hints unless the guard actually exits 105.
 void ReapFailure(int status, bool mismatch) {
   const char* line = mismatch ? "tao-reap:mismatch\n"
+      : WIFEXITED(status) && WEXITSTATUS(status) == 1 ? "tao-reap:one\n"
       : WIFEXITED(status) ? "tao-reap:nonzero\n"
       : WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL ? "tao-reap:sigkill\n"
+      : WIFSIGNALED(status) && WTERMSIG(status) == SIGTERM ? "tao-reap:sigterm\n"
+      : WIFSIGNALED(status) && WTERMSIG(status) == SIGPIPE ? "tao-reap:sigpipe\n"
+      : WIFSIGNALED(status) && WTERMSIG(status) == SIGSYS ? "tao-reap:sigsys\n"
+      : WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV ? "tao-reap:sigsegv\n"
+      : WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT ? "tao-reap:sigabrt\n"
+      : WIFSIGNALED(status) && WTERMSIG(status) == SIGTRAP ? "tao-reap:sigtrap\n"
       : "tao-reap:signal\n";
   pollfd pipe{STDERR_FILENO, POLLOUT, 0};
   if (poll(&pipe, 1, 0) == 1 && pipe.revents == POLLOUT &&
@@ -377,6 +384,7 @@ void ReapFailure(int status, bool mismatch) {
       siginfo_t info{};
       if (waitid(P_ALL, 0, &info, WEXITED | WNOWAIT)) {
         if (errno == EINTR) continue;
+        if (!child && errno == ECHILD) _exit(0);
         _exit(104);
       }
       if (info.si_pid <= 0) _exit(104);
@@ -400,6 +408,15 @@ void ReapFailure(int status, bool mismatch) {
 #endif
     pid_t result = waitpid(next, &status, 0);
     if (result == -1 && errno == EINTR) continue;
+#ifdef TAO_LINUX_RELEASE_RELAY
+    // A stock zygote or GPU worker can outlive the browser. Reap every
+    // adopted task before returning success. The host's original shutdown
+    // deadline still applies and the broker exception still requires pidfds.
+    if (init && retirement >= 0 && result == child && WIFEXITED(status) && !WEXITSTATUS(status)) {
+      child = 0;
+      continue;
+    }
+#endif
 #ifdef TAO_LINUX_NAMESPACE_SDK
     // An orderly browser can exit just before PID 1 receives an adopted
     // worker. Require every outstanding wait status, including failures.

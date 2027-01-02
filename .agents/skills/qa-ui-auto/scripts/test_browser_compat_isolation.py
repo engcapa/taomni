@@ -44,8 +44,8 @@ class DebuggerRetirementTests(unittest.TestCase):
         visible.assert_not_called()
 
     def test_inspect_waits_for_hover_and_fade_before_one_secondary_press(self):
-        case = SimpleNamespace(lab=SimpleNamespace(geometry=dict(x=101, y=202, moved=True, zoomed=True)),
-                               input=Mock(), base=dict(document=1, mount=monitor.redact("active"), frame=5))
+        lab = SimpleNamespace(geometry=dict(x=101, y=202, moved=True, zoomed=True), seen=Mock(return_value=2))
+        case = SimpleNamespace(lab=lab, input=Mock(), base=dict(document=1, mount=monitor.redact("active"), frame=5))
         row = dict(mount="active", document=1, frame=6, error="", loading=False,
                    lease=True, surfaces=1, sandbox="enabled")
         ctx = object()
@@ -59,6 +59,8 @@ class DebuggerRetirementTests(unittest.TestCase):
             self.assertEqual(read.call_count, 6)
         deliveries = case.input.page.call_args_list
         self.assertEqual(len(deliveries), 4)
+        self.assertEqual(deliveries[0].args, (ctx, 12, 20))
+        self.assertEqual(deliveries[1].args, (ctx, 310, 170, 5))
         self.assertEqual([call.kwargs for call in deliveries[-2:]], [{"button": None}, {"button": 3}])
         self.assertTrue(all(call.args == (ctx, 101, 202) for call in deliveries[-2:]))
         for change in (dict(mount="other"), dict(document=2), dict(lease=False), dict(frame=4)):
@@ -66,6 +68,31 @@ class DebuggerRetirementTests(unittest.TestCase):
             with patch.object(tools.time, "sleep"), patch.object(tools, "observe", return_value=dict(row, **change)), \
                     self.assertRaisesRegex(StepError, "owner changed"):
                 tools.inspect(case, ctx)
+            self.assertFalse(any(call.kwargs.get("button") == 3 for call in case.input.page.call_args_list))
+
+    def test_inspect_refuses_a_blinking_or_still_focused_input_without_any_secondary_press(self):
+        for reason in ("repaints", "focus"):
+            clock = [0]
+            def tick(_):
+                clock[0] += .5
+
+            def sample(_):
+                return dict(mount="active", document=1, frame=6 + (int(clock[0] * 2) if reason == "repaints" else 0),
+                            error="", loading=False, lease=True, surfaces=1, sandbox="enabled")
+
+            def seen(key, event):
+                self.assertEqual(key, "tool-a")
+                return {"focus": 3 if reason == "focus" else 2, "blur": 2}[event]
+
+            lab = SimpleNamespace(geometry=dict(x=101, y=202, moved=True, zoomed=True), seen=seen)
+            case = SimpleNamespace(lab=lab, input=Mock(),
+                                   base=dict(document=1, mount=monitor.redact("active"), frame=5))
+            with self.subTest(reason=reason), patch.object(tools.time, "sleep", side_effect=tick), \
+                    patch.object(tools.time, "monotonic", side_effect=lambda: clock[0]), \
+                    patch.object(tools, "observe", side_effect=sample), \
+                    self.assertRaisesRegex(StepError, "No stable zoomed frame"):
+                tools.inspect(case, object())
+            self.assertEqual(case.input.page.call_count, 3)
             self.assertFalse(any(call.kwargs.get("button") == 3 for call in case.input.page.call_args_list))
 
     def setUp(self):

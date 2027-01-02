@@ -9,6 +9,15 @@ const STAGES: &[&str] = &[
     "verify-boundary",
     "job",
     "child-image",
+    "child-job",
+    "child-path",
+    "child-file",
+    "renderer-exit",
+    "media-exit",
+    "storage-exit",
+    "required-exit",
+    "unverified-exit",
+    "renderer-churn",
     "child-command",
     "network-token",
     "gpu-token",
@@ -76,7 +85,7 @@ mod tests {
     fn only_failure_writes_an_independent_bounded_record_without_error_text() {
         let temp = tempfile::tempdir().unwrap();
         let module = temp.path().join("com.taomni.app.qa/plugins/tao-browser");
-        let install = module.join("versions/0.2.0");
+        let install = module.join("versions/0.3.0");
         let output = module.join("data/.qa-browser-watch");
         fs::create_dir_all(module.join("data")).unwrap();
         fs::create_dir_all(&install).unwrap();
@@ -113,7 +122,7 @@ mod tests {
         assert_eq!(fs::read_dir(&output).unwrap().count(), 2);
         let other = temp.path().join("com.taomni.app/plugins/tao-browser");
         fs::create_dir_all(other.join("data")).unwrap();
-        assert!(observe_watch(&other.join("versions/0.2.0"), reject).is_err());
+        assert!(observe_watch(&other.join("versions/0.3.0"), reject).is_err());
         assert!(!other.join("data/.qa-browser-watch").exists());
     }
 }

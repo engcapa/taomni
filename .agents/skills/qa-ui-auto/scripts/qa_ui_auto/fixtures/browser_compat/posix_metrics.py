@@ -9,7 +9,15 @@ from .package import check, read, target
 
 TRAFFIC = ["denied", "link", "dns", "proxy", "webTcp", "quic", "ice", "turn", "rtc"]
 PHASES = {"entry", "handshake", "isolation", "bootstrap", "context", "census", "live", "shutdown"}
-REAP_HINTS = {"reap-sigkill", "reap-signal", "reap-nonzero", "reap-mismatch"}
+REAP_HINTS = {"reap-sigterm", "reap-sigpipe", "reap-sigsys", "reap-sigsegv", "reap-sigabrt", "reap-sigtrap",
+              "reap-sigkill", "reap-signal", "reap-one", "reap-nonzero", "reap-mismatch"}
+BOOT_STAGES = {"boot-initialize", "boot-initialized", "boot-context-callback",
+               "boot-request-callback", "boot-bind-session"}
+INIT_FAILURES = {"boot-fail-initialize", "boot-fail-profile-in-use", "boot-fail-process-notified"}
+BOOT_FAILURES = INIT_FAILURES | {
+    "boot-fail-create-context", "boot-fail-context-binding", "boot-fail-context-isolation",
+    "boot-fail-background-pref", "boot-fail-proxy-pref", "boot-fail-context-verification",
+}
 NOTICES = {
     "zygote-launch", "zygote-startup", "zygote-fork", "namespace", "sandbox", "child-launch",
     "security-state", "file-broker", "seccomp", "gpu-init", "gpu-process", "gpu-policy",
@@ -32,8 +40,16 @@ def project(raw):
           and (row["exitCode"] is None or type(row["exitCode"]) is int and 0 <= row["exitCode"] < 256)
           and (row["failure"] is None or re.fullmatch("[a-z-]{1,80}", row["failure"]))
           and isinstance(row["notices"], list)
-          and all(isinstance(note, str) and note in NOTICES | REAP_HINTS for note in row["notices"]),
-          "Unexpected POSIX retirement receipt")
+          and all(isinstance(note, str) and note in NOTICES | REAP_HINTS | BOOT_STAGES | BOOT_FAILURES
+                  for note in row["notices"]), "Unexpected POSIX retirement receipt")
+    boot = [note for note in row["notices"] if note in BOOT_STAGES | BOOT_FAILURES]
+    if boot:
+        keys = set(boot)
+        check(row["platform"] == "linux-x86_64" and row["phase"] == "bootstrap"
+              and not row["admitted"] and not row["diagnostic"] and row["exitCode"] != 0
+              and bool(row["failure"]) and "boot-initialize" in keys and len(boot) == len(keys)
+              and len(keys & BOOT_FAILURES) <= 1 and not ("boot-initialized" in keys and keys & INIT_FAILURES),
+              "Unbound Linux bootstrap hints")
     hints = [note for note in row["notices"] if note in REAP_HINTS]
     if hints:
         check(len(hints) == 1 and row["platform"] == "linux-x86_64"

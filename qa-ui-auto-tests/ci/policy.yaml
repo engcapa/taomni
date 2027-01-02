@@ -265,6 +265,9 @@ opt_in:
   browser_compat_diagnostic:
     env: [TAOMNI_QA_BROWSER_DIAGNOSTIC]
     reason: Requires an isolated session for the interactive diagnostic warning without public browsing.
+  browser_public_h3:
+    env: [TAOMNI_QA_BROWSER_PUBLIC, TAOMNI_QA_BROWSER_COMPAT]
+    reason: Requires the dedicated public HTTP/3 desktop, a signed QA package and a pinned Chrome reference.
   browser_public:
     env: [TAOMNI_QA_BROWSER_PUBLIC]
     reason: Requires explicit opt-in for public HTTPS traffic and a verified native browser activation on this platform.
@@ -1753,6 +1756,7 @@ cases:
 - TC-BV2-PUBLIC-001
 - TC-BV2-PUBLIC-002
 - TC-BV2-PUBLIC-003
+- TC-BV2-PUBLIC-004
 - TC-BV2-012
 - TC-BV2-018
 - TC-BV2-021

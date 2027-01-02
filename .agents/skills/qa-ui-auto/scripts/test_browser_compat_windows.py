@@ -268,6 +268,9 @@ class AdmissionTests(unittest.TestCase):
     def test_watch_accepts_only_bounded_failure_codes_and_never_replaces_admission(self):
         row = dict(schema=1, stage="child-command", line=419, kind="refused")
         self.assertEqual(admission.project_watch(json.dumps(row)), row)
+        for stage in admission.IMAGE_VETO:
+            self.assertEqual(admission.project_watch(json.dumps(dict(row, stage=stage)))["stage"], stage)
+            self.assertEqual(admission.project(json.dumps(dict(ok(), stage=stage)))["stage"], stage)
         for stage in ("renderer-settle", "renderer-missing", "renderer-rescan", "renderer-unannounced"):
             event = dict(row, stage=stage)
             self.assertEqual(admission.project_watch(json.dumps(event)), event)
@@ -342,6 +345,23 @@ class ReferencePolicyTests(unittest.TestCase):
         for key in self.hosted:
             with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
                 self.read({self.wow64: [self.image]}, env=dict(self.hosted, **{key: ""}))
+
+    @patch("platform.system", return_value="Windows")
+    def test_public_get_machine_prompt_exception_has_no_lab_or_preflight_authority(self, _):
+        env = dict(self.hosted, QA_GROUP="public-h3", GITHUB_EVENT_NAME="workflow_dispatch",
+                   TAOMNI_QA_BROWSER_PUBLIC="1", TAOMNI_QA_BROWSER_CHROME="chrome.exe")
+        del env["TAOMNI_QA_BROWSER_LAB"]
+        keys = {self.wow64: [self.image]}
+        self.assertEqual(self.read(keys, env=env)["wow64"], "machineDefaultBrowserCheckOff")
+        for key in env:
+            with self.subTest(key=key), self.assertRaisesRegex(StepError, "Managed Chrome"):
+                self.read(keys, env=dict(env, **{key: ""}))
+        with self.assertRaisesRegex(StepError, "Managed Chrome"):
+            self.read(keys, env=dict(env, TAOMNI_QA_BROWSER_LAB="disposable-runner"))
+        with self.assertRaisesRegex(StepError, "Managed Chrome"):
+            self.read(keys, env=env, preflight="chrome.exe")
+        with self.assertRaisesRegex(StepError, "Managed Chrome"):
+            self.read({self.wow64: [("QuicAllowed", 1, 4)]}, env=env)
 
     def test_preflight_only_recognizes_the_owning_verified_stock_directory(self):
         with TemporaryDirectory() as raw:

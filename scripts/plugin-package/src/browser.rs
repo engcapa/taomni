@@ -185,7 +185,7 @@ mod tests {
             bad[key].as_array_mut().unwrap().push("unexpected".into());
             assert!(!matches_source(&bad, &bad.to_string()).unwrap());
         }
-        manifest["version"] = "0.2.1-qa.1".into();
+        manifest["version"] = "0.3.1-qa.1".into();
         assert!(!matches_source(&manifest, &manifest.to_string()).unwrap());
     }
 

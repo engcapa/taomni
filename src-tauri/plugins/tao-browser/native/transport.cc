@@ -25,13 +25,32 @@ uint32_t Decode(const uint8_t* data) {
 }
 
 bool WriteAll(std::span<const uint8_t> bytes, const std::atomic<bool>& stop) {
+#ifdef _WIN32
+  const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+  const bool duplex = output == GetStdHandle(STD_INPUT_HANDLE);
+  // Bound the entire write, including short writes. The supervisor keeps
+  // its independent renderer and session deadlines throughout a stall.
+  const auto deadline = GetTickCount64() + 10000;
+#endif
   while (!bytes.empty()) {
     if (stop.load()) return false;
 #ifdef _WIN32
+    if (duplex && GetTickCount64() >= deadline) return false;
     DWORD written = 0;
     const auto count = static_cast<DWORD>(std::min<size_t>(bytes.size(), 65536));
-    if (!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), bytes.data(), count, &written, nullptr)
-        || !written) return false;
+    if (!WriteFile(output, bytes.data(), count, &written, nullptr)) {
+      // ERROR_NO_DATA can also mean the peer is closing. Never retry a
+      // broken pipe, an ambiguous partial write or a failed liveness check.
+      DWORD available = 0;
+      if (!duplex || GetLastError() != ERROR_NO_DATA || written ||
+          !PeekNamedPipe(output, nullptr, 0, nullptr, &available, nullptr)) return false;
+    }
+    if (written > count) return false;
+    if (!written) {
+      if (!duplex) return false;
+      Sleep(1);
+      continue;
+    }
 #else
     auto written = write(STDOUT_FILENO, bytes.data(), bytes.size());
     if (written < 0 && errno == EINTR) continue;
@@ -85,7 +104,18 @@ bool Transport::ProtectHandles() {
 
 bool Transport::Bind() {
   if (writer_.joinable() || !ProtectHandles()) return false;
-#ifndef _WIN32
+#ifdef _WIN32
+  // The installed session shares one synchronous byte pipe between the
+  // frame writer and Chromium's UI/IO threads. A blocking WriteFile can
+  // serialize even PeekNamedPipe behind it while the supervisor withholds
+  // frames for a renderer's pre-lockdown synchronous browser request.
+  // Leave the separate control pipe, diagnostic and split handles alone.
+  const HANDLE data = GetStdHandle(STD_OUTPUT_HANDLE);
+  if (data == GetStdHandle(STD_INPUT_HANDLE)) {
+    DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT;
+    if (!SetNamedPipeHandleState(data, &mode, nullptr, nullptr)) return false;
+  }
+#else
   if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) return false;
 #endif
   writer_ = std::thread(&Transport::Pump, this);
