@@ -214,7 +214,12 @@ impl Guard {
         Ok(Self {
             link,
             pending: None,
-            census: census::Census::new(pid, base, diagnostic)?,
+            census: census::Census::new(
+                pid,
+                base,
+                diagnostic,
+                !restricted && route == Route::NativeDirect,
+            )?,
         })
     }
     pub fn intent(&mut self, tag: u8) -> io::Result<()> {

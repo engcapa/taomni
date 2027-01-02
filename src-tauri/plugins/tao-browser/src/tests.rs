@@ -151,16 +151,37 @@ fn addresses_are_checked_and_never_treated_as_a_commit() {
         "javascript:alert(1)",
         "file:///dir",
         "https://metadata.google.internal",
-        "http://127.1",
-        "http://[::1]",
+        "http://127.1:1980/",
+        "http://[::1]:1980/",
         "http://tauri.localhost",
         "https://u:p@example.test",
-        "https://10.0.0.1",
+        "https://169.254.169.254",
+        "http://localhost:22",
+        "javascript:1",
+        "localhost:70000",
     ] {
         assert!(
             s.settings.resolve(address, None, None).is_err(),
             "{address}"
         );
+    }
+    for (input, expected) in [
+        ("http://127.1", "http://127.0.0.1/"),
+        ("http://[::1]", "http://[::1]/"),
+        ("https://10.0.0.1", "https://10.0.0.1/"),
+        ("localhost:3000/docs", "http://localhost:3000/docs"),
+        ("[::1]:5173/", "http://[::1]:5173/"),
+        ("192.168.1.1:81", "http://192.168.1.1:81/"),
+        ("internal:8080", "http://internal:8080/"),
+        ("nas/", "http://nas/"),
+        ("https://studio.local:8443", "https://studio.local:8443/"),
+        ("www.google.com", "https://www.google.com/"),
+    ] {
+        let (_, url) = s.settings.resolve(input, None, None).unwrap();
+        assert_eq!(url.as_str(), expected);
+        assert!(!taomni_browser_routing::public_web::accepts(&url));
+        let (_, regular) = s.settings.resolve_page(input, None).unwrap();
+        assert_eq!(regular, url);
     }
     let (_, url) = s.settings.resolve("café & tea", None, None).unwrap();
     assert_eq!(url.origin().ascii_serialization(), "https://www.bing.com");

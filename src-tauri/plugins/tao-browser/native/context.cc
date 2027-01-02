@@ -47,7 +47,7 @@ bool DisableBackgroundRequests(CefRefPtr<CefRequestContext> context) {
 
 bool Route::Valid() const {
   if (policy != Policy::ChromeDefault && policy != Policy::RestrictedFixture) return false;
-  if (Chrome() && !worker_active) return false;
+  if ((Chrome() || ordinary_web) && !worker_active) return false;
   switch (kind) {
     case Kind::NativeDirect: return proxy_server.empty() && !relay_port;
     case Kind::AuthenticatedRelay:
@@ -139,7 +139,7 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
       CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
       bool navigation, bool download, const CefString& initiator, bool& disable) override {
     if (!frame && !navigation && !download && Worker(request) &&
-        WebRequest(initiator.ToString(), "GET", true)) return this;
+        Allowed(initiator.ToString(), "GET", true)) return this;
     disable = true;
     return nullptr;
   }
@@ -150,12 +150,17 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
   void OnProtocolExecution(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                            CefRefPtr<CefRequest>, bool& allow) override { allow = false; }
  private:
+  bool Allowed(const std::string& url, const std::string& method, bool nav) const {
+    return route_.ordinary_web ? BrowserRequest(url, method, nav) : WebRequest(url, method, nav);
+  }
   bool Worker(CefRefPtr<CefRequest> request) const {
-    if (!route_.Chrome() || !route_.current() || !route_.worker_active() || !request) return false;
+    const bool relay = route_.ordinary_web && route_.kind == Route::Kind::AuthenticatedRelay;
+    if ((!route_.Chrome() && !relay) || !route_.current() || !route_.worker_active ||
+        !route_.worker_active() || !request) return false;
     switch (request->GetResourceType()) {
       case RT_WORKER: case RT_SHARED_WORKER: case RT_SERVICE_WORKER:
       case RT_XHR: case RT_SCRIPT: case RT_SUB_RESOURCE:
-        return WebRequest(request->GetURL().ToString(), request->GetMethod().ToString(), false);
+        return Allowed(request->GetURL().ToString(), request->GetMethod().ToString(), false);
       default: return false;
     }
   }

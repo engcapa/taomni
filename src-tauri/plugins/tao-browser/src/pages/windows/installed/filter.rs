@@ -192,7 +192,7 @@ impl Guard {
             required(FwpmTransactionBegin0(raw, 0))?;
             required(FwpmSubLayerAdd0(raw, &layer, null_mut()))?;
         }
-        let plan = Plan::build(route, peers)?;
+        let plan = Plan::build(route, peers, crate::pages::bootstrap::WebScope::Browser)?;
         for rule in plan.0 {
             guard.install_rule(display, app.0, rule)?;
         }

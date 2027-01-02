@@ -9,7 +9,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include <slirp/libslirp.h>
+#include <libslirp.h>
 
 enum { MAX_FDS = 4096, MAX_TIMERS = 8 };
 typedef int (*inspect_fn)(void*, const unsigned char*, size_t, int);
@@ -101,14 +101,27 @@ static int ready(int i, void* opaque) {
          (state & POLLERR ? SLIRP_POLL_ERR : 0);
 }
 
+// New libslirp uses socket callbacks from configuration v6. Keep the
+// reviewed v4 layout for distributions still shipping libslirp 4.7.
+#if SLIRP_CONFIG_VERSION_MAX >= 6
+enum { CONFIG_VERSION = 6 };
+#else
+enum { CONFIG_VERSION = 4 };
+#endif
+
 static const SlirpCb callbacks = {
     .send_packet = receive, .guest_error = failure, .clock_get_ns = now_ns,
     .timer_new = create_timer, .timer_free = release_timer, .timer_mod = schedule,
-    .register_poll_fd = handle, .unregister_poll_fd = handle, .notify = noop};
+#if SLIRP_CONFIG_VERSION_MAX >= 6
+    .register_poll_socket = handle, .unregister_poll_socket = handle,
+#else
+    .register_poll_fd = handle, .unregister_poll_fd = handle,
+#endif
+    .notify = noop};
 
 static Slirp* create(Link* link, int loopback) {
   SlirpConfig config = {
-      .version = 4, .in_enabled = true, .in6_enabled = true, .vprefix_len = 64,
+      .version = CONFIG_VERSION, .in_enabled = true, .in6_enabled = true, .vprefix_len = 64,
       .if_mru = 1500, .if_mtu = 1500, .disable_dhcp = true, .enable_emu = false,
       .disable_host_loopback = !loopback};
   if (inet_pton(AF_INET, "10.0.2.0", &config.vnetwork) != 1 ||
@@ -127,7 +140,11 @@ static int tick(Link* link) {
   link->count = 1;
   link->fds[0] = (struct pollfd){.fd = link->tap, .events = POLLIN};
   pthread_mutex_lock(&library);
+#if SLIRP_CONFIG_VERSION_MAX >= 6
+  slirp_pollfds_fill_socket(link->stack, &timeout, add, link);
+#else
   slirp_pollfds_fill(link->stack, &timeout, add, link);
+#endif
   pthread_mutex_unlock(&library);
   if (link->failed) return -1;
   int size = poll(link->fds, link->count, (int)timeout);

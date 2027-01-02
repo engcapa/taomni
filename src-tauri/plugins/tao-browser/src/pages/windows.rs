@@ -243,8 +243,7 @@ impl Platform for Windows {
         }
         let (root_cache, identity_cache) = launch_paths(context)?;
         let route = egress::resolve(network, || self.0.application()).map_err(|_| failed())?;
-        let native =
-            self.0.native_network() && taomni_browser_routing::public_web::accepts(destination);
+        let native = self.0.native_network() && crate::profile::ordinary_page(destination);
         // A fixed native proxy is not a Direct egress. Both native route
         // variants are encoded separately in the TAO3 launch record.
         let egress = (context.relay.is_none() && !native)

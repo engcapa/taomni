@@ -3,6 +3,7 @@
 use super::{
     AppPolicy, Attached, Job, Launch, Network, Observer, Owner, Supervisor, Windows, failed, job,
 };
+use crate::pages::bootstrap::WebScope;
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read, Write},
@@ -11,7 +12,6 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-use taomni_browser_routing::public_web;
 use url::Url;
 use uuid::Uuid;
 use windows_sys::Win32::System::Pipes::PeekNamedPipe;
@@ -370,6 +370,7 @@ struct Active {
     first: Owner,
     last: u32,
     fixture_origin: Option<url::Origin>,
+    scope: WebScope,
 }
 impl Observer for Active {
     fn admitted(&self, pid: u32) -> bool {
@@ -398,7 +399,7 @@ impl Observer for Active {
             || owner.route_revision != self.first.route_revision
             || !match &self.fixture_origin {
                 Some(origin) => url.origin() == *origin,
-                None => public_web::accepts(url),
+                None => crate::profile::ordinary_page(url),
             }
             || crate::profile::page_web(url.as_str()).is_err()
         {
@@ -411,7 +412,7 @@ impl Observer for Active {
             append(&mut packet, url.as_str())?;
             packet
         } else {
-            crate::pages::bootstrap::reserve(id, url)?
+            crate::pages::bootstrap::reserve(id, url, self.scope)?
         };
         send(&mut watch.pipe, &packet)?;
         self.last = id;
@@ -485,13 +486,17 @@ impl Supervisor for Installed {
         matches!(network, Network::Direct | Network::Manual { .. })
     }
     fn egress(&self, route: &super::Route<'_>, destination: &Url) -> io::Result<super::Egress> {
-        if public_web::accepts(destination) {
+        if crate::profile::ordinary_page(destination) {
             if self.native_network() {
                 return Err(failed());
             }
-            return taomni_egress_forwarder::LocalProxyForwarder::for_public_web(route)
-                .map(super::Egress::Relay)
-                .map_err(|_| failed());
+            use taomni_egress_forwarder::LocalProxyForwarder;
+            return match WebScope::for_transport(true) {
+                WebScope::Browser => LocalProxyForwarder::for_browser_web(route),
+                WebScope::PublicControl => LocalProxyForwarder::for_public_web(route),
+            }
+            .map(super::Egress::Relay)
+            .map_err(|_| failed());
         }
         if !self.fixtures
             || !fixture(&self.index, destination)
@@ -532,7 +537,7 @@ impl Supervisor for Installed {
         }
     }
     fn launch(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
-        let public = public_web::accepts(req.initial);
+        let public = crate::profile::ordinary_page(req.initial);
         if !self.current(req.owner.generation)
             || !(public || (self.fixtures && fixture(&self.index, req.initial)))
         {
@@ -576,6 +581,7 @@ impl Supervisor for Installed {
             first: req.owner.clone(),
             last: 1,
             fixture_origin: (!public).then(|| req.initial.origin()),
+            scope: WebScope::for_transport(!self.native_network()),
         });
         Ok(Attached { channels, observer })
     }
@@ -610,6 +616,9 @@ mod tests {
         ] {
             assert!(!allowed(other));
         }
-        assert!(crate::profile::web("https://127.0.0.1:39181/").is_err());
+        let local = Url::parse("https://127.0.0.1:39181/").unwrap();
+        assert!(!taomni_browser_routing::public_web::accepts(&local));
+        assert!(taomni_browser_routing::browser_web::accepts(&local));
+        assert_eq!(crate::profile::ordinary_page(&local), !tls_document(&local));
     }
 }

@@ -44,6 +44,17 @@ impl InstalledTrust {
         &self.manifest
     }
 
+    /// Use the signed archive's digest. The executable may be signed and the
+    /// index regenerated on the macOS signing machine after the host build.
+    pub(crate) fn browser_index_digest(&self) -> Option<String> {
+        if self.manifest.slug != "tao-browser" || self.manifest.id != "taomni-plugin-tao-browser" {
+            return None;
+        }
+        self.checksums
+            .get(taomni_browser_routing::windows_release::INDEX)
+            .cloned()
+    }
+
     #[cfg(target_os = "macos")]
     pub(crate) fn contains_file(&self, relative: &str) -> bool {
         self.checksums.contains_key(relative)

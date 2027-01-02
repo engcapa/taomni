@@ -1,4 +1,4 @@
-// Additional Linux x86-64 restrictions on the already-executing OSR
+// Additional Linux x86-64 and AArch64 restrictions on the already-executing OSR
 // zygote. They do not replace any Chromium setup or retire a capability.
 #pragma once
 

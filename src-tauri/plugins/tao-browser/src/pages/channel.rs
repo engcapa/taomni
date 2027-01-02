@@ -235,13 +235,12 @@ pub(super) fn serve(
                 }
                 Event::Page(id, mut data) if &id == owner && ready => {
                     if data[3] == 6 && platform.reviewed_launch() {
-                        let policy = if cfg!(windows)
-                            && !taomni_browser_routing::public_web::accepts(&page.destination)
-                        {
-                            "restrictedFixture"
-                        } else {
-                            platform.transport()
-                        };
+                        let policy =
+                            if cfg!(windows) && !crate::profile::ordinary_page(&page.destination) {
+                                "restrictedFixture"
+                            } else {
+                                platform.transport()
+                            };
                         attest(&mut data, policy, engine.sandbox_verified())?;
                     }
                     media.event(&mut data)?;

@@ -66,6 +66,18 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Confirm native runner architecture and source
+        env:
+          EXPECTED_TARGET: ${{ matrix.target }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$EXPECTED_TARGET/$RUNNER_OS/$RUNNER_ARCH" in
+            windows-2025/Windows/X64|macos-15-intel/macOS/X64|macos-15/macOS/ARM64) ;;
+            *) echo "Unexpected browser runner architecture" >&2; exit 1 ;;
+          esac
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            test "$(sysctl -in sysctl.proc_translated)" != 1
+          fi
       - uses: ./.github/actions/qa-runtime
         with:
           mode: native
@@ -104,6 +116,9 @@ jobs:
           python -m pip check
           python -m qa_ui_auto run --help
           python .agents/skills/qa-ui-auto/scripts/setup_screenshot_ocr.py
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            python -B -m unittest discover -s .github/actions/tao-browser-runtime
+          fi
           python -B -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat
           python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab
           cmake --version

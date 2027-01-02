@@ -364,9 +364,12 @@ fn validate_manifest(
         super::workbench::check(&manifest, checksums)?;
     } else if manifest.slug == "tao-browser" && !browser_control_only(&manifest) {
         use taomni_browser_routing::windows_release;
-        if !windows_release::manifest_allowed(platform, &serde_json::from_slice(raw_manifest)?)
-            || !windows_release::payload_for_target(platform, checksums, true)
-        {
+        if !windows_release::payload_for_manifest(
+            platform,
+            &serde_json::from_slice(raw_manifest)?,
+            checksums,
+            true,
+        ) {
             return Err(invalid("unqualified browser module capability"));
         }
     }

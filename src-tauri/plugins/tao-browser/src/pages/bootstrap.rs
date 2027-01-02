@@ -109,8 +109,8 @@ impl Route {
         }
     }
 
-    // The Linux network namespace has no host loopback. Its gateway
-    // translates one approved 127.0.0.1 endpoint and no other host port.
+    // A fixed Linux route translates only the approved proxy endpoint.
+    // Ordinary direct sites use a separate process-scoped resolver mapping.
     pub fn guest(self) -> io::Result<Option<SocketAddr>> {
         let Some(mut peer) = self.endpoint() else {
             return Ok(None);
@@ -159,8 +159,38 @@ fn text(path: &Path) -> io::Result<&str> {
         .ok_or_else(refused)
 }
 
-pub(super) fn reserve(id: u32, target: &Url) -> io::Result<Vec<u8>> {
-    if id < 2 || !public_web::accepts(target) {
+// The authenticated transport used in production on macOS and Windows
+// is independent from the extra public-only QA negative control.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum WebScope {
+    Browser,
+    PublicControl,
+}
+
+impl WebScope {
+    pub fn for_transport(restricted: bool) -> Self {
+        if restricted
+            && cfg!(any(
+                target_os = "linux",
+                all(windows, feature = "windows-cef-comparison")
+            ))
+        {
+            Self::PublicControl
+        } else {
+            Self::Browser
+        }
+    }
+
+    fn accepts(self, url: &Url) -> bool {
+        match self {
+            Self::Browser => crate::profile::ordinary_page(url),
+            Self::PublicControl => public_web::accepts(url),
+        }
+    }
+}
+
+pub(super) fn reserve(id: u32, target: &Url, scope: WebScope) -> io::Result<Vec<u8>> {
+    if id < 2 || !scope.accepts(target) {
         return Err(refused());
     }
     let mut packet = id.to_le_bytes().to_vec();
@@ -200,7 +230,7 @@ impl Launch<'_> {
             || diagnostic && (!private || relay)
             || self
                 .destination
-                .is_some_and(|url| !public_web::accepts(url))
+                .is_some_and(|url| !WebScope::for_transport(restricted).accepts(url))
         {
             return Err(refused());
         }
@@ -396,8 +426,48 @@ mod tests {
                 .unwrap()
                 .ends_with(target.as_str().as_bytes())
         );
-        assert!(reserve(1, &target).is_err());
-        assert!(reserve(2, &Url::parse("http://127.0.0.1").unwrap()).is_err());
+        assert!(reserve(1, &target, WebScope::Browser).is_err());
+        let local = Url::parse("http://127.0.0.1").unwrap();
+        assert!(reserve(2, &local, WebScope::PublicControl).is_err());
+        assert!(
+            reserve(2, &local, WebScope::Browser)
+                .unwrap()
+                .ends_with(local.as_str().as_bytes())
+        );
+        for raw in [
+            "https://www.google.com/",
+            "http://127.0.0.1:38571/",
+            "http://nas:8000/",
+        ] {
+            let address = Url::parse(raw).unwrap();
+            assert!(
+                Launch {
+                    destination: Some(&address),
+                    ..normal
+                }
+                .packet()
+                .unwrap()
+                .ends_with(raw.as_bytes())
+            );
+            assert!(reserve(2, &address, WebScope::Browser).is_ok());
+            assert!(reserve(2, &address, WebScope::PublicControl).is_err());
+        }
+        for raw in [
+            "http://127.0.0.1:1980/",
+            "https://ipc.localhost/",
+            "file:///etc/hosts",
+        ] {
+            let address = Url::parse(raw).unwrap();
+            assert!(
+                Launch {
+                    destination: Some(&address),
+                    ..normal
+                }
+                .packet()
+                .is_err()
+            );
+            assert!(reserve(2, &address, WebScope::Browser).is_err());
+        }
         incognito.launch = Uuid::nil();
         owner.route_revision = u64::MAX;
         assert!(

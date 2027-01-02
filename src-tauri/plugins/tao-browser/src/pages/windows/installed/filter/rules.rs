@@ -1,4 +1,6 @@
 use super::*;
+use crate::pages::bootstrap::WebScope;
+use taomni_browser_routing::browser_web;
 
 #[derive(Clone, Copy)]
 pub(super) struct Rule {
@@ -66,14 +68,66 @@ const DENIED: &[(&str, u8)] = &[
 
 pub(super) struct Plan(pub Vec<Rule>);
 
+// WFP still denies every unmentioned protocol and destination. Ordinary
+// browser TCP reaches the same address spaces as browser_web::peer. WFP
+// evaluates IPv4-mapped connections at the V4 ALE layer.
+fn browser_tcp(rules: &mut Vec<Rule>) -> io::Result<()> {
+    for (address, bits) in [("0.0.0.0", 8), ("224.0.0.0", 3), ("169.254.169.254", 32)] {
+        rules.push(Rule {
+            prefix: Some((address.parse().map_err(|_| failed())?, bits)),
+            weight: 12,
+            ..Rule::block(false)
+        });
+    }
+    for v6 in [false, true] {
+        for &port in browser_web::UNSAFE_PORTS {
+            rules.push(Rule {
+                protocol: Some(6),
+                port: Some(port),
+                weight: 12,
+                ..Rule::block(v6)
+            });
+        }
+    }
+    for port in browser_web::reserved_loopback_ports() {
+        for (address, bits) in [("127.0.0.0", 8), ("::1", 128)] {
+            let ip: IpAddr = address.parse().map_err(|_| failed())?;
+            rules.push(Rule {
+                prefix: Some((ip, bits)),
+                port: Some(port),
+                weight: 12,
+                ..Rule::block(ip.is_ipv6())
+            });
+        }
+    }
+    rules.push(Rule {
+        protocol: Some(6),
+        permit: true,
+        weight: 4,
+        ..Rule::block(false)
+    });
+    for (address, bits) in [("2000::", 3), ("fc00::", 7), ("fe80::", 9), ("::1", 128)] {
+        rules.push(Rule {
+            permit: true,
+            protocol: Some(6),
+            prefix: Some((address.parse().map_err(|_| failed())?, bits)),
+            weight: 4,
+            ..Rule::block(true)
+        });
+    }
+    Ok(())
+}
+
 impl Plan {
-    pub fn build(route: Route, peers: &Peers) -> io::Result<Self> {
+    pub fn build(route: Route, peers: &Peers, scope: WebScope) -> io::Result<Self> {
         let mut rules = vec![Rule::block(false), Rule::block(true)];
         if let Some(endpoint) = route.endpoint() {
             if endpoint.port() == 0 || peers.0.contains_key(&endpoint) {
                 return Err(failed());
             }
             rules.push(Rule::peer(endpoint, 6));
+        } else if matches!(scope, WebScope::Browser) {
+            browser_tcp(&mut rules)?;
         } else {
             for &(text, prefix) in DENIED {
                 let ip: IpAddr = text.parse().map_err(|_| failed())?;
@@ -140,11 +194,56 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_tcp_matches_the_application_and_fixed_routes_have_no_bypass() {
+        let peers =
+            Peers::parse("h3@1.1.1.1:443,ice@1.1.1.1:3478,turn@[2606:4700::1]:5349").unwrap();
+        let direct = Plan::build(Route::NativeDirect, &peers, WebScope::Browser).unwrap();
+        let fixed =
+            Plan::build(Route::AuthenticatedRelay(32001), &peers, WebScope::Browser).unwrap();
+        for raw in [
+            "::",
+            "::1",
+            "fe80::1",
+            "fd00::1",
+            "fec0::1",
+            "ff00::1",
+            "127.0.0.1",
+            "10.4.3.2",
+            "8.8.8.8",
+            "169.254.169.254",
+            "192.168.0.1",
+            "2001:4860:4860::8888",
+            "1.1.1.1",
+            "224.0.0.1",
+            "0.0.0.0",
+        ] {
+            for port in [0, 22, 53, 80, 81, 443, 1980, 3000, 6000, 38571, 65535] {
+                let addr = SocketAddr::new(raw.parse().unwrap(), port);
+                assert_eq!(
+                    allows(&direct, addr, 6),
+                    browser_web::peer(addr, &browser_web::reserved_loopback_ports()),
+                    "{addr}"
+                );
+                assert!(!allows(&fixed, addr, 6));
+                assert!(!allows(&fixed, addr, 17));
+                assert_eq!(allows(&direct, addr, 17), raw == "1.1.1.1" && port == 443);
+            }
+        }
+        assert!(allows(&fixed, ([127, 0, 0, 1], 32001).into(), 6));
+        assert!(allows(&fixed, ([1, 1, 1, 1], 3478).into(), 17));
+    }
+
+    #[test]
     fn direct_protects_both_address_families_and_a_proxy_cannot_bypass() {
         let peers =
             Peers::parse("h3@1.1.1.1:443,ice@1.1.1.1:3478,turn@[2606:4700::1]:5349").unwrap();
-        let direct = Plan::build(Route::NativeDirect, &peers).unwrap();
-        let fixed = Plan::build(Route::AuthenticatedRelay(32001), &peers).unwrap();
+        let direct = Plan::build(Route::NativeDirect, &peers, WebScope::PublicControl).unwrap();
+        let fixed = Plan::build(
+            Route::AuthenticatedRelay(32001),
+            &peers,
+            WebScope::PublicControl,
+        )
+        .unwrap();
         for text in [
             "1.1.1.1",
             "2606:4700::1",

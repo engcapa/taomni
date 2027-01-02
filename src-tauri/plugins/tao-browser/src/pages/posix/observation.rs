@@ -28,6 +28,11 @@ pub(super) struct Observation {
 
 impl Observation {
     pub fn create(data: &Path) -> io::Result<Self> {
+        if cfg!(feature = "posix-cef-release")
+            && data.ends_with("com.taomni.app/plugins/tao-browser/data")
+        {
+            return Ok(Self::default());
+        }
         if !data.ends_with("com.taomni.app.qa/plugins/tao-browser/data") {
             return Err(super::failed());
         }
@@ -108,6 +113,9 @@ impl Observation {
         evidence: Option<Value>,
     ) -> io::Result<()> {
         self.drain();
+        if cfg!(feature = "posix-cef-release") && self.output.is_none() {
+            return Ok(());
+        }
         let record = json!({
             "schema": 1, "platform": super::system::PLATFORM, "phase": self.phase,
             "binding": self.binding,

@@ -98,6 +98,7 @@ class Native final {
     if (!config_.restricted || !config_.relay || config_.diagnostic ||
         fcntl(203, F_SETFD, FD_CLOEXEC) != 0) return 84;
 #endif
+    lease.route.ordinary_web = OrdinaryPage();
     lease.tools = !config_.diagnostic;
     lease.web_downloads = !config_.diagnostic;
     lease.devices = !config_.diagnostic;
@@ -182,6 +183,18 @@ class Native final {
     int n = poll(&fd, 1, 0);
     return n == 0 || (n < 0 && errno == EINTR);
   }
+  bool OrdinaryPage() const {
+#ifdef __linux__
+    return !config_.diagnostic && !config_.restricted;
+#else
+    // The mandatory macOS relay restricts transport independently of which
+    // sites a sandboxed browser may open.
+    return !config_.diagnostic;
+#endif
+  }
+  bool Allowed(const std::string& url, const std::string& method, bool nav, bool main = true) const {
+    return OrdinaryPage() ? BrowserRequest(url, method, nav, main) : WebRequest(url, method, nav);
+  }
   bool Take(uint32_t id, Services& services, std::string& target,
             std::function<bool(uint64_t)>& revision) {
     if (!Live() || !id || id != last_ + 1) return false;
@@ -194,13 +207,13 @@ class Native final {
       target.resize(reserved[1]);
       if (!Read(target.data(), target.size(), deadline)) return false;
     }
-    if (!WebRequest(target, "GET", true)) return false;
+    if (!Allowed(target, "GET", true)) return false;
     last_ = id;
     ++active_;
     revision = [this](uint64_t value) { return value == config_.revision && Live(); };
     services.current = [this] { return Live(); };
-    services.request = [this](const auto& url, const auto& method, bool nav, bool) {
-      return Live() && WebRequest(url, method, nav);
+    services.request = [this](const auto& url, const auto& method, bool nav, bool main) {
+      return Live() && Allowed(url, method, nav, main);
     };
     if (config_.relay) {
       services.proxy_auth = [this](const auto& host, int port, const auto& realm, const auto& scheme,

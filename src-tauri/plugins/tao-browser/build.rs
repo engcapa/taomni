@@ -1,5 +1,6 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=TAOMNI_CEF_RUNTIME_SHA256");
+    println!("cargo:rerun-if-env-changed=TAOMNI_CEF_ARM_INDEX");
     println!("cargo:rerun-if-changed=native/linux/gateway.c");
     println!("cargo:rerun-if-changed=native/macos/census.c");
     if std::env::var_os("CARGO_FEATURE_POSIX_CEF_CANDIDATE").is_some()

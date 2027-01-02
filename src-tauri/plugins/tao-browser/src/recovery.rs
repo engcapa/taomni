@@ -27,6 +27,8 @@ fn eligible(raw: &str) -> bool {
                 && url.as_str() == raw
                 && url.query().is_none()
                 && url.fragment().is_none()
+                // Local and private pages are available for interactive
+                // navigation, never an automatic restart destination.
                 && public_web::accepts(&url)
         })
 }
@@ -321,6 +323,10 @@ mod tests {
         for raw in [
             "http://example.org/",
             "https://127.0.0.1/",
+            "https://[::1]/",
+            "https://localhost:7443/",
+            "https://192.168.1.5/",
+            "https://build-box/",
             "https://example.org/?key=value",
             "https://example.org/#private",
             "https://login@example.org/",

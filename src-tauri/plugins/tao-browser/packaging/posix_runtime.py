@@ -6,6 +6,7 @@ the bundle signature again after installing a single-use executable copy.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -18,6 +19,11 @@ CEF = "158.0.7+g8900448+chromium-158.0.8127.108"
 APP = "taomni_browser"
 FRAMEWORK = "Chromium Embedded Framework"
 IDENTIFIER = "com.taomni.app.qa.browserengine"
+RELEASE_IDENTIFIER = "com.taomni.browser"
+APP_DIR = APP + ".app"
+FRAMEWORKS = APP_DIR + "/Contents/Frameworks/"
+CEF_DIR = FRAMEWORKS + FRAMEWORK + ".framework/"
+CEF_VERSION = CEF_DIR + "Versions/A/"
 HELPERS = {"": "", " (Alerts)": ".alerts", " (GPU)": ".gpu",
            " (Plugin)": ".plugin", " (Renderer)": ".renderer"}
 ALIASES = {FRAMEWORK: "Versions/A/" + FRAMEWORK, "Libraries": "Versions/A/Libraries",
@@ -85,6 +91,62 @@ def signed(bundle: Path) -> None:
                     "--all-architectures", str(bundle)], check=True)
 
 
+def mac_bundles(identifier: str):
+    yield APP_DIR, APP, identifier
+    for suffix, role in HELPERS.items():
+        name = APP + " Helper" + suffix
+        yield FRAMEWORKS + name + ".app", name, identifier + ".helper" + role
+
+
+def validate_aliases(root: Path, *, bundle_only=False) -> None:
+    framework = root / CEF_DIR
+    scope = root / APP_DIR if bundle_only else root
+    links = {path for path in scope.rglob("*") if path.is_symlink()}
+    require(links == {framework / name for name in ALIASES}, "unexpected CEF framework aliases")
+    for name, target in ALIASES.items():
+        link = framework / name
+        require(os.readlink(link) == target and link.resolve(strict=True) == link.parent / target,
+                "invalid framework link")
+
+
+def flatten(root: Path) -> None:
+    # Reject the entire tree before unlinking anything. Never follow or copy
+    # a package-provided link into the signed archive.
+    validate_aliases(root)
+    for name in ALIASES:
+        (root / CEF_DIR / name).unlink()
+
+
+@contextmanager
+def framework_links(root: Path):
+    """Recreate only SDK-owned aliases for codesign, including during verification."""
+    require(root.resolve(strict=True) == root and root.is_dir()
+            and not any(p.is_symlink() for p in root.rglob("*")), "indirect CEF resource")
+    created = []
+    try:
+        for name, relative in ALIASES.items():
+            link = root / CEF_DIR / name
+            target = link.parent / relative
+            require(link.parent.resolve(strict=True) == link.parent and target.resolve(strict=True) == target
+                    and not link.exists() and not link.is_symlink(), "unexpected CEF alias target")
+            link.symlink_to(relative)
+            created.append(link)
+        validate_aliases(root)
+        yield
+        validate_aliases(root)
+    finally:
+        for link in reversed(created):
+            if link.is_symlink():
+                link.unlink()
+
+
+def executable(name: str) -> bool:
+    return (name == APP or name == CEF_VERSION + FRAMEWORK
+            or (name.startswith(CEF_VERSION + "Libraries/") and name.endswith(".dylib"))
+            or any(name == f"{bundle}/Contents/MacOS/{image}"
+                   for bundle, image, _ in mac_bundles(RELEASE_IDENTIFIER)))
+
+
 def darwin(files: dict, output: Path, platform: str) -> None:
     app = output / (APP + ".app")
     frameworks = app / "Contents/Frameworks"
@@ -99,16 +161,10 @@ def darwin(files: dict, output: Path, platform: str) -> None:
         signed(helper)
     require(set(frameworks.glob("*.app")) == expected_helpers, "unexpected helper set")
     images.append(framework / "Versions/A" / FRAMEWORK)
-    links = {}
+    validate_aliases(output, bundle_only=True)
     for path in sorted(app.rglob("*")):
-        if path.is_symlink():
-            name = path.relative_to(framework).as_posix()
-            require(name in ALIASES and os.readlink(path) == ALIASES[name]
-                    and path.resolve(strict=True) == path.parent / ALIASES[name], "invalid framework link")
-            links[name] = os.readlink(path)
-        elif not path.is_dir():
+        if not path.is_symlink() and not path.is_dir():
             add(files, path.relative_to(output).as_posix(), path, bool(path.stat().st_mode & 0o111))
-    require(links == ALIASES, "missing framework link")
     for image in images:
         ordinary(image)
         require(os.access(image, os.X_OK), "non-executable CEF image")
@@ -122,16 +178,20 @@ def inventory(sdk: Path, output: Path, platform: str) -> tuple[bytes, dict]:
     files = {}
     for name in ("LICENSE.txt", "CREDITS.html"):
         add(files, name, sdk / name)
-    if platform == "linux-x86_64":
+    if platform in ("linux-x86_64", "linux-aarch64"):
         linux(files, sdk, output)
     elif platform in ("darwin-aarch64", "darwin-x86_64"):
         darwin(files, output, platform)
     else:
         raise ValueError("unsupported architecture")
+    return encode(files, platform), files
+
+
+def encode(files: dict, platform: str) -> bytes:
     require(len(files) <= 4096 and len(files) == len({name.casefold() for name in files}),
             "unsafe runtime tree")
     index = {name: {"bytes": path.stat().st_size, "sha256": digest(path), "executable": execute}
              for name, (path, execute) in files.items()}
     data = canonical({"schema": 3, "cef": CEF, "platform": platform, "files": index})
     require(len(data) <= 2 * 1024 * 1024, "oversized SDK inventory")
-    return data, files
+    return data

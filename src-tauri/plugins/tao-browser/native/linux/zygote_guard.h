@@ -1,4 +1,4 @@
-// Supplemental Linux x86-64 restrictions for installed zygotes.
+// Supplemental Linux x86-64 and AArch64 restrictions for installed zygotes.
 // This process must still establish Chromium's own namespace sandbox and
 // its descendants must still enable the appropriate Chromium filters.
 // Never count this extra layer as a Chromium filter or capability drop.
@@ -16,11 +16,20 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#if !defined(__x86_64__) || defined(__ILP32__)
-#error "The installed zygote policy is only reviewed for the Linux x86-64 ABI"
-#endif
-
 namespace tao_browser::linux_host::zygote {
+
+// Both filters read the low word of 64-bit seccomp arguments first.
+// Reject other ABIs, including x32, compat and big-endian ARM.
+#if defined(__ILP32__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "The installed zygote policy requires little-endian LP64"
+#elif defined(__x86_64__)
+constexpr std::uint32_t kAuditArch = AUDIT_ARCH_X86_64;
+#elif defined(__aarch64__)
+constexpr std::uint32_t kAuditArch = AUDIT_ARCH_AARCH64;
+#else
+#error "Unsupported zygote architecture"
+#endif
+static_assert(sizeof(void*) == 8 && sizeof(long) == 8);
 
 // Chromium 5ff9b21a uses a new user namespace, a one-time chroot, and
 // clone(CLONE_NEWPID) in this role. Do not replace that work or interfere
@@ -34,7 +43,10 @@ constexpr std::uint32_t kDenied[] = {
     SYS_setns, SYS_sethostname, SYS_setdomainname, SYS_acct, SYS_syslog,
     SYS_init_module, SYS_finit_module, SYS_delete_module, SYS_kexec_load,
     SYS_kexec_file_load, SYS_reboot, SYS_swapon, SYS_swapoff, SYS_quotactl,
-    SYS_iopl, SYS_ioperm, SYS_ptrace, SYS_process_vm_readv,
+#if defined(__x86_64__)
+    SYS_iopl, SYS_ioperm,  // x86 I/O port access. No corresponding ARM system calls.
+#endif
+    SYS_ptrace, SYS_process_vm_readv,
     SYS_process_vm_writev, SYS_pidfd_getfd, SYS_perf_event_open, SYS_bpf,
     SYS_open_by_handle_at, SYS_io_uring_setup, SYS_io_uring_enter,
     SYS_io_uring_register, SYS_userfaultfd, SYS_add_key, SYS_request_key,
@@ -46,7 +58,7 @@ constexpr auto rules() {
   std::array<sock_filter, 12 + 2 * std::size(kDenied)> program{};
   std::size_t at = 0;
   program[at++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch));
-  program[at++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0);
+  program[at++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, kAuditArch, 1, 0);
   program[at++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS);
   program[at++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr));
   program[at++] = BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000U, 0, 1);

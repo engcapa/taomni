@@ -72,7 +72,51 @@ bool PublicHost(std::string_view host, unsigned port) {
   return Name(host);
 }
 
-bool WebRequest(const std::string& url, const std::string& method, bool navigation) {
+namespace {
+bool BrowserV4(const uint8_t* ip, unsigned port) {
+  return ip[0] != 0 && ip[0] < 224 && !(ip[0] == 127 && port == 1980) &&
+         !(ip[0] == 169 && ip[1] == 254 && ip[2] == 169 && ip[3] == 254);
+}
+
+bool BrowserHost(std::string_view host, unsigned port) {
+  if (!port || port > 65535 || host.empty() || host.find('\0') != host.npos) return false;
+  // Chromium enforces Fetch's blocked ports. The process boundary and
+  // authenticated relay check them independently on the canonical address.
+  std::array<uint8_t, 16> ip{};
+  if (host.front() == '[' && host.back() == ']') {
+    if (inet_pton(AF_INET6, std::string(host.substr(1, host.size() - 2)).c_str(), ip.data()) != 1)
+      return false;
+    if (std::all_of(ip.begin(), ip.begin() + 10, [](auto x) { return !x; })) {
+      if (ip[10] == 255 && ip[11] == 255) return BrowserV4(ip.data() + 12, port);
+      return std::all_of(ip.begin() + 10, ip.begin() + 15, [](auto x) { return !x; }) &&
+             ip[15] == 1 && port != 1980;
+    }
+    return (ip[0] & 0xe0) == 0x20 || (ip[0] & 0xfe) == 0xfc ||
+           (ip[0] == 0xfe && ip[1] >= 0x80);
+  }
+  if (host.find_first_not_of(".0123456789") == host.npos)
+    return inet_pton(AF_INET, std::string(host).c_str(), ip.data()) == 1 && BrowserV4(ip.data(), port);
+  if (host.ends_with('.')) host.remove_suffix(1);
+  constexpr std::string_view reserved[] = {
+      "asset.localhost", "ipc.localhost", "plugin.localhost", "taomni.localhost",
+      "taomni-plugin.localhost", "taomni-preview.localhost", "tauri.localhost",
+      "wry.localhost", "metadata.google.internal", "document.taomni.test"};
+  if (host.empty() || host.size() > 253 || host.ends_with('.') ||
+      std::ranges::find(reserved, host) != std::end(reserved) ||
+      host.ends_with(".taomni.localhost") || host.ends_with(".tauri.localhost") ||
+      (port == 1980 && (host == "localhost" || host.ends_with(".localhost")))) return false;
+  while (!host.empty()) {
+    const auto dot = host.find('.');
+    const auto label = host.substr(0, dot);
+    if (label.empty() || label.size() > 63 ||
+        label.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_") != label.npos) return false;
+    if (dot == host.npos) return true;
+    host.remove_prefix(dot + 1);
+  }
+  return false;
+}
+
+bool Request(const std::string& url, const std::string& method, bool navigation, bool browser) {
   if (url.empty() || url.size() > 8192 || url.find_first_of("\r\n\t\0", 0, 4) != url.npos ||
       (method != "GET" && method != "POST" && method != "HEAD" && method != "OPTIONS" &&
        method != "PUT" && method != "DELETE" && method != "PATCH")) return false;
@@ -89,6 +133,30 @@ bool WebRequest(const std::string& url, const std::string& method, bool navigati
     auto result = std::from_chars(text.data(), end, port);
     if (result.ec != std::errc{} || result.ptr != end) return false;
   }
-  return PublicHost(CefString(&parts.host).ToString(), port);
+  const auto host = CefString(&parts.host).ToString();
+  return browser ? BrowserHost(host, port) : PublicHost(host, port);
+}
+}  // namespace
+
+bool WebRequest(const std::string& url, const std::string& method, bool navigation) {
+  return Request(url, method, navigation, false);
+}
+bool BrowserRequest(const std::string& url, const std::string& method, bool navigation,
+                    bool main_frame) {
+  // These objects live in Chromium's own origin/storage partition. Do not
+  // rewrite them into network requests, grant a file read or pass their
+  // contents to the parent. A new tab and a top-level URL remain HTTP(S).
+  if ((!navigation || !main_frame) && (method == "GET" || method == "HEAD")) {
+    if (url.starts_with("data:"))
+      return url.size() <= 2u * 1024 * 1024 && url.find(',') != url.npos &&
+             url.find_first_of("\r\n\t\0", 0, 4) == url.npos;
+    if (url.starts_with("blob:") && url.size() <= 8192)
+      return Request(url.substr(5), "GET", true, true);
+    if (!main_frame && url.starts_with("about:") && url.size() <= 8192) {
+      const auto page = std::string_view(url).substr(0, url.find('#'));
+      return page == "about:blank" || page == "about:srcdoc";
+    }
+  }
+  return Request(url, method, navigation, true);
 }
 }  // namespace tao_browser

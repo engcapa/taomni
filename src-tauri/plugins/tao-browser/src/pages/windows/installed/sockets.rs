@@ -102,8 +102,8 @@ fn admitted(boundary: &Boundary, peer: SocketAddr) -> bool {
         return endpoint == peer;
     }
     let peer = SocketAddr::new(peer.ip().to_canonical(), peer.port());
-    taomni_browser_routing::public_web::public_ip(peer.ip())
-        && matches!(peer.port(), 80 | 443 | 1024..)
+    use taomni_browser_routing::browser_web;
+    browser_web::peer(peer, &browser_web::reserved_loopback_ports())
 }
 
 fn ipv6(row: &[u32]) -> io::Result<Ipv6Addr> {

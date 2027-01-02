@@ -299,8 +299,15 @@ class Client final : public Page,
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
       CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
       bool navigation, bool download, const CefString&, bool& disable) override {
+    // Frameless worker requests are checked by this identity's Context
+    // handler, including the web initiator and the live page count.
+    if (services_->ordinary_web && !frame && !navigation && !download && request && Current())
+      return nullptr;
     if (!frame || !request || (download && !services_->downloads) ||
-        !Allowed(request->GetURL(), request->GetMethod(), navigation, frame->IsMain())) {
+        !Allowed(request->GetURL(), request->GetMethod(),
+                 navigation || request->GetResourceType() == RT_MAIN_FRAME ||
+                     request->GetResourceType() == RT_SUB_FRAME,
+                 frame->IsMain())) {
       disable = true;
       return nullptr;
     }
@@ -517,8 +524,12 @@ class Client final : public Page,
   bool Current() const { return !revoked_.load() && services_->current(); }
   bool Interactive() const { return browser_ && visible_ && Current(); }
   bool Allowed(const CefString& url, const CefString& method, bool navigation, bool main) const {
+    if (!Current()) return false;
+    if (services_->ordinary_web)
+      return url.size() <= 2u * 1024 * 1024 &&
+          services_->request(url.ToString(), method.ToString(), navigation, main);
     CefURLParts parts;
-    if (!Current() || url.size() > 8192 || !CefParseURL(url, parts) ||
+    if (url.size() > 8192 || !CefParseURL(url, parts) ||
         !CefString(&parts.username).empty() || !CefString(&parts.password).empty()) return false;
     auto scheme = CefString(&parts.scheme).ToString();
     return (scheme == "http" || scheme == "https" ||

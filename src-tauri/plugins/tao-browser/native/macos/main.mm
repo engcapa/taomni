@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "../posix/entry.h"
+#include "runtime_check.h"
 #include "include/cef_application_mac.h"
 #include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_library_loader.h"
@@ -90,7 +91,7 @@ void Menu() {
 int main(int argc, char** argv) {
   if (argc != 1 || getuid() == 0 || !NativeCpu()) return 71;
   CefScopedLibraryLoader loader;
-  if (!loader.LoadInMain()) return 72;
+  if (!loader.LoadInMain() || !tao_browser::macos::LoadedSdkMatches()) return 72;
   @autoreleasepool {
     [TaoBrowserApplication sharedApplication];
     if (![NSApp isKindOfClass:[TaoBrowserApplication class]] ||

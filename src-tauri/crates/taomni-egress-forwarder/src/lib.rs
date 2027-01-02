@@ -223,14 +223,30 @@ pub struct LocalProxyForwarder {
     done: Option<std::sync::mpsc::Receiver<()>>,
 }
 
-// Public direct connections resolve and pin a public address in the host.
+// Direct connections resolve and pin a vetted address in the host.
 // No upstream error can be converted into a direct connection.
 enum Peer {
     Proxy(UpstreamProxy),
-    PublicProxy(UpstreamProxy),
-    PublicDirect,
+    WebProxy(UpstreamProxy, WebPolicy),
+    WebDirect(WebPolicy),
     LoopbackHttp(std::net::SocketAddrV4),
     LoopbackTls(std::net::SocketAddrV4),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WebPolicy {
+    PublicProbe,
+    Browser,
+}
+
+impl WebPolicy {
+    fn accepts(self, host: &str, port: u16) -> bool {
+        use taomni_browser_routing::{browser_web, public_web};
+        match self {
+            Self::PublicProbe => public_web::endpoint(host, port),
+            Self::Browser => browser_web::endpoint(host, port),
+        }
+    }
 }
 
 const LOOPBACK_DOCUMENT: &str = "document.taomni.test";
@@ -239,9 +255,19 @@ impl LocalProxyForwarder {
     /// Keep CEF behind the authenticated listener even on an explicit direct
     /// route. Chromium must not initiate its own DNS or UDP transports.
     pub fn for_public_web(route: &Route<'_>) -> Result<Self, ForwardError> {
+        Self::web(route, WebPolicy::PublicProbe)
+    }
+
+    /// An ordinary sandboxed page may reach intranet and loopback origins,
+    /// including via an explicit proxy. The route is immutable for its life.
+    pub fn for_browser_web(route: &Route<'_>) -> Result<Self, ForwardError> {
+        Self::web(route, WebPolicy::Browser)
+    }
+
+    fn web(route: &Route<'_>, policy: WebPolicy) -> Result<Self, ForwardError> {
         let peer = match UpstreamProxy::from_route(route)? {
-            Some(proxy) => Peer::PublicProxy(proxy),
-            None => Peer::PublicDirect,
+            Some(proxy) => Peer::WebProxy(proxy, policy),
+            None => Peer::WebDirect(policy),
         };
         Self::listen(peer, None)
     }
@@ -623,5 +649,4 @@ async fn accept_loop(
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
 mod tests;

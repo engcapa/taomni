@@ -265,6 +265,32 @@ fn a_full_http_response_cannot_be_appended_to_a_prefix_on_the_new_route() {
 }
 
 #[test]
+fn ordinary_sites_can_save_the_live_response_without_granting_cross_origin_local_replay() {
+    let origin = "https://localhost:9443/image.bin";
+    let digest = || Some(begin(1)["digest"].as_str().unwrap().into());
+    let live = |first: &str, last: &str| {
+        replay::Source::new(
+            first.into(),
+            last.into(),
+            Some("\"v1\"".into()),
+            digest(),
+            Some(8),
+        )
+    };
+    assert!(live(origin, origin).unwrap().tag.is_none());
+    assert!(
+        live(origin, "https://localhost:9443/renamed.bin")
+            .unwrap()
+            .tag
+            .is_none()
+    );
+    assert!(live(origin, "https://localhost:9444/other.bin").is_err());
+    assert!(live(SITE, origin).is_err());
+    assert!(live(origin, SITE).is_err());
+    assert!(live(SITE, "https://storage.googleapis.com/image.bin").is_ok());
+}
+
+#[test]
 fn unsafe_requests_never_create_replay_authority_and_final_bytes_are_verified() {
     for address in [
         "http://example.org/one",

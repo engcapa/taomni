@@ -6,7 +6,10 @@ mod ethernet;
 #[cfg(test)]
 mod tests;
 
-use crate::public_web::{endpoint, public_ip};
+use crate::{
+    browser_web,
+    public_web::{endpoint, public_ip},
+};
 use datagram::Datagrams;
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -51,6 +54,7 @@ pub struct Gate {
     path: Path,
     active: bool,
     udp: Datagrams,
+    browser_controls: Option<Vec<u16>>,
 }
 
 impl Gate {
@@ -59,7 +63,37 @@ impl Gate {
             path,
             active: false,
             udp: Datagrams::default(),
+            browser_controls: None,
         }
+    }
+
+    /// Only the ordinary signed, sandboxed engine uses this constructor.
+    /// Keep negative controls relay-only even if a caller chooses it.
+    pub fn browser(path: Path) -> Self {
+        let mut gate = Self::new(path);
+        if !matches!(path, Path::Restricted(_)) {
+            gate.browser_controls = Some(browser_web::reserved_loopback_ports());
+        }
+        gate
+    }
+
+    fn web_peer(&self, peer: SocketAddr) -> bool {
+        let Some(controls) = &self.browser_controls else {
+            return web_peer(peer);
+        };
+        if peer.ip() != peer.ip().to_canonical() {
+            return false;
+        }
+        // libslirp's host aliases terminate on the real loopback. Apply the
+        // same control-port veto after DNS and before handing it any frame.
+        let ip = match peer.ip() {
+            IpAddr::V4(v) if v.octets() == [10, 0, 2, 2] => Ipv4Addr::LOCALHOST.into(),
+            IpAddr::V6(v) if v.segments() == [0xfd00, 0, 0, 0, 0, 0, 0, 2] => {
+                std::net::Ipv6Addr::LOCALHOST.into()
+            }
+            ip => ip,
+        };
+        browser_web::peer(SocketAddr::new(ip, peer.port()), controls)
     }
 
     pub fn activate(&mut self) {
@@ -78,7 +112,7 @@ impl Gate {
             return Traffic::Denied;
         }
         match self.path {
-            Path::Direct if web_peer(peer) => Traffic::WebTcp,
+            Path::Direct if self.web_peer(peer) => Traffic::WebTcp,
             Path::Fixed(proxy) | Path::Restricted(proxy) if peer == proxy => Traffic::Proxy,
             _ => Traffic::Denied,
         }
@@ -88,7 +122,7 @@ impl Gate {
         if !self.active
             || matches!(self.path, Path::Restricted(_))
             || flow.local.port() == 0
-            || !web_peer(flow.peer)
+            || !self.web_peer(flow.peer)
         {
             return Traffic::Denied;
         }
@@ -108,7 +142,8 @@ impl Gate {
                     && !matches!(self.path, Path::Restricted(_))
                     && flow.peer == SocketAddr::new(Ipv4Addr::new(10, 0, 2, 3).into(), 53)
                     && flow.local.port() != 0
-                    && (direction == Direction::In || question(data))
+                    && (direction == Direction::In
+                        || question(data, self.browser_controls.is_some()))
                 {
                     Traffic::Dns
                 } else {
@@ -126,9 +161,9 @@ fn web_peer(peer: SocketAddr) -> bool {
         && !matches!(peer.ip(),IpAddr::V6(v) if v.to_ipv4_mapped().is_some())
 }
 
-// Exactly one uncompressed public IN question. EDNS may carry options, not
+// Exactly one uncompressed IN question. EDNS may carry options, not
 // additional questions or arbitrary records. Replies are never IP grants.
-fn question(data: &[u8]) -> bool {
+fn question(data: &[u8], browser: bool) -> bool {
     if data.len() < 17
         || data.len() > 4096
         || data[2] & 0xfe != 0
@@ -155,7 +190,7 @@ fn question(data: &[u8]) -> bool {
             || labels.len() + n > 253
             || !rest[..n]
                 .iter()
-                .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+                .all(|b| b.is_ascii_alphanumeric() || *b == b'-' || browser && *b == b'_')
         {
             return false;
         }
@@ -165,7 +200,12 @@ fn question(data: &[u8]) -> bool {
         labels.extend(rest[..n].iter().map(|b| b.to_ascii_lowercase() as char));
         bytes = &rest[n..];
     }
-    if !endpoint(&labels, 443) || !matches!(bytes, [0, 1 | 28 | 65, 0, 1, ..]) {
+    let permitted = if browser {
+        browser_web::endpoint(&labels, 443)
+    } else {
+        endpoint(&labels, 443)
+    };
+    if !permitted || !matches!(bytes, [0, 1 | 28 | 65, 0, 1, ..]) {
         return false;
     }
     match (data[11], &bytes[4..]) {

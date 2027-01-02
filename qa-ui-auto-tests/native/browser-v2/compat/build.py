@@ -197,7 +197,8 @@ def migration(stage: Path, scratch: Path, cache: Path, target: Path, signer: Sig
     core = checkout / "src-tauri"
     module = core / "plugins/tao-browser"
     expected = json.loads((MODULE / "module.json").read_bytes())
-    expected.update(version=LEGACY, minCoreVersion="0.6.15")
+    # The frozen SDK rehearsal predates the six-platform catalog.
+    expected.update(version=LEGACY, minCoreVersion="0.6.15", platforms=["windows-x86_64"])
     require(json.loads((module / "module.json").read_bytes()) == expected
             and expected["platforms"] == ["windows-x86_64"]
             and (checkout / "pnpm-lock.yaml").read_text(encoding="utf-8") ==

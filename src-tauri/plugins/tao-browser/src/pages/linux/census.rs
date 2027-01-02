@@ -49,6 +49,29 @@ enum Role {
     Broker(u8),
 }
 
+// This is the only network-service mapping emitted by engine.cc. Never
+// authorize an arbitrary resolver string, a browser-wide override or a
+// mapping in a proxy, diagnostic or negative-control process.
+const HOST_LOOPBACK: &str = concat!(
+    "--host-resolver-rules=MAP localhost 10.0.2.2,MAP localhost. 10.0.2.2,MAP *.localhost 10.0.2.2,",
+    "MAP *.localhost. 10.0.2.2,MAP 127.0.0.1 10.0.2.2,MAP ::1 [fd00::2],",
+    "MAP ::ffff:7f00:1 10.0.2.2"
+);
+
+fn title_arguments(raw: &str) -> Vec<&str> {
+    if let Some((before, after)) = raw.split_once(HOST_LOOPBACK)
+        && (before.is_empty() || before.ends_with(' '))
+        && (after.is_empty() || after.starts_with(" --"))
+    {
+        return before
+            .split_ascii_whitespace()
+            .chain([HOST_LOOPBACK])
+            .chain(after.split_ascii_whitespace())
+            .collect();
+    }
+    raw.split_ascii_whitespace().collect()
+}
+
 fn arguments<'a>(args: &'a [u8], image: &str) -> io::Result<Vec<&'a str>> {
     if args.is_empty() || args.len() > 128 * 1024 || image.is_empty() {
         return Err(refused());
@@ -67,7 +90,7 @@ fn arguments<'a>(args: &'a [u8], image: &str) -> io::Result<Vec<&'a str>> {
     } else if let Some(raw) = rest.strip_prefix('\0') {
         raw.split('\0').collect()
     } else if let Some(raw) = rest.strip_prefix(' ') {
-        raw.split_ascii_whitespace().collect()
+        title_arguments(raw)
     } else {
         return Err(refused());
     };
@@ -101,6 +124,19 @@ fn program<'a>(
     } else {
         Ok(image)
     }
+}
+
+fn take_loopback_mapping(fields: &mut Vec<&str>, direct: bool) -> io::Result<()> {
+    if let Some(at) = fields.iter().position(|s| *s == HOST_LOOPBACK) {
+        if !direct {
+            return Err(gap("browser-unsafe-child-switch"));
+        }
+        fields.remove(at);
+        if classify(fields, false)? != Role::Child(b'n') {
+            return Err(gap("browser-unexpected-resolver-owner"));
+        }
+    }
+    Ok(())
 }
 
 fn classify(fields: &[&str], diagnostic: bool) -> io::Result<Role> {
@@ -265,6 +301,7 @@ pub(super) struct Census {
     evidence: proof::Evidence,
     library: PathBuf,
     diagnostic: bool,
+    direct: bool,
     floor: u32,
     intent: BTreeMap<u8, u32>,
     observed: BTreeMap<(u32, u64), Role>,
@@ -274,7 +311,7 @@ pub(super) struct Census {
 }
 
 impl Census {
-    pub fn new(pid: u32, base: &Path, diagnostic: bool) -> io::Result<Self> {
+    pub fn new(pid: u32, base: &Path, diagnostic: bool, direct: bool) -> io::Result<Self> {
         let entry = PathBuf::from(format!("/proc/{pid}"));
         let status = fs::read_to_string("/proc/self/status")?;
         Ok(Self {
@@ -285,6 +322,7 @@ impl Census {
             evidence: proof::Evidence::default(),
             library: base.join("libcef.so"),
             diagnostic,
+            direct: direct && !diagnostic,
             floor: number(field(&status, "Seccomp_filters")?)?,
             intent: BTreeMap::new(),
             observed: BTreeMap::new(),
@@ -355,7 +393,8 @@ impl Census {
                 _ => {
                     let args = fs::read(entry.join("cmdline"))?;
                     let argv0 = program(&args, &entry, &self.image, &self.binary)?;
-                    let fields = arguments(&args, argv0)?;
+                    let mut fields = arguments(&args, argv0)?;
+                    take_loopback_mapping(&mut fields, self.direct)?;
                     topology.classify(&entry, ppid, &fields, self.diagnostic)?
                 }
             };
@@ -558,6 +597,31 @@ mod tests {
             let raw = altered.as_bytes();
             let name = program(raw, entry, image, &binary).unwrap();
             assert!(arguments(raw, name).is_err());
+        }
+    }
+
+    #[test]
+    fn only_the_direct_network_service_can_carry_the_exact_guest_mapping() {
+        let service = "--type=utility --utility-sub-type=network.mojom.NetworkService --service-sandbox-type=network";
+        let check = |cmd: &str, direct| -> io::Result<Role> {
+            let mut fields = arguments(cmd.as_bytes(), "cef")?;
+            take_loopback_mapping(&mut fields, direct)?;
+            super::classify(&fields, false)
+        };
+        for raw in [
+            format!("cef {service} {HOST_LOOPBACK} --lang=en-US"),
+            format!("cef\0{}\0{HOST_LOOPBACK}\0", service.replace(' ', "\0")),
+        ] {
+            assert_eq!(check(&raw, true).unwrap(), Role::Child(b'n'));
+            assert!(check(&raw, false).is_err());
+        }
+        for raw in [
+            format!("cef --type=renderer {HOST_LOOPBACK}"),
+            format!("cef {service} {HOST_LOOPBACK} {HOST_LOOPBACK}"),
+            format!("cef {service} {HOST_LOOPBACK},MAP * 10.0.2.2"),
+            format!("cef {service} --host-resolver-rules=MAP * 10.0.2.2"),
+        ] {
+            assert!(check(&raw, true).is_err());
         }
     }
 

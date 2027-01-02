@@ -21,6 +21,9 @@ struct Route {
   std::function<bool()> worker_active;
   Kind kind = Kind::Blocked;
   uint16_t relay_port = 0;
+  // Separate page scope from transport: a macOS ordinary page uses the
+  // authenticated TCP relay. A diagnostic direct route remains public-only.
+  bool ordinary_web = false;
   bool ephemeral = true;
   CefString directory;
   std::function<bool()> current;

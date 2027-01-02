@@ -113,7 +113,16 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #ifdef TAO_QA_MEDIA_SOURCE
     // A separate, pinned QA executable. Provide audio and video samples
     // without access to the user's devices. Do not automate permissions.
-    if (!lease_.devices || !lease_.route.Chrome() || lease_.diagnostic ||
+    bool approved_route = lease_.route.Chrome();
+#ifdef __APPLE__
+    // This dedicated device build cannot contain a restricted-control or
+    // diagnostic probe. The normal macOS web path uses an authenticated
+    // loopback relay and must still pass the same site and TCC decisions.
+    approved_route = approved_route ||
+        (lease_.route.ordinary_web && lease_.route.kind == Route::Kind::AuthenticatedRelay &&
+         lease_.route.relay_host == "127.0.0.1" && lease_.route.relay_port >= 1024);
+#endif
+    if (!lease_.devices || !approved_route || lease_.diagnostic ||
         args->HasSwitch("use-fake-device-for-media-stream")) std::_Exit(73);
     args->AppendSwitch("use-fake-device-for-media-stream");
 #endif
@@ -226,6 +235,19 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     const auto service = args->GetSwitchValue("utility-sub-type");
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");
     const auto role = ChildRole(type.ToString(), service.ToString(), sandbox.ToString(), lease_.devices);
+#ifdef __linux__
+    // Only the verified network service lives behind the guest TAP. Rewrite
+    // resolution, never the document URL, origin, Host header or TLS name.
+    // Fixed routes keep Chromium's <-loopback> rule and upstream resolution.
+    if (role == Role::Network && lease_.route.ordinary_web && !lease_.diagnostic &&
+        lease_.route.Chrome() && lease_.route.kind == Route::Kind::NativeDirect) {
+      if (args->HasSwitch("host-resolver-rules")) std::_Exit(75);
+      args->AppendSwitchWithValue("host-resolver-rules",
+          "MAP localhost 10.0.2.2,MAP localhost. 10.0.2.2,MAP *.localhost 10.0.2.2,"
+          "MAP *.localhost. 10.0.2.2,MAP 127.0.0.1 10.0.2.2,MAP ::1 [fd00::2],"
+          "MAP ::ffff:7f00:1 10.0.2.2");
+    }
+#endif
     if (role == Role::Zygote && lease_.diagnostic) std::_Exit(76);
     if (role == Role::Refused) {
 #ifdef _WIN32
@@ -349,6 +371,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
           !page.services.current) return false;
       page.context = context_;
       page.services.chrome_transport = lease_.route.Chrome();
+      page.services.ordinary_web = lease_.route.ordinary_web;
       page.services.web_downloads = lease_.web_downloads && !lease_.route.ephemeral;
       if (lease_.tools) {
         page.services.tool_flags = kDevTools | kSource | (lease_.devices ? kDevices : 0) |

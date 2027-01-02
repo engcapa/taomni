@@ -101,6 +101,102 @@ pub fn payload_allowed(files: &BTreeMap<String, String>, archived: bool) -> bool
     count == 236 && format!("{:x}", runtime.finalize()) == RUNTIME_SHA256
 }
 
+const MAC_ROOT: &str = "taomni_browser.app/Contents/";
+const MAC_FRAMEWORK: &str =
+    "taomni_browser.app/Contents/Frameworks/Chromium Embedded Framework.framework/";
+const MAC_HELPERS: [&str; 5] = ["", " (Alerts)", " (GPU)", " (Plugin)", " (Renderer)"];
+
+fn mac_helper(suffix: &str) -> String {
+    format!("{MAC_ROOT}Frameworks/taomni_browser Helper{suffix}.app/Contents/")
+}
+
+/// These paths are relative to runtime/. The archive writer and signed index
+/// verifier must agree, even after an upload has cleared the Unix mode bits.
+pub fn executable(name: &str) -> bool {
+    if matches!(
+        name,
+        "taomni_browser" | "taomni_browser.app/Contents/MacOS/taomni_browser"
+    ) {
+        return true;
+    }
+    if let Some(resource) = name.strip_prefix(MAC_FRAMEWORK) {
+        return resource == "Versions/A/Chromium Embedded Framework"
+            || (resource.starts_with("Versions/A/Libraries/") && resource.ends_with(".dylib"));
+    }
+    name.starts_with(MAC_ROOT)
+        && MAC_HELPERS.iter().any(|suffix| {
+            name == format!("{}MacOS/taomni_browser Helper{suffix}", mac_helper(suffix))
+        })
+}
+
+/// A trusted V2 rollback still uses the flat framework and old executable
+/// name. Do not allow an older runtime under a V3 declaration or vice versa.
+pub fn payload_for_manifest(
+    platform: &str,
+    manifest: &Value,
+    files: &BTreeMap<String, String>,
+    archived: bool,
+) -> bool {
+    if !manifest_allowed(platform, manifest) || !payload_for_target(platform, files, archived) {
+        return false;
+    }
+    let legacy = manifest["version"] == "0.1.0";
+    match platform {
+        "linux-aarch64" | "linux-x86_64" => legacy == files.contains_key("runtime/tao_browser"),
+        "darwin-aarch64" | "darwin-x86_64" => {
+            legacy == files.contains_key("runtime/tao_browser.app/Contents/MacOS/tao_browser")
+        }
+        _ => true,
+    }
+}
+
+fn linux_layout(files: &BTreeMap<String, String>) -> bool {
+    const NAMES: &str = "5ddc2f912f5b8635b8301eb3987f1aade0df75455a55508d6bd128f9ab4adafc";
+    let mut names = Sha256::new();
+    let mut count = 0;
+    for name in files.keys().filter_map(|key| key.strip_prefix("runtime/")) {
+        names.update(name.as_bytes());
+        names.update(b"\n");
+        count += 1;
+    }
+    count == 232 && format!("{:x}", names.finalize()) == NAMES
+}
+
+fn mac_layout(files: &BTreeMap<String, String>) -> bool {
+    let has = |name: &str| files.contains_key(&format!("runtime/{name}"));
+    let sealed = |prefix: &str| {
+        has(&format!("{prefix}Info.plist")) && has(&format!("{prefix}_CodeSignature/CodeResources"))
+    };
+    // The four aliases are reconstructed at launch, never archived. Reject
+    // flat duplicates, foreign helpers and mixed generation paths here.
+    files
+        .keys()
+        .filter_map(|key| key.strip_prefix("runtime/"))
+        .all(|name| {
+            if let Some(resource) = name.strip_prefix(MAC_FRAMEWORK) {
+                return resource.starts_with("Versions/A/");
+            }
+            if let Some(component) = name.strip_prefix("taomni_browser.app/Contents/Frameworks/") {
+                return MAC_HELPERS.iter().any(|suffix| {
+                    component.starts_with(&format!("taomni_browser Helper{suffix}.app/Contents/"))
+                });
+            }
+            matches!(name, "LICENSE.txt" | "CREDITS.html") || name.starts_with(MAC_ROOT)
+        })
+        && sealed(MAC_ROOT)
+        && has(&format!("{MAC_ROOT}MacOS/taomni_browser"))
+        && has(&format!(
+            "{MAC_FRAMEWORK}Versions/A/Chromium Embedded Framework"
+        ))
+        && has(&format!(
+            "{MAC_FRAMEWORK}Versions/A/_CodeSignature/CodeResources"
+        ))
+        && MAC_HELPERS.iter().all(|suffix| {
+            let prefix = mac_helper(suffix);
+            sealed(&prefix) && has(&format!("{prefix}MacOS/taomni_browser Helper{suffix}"))
+        })
+}
+
 // The index and every referenced file are independently authenticated by
 // the signed archive. The signer compares the SDK contents with the pinned
 // upstream archive and checks the machine type before accepting the index.
@@ -141,10 +237,22 @@ pub fn payload_for_target(
                     == Some("7e264aefe04d0a63fafe8be3039a22dc934f122b2f7bbd19e749a532c3c3d696")
         }
         "linux-aarch64" | "linux-x86_64" => {
-            has("tao_browser") && has("libcef.so") && has("icudtl.dat") && !has("chrome-sandbox")
+            has("libcef.so")
+                && has("icudtl.dat")
+                && !has("chrome-sandbox")
+                && if has("tao_browser") {
+                    !has("taomni_browser")
+                } else {
+                    linux_layout(files)
+                }
         }
         "darwin-aarch64" | "darwin-x86_64" => {
-            has("tao_browser.app/Contents/MacOS/tao_browser")
+            if !has("tao_browser.app/Contents/MacOS/tao_browser") {
+                return mac_layout(files);
+            }
+            !files
+                .keys()
+                .any(|path| path.starts_with("runtime/taomni_browser.app/"))
                 && has(
                     "tao_browser.app/Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework",
                 )

@@ -43,6 +43,7 @@ class Installed final {
     if (!Configure(lease, GetTickCount64() + 5000)) return 82;
     if (!InScope(first_)) return 83;
     lease.tools = true;
+    lease.route.ordinary_web = public_web_;
     lease.web_downloads = public_web_;
     lease.devices = public_web_;
     lease.route.worker_active = [this] { return active_.load() && Live(); };
@@ -87,8 +88,8 @@ class Installed final {
       ++active_;
       current = [this](uint64_t value) { return value == revision_ && Live(); };
       services.current = [this] { return Live(); };
-      services.request = [this](const std::string& url, const std::string& method, bool nav, bool) {
-        return Live() && (public_web_ ? WebRequest(url, method, nav)
+      services.request = [this](const std::string& url, const std::string& method, bool nav, bool main) {
+        return Live() && (public_web_ ? BrowserRequest(url, method, nav, main)
                                      : method == "GET" && InScope(url));
       };
       if (relay_port_) services.proxy_auth = [this](const std::string& host, int port,
@@ -187,7 +188,7 @@ class Installed final {
   }
 
   bool InScope(const std::string& url) const {
-    return public_web_ ? WebRequest(url, "GET", true) : !prefix_.empty() && url.starts_with(prefix_);
+    return public_web_ ? BrowserRequest(url, "GET", true) : !prefix_.empty() && url.starts_with(prefix_);
   }
   bool Live() const { return !failed_ && control_.Live() && session_.Live(); }
   bool Check(bool gpu) {

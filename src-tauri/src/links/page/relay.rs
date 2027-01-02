@@ -51,7 +51,7 @@ fn serve(
         username: &config.username,
         password: &config.password,
     };
-    let forwarder = LocalProxyForwarder::for_public_web(&route).map_err(|_| denied())?;
+    let forwarder = LocalProxyForwarder::for_browser_web(&route).map_err(|_| denied())?;
     drop(snapshot);
     connect(&mut stream, &forwarder)?;
     // This socket is never used to forward traffic. Any further bytes,

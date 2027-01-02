@@ -30,7 +30,9 @@ struct Installed {
 impl Installed {
     fn locate(root: &Path, generation: Uuid, pin: &str) -> io::Result<Self> {
         let root = root.canonicalize()?;
-        if generation.is_nil() || !root.ends_with("com.taomni.app.qa") {
+        let qa = root.ends_with("com.taomni.app.qa");
+        let installed = cfg!(feature = "posix-cef-release") && root.ends_with("com.taomni.app");
+        if generation.is_nil() || !(qa || installed) {
             return Err(failed());
         }
         let base = root.join("plugins/tao-browser");
@@ -61,9 +63,17 @@ impl Installed {
 }
 
 pub fn serve_installed() -> io::Result<()> {
-    let pin = option_env!("TAOMNI_CEF_RUNTIME_SHA256").ok_or_else(failed)?;
+    // Production indexes authenticate the final signed, flattened app. The
+    // Core binds this hash to the verified archive on every launch/restart.
+    // QA builds retain their independent compile-time comparison pin.
+    #[cfg(feature = "posix-cef-release")]
+    let pin = std::env::var("TAOMNI_SIGNED_BROWSER_INDEX_SHA256").map_err(|_| failed())?;
+    #[cfg(not(feature = "posix-cef-release"))]
+    let pin = option_env!("TAOMNI_CEF_RUNTIME_SHA256")
+        .ok_or_else(failed)?
+        .to_owned();
     crate::serve_factory(true, move |generation, root| {
-        let host = Installed::locate(root, generation, pin)?;
+        let host = Installed::locate(root, generation, &pin)?;
         Ok(Some(Arc::new(host)))
     })
 }

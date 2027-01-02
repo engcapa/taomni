@@ -2,12 +2,13 @@
 #include "include/cef_sandbox_mac.h"
 #include "include/wrapper/cef_library_loader.h"
 #include "../windows_renderer.h"
+#include "runtime_check.h"
 #include <fcntl.h>
 #include <string_view>
 #include <unistd.h>
 
-// This signed helper belongs only to the fixed-relay comparison bundle.
-// It can never be selected as a no-sandbox helper by a command-line flag.
+// Production and comparison helpers both require the native sandbox.
+// A command-line flag can never turn one into a diagnostic helper.
 int main(int argc, char** argv) {
   if (argc < 2 || !getuid() || fcntl(202, F_GETFD) != -1 || fcntl(203, F_GETFD) != -1) return 70;
   std::string_view type;
@@ -20,7 +21,14 @@ int main(int argc, char** argv) {
     for (const auto* key : {"--no-sandbox", "--disable-gpu-sandbox", "--single-process",
                             "--in-process-gpu", "--remote-debugging", "--disable-web-security",
                             "--ignore-certificate-errors", "--service-sandbox-type=none",
-                            "--enable-media-stream", "--tao-native-transport"}) {
+                            "--enable-media-stream", "--use-fake-ui-for-media-stream",
+                            "--auto-accept-camera-and-microphone-capture",
+                            "--auto-select-desktop-capture-source", "--auto-select-screen-capture-source",
+                            "--auto-select-tab-capture-source-by-title",
+#ifndef TAO_QA_MEDIA_SOURCE
+                            "--use-fake-device-for-media-stream",
+#endif
+                            "--tao-native-transport"}) {
       if (option.starts_with(key)) return 71;
     }
   }
@@ -28,7 +36,7 @@ int main(int argc, char** argv) {
   CefScopedSandboxContext sandbox;
   if (!sandbox.Initialize(argc, argv)) return 72;
   CefScopedLibraryLoader loader;
-  if (!loader.LoadInHelper()) return 73;
+  if (!loader.LoadInHelper() || !tao_browser::macos::LoadedSdkMatches()) return 73;
   using Renderer = tao_browser::WindowsRenderer;
   int status = CefExecuteProcess(CefMainArgs(argc, argv),
       type == "renderer" ? new Renderer(Renderer::Routing::MandatoryRelay) : nullptr, nullptr);

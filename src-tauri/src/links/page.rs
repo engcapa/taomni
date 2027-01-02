@@ -257,7 +257,7 @@ fn open(
     };
     if !source_allowed
         || !(request.immediate
-            || taomni_browser_routing::public_web::accepts(
+            || taomni_browser_routing::browser_web::accepts(
                 &validate_web_url(&request.address).map_err(|_| DENIED)?,
             )
             || crate::plugin::verify::workbench_site(&request.address))

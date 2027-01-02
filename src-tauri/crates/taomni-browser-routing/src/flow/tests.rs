@@ -203,3 +203,66 @@ fn dns_is_not_an_open_udp_exception_and_fragments_never_reach_the_gateway() {
     let blocked = packet(b"\0\x02\x01\0\0\x01\0\0\0\0\0\0\x06GOOGLE\x03com\0\0\x1c\0\x01");
     assert_eq!(gate.ethernet(&blocked, Out, t), Denied);
 }
+
+#[test]
+fn sandboxed_web_access_never_becomes_a_proxy_escape_or_diagnostic_authority() {
+    let mut gate = Gate::browser(Path::Direct);
+    let proxy = "10.0.2.2:3128".parse().unwrap();
+    let mut fixed = Gate::browser(Path::Fixed(proxy));
+    let mut restricted = Gate::browser(Path::Restricted(proxy));
+    let now = Instant::now();
+    for peer in [
+        "10.0.2.2:3000",
+        "[fd00::2]:3000",
+        "192.168.2.1:81",
+        "8.8.8.8:443",
+    ] {
+        assert_eq!(gate.tcp(peer.parse().unwrap()), Denied);
+    }
+    gate.activate();
+    fixed.activate();
+    restricted.activate();
+    for address in [
+        "10.0.2.2:3000",
+        "[fd00::2]:3000",
+        "192.168.2.1:81",
+        "8.8.8.8:443",
+    ] {
+        let peer = address.parse().unwrap();
+        assert_eq!(gate.tcp(peer), WebTcp);
+        assert_eq!(fixed.tcp(peer), Denied);
+        assert_eq!(restricted.tcp(peer), Denied);
+        assert_eq!(
+            fixed.udp(Flow { peer, ..flow() }, Out, &initial(), now),
+            Denied
+        );
+    }
+    for address in [
+        "10.0.2.2:1980",
+        "[fd00::2]:1980",
+        "127.0.0.1:1980",
+        "169.254.169.254:80",
+        "192.168.2.1:22",
+        "10.0.2.3:53",
+        "[::ffff:10.1.2.3]:8443",
+    ] {
+        let peer = address.parse().unwrap();
+        assert_eq!(gate.tcp(peer), Denied);
+        assert_eq!(
+            gate.udp(Flow { peer, ..flow() }, Out, &initial(), now),
+            Denied
+        );
+    }
+    assert_eq!(fixed.tcp(proxy), Proxy);
+    assert_eq!(restricted.tcp(proxy), Proxy);
+    for data in [
+        &b"\0\x02\x01\0\0\x01\0\0\0\0\0\0\x06google\x03com\0\0\x01\0\x01"[..],
+        &b"\0\x02\x01\0\0\x01\0\0\0\0\0\0\x07printer\0\0\x01\0\x01"[..],
+    ] {
+        assert_eq!(gate.ethernet(&packet(data), Out, now), Dns);
+        assert_eq!(restricted.ethernet(&packet(data), Out, now), Denied);
+        assert!(!question(data, false));
+    }
+    gate.revoke();
+    assert_eq!(gate.tcp(proxy), Denied);
+}

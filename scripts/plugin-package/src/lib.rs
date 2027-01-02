@@ -126,7 +126,10 @@ pub fn package(
     write_payload_zip(&archive, payload, &files, |name| {
         Some(name) == host
             || (slug == "tao-browser"
-                && (name == "runtime/tao_browser"
+                && (name
+                    .strip_prefix("runtime/")
+                    .is_some_and(windows_release::executable)
+                    || name == "runtime/tao_browser"
                     || (name.starts_with("runtime/tao_browser.app/Contents/")
                         && (name.contains("/Contents/MacOS/")
                             || name.ends_with("/Chromium Embedded Framework")

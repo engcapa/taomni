@@ -68,6 +68,7 @@ struct Lease {
     worker: Option<JoinHandle<io::Result<()>>>,
     control: UnixStream,
     first: Owner,
+    scope: bootstrap::WebScope,
     last: u32,
 }
 
@@ -96,7 +97,7 @@ impl EngineLease for Lease {
             return Err(failed());
         }
         self.control
-            .write_all(&bootstrap::reserve(id, destination)?)?;
+            .write_all(&bootstrap::reserve(id, destination, self.scope)?)?;
         self.state.issued.store(id, Ordering::Release);
         self.last = id;
         Ok(())
@@ -127,7 +128,11 @@ fn restricted_egress(
     }
     let exit = crate::egress::resolve(network, || crate::egress::AppPolicy::Unavailable)
         .map_err(|_| failed())?;
-    let proxy = LocalProxyForwarder::for_public_web(&exit).map_err(|_| failed())?;
+    let proxy = match bootstrap::WebScope::for_transport(true) {
+        bootstrap::WebScope::Browser => LocalProxyForwarder::for_browser_web(&exit),
+        bootstrap::WebScope::PublicControl => LocalProxyForwarder::for_public_web(&exit),
+    }
+    .map_err(|_| failed())?;
     Ok((Route::AuthenticatedRelay(proxy.addr().port()), Some(proxy)))
 }
 
@@ -462,6 +467,7 @@ pub(super) fn normal(
         worker: Some(worker),
         control: pipes.control,
         first: owner.clone(),
+        scope: bootstrap::WebScope::for_transport(install.restricted),
         last: 1,
     };
     let driver = Driver::attach(owner.clone(), pipes.output, pipes.input, Instant::now())?;

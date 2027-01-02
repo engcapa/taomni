@@ -35,6 +35,7 @@ struct Services {
   std::function<bool(bool)> allow_unload;
   std::shared_ptr<const DownloadServices> downloads;
   bool chrome_transport = false;
+  bool ordinary_web = false;
   bool web_downloads = false;
   int tool_flags = 0;
   ToolReply tool_reply;

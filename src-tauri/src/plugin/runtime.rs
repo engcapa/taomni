@@ -170,11 +170,12 @@ impl PluginRegistry {
         {
             return Ok(runtime.clone());
         }
-        let (working_dir, host_path, verified) = self.host_location(slug, host_name)?;
+        let (working_dir, host_path, trust) = self.host_location(slug, host_name)?;
+        let verified = trust.manifest();
         let services = self
             .services
             .as_ref()
-            .map(|services| services.host_config(&verified))
+            .map(|services| services.host_config(verified))
             .transpose()?
             .flatten();
         let profile = self.data_profile()?;
@@ -195,7 +196,8 @@ impl PluginRegistry {
             supervisor.request_timeout = Duration::from_secs(65);
         }
         let mut process = host::HostProcess::start_profiled(
-            host::HostProfileConfig::new(profile, owner, generation),
+            host::HostProfileConfig::new(profile, owner, generation)
+                .with_browser_index(trust.browser_index_digest()),
             &record.manifest.id,
             &record.manifest.version,
             &host_path,
@@ -285,12 +287,12 @@ impl PluginRegistry {
         &self,
         slug: &str,
         host_name: &str,
-    ) -> Result<(PathBuf, PathBuf, ModuleManifest), PluginError> {
+    ) -> Result<(PathBuf, PathBuf, verify::InstalledTrust), PluginError> {
         let working_dir = self.active_directory(slug)?;
-        let verified = verify::verify_installed(&working_dir, current_platform())?;
+        let verified = verify::InstalledTrust::verify(&working_dir, current_platform())?;
         if self
             .get(slug)
-            .is_none_or(|record| record.manifest != verified)
+            .is_none_or(|record| &record.manifest != verified.manifest())
         {
             return Err(PluginError::InvalidManifest(
                 "active host manifest changed; refresh modules".into(),

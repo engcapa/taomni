@@ -98,7 +98,12 @@ pub(super) struct Gateway {
 }
 
 impl Gateway {
-    pub fn receive(socket: &UnixStream, route: Route, restricted: bool) -> io::Result<Self> {
+    pub fn receive(
+        socket: &UnixStream,
+        route: Route,
+        restricted: bool,
+        diagnostic: bool,
+    ) -> io::Result<Self> {
         let tap = receive(socket, b'T')?;
         certify(&tap)?;
         let guest = route.guest()?;
@@ -110,7 +115,9 @@ impl Gateway {
         } else {
             guest.map_or(Path::Direct, Path::Fixed)
         };
-        let loopback = guest.is_some_and(|p| p.ip() == Ipv4Addr::new(10, 0, 2, 2));
+        let ordinary = !diagnostic && !restricted;
+        let loopback = ordinary && path == Path::Direct
+            || guest.is_some_and(|p| p.ip() == Ipv4Addr::new(10, 0, 2, 2));
         let state = Arc::new(AtomicU8::new(SEALED));
         let watch = state.clone();
         let worker = thread::Builder::new()
@@ -120,7 +127,11 @@ impl Gateway {
                     state: watch.clone(),
                     active: false,
                     counts: Counts::default(),
-                    gate: Gate::new(path),
+                    gate: if ordinary {
+                        Gate::browser(path)
+                    } else {
+                        Gate::new(path)
+                    },
                 };
                 // SAFETY: the owner and TAP are exclusively owned here. All
                 // callbacks complete and libslirp is destroyed before return.
@@ -260,7 +271,9 @@ impl Boundary {
     ) -> io::Result<Self> {
         use std::os::{fd::OwnedFd, linux::net::SocketAddrExt, unix::net::UnixListener};
         if diagnostic || !super::NAMESPACE_SDK {
-            return Ok(Self::Attached(Gateway::receive(socket, route, restricted)?));
+            return Ok(Self::Attached(Gateway::receive(
+                socket, route, restricted, diagnostic,
+            )?));
         }
         let fd = OwnedFd::from(receive(socket, b'L')?);
         let listener = UnixListener::from(fd);
@@ -290,7 +303,7 @@ impl Boundary {
         let (stream, _) = listener.accept()?;
         stream.set_read_timeout(Some(std::time::Duration::from_secs(2)))?;
         let pid = peer(&stream)?;
-        let gate = Gateway::receive(&stream, *route, *restricted)?;
+        let gate = Gateway::receive(&stream, *route, *restricted, false)?;
         if !matches!(listener.accept(), Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
             return Err(denied());
         }

@@ -41,9 +41,12 @@ impl Source {
     ) -> Result<Self> {
         let first = crate::profile::web(&original)?;
         let url = crate::profile::web(&address)?;
-        if ![&first, &url]
-            .into_iter()
-            .all(taomni_browser_routing::public_web::accepts)
+        // A same-origin intranet download belongs to the live native tab.
+        // Never let a redirect change a public request into a private fetch,
+        // or persist new local replay authority after this tab is closed.
+        if first.origin() != url.origin()
+            && (taomni_browser_routing::address_space::protected(&first)
+                || taomni_browser_routing::address_space::protected(&url))
             || url.as_str() != address
             || first.as_str() != original
         {
@@ -55,6 +58,7 @@ impl Source {
         let tag = tag.filter(|t| {
             strong(t)
                 && address == original
+                && taomni_browser_routing::public_web::accepts(&url)
                 && url.scheme() == "https"
                 && url.query().is_none()
                 && url.fragment().is_none()
