@@ -141,8 +141,17 @@ class Context::Handler final : public CefRequestContextHandler, public CefResour
   // qualified engine can service a frame-less worker, and only with a
   // known web initiator. Standalone probes never inherit this authority.
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
-      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+      CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
       bool navigation, bool download, const CefString& initiator, bool& disable) override {
+    // Never undo a client veto. Only the first, unbound main GET issued
+    // by ShowDevTools can use Chromium's internal document loader.
+    if (!disable && !browser && !frame && navigation && !download && request &&
+        request->GetResourceType() == RT_MAIN_FRAME && route_.current() &&
+        route_.worker_active && route_.worker_active()) {
+      auto context = context_.lock();
+      if (context && context->devtools_.Consume(request->GetURL().ToString(), initiator.ToString(),
+                                                request->GetMethod().ToString())) return nullptr;
+    }
     if (!frame && !navigation && !download && Worker(request) &&
         Allowed(initiator.ToString(), "GET", true)) return this;
     disable = true;

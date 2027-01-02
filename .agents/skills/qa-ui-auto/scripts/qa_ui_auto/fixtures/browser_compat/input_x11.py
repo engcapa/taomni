@@ -95,7 +95,7 @@ class Backend:
             return
         run("xdotool", "click", button)
 
-    def ime(self, window, send):
+    def ime(self, window, send, *, await_commit=None):
         if os.getenv("TAOMNI_QA_BROWSER_IME") == "ibus":
             expected = "unix:path=" + str(Path(os.environ["XDG_RUNTIME_DIR"]) / "test-ibus")
             check(os.getenv("IBUS_ADDRESS") == expected, "Unexpected input bus")
@@ -118,6 +118,10 @@ class Backend:
             for key in "nihao ":
                 send(key)
                 time.sleep(.09)
+            # WebKitGTK may still be processing Space when XTest returns.
+            # Restoring the layout mid-preedit can split one composition.
+            if await_commit is not None:
+                await_commit()
         finally:
             run(*select_engine, before)
             until(lambda: run(*read_engine) == before, "Original input method did not return", 2)

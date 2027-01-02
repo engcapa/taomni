@@ -111,6 +111,8 @@ class Kit:
             ordinary(origin)
             shutil.copyfile(origin, include / name)
             require(digest(include / name) == value, "Changed service header")
+        from namespace_retirement import verify
+        verify(include)
         for name, value in self.files.items():
             origin = self.path / name
             ordinary(origin)

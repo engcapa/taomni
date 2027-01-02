@@ -128,8 +128,11 @@ async (names, origin, native) => {
       address: "https://example.invalid/" };
     // Validate both a DNS label and an ordinary loopback destination. Neither
     // can grant a missing module an activation or choose its own window.
+    // A renderer also cannot pick a window or force the native preedit state.
     for (const page of [request, { ...request, address: "http://127.0.0.1:38571/" },
-                         { ...request, windowInstance: request.hostInstance }]) {
+                         { ...request, windowInstance: request.hostInstance },
+                         { intent: "syncPreedit", windowInstance: request.hostInstance },
+                         { intent: "syncPreedit", windowInstance: request.hostInstance, enabled: true }]) {
       try {
         await send("core_browser_page", { request: page });
         return fail(-1);

@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 import time
 
+from .monitor import until
 from .package import check
 
 CODES = {"a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8,
@@ -32,11 +33,12 @@ if TISSelectInputSource(target) != noErr { exit(3) }
 class Backend:
     def __init__(self):
         import AppKit
+        import ApplicationServices
         import Quartz as Q
         from .lab_access import hosted
         check(hosted() and Q.CGPreflightScreenCaptureAccess() and Q.CGPreflightPostEventAccess(),
               "The runner must already permit desktop capture and accessibility input")
-        self.ns, self.cg = AppKit, Q
+        self.ns, self.cg, self.ax = AppKit, Q, ApplicationServices
 
     def close(self):
         pass
@@ -53,13 +55,86 @@ class Backend:
                 for r in self.rows()]
 
     def foreground(self):
+        # This Python worker has no AppKit event loop. NSWorkspace only
+        # refreshes its active-app cache across run loop turns.
+        self.ns.NSRunLoop.currentRunLoop().runUntilDate_(self.ns.NSDate.dateWithTimeIntervalSinceNow_(.005))
         app = self.ns.NSWorkspace.sharedWorkspace().frontmostApplication()
+        if not app:
+            return 0
         return next((wid for wid, pid, _ in self.windows() if pid == app.processIdentifier()), 0)
 
+    def attribute(self, element, key):
+        error, value = self.ax.AXUIElementCopyAttributeValue(element, key, None)
+        return value if error == 0 else None
+
+    def matches(self, element, window):
+        ax = self.ax
+        if element is None or ax.AXUIElementGetPid(element, None) != (0, window.pid):
+            return False
+        bounds = []
+        for key, kind in [("AXPosition", ax.kAXValueTypeCGPoint), ("AXSize", ax.kAXValueTypeCGSize)]:
+            value = self.attribute(element, key)
+            if value is None:
+                return False
+            ok, pair = ax.AXValueGetValue(value, kind, None)
+            if not ok:
+                return False
+            bounds.extend(round(x) for x in pair)
+        return tuple(bounds) == self.rect(window)
+
+    def target(self, window):
+        check(self.ax.AXIsProcessTrusted(), "No pre-existing macOS accessibility authorization")
+        same = [h for h, pid, title in self.windows() if (pid, title) == (window.pid, window.title)]
+        check(window.title and same == [window.handle], "Changed or ambiguous Quartz window")
+        app = self.ax.AXUIElementCreateApplication(window.pid)
+        check(app and self.ax.AXUIElementGetPid(app, None) == (0, window.pid), "Missing AppKit application")
+        candidates = [w for w in self.attribute(app, "AXWindows") or []
+                      if self.attribute(w, "AXTitle") == window.title]
+        check(len(candidates) == 1 and self.attribute(candidates[0], "AXRole") == "AXWindow"
+              and self.matches(candidates[0], window), "AppKit and Quartz disagree on the native owner")
+        return app, candidates[0]
+
+    def sheets(self, target):
+        # A sheet is a direct AXSheet child of the owning AXWindow. AppKit
+        # doesn't guarantee an AXSheets collection on every AX provider.
+        children = self.attribute(target, "AXChildren")
+        check(children is not None and len(children) <= 256, "Missing AppKit ownership tree")
+        sheets = []
+        for child in children:
+            role = self.attribute(child, "AXRole")
+            check(role, "Cannot identify AppKit window child")
+            if role == "AXSheet":
+                check(self.attribute(child, "AXParent") == target, "Changed AppKit sheet parent")
+                sheets.append(child)
+        declared = self.attribute(target, "AXSheets")
+        check(declared is None or list(declared) == sheets, "Conflicting AppKit sheet ownership")
+        return sheets
+
+    def confirm_owner(self, window, *, focused=True):
+        app, target = self.target(window)
+        check(not self.sheets(target), "Diagnostic owner already has a sheet")
+        if focused:
+            check(self.attribute(app, "AXFocusedWindow") == target and self.foreground() == window.handle,
+                  "Accessibility and Quartz disagree on the focused owner")
+
+    def sheet(self, window, parent):
+        _, target = self.target(parent)
+        sheets = self.sheets(target)
+        return len(sheets) == 1 and self.matches(sheets[0], window) and self.foreground() == window.handle
+
     def activate(self, window):
+        application, target = self.target(window)
         app = self.ns.NSRunningApplication.runningApplicationWithProcessIdentifier_(window.pid)
         check(app and app.activateWithOptions_(self.ns.NSApplicationActivateIgnoringOtherApps),
               "AppKit did not grant focus to the target application")
+        # Activating a process alone can leave its other window in front.
+        # Raise only the previously matched, owned accessibility element.
+        check(self.ax.AXUIElementPerformAction(target, "AXRaise") == 0,
+              "Accessibility refused to raise the verified window")
+        until(lambda: self.foreground() == window.handle
+              and self.attribute(application, "AXFocusedWindow") == target,
+              "Accessibility and Quartz did not confirm the raised window", 3)
+        check(self.target(window) == (application, target), "The raised macOS window was replaced")
 
     def rect(self, window):
         q = self.cg

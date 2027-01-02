@@ -8,6 +8,7 @@ import type { Binding, PagePort } from "./PageSurface";
 // The renderer has no authority to provide an endpoint, a path or credentials.
 export type PageStream = {
   owner: Binding;
+  preedit?: PagePort["preedit"];
   listen: (receive: (packet: Uint8Array) => void, disconnected: () => void) => () => void;
   write: (bytes: Uint8Array) => void;
   dispose: () => void;
@@ -258,6 +259,7 @@ export function pagePort(stream: PageStream): PagePort {
 
   return {
     owner,
+    preedit: stream.preedit,
     subscribe(callback) {
       if (listener) throw Error("already-attached");
       listener = callback;

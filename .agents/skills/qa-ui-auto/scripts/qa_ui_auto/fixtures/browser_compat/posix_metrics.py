@@ -9,6 +9,7 @@ from .package import check, read, target
 
 TRAFFIC = ["denied", "link", "dns", "proxy", "webTcp", "quic", "ice", "turn", "rtc"]
 PHASES = {"entry", "handshake", "isolation", "bootstrap", "context", "census", "live", "shutdown"}
+REAP_HINTS = {"reap-sigkill", "reap-signal", "reap-nonzero", "reap-mismatch"}
 NOTICES = {
     "zygote-launch", "zygote-startup", "zygote-fork", "namespace", "sandbox", "child-launch",
     "security-state", "file-broker", "seccomp", "gpu-init", "gpu-process", "gpu-policy",
@@ -30,8 +31,14 @@ def project(raw):
           and all(type(row[key]) is bool for key in ("diagnostic", "admitted", "retired"))
           and (row["exitCode"] is None or type(row["exitCode"]) is int and 0 <= row["exitCode"] < 256)
           and (row["failure"] is None or re.fullmatch("[a-z-]{1,80}", row["failure"]))
-          and isinstance(row["notices"], list) and set(row["notices"]) <= NOTICES,
+          and isinstance(row["notices"], list)
+          and all(isinstance(note, str) and note in NOTICES | REAP_HINTS for note in row["notices"]),
           "Unexpected POSIX retirement receipt")
+    hints = [note for note in row["notices"] if note in REAP_HINTS]
+    if hints:
+        check(len(hints) == 1 and row["platform"] == "linux-x86_64"
+              and row["exitCode"] == 105 and bool(row["failure"]),
+              "Unbound Linux reaper hint")
     proof = row["evidence"]
     if proof is not None:
         check(isinstance(proof, dict) and isinstance(proof.get("intent"), list)

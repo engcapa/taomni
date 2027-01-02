@@ -26,16 +26,21 @@ def authorized(case):
 
 
 def owner(case, ctx):
-    if SYSTEM_NAME != "Windows":
+    if SYSTEM_NAME not in ("Windows", "Darwin"):
         return case.input.desktop(ctx)
-    import win32gui
+    # Tauri gives the detached WebView the shell document title on both
+    # platforms. Bind the native title to the signed module and window label.
     from . import windows_consent
     title = windows_consent.title(ctx.session.execute(windows_consent.OWNER))
     pair = discover(case.package)
     check(pair, "No verified diagnostic application owner")
     current = case.input.select([pair[0]], lambda candidate: candidate == title)
-    check(win32gui.GetClassName(current.handle) != "#32770" and
-          (title != "Tao Browser" or case.detached in (None, current.handle)), "Changed diagnostic owner")
+    check(title != "Tao Browser" or case.detached in (None, current.handle), "Changed diagnostic owner")
+    if SYSTEM_NAME == "Windows":
+        import win32gui
+        check(win32gui.GetClassName(current.handle) != "#32770", "Changed diagnostic owner")
+    else:
+        case.input.port.confirm_owner(current)
     return current
 
 
@@ -48,10 +53,15 @@ def bind(case, ctx):
     for handle, pid, title in case.input.port.windows():
         if handle == case.parent.handle or title not in ("Tao Browser", TITLE):
             continue
-        if (SYSTEM_NAME == "Windows" and title == "Tao Browser" and handle == case.detached
+        if (SYSTEM_NAME in ("Windows", "Darwin") and title == "Tao Browser" and handle == case.detached
                 and pid == case.parent.pid):
-            import win32gui
-            check(win32gui.GetClassName(handle) != "#32770", "A question replaced the detached owner")
+            if SYSTEM_NAME == "Windows":
+                import win32gui
+                check(win32gui.GetClassName(handle) != "#32770", "A question replaced the detached owner")
+            else:
+                detached = Window(handle, pid, title)
+                case.input.ensure(detached, focused=False)
+                case.input.port.confirm_owner(detached, focused=False)
             continue
         check(False, "A previous question or diagnostic is still open")
     return dict(owned=True, openQuestions=0)
@@ -69,13 +79,7 @@ def is_sheet(port, window, parent):
         import win32gui
         return (win32gui.GetWindow(window.handle, win32con.GW_OWNER) == parent.handle
                 and win32gui.GetClassName(window.handle) == "#32770")
-    import ApplicationServices as ax
-    def get(element, attribute):
-        status, value = ax.AXUIElementCopyAttributeValue(element, attribute, None)
-        return value if status == 0 else None
-    application = ax.AXUIElementCreateApplication(parent.pid)
-    matches = [w for w in get(application, "AXWindows") or [] if get(w, "AXTitle") == parent.title]
-    return len(matches) == 1 and len(get(matches[0], "AXSheets") or []) == 1 and port.foreground() == window.handle
+    return SYSTEM_NAME == "Darwin" and port.sheet(window, parent)
 
 
 def close_parent(port, parent):
@@ -92,13 +96,10 @@ def close_parent(port, parent):
         import win32gui
         win32gui.PostMessage(parent.handle, win32con.WM_CLOSE, 0, 0)
     else:
-        import ApplicationServices as ax
-        application = ax.AXUIElementCreateApplication(parent.pid)
-        status, windows = ax.AXUIElementCopyAttributeValue(application, "AXWindows", None)
-        check(status == 0, "No AppKit owner")
-        owner, = [w for w in windows if ax.AXUIElementCopyAttributeValue(w, "AXTitle", None) == (0, parent.title)]
-        status, close = ax.AXUIElementCopyAttributeValue(owner, "AXCloseButton", None)
-        check(status == 0 and ax.AXUIElementPerformAction(close, "AXPress") == 0, "AppKit refused parent close")
+        _, owner_window = port.target(parent)
+        close = port.attribute(owner_window, "AXCloseButton")
+        check(close is not None and port.ax.AXUIElementPerformAction(close, "AXPress") == 0,
+              "AppKit refused parent close")
 
 
 def find_button(words, action, fixed=False):

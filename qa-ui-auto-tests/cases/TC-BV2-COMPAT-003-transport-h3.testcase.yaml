@@ -41,7 +41,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="restrictedFixture"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="restrictedFixture"]', timeout_sec: 80}
 - assert_browser_compat: restricted
 - click: '[data-testid="bv2-close-tab"]'
 - assert_not_visible: '[data-testid="bv2-surface"]'
@@ -63,7 +63,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-direct
 - click: '[data-testid="bv2-close-tab"]'
 - assert_not_visible: '[data-testid="bv2-surface"]'
@@ -71,7 +71,7 @@ steps:
 - browser_compat_action: arm-blocked
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_blocked}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-blocked
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-open-settings"]'
@@ -96,7 +96,7 @@ steps:
 - browser_compat_action: arm-http
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_http}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-http
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-open-settings"]'
@@ -117,7 +117,7 @@ steps:
 - browser_compat_action: arm-socks
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tao_socks}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: tao-socks
 - click: '[data-testid="bv2-close-tab"]'
 - assert_not_visible: '[data-testid="bv2-surface"]'

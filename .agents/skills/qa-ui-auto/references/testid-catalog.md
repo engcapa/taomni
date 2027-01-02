@@ -394,6 +394,7 @@
 - `[data-testid="bv2-proxy-editor"]` — display — F-BROWSER-1.bv2-proxy-editor
 - `[data-testid="bv2-proxy-editor"][role="dialog"][aria-modal="true"]` — display — F-BROWSER-1.bv2-proxy-editor-modal
 - `[data-testid="bv2-control"]` — display — F-BROWSER-1.bv2-control
+  ↳ `[data-testid="bv2-control"]${fixture.compat_base_ready}` — alias
 - `[data-testid="bv2-destination"]` — display — F-BROWSER-1.bv2-destination
 - `[data-testid="bv2-gate"]` — display — F-BROWSER-1.bv2-gate
 - `[data-testid="bv2-workbench"]` — display — F-BROWSER-1.bv2-workbench
@@ -4762,6 +4763,7 @@
   ↳ `[data-testid="module-action-enable-tao-browser"]` — alias
   ↳ `[data-testid="module-action-enable-tao-browser"]:enabled` — alias
   ↳ `[data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])` — alias
+  ↳ `[data-testid="module-store-list"][aria-busy="false"] [data-testid="module-action-enable-tao-browser"]:enabled:not([aria-busy=true])` — alias
 - `[data-testid="module-status-mfa"]` — display — F-Modules-1.module-status-mfa
 - `[data-testid="module-action-disable-hello-plugin"]` — interactive — F-Modules-1.module-action-disable-hello-plugin
   ↳ `[data-testid="module-action-disable-mfa"]` — alias

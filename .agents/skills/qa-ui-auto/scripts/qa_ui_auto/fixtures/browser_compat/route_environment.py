@@ -68,32 +68,79 @@ def windows(case, url):
         check(winreg.QueryValueEx(key, "AutoConfigURL")[0] == url, "Hosted PAC write failed")
 
 
+def _pac_target(device):
+    # networksetup cannot delete a PAC URL by writing an empty argument.
+    # Bind the preferences path to this disposable runner's active service.
+    state = command("/usr/sbin/scutil", stdin="show State:/Network/Global/IPv4\nquit\n")
+    primary = re.findall(r"^\s*PrimaryInterface : (en[0-9]+)$", state, re.M)
+    service = re.findall(r"^\s*PrimaryService : (\S+)$", state, re.M)
+    check(primary == [device] and len(service) == 1 and
+          re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", service[0]),
+          "Missing unambiguous hosted PAC service")
+    return f"/NetworkServices/{service[0]}/Proxies"
+
+
+def _pac_settings(target):
+    value = command("sudo", "-n", "/usr/sbin/scutil", "--prefs",
+                    stdin=f"open\nget {target}\nd.show\nquit\n").strip()
+    check(value.startswith("<dictionary> {") and value.endswith("}"),
+          "Cannot verify the hosted service proxy dictionary")
+    return value
+
+
+def _pac_fields(settings, key):
+    return re.findall(rf"^\s*{key} : (.+)$", settings, re.M)
+
+
 def macos(case, url):
+    check(hosted(), "PAC preferences require a disposable hosted user")
     route = command("/sbin/route", "-n", "get", "default")
     adapter = re.search(r"^\s*interface:\s*(en[0-9]+)$", route, re.M)
     entries = command("networksetup", "-listnetworkserviceorder")
     check(adapter, "Missing default hosted network adapter")
-    matches = [name.strip() for name, device in
+    device = adapter.group(1)
+    matches = [name.strip() for name, port in
                re.findall(r"^\(\d+\) (.+)\n\(Hardware Port: .+, Device: (en\d+)\)", entries, re.M)
-               if device == adapter.group(1)]
+               if port == device]
     check(len(matches) == 1, "Ambiguous hosted network service")
     name, = matches
+    target = _pac_target(device)
+
     def current():
-        return command("networksetup", "-getautoproxyurl", name)
+        return command("networksetup", "-getautoproxyurl", name).strip().splitlines()
+
     saved = current()
-    check("Enabled: No" in saved and "URL: (null)" in saved, "Existing automatic proxy settings")
+    previous = _pac_settings(target)
+    enabled = _pac_fields(previous, "ProxyAutoConfigEnable")
+    check(sorted(saved) == ["Enabled: No", "URL: (null)"] and enabled in ([], ["0"])
+          and "ProxyAutoConfigURLString" not in previous, "Existing automatic proxy settings")
+
     def apply(action, argument):
         command("sudo", "-n", "networksetup", action, name, argument)
+
     def restore():
-        check(url in current(), "The hosted automatic proxy changed")
-        apply("-setautoproxystate", "off")
-        apply("-setautoproxyurl", "")
-        apply("-setautoproxystate", "off")
-        check("Enabled: No" in current() and url not in current(), "Hosted PAC cleanup failed")
-    apply("-setautoproxyurl", url)
+        settings = _pac_settings(target)
+        if current() == saved and settings == previous:
+            return
+        check(_pac_target(device) == target and f"URL: {url}" in current()
+              and _pac_fields(settings, "ProxyAutoConfigURLString") == [url],
+              "The hosted automatic proxy changed")
+        # Operate on the current dictionary under the preferences lock. Keep
+        # unrelated proxy fields and distinguish absent from explicitly off.
+        flag = "d.add ProxyAutoConfigEnable # 0" if enabled else "d.remove ProxyAutoConfigEnable"
+        commands = ["open", "lock wait", f"get {target}", "d.remove ProxyAutoConfigURLString",
+                    flag, f"set {target}", "commit", "apply", "unlock", "quit"]
+        result = command("sudo", "-n", "/usr/sbin/scutil", "--prefs",
+                         stdin="\n".join(commands) + "\n")
+        check(not result.strip() and current() == saved and _pac_settings(target) == previous,
+              "Hosted PAC cleanup failed")
+
     case.stack.callback(restore)
+    apply("-setautoproxyurl", url)
     apply("-setautoproxystate", "on")
-    check("Enabled: Yes" in current() and url in current(), "Hosted PAC preference did not apply")
+    check(sorted(current()) == ["Enabled: Yes", f"URL: {url}"]
+          and _pac_fields(_pac_settings(target), "ProxyAutoConfigURLString") == [url],
+          "Hosted PAC preference did not apply")
 
 
 async def pac(case):

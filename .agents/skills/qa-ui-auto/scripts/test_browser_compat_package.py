@@ -15,6 +15,24 @@ from qa_ui_auto.steps import StepError
 
 
 class PackageGuardTests(unittest.TestCase):
+    def test_linux_reap_hints_cannot_replace_a_real_failed_retirement(self):
+        row = dict(schema=1, platform="linux-x86_64", phase="shutdown", diagnostic=False,
+                   failure="browser-missing-shutdown", exitCode=105, admitted=True, retired=True,
+                   binding="a"*64, evidence=None)
+        with patch.object(posix_metrics, "target", return_value="linux-x86_64"):
+            for hint in ["reap-sigkill", "reap-signal", "reap-nonzero", "reap-mismatch"]:
+                record = dict(row, notices=["cef-fatal", hint])
+                self.assertEqual(posix_metrics.project(json.dumps(record)), record)
+                for change in [dict(exitCode=None), dict(exitCode=0), dict(exitCode=78),
+                               dict(failure=None), dict(notices=[hint, hint]),
+                               dict(notices=[hint, "reap-signal"]), dict(notices=[hint + " pid=1"]),
+                               dict(notices=["reap-gpu"]), dict(notices=[{"path": "untrusted"}])]:
+                    with self.assertRaises(StepError):
+                        posix_metrics.project(json.dumps({**record, **change}))
+        with patch.object(posix_metrics, "target", return_value="darwin-arm64"):
+            with self.assertRaises(StepError):
+                posix_metrics.project(json.dumps(dict(row, platform="darwin-arm64", notices=["reap-signal"])))
+
     def test_posix_receipts_reject_unbound_traffic_and_free_form_errors(self):
         evidence = dict(namespaceSdk=True, trafficOrder=posix_metrics.TRAFFIC,
                         intent=[[1, 1] for _ in range(7)], outbound=[0]*9, inbound=[0]*9)

@@ -75,7 +75,7 @@ def pixels(ctx, turn):
     return rows and len(rows) == 2 and all(pixel(row, rgb, 15) for row, rgb in zip(rows, INK[turn]))
 
 
-def gpu(tree):
+def gpu(tree, adapter=None):
     found = []
     for proc in tree.children:
         if not monitor.alive(proc):
@@ -85,7 +85,13 @@ def gpu(tree):
             found.append((monitor.process_key(proc), args))
     check(len(found) == 1, "Expected one independently observed GPU process")
     key, args = found[0]
-    expected = {"Linux": "gl-egl", "Windows": "d3d11", "Darwin": "metal"}[platform.system()]
+    system = platform.system()
+    expected = {"Linux": "gl-egl", "Windows": "d3d11", "Darwin": "metal"}[system]
+    if system == "Windows" and "--use-angle=d3d11-warp-webgl" in args:
+        check(adapter == "warp" and not any(arg.startswith(("--disable-d3d11-warp",
+              "--disable-software-rasterizer")) for arg in args),
+              "The system WARP selection disagrees with WebGL evidence")
+        expected = "d3d11-warp-webgl"
     check([s for s in args if s.startswith("--use-angle")] == ["--use-angle=" + expected]
           and [s for s in args if s.startswith("--use-gl")] == ["--use-gl=angle"]
           and not any(arg.startswith(("--disable-gpu", "--ignore-gpu-blocklist", "--ignore-gpu-blacklist",
@@ -107,15 +113,16 @@ def report(case, ctx, turn):
     check(len(case.proofs) == turn+1 and lab.count("pixels", "direct") == turn+1
           and lab.seen("graphics", "ready") == lab.seen("graphics", "bridge-absent") == 1
           and lab.seen("graphics", "scrolled") == turn, "Repeated or missing graphical evidence")
+    adapter = case.proofs[turn]["adapter"]
     if turn:
         tree = monitor.sample(case.package)
-        check(tree.roots == case.active.roots and tree.host == case.active.host and gpu(tree) == case.gpu
+        check(tree.roots == case.active.roots and tree.host == case.active.host and gpu(tree, adapter) == case.gpu
               and page["mount"] == case.opening["mount"] and page["document"] == case.opening["document"]
               and page["frame"] > case.opening["frame"], "The browser replaced its GPU, page or session on scroll")
     else:
         recovery.capture(case, ctx)
         tree = case.active
-        case.gpu = gpu(tree)
+        case.gpu = gpu(tree, adapter)
         case.opening = page
     return {"page": page, "tree": tree.proof(), "gpu": monitor.redact(case.gpu),
             "draw": case.proofs[turn], "visiblePixels": True, "hardwareQualification": False}

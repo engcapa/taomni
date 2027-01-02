@@ -79,6 +79,12 @@ if(TAO_LINUX_STOCK_COMPARISON AND (NOT TAO_POSIX_CANDIDATE OR
     NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR TAO_LINUX_NAMESPACE_SDK))
   message(FATAL_ERROR "The vendor sandbox comparison is Linux-only and cannot use the private SDK")
 endif()
+if(DEFINED TAO_QA_DRM_PROOF OR (NOT "${TAO_LOCAL_DRM}" STREQUAL "" AND
+    (NOT TAO_LINUX_STOCK_COMPARISON OR TAO_POSIX_RELEASE OR DEFINED ENV{GITHUB_ACTIONS} OR
+     DEFINED ENV{CI} OR TAO_QA_MEDIA_SOURCE OR TAO_QA_FAILURE_PROBES OR TAO_VIEWS_DOCK_PROTOTYPE OR
+     NOT TAO_LOCAL_DRM MATCHES "^[0-9]+:[0-9]+:[0-9]+:[0-9]+:[0-9]+$")))
+  message(FATAL_ERROR "A device snapshot is only valid for a local Linux comparison")
+endif()
 if(TAO_POSIX_CANDIDATE)
   if(WIN32 OR NOT TAO_CEF_API STREQUAL "15800" OR NOT CMAKE_BUILD_TYPE STREQUAL "Release")
     message(FATAL_ERROR "Use the pinned POSIX Release SDK")
@@ -105,6 +111,15 @@ if(TAO_POSIX_CANDIDATE)
     ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
     add_executable(${CEF_TARGET} linux/main.cc linux/isolation.cc posix/entry.cc
       $<TARGET_OBJECTS:tao_browser_page>)
+    if(TAO_POSIX_RELEASE)
+      target_compile_definitions(${CEF_TARGET} PRIVATE TAO_POSIX_RELEASE)
+    elseif(TAO_LOCAL_DRM)
+      target_compile_definitions(${CEF_TARGET} PRIVATE TAO_LINUX_STOCK_COMPARISON
+        TAO_QA_DRM_PROOF="${TAO_LOCAL_DRM}")
+    endif()
+    if(NOT TAO_POSIX_RELEASE AND (TAO_LINUX_NAMESPACE_SDK OR TAO_LINUX_STOCK_COMPARISON OR TAO_QA_RELAY_ONLY))
+      target_compile_definitions(${CEF_TARGET} PRIVATE TAO_QA_REAP_EVIDENCE)
+    endif()
     if(TAO_QA_FAILURE_PROBES)
       target_compile_definitions(${CEF_TARGET} PRIVATE TAO_QA_FAILURE_PROBES)
     endif()

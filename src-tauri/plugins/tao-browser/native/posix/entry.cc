@@ -6,6 +6,9 @@
 
 #ifdef __linux__
 #include "../linux/isolation.h"
+#ifdef TAO_LINUX_RELEASE_RELAY
+#include "../linux/egl_probe.h"
+#endif
 #endif
 #include <fcntl.h>
 #include <poll.h>
@@ -98,7 +101,15 @@ class Native final {
     if (config_.restricted) return 84;
 #endif
 #ifdef __linux__
+#ifdef TAO_LINUX_RELEASE_RELAY
+    const auto render_node = config_.diagnostic || config_.restricted
+                                 ? linux_host::RenderNode{}
+                                 : linux_host::RenderNode::Capture();
+#endif
     if (!linux_host::Enter(kControl, config_.diagnostic, config_.restricted)) return 84;
+#ifdef TAO_LINUX_RELEASE_RELAY
+    if (!linux_host::CheckDesktopGL(render_node, lease.desktop_render_node)) return 84;
+#endif
     const auto* backend = std::getenv("GDK_BACKEND");
     if (backend && std::string_view(backend) == "wayland" && std::getenv("WAYLAND_DISPLAY"))
       lease.display = EngineLease::Display::Wayland;
@@ -208,6 +219,15 @@ class Native final {
     }
     int code = RunEngine(args, nullptr, std::move(lease));
     if (code != 0) return code;
+#ifdef TAO_LINUX_NAMESPACE_SDK
+    if (!config_.diagnostic) {
+      // Keep the guardian's parent alive until the host observes the
+      // pinned GPU guardian exit. The same stream and F deadline apply.
+      char response = 0;
+      return !failed_ && Notify('Q') && Read(&response, 1, Clock::now() + 7s) &&
+             response == 'Q' ? 0 : 94;
+    }
+#endif
     return !failed_ && Notify('Q') ? 0 : 94;
   }
 

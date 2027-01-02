@@ -84,7 +84,31 @@ async function stats() {
   }
   return result;
 }
-async function receiving() {
+function syntheticPair(camera, mic) {
+  return /^fake_device_\d+$/.test(camera.label) && /^Fake (?:Default )?Audio(?: Input(?: \d+)?)?$/i.test(mic.label);
+}
+function desktopSource(screen, camera, mic) {
+  if (!syntheticPair(camera, mic) || screen.kind !== "video" || screen.id === camera.id) return false;
+  const settings = screen.getSettings();
+  if ("displaySurface" in settings) return settings.displaySurface === "monitor";
+  // CEF 158's synthetic desktop omits displaySurface. It identifies the
+  // source as Screen. The native prompt and both indicators are checked
+  // independently by the runner, and the sender must encode this track.
+  return /^screen$/i.test(screen.label) && settings.width > 0 && settings.height > 0 &&
+    !!settings.deviceId && settings.deviceId !== camera.getSettings().deviceId;
+}
+async function transmitting(track) {
+  const reports = await sender.getStats();
+  const videos = [...reports.values()].filter(r => r.type === "outbound-rtp" && r.kind === "video");
+  if (videos.length !== 1 || !videos[0].mediaSourceId) return false;
+  const input = reports.get(videos[0].mediaSourceId);
+  return input?.type === "media-source" && input.kind === "video" && input.trackIdentifier === track.id &&
+    sender.track === track && track.readyState === "live" && input.frames > 0 && videos[0].framesEncoded > 0;
+}
+async function receiving(track = source.getVideoTracks()[0]) {
+  // Ignore late packets from the previous source until the replacement
+  // is visible in the outbound RTP report. No track identifiers leave here.
+  await waitFor(() => transmitting(track));
   const start = await stats();
   const before = remote.currentTime;
   let delta;
@@ -96,13 +120,13 @@ async function receiving() {
       delta.samples >= 2400 && Object.values(delta).every(v => Number.isInteger(v) && v > 0);
   });
   check(live(source) && remote.srcObject.getTracks().length === 2 && live(remote.srcObject));
+  check(await transmitting(track));
   return delta;
 }
 async function join() {
   source = await navigator.mediaDevices.getUserMedia({audio:true, video:true});
   const [camera] = source.getVideoTracks(), [mic] = source.getAudioTracks();
-  check(live(source) && source.getTracks().length === 2 && /^fake_device_\d+$/.test(camera.label)
-    && /^Fake (?:Default )?Audio(?: Input(?: \d+)?)?$/i.test(mic.label));
+  check(live(source) && source.getTracks().length === 2 && syntheticPair(camera, mic));
   left = new RTCPeerConnection({iceServers:[]});
   right = new RTCPeerConnection({iceServers:[]});
   const received = new MediaStream();
@@ -132,9 +156,11 @@ async function decline() {
 async function share() {
   display = await navigator.mediaDevices.getDisplayMedia({video:true, audio:false});
   const [screen] = display.getVideoTracks();
-  check(live(display) && display.getTracks().length === 1 && !!screen.getSettings().displaySurface);
+  const [camera] = source.getVideoTracks(), [mic] = source.getAudioTracks();
+  check(live(display) && display.getTracks().length === 1 && sender.track === camera &&
+    desktopSource(screen, camera, mic));
   await sender.replaceTrack(screen);
-  const counts = await receiving();
+  const counts = await receiving(screen);
   check(sender.track === screen && live(display) && live(source));
   next("Return to camera and leave", leave);
   await report("share-live", counts);

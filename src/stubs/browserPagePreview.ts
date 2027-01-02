@@ -8,7 +8,7 @@ type Diagnostic = Pick<BrowserPageRequest, "identityId" | "hostInstance" | "revi
 type Command = {
   kind: string; action: string; document: number; request: number; sequence: number;
   width: number; height: number; visible: boolean; source?: number; viewport: number;
-  address: string; frame: number; x?: number; y?: number;
+  address: string; frame: number; x?: number; y?: number; button?: number;
 };
 
 function enabled(signal: AbortSignal, lifetime: AbortSignal, current: () => boolean) {
@@ -59,6 +59,7 @@ export async function open(request: BrowserPageRequest, signal: AbortSignal, lif
   let viewport = 0;
   let documentId = 0;
   let frame = 0;
+  let menuToken = 0;
   let painting = false;
   let visible = false;
   let showingSource = false;
@@ -219,6 +220,20 @@ export async function open(request: BrowserPageRequest, signal: AbortSignal, lif
           if (visible && !documentId) queueMicrotask(() => { if (visible && !documentId) load(); });
           else paint();
           break;
+        case "pointer": {
+          const { x, y } = command;
+          if (!visible || showingSource || !documentId || command.action !== "up" || command.button !== 2 ||
+              x === undefined || y === undefined || !Number.isInteger(x) || !Number.isInteger(y) ||
+              x < 0 || y < 0 || x >= width || y >= height) break;
+          // Use the same context packet as CEF. This synthetic page has
+          // no editable field or link at the clicked location.
+          const position = new Uint8Array(4);
+          const view = new DataView(position.buffer);
+          view.setUint16(0, x, true);
+          view.setUint16(2, y, true);
+          emit(16, 0, documentId, ++menuToken, position);
+          break;
+        }
         case "ack": painting = false; break;
         case "close": emit(3); break;
         case "navigate":

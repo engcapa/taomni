@@ -11,6 +11,9 @@ use std::{
 };
 use uuid::Uuid;
 
+#[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+pub(super) mod linux_exit;
+
 pub(super) const VOLATILE: &str = "volatile";
 const OWNER: &str = ".temporary-owner.json";
 const RETIRED: &str = ".closed-owner.json";
@@ -66,11 +69,15 @@ fn key(path: &Path) -> io::Result<[u64; 2]> {
 pub(super) struct Temporary {
     path: PathBuf,
     proof: Proof,
+    #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+    retirement: std::sync::Mutex<Option<linux_exit::Pending>>,
 }
 
 fn validate_tree(path: &Path) -> io::Result<()> {
     let mut stack = vec![path.to_owned()];
     let mut budget = 100000usize;
+    #[cfg(target_os = "linux")]
+    let device = std::os::unix::fs::MetadataExt::dev(&path.symlink_metadata()?);
     while let Some(dir) = stack.pop() {
         if !ordinary(&dir) {
             return Err(denied());
@@ -79,6 +86,13 @@ fn validate_tree(path: &Path) -> io::Result<()> {
             budget = budget.checked_sub(1).ok_or_else(denied)?;
             let child = child?.path();
             let meta = fs::symlink_metadata(&child)?;
+            #[cfg(target_os = "linux")]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if meta.uid() != unsafe { libc::getuid() } || meta.dev() != device {
+                    return Err(denied());
+                }
+            }
             if redirected(&meta) || child.canonicalize()? != child {
                 return Err(denied());
             }
@@ -113,10 +127,19 @@ impl Temporary {
             generation,
             directory: key(&path)?,
         };
-        let mut file = File::create_new(path.join(OWNER))?;
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(target_os = "linux")]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(path.join(OWNER))?;
         serde_json::to_writer(&mut file, &proof).map_err(io::Error::other)?;
         file.sync_all()?;
-        Ok(Self { path, proof })
+        Ok(Self {
+            path,
+            proof,
+            #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+            retirement: Default::default(),
+        })
     }
     pub(super) fn path(&self) -> &Path {
         &self.path
@@ -155,11 +178,17 @@ impl Temporary {
         Ok(Self {
             path,
             proof: record,
+            #[cfg(all(target_os = "linux", feature = "posix-cef-candidate"))]
+            retirement: Default::default(),
         })
     }
 
     // Called only after confirmed process-tree exit and marker retirement.
     pub(super) fn clean(&self) -> io::Result<()> {
+        self.clean_bound(None)
+    }
+
+    fn clean_bound(&self, expected_root: Option<[u64; 2]>) -> io::Result<()> {
         let check = Self::verify(self.path.clone(), self.proof.generation)?;
         if check.proof != self.proof {
             return Err(denied());
@@ -180,7 +209,9 @@ impl Temporary {
         let root = self.path.join("cef");
         if root.try_exists()? {
             validate_tree(&root)?;
-            if key(&self.path)? != self.proof.directory {
+            if key(&self.path)? != self.proof.directory
+                || expected_root.is_some_and(|expected| key(&root).ok() != Some(expected))
+            {
                 return Err(denied());
             }
             fs::remove_dir_all(root)?;

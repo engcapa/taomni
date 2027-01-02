@@ -18,3 +18,69 @@ class PeerEvidenceTest(unittest.TestCase):
                 conference.validate(phase, {**valid, "sdp": "not permitted"}, position)
             with self.assertRaises(StepError):
                 conference.validate(phase, valid, position + 1)
+
+    def test_display_metadata_and_sender_identity_are_not_interchangeable_with_a_camera(self):
+        # Exercise the actual predicates served to Chromium. No device, SDP,
+        # DOM, or external network is involved in this negative contract.
+        from pathlib import Path
+        import subprocess
+
+        fixtures = Path(conference.__file__).parent
+        meeting = (fixtures / "conference.html").read_text(encoding="utf-8")
+        devices = (fixtures / "document.html").read_text(encoding="utf-8")
+        direct = devices[devices.index("function desktopSource(track)"):devices.index("async function presentedDesktop")]
+        predicates = meeting[meeting.index("function syntheticPair("):meeting.index("async function receiving(")]
+        script = r"""
+import assert from "node:assert/strict";
+const camera = {label:"fake_device_0", id:"cam", getSettings:()=>({deviceId:"cam-device"})};
+const mic = {label:"Fake Default Audio Input"};
+const settings = {deviceId:"separate", width:800, height:600};
+const screen = {label:"Screen", id:"desktop", kind:"video", readyState:"live", getSettings:()=>settings};
+function standalone(syntheticDesktop, task = "display", track = screen) {
+  const p = {syntheticDesktop};
+  /* standalone */
+  return desktopSource(track);
+}
+/* meeting */
+const valid = (track=screen, cam=camera, audio=mic) => desktopSource(track, cam, audio);
+assert.equal(valid(), true);
+assert.equal(standalone(true), true);
+assert.equal(standalone(false), false);
+assert.equal(standalone(true, "camera"), false);
+assert.equal(valid(screen, {...camera, label:"Webcam"}), false);
+assert.equal(valid(screen, camera, {label:"Microphone"}), false);
+assert.equal(valid({...screen, id:camera.id}), false);
+for (const label of ["fake_device_1", "Screen clone", "window", ""]) {
+  assert.equal(valid({...screen, label}), false);
+  assert.equal(standalone(true, "display", {...screen, label}), false);
+}
+for (const displaySurface of ["window", "browser", "", null, undefined, "bogus", "monitor"]) {
+  settings.displaySurface = displaySurface;
+  assert.equal(valid(), displaySurface === "monitor");
+  assert.equal(standalone(true), displaySurface === "monitor");
+}
+delete settings.displaySurface;
+settings.deviceId = "cam-device";
+assert.equal(valid(), false);
+settings.deviceId = "";
+assert.equal(standalone(true), false);
+const source = {type:"media-source", kind:"video", trackIdentifier:screen.id, frames:3};
+const outbound = {type:"outbound-rtp", kind:"video", mediaSourceId:"src", framesEncoded:3};
+const reports = new Map([["video-out", outbound], ["src", source]]);
+const sender = {track:screen, getStats:async () => reports};
+assert.equal(await transmitting(screen), true);
+for (const [target,key,value] of [
+  [sender,"track",camera], [source,"trackIdentifier",camera.id], [source,"kind","audio"],
+  [source,"type","codec"], [source,"frames",0], [outbound,"mediaSourceId","unknown"],
+  [outbound,"framesEncoded",0], [screen,"readyState","ended"],
+]) {
+  const original = target[key];
+  target[key] = value;
+  assert.equal(await transmitting(screen), false);
+  target[key] = original;
+}
+reports.set("second", {...outbound});
+assert.equal(await transmitting(screen), false);
+"""
+        subprocess.run(["node", "--input-type=module", "-"], text=True, timeout=8, check=True,
+                       input=script.replace("/* standalone */", direct).replace("/* meeting */", predicates))

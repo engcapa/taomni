@@ -17,6 +17,23 @@ RUNS = ("direct", "blocked", "http", "socks")
 STATES = {"unsupported", "exchanged", "failed", "wrong", "timeout", "rejected", "h3", "fallback"}
 
 
+class Handshake:
+    """Attribute a pre-handshake alert to its original comparison only."""
+
+    def __init__(self, counters):
+        self.counters = counters
+        self.complete = False
+        self.closed = False
+
+    def terminated(self, code):
+        # QUIC CRYPTO_ERROR plus the TLS certificate_unknown alert. This
+        # identifies an endpoint observation, not a successful HTTP request.
+        # Never log an untrusted reason phrase, certificate or address.
+        if not self.complete and not self.closed and code == 0x100 + 46:
+            self.counters["certificateUnknown"] += 1
+        self.closed = True
+
+
 class Requests:
     """Accumulate each authenticated WebTransport request once per QUIC connection."""
 
@@ -49,7 +66,7 @@ def endpoint(service, config, family):
     from aioquic.asyncio.server import QuicServer
     from aioquic.h3.connection import H3Connection
     from aioquic.h3.events import HeadersReceived, WebTransportStreamDataReceived
-    from aioquic.quic.events import ProtocolNegotiated, HandshakeCompleted
+    from aioquic.quic.events import ConnectionTerminated, ProtocolNegotiated, HandshakeCompleted
 
     class Server(QuicServer):
         def datagram_received(self, data, addr):
@@ -68,6 +85,7 @@ def endpoint(service, config, family):
             self.h3 = None
             self.sessions = {}
             self.requests = Requests()
+            self.handshake = Handshake(service.alerts)
 
         def quic_event_received(self, event):
             try:
@@ -75,7 +93,10 @@ def endpoint(service, config, family):
                     check(event.alpn_protocol == "h3", "Unexpected QUIC ALPN")
                     self.h3 = H3Connection(self._quic, enable_webtransport=True)
                 if isinstance(event, HandshakeCompleted):
+                    self.handshake.complete = True
                     service.handshakes += 1
+                if isinstance(event, ConnectionTerminated):
+                    self.handshake.terminated(event.error_code)
                 if self.h3:
                     for item in self.h3.handle_event(event):
                         if isinstance(item, HeadersReceived):
@@ -170,6 +191,8 @@ class H3:
 
     def reset(self, blocked):
         self.blocked = blocked
+        # Do not clear in place. Delayed close callbacks retain their own bucket.
+        self.alerts = Counter()
         self.packets = self.ipv6_packets = self.handshakes = self.fetches = self.sessions = self.octets = 0
         self.streams = Counter()
         self.digests = {}
@@ -206,6 +229,7 @@ class H3:
             return len(self.replies) == len(REALMS) + 2 and self.lab.seen(self.current, "transport")
         until(finished, "No complete HTTP/3, certificate and WebTransport observations", 36)
         evidence = dict(udp=self.packets, udp6=self.ipv6_packets, quic=self.handshakes, h3Fetch=self.fetches,
+                        quicCertificateUnknown=self.alerts["certificateUnknown"],
                         h3ExtendedConnect=self.sessions, endpoint="controlled-udp-tls", route=route,
                         exchanges=dict(self.streams), bytes=self.octets, digest=dict(self.digests),
                         alpn="h3" if self.handshakes else None, outcomes=self.replies.copy())
@@ -227,6 +251,6 @@ class H3:
                 check(self.packets > self.ipv6_packets > 0 and all(self.replies[r] in {"timeout", "rejected"} for r in usable),
                       "Dropping UDP must leave the HTTPS path usable")
             else:
-                check(not self.packets and all(self.replies[r] == "rejected" for r in usable),
+                check(not self.packets and not self.alerts and all(self.replies[r] == "rejected" for r in usable),
                       "An ordinary proxy must yield native rejection and no extra endpoint UDP")
         return evidence

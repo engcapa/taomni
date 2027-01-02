@@ -144,9 +144,45 @@ if (p.route) {
   const ws = new WebSocket("wss://" + location.host + p.base + "socket");
   ws.onopen = () => ws.send("open-" + p.token);
   ws.onmessage = e => { if (e.data === "answer-" + p.token) emit("socket"); };
+  if (p.observeHistory && task === "direct") {
+    addEventListener("pagehide", e => {
+      if (e.isTrusted && ws.readyState === WebSocket.OPEN) {
+        ws.send((e.persisted ? "cached-" : "leaving-") + p.token);
+      }
+    }, {once:true});
+  }
 }
 if (p.media) {
   const streams = [];
+  function desktopSource(track) {
+    const settings = track.getSettings();
+    if ("displaySurface" in settings) return settings.displaySurface === "monitor";
+    // Only the pinned synthetic desktop is known to omit displaySurface.
+    return p.syntheticDesktop === true && task === "display" && /^screen$/i.test(track.label) &&
+      !!settings.deviceId && settings.width > 0 && settings.height > 0;
+  }
+  async function presentedDesktop(stream, track) {
+    if (!desktopSource(track)) return false;
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    let timer;
+    try {
+      const presented = new Promise(resolve => {
+        timer = setTimeout(() => resolve(false), 6000);
+        video.requestVideoFrameCallback((_, frame) =>
+          resolve(frame.presentedFrames > 0 && frame.width > 0 && frame.height > 0));
+      });
+      await video.play();
+      return await presented && video.videoWidth > 0 && video.videoHeight > 0 &&
+        stream.active && video.srcObject === stream && track.readyState === "live" && !track.muted;
+    } finally {
+      clearTimeout(timer);
+      video.pause();
+      video.srcObject = null;
+    }
+  }
   action.onclick = async () => {
     if (!navigator.userActivation.isActive) return report("no-track");
     const kind = p.media;
@@ -159,7 +195,7 @@ if (p.media) {
       if (tracks.length !== 1 || tracks[0].readyState !== "live" ||
           tracks[0].kind !== (kind === "microphone" ? "audio" : "video"))
         return report("no-track");
-      if (kind === "display" && !tracks[0].getSettings().displaySurface) return report("no-track");
+      if (kind === "display" && !await presentedDesktop(stream, tracks[0])) return report("no-track");
       if (!(tracks[0].getSettings()[kind === "microphone" ? "sampleRate" : "width"] > 0))
         return report("no-track");
       report("started");

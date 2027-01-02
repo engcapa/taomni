@@ -2,6 +2,8 @@
 
 2027-01-02 · 分支 `feat/browser-v3` · [V2 基线 09d56900f](https://github.com/engcapa/taomni/tree/09d56900f/src-tauri/plugins/tao-browser) · [审查版本 5bdcde116](https://github.com/engcapa/taomni/tree/5bdcde116/src-tauri/plugins/tao-browser) · [兼容设计](../tao-browser-chrome-compat-design.md) · [资格矩阵](chrome-compat-qualification.md)
 
+> 以下审查固定在 `5bdcde116`，供追溯原有限制。后续开发范围、普通网页的默认能力、分平台约束与回归要求见 [V3 已确认决策](../tao-browser-chrome-compat-design.md#2027-01-02-补充决策--普通浏览范围)。实施状态与实际测试结果分别记录。
+
 ## 结论与范围
 
 **影响面最大的是全平台传输限制、Windows 图形准入和单页错误向整组会话传播。** 此外，选文件、站点认证、网页确认框等常用操作仍被宿主直接拒绝。普通网页放开公网和本地 HTTP(S) 访问已经生效到请求策略层，仍有多道相互独立的检查决定能否启动、连接、绘制和交互。
