@@ -63,7 +63,7 @@ fn immutable(mut file: &File, expected: &[u8]) {
 }
 
 #[test]
-fn r2928_managed_acp_mounts_both_exact_sealed_images_and_keeps_the_tool_cli_path() {
+fn r2932_managed_acp_mounts_both_exact_sealed_images_and_keeps_the_tool_cli_path() {
     let f = Fixture::new();
     let mount = f.capture().unwrap();
     let images = mount.images.as_ref().unwrap();
@@ -118,7 +118,7 @@ fn r2928_managed_acp_mounts_both_exact_sealed_images_and_keeps_the_tool_cli_path
 }
 
 #[test]
-fn r2929_managed_acp_original_bytes_cannot_be_changed_and_same_byte_replacement_is_not_original() {
+fn r2933_managed_acp_original_bytes_cannot_be_changed_and_same_byte_replacement_is_not_original() {
     for replace_cli in [false, true] {
         let f = Fixture::new();
         let prepared = f.capture().unwrap();
@@ -144,7 +144,7 @@ fn r2929_managed_acp_original_bytes_cannot_be_changed_and_same_byte_replacement_
 }
 
 #[test]
-fn r2930_managed_acp_capture_denies_symlink_alias_wrong_pin_and_revocation_during_either_read() {
+fn r2934_managed_acp_capture_denies_symlink_alias_wrong_pin_and_revocation_during_either_read() {
     for cli in [false, true] {
         let f = Fixture::new();
         let path = if cli { &f.cli } else { &f.worker };

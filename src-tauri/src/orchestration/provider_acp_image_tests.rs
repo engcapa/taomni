@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-fn r2931_managed_acp_command_pins_cli_tool_path_and_refuses_lost_original_before_spawn() {
+fn r2935_managed_acp_command_pins_cli_tool_path_and_refuses_lost_original_before_spawn() {
     use sha2::{Digest, Sha256};
     use std::{fs, os::unix::fs::PermissionsExt};
     const CHILD: &str = "TAOMNI_TEST_SEALED_ACP_COMMAND";
@@ -69,7 +69,7 @@ fn r2931_managed_acp_command_pins_cli_tool_path_and_refuses_lost_original_before
     .to_string();
     let (_, module) = module_path!().split_once("::").unwrap();
     let test = format!(
-        "{module}::r2931_managed_acp_command_pins_cli_tool_path_and_refuses_lost_original_before_spawn"
+        "{module}::r2935_managed_acp_command_pins_cli_tool_path_and_refuses_lost_original_before_spawn"
     );
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", &test, "--test-threads=1"])
