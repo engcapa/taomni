@@ -128,3 +128,58 @@ fn r2625_real_subscription_observes_a_commit_before_the_first_read() {
     assert!(locked.settings.get("slotReview").is_none());
     assert!(service.has_subscription(&locked.subscription_id));
 }
+
+#[test]
+fn r2718_png_approval_requires_the_publishing_main_subscription_and_its_unlocked_epoch() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    crate::orchestration::store::snapshot::Directory::create(&profile).unwrap();
+    let service = OrchestrationService::open_persistent(&profile, "g").unwrap();
+    let publish = |id: &str, label: &str, enabled: bool| {
+        let mut snapshot = staged(label);
+        snapshot.subscription_id = id.to_owned();
+        snapshot.settings["personalOcr"] = json!(enabled);
+        service
+            .publish_subscription(service.request_authority.load(Ordering::Acquire), snapshot)
+            .unwrap();
+    };
+    let check = |id: &str, epoch| service.with_png_subscription(id, epoch, || Ok(()));
+    let first = service.vault_epoch();
+    publish("a", "main", true);
+    publish("b", "main", false);
+    publish("c", "tools", true);
+    assert!(check("a", first).is_ok());
+    assert!(check("b", first).is_err());
+    assert!(check("c", first).is_err());
+    assert!(check("a", first + 1).is_err());
+    // This fixture has no screenshot module. Its availability check must
+    // revoke only PNG admission and preserve the original subscription.
+    assert_eq!(
+        service
+            .private_availability("main", "g", "a", "screenshot")
+            .unwrap()["enabled"],
+        false
+    );
+    assert!(check("a", first).is_err());
+    assert!(service.has_subscription("a"));
+    publish("d", "main", true);
+    assert!(check("d", first).is_ok());
+    service.on_vault_locked(now_ms()).unwrap();
+    publish("locked", "main", true);
+    service.on_vault_unlocked();
+    let next = service.vault_epoch();
+    assert_ne!(next, first);
+    assert!(check("d", first).is_err());
+    for id in ["d", "locked"] {
+        assert!(check(id, next).is_err());
+        assert!(
+            service
+                .private_availability("main", "g", id, "screenshot")
+                .is_err()
+        );
+    }
+    publish("fresh", "main", true);
+    assert!(check("fresh", next).is_ok());
+    assert!(service.unsubscribe_window("fresh", "main"));
+    assert!(check("fresh", next).is_err());
+}

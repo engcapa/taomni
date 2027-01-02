@@ -13,7 +13,7 @@ tags:
 - regression
 timeout_sec: 120
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=personal-ocr&ocrWait=1
+- open: ${cfg.app.base_url}/?fleetFixture=personal-ocr&ocrWait=1&ocrStaleOnce=1
 - vault_setup_from_settings: qa-agent-096
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
@@ -23,6 +23,16 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-ocr-scope"]'
     contains: No image or text is sent to an agent
+- assert_enabled: '[data-testid="fleet-ocr-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-ocr-scope"]'
+    contains: Refreshing the session cancels the review and clears the result
+- click: '[data-testid="fleet-ocr-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-ocr-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-ocr-result"]'
 - assert_enabled: '[data-testid="fleet-ocr-choose"]'
 - click: '[data-testid="fleet-ocr-choose"]'
 - assert_text:
@@ -111,7 +121,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Review a single image, decline and keep it private.
+    requirement: Reject a PNG receipt from a different session, then review a fresh image, decline and keep it private.
     ui_standard:
     - UI-DLG-04
     - UI-DLG-06
@@ -125,8 +135,9 @@ verification:
     - 2
     - 4
     - 6
-    - 10
+    - 11
     - 16
+    - 22
     checkpoints:
     - step: 3
       expectation: The main desktop is unlocked.
@@ -138,23 +149,33 @@ verification:
       expectation: Personal recognition is explicitly local.
     - step: 9
       expectation: Selecting one local image is available.
-    - step: 11
-      expectation: Confirm the selected leaf without a directory.
+    - step: 10
+      expectation: Explain why a session refresh ends the review and clears the result.
     - step: 12
-      expectation: Review image dimensions.
+      expectation: Report a rejected selection without disclosing the file name.
     - step: 13
-      expectation: Match the digest of this single file.
+      expectation: A receipt from another session cannot open a confirmation.
     - step: 14
-      expectation: Disclose the short lifetime.
+      expectation: Do not display text from a rejected selection.
     - step: 15
-      expectation: Cancellation has initial focus.
+      expectation: Allow a new selection without reusing the rejected receipt.
     - step: 17
-      expectation: No background release survives a refusal.
+      expectation: Confirm the selected leaf without a directory.
     - step: 18
-      expectation: No image content appears after refusal.
+      expectation: Review image dimensions.
     - step: 19
-      expectation: The file chooser button regains focus.
+      expectation: Match the digest of this single file.
     - step: 20
+      expectation: Disclose the short lifetime.
+    - step: 21
+      expectation: Cancellation has initial focus.
+    - step: 23
+      expectation: No background release survives a refusal.
+    - step: 24
+      expectation: No image content appears after refusal.
+    - step: 25
+      expectation: The file chooser button regains focus.
+    - step: 26
       expectation: Closing the review preserves the original settings window.
     results:
     - 3
@@ -162,7 +183,7 @@ verification:
     - 7
     - 8
     - 9
-    - 11
+    - 10
     - 12
     - 13
     - 14
@@ -171,6 +192,11 @@ verification:
     - 18
     - 19
     - 20
+    - 21
+    - 23
+    - 24
+    - 25
+    - 26
   - id: R2
     requirement: Cancel a pending operation and discard any text returned later.
     ui_standard:
@@ -182,47 +208,47 @@ verification:
     - UI-KEY-01
     - UI-I18N-01
     actions:
-    - 22
     - 28
-    - 32
+    - 34
+    - 38
     checkpoints:
-    - step: 21
-      expectation: Selecting one local image is available.
-    - step: 23
-      expectation: Confirm the selected leaf without a directory.
-    - step: 24
-      expectation: Review image dimensions.
-    - step: 25
-      expectation: Match the digest of this single file.
-    - step: 26
-      expectation: Disclose the short lifetime.
     - step: 27
-      expectation: Cancellation has initial focus.
+      expectation: Selecting one local image is available.
     - step: 29
-      expectation: The first accepted recognition is pending.
+      expectation: Confirm the selected leaf without a directory.
     - step: 30
-      expectation: Two recognitions cannot overlap.
+      expectation: Review image dimensions.
     - step: 31
-      expectation: Keyboard users can stop the active recognition.
+      expectation: Match the digest of this single file.
+    - step: 32
+      expectation: Disclose the short lifetime.
     - step: 33
-      expectation: No background release survives a refusal.
-    - step: 34
-      expectation: No image content appears after refusal.
+      expectation: Cancellation has initial focus.
     - step: 35
+      expectation: The first accepted recognition is pending.
+    - step: 36
+      expectation: Two recognitions cannot overlap.
+    - step: 37
+      expectation: Keyboard users can stop the active recognition.
+    - step: 39
+      expectation: No background release survives a refusal.
+    - step: 40
+      expectation: No image content appears after refusal.
+    - step: 41
       expectation: The file chooser button regains focus.
     results:
-    - 21
-    - 23
-    - 24
-    - 25
-    - 26
     - 27
     - 29
     - 30
     - 31
+    - 32
     - 33
-    - 34
     - 35
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
   - id: R3
     requirement: A new recognition shows only the current local projection. Clear it and restore the first control.
     ui_standard:
@@ -234,59 +260,59 @@ verification:
     - UI-KEY-01
     - UI-I18N-01
     actions:
-    - 37
     - 43
-    - 50
+    - 49
+    - 56
     checkpoints:
-    - step: 36
-      expectation: Selecting one local image is available.
-    - step: 38
-      expectation: Confirm the selected leaf without a directory.
-    - step: 39
-      expectation: Review image dimensions.
-    - step: 40
-      expectation: Match the digest of this single file.
-    - step: 41
-      expectation: Disclose the short lifetime.
     - step: 42
-      expectation: Cancellation has initial focus.
+      expectation: Selecting one local image is available.
     - step: 44
-      expectation: Read the English line from the new decision.
+      expectation: Confirm the selected leaf without a directory.
     - step: 45
-      expectation: Preserve the second language.
+      expectation: Review image dimensions.
     - step: 46
-      expectation: Warn when the local projection discarded lines.
+      expectation: Match the digest of this single file.
     - step: 47
-      expectation: Do not promise comprehensive redaction.
+      expectation: Disclose the short lifetime.
     - step: 48
-      expectation: Visible text must be cleared first.
-    - step: 49
-      expectation: Focus follows completion to clear the private text.
+      expectation: Cancellation has initial focus.
+    - step: 50
+      expectation: Read the English line from the new decision.
     - step: 51
-      expectation: Text is removed immediately.
+      expectation: Preserve the second language.
     - step: 52
-      expectation: No previous projection remains.
+      expectation: Warn when the local projection discarded lines.
     - step: 53
-      expectation: A new review can begin.
+      expectation: Do not promise comprehensive redaction.
     - step: 54
+      expectation: Visible text must be cleared first.
+    - step: 55
+      expectation: Focus follows completion to clear the private text.
+    - step: 57
+      expectation: Text is removed immediately.
+    - step: 58
+      expectation: No previous projection remains.
+    - step: 59
+      expectation: A new review can begin.
+    - step: 60
       expectation: No lifecycle or cancellation errors.
     results:
-    - 36
-    - 38
-    - 39
-    - 40
-    - 41
     - 42
     - 44
     - 45
     - 46
     - 47
     - 48
-    - 49
+    - 50
     - 51
     - 52
     - 53
     - 54
+    - 55
+    - 57
+    - 58
+    - 59
+    - 60
   visual:
   - check: Main-window picker, review digest and text display
     method: manual
@@ -303,6 +329,14 @@ verification:
     reason: Run TC-MODULES-061. Separately check chooser cancellation, alias, same-content replacement, offline loading, rejected
       metadata, no transmission, expiry, Vault transition and disabling Screenshot during recognition. Verify the other windows
       have neither the capability nor any case data.
+  - check: Private PNG subscription and audit
+    method: external
+    reason: During file selection, review, recognition and result display, replace the active subscription without
+      changing generation. Repeat after locking and unlocking. Old requests cannot obtain pixels or reveal text.
+      A delayed clear cannot affect a fresh review. Check that only the original main window can authorize
+      one release and that a new review works after refresh. Each authorized release requires one private
+      personal.ocr decision without file or text details. It must not trigger an event refresh. Preserve the
+      main-only visibility of earlier domain.personal.ocr history.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

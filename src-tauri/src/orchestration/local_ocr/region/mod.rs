@@ -2,10 +2,12 @@
 //! recognition result are stored by the service or accepted as image input.
 use super::*;
 use crate::orchestration::store::OrchestrationStore;
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 mod access;
+pub(super) use access::record_png;
 mod native;
 #[cfg(test)]
 mod tests;
@@ -184,11 +186,16 @@ pub(super) fn screens(
     }
     owner.with_owner_subscription(&subscription, || Ok(()))?;
     let _single = owner.local_ocr.picker.try_lock().map_err(|_| denied())?;
-    let item = begin(owner, context, epoch, Some(Ticket::new(subscription)))?;
+    let item = begin(
+        owner,
+        context,
+        epoch,
+        Source::Region(Ticket::new(subscription)),
+    )?;
     let open = (|| {
         item.verify(owner)?;
         let layout = Layout::new(&native::inspect()?)?;
-        let ticket = item.region.as_ref().ok_or_else(denied)?;
+        let ticket = item.source.region().ok_or_else(denied)?;
         let answer = json!({"context":context,"review":item.review,"expiresAtMs":item.expires,
             "subscription":ticket.subscription,"version":VERSION,"displays":layout.project()});
         item.publish(owner, || {
@@ -247,7 +254,7 @@ fn capture(
 
 pub(super) fn execute(owner: &OrchestrationService, item: &Review, cmd: &Command) -> Result<Value> {
     let _single = owner.local_ocr.reading.try_lock().map_err(|_| denied())?;
-    let ticket = item.region.as_ref().ok_or_else(denied)?;
+    let ticket = item.source.region().ok_or_else(denied)?;
     if !available() || owner.is_read_only() || item.file.get().is_some() {
         return Err(denied());
     }

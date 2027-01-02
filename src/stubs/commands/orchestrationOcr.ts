@@ -2,6 +2,7 @@ import type { OcrBinding, OcrChoice, OcrCommand } from "../../lib/orchestration/
 
 interface Selection {
   item: OcrChoice;
+  subscription?: string;
   phase: "chosen" | "delivered" | "visible" | "screens" | "captured";
   display?: string;
   wait: boolean;
@@ -9,6 +10,7 @@ interface Selection {
 const active = new Map<string, Selection>();
 const current = new WeakMap<object, string>();
 const held = new WeakSet<object>();
+const mismatched = new WeakSet<object>();
 
 function params() {
   const query = new URLSearchParams(location.search);
@@ -26,15 +28,18 @@ function header(width: number, height: number) {
 }
 
 export function ocrFixture(args: Record<string, unknown>, owner: { generation: string }) {
-  const { context, generation, command } = args.request as OcrBinding & { command: OcrCommand };
+  const { context, generation, subscription, command } = args.request as OcrBinding & { command: OcrCommand };
   if (generation !== owner.generation) throw new Error();
   if (command.type === "clear") {
-    active.delete(context);
-    if (current.get(owner) === context) current.delete(owner);
+    if (current.get(owner) === context && active.get(context)?.subscription === subscription) {
+      active.delete(context);
+      current.delete(owner);
+    }
     return { context, cleared: true };
   }
   const query = params();
   if (command.type === "screens") {
+    if (subscription !== undefined) throw new Error();
     const previous = current.get(owner);
     if (previous) active.delete(previous);
     const item = {
@@ -51,22 +56,27 @@ export function ocrFixture(args: Record<string, unknown>, owner: { generation: s
     };
   }
   if (command.type === "choose") {
+    if (!subscription || subscription.trim() !== subscription || subscription.length > 64) throw new Error();
     const previous = current.get(owner);
     if (previous) active.delete(previous);
-    if (query.has("dismissChooser")) return { context, cancelled: true };
+    if (query.has("dismissChooser")) return { context, subscription, cancelled: true };
     const item = {
       name: "Museum.png", width: 640, height: 240, bytes: 16234, version: "0.1.6",
       context, review: crypto.randomUUID(), digest: "b".repeat(64), expiresAtMs: Date.now() + 120000,
     };
     current.set(owner, context);
-    active.set(context, { item, phase: "chosen", wait: false });
-    return { ...item };
+    active.set(context, { item, subscription, phase: "chosen", wait: false });
+    if (query.has("ocrStaleOnce") && !mismatched.has(owner)) {
+      mismatched.add(owner);
+      return { ...item, subscription: "previous-session" };
+    }
+    return { ...item, subscription };
   }
   const entry = active.get(context);
-  if (!entry || current.get(owner) !== context || !("review" in command)
+  if (!entry || entry.subscription !== subscription || current.get(owner) !== context || !("review" in command)
     || command.review !== entry.item.review || entry.item.expiresAtMs <= Date.now()) throw new Error();
   const { review, digest, width, height, expiresAtMs } = entry.item;
-  const base = { context, review, expiresAtMs };
+  const base = { context, review, expiresAtMs, ...(subscription === undefined ? {} : { subscription }) };
   if (command.type === "capture") {
     const { display, region } = command;
     if (!command.confirmed || entry.phase !== "screens" || display !== entry.display

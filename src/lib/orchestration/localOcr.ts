@@ -5,7 +5,8 @@ import { fields, time, uuid } from "./workerOperation";
 // File and region reviews must agree with the same signed Screenshot host.
 export const reviewedOcrVersion = "0.1.6";
 
-export interface OcrBinding { generation: string; context: string }
+export interface OcrBinding { generation: string; context: string; subscription?: string }
+export interface PngBinding extends OcrBinding { subscription: string }
 export interface OcrChoice {
   context: string;
   review: string;
@@ -41,14 +42,25 @@ export function liveOcr(value: number) {
   return time(value) && value > Date.now() && value <= Date.now() + 120000;
 }
 
-export function requestOcr<T>(owner: OcrBinding, command: OcrCommand) {
-  if (!owner.generation || !uuid(owner.context)) throw unavailable();
-  return invoke<T>("orchestration_local_ocr", {
-    request: { generation: owner.generation, context: owner.context, command },
-  });
+export async function requestOcr<T>(owner: OcrBinding, command: OcrCommand): Promise<T> {
+  const { generation, context, subscription } = owner;
+  if (!generation || !uuid(context)) throw unavailable();
+  if (subscription === undefined) {
+    if (command.type === "choose" || command.type === "pixels") throw unavailable();
+    return invoke<T>("orchestration_local_ocr", { request: { generation, context, command } });
+  }
+  if (typeof subscription !== "string" || !subscription || subscription.trim() !== subscription
+    || subscription.length > 64 || command.type === "screens" || command.type === "capture"
+    || command.type === "recognizeRegion") throw unavailable();
+  const request = { generation, context, subscription, command };
+  if (command.type === "clear") return invoke<T>("orchestration_local_ocr", { request });
+  const data = await invoke<Record<string, unknown>>("orchestration_local_ocr", { request });
+  if (!data || data.subscription !== subscription) throw unavailable();
+  const { subscription: _, ...reply } = data;
+  return reply as T;
 }
 
-export async function choosePng(owner: OcrBinding) {
+export async function choosePng(owner: PngBinding) {
   const data = await requestOcr<OcrChoice & { cancelled?: true }>(owner, { type: "choose" });
   if (!data || data.context !== owner.context) throw unavailable();
   if (fields(data, 2) && data.cancelled === true) return null;
@@ -130,7 +142,7 @@ async function recognize(pixels: Pixels, version: string, signal: AbortSignal) {
     new URL("screenshot-ocr/", active.entry).href, signal);
 }
 
-export async function readOcr(owner: OcrBinding, item: OcrChoice, signal: AbortSignal) {
+export async function readOcr(owner: PngBinding, item: OcrChoice, signal: AbortSignal) {
   if (signal.aborted || item.context !== owner.context || !liveOcr(item.expiresAtMs)) throw unavailable();
   const pixels = await requestOcr<Pixels>(owner, { type: "pixels", review: item.review, confirmed: true });
   if (signal.aborted) throw unavailable();

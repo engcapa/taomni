@@ -6,9 +6,17 @@ use crate::orchestration::{local_ocr, personal_mail, wsl_inventory};
 // Removing the original subscription drops it, even after a renderer restart.
 pub(super) struct Active {
     handle: SubscriptionHandle,
+    png: Option<PngAccess>,
     activation: crate::orchestration::plugin_activation::Pending,
     serial: crate::orchestration::serial_inventory::Pending,
     interface: crate::orchestration::interface_inventory::Pending,
+}
+
+// A same-session module change can enable PNG review after subscription.
+// Neither that query nor unlocking can move this window into a new epoch.
+struct PngAccess {
+    epoch: u64,
+    enabled: bool,
 }
 
 fn owner_subscription_lost() -> OrchestrationError {
@@ -53,7 +61,15 @@ impl OrchestrationService {
             _ => return Err(owner_subscription_lost()),
         };
         let _gate = self.authority_guard(COMMAND, epoch)?;
-        self.with_owner_subscription(subscription, || {
+        self.with_owner_record(subscription, |record| {
+            if module == "screenshot" {
+                let png = record
+                    .png
+                    .as_mut()
+                    .filter(|p| p.epoch == epoch)
+                    .ok_or_else(owner_subscription_lost)?;
+                png.enabled = enabled;
+            }
             let mut result = json!({
                 "generation":generation, "subscriptionId":subscription, "module":module,
                 "enabled":enabled, "draft":draft, "calendar":calendar
@@ -71,6 +87,26 @@ impl OrchestrationService {
         action: impl FnOnce() -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
         self.with_owner_record(id, |_| action())
+    }
+
+    pub(in crate::orchestration) fn with_png_subscription<T>(
+        &self,
+        id: &str,
+        epoch: u64,
+        action: impl FnOnce() -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        self.with_owner_record(id, |record| {
+            if self.is_vault_locked()
+                || self.vault_epoch() != epoch
+                || !record
+                    .png
+                    .as_ref()
+                    .is_some_and(|png| png.epoch == epoch && png.enabled)
+            {
+                return Err(owner_subscription_lost());
+            }
+            action()
+        })
     }
 
     pub(in crate::orchestration) fn with_owner_activation<T>(
@@ -294,6 +330,14 @@ impl OrchestrationService {
                 "orch.error.vaultEpochChanged",
             ));
         }
+        let png = (snapshot.window_label == "main"
+            && requested & VAULT_LOCKED_BIT == 0
+            && self.is_primary_writer()
+            && !self.is_read_only())
+        .then(|| PngAccess {
+            epoch: requested,
+            enabled: snapshot.settings["personalOcr"] == true,
+        });
         let handle = SubscriptionHandle {
             subscription_id: snapshot.subscription_id.clone(),
             window_label: snapshot.window_label.clone(),
@@ -307,6 +351,7 @@ impl OrchestrationService {
             handle.subscription_id.clone(),
             Active {
                 handle,
+                png,
                 activation: Default::default(),
                 serial: Default::default(),
                 interface: Default::default(),
@@ -326,6 +371,7 @@ impl OrchestrationService {
             subs.remove(id);
             drop(subs);
             self.history_groups.unsubscribe(id);
+            self.local_ocr.unsubscribe(id);
             self.plugin_rates.unsubscribe(id);
             self.desktop_actions.notifications.unsubscribe(id);
             self.cline_probe.unsubscribe(id);
@@ -347,6 +393,7 @@ impl OrchestrationService {
             .unwrap_or(false);
         if removed {
             self.history_groups.unsubscribe(subscription_id);
+            self.local_ocr.unsubscribe(subscription_id);
             self.plugin_rates.unsubscribe(subscription_id);
             self.desktop_actions
                 .notifications

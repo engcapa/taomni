@@ -405,7 +405,7 @@ fn r1151_reveal_and_recognition_do_not_precede_capture_and_a_vault_change_drops_
         pin: FrontendPin::detached(),
         registry: Weak::new(),
         file: OnceLock::new(),
-        region: Some(t),
+        source: Source::Region(t),
         phase: AtomicU8::new(ISSUED),
     });
     *owner.local_ocr.active.lock().unwrap() = Some(item.clone());
@@ -441,6 +441,7 @@ fn r1151_unrelated_windows_and_old_subscriptions_never_get_a_screen_inventory() 
             Request {
                 generation: "g".into(),
                 context: Uuid::new_v4().to_string(),
+                subscription: None,
                 command: Command::Screens {
                     subscription: id.into(),
                 },

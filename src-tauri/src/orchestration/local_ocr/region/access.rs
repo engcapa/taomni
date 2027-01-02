@@ -7,14 +7,24 @@ fn summary(action: &str) -> String {
     json!({"action":action,"desktopOnly":true,"egress":"no_llm_body"}).to_string()
 }
 
-fn exact(s: &OrchestrationStore, id: &str, action: &str) -> Result<()> {
+const REGION: &str = "personal.region";
+const PNG: &str = "personal.ocr";
+
+fn exact(
+    s: &OrchestrationStore,
+    id: &str,
+    policy: &str,
+    summary: &str,
+    created: Option<i64>,
+) -> Result<()> {
     let ok: bool = s
         .conn
         .query_row(
             "SELECT count(*)=1 AND count(CASE WHEN actor='desktop:main'
-         AND policy='personal.region' AND decision='authorized' AND result=?2 THEN 1 END)=1
+         AND policy=?2 AND decision='authorized' AND result=?3
+         AND (?4 IS NULL OR created_at=?4) THEN 1 END)=1
          FROM audit_log WHERE operation_id=?1",
-            rusqlite::params![id, summary(action)],
+            rusqlite::params![id, policy, summary, created],
             |r| r.get(0),
         )
         .map_err(|_| denied())?;
@@ -37,11 +47,44 @@ pub(super) fn record(
     let id = match action {
         CAPTURE if ticket.digest.get().is_none() => &ticket.capture_operation,
         ACTION if ticket.digest.get().is_some() => {
-            exact(s, &ticket.capture_operation, CAPTURE)?;
+            exact(
+                s,
+                &ticket.capture_operation,
+                REGION,
+                &summary(CAPTURE),
+                None,
+            )?;
             &ticket.ocr_operation
         }
         _ => return Err(denied()),
     };
+    insert(s, id, REGION, action, &summary(action), epoch, expires)
+}
+
+pub(in crate::orchestration::local_ocr) fn record_png(
+    s: &OrchestrationStore,
+    id: &str,
+    epoch: u64,
+    expires: i64,
+) -> Result<()> {
+    if s.conn.is_autocommit() || !valid_id(id) {
+        return Err(denied());
+    }
+    let summary =
+        json!({"action":ACTION,"status":"authorized","desktopOnly":true,"egress":"local_llm_only"})
+            .to_string();
+    insert(s, id, PNG, ACTION, &summary, epoch, expires)
+}
+
+fn insert(
+    s: &OrchestrationStore,
+    id: &str,
+    policy: &str,
+    action: &str,
+    summary: &str,
+    epoch: u64,
+    expires: i64,
+) -> Result<()> {
     let now = now_ms();
     let person = AuthenticatedPrincipal::desktop_human("main", now);
     let grant = GrantScope {
@@ -71,13 +114,13 @@ pub(super) fn record(
         .conn
         .execute(
             "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
-         SELECT ?1,'desktop:main','personal.region','authorized',?2,?3
+         SELECT ?1,'desktop:main',?2,'authorized',?3,?4
          WHERE NOT EXISTS (SELECT 1 FROM audit_log WHERE operation_id=?1)",
-            rusqlite::params![id, summary(action), now],
+            rusqlite::params![id, policy, summary, now],
         )
         .map_err(|_| denied())?;
     if count != 1 {
         return Err(denied());
     }
-    exact(s, id, action)
+    exact(s, id, policy, summary, Some(now))
 }

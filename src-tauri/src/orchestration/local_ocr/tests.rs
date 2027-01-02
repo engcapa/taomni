@@ -198,6 +198,7 @@ fn r326_wrong_window_owner_generation_or_queued_vault_epoch_cannot_open_or_obtai
     let owner = Arc::new(OrchestrationService::open_persistent(&profile, "g").unwrap());
     let other = Arc::new(OrchestrationService::open_read_only(&profile, "g").unwrap());
     let id = Uuid::new_v4().to_string();
+    let subscription = owner.subscribe("main").unwrap().subscription_id;
     let call = |target: &Arc<OrchestrationService>, label: &str, generation: &str, epoch| {
         run(
             target,
@@ -205,6 +206,7 @@ fn r326_wrong_window_owner_generation_or_queued_vault_epoch_cannot_open_or_obtai
             Request {
                 generation: generation.into(),
                 context: id.clone(),
+                subscription: Some(subscription.clone()),
                 command: Command::Choose {},
             },
             Some(epoch),
@@ -253,7 +255,10 @@ fn r326_one_release_and_reveal_are_bound_to_the_current_context_clock_and_module
             pin: FrontendPin::detached(),
             registry: Weak::new(),
             file,
-            region: None,
+            source: Source::Png {
+                subscription: id(),
+                operation: id(),
+            },
             phase: AtomicU8::new(ISSUED),
         });
         *owner.local_ocr.active.lock().unwrap() = Some(item.clone());
@@ -332,4 +337,146 @@ fn r326_ocr_and_draft_events_keep_only_sequence_positions_for_non_main_audiences
         assert!(e.projection.is_null() && e.run_id.is_none());
     }
     assert_eq!(events[3].event_type, "public.change");
+}
+
+#[test]
+fn r2718_png_requests_and_cleanup_cannot_cross_owners_or_dismiss_a_later_review() {
+    let directory = tempfile::tempdir().unwrap();
+    let profile = directory.path().join("profile");
+    Directory::create(&profile).unwrap();
+    let owner = Arc::new(OrchestrationService::open_persistent(&profile, "g").unwrap());
+    let epoch = owner.capture_request_epoch(COMMAND).unwrap();
+    let context = Uuid::new_v4().to_string();
+    let first = owner.subscribe("main").unwrap().subscription_id;
+    let next = owner.subscribe("main").unwrap().subscription_id;
+    let other = owner.subscribe("tools").unwrap().subscription_id;
+    let request = |label: &str, subscription: Option<&str>, command| {
+        run(
+            &owner,
+            label,
+            Request {
+                generation: "g".into(),
+                context: context.clone(),
+                subscription: subscription.map(str::to_owned),
+                command,
+            },
+            Some(epoch),
+            || panic!("no chooser for an unapproved binding"),
+        )
+    };
+    for value in [
+        Value::Null,
+        json!(1),
+        json!(""),
+        json!(" leading"),
+        json!("x".repeat(65)),
+    ] {
+        assert!(
+            serde_json::from_value::<Request>(json!({
+                "generation":"g","context":context,"subscription":value,"command":{"type":"choose"}
+            }))
+            .is_err()
+        );
+    }
+    for supplied in [
+        None,
+        Some("unknown"),
+        Some(other.as_str()),
+        Some(first.as_str()),
+    ] {
+        assert!(request("main", supplied, Command::Choose {}).is_err());
+    }
+    let install = |id: &str| {
+        let item = Arc::new(Review {
+            context: context.clone(),
+            review: Uuid::new_v4().to_string(),
+            epoch,
+            expires: now_ms() + 30000,
+            until: Instant::now() + Duration::from_secs(30),
+            pin: FrontendPin::detached(),
+            registry: Weak::new(),
+            file: OnceLock::new(),
+            source: Source::Png {
+                subscription: id.to_owned(),
+                operation: Uuid::new_v4().to_string(),
+            },
+            phase: AtomicU8::new(ISSUED),
+        });
+        *owner.local_ocr.active.lock().unwrap() = Some(item.clone());
+        item
+    };
+    let active = || owner.local_ocr.active.lock().unwrap().is_some();
+    let item = install(&first);
+    assert!(item.source.accepts(Some(&first)));
+    assert!(!item.source.accepts(None));
+    assert!(!item.source.accepts(Some(&next)));
+    assert!(request("tools", Some(&first), Command::Clear {}).is_err());
+    for wrong in [None, Some(next.as_str()), Some(other.as_str())] {
+        request("main", wrong, Command::Clear {}).unwrap();
+        assert!(active());
+    }
+    assert!(!owner.unsubscribe_window(&first, "tools"));
+    assert!(active());
+    request("main", Some(&first), Command::Clear {}).unwrap();
+    assert!(!active());
+    install(&next);
+    assert!(owner.unsubscribe_window(&first, "main"));
+    request("main", Some(&first), Command::Clear {}).unwrap();
+    owner.local_ocr.clear(&context, Some(&item.review));
+    assert!(active());
+    assert!(owner.unsubscribe(&next));
+    assert!(!active());
+    let fresh = owner.subscribe("main").unwrap().subscription_id;
+    install(&fresh);
+    assert!(owner.unsubscribe_window(&fresh, "main"));
+    assert!(!active());
+}
+
+#[test]
+fn r2719_png_audits_exactly_one_private_authorization_without_a_refresh_or_sensitive_fields() {
+    let store = OrchestrationStore::open_in_memory("g").unwrap();
+    let id = Uuid::new_v4().to_string();
+    let deadline = now_ms() + 30000;
+    let authorize = |id: &str, expires| region::record_png(&store, id, 1, expires);
+    let count = || {
+        store
+            .conn
+            .query_row("SELECT count(*) FROM audit_log", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    assert!(authorize(&id, deadline).is_err());
+    store.conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert!(authorize("file.png", deadline).is_err());
+    assert!(authorize(&id, now_ms() - 1).is_err());
+    assert_eq!(count(), 0);
+    authorize(&id, deadline).unwrap();
+    assert!(authorize(&id, deadline).is_err());
+    store.conn.execute_batch("COMMIT").unwrap();
+    assert_eq!(count(), 1);
+    let record: String = store
+        .conn
+        .query_row(
+            "SELECT result FROM audit_log WHERE operation_id=?1 AND actor='desktop:main'
+         AND policy='personal.ocr' AND decision='authorized' AND created_at>0",
+            [&id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&record).unwrap(),
+        json!({"action":"ocr.recognize","status":"authorized","desktopOnly":true,"egress":"local_llm_only"})
+    );
+    assert!(store.events_since("g", 0, 10).unwrap().is_empty());
+    store
+        .conn
+        .execute_batch(
+            "BEGIN IMMEDIATE;
+        CREATE TEMP TRIGGER png_tamper AFTER INSERT ON audit_log BEGIN
+        UPDATE audit_log SET result='{}' WHERE id=NEW.id; END;",
+        )
+        .unwrap();
+    assert!(authorize(&Uuid::new_v4().to_string(), deadline).is_err());
+    store.conn.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(count(), 1);
+    assert!(store.events_since("g", 0, 10).unwrap().is_empty());
 }

@@ -12,7 +12,6 @@ use super::{
 use crate::plugin::{FrontendPin, LifecycleState, PluginRegistry};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use image_input::Choice;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
@@ -30,6 +29,9 @@ mod image_input;
 mod package;
 use package::supports;
 mod region;
+mod request;
+pub(crate) use request::Request;
+use request::{Command, Source, valid_id};
 
 pub(super) use region::available as region_available;
 #[cfg(test)]
@@ -86,49 +88,6 @@ pub(super) fn advertised(owner: &OrchestrationService) -> bool {
     registry(owner).is_ok()
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Request {
-    generation: String,
-    context: String,
-    command: Command,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
-enum Command {
-    Choose {},
-    Screens {
-        subscription: String,
-    },
-    Capture {
-        review: String,
-        display: String,
-        region: region::Rect,
-        confirmed: bool,
-    },
-    RecognizeRegion {
-        review: String,
-        digest: String,
-        confirmed: bool,
-    },
-    Pixels {
-        review: String,
-        confirmed: bool,
-    },
-    Check {
-        review: String,
-    },
-    Reveal {
-        review: String,
-    },
-    Clear {},
-}
-
-fn valid_id(id: &str) -> bool {
-    Uuid::parse_str(id).is_ok_and(|v| v.get_version_num() == 4 && v.to_string() == id)
-}
-
 struct Review {
     context: String,
     review: String,
@@ -138,7 +97,7 @@ struct Review {
     pin: FrontendPin,
     registry: Weak<PluginRegistry>,
     file: OnceLock<Choice>,
-    region: Option<region::Ticket>,
+    source: Source,
     phase: AtomicU8,
 }
 
@@ -152,6 +111,26 @@ impl Review {
             .map(|_| ())
             .map_err(|_| denied())
     }
+    fn with_current<T>(
+        &self,
+        owner: &OrchestrationService,
+        action: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        self.source.with_owner(owner, self.epoch, || {
+            let current = owner.local_ocr.active.lock().map_err(|_| denied())?;
+            if !current
+                .as_ref()
+                .is_some_and(|r| std::ptr::eq(r.as_ref(), self))
+                || !self.live()
+                || owner.is_read_only()
+                || !owner.is_primary_writer()
+            {
+                return Err(denied());
+            }
+            action()
+        })
+    }
+
     // Check the installed package and authority at the release point. No
     // writer, file access, native dialog or recognition under these guards.
     fn publish(
@@ -176,22 +155,9 @@ impl Review {
         registry
             .with_pinned_frontend(&self.pin, SLUG, VERSION, || {
                 let _gate = owner.authority_guard(COMMAND, self.epoch)?;
-                let publish = || {
-                    let current = owner.local_ocr.active.lock().map_err(|_| denied())?;
-                    if !current
-                        .as_ref()
-                        .is_some_and(|r| std::ptr::eq(r.as_ref(), self))
-                        || !self.live()
-                        || !owner.is_primary_writer()
-                    {
-                        return Err(denied());
-                    }
+                self.with_current(owner, || {
                     permit.with_current(reply).map_err(|_| denied())?
-                };
-                match &self.region {
-                    Some(ticket) => owner.with_owner_subscription(&ticket.subscription, publish),
-                    None => publish(),
-                }
+                })
             })
             .map_err(|_| denied())?
     }
@@ -211,6 +177,14 @@ impl Manager {
     pub(super) fn revoke(&self) {
         self.active.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
+    pub(super) fn unsubscribe(&self, subscription: &str) {
+        let mut slot = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        slot.take_if(|r| r.source.subscription() == subscription);
+    }
+    fn dismiss(&self, context: &str, subscription: Option<&str>) {
+        let mut slot = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        slot.take_if(|r| r.context == context && r.source.accepts(subscription));
+    }
     fn clear(&self, context: &str, id: Option<&str>) {
         let mut current = self.active.lock().unwrap_or_else(|e| e.into_inner());
         current.take_if(|r| r.context == context && id.is_none_or(|id| r.review == id));
@@ -226,7 +200,7 @@ impl Manager {
                     && r.epoch == epoch
                     && r.live()
                     && (r.file.get().is_some()
-                        || r.region.as_ref().is_some_and(region::Ticket::ready))
+                        || r.source.region().is_some_and(region::Ticket::ready))
             })
             .cloned()
             .ok_or_else(denied)
@@ -237,7 +211,7 @@ fn begin(
     owner: &Arc<OrchestrationService>,
     context: &str,
     epoch: u64,
-    region: Option<region::Ticket>,
+    source: Source,
 ) -> Result<Arc<Review>> {
     let runtime = tokio::runtime::Handle::try_current().map_err(|_| denied())?;
     let registry = registry(owner)?;
@@ -253,16 +227,19 @@ fn begin(
         pin,
         registry: Arc::downgrade(&registry),
         file: OnceLock::new(),
-        region,
+        source,
         phase: AtomicU8::new(ISSUED),
     });
     {
         let _gate = owner.authority_guard(COMMAND, epoch)?;
-        let mut slot = owner.local_ocr.active.lock().map_err(|_| denied())?;
-        if slot.as_ref().is_some_and(|r| r.context == context) {
-            return Err(denied());
-        }
-        *slot = Some(item.clone());
+        item.source.with_owner(owner, epoch, || {
+            let mut slot = owner.local_ocr.active.lock().map_err(|_| denied())?;
+            if slot.as_ref().is_some_and(|r| r.context == context) {
+                return Err(denied());
+            }
+            *slot = Some(item.clone());
+            Ok(())
+        })?;
     }
     let weak = Arc::downgrade(owner);
     let binding = Arc::downgrade(&item);
@@ -279,10 +256,20 @@ fn choose(
     owner: &Arc<OrchestrationService>,
     context: &str,
     epoch: u64,
+    subscription: &str,
     picker: impl FnOnce() -> Result<Option<PathBuf>>,
 ) -> Result<Value> {
+    owner.with_png_subscription(subscription, epoch, || Ok(()))?;
     let _single = owner.local_ocr.picker.try_lock().map_err(|_| denied())?;
-    let item = begin(owner, context, epoch, None)?;
+    let item = begin(
+        owner,
+        context,
+        epoch,
+        Source::Png {
+            subscription: subscription.into(),
+            operation: Uuid::new_v4().to_string(),
+        },
+    )?;
     let selected = (|| {
         item.verify(owner)?;
         let Some(path) = picker()? else {
@@ -315,42 +302,13 @@ fn pixels(owner: &OrchestrationService, item: &Review, confirmed: bool) -> Resul
     let file = item.file.get().ok_or_else(denied)?;
     let bytes = file.pixels(owner.data_dir().ok_or_else(denied)?)?;
     item.verify(owner)?;
+    let Source::Png { operation, .. } = &item.source else {
+        return Err(denied());
+    };
     owner.commit_admitted(COMMAND, item.epoch, |s| {
-        let grant = GrantScope {
-            actions: [ACTION.into()].into_iter().collect(),
-            permitted_destinations: ["local:desktop".into()].into_iter().collect(),
-            permitted_labels: [SensitivityLabel::Confidential].into_iter().collect(),
-            worktree_root: None,
-            vault_epoch: item.epoch,
-            expires_at_ms: item.expires,
-        };
-        let now = now_ms();
-        let person = super::contract::AuthenticatedPrincipal::desktop_human("main", now);
-        if super::domain_auth::dispatch_has_public_code_egress(s, &person, &grant)? {
-            return Err(denied());
-        }
-        authorize_domain_action(
-            s,
-            &grant,
-            ACTION,
-            &[SensitivityLabel::Confidential],
-            "local:desktop",
-            None,
-            item.epoch,
-            now,
-        )?;
-        s.append_event(
-            None,
-            "ocr",
-            1,
-            "domain.personal.ocr",
-            &json!({
-                "action":ACTION,"status":"authorized","desktopOnly":true,"egress":"local_llm_only"
-            }),
-            now,
-        )
-        .map_err(|_| denied())?;
-        Ok(())
+        item.with_current(owner, || {
+            region::record_png(s, operation, item.epoch, item.expires)
+        })
     })?;
     let value = json!({"context":item.context,"review":item.review,"expiresAtMs":item.expires,
         "digest":file.digest,"width":file.width,"height":file.height,"png":STANDARD.encode(bytes.as_slice())});
@@ -370,6 +328,7 @@ fn run(
     let Request {
         generation,
         context,
+        subscription,
         command,
     } = req;
     if label != "main"
@@ -380,17 +339,30 @@ fn run(
         return Err(denied());
     }
     if matches!(command, Command::Clear {}) {
-        owner.local_ocr.clear(&context, None);
+        owner.local_ocr.dismiss(&context, subscription.as_deref());
         return Ok(json!({"context":context,"cleared":true}));
     }
     let epoch = epoch.ok_or_else(denied)?;
     verify_live_mutation(owner, COMMAND, epoch)?;
-    let get = |id: &str| owner.local_ocr.get(&context, id, epoch);
-    match command {
-        Command::Choose {} => choose(owner, &context, epoch, picker),
+    let supplied = subscription.as_deref();
+    let get = |id: &str| {
+        let item = owner.local_ocr.get(&context, id, epoch)?;
+        if !item.source.accepts(supplied) {
+            return Err(denied());
+        }
+        Ok(item)
+    };
+    let mut reply = match command {
+        Command::Choose {} => choose(owner, &context, epoch, supplied.ok_or_else(denied)?, picker),
         Command::Clear {} => Err(denied()),
-        Command::Screens { subscription } => region::screens(owner, &context, epoch, subscription),
+        Command::Screens { subscription } if supplied.is_none() => {
+            region::screens(owner, &context, epoch, subscription)
+        }
+        Command::Screens { .. } => Err(denied()),
         Command::Capture { ref review, .. } | Command::RecognizeRegion { ref review, .. } => {
+            if supplied.is_some() {
+                return Err(denied());
+            }
             let item = get(review)?;
             let result = region::execute(owner, &item, &command);
             if result.is_err() {
@@ -399,6 +371,9 @@ fn run(
             result
         }
         Command::Pixels { review, confirmed } => {
+            if supplied.is_none() {
+                return Err(denied());
+            }
             let item = get(&review)?;
             let result = pixels(owner, &item, confirmed);
             if result.is_err() {
@@ -415,7 +390,11 @@ fn run(
                     "visible":item.phase.load(Ordering::Acquire)==VISIBLE}))
             })
         }
+    }?;
+    if let Some(subscription) = supplied {
+        reply["subscription"] = json!(subscription);
     }
+    Ok(reply)
 }
 
 pub(crate) async fn execute(
@@ -455,6 +434,7 @@ pub(crate) fn review_qa_capture(
     owner: &Arc<OrchestrationService>,
     capture: PathBuf,
     epoch: u64,
+    subscription: String,
 ) -> Result<(tempfile::TempDir, Value)> {
     if app.config().identifier != crate::QA_APP_ID {
         return Err(denied());
@@ -469,6 +449,7 @@ pub(crate) fn review_qa_capture(
     let req = Request {
         generation: owner.generation().into(),
         context: Uuid::new_v4().to_string(),
+        subscription: Some(subscription),
         command: Command::Choose {},
     };
     let selection = run(owner, "main", req, Some(epoch), || Ok(Some(path)))?;

@@ -289,11 +289,33 @@ async fn private_ocr(
     let epoch = owner
         .capture_request_epoch("orchestration_local_ocr")
         .map_err(|e| e.message_key)?;
+    // Keep the QA subscription independent of the user's active view.
+    // Cancellation at either await must revoke the private selection too.
+    struct OcrOwner(
+        std::sync::Arc<crate::orchestration::OrchestrationService>,
+        String,
+    );
+    impl Drop for OcrOwner {
+        fn drop(&mut self) {
+            self.0.unsubscribe_window(&self.1, "main");
+        }
+    }
+    let subscription = owner
+        .subscribe(main.label())
+        .map_err(|e| e.message_key)?
+        .subscription_id;
+    let binding = OcrOwner(owner.clone(), subscription.clone());
     let generation = owner.generation().to_owned();
     let handle = app.clone();
     let capture = std::path::PathBuf::from(path);
     let (_folder, selection) = tauri::async_runtime::spawn_blocking(move || {
-        crate::orchestration::local_ocr::review_qa_capture(&handle, &owner, capture, epoch)
+        crate::orchestration::local_ocr::review_qa_capture(
+            &handle,
+            &owner,
+            capture,
+            epoch,
+            subscription,
+        )
     })
     .await
     .map_err(|_| "OCR review unavailable")?
@@ -302,7 +324,7 @@ async fn private_ocr(
         r#"
         const item = {selection};
         const ask = (command) => window.__TAURI_INTERNALS__.invoke('orchestration_local_ocr', {{
-          request: {{generation:{generation},context:item.context,command}}
+          request: {{generation:{generation},context:item.context,subscription:item.subscription,command}}
         }});
         const review = item.review;
         const rejected = async (command) => {{try {{await ask(command); return false;}} catch {{return true;}}}};
@@ -319,7 +341,9 @@ async fn private_ocr(
           const replay = await rejected({{type:'pixels',review,confirmed:true}});
           return {{
             version:item.version,recognized:typeof text==='string' && text.includes('user@example.com'),
-            bound:reply.context===item.context && reply.review===review && reply.digest===item.digest &&
+            bound:item.subscription==={subscription} &&
+              [reply,before,shown].every(v=>v.subscription===item.subscription) &&
+              reply.context===item.context && reply.review===review && reply.digest===item.digest &&
               reply.width===item.width && reply.height===item.height && reply.expiresAtMs===item.expiresAtMs,
             oneRelease:replay && early && repeated && before.visible===false && shown.visible===true,
             private:!(('path' in item) || ('path' in reply) || ('png' in item) || ('text' in shown))
@@ -327,11 +351,13 @@ async fn private_ocr(
         }} finally {{await ask({{type:'clear'}});}}
         "#,
         generation = json!(generation),
+        subscription = json!(binding.1),
         selection = selection
     );
     let mut evidence = run_js(&main, &script, Duration::from_secs(105))
         .await
         .map_err(|e| format!("{e:#}"))?;
+    drop(binding);
     let ok = evidence["version"] == json!("0.1.6")
         && ["recognized", "bound", "oneRelease", "private"]
             .iter()

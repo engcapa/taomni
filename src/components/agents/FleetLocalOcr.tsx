@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  choosePng, clearOcr, readOcr, verifyOcr, type OcrBinding, type OcrChoice, type OcrText,
+  choosePng, clearOcr, readOcr, verifyOcr, type PngBinding, type OcrChoice, type OcrText,
 } from "../../lib/orchestration/localOcr";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -11,7 +11,7 @@ import { FleetRegionCapture } from "./FleetRegionCapture";
 import { usePrivateRegistry } from "./usePrivateRegistry";
 
 interface Props { generation: string; disabled: boolean }
-interface Job extends OcrBinding {
+interface Job extends PngBinding {
   controller: AbortController;
   expiry?: number;
   timer?: number;
@@ -22,15 +22,16 @@ type Stage = "choose" | "read" | "visible";
 export function FleetLocalOcr(props: Props) {
   const epoch = vault((s) => s.securityEpoch);
   const unlocked = vault((s) => s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending);
-  const allowed = fleet((s) => s.generation === props.generation && !!s.subscriptionId
-    && s.connected && s.windowLabel === "main" && s.capabilities.includes("ocr.recognize"));
+  const subscription = fleet((s) => s.generation === props.generation && s.connected
+    && s.windowLabel === "main" && s.capabilities.includes("ocr.recognize") && s.subscriptionId);
   const [revision, invalidate] = useState(0);
   const tracking = usePrivateRegistry("screenshot", unlocked, () => invalidate((v) => v + 1));
-  if (!tracking || !allowed || !unlocked) return null;
-  return <Reader key={epoch + "/" + revision} {...props} epoch={epoch} />;
+  if (!tracking || !subscription || !unlocked) return null;
+  return <Reader key={epoch + "/" + revision + "/" + subscription} {...props} epoch={epoch} subscription={subscription} />;
 }
 
-function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
+function Reader({ generation, disabled, epoch, subscription }: Props & { epoch: number; subscription: string }) {
+  const loading = fleet((s) => s.loading);
   const t = useT();
   const [capturing, setCapturing] = useState(false);
   const [stage, setStage] = useState<Stage>();
@@ -48,7 +49,7 @@ function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
     return active.current === job && !job.controller.signal.aborted
       && guard.state === "unlocked" && !guard.transitionPending && !guard.requiresUnlock
       && guard.securityEpoch === epoch && state.windowLabel === "main" && state.generation === job.generation
-      && !!state.subscriptionId && state.connected && state.capabilities.includes("ocr.recognize");
+      && state.subscriptionId === job.subscription && !state.loading && state.connected && state.capabilities.includes("ocr.recognize");
   }
 
   function cancel() {
@@ -70,7 +71,15 @@ function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
     setNotice(reason);
   }
 
-  useLayoutEffect(() => cancel, []);
+  useLayoutEffect(() => {
+    // React may batch a loss and a recovery into a single render.
+    const check = () => {
+      if (active.current && !current(active.current)) reset("privateOcrExpired");
+    };
+    const unwatchFleet = fleet.subscribe(check);
+    const unwatchVault = vault.subscribe(check);
+    return () => { unwatchFleet(); unwatchVault(); cancel(); };
+  }, [epoch, subscription]);
   useLayoutEffect(() => {
     if (stage === "visible") clear.current?.focus();
     else if (stage === "read") stop.current?.focus();
@@ -94,8 +103,9 @@ function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
 
   async function choose() {
     if (active.current || disabled || capturing) return;
-    const job: Job = { generation, context: crypto.randomUUID(), controller: new AbortController() };
+    const job: Job = { generation, subscription, context: crypto.randomUUID(), controller: new AbortController() };
     active.current = job;
+    if (!current(job)) return reset("privateOcrExpired");
     setStage("choose");
     setNotice(undefined);
     try {
@@ -135,7 +145,7 @@ function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
     <h3 className="font-medium text-[var(--taomni-text)]">{t("orchestration.privateOcrTitle")}</h3>
     <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-ocr-scope">{t("orchestration.privateOcrScope")}</p>
     <div className="flex flex-wrap items-center gap-2">
-      <Button data-testid="fleet-ocr-choose" ref={trigger} onClick={() => void choose()} disabled={disabled || !!stage || capturing}>
+      <Button data-testid="fleet-ocr-choose" ref={trigger} onClick={() => void choose()} disabled={disabled || loading || !!stage || capturing}>
         {t("orchestration.privateOcrChoose")}
       </Button>
       {stage === "read" && <Button ref={stop} data-testid="fleet-ocr-stop" onClick={() => reset("privateOcrCancelled")}>
