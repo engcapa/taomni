@@ -151,15 +151,35 @@ impl Drop for Driver {
     }
 }
 
-// For a grant-bound catalog read, check the original durable decision
-// before connecting, using the credential or issuing any catalog statement.
-// Cancellation itself must still be allowed after a revocation.
-fn current(review: &Review) -> Result<()> {
-    review.check().map_err(|_| Revoked)?;
-    if !review.access.scope.bound_selection() {
-        return Ok(());
+// Every PostgreSQL operation requires the original live, reading receipt.
+// Foreign keys and statistics additionally prove their separate grant.
+// Do not use this gate for protocol cancellation or transaction cleanup.
+pub(super) fn current(review: &Review) -> Result<()> {
+    let reader = review.gate.lock().map_err(|_| Revoked)?;
+    receipt_current(review, &reader, None)
+}
+
+pub(super) fn observed(op: &super::Operation) -> Result<()> {
+    let review = &op.approval;
+    let reader = review.gate.lock().map_err(|_| Revoked)?;
+    receipt_current(review, &reader, Some(op))
+}
+
+// The live caller and the durable receipt must be verified against the
+// same store snapshot. Waiting for the review reader or store cannot turn
+// a previously valid worker lease into permission to use its credential.
+pub(super) fn receipt_current(
+    review: &Review,
+    _reader: &std::sync::MutexGuard<'_, ()>,
+    observed: Option<&super::Operation>,
+) -> Result<()> {
+    if !review.access.scope.postgres_catalog() || review.access.scope != review.resource.scope() {
+        return Err(Revoked);
     }
+    review.resource.check().map_err(|_| Revoked)?;
     let owner = review.owner.upgrade().ok_or(Revoked)?;
+    let store = owner.store_guard().map_err(|_| Revoked)?;
+    review.verify(&owner, &store).map_err(|_| Revoked)?;
     let active = owner
         .worker_sessions
         .find(&review.access.dispatch)
@@ -168,7 +188,15 @@ fn current(review: &Review) -> Result<()> {
     if !std::ptr::eq(review, active.approval.as_ref()) {
         return Err(Revoked);
     }
-    let store = owner.store_guard().map_err(|_| Revoked)?;
+    if let Some(op) = observed {
+        if !std::ptr::eq(op, active.as_ref()) {
+            return Err(Revoked);
+        }
+        let data = active.data.lock().map_err(|_| Revoked)?;
+        return active
+            .verify_observed_receipt(&store, data.as_ref())
+            .map_err(|_| Revoked);
+    }
     active
         .verify_bound_receipt(&store, false)
         .map_err(|_| Revoked)
@@ -184,9 +212,9 @@ async fn connect(review: &Review) -> Result<(Client, Driver)> {
         .connect(target)
         .await
         .map_err(|_| Failure::Route)?;
-    current(review)?;
     let config = {
-        let _reader = review.gate.lock().map_err(|_| Revoked)?;
+        let reader = review.gate.lock().map_err(|_| Revoked)?;
+        receipt_current(review, &reader, None)?;
         let password = review.remote()?.source.credential().map_err(|_| Revoked)?;
         settings(target, &password)
     };
@@ -283,6 +311,7 @@ async fn inspect(
     review: &Review,
     stop: &CancellationToken,
 ) -> Result<Projection> {
+    current(review)?;
     let tx = timeout(
         Duration::from_secs(4),
         client
@@ -391,8 +420,11 @@ pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result
     ) {
         return Err(Unconfirmed);
     }
-    if stop.is_cancelled() && outcome.is_ok() {
-        return Err(Revoked);
+    if outcome.is_ok() {
+        if stop.is_cancelled() {
+            return Err(Revoked);
+        }
+        current(&review)?;
     }
     outcome
 }
@@ -460,32 +492,4 @@ mod tests {
 }
 
 #[cfg(all(test, target_os = "linux"))]
-pub(super) async fn check_cancellation(review: Arc<Review>) {
-    let (mut client, mut driver) = connect(&review).await.unwrap();
-    let tx = client
-        .build_transaction()
-        .read_only(true)
-        .start()
-        .await
-        .unwrap();
-    let token = CancellationToken::new();
-    let signal = token.clone();
-    let stop = tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(350)).await;
-        signal.cancel();
-    });
-    let before = std::time::Instant::now();
-    let outcome = query(&tx, &review, "SELECT pg_catalog.pg_sleep(7)", &[], &token).await;
-    stop.await.unwrap();
-    assert!(matches!(outcome, Err(Failure::Cancelled)));
-    assert!(
-        before.elapsed() < Duration::from_millis(2800),
-        "the statement timeout is not a cancellation receipt"
-    );
-    tx.rollback().await.unwrap();
-    drop(client);
-    assert!(matches!(
-        timeout(Duration::from_secs(2), &mut driver.0).await,
-        Ok(Ok(true))
-    ));
-}
+pub(super) mod cancellation_probe;
