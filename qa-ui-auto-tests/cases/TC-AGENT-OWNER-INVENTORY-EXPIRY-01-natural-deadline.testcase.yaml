@@ -1,0 +1,340 @@
+id: TC-AGENT-OWNER-INVENTORY-EXPIRY-01
+title: Retire two owner inventory reviews at their natural elapsed deadlines
+description: Real elapsed browser waits in two synthetic IPC source fixtures, without changing wall/monotonic clocks
+  or adding a production time hook. A pending serial decision and separately authorized visible interface summary expire
+  and require fresh consent. This does not exercise actual Linux registration, devices, network or OS-level authority.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=serial-list
+- vault_setup_from_settings: qa-agent-inventory-expiry-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_enabled: '[data-testid="fleet-serial-review"]'
+- press:
+    selector: '[data-testid="fleet-serial-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No device is opened
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- wait: 15
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- wait_for:
+    selector: '[data-testid="confirm-dialog-message"]'
+    state: hidden
+    timeout_sec: 35
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: expired
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- assert_not_visible: '[data-testid="fleet-serial-clear"]'
+- assert_enabled: '[data-testid="fleet-serial-review"]'
+- assert_focus_on: '[data-testid="fleet-serial-review"]'
+- press:
+    selector: '[data-testid="fleet-serial-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- wait_for:
+    selector: '[data-testid="confirm-dialog-message"]'
+    state: hidden
+    timeout_sec: 35
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=interface-summary
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_enabled: '[data-testid="fleet-net-review"]'
+- assert_not_visible: '[data-testid="fleet-serial-review"]'
+- press:
+    selector: '[data-testid="fleet-net-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No network traffic
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="confirm-dialog-message"]'
+    state: hidden
+    timeout_sec: 35
+- assert_text:
+    selector: '[data-testid="fleet-net-totals"]'
+    contains: Private snapshot
+- assert_focus_on: '[data-testid="fleet-net-clear"]'
+- wait: 15
+- wait_for: '[data-testid="fleet-net-totals"]'
+- wait_for:
+    selector: '[data-testid="fleet-net-totals"]'
+    state: hidden
+    timeout_sec: 35
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: expired
+- assert_not_visible: '[data-testid="fleet-net-operational"]'
+- assert_not_visible: '[data-testid="fleet-net-clear"]'
+- assert_enabled: '[data-testid="fleet-net-review"]'
+- assert_focus_on: '[data-testid="fleet-net-review"]'
+- press:
+    selector: '[data-testid="fleet-net-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- wait_for:
+    selector: '[data-testid="confirm-dialog-message"]'
+    state: hidden
+    timeout_sec: 35
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A healthy pending serial consent must remain before its elapsed deadline, then expire without disclosing
+      names and require new consent.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 8
+    - 11
+    - 17
+    - 26
+    - 28
+    results:
+    - 3
+    - 7
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 7
+      expectation: The main owner subscription is active.
+    - step: 9
+      expectation: Open the original owner Settings surface.
+    - step: 10
+      expectation: The independently authorized serial review is available.
+    - step: 12
+      expectation: The original consent is open.
+    - step: 13
+      expectation: The maximum review lifetime is explicit.
+    - step: 14
+      expectation: Review scope is read-only registration names.
+    - step: 15
+      expectation: Cancel receives initial focus.
+    - step: 16
+      expectation: An unapproved review discloses no names.
+    - step: 18
+      expectation: The still-valid consent has not expired prematurely.
+    - step: 19
+      expectation: Waiting without approval still discloses no names.
+    - step: 20
+      expectation: The original consent naturally expires and disappears at the absolute elapsed boundary.
+    - step: 21
+      expectation: The terminal notice explains expiry, not successful device access.
+    - step: 22
+      expectation: Expiry reveals no earlier names.
+    - step: 23
+      expectation: No previous disclosure can be cleared or revived.
+    - step: 24
+      expectation: Only a new review remains available.
+    - step: 25
+      expectation: Focus returns to the owner review action after expiry.
+    - step: 27
+      expectation: A fresh separate decision is required.
+    - step: 29
+      expectation: The new unapproved consent is cancelled.
+    - step: 30
+      expectation: The new cancellation is separate from the expired review.
+    - step: 31
+      expectation: No old names become visible on a new cancellation.
+    - step: 32
+      expectation: The natural elapsed serial path completes without runtime errors.
+  - id: R2
+    requirement: A visible authorized interface summary must retire naturally at its original elapsed deadline, then
+      require fresh consent without stale totals.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    actions:
+    - 33
+    - 35
+    - 37
+    - 41
+    - 46
+    - 50
+    - 58
+    - 60
+    results:
+    - 34
+    - 36
+    - 38
+    - 39
+    - 40
+    - 42
+    - 43
+    - 44
+    - 45
+    - 47
+    - 48
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    checkpoints:
+    - step: 34
+      expectation: The isolated profile is ready.
+    - step: 36
+      expectation: The main owner subscription is active.
+    - step: 38
+      expectation: Open the original owner Settings surface.
+    - step: 39
+      expectation: The separate interface review is available.
+    - step: 40
+      expectation: The interface-only fixture does not confer serial capability.
+    - step: 42
+      expectation: The separate interface consent opens.
+    - step: 43
+      expectation: The original maximum lifetime is explicit.
+    - step: 44
+      expectation: The source is an aggregate metadata observation only.
+    - step: 45
+      expectation: Cancel is the initial safe choice.
+    - step: 47
+      expectation: Only explicit owner confirmation permits this disclosure.
+    - step: 48
+      expectation: Show the separately authorized current aggregate.
+    - step: 49
+      expectation: The visible snapshot has its original clear action in focus.
+    - step: 51
+      expectation: A healthy in-scope view remains during the original pre-deadline interval.
+    - step: 52
+      expectation: The existing summary disappears at its own elapsed deadline without another owner action.
+    - step: 53
+      expectation: The terminal notice explains expiry rather than successful connectivity.
+    - step: 54
+      expectation: No original operational-state payload survives expiry.
+    - step: 55
+      expectation: The old private result is no longer available.
+    - step: 56
+      expectation: A new separate consent is required for any result.
+    - step: 57
+      expectation: Focus returns to the original owner review.
+    - step: 59
+      expectation: A new interface review has its own consent.
+    - step: 61
+      expectation: The fresh decision is cancelled.
+    - step: 62
+      expectation: No expired or prior decision is re-used.
+    - step: 63
+      expectation: The old counts cannot revive from opening a new cancelled review.
+    - step: 64
+      expectation: The natural elapsed interface path completes without runtime errors.
+  native:
+  - check: Repeat the real elapsed 30-second pending/visible expiry boundaries with the exact original owner review and
+      matching authorized disposable Linux Core; request fresh independent consent only after expiry. Separately use
+      controlled review-time fixtures for stalled wall during delayed offer, shorter server deadline, observed forward-wall
+      tightening or backward sample and in-flight replies, never mutating host clock.
+    method: external
+    reason: Absolute monotonic time starts before the original request, cannot renew when an offer is delayed, and can
+      only tighten. Independently trace at most one disclosure and nine serial compares with the original 3-second minimum;
+      expired or retired tickets cannot release names/totals, issue new comparisons, repaint a late result or cancel
+      a newer source/epoch. Verify actual original USB or aggregate source access, no device access/network traffic and
+      original owner permission separately. Browser fixture evidence is not a real device/OS receipt.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
