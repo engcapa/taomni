@@ -201,6 +201,7 @@
         "browser_compat_upgrade",
         "browser_compat_version_pair",
         "browser_public",
+        "browser_public_h3",
         "browser_windows_network",
         "browser_cef_surface",
         "browser_v0613",
@@ -3662,6 +3663,10 @@
             "wrong-password"
           ],
           "description": "Perform an ordered, case-specific native interaction in the owned QA environment."
+        },
+        "assert_browser_public_h3": {
+          "enum": ["installed", "trusted_get", "closed", "complete"],
+          "description": "TC-BV2-PUBLIC-004. Verify an ordinary trusted HTTP/3 GET against pinned Chrome and retire the signed engine."
         },
         "assert_browser_public": {
           "enum": [

@@ -44,6 +44,7 @@ GROUPS = {
     "media": native(5, 18, 26, 27),
     "stock": (*native(20, 33, 34, 35), *(native(10) if SOURCE_GROUP == "stock" else ())),
     "diagnostic": native(6, 7),
+    "public-h3": ("TC-BV2-PUBLIC-004",),
     "public": (*PUBLIC, *native(12)),
     "rollback": native(13),
     "dock": native(9),
@@ -66,7 +67,7 @@ def selection(group, include=()):
 
 def check_scope(group, *, public=False, diagnostic=False, env=None):
     env = os.environ if env is None else env
-    require(public == (group == "public") and diagnostic == (group == "diagnostic"),
+    require(public == (group in ("public", "public-h3")) and diagnostic == (group == "diagnostic"),
             "Only one group is allowed. Confirm public or diagnostic access separately")
     for key in ("TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_DIAGNOSTIC",
                 "TAOMNI_QA_BROWSER_COMPAT_STAGE", "TAOMNI_CEF_DATAGRAM_AUTHORITIES",
@@ -88,22 +89,22 @@ def base_env(group):
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join([str(SCRIPTS), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    if group == "public":
+    if group in ("public", "public-h3"):
         env["TAOMNI_QA_BROWSER_PUBLIC"] = "1"
     elif group == "diagnostic":
         env["TAOMNI_QA_BROWSER_DIAGNOSTIC"] = "1"
     if group != "restricted":
         env["TAOMNI_QA_BROWSER_COMPAT"] = "1"
-    if group not in ("public", "rollback", "restricted"):
+    if group not in ("public", "public-h3", "rollback", "restricted"):
         env["TAOMNI_QA_BROWSER_OS_INPUT"] = "1"
-    if env.get("GITHUB_ACTIONS") == "true" and group != "public":
+    if env.get("GITHUB_ACTIONS") == "true" and group not in ("public", "public-h3"):
         require(env.get("RUNNER_ENVIRONMENT") == "github-hosted", "Expected a disposable hosted runner")
         env["TAOMNI_QA_BROWSER_LAB"] = "disposable-runner"
     return env
 
 
 def enroll_windows(group):
-    if os.name == "nt" and group not in ("restricted", "public", "rollback", "stock", "media"):
+    if os.name == "nt" and group not in ("restricted", "public", "public-h3", "rollback", "stock", "media"):
         return PEERS
     return None
 
@@ -237,6 +238,7 @@ def main():
     parser.add_argument("--local", action="store_true", help="Isolated Linux session on the developer's host")
     args = parser.parse_args()
     group = args.group
+    require(group != "public-h3", "Use the isolated linux-public-h3 dispatcher")
     check_scope(group, public=args.authorize_public, diagnostic=args.authorize_diagnostic)
     ids = selection(group, args.include)
     require((args.local and sys.platform == "linux" and not os.getenv("GITHUB_ACTIONS")) or

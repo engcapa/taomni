@@ -1,4 +1,4 @@
-"""Run the vendor SDK on one Ubuntu 22.04 GitHub-hosted, route-free QA desktop."""
+"""Run the vendor SDK on one Ubuntu 22.04 GitHub-hosted QA desktop per explicit group."""
 from __future__ import annotations
 
 import argparse
@@ -14,12 +14,14 @@ import tempfile
 import uuid
 
 import campaign as qa
+import linux_public_h3 as h3
 import local_session as seat
 from runtime import require
 from qa_ui_auto.linux_profiles import LINUX_PROFILES
 
 IDS = qa.native(10, 33, 34, 35)
 MATRICES = {
+    h3.GROUP: h3.MATRIX,
     "linux-stock": ("stock", IDS),
     "linux-controlled": ("controlled", qa.native(2, 3, 4, 8, 9, 11)),
     "linux-synthetic": ("media", qa.native(5, 18, 26, 27)),
@@ -60,7 +62,8 @@ def runner(env, head):
 
 
 def build_environment(env, head):
-    qa.check_scope(matrix(env)[0], env=env)
+    group, _ = matrix(env)
+    qa.check_scope(group, public=env["QA_GROUP"] == h3.GROUP, env=env)
     require(not any(value for key, value in env.items() if key.startswith(
         ("TAOMNI_QA_BROWSER_", "TAOMNI_CEF_", "TAOMNI_LOCAL_", "QA_BROWSER_RELEASE_"))),
         "Do not inherit a lab, package, trust pin, device snapshot or authorization")
@@ -96,6 +99,10 @@ def select(output, env):
 
 
 def isolated(env, home, archive):
+    if env.get("QA_GROUP") == h3.GROUP:
+        session = h3.isolated(env, home, archive)
+        session.update(runner(env, env["GITHUB_SHA"]))
+        return session
     require(not any(env.get(key) for key in ("TAOMNI_QA_BROWSER_LAB", "TAOMNI_QA_BROWSER_PUBLIC",
                                              "TAOMNI_QA_BROWSER_DIAGNOSTIC", "QA_NATIVE_ARTIFACT")),
             "Conflicting authorization for a controlled desktop")
@@ -106,7 +113,7 @@ def isolated(env, home, archive):
     return session
 
 
-def desktop():
+def verify_lab():
     from qa_ui_auto.fixtures.browser_compat import lab_access
 
     # linux_lab has already dropped the namespace capabilities. Recheck
@@ -119,37 +126,50 @@ def desktop():
             and not env.get("TAOMNI_QA_BROWSER_PUBLIC") and not env.get("TAOMNI_QA_BROWSER_DIAGNOSTIC")
             and env.get("TAOMNI_QA_BROWSER_COMPAT") == env.get("TAOMNI_QA_BROWSER_OS_INPUT") == "1",
             "Missing route-free Linux desktop")
+
+
+def desktop():
+    env = os.environ
+    public = env["QA_GROUP"] == h3.GROUP
+    if not public:
+        verify_lab()
+    prefix = h3.PREFIX if public else "browser-stock-"
     stage = Path(env["TAOMNI_QA_BROWSER_COMPAT_STAGE"])
     archive = Path(env["QA_NATIVE_ARTIFACT"])
-    require(stage.parent.parent == Path("/tmp") and re.fullmatch("browser-stock-[a-z0-9_]{8}", stage.parent.name)
+    require(stage.parent.parent == Path("/tmp") and re.fullmatch(prefix + "[a-z0-9_]{8}", stage.parent.name)
             and re.fullmatch("bv3-[a-f0-9]{32}", stage.name)
             and all(p.resolve(strict=True) == p and p.is_dir() and p.stat().st_uid == os.getuid()
                     and not p.stat().st_mode & 0o077 for p in (stage, stage.parent))
             and archive == stage.parent / "core.tar.gz" and archive.resolve(strict=True) == archive
             and archive.is_file() and archive.stat().st_nlink == 1 and archive.stat().st_uid == os.getuid(),
             "Expected the paired QA Core")
+    if public:
+        h3.verify_desktop(env, stage, OUTPUT)
     selected = OUTPUT / "selection.json"
     entry = validate(json.loads(selected.read_bytes()), env)
     server = seat.owned_xvfb()
     with ExitStack() as stack:
         keyring = seat.temporary_secrets(stack, OUTPUT)
-        ime = seat.keyboard(stack, OUTPUT)
+        ime = None if public else seat.keyboard(stack, OUTPUT)
         # ci_execute owns LXQt/Openbox, xcompmgr, desktop qualification,
         # verified Core import and the original runner receipt. No rebuild.
         qa.run([sys.executable, qa.SCRIPTS / "ci_execute.py", "--selection", selected,
                 "--entry", entry["id"], "--report", OUTPUT / "reports" / entry["id"]], env=env)
-        require(server.is_running() and keyring.poll() is None and ime.poll() is None,
+        require(server.is_running() and keyring.poll() is None and (public or ime.poll() is None),
                 "A private desktop service exited during the browser run")
 
 
 def execute(selected, entry, env, archive, build):
     reports = OUTPUT / "reports"
     reports.mkdir(mode=0o700)
-    with tempfile.TemporaryDirectory(prefix="bv3-desktop-") as raw:
+    public = env["QA_GROUP"] == h3.GROUP
+    with tempfile.TemporaryDirectory(prefix="bv3-desktop-", dir="/tmp" if public else None) as raw:
         session = isolated(env, Path(raw).resolve(), archive)
-        command = [sys.executable, "-B", qa.HERE / "linux_lab.py", "--", "xvfb-run", "-a", "-s",
+        command = ["xvfb-run", "-a", "-s",
                    "-screen 0 1920x1080x24 -nolisten tcp +extension XTEST +extension RANDR",
                    "dbus-run-session", "--", sys.executable, "-B", Path(__file__).resolve(), "--desktop"]
+        if not public:
+            command = [sys.executable, "-B", qa.HERE / "linux_lab.py", "--", *command]
         try:
             code = qa.run(command, env=session, check=False)
         finally:
@@ -190,11 +210,15 @@ def main():
     OUTPUT.mkdir(mode=0o700, parents=True, exist_ok=False)
     group, _ = matrix(tools)
     env = qa.base_env(group)
-    # Linux provisions per-profile NSS inside the lab. It never uses the
-    # disposable-runner trust mechanism for Windows and macOS.
-    env.pop("TAOMNI_QA_BROWSER_LAB")
+    public = tools["QA_GROUP"] == h3.GROUP
+    if public:
+        h3.authorization(env)
+        require(not any(qa.options(group).values()), "Expected the ordinary vendor build for public HTTP/3")
+    else:
+        # Controlled Linux runs provision per-profile NSS inside the lab.
+        env.pop("TAOMNI_QA_BROWSER_LAB")
     selected, entry = select(OUTPUT, env)
-    with tempfile.TemporaryDirectory(prefix="browser-stock-", dir="/tmp") as raw:
+    with tempfile.TemporaryDirectory(prefix=h3.PREFIX if public else "browser-stock-", dir="/tmp") as raw:
         scratch = Path(raw).resolve()
         stage = scratch / ("bv3-" + uuid.uuid4().hex)
         with tempfile.TemporaryDirectory(prefix="browser-sdk-") as root:
@@ -203,6 +227,8 @@ def main():
         record = qa.pinned_env(env, group, stage)
         qa.record_stage(group, stage, OUTPUT, record)
         env["TAOMNI_QA_BROWSER_CHROME"] = str(qa.provision(cache, scratch / "chrome"))
+        if public:
+            (OUTPUT / "chrome-reference.json").write_bytes((scratch / "chrome/reference.json").read_bytes())
         archive = scratch / "core.tar.gz"
         qa.run([sys.executable, qa.SCRIPTS / "ci_native_artifact.py", "--selection", selected,
                 "--build", entry["build_id"], "--archive", archive], env=env)

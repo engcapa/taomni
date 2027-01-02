@@ -85,7 +85,7 @@ class CampaignTest(unittest.TestCase):
 
     def test_groups_cover_all_native_cases_and_never_share_diagnostic_or_public(self):
         names = {name for group, ids in qa.GROUPS.items() if group != "dock" for name in ids}
-        expected = {*qa.native(*range(1, 28), 30, 33, 34, 35), *qa.PUBLIC, qa.DRAFT}
+        expected = {*qa.native(*range(1, 28), 30, 33, 34, 35), *qa.PUBLIC, "TC-BV2-PUBLIC-004", qa.DRAFT}
         expected.update(f"TC-BV2-WIN-{n:03}" for n in range(4, 8))
         self.assertEqual(names, expected)
         self.assertEqual(sum(len(ids) for k, ids in qa.GROUPS.items() if k != "dock"), len(names))
@@ -95,7 +95,7 @@ class CampaignTest(unittest.TestCase):
                 case = yaml.safe_load(path.read_bytes())
                 self.assertIn("native", case["modes"])
                 self.assertEqual(group == "diagnostic", "browser_compat_diagnostic" in case["fixtures"])
-                self.assertEqual(group == "public", bool({"browser_public", "browser_compat_interruption"}
+                self.assertEqual(group in ("public", "public-h3"), bool({"browser_public", "browser_public_h3", "browser_compat_interruption"}
                                                           & set(case["fixtures"])))
             with self.assertRaises(ValueError):
                 qa.selection(group, [ids[0], ids[0]])
@@ -105,7 +105,7 @@ class CampaignTest(unittest.TestCase):
     def test_authorization_cannot_leak_between_processes(self):
         with patch.object(qa, "current", return_value="windows-x86_64"):
             for group in qa.GROUPS:
-                options = {"diagnostic": group == "diagnostic", "public": group == "public"}
+                options = {"diagnostic": group == "diagnostic", "public": group in ("public", "public-h3")}
                 qa.check_scope(group, **options, env={})
                 for flag in ("diagnostic", "public"):
                     with self.assertRaises(ValueError):
@@ -305,9 +305,9 @@ class CampaignTest(unittest.TestCase):
         options = workflow.get(True, workflow.get("on"))["workflow_dispatch"]["inputs"]
         choose = options["browser_compat_group"]
         self.assertEqual(choose["default"], "none")
-        linux = {"trusted-h3", "linux-contracts", "linux-stock", "linux-controlled", "linux-synthetic"}
+        linux = {"trusted-h3", "linux-contracts", "linux-stock", "linux-controlled", "linux-synthetic", "linux-public-h3"}
         self.assertTrue(linux.isdisjoint(qa.GROUPS))
-        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | linux | {"none"})
+        self.assertEqual(set(choose["options"]), (set(qa.GROUPS) - {"public-h3"}) | linux | {"none"})
         self.assertEqual(set(options["browser_compat_target"]["options"]),
                          {"all", "ubuntu-22.04", "windows-2025", "macos-15", "macos-15-intel"})
         self.assertIn("workflow_dispatch", workflow["jobs"]["browser-compatibility"]["if"])
@@ -316,7 +316,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(list(sub.get(True, sub.get("on"))), ["workflow_call"])
         self.assertEqual(sub["permissions"], {"contents": "read"})
         stock = sub["jobs"]["linux-stock"]
-        self.assertEqual(stock["if"], "inputs.group == 'linux-stock' || inputs.group == 'linux-controlled' || inputs.group == 'linux-synthetic'")
+        self.assertEqual(stock["if"], "inputs.group == 'linux-stock' || inputs.group == 'linux-controlled' || inputs.group == 'linux-synthetic' || inputs.group == 'linux-public-h3'")
         self.assertEqual(stock["needs"], "select")
         self.assertEqual(stock["runs-on"], "ubuntu-22.04")
         self.assertEqual(stock["env"]["QA_GROUP"], "${{ inputs.group }}")
@@ -334,7 +334,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(checks["if"], "inputs.group == 'trusted-h3' || inputs.group == 'linux-contracts'")
         self.assertEqual(sub["jobs"]["native"]["if"],
                          "inputs.group != 'trusted-h3' && inputs.group != 'linux-contracts' && inputs.group != 'linux-stock' "
-                         "&& inputs.group != 'linux-controlled' && inputs.group != 'linux-synthetic'")
+                         "&& inputs.group != 'linux-controlled' && inputs.group != 'linux-synthetic' && inputs.group != 'linux-public-h3'")
         self.assertEqual(sub["jobs"]["native"]["strategy"]["max-parallel"], 1)
         contracts = "\n".join(s.get("run", "") for s in checks["steps"] if s.get("if") == "inputs.group == 'linux-contracts'")
         self.assertIn("bash .github/actions/tao-browser-runtime/install-slirp.sh", contracts)

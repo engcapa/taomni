@@ -321,7 +321,7 @@ def check_posix_release(ctx, row):
 def save_close_failure(ctx, key, row):
     # Report only the remaining ownership categories. Never persist a mount
     # identifier, exception string, site content or address from the DOM.
-    if key not in ALL_SITES:
+    if key not in ALL_SITES and not (key == "trusted-get" and ctx.fixture_context.case_id == "TC-BV2-PUBLIC-004"):
         raise StepError("Unexpected public site receipt")
     evidence = {field: bool(row.get(field)) for field in
                 ("surfaces", "lease", "mount", "error", "transport", "sandbox")}
