@@ -534,6 +534,18 @@ verification:
     reason: Run the isolated Git gate on the exact source. Reopen the profile, retain a replacement directory and unrelated offline
       checkout, reject stale consent, verify the original branch and quarantine remain. Separately check legacy receipts, checkout
       aliases, lock and backups on each platform.
+  - check: In a disposable archived run, review one interrupted checkout and confirm the precise current recovery
+      choice without applying. Separately trigger a real transient fleet error or open and dismiss Settings or New Run
+      through an allowed UI path. Restore the same selected archive, including an interruption that finishes
+      before the next rendered frame. Repeat while inventory/review or already submitted receipt replies are
+      delayed and during replacement of the original checkout-specific subscription.
+    method: external
+    reason: Old checkout notice, private evidence, modal, selection and consent must remain retired. An obsolete
+      event cannot issue recovery or report a late operation succeeded. Require a new inventory, exact original
+      target review and separate explicit confirmation. Worktree recovery remains bound to its original stricter
+      lease; the ordinary healthy same-run subscription replacement rule for non-worktree private actions cannot
+      be used to retain this checkout consent. Verify actual Git registrations, refs, quarantine, audit and
+      persisted receipt independently before retrying after a submitted write; never replay a removal.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
