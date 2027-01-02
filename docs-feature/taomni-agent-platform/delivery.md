@@ -35,7 +35,7 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
-**R3121–R3125 · local-chat 普通详情可见性与 fresh draft**。[开发检查点](rounds-3121-3125.md)。精确 `3857d37f40d7842d96ffdaddd6d1c40870e1b3bf` 独立窄复核通过；真实 Automation/compact Back 退旧显示，same-visible resize保留，原 blank model/text回来。actual mounted27/29两新红→144/144六套，独立3/3（重叠）。TC-AGENT-LOCAL-CHAT-VISIBLE-01(B) 仅普通 presentation-only authored102步/3需求，未实际浏览器，无 Review/Consent/Confirm/Start/stop或新 actual/synthetic submission；旧 TC104全不改，Native/最新完整TS未验。
+**R3121–R3125 · local-chat 普通详情可见性与 fresh draft**。[开发检查点](rounds-3121-3125.md)。精确 `3857d37f40d7842d96ffdaddd6d1c40870e1b3bf` 独立窄复核通过；真实 Automation/compact Back 退旧显示，same-visible resize保留，原 blank model/text回来。actual mounted27/29两新红→144/144六套，独立3/3（重叠）。TC-AGENT-LOCAL-CHAT-VISIBLE-01(B) 精确实际 Chromium102/102、R1–R3、34.462s，只普通 presentation，无 Review/Consent/Confirm/Start/stop或新 actual/synthetic submission；旧TC104字节不变本次未跑，integrated独立实际 noEmit TS223.583s exit0（不是原build-mode），Native/actual inference/AC19仍待验。
 
 **R3111–R3115 · 已确认原 Actor 终止关闭未决原等待**。[开发检查点](rounds-3111-3115.md)。P0精确 `ebbe51db9ac2ad564318074285f55d4e4a029ba0` 独立窄复核通过；原 confirmed normal/abnormal writer 仅该dispatch open Q cancel、unused open/allowed A expire+version，保留 answered/consumed/denied、原 decision/wake，report alone 不闭。旧 unresolved wait residue 在 settle/archive 同 durable writer gate fail closed 不造 answer/consumed/delivery、历史不隐。实际 expanded12/23→23/23 +原12/12=35/35，独立同范围；pending wake/enqueue另查，真实完整Core/OS/provider/Native未验。
 
