@@ -16,6 +16,14 @@ controller application. Background Music's system microphone consent sheet
 survived controller shutdown in run 37528790204 and covered screenshot fixtures.
 The audio playback case verifies the real loopback with the same installed device.
 
+## Local plugin QA
+
+Use the [local plugin procedure](../../.agents/skills/qa-ui-auto/references/local-plugin-qa.md)
+for any module. It covers unsigned staging, local-only signatures, paired QA
+Core builds and verification through the real offline installer. Keep all
+outputs outside production inputs and signed workflow artifact discovery.
+Production signing and publishing are exclusive to the GitHub release workflows.
+
 ## Trigger and select
 
 After **each** new manual dispatch, inspect the queued, pending and running

@@ -16,6 +16,7 @@ skill; `qa-ui-auto` remains the canonical installed name and CLI.
 
 | Request | Resource |
 |---|---|
+| Build, sign, install or exercise any local plugin | [local-plugin-qa.md](references/local-plugin-qa.md) for the paired QA Core, native isolation and production exclusions |
 | Develop/verify a feature, or tests/builds are slow | [efficient-verification.md](references/efficient-verification.md) |
 | Refactor existing behavior, shared UI/state, or investigate a regression | [regression-protection.md](references/regression-protection.md) |
 | Desktop UI and interaction changes | [ui-standard-verification.md](references/ui-standard-verification.md) |
@@ -32,6 +33,12 @@ skill; `qa-ui-auto` remains the canonical installed name and CLI.
 Do not turn routine feature work into a release checklist or full capability audit.
 
 ## Default Execution Policy
+
+For local plugin QA use ephemeral local inputs and a matching isolated QA Core.
+Keep local evidence separate from official signed fixtures, platform trust and
+release results. Production plugin signing and publication must go through the
+GitHub release workflows. After dispatch, check your own queue, cancel obsolete
+or duplicate jobs and confirm the outcome.
 
 1. Identify intended changes and affected behavior that must remain. Select the
    union of target acceptance and retained-behavior checks, tracing shared

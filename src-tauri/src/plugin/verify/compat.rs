@@ -211,7 +211,7 @@ fn compiled() -> Result<Vec<Pin>, TrustError> {
     let Some(raw) = option_env!("TAOMNI_CEF_COMPAT_PIN") else {
         return Ok(Vec::new());
     };
-    if option_env!("TAOMNI_CEF_WORKBENCH_PIN").is_some() {
+    if option_env!("TAOMNI_CEF_WORKBENCH_PIN").is_some() || super::local_qa::mixed() {
         return Err(invalid());
     }
     with_migration(

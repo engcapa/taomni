@@ -127,13 +127,11 @@ impl VerifiedPackage {
         detached_signature: &str,
         platform: &str,
     ) -> Result<Self, TrustError> {
-        Self::prepare(
-            archive,
-            detached_signature,
-            platform,
-            &super::compat::offline(detached_signature)?,
-            None,
-        )
+        let verifier = match super::local_qa::candidate(detached_signature)? {
+            Some(verifier) => verifier,
+            None => super::compat::offline(detached_signature)?,
+        };
+        Self::prepare(archive, detached_signature, platform, &verifier, None)
     }
 
     pub fn manifest(&self) -> &ModuleManifest {
@@ -283,6 +281,9 @@ fn verify_archive_snapshot(
         return Err(invalid(
             "archive SHA-256 does not match its signed metadata",
         ));
+    }
+    if verifier.local_qa.is_some() && expected.is_some() {
+        return Err(invalid("local QA package cannot come from a catalogue"));
     }
     if let Some((expected, _)) = expected {
         verify_trusted_comment(&comment, expected)?;
@@ -474,9 +475,24 @@ fn browser_candidate_rejects_extra_commands_permissions_and_backup_paths() {
 /// A forged receipt JSON is insufficient: retain and verify the actual signed
 /// archive, then compare every installed payload byte with that archive.
 pub fn verify_installed(path: &Path, platform: &str) -> Result<ModuleManifest, TrustError> {
-    verify_installed_with(path, platform, &super::workbench::installed_key(path)?)
+    Ok(inspect_installed(path, platform)?.manifest)
 }
 
+pub(super) fn inspect_installed(
+    path: &Path,
+    platform: &str,
+) -> Result<InstalledPackage, TrustError> {
+    inspect_proof(
+        path,
+        platform,
+        |signature| match super::local_qa::candidate(signature)? {
+            Some(verifier) => Ok(verifier),
+            None => super::workbench::installed_key(path),
+        },
+    )
+}
+
+#[cfg(test)]
 pub(super) fn verify_installed_with(
     path: &Path,
     platform: &str,
@@ -485,10 +501,19 @@ pub(super) fn verify_installed_with(
     Ok(inspect_installed_with(path, platform, verifier)?.manifest)
 }
 
+#[cfg(test)]
 pub(super) fn inspect_installed_with(
     path: &Path,
     platform: &str,
     verifier: &SignatureVerifier,
+) -> Result<InstalledPackage, TrustError> {
+    inspect_proof(path, platform, |_| Ok(verifier.clone()))
+}
+
+fn inspect_proof(
+    path: &Path,
+    platform: &str,
+    select: impl FnOnce(&str) -> Result<SignatureVerifier, TrustError>,
 ) -> Result<InstalledPackage, TrustError> {
     // The immutable version itself, its `versions`, slug and plugin-root
     // directories are part of the trust boundary, not just the leaf files.
@@ -500,8 +525,12 @@ pub(super) fn inspect_installed_with(
     let (archive_path, signature_path) = installed_proof_paths(path);
     reject_symlink(&signature_path)?;
     let signature = read_signature_proof(&signature_path)?;
+    let verifier = select(&signature)?;
+    if let Some(pin) = &verifier.local_qa {
+        pin.check_path(path)?;
+    }
     let mut verified =
-        verify_archive_snapshot(&archive_path, &signature, platform, verifier, None)?;
+        verify_archive_snapshot(&archive_path, &signature, platform, &verifier, None)?;
     let inspection = archive::inspect(verified.snapshot.as_file_mut(), MAX_MANIFEST_BYTES)?;
     let manifest = validate_manifest(
         &inspection.manifest_bytes,

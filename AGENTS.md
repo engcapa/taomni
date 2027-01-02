@@ -35,7 +35,7 @@ Read [UI-STANDARD](docs-feature/ui-standard/UI-STANDARD.md) and [enforcement](do
 
 ## Tests and qa-ui-auto
 
-Use the [qa-ui-auto skill](.agents/skills/qa-ui-auto/SKILL.md) for case design and verification. Limit local validation to unit, contract, static, formatting, dependency and build checks. Run browser/native cases, real installs, upgrades, cross-process, signing and permission checks through [GitHub workflows](qa-ui-auto-tests/ci/README.md).
+Use the [qa-ui-auto skill](.agents/skills/qa-ui-auto/SKILL.md) for case design and verification. Local validation includes unit, contract, static, formatting, dependency and build checks. For **any plugin** needing local QA, follow the [isolated plugin QA procedure](.agents/skills/qa-ui-auto/references/local-plugin-qa.md) for local builds, disposable QA signatures, matching QA Core verification and local native exercises. Keep production profiles, keys and release assets separate. Use [GitHub workflows](qa-ui-auto-tests/ci/README.md) for hosted coverage and release gates. Only the GitHub release workflows may sign and publish production plugins. Never promote, re-sign, upload or catalogue a local QA artifact as a production asset.
 
 ### Scope and focused tests
 

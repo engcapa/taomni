@@ -16,6 +16,7 @@ pub(super) struct SignatureVerifier {
     key: PublicKey,
     pub(super) workbench: Option<String>,
     pub(super) compat: Option<super::compat::Pin>,
+    pub(super) local_qa: Option<super::local_qa::Pin>,
 }
 
 impl SignatureVerifier {
@@ -53,6 +54,7 @@ impl SignatureVerifier {
             key,
             workbench: None,
             compat: None,
+            local_qa: None,
         })
     }
 
@@ -68,6 +70,11 @@ impl SignatureVerifier {
     }
 
     pub(super) fn verify_bytes(&self, bytes: &[u8], detached: &str) -> Result<String, TrustError> {
+        if self.local_qa.is_some() {
+            return Err(TrustError::Signature(
+                "local QA packages cannot authorize catalogues".into(),
+            ));
+        }
         let signature = parse_signature(detached)?;
         self.key
             .verify(bytes, &signature, true)
@@ -81,9 +88,29 @@ impl SignatureVerifier {
         detached: &str,
     ) -> Result<String, TrustError> {
         let signature = parse_signature(detached)?;
+        if let Some(pin) = &self.local_qa {
+            if self.compat.is_some()
+                || self.workbench.is_some()
+                || signature.untrusted_comment() != super::local_qa::LABEL
+                || signature.trusted_comment() != pin.comment()
+            {
+                return Err(TrustError::Signature("different local QA package".into()));
+            }
+        } else if signature
+            .trusted_comment()
+            .split_whitespace()
+            .any(|v| v == "scope=local-qa")
+        {
+            return Err(TrustError::Signature(
+                "local QA signature outside its scope".into(),
+            ));
+        }
         file.seek(SeekFrom::Start(0))?;
         match self.key.verify_stream(&signature) {
             Ok(mut stream) => {
+                if self.local_qa.is_some() {
+                    stream.update(super::local_qa::DOMAIN);
+                }
                 let mut buffer = [0_u8; 128 * 1024];
                 loop {
                     let count = file.read(&mut buffer)?;
@@ -96,7 +123,7 @@ impl SignatureVerifier {
                     .finalize()
                     .map_err(|error| TrustError::Signature(error.to_string()))?;
             }
-            Err(minisign_verify::Error::UnsupportedLegacyMode) => {
+            Err(minisign_verify::Error::UnsupportedLegacyMode) if self.local_qa.is_none() => {
                 // Older Tauri signers use raw Ed25519. Bound memory use;
                 // larger plugins must be signed in Minisign's streaming mode.
                 let mut bytes = Vec::new();
