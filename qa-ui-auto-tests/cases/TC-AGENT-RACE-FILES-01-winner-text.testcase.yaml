@@ -14,7 +14,7 @@ tags:
 - regression
 timeout_sec: 180
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=race-select&raceFiles=text
+- open: ${cfg.app.base_url}/?fleetFixture=race-select&raceFiles=text&raceBranch=movesOnRecheck
 - vault_setup_from_settings: qa-agent-race-files-01
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="language-switcher"]'
@@ -287,6 +287,38 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-race-changes"]'
     contains: Modified 1
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-race-check-branch"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-race-branch-report"]'
+    contains: The branch points to a different commit.
+- assert_not_visible: '[data-testid="fleet-race-files-toggle"]'
+- assert_not_visible: '[data-testid="fleet-race-files"]'
+- assert_not_visible: '[data-testid="fleet-race-draft-check"]'
+- assert_not_visible: '[data-testid="fleet-race-commit-save"]'
+- assert_not_visible: '[data-testid="fleet-race-draft"]'
+- press:
+    selector: '[data-testid="fleet-race-commit-check"]'
+    key: Enter
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-commit-result"]'
+    equals: Candidate commit saved to a private local Git reference.
+- assert_text_equals:
+    selector: '[data-testid="fleet-race-branch-use"]'
+    equals: No worktree is using the base branch.
+- assert_text:
+    selector: '[role="status"]:has([data-testid="fleet-race-commit-result"])'
+    contains: d42750e5d8f4da0d204a5a199dc2b7da187f3743
+- assert_text:
+    selector: '[role="status"]:has([data-testid="fleet-race-commit-result"])'
+    contains: refs/taomni/candidates/T-202/disp-maple
+- assert_text:
+    selector: '[role="status"]:has([data-testid="fleet-race-commit-result"])'
+    contains: This worktree report does not grant exclusive access or allow a merge.
+- assert_focus_on: '[data-testid="fleet-race-commit-check"]'
+- assert_not_visible: '[data-testid="confirm-dialog"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -701,6 +733,62 @@ verification:
       expectation: A new comparison removes the checked receipt.
     - step: 124
       expectation: A new comparison removes the checked occupancy hint.
+  - id: R9
+    requirement: After the base branch moves, use only read-only verification of the earlier private save.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-PAT-15
+    actions:
+    - 127
+    - 134
+    results:
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 135
+    - 136
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+    - 142
+    checkpoints:
+    - step: 128
+      expectation: The independent branch check shows movement from the original commit.
+    - step: 129
+      expectation: Moved branches have no file review entry.
+    - step: 130
+      expectation: Original source text is withheld.
+    - step: 131
+      expectation: A new candidate preview is unavailable.
+    - step: 132
+      expectation: No new save may be submitted.
+    - step: 133
+      expectation: No old candidate draft is restored.
+    - step: 135
+      expectation: A read-only check can find the earlier private commit despite branch movement.
+    - step: 136
+      expectation: Report the original worktree observation separately.
+    - step: 137
+      expectation: The independently checked object matches the earlier saved object.
+    - step: 138
+      expectation: The independently checked reference matches the earlier private reference.
+    - step: 139
+      expectation: Occupancy grants neither exclusive access nor merge authorization.
+    - step: 140
+      expectation: Keyboard focus returns to the read-only result check.
+    - step: 141
+      expectation: Checking the saved result does not open another confirmation.
+    - step: 142
+      expectation: No runtime errors.
   visual:
   - check: Inspect both locales in narrow and wide windows with light and dark themes.
     method: manual
@@ -774,4 +862,29 @@ verification:
       a missing or mismatched saved object, or an unrelated reference must remain unconfirmed. Only absence of
       both the operation and destination proves an unsaved result. Repeated checks must not write Git objects
       or refs, create new operations or move the base branch.
-ui_standard: *id001
+  - check: After an actual private save and a lost acknowledgement, advance the base branch in the disposable
+      repository without modifying the private candidate. Refresh the original owner and branch observation.
+      Verify the saved result by independently checking the direct reference. Repeat on both Git object formats
+      and with an occupied base branch. Try after loss of the original subscription or Vault authorization.
+    method: external
+    reason: Readback must still identify precisely the original saved object and reference when the base moved.
+      The original file text, candidate preview and new save must be unavailable. Unauthorized checks fail
+      without revealing the private result. Readback and occupancy do not acquire branch exclusivity, move
+      any ref or authorize a later fast-forward.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-01
+- UI-DLG-04
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-PAT-15
+- UI-SEL-01
