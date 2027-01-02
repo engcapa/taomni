@@ -11,7 +11,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-fn git(root: &Path, args: &[&str], input: &[u8]) -> Vec<u8> {
+pub(in super::super) fn git(root: &Path, args: &[&str], input: &[u8]) -> Vec<u8> {
     let mut child = Command::new("git")
         .env_clear()
         .env("PATH", "/usr/local/bin:/usr/bin:/bin")
