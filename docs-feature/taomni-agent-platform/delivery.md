@@ -39,6 +39,8 @@
 
 **R3001–R3005 · 原 OFS 对象位置见证**。[开发检查点](rounds-3001-3005.md)。原 pack 和 idx、完整依赖及两个采集点分别核实，旧 loose/direct 模式不变；真实可丢弃 Git 源码定向 53/53。仅内部证据基础，未开放 OFS 的本人入口、复制、恢复或清理，未执行完整 Native。
 
+**R2996–R3000 · 原目录名单和 include 图审核失效**。[开发检查点](rounds-2996-3000.md)。Settings、新建运行和实际 Automation 弹层打断后旧票据不可复用，原合法非运行历史保留；两条自然浏览器流程保留原断言，组件/IPC 96/96，精确浏览器及真实 Native/CLI 待核。
+
 **R2986–R2990 · 原 LSP 活动历史的 master 与独立 Worker 事件**。[开发检查点](rounds-2986-2990.md)。原八种 language mode/recipe/phase/exit/start 与独立唯一本人审批及原/current event；矛盾 selected page 拒绝、不可遗漏 missing job，保留原 terminal/unrelated/owner-line/late cancel，不扩 DAP。独立复核 actual v32/v40 SQLite 5/5 两 serde，七个原 LSP 用例外验增量，真实 Native/clangd/CLI 未验。
 
 **R2981–R2985 · 原本机预览已接受 socket 的退役写 fence**。[开发检查点](rounds-2981-2985.md)。原 lease/owner/epoch/monotonic deadline 独立短 fence，lock/shutdown 先 retire 后公布 global veto、监听 join 在外，已接受 partial request 撤回后零新字节，先前 OS-accepted 不可召回。真实 disposable loopback baseline226 bytes→4/4，独立审查，TC203原100步不变及本机预览外验；完整 Native service/实际 SSH tunnel 待验。
