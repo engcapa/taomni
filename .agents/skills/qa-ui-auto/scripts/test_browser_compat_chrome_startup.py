@@ -8,6 +8,16 @@ from qa_ui_auto.fixtures.browser_compat import chrome_startup as startup
 
 
 class ChromeFailureEvidence(TestCase):
+    def test_controlled_launch_errors_are_redacted_even_with_executable_paths_and_urls(self):
+        collector = startup.Startup()
+        collector.drain(BytesIO(
+            b"Sandbox cannot access executable D:/sensitive/chrome.exe\n"
+            b"Network service crashed or was terminated, confidential process details\n"
+            b"GPU process launch failed: error_code=4321\n"
+            b"URL https://sensitive.invalid/x net_error -138 net_error -385\n"))
+        self.assertEqual(collector.categories, {
+            "sandboxExecutable", "networkServiceGone", "gpuLaunch", "networkAccessDenied", "localNetworkChecks"})
+
     def test_bounded_classification_has_no_free_text_or_network_addresses(self):
         collector = startup.Startup()
         collector.drain(BytesIO(

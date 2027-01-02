@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .chrome_startup import _ERRORS
-from .lab_access import IP, V6, TLS
+from .lab_access import HTTP, IP, V6, TLS
 
 
 # These tabs are opened in a new profile only after the real preflight has
@@ -23,24 +23,37 @@ def control_urls(lab):
 
 
 _STAGES = {
+    "REQUEST_ALIVE": "created",
     "URL_REQUEST_START_JOB": "request",
+    "CANCELLED": "cancelled",
+    "PROXY_RESOLUTION_SERVICE": "proxy",
     "PROXY_RESOLUTION_SERVICE_RESOLVED_PROXY_LIST": "proxyResolved",
     "HOST_RESOLVER_MANAGER_REQUEST": "resolver",
+    "HOST_RESOLVER_MANAGER_IPV6_REACHABILITY_CHECK": "ipv6Check",
     "HOST_RESOLVER_MANAGER_HOSTS_HIT": "hosts",
     "HOST_RESOLVER_MANAGER_CACHE_HIT": "cache",
     "DNS_TRANSACTION": "dnsQuery",
     "TCP_CONNECT": "tcp",
+    "TCP_CONNECT_JOB_CONNECT": "tcpJob",
+    "TCP_CONNECT_JOB_VERIFY_IP_ENDPOINT_USABLE": "endpointUsable",
+    "TCP_CONNECT_JOB_CONNECTOR_CONNECT_START": "connector",
+    "TCP_STREAM_ATTEMPT_CONNECT": "tcpStream",
+    "UDP_CONNECT": "udp",
     "URL_REQUEST_REDIRECTED": "redirect",
     "TCP_CLIENT_SOCKET_POOL_REQUESTED_SOCKET": "pool",
     "TRANSPORT_CONNECT_JOB_CONNECT": "connectJob",
     "HOST_RESOLVER_SERVICE_ENDPOINT_REQUEST": "endpoint",
+    "HOST_RESOLVER_SERVICE_ENDPOINTS_UPDATED": "endpointUpdated",
     "HTTP_STREAM_JOB_CONTROLLER": "stream",
     "HTTP_STREAM_POOL_GROUP_ALIVE": "streamGroup",
     "SOCKET_ALIVE": "socket",
     "TCP_CONNECT_ATTEMPT": "attempt",
     "SSL_CONNECT": "tls",
+    "SSL_HANDSHAKE_ERROR": "tlsHandshakeFailure",
     "HTTP_TRANSACTION_SEND_REQUEST": "send",
     "HTTP_TRANSACTION_READ_HEADERS": "receive",
+    "HTTP2_SESSION_SEND_HEADERS": "sendH2",
+    "HTTP2_SESSION_RECV_HEADERS": "receiveH2",
 }
 
 
@@ -64,19 +77,29 @@ def _events(data):
         yield types.get(row.get("type")), row["source"]["id"], row.get("params") or {}
 
 
-def _summary(data, host):
+def _summary(data, host, *, literal=False):
     rows = list(_events(data))
-    names = {host, f"{host}:{TLS}", f"https://{host}:{TLS}"}
-    addresses = {f"{IP}:{TLS}": "ipv4", f"[{V6}]:{TLS}": "ipv6"}
-    matched = set()
+    addresses = {f"{addr}:{port}": family for port in ((TLS, HTTP) if literal else (TLS,))
+                 for addr, family in ((IP, "ipv4"), (f"[{V6}]", "ipv6"))}
+    origins = ({("https" if authority.endswith(f":{TLS}") else "http") + "://" + authority
+                for authority in addresses} if literal else {f"https://{host}:{TLS}"})
+    names = (set(addresses) | {IP, V6, f"[{V6}]"} if literal else {host, f"{host}:{TLS}"}) | origins
+    matched, datagrams, probes = set(), set(), set()
     dependencies = []
-    for _, source, info in rows:
+    for stage, source, info in rows:
         related = info.get("source_dependency")
         if isinstance(related, dict) and type(related.get("id")) is int:
             dependencies.append((source, related["id"]))
+        if stage == "udp":
+            datagrams.add(source)
+            # HostResolverManager::StartIPv6ReachabilityCheck creates a
+            # datagram with the resolver's source as dependency. An absent
+            # global IPv6 route must not be attributed to the lab TCP socket.
+            if info.get("address") == "[2001:4860:4860::8888]:443":
+                probes.add(source)
         if (info.get("host") in names or info.get("hostname") in names
                 or info.get("destination") in names or info.get("group_id") in names
-                or str(info.get("url", "")).startswith(f"https://{host}:{TLS}/")
+                or any(str(info.get("url", "")).startswith(o + "/") for o in origins)
                 or info.get("address") in addresses
                 or any(item in addresses for item in info.get("address_list", []))):
             matched.add(source)
@@ -86,20 +109,36 @@ def _summary(data, host):
             break
         matched.update(more)
     stages, errors, targets = set(), set(), set()
+    detail = {key: set() for key in ("ipv6Probe", "udpErrors", "dnsKinds", "httpKinds")}
     for stage, source, info in rows:
         if source not in matched:
             continue
+        error = info.get("net_error")
+        if source in datagrams:
+            if source in probes:
+                detail["ipv6Probe"].add("started")
+            if type(error) is int and error < 0:
+                bucket = "ipv6Probe" if source in probes else "udpErrors"
+                detail[bucket].add(_ERRORS.get(error, "other"))
+            continue
         if stage:
             stages.add(stage)
+        if stage == "resolver" and type(info.get("is_speculative")) is bool:
+            detail["dnsKinds"].add("speculative" if info["is_speculative"] else "requested")
+        if stage == "ipv6Check" and type(info.get("ipv6_available")) is bool:
+            detail["ipv6Probe"].add("available" if info["ipv6_available"] else "unavailable")
+        if stage == "request" and "request_type" in info:
+            detail["httpKinds"].add({"main frame": "main", "subframe": "frame"}
+                                    .get(info["request_type"], "other"))
         if stage == "attempt" and "address" in info:
             targets.add(addresses.get(info.get("address"), "other"))
-        error = info.get("net_error")
         if type(error) is int and error < 0:
             errors.add(_ERRORS.get(error, "other"))
-    return dict(stages=sorted(stages), failures=sorted(errors), attempts=sorted(targets))
+    return dict(stages=sorted(stages), failures=sorted(errors), attempts=sorted(targets),
+                **{key: sorted(values) for key, values in detail.items() if values})
 
 
-def classify(path, host):
+def classify(path, host, *, literal=False):
     # Never persist raw URLs, cookies, endpoints, process arguments or errors.
     # The enclosing TemporaryDirectory owns the file even if launch fails.
     try:
@@ -108,7 +147,7 @@ def classify(path, host):
             data = stream.read(limit + 1)
             if len(data) > limit:
                 return {"status": "oversize"}
-        return _summary(data.decode("utf-8", errors="replace"), host)
+        return _summary(data.decode("utf-8", errors="replace"), host, literal=literal)
     except (OSError, AttributeError, KeyError, TypeError, ValueError, RecursionError):
         return {"status": "unavailable"}
     finally:

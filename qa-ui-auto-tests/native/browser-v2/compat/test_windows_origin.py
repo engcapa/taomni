@@ -1,5 +1,6 @@
 """No Chrome launch or network access in these contract tests."""
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import sys
@@ -9,6 +10,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import windows_origin as origin
+from qa_ui_auto.fixtures.browser_compat import chrome_preflight_log as log, chrome_preflight_win as win
 from qa_ui_auto.steps import StepError
 
 
@@ -66,7 +68,95 @@ class ReferenceOriginTests(unittest.TestCase):
             origin.main()
 
 
+class WindowsReferenceImageTests(unittest.TestCase):
+    def test_ace_observation_reports_grants_without_sids_or_inherited_only_rules(self):
+        ordinary, restricted = tuple(win.CAPABILITIES)[:2]
+        acl = Mock()
+        entries = [
+            ((0, 16), 0x1200a9, ordinary), ((0, 0), 0xa0000000, restricted),
+            ((0, 0), 0x1f01ff, "current-sensitive-account"),
+            ((1, 0), 0x1f01ff, "S-1-15-2-1"), ((0, 8), 0x1f01ff, "S-1-15-2-2"),
+            ((0, 0), 0x120089, "S-1-1-0"), ((0, 0), 0x1f01ff, "unrelated-sensitive-account"),
+        ]
+        acl.GetAceCount.return_value = len(entries)
+        acl.GetAce.side_effect = entries.__getitem__
+        self.assertEqual(win.read_execute(acl, str, "current-sensitive-account"),
+                         ["chromeInstall", "currentUser", "lpacChromeInstall"])
+        self.assertEqual(win.read_execute(None, str, "other"), ["nullDacl"])
+        acl.GetAceCount.return_value = 257
+        self.assertEqual(win.read_execute(acl, str, "other"), ["oversize"])
+
+    def test_reference_snapshot_is_bound_to_the_verified_image_and_fixed_roles(self):
+        owner = Mock()
+        owner.exe.return_value = __file__
+        args = [["--type=renderer"], ["--type=gpu-process"], ["--type=utility",
+                "--utility-sub-type=network.mojom.NetworkService", "--sensitive=unreported"]]
+        children = [Mock() for _ in args]
+        for child, values in zip(children, args):
+            child.exe.return_value = __file__
+            child.cmdline.return_value = values
+        owner.children.return_value = children
+        for appcontainer, result in ((True, "networkContainer"), (False, "networkDesktop")):
+            with patch("qa_ui_auto.fixtures.browser_compat.windows_identity.read_token",
+                       return_value=SimpleNamespace(container=appcontainer)) as token:
+                self.assertEqual(win.processes(owner, Path(__file__)), ["gpu", "network", result, "renderer"])
+                token.assert_called_once_with(children[-1])
+        self.assertEqual(win.processes(owner, Path(origin.__file__)), ["ownerGone"])
+        self.assertEqual(win.role(args[-1] + args[0]), "other")
+        self.assertEqual(win.role(["--type=utility", "--utility-sub-type=network.mojom.NetworkServiceX"]), "other")
+        with patch("qa_ui_auto.fixtures.browser_compat.windows_identity.read_token",
+                   side_effect=StepError("sensitive")):
+            self.assertEqual(win.processes(owner, Path(__file__)), ["gpu", "network", "renderer", "unavailable"])
+
+    @unittest.skipUnless(os.name == "nt", "read-only Windows ACL check")
+    def test_current_windows_interpreter_has_an_observable_dacl(self):
+        result = win.install(Path(sys.executable).resolve(strict=True))
+        self.assertEqual(set(result), {"executable", "library"})
+        self.assertIsInstance(result["executable"], list)
+
+
 class OriginLogTests(unittest.TestCase):
+    def capture(self, *events):
+        names = {name: i for i, name in enumerate(sorted({name for name, _, _ in events}))}
+        return json.dumps(dict(constants={"logEventTypes": names}, events=[
+            dict(type=names[name], source=dict(id=source), params=params)
+            for name, source, params in events]))
+
+    def test_resolver_probe_is_not_a_failed_tcp_attempt_or_a_document_request(self):
+        host = "private.bv3.example.org"
+        data = self.capture(
+            ("HOST_RESOLVER_MANAGER_REQUEST", 11, {"host": host, "is_speculative": True}),
+            ("SOCKET_ALIVE", 12, {"source_dependency": {"id": 11}}),
+            ("UDP_CONNECT", 12, {"address": "[2001:4860:4860::8888]:443"}),
+            ("UDP_CONNECT", 12, {"net_error": -109}),
+            ("HOST_RESOLVER_MANAGER_IPV6_REACHABILITY_CHECK", 11, {"ipv6_available": False}),
+            ("HOST_RESOLVER_MANAGER_HOSTS_HIT", 11, {"secret": "never dump DNS replies"}),
+            ("UDP_CONNECT", 13, {"net_error": -105}))
+        self.assertEqual(log._summary(data, host), dict(
+            stages=["hosts", "ipv6Check", "resolver"], attempts=[], failures=[],
+            ipv6Probe=["started", "unavailable", "unreachable"], dnsKinds=["speculative"]))
+
+    def test_literal_http_and_https_stages_do_not_count_as_a_named_navigation(self):
+        host = "private.bv3.example.org"
+        url = f"http://{origin.IP}:{log.HTTP}/dont-print"
+        other = f"https://[{origin.V6}]:{origin.TLS}/dont-print"
+        data = self.capture(
+            ("REQUEST_ALIVE", 10, {"url": url}),
+            ("URL_REQUEST_START_JOB", 10, {"url": url, "request_type": "main frame"}),
+            ("TCP_CONNECT_JOB_CONNECT", 11, {"source_dependency": {"id": 10}}),
+            ("TCP_CONNECT_JOB_VERIFY_IP_ENDPOINT_USABLE", 11, {}),
+            ("TCP_CONNECT_ATTEMPT", 11, {"address": f"{origin.IP}:{log.HTTP}"}),
+            ("TCP_CONNECT_ATTEMPT", 11, {"net_error": -138}),
+            ("URL_REQUEST_START_JOB", 12, {"url": other, "request_type": "main frame"}),
+            ("HTTP_TRANSACTION_SEND_REQUEST", 12, {"cookie": "dont-print"}),
+            ("HTTP_TRANSACTION_READ_HEADERS", 12, {"authorization": "dont-print"}),
+            ("REQUEST_ALIVE", 13, {"url": other.replace("https:", "http:")}),
+            ("TCP_CONNECT_ATTEMPT", 13, {"net_error": -202}))
+        self.assertEqual(log._summary(data, host), dict(stages=[], failures=[], attempts=[]))
+        self.assertEqual(log._summary(data, host, literal=True), dict(
+            stages=["attempt", "created", "endpointUsable", "receive", "request", "send", "tcpJob"],
+            attempts=["ipv4"], failures=["networkAccessDenied"], httpKinds=["main"]))
+
     def test_truncated_capture_keeps_only_scoped_categories_and_deletes_raw_log(self):
         import json
         import tempfile

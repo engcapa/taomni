@@ -177,6 +177,8 @@ def opened(case, name, route):
             args[-1:] = control_urls(lab)
         capture = scratch / "origin-events.json" if observe and preflight else None
         if capture:
+            from . import chrome_preflight_win
+            case.record(name + "-install", chrome_preflight_win.install(browser))
             args.insert(1, "--log-net-log=" + str(capture))
         if observe:
             lab.access.reference_hello = 0
@@ -203,11 +205,17 @@ def opened(case, name, route):
         finally:
             closed = "incomplete"
             try:
-                closed = retire(proc, owner, preflight_browser=browser if capture else None)
+                try:
+                    if capture:
+                        case.record(name + "-desktop", dict(
+                            processes=chrome_preflight_win.processes(owner, browser),
+                            windows=chrome_preflight_win.windows(owner)))
+                finally:
+                    closed = retire(proc, owner, preflight_browser=browser if capture else None)
             finally:
                 startup.finish()
                 if capture:
                     from .chrome_preflight_log import classify
-                    case.record(name + "-network", dict(classify(capture, lab.access.name),
-                                                        window=closed))
+                    case.record(name + "-network", dict(
+                        classify(capture, lab.access.name, literal=controls), window=closed))
         until(lambda: not lab.proxies.tunnels, "A reference browser relay failed to retire", 8)

@@ -56,12 +56,11 @@ def exercise(result):
     # This independent lab is retired before the campaign starts. It shares no
     # counters, browser, profile, relay, signed package or socket with the case.
     def record(key, data):
-        if key == TASK + "-startup":
-            result["startup"] = data
-        if key == TASK + "-network":
-            result["network"] = data
-        if key == "chrome-origin-check-network":
-            result["literalNetwork"] = data
+        for field in ("startup", "network", "desktop", "install"):
+            if key == TASK + "-" + field:
+                result[field] = data
+            if key == "chrome-origin-check-" + field:
+                result["literal" + field.capitalize()] = data
 
     with ExitStack() as stack:
         case = SimpleNamespace(number=35, stack=stack, owner=SimpleNamespace(values={}), record=record)

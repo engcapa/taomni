@@ -10,11 +10,22 @@ import threading
 # Chrome's TLS socket diagnostics use a negative net_error. Keep a small fixed
 # vocabulary, including one bucket for codes we do not know.
 _ERRORS = {
-    -7: "timedOut", -102: "refused", -105: "dns", -107: "tlsProtocol",
+    -3: "aborted", -7: "timedOut", -10: "accessDenied", -20: "blockedClient",
+    -21: "networkChanged", -22: "blockedPolicy", -100: "closed", -101: "reset",
+    -102: "refused", -105: "dns", -106: "offline", -107: "tlsProtocol", -108: "invalidAddress",
     -109: "unreachable", -111: "tunnel", -118: "connectTimeout",
-    -130: "proxy", -137: "nameResolution", -200: "hostname",
+    -130: "proxy", -137: "nameResolution", -138: "networkAccessDenied", -200: "hostname",
     -201: "certificateDate", -202: "authority", -207: "certificate",
-    -214: "certificateTransparency", -356: "quic",
+    -214: "certificateTransparency", -312: "unsafePort", -336: "unsupportedProxy",
+    -356: "quic", -385: "localNetworkChecks",
+}
+_LAUNCH = {
+    b"GPU process isn't usable": "gpu",
+    b"GPU process launch failed": "gpuLaunch",
+    b"Failed to launch GPU process": "gpuLaunch",
+    b"Failed to create a ProcessSingleton": "profile",
+    b"Sandbox cannot access executable": "sandboxExecutable",
+    b"Network service crashed or was terminated": "networkServiceGone",
 }
 _CODE = re.compile(rb"\bnet_error\s*(?:=|:)?\s*(-[1-9][0-9]{0,3})\b")
 
@@ -30,10 +41,7 @@ class Startup:
                 while block := stream.readline(8192):
                     for match in _CODE.finditer(block):
                         self.categories.add(_ERRORS.get(int(match[1]), "other"))
-                    if b"GPU process isn't usable" in block:
-                        self.categories.add("gpu")
-                    if b"Failed to create a ProcessSingleton" in block:
-                        self.categories.add("profile")
+                    self.categories.update(key for message, key in _LAUNCH.items() if message in block)
         except (OSError, ValueError):
             self.categories.add("pipe")
 
