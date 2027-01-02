@@ -32,7 +32,7 @@ steps:
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
 - assert_browser_compat: lures
-- fill: {selector: '[data-testid="bv2-address"]', value: 'https://127.0.0.1:38574/disallowed'}
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://127.0.0.1:1980/disallowed'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - wait_for: '[data-page-failure]'
 - assert_browser_compat: blocked-input
@@ -402,7 +402,7 @@ verification:
     - {step: 15, expectation: The idle identity has no active worker.}
     - {step: 16, expectation: A fresh identity requires its own first-use review.}
     - {step: 19, expectation: Both proxy lures are installed. A positive connection proves the system listener is working.}
-    - {step: 22, expectation: The browser explicitly declines a loopback destination.}
+    - {step: 22, expectation: The reserved desktop control port is rejected on loopback before admission.}
     - {step: 23, expectation: 'No connection, page surface or engine was created for that destination.'}
     - {step: 26, expectation: The first-use dialog defaults to cancellation.}
     - {step: 27, expectation: The dialog discloses the independent real-time route.}

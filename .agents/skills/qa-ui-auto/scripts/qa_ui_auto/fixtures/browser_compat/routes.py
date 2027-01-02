@@ -38,7 +38,7 @@ def plan(_):
 
 
 class Forbidden:
-    """A positive local listener for forbidden literals and the private DNS answer."""
+    """Require zero connections to the reserved desktop control port, including via DNS."""
     def __init__(self):
         self.servers = []
         self.connections = 0
@@ -48,7 +48,7 @@ class Forbidden:
             self.connections += 1
             writer.close()
         for address in ("127.0.0.1", "::1"):
-            self.servers.append(await asyncio.start_server(reject, address, TLS))
+            self.servers.append(await asyncio.start_server(reject, address, 1980))
 
     def config(self, key):
         return {"route": key in PAGES, "blocked": key == "direct"}

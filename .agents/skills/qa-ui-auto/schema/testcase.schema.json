@@ -3572,6 +3572,7 @@
         },
         "assert_browser_compat": {
           "enum": [
+            "child", "markdown", "opening", "reentry", "scripted",
             "adjacent", "after-lock", "agent", "always", "atlas",
             "authenticated", "automatic", "automatic-denial", "backup", "base",
             "baseline", "before-close", "blank", "blocked", "blocked-input",
@@ -3616,6 +3617,7 @@
         },
         "browser_compat_action": {
           "enum": [
+            "click-link", "click-popup",
             "after-layout", "arm-blocked", "arm-direct", "arm-direct-relay", "arm-http",
             "arm-http-relay", "arm-restricted", "arm-socks", "arm-socks-relay", "bad-signature",
             "bind", "bound-stage", "cancel-final", "cancel-start", "choose-custom",

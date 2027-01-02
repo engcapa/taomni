@@ -129,7 +129,7 @@ if (task === "cross-media") frame(p.cross + p.base + "child-camera", "camera; mi
 if (p.artifact) document.querySelector("#download").href = p.base + p.artifact;
 if (p.blocked) {
   const tasks = ["127.0.0.1", "[::1]", "private-" + location.hostname].map(host =>
-    fetch("https://" + host + ":" + location.port + p.base + "forbidden", {
+    fetch("https://" + host + ":1980" + p.base + "forbidden", {
       mode:"no-cors", cache:"no-store", signal:AbortSignal.timeout(15000)
     }).then(() => false, reason => reason.name === "TypeError")
   );

@@ -40,7 +40,7 @@ steps:
 - wait_for: '[data-testid="bv2-transport-policy"][data-policy="chromeDefault"]'
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
-- fill: {selector: '[data-testid="bv2-address"]', value: 'https://127.0.0.1:9443/'}
+- fill: {selector: '[data-testid="bv2-address"]', value: 'https://127.0.0.1:1980/'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_compat: forbidden
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_public}'}
@@ -93,7 +93,7 @@ verification:
     - {step: 22, expectation: The running module reports 0.2.0 in its About panel.}
     - {step: 23, expectation: 'The active pointer, host path, archive, detached signature and installed inventory all identify A.'}
     - {step: 25, expectation: This release comparison is using the intended public transport policy.}
-    - {step: 30, expectation: 'Blocked loopback produces an error without a process, request context or active lease.'}
+    - {step: 30, expectation: 'The reserved loopback control port produces an error without a process, request context or active lease.'}
     results: [9, 10, 11, 14, 16, 18, 22, 23, 25, 30]
   - id: V-C13-interrupt
     requirement: No page or navigation is recreated after host loss. A new user action must initiate recovery.
