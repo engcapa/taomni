@@ -20,11 +20,14 @@ impl Readmission {
             Self::Staggered(n) if active >= 2 && (3..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
             Self::Replacement {
                 kind: Retirement::Unused | Retirement::Inactive,
-                gap,
+                history,
                 ..
-            } if active >= 2 && gap.is_none_or(|n| (2..=MAX_REVIEW_PERIODS).contains(&n)) => {
-                Some(gap.unwrap_or(1))
-            }
+            } if active >= 2 => match history {
+                ReplacementHistory::LastClose => Some(1),
+                ReplacementHistory::SingleExit(n) | ReplacementHistory::JointExit(n) => {
+                    (2..=MAX_REVIEW_PERIODS).contains(&n).then_some(n)
+                }
+            },
             Self::Series(n) if (2..=7 - active).contains(&n) => Some(n),
             Self::Window(n) if active < 6 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
             Self::Rejoined(n)

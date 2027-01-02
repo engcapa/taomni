@@ -28,6 +28,15 @@ pub(in crate::orchestration) use predecessor::{OriginalFunding, Retirement, Unus
 // This does not extend any other type of personal renewal authorization.
 pub(in crate::orchestration) const MAX_REVIEW_PERIODS: usize = 12;
 
+/// A replacement always names the departing payer. Only an explicit
+/// interval can reach back past the last close, and its history is exact.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::orchestration) enum ReplacementHistory {
+    LastClose,
+    SingleExit(usize),
+    JointExit(usize),
+}
+
 /// Reading a series of reductions and reading an interval with unchanged
 /// membership are separate choices. Neither may extend an immediate review.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,7 +57,7 @@ pub(in crate::orchestration) enum Readmission {
     // bind the named exit. Neither can reuse an ordinary readmission.
     Replacement {
         kind: Retirement,
-        gap: Option<usize>,
+        history: ReplacementHistory,
         leaving: [u8; 16],
     },
     Rejoined(usize),

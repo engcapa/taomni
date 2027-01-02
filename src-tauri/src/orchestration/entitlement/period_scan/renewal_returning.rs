@@ -2,7 +2,7 @@
 //! review may omit specific candidates but cannot add or reorder members.
 use super::{Consent, Lease, Member, Result, Retirement, Snapshot, Terms, Value, changed, json};
 use crate::orchestration::{
-    budget_cycles::restricted::{OriginalFunding, Readmission, Returning},
+    budget_cycles::restricted::{OriginalFunding, Readmission, ReplacementHistory, Returning},
     store::OrchestrationStore,
 };
 use std::collections::BTreeSet;
@@ -176,7 +176,20 @@ impl ReturningGroup {
 
     pub(super) fn replacement_gap_periods(&self) -> Option<usize> {
         match self.mode {
-            Some(Readmission::Replacement { gap, .. }) => gap,
+            Some(Readmission::Replacement {
+                history: ReplacementHistory::SingleExit(n),
+                ..
+            }) => Some(n),
+            _ => None,
+        }
+    }
+
+    pub(super) fn replacement_remaining_periods(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::Replacement {
+                history: ReplacementHistory::JointExit(n),
+                ..
+            }) => Some(n),
             _ => None,
         }
     }
@@ -266,6 +279,9 @@ impl ReturningGroup {
                 result["readmittedAccount"] = json!(self.items[0].0.account_alias);
                 if let Some(count) = self.replacement_gap_periods() {
                     result["replacementGapPeriods"] = json!(count);
+                }
+                if let Some(count) = self.replacement_remaining_periods() {
+                    result["replacementRemainingPeriods"] = json!(count);
                 }
             }
             Some(

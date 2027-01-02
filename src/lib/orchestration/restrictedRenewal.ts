@@ -226,7 +226,8 @@ function permitted(source: Rebuild, value: RestrictedReview) {
   }
   if (!validReturnHistory(source, source.resetAtMs, source.evidence.accounts.length, history,
     source.evidence.accounts.map((row) => row.accountAlias),
-    source.absentPeriods || source.remainingPeriods || source.staggeredPeriods || source.repeatedPeriods ? returningAliases(value) : [])) return false;
+    source.absentPeriods || source.remainingPeriods || source.staggeredPeriods || source.repeatedPeriods
+      || source.replacementRemainingPeriods ? returningAliases(value) : [])) return false;
   return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
 }
 
@@ -400,6 +401,8 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     + Number(!!groupReview) + Object.keys(depthFields(source)).length)
     || Object.hasOwn(r, "replacementGapPeriods") !== !!source.replacementGapPeriods
     || r.replacementGapPeriods !== source.replacementGapPeriods
+    || Object.hasOwn(r, "replacementRemainingPeriods") !== !!source.replacementRemainingPeriods
+    || r.replacementRemainingPeriods !== source.replacementRemainingPeriods
     || Object.hasOwn(r, "singleGapPeriods") !== !!source.singleGapPeriods || r.singleGapPeriods !== source.singleGapPeriods
     || Object.hasOwn(r, "remainingPeriods") !== !!source.remainingPeriods || r.remainingPeriods !== source.remainingPeriods
     || Object.hasOwn(r, "staggeredPeriods") !== !!source.staggeredPeriods || r.staggeredPeriods !== source.staggeredPeriods

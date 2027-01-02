@@ -36,6 +36,9 @@ export function describePriorReturns(
   if (selected?.staggeredPeriods) {
     return t("orchestration.limitedStaggeredSummary", { count: selected.staggeredPeriods }) + " " + changes;
   }
+  if (selected?.replacementRemainingPeriods) {
+    return t("orchestration.limitedReplacementRemainingSummary", { count: selected.replacementRemainingPeriods }) + " " + changes;
+  }
   if (selected?.remainingPeriods) {
     return t("orchestration.limitedRemainingSummary", { count: selected.remainingPeriods }) + " " + changes;
   }

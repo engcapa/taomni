@@ -285,6 +285,11 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
       || ["singleGapPeriods", "replacementGapPeriods", "reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
         .some((key) => Object.hasOwn(op, key))) throw new Error();
   } else if (returnPayer && (remaining !== null || query.has("staggeredReturn"))) throw new Error();
+  const jointReplacement = Object.hasOwn(op, "replacementRemainingPeriods");
+  if (jointReplacement && (!replacement || op.replacementRemainingPeriods !== 2 || query.get("replacementRemaining") !== "2"
+    || ["replacementGapPeriods", "singleGapPeriods", "remainingPeriods", "staggeredPeriods", "reductions",
+      "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"].some((key) => Object.hasOwn(op, key)))) throw new Error();
+  if (returnPayer && query.has("replacementRemaining") && !jointReplacement) throw new Error();
   const replacingEarlier = Object.hasOwn(op, "replacementGapPeriods");
   if (replacingEarlier && (!replacement || op.replacementGapPeriods !== 3 || query.get("replacementGap") !== "3"
     || ["singleGapPeriods", "reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
@@ -341,9 +346,10 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
       singleGap: (replacingEarlier || op.singleGapPeriods === 3)
         && (singleGap === "paid" || singleGap === "unused") ? singleGap : undefined,
       absentHistory: op.absentPeriods === absentDuration,
-      staggered, remainingHistory: remaining === "paid" || remaining === "unused" ? remaining : undefined,
+      staggered, remainingHistory: jointReplacement ? returnPayer === "paid" ? "paid" : "unused"
+        : remaining === "paid" || remaining === "unused" ? remaining : undefined,
       repeatedHistory: op.repeatedPeriods === (duration ?? 5),
-      rejoinedHistory: staggered || op.rejoinedPeriods === (duration ?? 2) || op.remainingPeriods === (duration ?? 2),
+      rejoinedHistory: jointReplacement || staggered || op.rejoinedPeriods === (duration ?? 2) || op.remainingPeriods === (duration ?? 2),
       retainedHistory: op.reviewedPeriods === (duration ?? 2), series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
       || (returnPayer !== undefined && op.previousAccounts === 2), header, terms };
     return { ...header, terms, ...selected, ...(combined ? { combinedExit: true } : {}), status: "scanning" };

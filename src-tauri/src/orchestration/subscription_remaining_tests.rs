@@ -203,3 +203,181 @@ fn r2438_final_return_rechecks_original_current_and_remaining_dispatches_in_the_
         assert!(renewal(&f.d, accepted(&f, 200, 2)).is_ok());
     }
 }
+
+fn replacement_request(f: &Joint, amount: u128, paid: bool, depth: usize) -> Value {
+    let mut op = f.ask(amount);
+    op["type"] = json!("replacePayer");
+    op["previousAccounts"] = json!(f.payers.len() - 1);
+    op["readmit"] = json!(if paid { "inactive" } else { "unused" });
+    op["replacementRemainingPeriods"] = json!(depth);
+    op["exitingAccounts"] = json!([f.payers[1].alias()]);
+    op
+}
+
+fn approve_replacement(f: &Joint, amount: u128, paid: bool, depth: usize) -> Value {
+    let view = inspect(&f.d, replacement_request(f, amount, paid, depth)).unwrap();
+    let mut op = confirm(&view);
+    op["previousAccounts"] = json!(f.payers.len() - 1);
+    op["exitingAccounts"] = view["exitingAccounts"].clone();
+    op["readmittedAccount"] = json!(f.payers.last().unwrap().alias());
+    op["replacementRemainingPeriods"] = json!(depth);
+    op
+}
+
+#[test]
+fn r2871_replace_with_last_joint_departure_preserves_all_debits_and_caps_each_new_claim() {
+    // A spent 40 and stays. B spent 26 across two visits and leaves.
+    // C returns with either 235 or 250. None of B's 224 is transferable.
+    for (paid, restored, historical, kind) in [
+        (true, 235u128, "81", "readmitInactive"),
+        (false, 250, "66", "readmit"),
+    ] {
+        let f = partial(paid, 2);
+        let limit = 210 + restored;
+        let before = status(&f.d);
+        assert!(inspect(&f.d, replacement_request(&f, limit + 1, paid, 2)).is_err());
+        assert!(inspect(&f.d, replacement_request(&f, limit, !paid, 2)).is_err());
+        let op = approve_replacement(&f, limit, paid, 2);
+        assert_eq!(status(&f.d), before);
+        let consents = op["consents"].as_array().unwrap();
+        assert_eq!(consents.len(), 3);
+        let exit = consents.iter().find(|row| row["type"] == "leave").unwrap();
+        assert_eq!(exit["accountAlias"], f.payers[1].alias());
+        assert_eq!(exit["remainingNano"], "224");
+        assert_eq!(consents[2]["type"], kind);
+        let proof = &consents[2]["original"];
+        assert_eq!(proof["accountAlias"], f.payers[2].alias());
+        assert_eq!(
+            proof["reduction"]["periods"][0]["rejoined"][0]["accountAlias"],
+            f.payers[1].alias()
+        );
+        let result = renewal(&f.d, op.clone()).unwrap();
+        assert_eq!(result["replacementRemainingPeriods"], 2);
+        assert_eq!(result["exitingAccounts"], op["exitingAccounts"]);
+        assert_eq!(result["readmittedAccount"], f.payers[2].alias());
+        assert_eq!(result["consents"], op["consents"]);
+        for field in [
+            "replacementGapPeriods",
+            "remainingPeriods",
+            "readmittedAccounts",
+            "groupReview",
+        ] {
+            assert!(result.get(field).is_none());
+        }
+        assert_eq!(result["budget"]["historicalSettledNano"], historical);
+        assert_eq!(result["budget"]["limitNano"], limit.to_string());
+        assert_eq!(result["budget"]["restrictedFunding"]["accounts"], 2);
+        assert_eq!(status(&f.d), result["budget"]);
+        assert!(renewal(&f.d, op).is_err());
+        let mut s = f.d.owner.store_guard().unwrap();
+        for (index, amount) in [(0, 210), (1, 0), (2, restored)] {
+            let payer = &f.payers[index];
+            let cap = payer.scope(&f.d.run);
+            let mut claim = |name: &str, nano| {
+                reserve(
+                    &mut s,
+                    &f.d.scope,
+                    &cap,
+                    &format!("{name}-{index}"),
+                    payer.identity.clone(),
+                    &"a".repeat(64),
+                    nano,
+                )
+            };
+            assert!(claim("over", amount + 1).is_err());
+            if amount > 0 {
+                claim("own", amount).unwrap();
+            }
+        }
+        assert_eq!(
+            s.query_budget_status(&f.d.scope).unwrap().reserved_nano,
+            limit.to_string()
+        );
+    }
+}
+
+#[test]
+fn r2872_replace_last_requires_an_explicit_joint_interval_and_never_accepts_group_consent() {
+    let f = partial(false, 2);
+    let before = status(&f.d);
+    let mut ordinary = replacement_request(&f, 100, false, 2);
+    ordinary
+        .as_object_mut()
+        .unwrap()
+        .remove("replacementRemainingPeriods");
+    assert!(inspect(&f.d, ordinary.clone()).is_err());
+    ordinary["replacementGapPeriods"] = json!(2);
+    assert!(inspect(&f.d, ordinary.clone()).is_err());
+    ordinary["replacementRemainingPeriods"] = json!(2);
+    assert!(inspect(&f.d, ordinary).is_err());
+    for bad in [Value::Null, json!(1), json!(13), json!("2"), json!(2.5)] {
+        let mut request = replacement_request(&f, 100, false, 2);
+        request["replacementRemainingPeriods"] = bad;
+        malformed_renewal(request);
+    }
+    assert!(inspect(&f.d, replacement_request(&f, 100, false, 3)).is_err());
+    let group = accepted(&f, 100, 2);
+    for i in 0..8 {
+        let mut op = approve_replacement(&f, 100, false, 2);
+        assert_ne!(
+            op["consents"][2]["original"]["sourceReview"],
+            group["consents"][2]["original"]["sourceReview"]
+        );
+        match i {
+            0 => {
+                op.as_object_mut()
+                    .unwrap()
+                    .remove("replacementRemainingPeriods");
+            }
+            1 => op["replacementRemainingPeriods"] = json!(3),
+            2 => op["replacementGapPeriods"] = json!(2),
+            3 => op["remainingPeriods"] = json!(2),
+            4 => op["exitingAccounts"] = json!([f.payers[0].alias()]),
+            5 => op["readmittedAccount"] = json!(f.payers[1].alias()),
+            6 => op["consents"][2] = group["consents"][2].clone(),
+            _ => {
+                op["consents"][2]["original"]["reduction"]["periods"][0]["approvedAtMs"] =
+                    json!(402)
+            }
+        }
+        assert!(renewal(&f.d, op).is_err(), "{i}");
+        assert_eq!(status(&f.d), before);
+    }
+    let large = partial(true, 6);
+    let receipt = renewal(&large.d, approve_replacement(&large, 100, true, 2)).unwrap();
+    assert_eq!(receipt["budget"]["restrictedFunding"]["accounts"], 6);
+    assert_eq!(receipt["budget"]["historicalSettledNano"], "201");
+}
+
+#[test]
+fn r2873_recheck_exiting_retained_and_returning_dispatches_during_the_same_write() {
+    for mutation in [
+        "DELETE FROM dispatch_billing_pins WHERE dispatch_id='dispatch-a'",
+        "DELETE FROM dispatch_billing_pins WHERE dispatch_id='dispatch-b'",
+        "DELETE FROM dispatch_billing_pins WHERE dispatch_id='dispatch-c'",
+        "UPDATE audit_log SET decision='rejected' WHERE policy='budget.restricted.renewal.v1' AND created_at=301",
+    ] {
+        let f = partial(false, 2);
+        let op = approve_replacement(&f, 100, false, 2);
+        let before = status(&f.d);
+        f.d.owner
+            .store_guard()
+            .unwrap()
+            .conn
+            .execute_batch(&format!(
+                "CREATE TRIGGER changed_joint AFTER INSERT ON audit_log
+             WHEN NEW.policy='budget.restricted.renewal.v1' BEGIN {mutation}; END;"
+            ))
+            .unwrap();
+        assert!(renewal(&f.d, op.clone()).is_err(), "{mutation}");
+        assert_eq!(status(&f.d), before);
+        f.d.owner
+            .store_guard()
+            .unwrap()
+            .conn
+            .execute_batch("DROP TRIGGER changed_joint")
+            .unwrap();
+        assert!(renewal(&f.d, op).is_err());
+        assert!(renewal(&f.d, approve_replacement(&f, 100, false, 2)).is_ok());
+    }
+}

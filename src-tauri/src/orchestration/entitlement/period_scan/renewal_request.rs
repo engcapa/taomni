@@ -1,7 +1,9 @@
 //! Typed renewal wire contract. Keep an absent field distinct from an
 //! explicit null, false, or confirmation of a different retirement.
 use super::{Consent, Offer, Previous, Result, Retirement, Terms};
-use crate::orchestration::budget_cycles::restricted::{MAX_REVIEW_PERIODS, Readmission};
+use crate::orchestration::budget_cycles::restricted::{
+    MAX_REVIEW_PERIODS, Readmission, ReplacementHistory,
+};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -52,6 +54,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
     ReplacePayer {
         #[serde(default, deserialize_with = "present_review_periods")]
         replacement_gap_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_review_periods")]
+        replacement_remaining_periods: Option<usize>,
         run_id: String,
         scope_key: String,
         renewal_review: String,
@@ -197,6 +201,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         readmitted_account: Option<String>,
         #[serde(default, deserialize_with = "present_review_periods")]
         replacement_gap_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_review_periods")]
+        replacement_remaining_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_exits")]
         readmitted_accounts: Option<Vec<String>>,
         #[serde(default, deserialize_with = "present_review")]
@@ -349,10 +355,11 @@ impl Operation {
                 exiting_accounts,
                 readmit,
                 replacement_gap_periods,
+                replacement_remaining_periods,
                 ..
             } => {
-                // One paying member must stay. Earlier departures require
-                // a separate explicit span through every unchanged grant.
+                // One paying member must stay. A joint departure with
+                // partial returns needs its own explicit history.
                 if !(2..=6).contains(previous_accounts) || *readmit == Retirement::Lapsed {
                     return Err(super::invalid());
                 }
@@ -360,7 +367,12 @@ impl Operation {
                     Previous::narrower(previous_funding, *previous_accounts, exiting_accounts)?;
                 previous.readmit = Some(Readmission::Replacement {
                     kind: *readmit,
-                    gap: *replacement_gap_periods,
+                    history: match (*replacement_gap_periods, *replacement_remaining_periods) {
+                        (None, None) => ReplacementHistory::LastClose,
+                        (Some(n), None) => ReplacementHistory::SingleExit(n),
+                        (None, Some(n)) => ReplacementHistory::JointExit(n),
+                        (Some(_), Some(_)) => return Err(super::invalid()),
+                    },
                     leaving: exiting_accounts[0]
                         .as_bytes()
                         .try_into()
@@ -498,6 +510,7 @@ impl Offer {
             combined_exit,
             readmitted_account,
             replacement_gap_periods,
+            replacement_remaining_periods,
             readmitted_accounts,
             group_review,
             reductions,
@@ -523,6 +536,7 @@ impl Offer {
             && self.returning.remaining_periods() == *remaining_periods
             && self.returning.staggered_periods() == *staggered_periods
             && self.returning.replacement_gap_periods() == *replacement_gap_periods
+            && self.returning.replacement_remaining_periods() == *replacement_remaining_periods
             && self.returning.reviewed_periods() == *reviewed_periods
             && self.returning.rejoined_periods() == *rejoined_periods
             && self.returning.repeated_periods() == *repeated_periods

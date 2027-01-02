@@ -90,3 +90,35 @@ it("R2439 requires the complete dated sequence and a proved earlier return", () 
     expect(validReturnHistory({ remainingPeriods: 3 }, 400, 2, [point], aliases.slice(0, 2), [aliases[2]])).toBe(false);
   }
 });
+
+it("R2871 requires an explicit replacement and a joint exit with exactly one account left to return", () => {
+  for (const active of [2, 3, 6]) for (const depth of [2, 3, 12]) {
+    const members = aliases.slice(0, active);
+    const proof = partial(active, depth);
+    const candidate = aliases[active];
+    const mode = { replacementRemainingPeriods: depth };
+    expect(parseReviewDepth("replacementRemaining", String(depth), active)).toEqual(mode);
+    expect(depthFields(mode)).toEqual(mode);
+    expect(validDepth({ ...mode, replacePayer: true }, active)).toBe(true);
+    expect(validDepth({ ...mode, readmitGroup: true }, active)).toBe(false);
+    expect(validReturnHistory(mode, 1400, active, [proof], members, [candidate])).toBe(true);
+    expect(validReturnHistory({ replacementGapPeriods: depth }, 1400, active, [proof], members, [candidate])).toBe(false);
+    expect(validReturnHistory(mode, 1400, active, [proof], members, [members[1]])).toBe(false);
+    expect(validReturnHistory(mode, 1400, active, [proof], members, [])).toBe(false);
+    proof.periods![0].rejoined![0].accountAlias = candidate;
+    expect(validReturnHistory(mode, 1400, active, [proof], members, [candidate])).toBe(false);
+  }
+});
+
+it("R2871 rejects competing histories, noncanonical spans and a sole or oversized current roster", () => {
+  const selected = { replacePayer: true as const, replacementRemainingPeriods: 3 };
+  for (const key of ["replacementGapPeriods", "singleGapPeriods", "remainingPeriods", "staggeredPeriods",
+    "repeatedPeriods", "reductions", "absentPeriods", "reviewedPeriods", "rejoinedPeriods"]) {
+    expect(validDepth({ ...selected, [key]: 3 }, 2)).toBe(false);
+  }
+  expect(validDepth({ ...selected, readmitGroup: true }, 2)).toBe(false);
+  for (const active of [0, 1, 1.5, 7]) expect(parseReviewDepth("replacementRemaining", "2", active)).toBeUndefined();
+  for (const value of ["", "1", "13", "02", "2 ", "2.0", "２", "-2"]) {
+    expect(parseReviewDepth("replacementRemaining", value, 2)).toBeUndefined();
+  }
+});

@@ -87,7 +87,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
   const selectionReady = (!subset && !mandatory.length) || (subset && !!evidence.payerHistory
     && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length && allSelected
     && (allowExtra || !extras.length));
-  const depthChoice = readmit === "group" || (replacing && interval === "replacementGap")
+  const depthChoice = readmit === "group" || (replacing && (interval === "replacementGap" || interval === "replacementRemaining"))
     ? parseReviewDepth(interval, depth, evidence.accounts.length) : {};
   const validDepth = depthChoice !== undefined;
   const valid = validDepth && (!readmit || mayReadmit || replacing) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;

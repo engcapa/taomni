@@ -760,6 +760,12 @@ verification:
     method: external
     reason: Break roster continuity in one review. In a separate review keep the timeline valid but move one intermediate
       approval by one millisecond. Both must fail without a new reservation, balance transfer or change of payer.
+  - check: Original payers B and C leave together. B returns and pays again. Renew with C replacing B under the
+      explicit joint departure review. Repeat with both an unused and a previously charged limit for C.
+    method: external
+    reason: Check the original signed payments, grouped exit, each intervening approval, original dispatches and
+      individual limits. Recheck after reopening. Reject a single-exit ticket, a group consent or a changed dispatch
+      during the write. The outgoing payer loses future access and keeps its historical debit and unused balance.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

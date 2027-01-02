@@ -1,7 +1,7 @@
 //! Rebuild the accounts removed by adjacent approvals. A separate interval
 //! review may cross an unchanged roster or an explicitly verified readmission.
 use super::*;
-use crate::orchestration::budget_cycles::restricted::{Readmission, Returning};
+use crate::orchestration::budget_cycles::restricted::{Readmission, ReplacementHistory, Returning};
 
 #[path = "restricted_rejoined.rs"]
 mod rejoined;
@@ -192,7 +192,14 @@ impl OriginalFunding {
             .review_depth(self.members.len())
             .ok_or_else(reset_required)?;
         let absent = matches!(mode, Readmission::Absent(_));
-        let remaining = matches!(mode, Readmission::Remaining(_));
+        let remaining = matches!(
+            mode,
+            Readmission::Remaining(_)
+                | Readmission::Replacement {
+                    history: ReplacementHistory::JointExit(_),
+                    ..
+                }
+        );
         let staggered = matches!(mode, Readmission::Staggered(_));
         let last_return = remaining || staggered;
         let rejoined = last_return
@@ -200,7 +207,11 @@ impl OriginalFunding {
             || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
         let single_gap = matches!(
             mode,
-            Readmission::SingleGap(_) | Readmission::Replacement { gap: Some(_), .. }
+            Readmission::SingleGap(_)
+                | Readmission::Replacement {
+                    history: ReplacementHistory::SingleExit(_),
+                    ..
+                }
         );
         let interval = single_gap || rejoined || matches!(mode, Readmission::Window(_));
         let mut returns = Reentries::for_review(self, mode);
@@ -362,11 +373,27 @@ impl OriginalFunding {
                 payers.push((&member.key, evidence));
             }
             let evidence = match mode {
-                Readmission::Replacement { leaving, gap, .. }
-                    if exits == 1 && gap.is_some() == chain.is_some() =>
-                {
+                Readmission::Replacement {
+                    leaving, history, ..
+                } if exits == 1 => {
+                    // Keep the exact previous evidence for the two existing
+                    // choices. A joint exit must never reuse their approvals.
+                    let (domain, gap) = match history {
+                        ReplacementHistory::LastClose => {
+                            ("taomni.restricted.replacement-pins.v2", None)
+                        }
+                        ReplacementHistory::SingleExit(n) => {
+                            ("taomni.restricted.replacement-pins.v2", Some(n))
+                        }
+                        ReplacementHistory::JointExit(n) => {
+                            ("taomni.restricted.replace-remaining-pins.v1", Some(n))
+                        }
+                    };
+                    if gap.is_some() != chain.is_some() {
+                        return Err(reset_required());
+                    }
                     json!([
-                        "taomni.restricted.replacement-pins.v2",
+                        domain,
                         self.group_digest,
                         self.approved,
                         leaving,
@@ -460,7 +487,9 @@ impl OriginalFunding {
                 | Readmission::Remaining(depth)
                 | Readmission::Staggered(depth)
                 | Readmission::Replacement {
-                    gap: Some(depth), ..
+                    history:
+                        ReplacementHistory::SingleExit(depth) | ReplacementHistory::JointExit(depth),
+                    ..
                 }
                 | Readmission::Rejoined(depth)
                 | Readmission::Repeated(depth)
@@ -495,7 +524,10 @@ impl OriginalFunding {
                         .to_string(),
                     )
                 }
-                Readmission::Replacement { gap: None, .. } => hash(
+                Readmission::Replacement {
+                    history: ReplacementHistory::LastClose,
+                    ..
+                } => hash(
                     &json!([
                         domain,
                         self.group_digest,

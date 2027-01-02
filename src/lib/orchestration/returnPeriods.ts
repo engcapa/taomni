@@ -8,7 +8,8 @@ export type ReductionPoint = Dates & { stepsBack: number; periods?: Membership[]
 export const maxReviewPeriods = 12;
 export type ReturnDepth = {
   reductions?: number; reviewedPeriods?: number; rejoinedPeriods?: number; repeatedPeriods?: number; absentPeriods?: number;
-  singleGapPeriods?: number; replacementGapPeriods?: number; remainingPeriods?: number; staggeredPeriods?: number;
+  singleGapPeriods?: number; replacementGapPeriods?: number; replacementRemainingPeriods?: number;
+  remainingPeriods?: number; staggeredPeriods?: number;
 };
 
 export function validDepth(selection: ReturnDepth & { readmitGroup?: true; replacePayer?: true }, active: number) {
@@ -19,17 +20,18 @@ export function validDepth(selection: ReturnDepth & { readmitGroup?: true; repla
   const absent = Object.hasOwn(selection, "absentPeriods");
   const single = Object.hasOwn(selection, "singleGapPeriods");
   const replacement = Object.hasOwn(selection, "replacementGapPeriods");
+  const jointReplacement = Object.hasOwn(selection, "replacementRemainingPeriods");
   const remaining = Object.hasOwn(selection, "remainingPeriods");
   const staggered = Object.hasOwn(selection, "staggeredPeriods");
-  if ([strict, window, rejoined, repeated, absent, single, replacement, remaining, staggered].filter(Boolean).length > 1) return false;
+  if ([strict, window, rejoined, repeated, absent, single, replacement, jointReplacement, remaining, staggered].filter(Boolean).length > 1) return false;
   if (remaining || staggered || repeated) {
     const depth = repeated ? selection.repeatedPeriods : staggered ? selection.staggeredPeriods : selection.remainingPeriods;
     return selection.readmitGroup === true && !Object.hasOwn(selection, "replacePayer")
       && Number.isInteger(active) && active >= 2 && active <= 6
       && typeof depth === "number" && Number.isInteger(depth) && depth >= (repeated ? 4 : staggered ? 3 : 2) && depth <= maxReviewPeriods;
   }
-  if (replacement) {
-    const depth = selection.replacementGapPeriods;
+  if (replacement || jointReplacement) {
+    const depth = jointReplacement ? selection.replacementRemainingPeriods : selection.replacementGapPeriods;
     return selection.replacePayer === true && !Object.hasOwn(selection, "readmitGroup")
       && Number.isInteger(active) && active >= 2 && active <= 6
       && typeof depth === "number" && Number.isInteger(depth) && depth >= 2 && depth <= maxReviewPeriods;
@@ -49,7 +51,8 @@ export function validDepth(selection: ReturnDepth & { readmitGroup?: true; repla
 const intervalFields = {
   strict: "reductions", retained: "reviewedPeriods", rejoined: "rejoinedPeriods",
   repeated: "repeatedPeriods", absent: "absentPeriods", singleGap: "singleGapPeriods",
-  replacementGap: "replacementGapPeriods", remaining: "remainingPeriods", staggered: "staggeredPeriods",
+  replacementGap: "replacementGapPeriods", replacementRemaining: "replacementRemainingPeriods",
+  remaining: "remainingPeriods", staggered: "staggeredPeriods",
 } as const satisfies Record<string, keyof ReturnDepth>;
 export type ReturnInterval = keyof typeof intervalFields;
 
@@ -59,16 +62,19 @@ export function parseReviewDepth(mode: ReturnInterval, input: string, active: nu
   if (mode === "strict" && input === "") return active >= 1 && active <= 5 && Number.isInteger(active) ? {} : undefined;
   if (!/^[1-9][0-9]?$/.test(input)) return undefined;
   const choice: ReturnDepth = { [intervalFields[mode]]: Number(input) };
-  if (mode === "replacementGap") return validDepth({ replacePayer: true, ...choice }, active) ? choice : undefined;
+  if (mode === "replacementGap" || mode === "replacementRemaining") {
+    return validDepth({ replacePayer: true, ...choice }, active) ? choice : undefined;
+  }
   return validDepth({ readmitGroup: true, ...choice }, active) ? choice : undefined;
 }
 
 export function depthFields({
   reductions, reviewedPeriods, rejoinedPeriods, repeatedPeriods, absentPeriods, singleGapPeriods, replacementGapPeriods,
-  remainingPeriods, staggeredPeriods,
+  replacementRemainingPeriods, remainingPeriods, staggeredPeriods,
 }: ReturnDepth) {
   if (staggeredPeriods) return { staggeredPeriods };
   if (remainingPeriods) return { remainingPeriods };
+  if (replacementRemainingPeriods) return { replacementRemainingPeriods };
   if (replacementGapPeriods) return { replacementGapPeriods };
   if (singleGapPeriods) return { singleGapPeriods };
   if (absentPeriods) return { absentPeriods };
@@ -185,12 +191,14 @@ export function validReturnHistory(
     return validDepth({ ...mode, readmitGroup: true }, current) && mode.absentPeriods !== undefined
       && validAbsentHistory(mode.absentPeriods, closing, current, points, activeAliases, missingAliases);
   }
-  const replacement = Object.hasOwn(mode, "replacementGapPeriods");
-  const remaining = Object.hasOwn(mode, "remainingPeriods");
+  const jointReplacement = Object.hasOwn(mode, "replacementRemainingPeriods");
+  const replacement = jointReplacement || Object.hasOwn(mode, "replacementGapPeriods");
+  const remaining = jointReplacement || Object.hasOwn(mode, "remainingPeriods");
   const staggered = Object.hasOwn(mode, "staggeredPeriods");
   const selected = replacement ? { ...mode, replacePayer: true as const } : { ...mode, readmitGroup: true as const };
   const single = replacement || remaining || Object.hasOwn(mode, "singleGapPeriods");
-  const gap = replacement ? mode.replacementGapPeriods : remaining ? mode.remainingPeriods : mode.singleGapPeriods;
+  const gap = jointReplacement ? mode.replacementRemainingPeriods : replacement ? mode.replacementGapPeriods
+    : remaining ? mode.remainingPeriods : mode.singleGapPeriods;
   if (single && (!validDepth(selected, current) || points.length !== 1 || points[0]?.stepsBack !== gap)) return false;
   if (staggered && (points.length !== 1 || mode.staggeredPeriods === undefined)) return false;
   const depth = gap ?? mode.staggeredPeriods ?? mode.reductions ?? mode.reviewedPeriods ?? mode.rejoinedPeriods ?? mode.repeatedPeriods;

@@ -202,6 +202,7 @@ it("does not offer replacement on the older capability set", async () => {
   absent("limited-replace");
   absent("limited-readmit-paid");
   absent("return-replacement-gap");
+  absent("return-replacement-remaining");
 });
 
 async function earlierDeparture(paid = true) {
@@ -417,4 +418,133 @@ it("R2389 requests a fresh budget for a receipt predating the review, with no se
   expect(calls().some((op) => op.type === "cancel")).toBe(false);
   expect(await ready("tools-error")).toHaveTextContent("could not be verified");
   absent("limited-active");
+});
+
+async function jointExit(paid = true) {
+  await open((paid ? "paid" : "1") + "&replacementRemaining=2");
+  absent("return-replacement-remaining");
+  click(paid ? "limited-readmit-paid" : "limited-readmit");
+  expect(el("return-replacement-remaining")).not.toBeChecked();
+  click("return-replacement-remaining");
+  expect(el("return-replacement-gap")).toBeDisabled();
+  expect(el("limited-review")).toBeDisabled();
+  edit("return-depth", "2");
+  expect(el("limited-review")).toBeEnabled();
+}
+
+async function approveLast(paid = true) {
+  await jointExit(paid);
+  click("limited-review");
+  const summary = await ready("return-series");
+  const history = ["Several accounts left together 2 renewals ago", "3 accounts became 1",
+    "rose from 1 to 2", leaving, "2019-11-01", "2019-12-02"];
+  for (const text of history) expect(summary).toHaveTextContent(text);
+  expect(calls()[0]).toMatchObject({ type: "replacePayer", readmit: paid ? "inactive" : "unused",
+    previousFunding: original, previousAccounts: 2, exitingAccounts: [leaving], replacementRemainingPeriods: 2 });
+  expect(calls()[0]).not.toHaveProperty("replacementGapPeriods");
+  expect(el("limited-member-1")).toHaveFocus();
+  absent("omit-return-1");
+  absent("return-capacity");
+  click("limited-member-1");
+  click("limited-member-2");
+  expect(el("limited-agree")).toBeDisabled();
+  click("limited-member-3");
+  expect(el("limited-apply")).toBeDisabled();
+  click("limited-agree");
+  click("limited-apply");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  for (const text of [...history, original, returning, "No balance transfers",
+    paid ? "Only USD 2.500000001 remains" : "4.000000001"]) expect(dialog).toHaveTextContent(text);
+  expect(writes()).toHaveLength(0);
+}
+
+async function answerLast(fault?: string) {
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = acknowledgement(request.action.operation);
+    result.budget.restrictedFunding.accounts = 2;
+    const mode = fault === "group" ? { remainingPeriods: 2 } : fault === "single" ? { replacementGapPeriods: 2 }
+      : fault === "missing" ? {} : { replacementRemainingPeriods: fault === "depth" ? 3 : 2 };
+    return { generation: request.generation, result: {
+      ...result, previousFunding: original, previousAccounts: 2, exitingAccounts: [leaving],
+      readmittedAccount: returning, ...mode,
+    } };
+  });
+  await act(async () => { fireEvent.click(confirm()); });
+}
+
+it.each([true, false])("R2874 reviews the last account from a joint departure and replaces a payer once, paid %s", async (paid) => {
+  await approveLast(paid);
+  await answerLast();
+  expect(await ready("limited-active")).toHaveTextContent("2 approved");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).toMatchObject({ previousFunding: original, previousAccounts: 2, replacementRemainingPeriods: 2,
+    exitingAccounts: [leaving], readmittedAccount: returning,
+    consents: [{ type: "continue" }, { type: "leave" }, { type: paid ? "readmitInactive" : "readmit" }] });
+  for (const key of ["replacementGapPeriods", "remainingPeriods", "groupReview", "readmittedAccounts", "combinedExit"]) {
+    expect(writes()[0]).not.toHaveProperty(key);
+  }
+});
+
+it.each(["group", "single", "missing", "depth"])("R2874 rejects a %s receipt for a joint replacement without resubmitting it", async (fault) => {
+  await approveLast();
+  await answerLast(fault);
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  absent("limited-active");
+  expect(writes()).toHaveLength(1);
+});
+
+it("R2874 forgets the depth on mode or exit changes and cancels this review on Vault lock", async () => {
+  setLocale("zh-CN");
+  await jointExit();
+  expect(el("return-replacement-remaining").parentElement).toHaveTextContent("同批退出");
+  click("return-replacement-remaining");
+  absent("return-depth");
+  click("return-replacement-gap");
+  expect(el("return-replacement-remaining")).toBeDisabled();
+  expect(el("return-depth")).toHaveValue("");
+  click("return-replacement-gap");
+  click("return-replacement-remaining");
+  edit("return-depth", "2");
+  click("limited-exit-2");
+  absent("return-depth");
+  click("limited-exit-2");
+  click("limited-readmit-paid");
+  expect(el("return-replacement-remaining")).not.toBeChecked();
+  click("return-replacement-remaining");
+  expect(el("return-depth")).toHaveValue("");
+  edit("return-depth", "2");
+  click("limited-review");
+  expect(await ready("return-series")).toHaveTextContent("最后一户将替换所选付款账户");
+  act(() => vault.setState({ state: "locked" }));
+  absent("return-series");
+  absent("limited-member-1");
+  expect(writes()).toHaveLength(0);
+  expect(calls().at(-1)?.type).toBe("cancel");
+});
+
+it("R2874 rejects a history where the proposed returner is already back", async () => {
+  await jointExit();
+  invoke.mockImplementation(async (command, args) => {
+    const response = await invokeOrchestration(command, args) as { result?: {
+      status: string; consents: { original: { reduction: { periods: { rejoined: { accountAlias: string }[] }[] } } }[];
+    } };
+    if (response.result?.status === "review") {
+      response.result.consents[2].original.reduction.periods[0].rejoined[0].accountAlias = returning;
+    }
+    return response;
+  });
+  click("limited-review");
+  await ready("limited-error");
+  absent("limited-member-1");
+  absent("return-series");
+  expect(writes()).toHaveLength(0);
+});
+
+it("R2874 cannot fund even one extra nano-USD from the account leaving this time", async () => {
+  await jointExit();
+  edit("limited-amount", "5.500000003");
+  click("limited-review");
+  await ready("limited-error");
+  absent("limited-member-1");
+  expect(writes()).toHaveLength(0);
 });

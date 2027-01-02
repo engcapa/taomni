@@ -1,0 +1,419 @@
+id: TC-AGENT-REPLACEMENT-01
+title: 同批退出的最后一户替换本期自愿退出者
+description: Review a joint departure, a partial return and one new voluntary replacement. Inspect the original balances and
+  decline before writing.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 200
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&returnPayer=paid&replacementRemaining=2
+- vault_setup_from_settings: qa-agent-replacement-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-original-group"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-selection"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.500000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- assert_not_visible: '[data-testid="fleet-return-replacement-remaining"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-limited-replace"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-limited-replace"]'
+    contains: No balance transfers
+- press:
+    selector: '[data-testid="fleet-limited-readmit-paid"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-limited-readmit-group"]'
+- assert_enabled: '[data-testid="fleet-return-replacement-remaining"]'
+- press:
+    selector: '[data-testid="fleet-return-replacement-remaining"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-return-replacement-gap"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Count renewals from the joint departure
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '1'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '13'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '2'
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-return-replacement-remaining"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-return-depth"]'
+- press:
+    selector: '[data-testid="fleet-return-replacement-gap"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-return-replacement-remaining"]'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-return-replacement-gap"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-return-replacement-remaining"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '2'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-return-series"]'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: Several accounts left together 2 renewals ago
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: 3 accounts became 1
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: rose from 1 to 2
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: '2019-11-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: '7777777777777777'
+- assert_not_visible: '[data-testid="fleet-return-capacity"]'
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: The last absent account will replace the selected payer
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2019-12-02T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Only USD 2.500000001 remains
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No balance transfers
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '5.500000002'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the two current contributors and name one outgoing payer. No original balance can be transferred.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 13
+    - 16
+    - 19
+    - 20
+    - 23
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 14
+    - 15
+    - 17
+    - 18
+    - 21
+    - 22
+    - 24
+    - 25
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run offers a budget read.
+    - step: 10
+      expectation: Independent periods can be compared.
+    - step: 12
+      expectation: The current record has loaded.
+    - step: 14
+      expectation: The prior contributors can be checked against their last approval.
+    - step: 15
+      expectation: The original funding decision is visible before changing the group.
+    - step: 17
+      expectation: Only the owner can select the payer to leave.
+    - step: 18
+      expectation: The amount receives focus when changing membership.
+    - step: 21
+      expectation: The next period needs an explicit exit before replacement.
+    - step: 22
+      expectation: A history is unavailable before naming both roles.
+    - step: 24
+      expectation: The selected current payer is the one leaving.
+    - step: 25
+      expectation: The departing account keeps its own unused balance.
+  - id: R2
+    requirement: Request the final absent payer from a joint departure. Review exactly two approvals and clear the span when
+      changing modes.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-I18N-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 26
+    - 29
+    - 33
+    - 35
+    - 37
+    - 39
+    - 41
+    - 44
+    - 45
+    - 47
+    - 48
+    results:
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
+    - 34
+    - 36
+    - 38
+    - 40
+    - 42
+    - 43
+    - 46
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    checkpoints:
+    - step: 27
+      expectation: This is a single replacement, with no group selection.
+    - step: 28
+      expectation: A joint departure can be chosen separately from an individual exit.
+    - step: 30
+      expectation: One request cannot combine incompatible histories.
+    - step: 31
+      expectation: The interval starts at the original joint departure.
+    - step: 32
+      expectation: No duration is assumed.
+    - step: 34
+      expectation: One renewal cannot include both a joint exit and a partial return.
+    - step: 36
+      expectation: The review stays within twelve renewals.
+    - step: 38
+      expectation: Two approvals can cover both membership changes.
+    - step: 40
+      expectation: The old depth disappears if the mode is cleared.
+    - step: 42
+      expectation: A single departure excludes the joint departure choice.
+    - step: 43
+      expectation: The earlier depth cannot transfer to the single departure review.
+    - step: 46
+      expectation: The owner must reenter the depth after switching back.
+    - step: 49
+      expectation: The timeline is available before any consent.
+    - step: 50
+      expectation: The timeline identifies the declared common exit.
+    - step: 51
+      expectation: The original reduction involved two payers.
+    - step: 52
+      expectation: One account returned before the present decision.
+    - step: 53
+      expectation: The earlier return belongs to the current payer who is now leaving.
+    - step: 54
+      expectation: The original close remains visible.
+    - step: 55
+      expectation: The currently absent account has its own role.
+    - step: 56
+      expectation: The owner cannot select a subset of a joint replacement.
+    - step: 57
+      expectation: The first individual decision receives focus.
+  - id: R3
+    requirement: Review all three roles and the exact retained balance. Cancel before approval and return to the original
+      comparison.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    actions:
+    - 58
+    - 59
+    - 61
+    - 63
+    - 64
+    - 71
+    - 74
+    results:
+    - 60
+    - 62
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+    - 75
+    - 76
+    checkpoints:
+    - step: 60
+      expectation: The returning account needs its own consent.
+    - step: 62
+      expectation: Three individual checks still need one overall decision.
+    - step: 65
+      expectation: The owner can inspect and decline the final decision.
+    - step: 66
+      expectation: The same membership choice is explicit at confirmation.
+    - step: 67
+      expectation: The final review names the approval for the partial return.
+    - step: 68
+      expectation: Earlier payments reduce the returning account’s personal capacity.
+    - step: 69
+      expectation: No amount from the outgoing account is reassigned.
+    - step: 70
+      expectation: The proposed total equals the two eligible personal balances.
+    - step: 72
+      expectation: Focus returns to the final review after cancellation.
+    - step: 73
+      expectation: Cancelling the dialog cannot produce an approval receipt.
+    - step: 75
+      expectation: The owner can begin an independent review of the same original funding.
+    - step: 76
+      expectation: The review and cancellation complete without a runtime error.
+  visual:
+  - check: Compare all dates, account labels and amounts in both languages, both themes, narrow views and supported font sizes.
+    method: manual
+    reason: Confirm that the two histories, individual consents and final decision stay readable and keyboard accessible.
+  native:
+  - check: In an approved test profile, review a joint departure followed by one return and a voluntary replacement. Reopen
+      the budget after one confirmed write.
+    method: external
+    reason: Verify the two approved payers, historical charges and separate personal limits against the original signed records.
+      A browser fixture cannot prove a committed renewal.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

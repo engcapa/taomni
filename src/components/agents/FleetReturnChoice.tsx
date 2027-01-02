@@ -24,6 +24,7 @@ export function FleetReturnChoice({ choice, change, active, mayReadmit, validDep
   const remaining = interval === "remaining";
   const staggered = interval === "staggered";
   const replacement = interval === "replacementGap";
+  const jointReplacement = interval === "replacementRemaining";
   const independent = absent || single || remaining || staggered || active === 6;
   const retained = interval === "retained";
   const rejoined = interval === "rejoined";
@@ -47,13 +48,20 @@ export function FleetReturnChoice({ choice, change, active, mayReadmit, validDep
         onChange={(e) => toggle(e.target.checked, "inactive")} />
       <span>{t(mayReadmit ? "orchestration.limitedReadmitPaid" : "orchestration.limitedReplacementPaid")}</span>
     </label>
-    {!mayReadmit && (readmit === "unused" || readmit === "inactive") && <label className="flex min-h-6 items-start gap-2">
-      <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-replacement-gap"
-        checked={replacement} onChange={(e) => change({
-          readmit, interval: e.target.checked ? "replacementGap" : "strict", depth: "",
-        })} />
-      <span>{t("orchestration.limitedReplacementGap")}</span>
-    </label>}
+    {!mayReadmit && (readmit === "unused" || readmit === "inactive") && <>
+      <label className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-replacement-gap"
+          disabled={jointReplacement} checked={replacement}
+          onChange={(e) => toggle(true, readmit, e.target.checked ? "replacementGap" : "strict")} />
+        <span>{t("orchestration.limitedReplacementGap")}</span>
+      </label>
+      <label className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-replacement-remaining"
+          disabled={replacement} checked={jointReplacement}
+          onChange={(e) => toggle(true, readmit, e.target.checked ? "replacementRemaining" : "strict")} />
+        <span>{t("orchestration.limitedReplacementRemaining")}</span>
+      </label>
+    </>}
     {mayReadmit && active <= 5 && <label className="flex min-h-6 items-start gap-2">
       <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-group"
         disabled={!!readmit && (readmit !== "group" || independent)} checked={readmit === "group" && !independent}
@@ -100,9 +108,9 @@ export function FleetReturnChoice({ choice, change, active, mayReadmit, validDep
         onChange={(e) => toggle(active !== 6 || e.target.checked, "group", e.target.checked ? "repeated" : "strict")} />
       <span>{t("orchestration.limitedRepeatedChoice")}</span>
     </label>}
-    {(readmit === "group" || replacement) && <label className="block">
+    {(readmit === "group" || replacement || jointReplacement) && <label className="block">
       {t(single || replacement ? "orchestration.limitedSingleGapDepth"
-        : remaining ? "orchestration.limitedRemainingDepth" : staggered ? "orchestration.limitedStaggeredDepth"
+        : remaining || jointReplacement ? "orchestration.limitedRemainingDepth" : staggered ? "orchestration.limitedStaggeredDepth"
         : absent ? "orchestration.limitedAbsentDepth" : repeated ? "orchestration.limitedRepeatedDepth"
         : rejoined ? "orchestration.limitedRejoinedDepth" : retained ? "orchestration.limitedPeriodDepth"
         : "orchestration.limitedReductionDepth", { max: maxReductions })}
