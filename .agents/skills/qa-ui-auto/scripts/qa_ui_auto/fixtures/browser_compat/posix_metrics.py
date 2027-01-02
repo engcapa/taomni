@@ -9,7 +9,8 @@ from .package import check, read, target
 
 TRAFFIC = ["denied", "link", "dns", "proxy", "webTcp", "quic", "ice", "turn", "rtc"]
 PHASES = {"entry", "handshake", "isolation", "bootstrap", "context", "census", "live", "shutdown"}
-REAP_HINTS = {"reap-sigkill", "reap-signal", "reap-one", "reap-nonzero", "reap-mismatch"}
+REAP_HINTS = {"reap-sigterm", "reap-sigpipe", "reap-sigsys", "reap-sigsegv", "reap-sigabrt", "reap-sigtrap",
+              "reap-sigkill", "reap-signal", "reap-one", "reap-nonzero", "reap-mismatch"}
 BOOT_STAGES = {"boot-initialize", "boot-initialized", "boot-context-callback",
                "boot-request-callback", "boot-bind-session"}
 INIT_FAILURES = {"boot-fail-initialize", "boot-fail-profile-in-use", "boot-fail-process-notified"}

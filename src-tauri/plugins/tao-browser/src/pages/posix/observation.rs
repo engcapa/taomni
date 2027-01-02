@@ -229,6 +229,12 @@ fn notice(prefix: &[u8]) -> Option<&'static str> {
     #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
     match prefix {
         b"tao-reap:sigkill" => return Some("reap-sigkill"),
+        b"tao-reap:sigterm" => return Some("reap-sigterm"),
+        b"tao-reap:sigpipe" => return Some("reap-sigpipe"),
+        b"tao-reap:sigsys" => return Some("reap-sigsys"),
+        b"tao-reap:sigsegv" => return Some("reap-sigsegv"),
+        b"tao-reap:sigabrt" => return Some("reap-sigabrt"),
+        b"tao-reap:sigtrap" => return Some("reap-sigtrap"),
         b"tao-reap:signal" => return Some("reap-signal"),
         b"tao-reap:one" => return Some("reap-one"),
         b"tao-reap:nonzero" => return Some("reap-nonzero"),
@@ -269,7 +275,10 @@ mod tests {
     #[test]
     #[cfg(all(target_os = "linux", not(feature = "posix-cef-release")))]
     fn reaper_hints_need_an_exact_marker_and_an_independent_failure() {
-        for key in ["sigkill", "signal", "one", "nonzero", "mismatch"] {
+        for key in [
+            "sigkill", "signal", "sigterm", "sigpipe", "sigsys", "sigsegv", "sigabrt", "sigtrap",
+            "one", "nonzero", "mismatch",
+        ] {
             let marker = format!("tao-reap:{key}");
             let hint = notice(marker.as_bytes()).unwrap();
             assert_eq!(hint, format!("reap-{key}"));

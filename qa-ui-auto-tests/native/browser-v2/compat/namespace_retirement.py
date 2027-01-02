@@ -18,7 +18,7 @@ def verify(include: Path):
             ("filter", 0, b""), ("network", 0, b""), ("natural", 0, b""),
             ("late-one", 105, b"tao-reap:one\n"),
             ("nonzero", 105, b"tao-reap:nonzero\n"), ("late", 105, b"tao-reap:nonzero\n"),
-            ("kill", 105, b"tao-reap:sigkill\n"), ("signal", 105, b"tao-reap:signal\n"),
+            ("kill", 105, b"tao-reap:sigkill\n"), ("signal", 105, b"tao-reap:sigterm\n"),
             ("timeout", 105, b"tao-reap:sigkill\n"), ("parent", 106, b""),
         ]
         for trial, status, marker in checks:
