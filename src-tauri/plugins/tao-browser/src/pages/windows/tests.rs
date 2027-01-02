@@ -86,6 +86,54 @@ fn ordinary_supervisors_cannot_admit_diagnostics_or_convert_a_failed_launch() {
 }
 
 #[test]
+fn desktop_datagrams_do_not_require_an_isolated_comparison_peer() {
+    struct Transport {
+        native: bool,
+        datagrams: bool,
+    }
+    impl Supervisor for Transport {
+        fn current(&self, _: Uuid) -> bool {
+            true
+        }
+        fn native_network(&self) -> bool {
+            self.native
+        }
+        fn datagrams(&self) -> bool {
+            self.datagrams
+        }
+        fn application(&self) -> AppPolicy<'_> {
+            AppPolicy::Unavailable
+        }
+        fn launch(&self, _: &mut Job, _: Launch<'_>) -> io::Result<Attached> {
+            panic!("status must not start an engine")
+        }
+    }
+    let unknown = serde_json::json!({"state":"unknown","reason":"awaiting-engine-receipts"});
+    let restricted = serde_json::json!({"state":"unsupported","reason":"requires-packet-filter"});
+    let tcp_only =
+        serde_json::json!({"state":"unsupported","reason":"requires-registered-peer-and-wfp"});
+    for native in [false, true] {
+        for datagrams in [false, true] {
+            let host = Windows(Arc::new(Transport { native, datagrams }));
+            let caps = host.capabilities();
+            assert_eq!(
+                &caps["nativeDirect"],
+                if native { &unknown } else { &restricted }
+            );
+            let expected = match (native, datagrams) {
+                (false, _) => &restricted,
+                (true, false) => &tcp_only,
+                (true, true) => &unknown,
+            };
+            for key in ["webRtc", "webTransport"] {
+                assert_eq!(&caps[key], expected);
+            }
+            assert_eq!(caps["sandboxDiagnostic"]["state"], "unsupported");
+        }
+    }
+}
+
+#[test]
 fn a_quarantined_owner_still_binds_the_settings_host_but_cannot_start_an_engine() {
     struct Quarantined(Uuid);
     impl Supervisor for Quarantined {
