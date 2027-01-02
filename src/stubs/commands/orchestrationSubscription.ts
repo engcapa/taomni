@@ -486,6 +486,8 @@ export function subscriptionFixture(
               } } : {}),
               ...(mixed ? { acpRecoveredHistory: { reported: true, terminals: 2, toolCalls: 1, subagents: 1, other: 0 } } : {}) }
             : { acpInterruption: "available" as const } : {}) } : {}),
+      // The ordinary workspace-job test worker is an explicitly active synthetic task.
+      ...(fixture === "workspace-job" && task.id === "T-142" ? { slotHeld: true } : {}),
       ...(fencedBackground && task.id === "T-142" ? {
         state: "failed" as const, failureReason: "EXIT_UNVERIFIED", dispatchState: "fenced" as const,
         activeDispatchId: "disp-142", slotHeld: true, retryBlocked: true, attemptCount: 1,
