@@ -145,17 +145,23 @@ impl OrchestrationSupervisor {
         if self.service.is_frozen() || self.service.is_read_only() {
             return Ok(None);
         }
-        use super::launch_admission::{COMMAND, scope};
+        use super::launch_admission::{COMMAND, claimed_scope};
         let epoch = match self.service.capture_request_epoch(COMMAND) {
             Err(e) if e.code == ErrorCode::VaultLocked => return Ok(None),
             result => result?,
         };
-        let (claim, pin) = {
+        let (claim, pin, resume) = {
             // Bind the actual resident actor while the writer advances its dispatch.
             // No disconnect can remove that actor between the claim and its handoff.
             let mut workers = self.workers.lock().await;
-            let Some((claim, pin)) = self.service.commit_admitted(COMMAND, epoch, |s| {
-                super::billing_admission::claim(s, self.managed, now_ms())
+            let Some((claim, pin, resume)) = self.service.commit_admitted(COMMAND, epoch, |s| {
+                let now = now_ms();
+                let Some((claim, pin)) = super::billing_admission::claim(s, self.managed, now)?
+                else {
+                    return Ok(None);
+                };
+                let resume = super::resume_enqueue::ResumeEnqueue::capture(s, &claim, now);
+                Ok(Some((claim, pin, resume)))
             })?
             else {
                 return Ok(None);
@@ -165,11 +171,11 @@ impl OrchestrationSupervisor {
                     worker.pending_resume = Some(claim.clone());
                 }
             }
-            (claim, pin)
+            (claim, pin, resume)
         };
         super::billing_admission::launch(
             pin,
-            scope(self.service.clone(), epoch, async {
+            claimed_scope(self.service.clone(), epoch, resume, async {
                 if claim.resumed {
                     self.launch_resumed_dispatch(claim).await
                 } else {

@@ -198,6 +198,7 @@ mod r5_regression_tests;
 pub mod races;
 #[cfg(all(test, target_os = "linux"))]
 mod recovery_tests;
+mod resume_enqueue;
 pub(crate) mod retention;
 pub mod reviews;
 mod revision_budget;

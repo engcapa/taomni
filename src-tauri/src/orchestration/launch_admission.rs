@@ -3,6 +3,7 @@
 use super::{
     contract::{OrchestrationError, PrincipalRole},
     ipc::ProxyLease,
+    resume_enqueue::ResumeEnqueue,
     scheduler::ClaimedDispatch,
     service::OrchestrationService,
     store::now_ms,
@@ -68,6 +69,7 @@ impl OrchestrationSupervisor {
 struct Admission {
     service: Arc<OrchestrationService>,
     epoch: u64,
+    resume: Option<ResumeEnqueue>,
     spawn_attempted: Cell<bool>,
     submitted: Cell<bool>,
 }
@@ -79,11 +81,23 @@ pub(super) async fn scope<F: Future>(
     epoch: u64,
     launch: F,
 ) -> F::Output {
+    claimed_scope(service, epoch, None, launch).await
+}
+
+/// Only the scheduling tick has the original resumed-claim witness. Other
+/// scoped operations, including detached reconnect, retain their own guards.
+pub(super) async fn claimed_scope<F: Future>(
+    service: Arc<OrchestrationService>,
+    epoch: u64,
+    resume: Option<ResumeEnqueue>,
+    launch: F,
+) -> F::Output {
     CURRENT
         .scope(
             Admission {
                 service,
                 epoch,
+                resume,
                 spawn_attempted: Cell::new(false),
                 submitted: Cell::new(false),
             },
@@ -147,10 +161,24 @@ pub(super) fn enqueue<T>(
     {
         return action();
     }
-    issue(|| {
+    CURRENT.with(|a| {
+        // Generic Codex/Claude resumed prompts are ordinary nonblocking
+        // channel sends. Their last admission must share the writer boundary
+        // with fencing. Acquire store before the Vault gate (as COMMIT does);
+        // neither guard crosses an await or the later transport ACK.
+        let resume = if matches!(method, "turn/start" | "user") {
+            a.resume.as_ref()
+        } else {
+            None
+        };
+        let store = resume.map(|_| a.service.store_guard()).transpose()?;
+        let _gate = a.service.authority_guard(COMMAND, a.epoch)?;
+        if let (Some(proof), Some(store)) = (resume, store.as_deref()) {
+            proof.verify(store, now_ms())?;
+        }
         let value = action()?;
         if matches!(method, "turn/start" | "session/prompt" | "user") {
-            CURRENT.with(|a| a.submitted.set(true));
+            a.submitted.set(true);
         }
         Ok(value)
     })
@@ -245,3 +273,7 @@ mod tests {
         .unwrap();
     }
 }
+
+#[cfg(test)]
+#[path = "launch_resume_tests.rs"]
+mod resume_tests;
