@@ -62,7 +62,9 @@ const candidate = {
   parent: "a".repeat(40), tree: "b".repeat(40), object: "d42750e5d8f4da0d204a5a199dc2b7da187f3743",
   timestamp: 1700000000, author: "Taomni review <candidate@taomni.invalid>", subject: "Review saved race winner",
 };
-const tickets = new WeakMap<StubState, { review: string; expiresAtMs: number; subscriptionId: string }>();
+const tickets = new WeakMap<StubState, { review: string; expiresAtMs: number; subscriptionId: string; recovery: boolean }>();
+const pendingSave = new WeakSet<StubState>();
+const clearedSave = new WeakSet<StubState>();
 const saved = new WeakSet<StubState>();
 const movedBranches = new WeakSet<StubState>();
 
@@ -89,28 +91,41 @@ export function compareRaceFixture(state: StubState, args: Record<string, unknow
     const { type, object, review, confirmed } = request.command;
     const count = Object.keys(request.command).length;
     const uncertain = options.get("raceCommit") === "uncertain";
+    const recoverable = options.get("raceCommit") === "recoverable";
+    const recovering = type === "reviewWinnerRecovery" || type === "confirmWinnerRecovery";
     const reply = { ...target, generation: state.generation, runId, againstRunBase: base, candidate, branchUse: "free" };
     if (type === "checkWinnerCommit" && count === 3) {
-      return { ...reply, status: saved.has(state) ? "saved" : "absent",
+      return { ...reply, status: saved.has(state) ? "saved" : pendingSave.has(state)
+        ? (moved ? "uncertain" : "recoveryAvailable") : "absent",
         branchUse: saved.has(state) && uncertain ? "inUse" : "free" };
     }
-    if (moved || saved.has(state) || object !== candidate.object) throw new Error("unverified");
-    if (type === "reviewWinnerCommit" && count === 4) {
+    if (moved || saved.has(state) || object !== candidate.object || pendingSave.has(state) !== recovering) throw new Error("unverified");
+    if ((type === "reviewWinnerCommit" || type === "reviewWinnerRecovery") && count === 4) {
       const review = crypto.randomUUID();
       const expiresAtMs = Date.now() + 60_000;
-      tickets.set(state, { review, expiresAtMs, subscriptionId: target.subscriptionId });
-      return { ...reply, status: "ready", review, expiresAtMs };
+      tickets.set(state, { review, expiresAtMs, subscriptionId: target.subscriptionId, recovery: recovering });
+      return { ...reply, status: recovering ? "recoveryReady" : "ready", review, expiresAtMs };
     }
     const ticket = tickets.get(state);
-    if (type !== "saveWinnerCommit" || count !== 6 || confirmed !== true || !ticket || review !== ticket.review
-      || Date.now() >= ticket.expiresAtMs || target.subscriptionId !== ticket.subscriptionId) throw new Error("unverified");
+    if ((type !== "saveWinnerCommit" && type !== "confirmWinnerRecovery") || count !== 6 || confirmed !== true
+      || !ticket || ticket.recovery !== recovering || review !== ticket.review || Date.now() >= ticket.expiresAtMs
+      || target.subscriptionId !== ticket.subscriptionId) throw new Error("unverified");
     tickets.delete(state);
+    if (recovering) {
+      pendingSave.delete(state);
+      clearedSave.add(state);
+      return { ...reply, status: "recoveryClosed" };
+    }
+    if (recoverable && !clearedSave.has(state)) {
+      pendingSave.add(state);
+      return { ...reply, status: "uncertain", branchUse: "unknown" };
+    }
     saved.add(state);
     return { ...reply, status: uncertain ? "uncertain" : "saved", branchUse: uncertain ? "unknown" : "free" };
   }
   if (options.get("raceFiles") === "text") {
     const preview = request.command.previewCommit;
-    if ((inspect && (!base || moved)) || (preview && (!inspect || saved.has(state)))) throw new Error("unverified");
+    if ((inspect && (!base || moved)) || (preview && (!inspect || (saved.has(state) || pendingSave.has(state))))) throw new Error("unverified");
     return { ...target, ...(base && { againstRunBase: base, branchReview: {
       atBase: !moved, branchPaths: moved ? 1 : 0, overlappingWinnerPaths: moved ? 1 : 0,
     } }), status: preview ? "planned" : inspect ? "inspected" : "compared", generation: state.generation, runId,
