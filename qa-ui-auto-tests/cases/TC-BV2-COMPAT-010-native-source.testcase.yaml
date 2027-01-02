@@ -37,7 +37,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: loaded-source
 - browser_compat_action: source-key
 - wait_for: '[data-testid="bv2-source-tab"][data-source-state="10"]'

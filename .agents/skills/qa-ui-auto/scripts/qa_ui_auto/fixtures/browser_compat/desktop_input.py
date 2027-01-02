@@ -9,6 +9,7 @@ import platform
 import subprocess
 import time
 
+from ...steps import StepError
 from .monitor import alive, discover, until
 from .package import check
 
@@ -46,6 +47,18 @@ if (!e.bv3IME) {
 }
 return {...e.bv3IME};
 """
+
+
+def composition_receipt(ctx):
+    # Neither diagnostics nor normal receipts may contain input text.
+    state = ctx.session.execute(IME)
+    if state is None:
+        return None
+    counters = ("starts", "updates", "ends", "untrusted")
+    check(isinstance(state, dict) and type(state.get("exact")) is bool
+          and all(type(state.get(k)) is int and state[k] >= 0 for k in counters),
+          "Invalid host composition counters")
+    return {k: state[k] for k in (*counters, "exact")}
 
 
 @dataclass(frozen=True)
@@ -147,15 +160,34 @@ class Input:
         lab = self.case.lab
         window = self.page(ctx)
         lab.wait(task, "focus")
-        first = ctx.session.execute(IME)
-        check(first and not first["starts"] and not first["ends"], "Not a fresh trusted IME target")
-        self.port.ime(window, lambda chord: self.key(window, chord))
-        lab.wait(task, "typing", seconds=4)
-        lab.wait(task, "exact", seconds=8)
-        receipt = ctx.session.execute(IME)
-        check(receipt and receipt["starts"] == receipt["ends"] == 1 and receipt["exact"]
-              and receipt["updates"] > 0 and not receipt["untrusted"] and lab.seen(task, "exact") == 1,
-              "Missing a single trusted Chinese composition and exact browser text")
+        first = composition_receipt(ctx)
+        check(first and not any(first.values()), "Not a fresh trusted IME target")
+
+        def committed():
+            observed = composition_receipt(ctx)
+            check(observed and not observed["untrusted"] and observed["starts"] <= 1 and observed["ends"] <= 1,
+                  "Lost IME focus or received unexpected composition events")
+            return observed["ends"] == 1
+
+        try:
+            def send(chord):
+                self.key(window, chord)
+            if platform.system() == "Linux":
+                self.port.ime(window, send, await_commit=lambda: until(committed, "Missing host IME commit", 4))
+            else:
+                self.port.ime(window, send)
+            lab.wait(task, "typing", seconds=4)
+            lab.wait(task, "exact", seconds=8)
+            receipt = composition_receipt(ctx)
+            check(receipt and receipt["starts"] == receipt["ends"] == 1 and receipt["exact"]
+                  and receipt["updates"] > 0 and not receipt["untrusted"] and lab.seen(task, "exact") == 1,
+                  "Missing a single trusted Chinese composition and exact browser text")
+        except StepError as failure:
+            try:
+                counters = composition_receipt(ctx)
+            except Exception:
+                counters = None
+            raise StepError(f"{failure} (host IME counters: {counters})") from failure
         return {"composition": receipt, "realPageValue": True}
 
     def capture(self, window):

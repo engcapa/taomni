@@ -25,6 +25,79 @@ def inputs(number):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_linux_ime_keeps_pinyin_until_the_single_trusted_commit_and_restores_on_failure(self):
+        from qa_ui_auto.fixtures.browser_compat import desktop_input, input_x11
+
+        empty = dict(starts=0, updates=0, ends=0, exact=False, untrusted=0)
+        preedit = dict(empty, starts=1, updates=4)
+        commit = dict(preedit, ends=1, exact=True)
+        for outcome, changed in (("single", {}), ("split", {"ends": 2}), ("untrusted", {"untrusted": 1}),
+                                 ("wrong", {"exact": False}), ("pending", {"ends": 0}),
+                                 ("duplicate-page", {}), ("missing-page", {})):
+            with self.subTest(outcome=outcome):
+                engine, sent, reads = "keyboard-us", [], []
+                final = dict(commit, **changed, unexpected="sensitive-extra-field")
+
+                def run(command, action, *args):
+                    nonlocal engine
+                    self.assertEqual(command, "fcitx5-remote")
+                    if action == "-s":
+                        engine, = args
+                    return engine
+
+                def read(script):
+                    self.assertEqual(script, desktop_input.IME)
+                    reads.append(engine)
+                    if len(reads) == 1:
+                        return empty
+                    return preedit if len(reads) == 2 else final
+
+                def observe(operation, reason, seconds):
+                    self.assertEqual(seconds, 4)
+                    if not (operation() or operation()):
+                        raise StepError(reason)
+
+                lab = Mock()
+                lab.seen.return_value = 2 if outcome == "duplicate-page" else 1
+                if outcome == "missing-page":
+                    lab.wait.side_effect = [None, None, StepError("missing exact")]
+                io = object.__new__(desktop_input.Input)
+                io.case = SimpleNamespace(lab=lab)
+                io.port = object.__new__(input_x11.Backend)
+                io.page = Mock(return_value="target")
+                io.key = lambda window, key: sent.append((window, key))
+                ctx = SimpleNamespace(session=SimpleNamespace(execute=read))
+                with (patch.dict(os.environ, {"TAOMNI_QA_BROWSER_IME": "fcitx5"}),
+                      patch.object(desktop_input.platform, "system", return_value="Linux"),
+                      patch.object(desktop_input, "until", side_effect=observe),
+                      patch.object(input_x11, "run", side_effect=run), patch.object(input_x11.time, "sleep")):
+                    if outcome == "single":
+                        result = io.ime(ctx, "second")
+                        self.assertEqual(result, {"composition": commit, "realPageValue": True})
+                        self.assertEqual(reads, ["keyboard-us", "pinyin", "pinyin", "keyboard-us"])
+                        lab.wait.assert_any_call("second", "typing", seconds=4)
+                        lab.wait.assert_any_call("second", "exact", seconds=8)
+                    else:
+                        with self.assertRaisesRegex(StepError, "host IME counters") as failed:
+                            io.ime(ctx, "second")
+                        self.assertNotIn("sensitive-extra-field", str(failed.exception))
+                self.assertEqual(sent, [("target", key) for key in "xnihao "])
+                self.assertEqual(engine, "keyboard-us")
+
+    def test_tool_pages_wait_for_verified_surface_within_case_deadline(self):
+        selector = '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+        for number, count, deadline in ((9, 3, 450), (10, 1, 650), (11, 7, 780)):
+            with self.subTest(number=number):
+                path, = (ROOT / "qa-ui-auto-tests/cases").glob(f"TC-BV2-COMPAT-{number:03}-*.testcase.yaml")
+                doc = yaml.safe_load(path.read_bytes())
+                self.assertEqual(doc["timeout_sec"], deadline)
+                # Only the signed engine launch needs the same budget as 008.
+                # The runner records actual elapsed time per wait in step_timings.
+                waits = [step["wait_for"] for step in doc["steps"] if "wait_for" in step]
+                verified = [item for item in waits if isinstance(item, dict) and item.get("selector") == selector]
+                self.assertEqual(verified, [{"selector": selector, "timeout_sec": 80}] * count)
+                self.assertNotIn(selector, waits)
+
     def test_desktop_retirement_baseline_does_not_replace_the_comparison_clock(self):
         from qa_ui_auto.fixtures.browser_compat import desktop
         for closed, retired in ((0, 0), (1, 0), (0, 1)):

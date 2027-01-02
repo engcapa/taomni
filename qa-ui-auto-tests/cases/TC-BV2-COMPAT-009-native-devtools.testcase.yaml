@@ -37,7 +37,7 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
 - click: '[data-testid="bv2-route-accept"]'
 - assert_not_visible: '[data-testid="bv2-route-review"]'
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: baseline
 - browser_compat_action: open-key
 - wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
@@ -59,7 +59,7 @@ steps:
 - click: '[data-testid="bv2-new-tab"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tool_b}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: second
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-devtools"]'
@@ -72,7 +72,7 @@ steps:
 - click: '[data-testid="bv2-new-tab"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tool_c}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- wait_for: {selector: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]', timeout_sec: 80}
 - assert_browser_compat: third
 - click: '[data-testid="bv2-more"]'
 - click: '[data-testid="bv2-devtools"]'
