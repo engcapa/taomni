@@ -100,7 +100,7 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: central storage}
 - wait_for: '[data-testid="storage-reveal-notes"]:enabled'
 - assert_storage_scopes: restarted
-- press: {selector: '[data-testid="storage-reveal-notes"]:enabled', key: Enter}
+- press: {selector: '[data-testid="storage-reveal-notes"]:enabled', key: Enter, activate_windows: true}
 - fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
 - click: '[data-testid="storage-security-submit"]:enabled'
 - wait_for: {selector: '[data-testid="storage-recovery-show"]:enabled', timeout_sec: 25}
@@ -109,7 +109,7 @@ steps:
 - assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
 - click: '[data-testid="storage-recovery-close"]:enabled'
 - assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
-- press: {selector: '[data-testid="storage-reveal-totp"]:enabled', key: Enter}
+- press: {selector: '[data-testid="storage-reveal-totp"]:enabled', key: Enter, activate_windows: true}
 - fill: {selector: '[data-testid="storage-security-password"]', value: qa-mfa-renderer-native}
 - click: '[data-testid="storage-security-submit"]:enabled'
 - wait_for: {selector: '[data-testid="storage-recovery-show"]:enabled', timeout_sec: 25}

@@ -25,7 +25,7 @@ events.keystroke(key,{using:['command down']});
 JSON.stringify({pid:pids[0],transport:'macOS OS Cmd+'+key.toUpperCase()});
 '''
 
-WIN = r'''
+WIN_OWNER = r'''
 $ErrorActionPreference='Stop';
 Add-Type @"
 using System;
@@ -219,6 +219,23 @@ public static class QaPaste {
   }
   throw new Exception("QA editor window lost keyboard focus");
  }
+ // Activate before opening a sensitive prompt. Never send an edit chord.
+ public static string FocusOnly(int pid) {
+  using(var process=Process.GetProcessById(pid)) {
+   var hwnd=FindTargetWindow(process);
+   if(!EnsureForeground(hwnd)) return "background";
+   var child=EditorView(hwnd,pid);
+   var before=FocusedChild(hwnd,pid);
+   for(int check=0;check<20;check++) {
+    System.Threading.Thread.Sleep(25);
+    var current=FocusedChild(hwnd,pid);
+    if(check==2 && current==IntPtr.Zero) RestoreEditorFocus(hwnd,pid,child);
+    if(current==child && current==before) return "focused";
+    before=current;
+   }
+   return "inactive-child";
+  }
+ }
  public static long Run(int pid, byte key) {
   using(var process=Process.GetProcessById(pid)) {
    var hwnd=FindTargetWindow(process);
@@ -238,6 +255,9 @@ public static class QaPaste {
 $application=[IO.Path]::GetFullPath($env:QA_PASTE_APPLICATION);
 $owners=@(Get-Process | Where-Object { try { $_.Path -eq $application } catch { $false } });
 if($owners.Count -ne 1){throw 'No unique QA executable process'};
+'''
+
+WIN = WIN_OWNER + r'''
 $key=$env:QA_EDIT_KEY.ToUpperInvariant();
 $window=[QaPaste]::Run($owners[0].Id,[byte][char]$key);
 @{pid=$owners[0].Id;window=$window;focusedChild=[QaPaste]::FocusWindow;transport="Windows OS Ctrl+$key";osInputsAccepted=[QaPaste]::Accepted} | ConvertTo-Json -Compress
