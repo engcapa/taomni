@@ -37,6 +37,8 @@
 
 **R2986–R2990 · 原 LSP 活动历史的 master 与独立 Worker 事件**。[开发检查点](rounds-2986-2990.md)。原八种 language mode/recipe/phase/exit/start 与独立唯一本人审批及原/current event；矛盾 selected page 拒绝、不可遗漏 missing job，保留原 terminal/unrelated/owner-line/late cancel，不扩 DAP。独立复核 actual v32/v40 SQLite 5/5 两 serde，七个原 LSP 用例外验增量，真实 Native/clangd/CLI 未验。
 
+**R2981–R2985 · 原本机预览已接受 socket 的退役写 fence**。[开发检查点](rounds-2981-2985.md)。原 lease/owner/epoch/monotonic deadline 独立短 fence，lock/shutdown 先 retire 后公布 global veto、监听 join 在外，已接受 partial request 撤回后零新字节，先前 OS-accepted 不可召回。真实 disposable loopback baseline226 bytes→4/4，独立审查，TC203原100步不变及本机预览外验；完整 Native service/实际 SSH tunnel 待验。
+
 **R2976–R2980 · 未公布 OFS_DELTA 同 pack 解析器开发基础**。[开发检查点](rounds-2976-2980.md)。原 direct/loose witness 不改，独立 backward exact base/typed 闭包有界，实际 Git source-linked retained48/48、独立 parser 窄审查，未接产品 location/capture/route/cap/UI，不能证明真实归档、Native、恢复或清理。无新动作或 case。
 
 **R2971–R2975 · 普通单文件/显式项目 build/test 原 owner retire**。[开发检查点](rounds-2971-2975.md)。同步失权旧 draft/command ticket 退役、late ACK 独立回查，合法 nonrunnable history/stop 与空 Vault 保持，专用 header/language/rename 不改。窄复核和实际组件/API105/105；原 TC054/114 81/85 步保留，另加自然 Settings draft-only 41/48 步，实际 Chromium fixture 122/133 全部通过，真工作区/Native/CLI 未验。
