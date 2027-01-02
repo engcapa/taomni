@@ -1,0 +1,626 @@
+id: TC-AGENT-PACKED-CONFLICT-01
+title: Independently review one originally packed Git conflict snapshot without recovery authority
+description: 'Synthetic archived-owner renderer workflow for the separately advertised packed-only reader: reject unverified/loose
+  sources, require a distinct per-mode review and consent, retain only redacted numbered results, and reject changed
+  storage or absent capability. No browser Git operation, ref write, Keep, restore or cleanup.'
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedPackedConflicts=1&retainedConflicts=1&stageRecovery=1&conflictRecovery=1
+- vault_setup_from_settings: qa-agent-packed-conflict-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-packed-conflict-open"]'
+    equals: Review packed Git conflict stages
+- assert_enabled: '[data-testid="fleet-conflict-open"]'
+- assert_enabled: '[data-testid="fleet-stage-copy-open"]'
+- click: '[data-testid="fleet-packed-conflict-open"]'
+- wait_for: '[data-testid="fleet-packed-conflict-dialog"]'
+- assert_focus_on: '[data-testid="fleet-packed-conflict-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-dialog"]'
+    contains: Read-only packed conflict review
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-dialog"]'
+    contains: No files, Git data, branch, or quarantine may be changed
+- assert_disabled: '[data-testid="fleet-packed-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-conflict-open"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- assert_disabled: '[data-testid="fleet-checkout-open"]'
+- assert_disabled: '[data-testid="fleet-retained-open"]'
+- assert_disabled: '[data-testid="fleet-staging-open"]'
+- select_option:
+    selector: '[data-testid="fleet-packed-conflict-choice"]'
+    value: wt-d-09
+- press:
+    selector: '[data-testid="fleet-packed-conflict-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-block"]'
+    contains: An unresolved flag alone is insufficient
+- assert_not_visible: '[data-testid="fleet-packed-conflict-source"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-consent"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-report"]'
+- select_option:
+    selector: '[data-testid="fleet-packed-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-packed-conflict-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-source"]'
+    contains: wt-d-05
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-origin"]'
+    contains: A separate approval is required
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-limits"]'
+    contains: 4,096 direct objects
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-limits"]'
+    contains: 8 MiB
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-dialog"]'
+    contains: Return only a numbered comparison
+- assert_disabled: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-report"]'
+- press:
+    selector: '[data-testid="fleet-packed-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-packed-conflict-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-packed-conflict-dialog"]'
+- assert_focus_on: '[data-testid="fleet-packed-conflict-open"]'
+- assert_enabled: '[data-testid="fleet-conflict-open"]'
+- click: '[data-testid="fleet-conflict-open"]'
+- wait_for: '[data-testid="fleet-conflict-dialog"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_not_visible: '[data-testid="fleet-conflict-consent"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-source"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-report"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-conflict-dialog"]'
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- press:
+    selector: '[data-testid="fleet-packed-conflict-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-packed-conflict-dialog"]'
+- assert_disabled: '[data-testid="fleet-packed-conflict-inspect"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-source"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-consent"]'
+- select_option:
+    selector: '[data-testid="fleet-packed-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-packed-conflict-inspect"]'
+    key: Enter
+- assert_disabled: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-packed-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-packed-conflict-report"]'
+- assert_focus_on: '[data-testid="fleet-packed-conflict-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-report"]'
+    contains: Names, object IDs and file contents are hidden
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-entries"]'
+    contains: 1 · All three stages
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-preserve"]'
+    contains: records no resolution or permission to clean up
+- assert_not_visible: '[data-testid="fleet-packed-conflict-consent"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-checkout-apply"]'
+- assert_disabled: '[data-testid="fleet-conflict-open"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-packed-conflict-range"]'
+    value: '4'
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-entries"]'
+    contains: '8'
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-preserve"]'
+    contains: records no resolution or permission to clean up
+- press:
+    selector: '[data-testid="fleet-packed-conflict-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-packed-conflict-dialog"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-report"]'
+- assert_focus_on: '[data-testid="fleet-packed-conflict-open"]'
+- assert_enabled: '[data-testid="fleet-conflict-open"]'
+- press:
+    selector: '[data-testid="fleet-packed-conflict-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-packed-conflict-dialog"]'
+- assert_disabled: '[data-testid="fleet-packed-conflict-inspect"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-report"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-consent"]'
+- press:
+    selector: '[data-testid="fleet-packed-conflict-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-packed-conflict-dialog"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedPackedConflicts=1&retainedConflicts=1&stageRecovery=1&conflictRecovery=1&packedStorageChanged=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-packed-conflict-open"]'
+- wait_for: '[data-testid="fleet-packed-conflict-dialog"]'
+- select_option:
+    selector: '[data-testid="fleet-packed-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-packed-conflict-inspect"]'
+    key: Enter
+- assert_disabled: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-packed-conflict-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-packed-conflict-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-packed-conflict-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-packed-conflict-dialog"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-source"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-report"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-consent"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-dialog-confirm"]'
+- assert_enabled: '[data-testid="fleet-conflict-open"]'
+- assert_focus_on: '[data-testid="fleet-packed-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedConflicts=1&stageRecovery=1&conflictRecovery=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-open"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-dialog"]'
+- assert_not_visible: '[data-testid="fleet-packed-conflict-report"]'
+- assert_enabled: '[data-testid="fleet-conflict-open"]'
+- assert_enabled: '[data-testid="fleet-stage-copy-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the distinct packed source; reject a loose/unsupported original and retire unconsumed packed
+      consent before opening the old loose reader.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 8
+    - 12
+    - 23
+    - 24
+    - 29
+    - 30
+    - 39
+    - 41
+    - 45
+    - 51
+    results:
+    - 3
+    - 7
+    - 9
+    - 10
+    - 11
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 25
+    - 26
+    - 27
+    - 28
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    - 42
+    - 43
+    - 44
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 52
+    - 53
+    checkpoints:
+    - step: 3
+      expectation: The isolated browser profile is ready.
+    - step: 7
+      expectation: The original archived task is listed.
+    - step: 9
+      expectation: The specific packed capability exposes its own named action.
+    - step: 10
+      expectation: The independent loose comparison remains available before reviewing packed objects.
+    - step: 11
+      expectation: The separate previously authorized copy workflow is available outside this review.
+    - step: 13
+      expectation: The separate packed owner modal opens.
+    - step: 14
+      expectation: Cancel receives initial focus.
+    - step: 15
+      expectation: The review explicitly identifies its read-only mode.
+    - step: 16
+      expectation: The scope rules out any change.
+    - step: 17
+      expectation: The inventory starts without a selected checkout.
+    - step: 18
+      expectation: A single active owner review holds the shared checkout slot.
+    - step: 19
+      expectation: A single active owner review holds the shared checkout slot.
+    - step: 20
+      expectation: A single active owner review holds the shared checkout slot.
+    - step: 21
+      expectation: A single active owner review holds the shared checkout slot.
+    - step: 22
+      expectation: A single active owner review holds the shared checkout slot.
+    - step: 25
+      expectation: An unverified or loose original cannot authorize the packed reader.
+    - step: 26
+      expectation: The protected original exposes no private source evidence.
+    - step: 27
+      expectation: No consent can be supplied for an unverified original.
+    - step: 28
+      expectation: No partial result is visible.
+    - step: 31
+      expectation: The selected packed record names the original task.
+    - step: 32
+      expectation: The exact original checkout record is identified.
+    - step: 33
+      expectation: The previous loose-object review cannot authorize this mode.
+    - step: 34
+      expectation: The original bounded direct pack requirement is disclosed.
+    - step: 35
+      expectation: The one-pack resource limit is shown.
+    - step: 36
+      expectation: The per-mode consent discloses only the numbered comparison.
+    - step: 37
+      expectation: The packed compare requires an independent explicit check.
+    - step: 38
+      expectation: Inspection alone does not compare the private objects.
+    - step: 40
+      expectation: Only this independent choice enables compare.
+    - step: 42
+      expectation: Cancellation closes the packed review.
+    - step: 43
+      expectation: Focus returns to the packed opener.
+    - step: 44
+      expectation: The shared review slot is returned to the prior loose entry.
+    - step: 46
+      expectation: The separately selected loose review opens.
+    - step: 47
+      expectation: Packed consent cannot select a loose record.
+    - step: 48
+      expectation: The loose mode does not inherit the packed consent.
+    - step: 49
+      expectation: The original packed evidence stays withdrawn.
+    - step: 50
+      expectation: Cancellation did not publish a packed result.
+    - step: 52
+      expectation: The independent loose review closes.
+    - step: 53
+      expectation: Focus returns to its own opener.
+  - id: R2
+    requirement: Authorize a fresh exact packed read, observe only numbered comparison, paginate without re-authorizing
+      and close without a write.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 54
+    - 59
+    - 60
+    - 62
+    - 64
+    - 75
+    - 78
+    - 83
+    - 88
+    results:
+    - 55
+    - 56
+    - 57
+    - 58
+    - 61
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 76
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+    - 87
+    - 89
+    - 90
+    checkpoints:
+    - step: 55
+      expectation: A fresh packed review opens.
+    - step: 56
+      expectation: The fresh inventory starts with no inherited selection.
+    - step: 57
+      expectation: The previously cancelled evidence is not inherited.
+    - step: 58
+      expectation: No previous consent is restored.
+    - step: 61
+      expectation: A new inspection still requires new explicit consent.
+    - step: 63
+      expectation: The fresh per-mode decision is available.
+    - step: 65
+      expectation: The single approved comparison returns.
+    - step: 66
+      expectation: After comparison focus is on the safe close action.
+    - step: 67
+      expectation: The result is read-only and redacted.
+    - step: 68
+      expectation: The result describes the original numbered conflict states.
+    - step: 69
+      expectation: No cleanup, resolution or write is authorized.
+    - step: 70
+      expectation: The consumed approval is no longer offered.
+    - step: 71
+      expectation: The comparison does not permit another submit.
+    - step: 72
+      expectation: No checkout removal/restoration action is offered.
+    - step: 73
+      expectation: No cross-mode review can proceed under the current result.
+    - step: 74
+      expectation: The packed result grants no side-copy recovery.
+    - step: 76
+      expectation: The selected local page contains the later numbered entry.
+    - step: 77
+      expectation: Changing page does not create a new permission.
+    - step: 79
+      expectation: The private comparison closes.
+    - step: 80
+      expectation: No result survives closing the review.
+    - step: 81
+      expectation: Focus returns to the packed mode.
+    - step: 82
+      expectation: The existing loose action is separately available again.
+    - step: 84
+      expectation: Another independent packed review starts.
+    - step: 85
+      expectation: The prior valid result cannot restore a previous selection.
+    - step: 86
+      expectation: No historical result is redisplayed automatically.
+    - step: 87
+      expectation: No consumed or earlier consent is restored.
+    - step: 89
+      expectation: The fresh review is cancelled without reading.
+    - step: 90
+      expectation: All preceding renderer operations complete without runtime errors.
+  - id: R3
+    requirement: Reject a changed packed storage marker instead of interpreting its reply as a loose result.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-KEY-01
+    actions:
+    - 91
+    - 93
+    - 95
+    - 96
+    - 98
+    - 99
+    - 101
+    - 102
+    results:
+    - 92
+    - 94
+    - 97
+    - 100
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    checkpoints:
+    - step: 92
+      expectation: The isolated browser profile is ready.
+    - step: 94
+      expectation: The original archived task is listed.
+    - step: 97
+      expectation: The original mode opens on an independent fixture.
+    - step: 100
+      expectation: The original packed approval still requires confirmation.
+    - step: 103
+      expectation: The mismatched storage marker is rejected.
+    - step: 104
+      expectation: The failure does not suggest a valid comparison.
+    - step: 105
+      expectation: The failed response closes the original modal.
+    - step: 106
+      expectation: The stale inspection is withdrawn.
+    - step: 107
+      expectation: No partial or misclassified result is shown.
+    - step: 108
+      expectation: No stale consent is retained.
+    - step: 109
+      expectation: No automatic retry or write is offered.
+    - step: 110
+      expectation: The separate loose reader remains available.
+    - step: 111
+      expectation: Focus returns to the original packed action after refusal.
+    - step: 112
+      expectation: The malformed reply is handled without an unhandled error.
+  - id: R4
+    requirement: Without the exact independent capability, the old loose/copy modes do not imply a packed action.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 113
+    - 115
+    - 117
+    results:
+    - 114
+    - 116
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    checkpoints:
+    - step: 114
+      expectation: The isolated browser profile is ready.
+    - step: 116
+      expectation: The original archived task is listed.
+    - step: 118
+      expectation: Old loose or copy capabilities cannot make the packed action appear.
+    - step: 119
+      expectation: There is no packed review surface.
+    - step: 120
+      expectation: There is no unrequested packed result.
+    - step: 121
+      expectation: The originally authorized loose control remains available.
+    - step: 122
+      expectation: The previously separate copy workflow remains available.
+    - step: 123
+      expectation: No compatibility or runtime error is introduced.
+  visual:
+  - check: Review original packed vs loose labels, scope, limits, redacted numbered comparison and rejection in both
+      languages, both themes, narrow windows and font endpoints.
+    method: manual
+    reason: Verify keyboard/IME, focus, local pagination and explicit fresh packed consent; no original private conflict
+      contents or hidden side recovery affordance.
+  native:
+  - check: With an approved disposable archived-owner profile and a matching authorized Core, record a real original
+      linked unmerged checkout and exact SHA-1 PACK v2/index v2 original publication witness. Independently inspect original
+      pack/index, marker/checkout identity and selected conflict stage bytes, reproduction of base/ours/theirs and numbered
+      classifications, and all actual refs, HEAD, worktree files and index before/after. Exercise the exact new packed
+      route and original loose route separately.
+    method: external
+    reason: The packed comparison is owner-only and uses its own subscription, explicit review and once-confirmed ticket;
+      results disclose only ordered numbered stage comparisons and bounded summaries, not conflict filenames, object
+      IDs, file text, pack path or restoration authorization. Verify the actual Git objects independently; no Keep/restore/resolve,
+      no working file, index, Git object, ref, branch, worktree, quarantine or ledger mutation, no automatic cleanup.
+      The original loose/copy/recovery permissions stay unchanged; no provider or native result is inferred from the
+      renderer fixture.
+  - check: Use a supported single direct SHA-1 PACK v2 and idx v2 at the original limits (8 MiB, 4,096 direct records,
+      selected records 16 KiB compressed/128 KiB decoded). In distinct disposable negative archives try delta, extra
+      pack metadata including .rev, additional pack, mixed loose/packed, alternates, unsupported format, oversized pack/object/working
+      tree/index, missing/altered retained witness/checkout identity, symbolic replacement or damaged bytes.
+    method: external
+    reason: The original complete retained pack/index and selected original records must independently match before comparison.
+      Refuse unsupported layouts, missing/changed original evidence and malformed/mixed storage as a whole without partial
+      result, leaking object IDs/contents or falling back to the old loose reader. Preserve every original artifact and
+      Git ref. Require source, build and case digest matched native outputs, including r2916–r2918; absent or unadvertised
+      capability cannot make the real owner route available through the UI.
+  - check: Cancel or expire one original packed inspection; try its ticket through the loose compare/copy route and vice
+      versa with valid matching object bytes. Withdraw main owner subscription, Vault or the distinct packed capability
+      between inspect, confirm and reply. Alter the packed storage marker in a controlled response and duplicate a confirmation.
+    method: external
+    reason: Never substitute modes, owner or original storage evidence. Cross-ticket, stale, foreign, revoked, missing
+      or ambiguous approval yields no result/writes and no reuse of consent. A new independently approved packed read
+      needs new ticket. Compare actual no-write state and real hosted authorization evidence rather than a fixture or
+      merely parsed result. The currently unadvertised backend cannot claim native UI activation before verified capability
+      and external evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-SEL-01

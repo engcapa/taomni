@@ -746,3 +746,18 @@ verification:
       lock and restart. No replay, sensitive logs, durable results, names in audit or backup, or Worker delivery. Verify
       real keyboard Tab, Shift+Tab, Enter, Space, Escape and IME behavior, window ownership, native focus and no duplicate
       or terminal dispatch. Check macOS AppKit window ownership separately on both architectures.
+  - check: In an authorized disposable Linux review of the exact original ttyACM/ttyUSB registration source, use
+      the controlled owner-review test clock (never alter the host clock). Independently observe increasing wall
+      samples within the original 30-second interval, then roll wall time backwards while monotonic expiry is not
+      reached. Exercise rollback while awaiting the original consent, during the authorized read before publishing
+      names, and after one successful comparison of an already visible inventory. Repeat after time catches up,
+      with equal wall samples, at the strict monotonic deadline and with a fresh independently confirmed review.
+    method: external
+    reason: The backward observation permanently retires only that exact source review and epoch, regardless of
+      later clock recovery. Waiting or previously retired reviews do not enumerate or compare; a mid-read retirement
+      suppresses any result and later reply rather than revealing names. After one successful disclosure and comparison,
+      rollback clears/denies the next check and never returns another inventory; the nine allowed comparisons and
+      strict monotonic 30-second expiry remain unchanged. Equal wall time is legal, not an extension to expiry.
+      Verify a stale review, wrong epoch and distinct interface-summary source cannot retire a newer valid serial review.
+      Fresh separate consent works without inherited names or count. Do not open any device node, UART/ttyS, issue ioctl,
+      connect, alter registration/permissions or use network; independently verify actual supported USB families only.

@@ -35,7 +35,7 @@
 
 **主线 d5c1c8f09 的模块版本**。本人审批只接受 TaOffice Image 0.2.5、PDF 0.3.47 与 Visio 0.4.11。较早轮次标注开发时版本。Windows、Linux 与 macOS 均列出 x86_64 和 aarch64，签名、安装和重启须按目标分别取证。详见[模块版本复核](rounds-2256-2260.md#release-0615)。
 
-**R2911–R2915 · 独立链接的一份 Windows 离线 Agent 成员核对**。[开发检查点](rounds-2911-2915.md)。需原独立已提交 journal/commit/generation/role/ordinal、另有原成员至同一 commit 链接、digest/size 与精确 binary EOF。相同字节不同历史链接必须拒绝，不能证明来源或当前 profile/ACL/恢复权限。保留旧单副本及二至四成员 set；Linux 库/CLI 局部验证已执行，窄独立复核已过，真实 Windows 签名 CLI/NTFS/native 外验仍待，不提升支持等级。
+**R2911–R2915 · 独立链接的一份 Windows 离线 Agent 成员核对**。[开发检查点](rounds-2911-2915.md)。需原独立已提交 journal/commit/generation/role/ordinal、另有原成员至同一 commit 链接、digest/size 与精确 binary EOF。相同字节不同历史链接必须拒绝，不能证明来源或当前 profile/ACL/恢复权限。保留旧单副本及二至四成员 set；Linux 库/CLI 局部验证已执行，窄独立复核已过，真实 Windows 签名 CLI/NTFS/native 外验仍待，不提升支持等级。Q7/D19 同步补原本人两类有限 inventory 的墙钟回拨终止，原 30s、九次比较及两来源边界保留；窄独立代码复核已过，真实 Core/硬件/OS 边界尚待。
 
 **R2906–R2910 · 归档界面瞬态失权及后续资金历史**。[开发检查点](rounds-2906-2910.md)。Q8 短暂 fleet 错误、Settings/New Run overlay 立即退役原私有证据、选择及同意，保留原普通健康同 Run 非 worktree 订阅边界；新增挂载回归 18 项红转绿，受影响 134/134。真实清理与持久收据未验，TC-AGENT-100 原 115 步与包含自然 Settings 恢复的精确 141 步真实 Chromium fixture 回归均过。Q1 精确签名 carrier 修订窄独立重审通过，新增 TC-AGENT-336/346 真实原始 carrier 外验（未运行）；Q2 后续不同 roster 和旧聚合历史不得借原回执授权新归属，且六位现役/七角色 v34 8192 字节存储阻塞已有独立本地收据修订及部分降级拒绝已通过最后窄独立复核，实际最大组 Core/备份仍未验。八组及 AC 状态均保持未关闭。
 

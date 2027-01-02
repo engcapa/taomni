@@ -788,3 +788,18 @@ verification:
       clears all values. Hold a confirmation past 30 seconds. Test lost replies, lock, restart and cancellation. Require
       no replay, sensitive logs, durable result, Worker delivery or backup. Check native Tab, Shift+Tab, Enter, Space,
       Escape, IME, focus and single dispatch. Check AppKit ownership on both macOS architectures.
+  - check: In a separately authorized disposable Linux interface-summary review with predeclared aggregate counts,
+      use only the controlled review-time fixture to observe forward wall samples then roll time backwards while
+      still inside the original 30-second interval and before the monotonic deadline. Exercise the pending owner
+      confirmation, mid-read before the authorized output, and after a successful first comparison of the visible
+      counts. Recover wall time and repeat the old request; test equal time, strict monotonic expiry, the other
+      serial source, stale epoch/ticket and a fresh separately approved interface review independently.
+    method: external
+    reason: A rollback immediately and permanently retires the exact interface review/epoch. No newly attempted
+      source read/comparison or stale late response may release counts; do not derive a new disclosure from a
+      successful prior comparison. The original single disclosure, fixed aggregate payload and maximum nine checks
+      with strict monotonic 30-second expiry remain unchanged, even when wall time catches up. Equality does not
+      retire a review or extend its independent deadline. The stale review or other source cannot invalidate a
+      newer approved interface review; fresh consent uses its own isolated scope. Trace original kernel-count
+      metadata access only, no address/name disclosure, packet/socket/DNS activity, device access, subprocesses
+      or real host-clock mutation. Actual supported Linux source and original owner/window separately verified.
